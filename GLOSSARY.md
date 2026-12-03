@@ -54,19 +54,27 @@ _Avoid_: PRD, plan
 One vertical slice of a Spec, small enough for a single Session, that names the Tickets blocking it.
 _Avoid_: Slice, issue, task
 
+**Draft**:
+A Spec or a set of Tickets that Claude Code has submitted to Loom and the user has not yet approved.
+_Avoid_: Proposal, submission
+
+**Worktree**:
+A separate checkout of a Project on its own branch, which Loom creates for one Effort or for one Ticket of it.
+_Avoid_: Checkout, sandbox
+
 ## Stages
 
 **Grill**:
 The user and Claude Code interview each other until the Effort's design is agreed.
 
 **Spec**:
-The agreed design is written up as a spec.
+The agreed design is written up as a Spec.
 
 **Tickets**:
-The spec is broken into tickets, each naming the tickets that block it.
+The Spec is broken into Tickets.
 
 **Implement**:
-Claude Code builds the tickets on the Effort's branch.
+Claude Code builds the Tickets, several at a time, each in its own Worktree, and Loom merges each finished Ticket into the Effort's branch.
 
 **Review**:
 Claude Code reviews the Effort's whole change, and its findings are fixed.
@@ -83,5 +91,8 @@ The Effort's change is merged into the Base branch.
 A check a Project declares, which a change must pass before Loom moves it on. Loom runs it, never Claude Code.
 _Avoid_: Check, hook
 
+**Ticket Gate**:
+A Gate that must pass before a Ticket's work is merged into the Effort's branch.
+
 **Merge Gate**:
-A Gate that must pass before an Effort merges.
+A Gate that must pass before an Effort merges into the Base branch.

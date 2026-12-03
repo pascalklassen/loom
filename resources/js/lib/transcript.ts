@@ -1,4 +1,12 @@
-import type { NoticeLevel, PermissionMode, SessionState, StreamItem, WaitingPoint, WaitingPointOutcome } from '@/types';
+import type {
+    NoticeLevel,
+    Patch,
+    PermissionMode,
+    SessionState,
+    StreamItem,
+    WaitingPoint,
+    WaitingPointOutcome,
+} from '@/types';
 
 /**
  * The Transcript model: what a Session's event stream reduces to. `reduceTranscript` is pure and keeps
@@ -10,7 +18,7 @@ type EntryBase = { key: string; at: string };
 export type UserEntry = EntryBase & { type: 'user'; text: string };
 export type AssistantEntry = EntryBase & { type: 'assistant'; text: string };
 export type ThinkingEntry = EntryBase & { type: 'thinking'; text: string };
-export type ToolResult = { content: string; isError: boolean };
+export type ToolResult = { content: string; isError: boolean; patch: Patch | null; patchTooLarge: boolean };
 export type ToolEntry = EntryBase & {
     type: 'tool';
     id: string;
@@ -197,7 +205,12 @@ export function reduceTranscript(state: TranscriptState, items: readonly StreamI
                 if (path === undefined) {
                     break;
                 }
-                const result = { content: item.data.content, isError: item.data.is_error };
+                const result: ToolResult = {
+                    content: item.data.content,
+                    isError: item.data.is_error,
+                    patch: item.data.patch ?? null,
+                    patchTooLarge: item.data.patch_too_large ?? false,
+                };
                 update(path, (entry) => (entry.type === 'tool' ? { ...entry, result } : entry));
                 break;
             }

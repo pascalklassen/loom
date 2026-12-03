@@ -1,7 +1,10 @@
 import { useState } from 'react';
+import { DiffStyleToggle, PatchDiff } from '@/components/changes/PatchDiff';
 import { Button } from '@/components/ui/button';
+import { patchText } from '@/lib/patch';
 import { prettyJson, toolInputView } from '@/lib/tools';
 import { cn } from '@/lib/utils';
+import type { Patch } from '@/types';
 
 const previewChars = 20_000;
 
@@ -66,8 +69,22 @@ function DiffLines({ text, sign }: { text: string; sign: '-' | '+' }) {
     );
 }
 
-/** What a tool was asked to do: the command, the edit, the file, or the raw input. */
-export function ToolInput({ name, input }: { name: string; input: unknown }) {
+/** What a tool was asked to do: the command, the edit, the file, or the raw input. An edit that
+ * Claude Code reported a patch for shows that patch; one recorded before Loom kept patches shows the
+ * old and new text it was asked for. */
+export function ToolInput({ name, input, patch = null }: { name: string; input: unknown; patch?: Patch | null }) {
+    if (patch !== null) {
+        return (
+            <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex min-w-0 items-center gap-2">
+                    <p className="min-w-0 flex-1 font-mono text-xs break-all text-muted-foreground">{patch.path}</p>
+                    <DiffStyleToggle />
+                </div>
+                <PatchDiff patch={patchText(patch)} />
+            </div>
+        );
+    }
+
     const view = toolInputView(name, input);
 
     if (view === null) {

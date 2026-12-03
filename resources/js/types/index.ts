@@ -128,6 +128,11 @@ type Item<Kind extends string, Seq, Data> = { seq: Seq; kind: Kind; data: Data; 
 
 export type NoticeLevel = 'info' | 'warning' | 'error';
 
+/** One hunk of a patch as Claude Code reports it, its lines prefixed with `' '`, `-` or `+`. */
+export type PatchHunk = { old_start: number; old_lines: number; new_start: number; new_lines: number; lines: string[] };
+
+export type Patch = { path: string; hunks: PatchHunk[] };
+
 export type StreamItem =
     | Item<'user', number, { text: string }>
     | Item<'assistant_text', number, { text: string; parent_tool_use_id: string | null }>
@@ -136,7 +141,16 @@ export type StreamItem =
     | Item<
           'tool_result',
           number,
-          { tool_use_id: string; content: string; is_error: boolean; parent_tool_use_id: string | null }
+          {
+              tool_use_id: string;
+              content: string;
+              is_error: boolean;
+              parent_tool_use_id: string | null;
+              /** Claude Code's own patch of the file an Edit, MultiEdit or Write changed. */
+              patch?: Patch;
+              /** The tool changed a file, but its patch was too long for Loom to keep. */
+              patch_too_large?: boolean;
+          }
       >
     | Item<'waiting_point', number, WaitingPoint>
     | Item<'waiting_point_resolved', number, { id: number; outcome: WaitingPointOutcome; note: string | null }>

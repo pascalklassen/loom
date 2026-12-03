@@ -24,9 +24,13 @@ impl inertia::Middleware for HandleInertiaRequests {
                 .await?;
         }
 
+        let hub = laravel::resolve::<SessionHub>().await?;
+        hub.ask_for_usage();
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
             sidebar => sidebar().await?,
+            usage => hub.usage(),
         })
     }
 

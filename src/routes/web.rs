@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     chats, drafts, effort_advances, effort_fixes, effort_merges, efforts, events, gate_runs, home, projects,
-    session_events, session_interrupts, session_messages, session_modes, sessions, waiting_points,
+    session_events, session_interrupts, session_messages, session_models, session_modes, sessions, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -18,6 +18,7 @@ pub fn routes(route: &mut Router) {
     route.post("/sessions/{session}/messages", session_messages::store);
     route.post("/sessions/{session}/interrupt", session_interrupts::store);
     route.put("/sessions/{session}/mode", session_modes::update);
+    route.put("/sessions/{session}/model", session_models::update);
     route.put("/waiting-points/{id}", waiting_points::update);
 
     route.get("/projects", projects::index);

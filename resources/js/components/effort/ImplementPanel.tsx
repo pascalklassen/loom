@@ -1,12 +1,14 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { GateRunItem } from '@/components/effort/GateRuns';
 import { EmptyPane } from '@/components/effort/SessionPane';
 import { positions } from '@/components/effort/TicketOutline';
+import { TicketSize } from '@/components/effort/TicketSize';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
 import { latestRuns } from '@/lib/effort';
 import { sessionStateLabels, ticketStateLabels } from '@/lib/labels';
+import { resetTime, windowLabel } from '@/lib/usage';
 import { cn } from '@/lib/utils';
-import type { EffortPageProps, EffortSession, GateRun, Ticket, TicketState } from '@/types';
+import type { EffortPageProps, EffortSession, GateRun, SharedProps, Ticket, TicketState } from '@/types';
 
 const columns: { state: TicketState; hint: string }[] = [
     { state: 'pending', hint: 'Waiting for a free Session or for the Tickets that block them' },
@@ -31,6 +33,8 @@ function TicketCard({
                 <span className="shrink-0 font-mono text-xs text-muted-foreground">#{ticket.position}</span>
                 <span className="min-w-0 flex-1 font-medium wrap-break-word">{ticket.title}</span>
             </div>
+
+            <TicketSize size={ticket.size} estimate={ticket.state === 'done' ? null : ticket.estimate} />
 
             {(ticket.issue_number !== null || ticket.blocked_by.length > 0) && (
                 <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
@@ -77,6 +81,8 @@ function TicketCard({
 
 /** The Tickets of an Effort as a board, one column per state. */
 export function ImplementPanel({ tickets, sessions, gate_runs }: EffortPageProps) {
+    const { usage } = usePage<SharedProps>().props;
+
     if (tickets.length === 0) {
         return (
             <EmptyPane title="No Tickets to build">
@@ -87,10 +93,18 @@ export function ImplementPanel({ tickets, sessions, gate_runs }: EffortPageProps
     }
 
     const ordered = [...tickets].sort((a, b) => a.position - b.position);
+    const reached = usage?.on_credits ? undefined : usage?.windows.find((window) => window.reached);
+    const waiting = ordered.some((ticket) => ticket.state === 'pending');
 
     return (
-        <div className="relative min-h-0 flex-1 overflow-auto">
-            <div className="grid min-h-full auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-3 p-4">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-auto">
+            {reached !== undefined && waiting && (
+                <p role="status" className={cn('border-b px-4 py-2 text-sm', attentionText)}>
+                    The {windowLabel(reached)} is used up, so Loom starts no new Tickets until it resets
+                    {resetTime(reached.resets_at) ? ` at ${resetTime(reached.resets_at)}` : ''}.
+                </p>
+            )}
+            <div className="grid flex-1 auto-cols-[minmax(13rem,1fr)] grid-flow-col gap-3 p-4">
                 {columns.map(({ state, hint }) => {
                     const inColumn = ordered.filter((ticket) => ticket.state === state);
                     const headingId = `tickets-${state}`;

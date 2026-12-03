@@ -24,6 +24,9 @@ pub struct Effort {
     pub pr_number: Option<i64>,
     pub pr_url: Option<String>,
     pub ended_at: Option<Timestamp>,
+    /// The model the user picked for the current Stage's Sessions, over the Project's default.
+    pub stage_model: Option<String>,
+    pub stage_reasoning_level: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

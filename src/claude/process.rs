@@ -36,6 +36,7 @@ pub struct Launch {
     /// Whether Claude Code already holds this conversation, so it is resumed rather than created.
     pub resume: bool,
     pub model: Option<String>,
+    pub reasoning_level: Option<String>,
     pub permission_mode: String,
     pub mcp_config: Option<PathBuf>,
     pub plugin_dir: Option<PathBuf>,
@@ -71,6 +72,10 @@ impl Launch {
 
         if let Some(model) = &self.model {
             arguments.extend(["--model".to_owned(), model.clone()]);
+        }
+
+        if let Some(reasoning_level) = &self.reasoning_level {
+            arguments.extend(["--effort".to_owned(), reasoning_level.clone()]);
         }
 
         if let Some(mcp_config) = &self.mcp_config {

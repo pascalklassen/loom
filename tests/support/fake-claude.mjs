@@ -6,6 +6,8 @@ const args = process.argv.slice(2);
 const after = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 const sessionId = after('--session-id') ?? after('--resume') ?? 'unknown';
 let permissionMode = after('--permission-mode') ?? 'default';
+let model = after('--model') ?? 'default';
+let effort = after('--effort') ?? 'unset';
 
 const out = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 const assistant = (content) =>
@@ -15,17 +17,36 @@ const assistant = (content) =>
         parent_tool_use_id: null,
         session_id: sessionId,
     });
+// Like Claude Code, the cost a result reports is the process's running total.
+let totalCost = 0;
 const result = (subtype = 'success') =>
     out({
         type: 'result',
         subtype,
         is_error: subtype !== 'success',
         duration_ms: 1,
-        total_cost_usd: 0,
+        total_cost_usd: (totalCost += 0.5),
         session_id: sessionId,
         errors: [],
     });
 
+const usage = (status, fiveHour, isUsingOverage = false) =>
+    out({
+        type: 'rate_limit_event',
+        rate_limit_info: {
+            status,
+            resetsAt: Math.floor(Date.now() / 1000) + 3600,
+            rateLimitType: 'five_hour',
+            isUsingOverage,
+            unifiedWindows: {
+                five_hour: { utilization: fiveHour, resetsAt: Math.floor(Date.now() / 1000) + 3600, status },
+                seven_day: { utilization: 0.1, resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400, status: 'allowed' },
+            },
+        },
+        session_id: sessionId,
+    });
+
+let fiveHour = 0.45;
 let waiting = null;
 let calls = 0;
 
@@ -39,12 +60,46 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         if (subtype === 'initialize') {
             response = {
                 commands: [{ name: 'loom:grilling', description: 'Grill the user about a plan.' }],
-                models: [{ value: 'default', displayName: 'Default' }],
+                models: [
+                    {
+                        value: 'default',
+                        displayName: 'Default',
+                        supportsEffort: true,
+                        supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+                    },
+                    {
+                        value: 'opus',
+                        displayName: 'Opus',
+                        supportsEffort: true,
+                        supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+                    },
+                    {
+                        value: 'sonnet',
+                        displayName: 'Sonnet',
+                        supportsEffort: true,
+                        supportedEffortLevels: ['low', 'medium', 'high', 'max'],
+                    },
+                    { value: 'haiku', displayName: 'Haiku', supportsThinkingOff: true },
+                ],
                 claude_code_version: 'fake',
             };
         } else if (subtype === 'set_permission_mode') {
             permissionMode = message.request.mode;
             response = { mode: permissionMode };
+        } else if (subtype === 'get_usage') {
+            const inHours = (hours) => new Date(Date.now() + hours * 3600 * 1000).toISOString();
+            response = {
+                rate_limits_available: true,
+                rate_limits: {
+                    five_hour: { utilization: 42, resets_at: inHours(2) },
+                    seven_day: { utilization: 7, resets_at: inHours(72) },
+                    model_scoped: [],
+                },
+            };
+        } else if (subtype === 'set_model') {
+            model = message.request.model ?? 'default';
+        } else if (subtype === 'apply_flag_settings') {
+            effort = message.request.settings.effortLevel ?? effort;
         } else if (subtype === 'interrupt') {
             response = { still_queued: [] };
         }
@@ -125,6 +180,25 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
 
     if (text.includes('hang forever')) {
         return;
+    }
+
+    if (text.includes('hit the limit')) {
+        usage('rejected', 1);
+        assistant({ type: 'text', text: "You've hit your limit" });
+        return result('success_but_limited');
+    }
+
+    if (text.includes('report usage')) {
+        usage('allowed', (fiveHour += 0.05));
+    }
+
+    if (text.includes('spend credits')) {
+        usage('rejected', 1, true);
+    }
+
+    if (text.includes('which model')) {
+        assistant({ type: 'text', text: `running ${model} at ${effort}` });
+        return result();
     }
 
     if (text.includes('needs permission') || text.includes('ask me')) {

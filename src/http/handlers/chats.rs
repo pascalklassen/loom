@@ -12,6 +12,8 @@ pub struct NewChat {
     prompt: Option<String>,
     project_id: Option<i64>,
     model: Option<String>,
+    #[validate(one_of("low", "medium", "high", "xhigh", "max"))]
+    reasoning_level: Option<String>,
     permission_mode: Option<String>,
     skill: Option<String>,
 }
@@ -66,6 +68,7 @@ pub async fn store(
             cwd,
             permission_mode: permission_mode.unwrap_or_else(|| "default".to_owned()),
             model: input.model,
+            reasoning_level: input.reasoning_level,
         })
         .await?;
 

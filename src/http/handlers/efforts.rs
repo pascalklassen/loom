@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::{efforts, github, project_config};
+use crate::factory::{efforts, estimates, github, project_config};
 use crate::models::{Draft, Effort, GateRun, Project, Session};
 use crate::sessions::SessionHub;
 
@@ -12,11 +12,26 @@ pub struct NewEffort {
     #[validate(required, max_length(120))]
     title: String,
     idea: Option<String>,
+    model: Option<String>,
+    #[validate(one_of("low", "medium", "high", "xhigh", "max"))]
+    reasoning_level: Option<String>,
 }
 
 /// Starts an Effort in the Project and opens its Grill.
 pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel::Result<Redirect> {
-    match efforts::start(&project, input.title.trim(), input.idea.unwrap_or_default().trim()).await {
+    let choice = input.model.map(|model| efforts::ModelChoice {
+        model,
+        reasoning_level: input.reasoning_level,
+    });
+
+    match efforts::start(
+        &project,
+        input.title.trim(),
+        input.idea.unwrap_or_default().trim(),
+        choice,
+    )
+    .await
+    {
         Ok(effort) => Ok(Redirect::to(format!("/efforts/{}", effort.id))),
         Err(error) => {
             inertia::flash("error", format!("Loom couldn't start the Effort: {error}"))?;
@@ -102,7 +117,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             claude => hub.info(),
             sessions,
             drafts,
-            tickets,
+            tickets => estimates::shown(tickets, &hub).await?,
             gates => config.gates,
             gate_runs,
         },

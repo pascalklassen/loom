@@ -2,6 +2,7 @@
 //! the remote or the issue tracker, and every Gate, is done here, by Loom itself.
 
 pub mod efforts;
+pub mod estimates;
 pub mod gates;
 pub mod git;
 pub mod github;

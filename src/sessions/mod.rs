@@ -19,7 +19,7 @@ use tokio::sync::broadcast;
 use crate::claude::{Claude, Launch, protocol};
 use crate::config::loom::Loom;
 use crate::factory::handoffs;
-use crate::models::session::{kind, state};
+use crate::models::session::{REASONING_LEVELS, kind, state};
 use crate::models::waiting_point::{self, status};
 use crate::models::{Session, TranscriptEvent, WaitingPoint};
 
@@ -51,12 +51,65 @@ pub struct ClaudeInfo {
 pub struct ModelOption {
     pub value: String,
     pub label: String,
+    /// The Reasoning levels the model supports, from least to most. Empty when it has none.
+    pub reasoning_levels: Vec<String>,
+    /// An older or secondary model, offered behind "More models".
+    pub more: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CommandOption {
     pub name: String,
     pub description: String,
+}
+
+/// What Loom last heard of the account's Usage limit, as pages show it.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Usage {
+    pub windows: Vec<ShownWindow>,
+    pub on_credits: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ShownWindow {
+    pub kind: String,
+    pub used: f64,
+    pub resets_at: Option<laravel::time::Timestamp>,
+    pub reached: bool,
+}
+
+#[derive(Default)]
+struct UsageState {
+    windows: Vec<protocol::UsageWindow>,
+    on_credits: bool,
+    /// When the window that put the account on Usage credits resets, in Unix seconds.
+    credits_until: Option<i64>,
+    asked: bool,
+    /// How far the window Usage estimates count in has moved since the last sample.
+    risen: f64,
+    /// What Sessions have spent since the last sample, and each Session's running total.
+    spent: f64,
+    totals: HashMap<i64, f64>,
+}
+
+/// How far a window moved while Claude Code spent `cost_usd`.
+pub(crate) struct Sample {
+    pub window: String,
+    pub percent: f64,
+    pub cost_usd: f64,
+}
+
+impl UsageState {
+    /// Usage estimates count in the 5-hour window, or the Weekly limit for an account without one.
+    fn estimated_window(&self) -> &'static str {
+        let known = |kind: &str| self.windows.iter().any(|window| window.kind == kind);
+
+        if known("seven_day") && !known("five_hour") {
+            "seven_day"
+        } else {
+            "five_hour"
+        }
+    }
 }
 
 pub struct NewSession {
@@ -68,6 +121,7 @@ pub struct NewSession {
     pub cwd: String,
     pub permission_mode: String,
     pub model: Option<String>,
+    pub reasoning_level: Option<String>,
 }
 
 /// The user's response to a Waiting point.
@@ -94,6 +148,7 @@ pub struct SessionHub {
     changes: broadcast::Sender<Change>,
     info: Mutex<ClaudeInfo>,
     probing: AtomicBool,
+    usage: Mutex<UsageState>,
 }
 
 #[singleton]
@@ -104,6 +159,7 @@ async fn session_hub() -> laravel::Result<SessionHub> {
         sequences: Mutex::default(),
         changes: broadcast::channel(256).0,
         probing: AtomicBool::new(false),
+        usage: Mutex::default(),
         info: Mutex::new(ClaudeInfo {
             version: None,
             models: [
@@ -117,6 +173,12 @@ async fn session_hub() -> laravel::Result<SessionHub> {
             .map(|(value, label)| ModelOption {
                 value: value.to_owned(),
                 label: label.to_owned(),
+                reasoning_levels: if value == "haiku" {
+                    Vec::new()
+                } else {
+                    REASONING_LEVELS.map(str::to_owned).into()
+                },
+                more: false,
             })
             .collect(),
             commands: Vec::new(),
@@ -138,6 +200,7 @@ impl SessionHub {
             state: state::IDLE,
             permission_mode: new.permission_mode,
             model: new.model,
+            reasoning_level: new.reasoning_level,
         })
         .await?;
 
@@ -263,6 +326,57 @@ impl SessionHub {
         self.publish_state(session_id).await
     }
 
+    /// Switches the Session's model and Reasoning level from its next turn on.
+    pub async fn set_model(&self, session_id: i64, model: &str, reasoning_level: Option<&str>) -> laravel::Result<()> {
+        let session = Session::find_or_fail(session_id).await?;
+
+        if session.state == state::ENDED {
+            laravel::abort!(409, "This Session has ended.");
+        }
+
+        let mid_turn = session.state == state::WORKING
+            || self
+                .pending_waiting_points(session_id)
+                .await?
+                .iter()
+                .any(|waiting_point| waiting_point.request_id.is_some());
+
+        if mid_turn {
+            laravel::abort!(409, "Switch the model once this turn has finished.");
+        }
+
+        update!(Session::query().filter(Session::id.eq(session_id)) {
+            model: model,
+            reasoning_level: reasoning_level
+        })
+        .await?;
+
+        if let Some(claude) = self.running(session_id) {
+            let model = (model != "default").then_some(model);
+            claude.send(&protocol::set_model(&laravel::str::uuid().to_string(), model));
+
+            if let Some(level) = reasoning_level {
+                claude.send(&protocol::set_reasoning_level(&laravel::str::uuid().to_string(), level));
+            }
+        }
+
+        let label = self
+            .info
+            .lock()
+            .expect("claude info")
+            .models
+            .iter()
+            .find(|option| option.value == model)
+            .map_or_else(|| model.to_owned(), |option| option.label.clone());
+        let switched = match reasoning_level {
+            Some(level) => format!("Switched to {label} · {level}."),
+            None => format!("Switched to {label}."),
+        };
+
+        self.notice(session_id, &switched, "info").await?;
+        self.publish_state(session_id).await
+    }
+
     /// Closes the Session for good and ends its Claude Code process.
     pub async fn end(&self, session_id: i64) -> laravel::Result<()> {
         self.stop_process(session_id);
@@ -373,6 +487,145 @@ impl SessionHub {
         info
     }
 
+    /// The account's Usage limit, window by window. A window whose reset has passed shows as
+    /// unused, since nothing has been spent in it yet.
+    pub fn usage(&self) -> Usage {
+        let usage = self.usage.lock().expect("usage");
+        let now = laravel::now().timestamp().as_second();
+
+        let mut windows: Vec<ShownWindow> = usage
+            .windows
+            .iter()
+            .map(|window| {
+                let over = window.resets_at.is_some_and(|resets_at| resets_at <= now);
+
+                ShownWindow {
+                    kind: window.kind.clone(),
+                    used: if over { 0.0 } else { window.used },
+                    resets_at: window
+                        .resets_at
+                        .and_then(|at| laravel::time::Timestamp::from_second(at).ok()),
+                    reached: window.reached && !over,
+                }
+            })
+            .collect();
+
+        windows.sort_by_key(|window| match window.kind.as_str() {
+            "five_hour" => 0,
+            "seven_day" => 1,
+            _ => 2,
+        });
+
+        Usage {
+            windows,
+            // Credits only carry Claude Code past a limit, so they end when that window resets.
+            on_credits: usage.on_credits && usage.credits_until.is_none_or(|until| until > now),
+        }
+    }
+
+    /// The window Usage estimates count in.
+    pub fn estimated_window(&self) -> &'static str {
+        self.usage.lock().expect("usage").estimated_window()
+    }
+
+    /// When Claude Code may work again, if a window of the Usage limit is used up and no Usage
+    /// credits carry it on.
+    pub fn usage_resets_at(&self) -> Option<laravel::time::Timestamp> {
+        let usage = self.usage();
+
+        if usage.on_credits {
+            return None;
+        }
+
+        // A model's own weekly limit stops only that model, so it holds nothing back.
+        usage
+            .windows
+            .iter()
+            .filter(|window| window.reached && (window.kind == "five_hour" || window.kind == "seven_day"))
+            .filter_map(|window| window.resets_at)
+            .max()
+    }
+
+    /// Asks Claude Code for the Usage limit once, so pages have it before any Session has run.
+    pub fn ask_for_usage(&self) {
+        let ask = {
+            let mut usage = self.usage.lock().expect("usage");
+            !std::mem::replace(&mut usage.asked, true)
+        };
+
+        if ask {
+            laravel::task::spawn(pump::ask_for_usage());
+        }
+    }
+
+    /// Takes in the windows Claude Code reported. Says whether this report moved the account onto
+    /// Usage credits.
+    pub(crate) fn record_usage(&self, windows: Vec<protocol::UsageWindow>, on_credits: Option<bool>) -> bool {
+        let mut usage = self.usage.lock().expect("usage");
+
+        for window in windows {
+            let estimated = window.kind == usage.estimated_window();
+
+            match usage.windows.iter().position(|known| known.kind == window.kind) {
+                Some(index) => {
+                    let known = &usage.windows[index];
+
+                    if estimated && known.resets_at == window.resets_at {
+                        usage.risen += (window.used - known.used).max(0.0);
+                    } else if estimated {
+                        // A fresh window: what was spent before belongs to the old one.
+                        usage.risen = 0.0;
+                        usage.spent = 0.0;
+                    }
+
+                    usage.windows[index] = window;
+                }
+                None => usage.windows.push(window),
+            }
+        }
+
+        let was_on_credits = usage.on_credits;
+
+        if let Some(on_credits) = on_credits {
+            usage.on_credits = on_credits;
+            usage.credits_until = usage
+                .windows
+                .iter()
+                .filter(|window| window.reached)
+                .filter_map(|window| window.resets_at)
+                .max();
+        }
+
+        drop(usage);
+        self.changed("usage", 0);
+
+        on_credits == Some(true) && !was_on_credits
+    }
+
+    /// Takes in a Session's running total of what it spent. Once the window has moved and work
+    /// has been paid for since the last sample, the two make a new one.
+    pub(crate) fn spend(&self, session_id: i64, total: f64) -> Option<Sample> {
+        let mut usage = self.usage.lock().expect("usage");
+        let before = usage.totals.insert(session_id, total).unwrap_or(0.0);
+
+        // A total below the last one comes from a new Claude Code process, which counts afresh.
+        usage.spent += if total >= before { total - before } else { total };
+
+        if usage.risen <= 0.0 || usage.spent <= 0.0 {
+            return None;
+        }
+
+        let sample = Sample {
+            window: usage.estimated_window().to_owned(),
+            percent: usage.risen,
+            cost_usd: usage.spent,
+        };
+        usage.risen = 0.0;
+        usage.spent = 0.0;
+
+        Some(sample)
+    }
+
     pub fn is_running(&self, session_id: i64) -> bool {
         self.running(session_id).is_some()
     }
@@ -397,6 +650,25 @@ impl SessionHub {
         }
 
         Ok(())
+    }
+
+    /// The Reasoning level a Session of `model` starts at when nobody chose one: high, or the
+    /// nearest level below that the model supports. None for a model without levels.
+    pub fn default_reasoning_level(&self, model: Option<&str>) -> Option<String> {
+        let info = self.info.lock().expect("claude info");
+        let option = info
+            .models
+            .iter()
+            .find(|option| option.value == model.unwrap_or("default"))?;
+        let rank = |level: &str| REASONING_LEVELS.iter().position(|known| *known == level);
+        let high = rank("high");
+
+        option
+            .reasoning_levels
+            .iter()
+            .rfind(|level| rank(level) <= high)
+            .or(option.reasoning_levels.first())
+            .cloned()
     }
 
     pub(crate) async fn set_state(&self, session_id: i64, new_state: &str) -> laravel::Result<()> {
@@ -602,6 +874,7 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
         session_id: session.claude_session_id.clone(),
         resume: session.claude_started,
         model: session.model.clone().filter(|model| model != "default"),
+        reasoning_level: session.reasoning_level.clone(),
         permission_mode: session.permission_mode.clone(),
         mcp_config: Some(mcp_config),
         plugin_dir: plugin_dir.is_dir().then_some(plugin_dir),

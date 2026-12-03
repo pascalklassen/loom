@@ -23,13 +23,20 @@ export type SidebarData = {
     needs_you: number;
 };
 
+/** One window of the Usage limit: `five_hour`, `seven_day`, or a model's own such as `seven_day_fable`. */
+export type UsageWindow = { kind: string; used: number; resets_at: string | null; reached: boolean };
+
+export type Usage = { windows: UsageWindow[]; on_credits: boolean };
+
 export type SharedProps = {
     name: string;
     sidebar: SidebarData;
+    usage?: Usage;
     errors: Record<string, string>;
 };
 
-export type ClaudeModel = { value: string; label: string };
+/** A model Claude Code offers, with the Reasoning levels it supports from least to most. */
+export type ClaudeModel = { value: string; label: string; reasoning_levels: string[]; more: boolean };
 export type ClaudeCommand = { name: string; description: string };
 
 export type ClaudeInfo = {
@@ -47,6 +54,7 @@ export type SessionSummary = {
     state: SessionState;
     permission_mode: PermissionMode;
     model: string | null;
+    reasoning_level: string | null;
     cwd: string;
     last_seq: number;
 };
@@ -153,6 +161,7 @@ export type DraftTicket = {
     acceptance_criteria: string[];
     /** 1-based positions of the Tickets blocking this one. */
     blocked_by: number[];
+    size?: TicketSize;
 };
 
 export type TicketsDraftPayload = { tickets: DraftTicket[] };
@@ -178,7 +187,14 @@ export type Ticket = {
     state: TicketState;
     session_id: number | null;
     summary: string | null;
+    size: TicketSize | null;
+    estimate: UsageEstimate | null;
 };
+
+export type TicketSize = 'S' | 'M' | 'L';
+
+/** Loom's guess at a Ticket's share of a window of the Usage limit, in percent. */
+export type UsageEstimate = { window: string; low: number; high: number };
 
 export type ReviewFinding = {
     axis: 'standards' | 'spec';
@@ -200,7 +216,13 @@ export type Effort = {
     spec: { title: string; body: string; issue_number: number | null; issue_url: string | null } | null;
     review: { summary: string; findings: ReviewFinding[]; fixed: boolean } | null;
     pr: { title: string; body: string; number: number | null; url: string | null } | null;
-    next: { stage: Stage; label: string; blocked: string | null } | null;
+    next: {
+        stage: Stage;
+        label: string;
+        blocked: string | null;
+        /** The model the Stage's new Sessions start at, when moving into it starts any. */
+        model: { model: string | null; reasoning_level: string | null } | null;
+    } | null;
     ended_at: string | null;
 };
 

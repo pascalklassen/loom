@@ -1,11 +1,15 @@
 import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/components/effort/DraftDecision';
 import { EmptyPane, PanelColumn, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
+import { usePage } from '@inertiajs/react';
 import { TicketOutline } from '@/components/effort/TicketOutline';
+import { TicketSize } from '@/components/effort/TicketSize';
 import { blocksByPosition, sessionsOfKind, ticketsPayload } from '@/lib/effort';
 import { plural, ticketStateLabels } from '@/lib/labels';
-import type { EffortPageProps } from '@/types';
+import { totalEstimateText } from '@/lib/usage';
+import type { EffortPageProps, SharedProps } from '@/types';
 
 function TicketsAside({ drafts, tickets }: Pick<EffortPageProps, 'drafts' | 'tickets'>) {
+    const { usage } = usePage<SharedProps>().props;
     const ticketDrafts = drafts.filter((draft) => draft.kind === 'tickets');
     const latest = ticketDrafts[0];
 
@@ -13,12 +17,17 @@ function TicketsAside({ drafts, tickets }: Pick<EffortPageProps, 'drafts' | 'tic
     if (tickets.length > 0 && (latest === undefined || latest.status === 'approved')) {
         const ordered = [...tickets].sort((a, b) => a.position - b.position);
         const blocks = blocksByPosition(ordered);
+        const total = totalEstimateText(
+            ordered.map((ticket) => ticket.estimate),
+            usage,
+        );
 
         return (
             <PanelColumn>
                 <div className="flex flex-col gap-2">
                     {latest !== undefined && <DraftStatusLine draft={latest} />}
                     <h2 className="text-lg font-semibold tracking-tight">{plural(ordered.length, 'Ticket')}</h2>
+                    {total !== null && <p className="text-sm text-muted-foreground">{total}</p>}
                 </div>
                 <ol className="divide-y rounded-xl border">
                     {ordered.map((ticket) => (
@@ -31,10 +40,13 @@ function TicketsAside({ drafts, tickets }: Pick<EffortPageProps, 'drafts' | 'tic
                                 blockedBy={ticket.blocked_by}
                                 blocks={blocks.get(ticket.position) ?? []}
                                 trailing={
-                                    <span className="shrink-0 text-xs text-muted-foreground">
-                                        {ticket.issue_number === null ? '' : `Issue #${ticket.issue_number} · `}
-                                        {ticketStateLabels[ticket.state]}
-                                    </span>
+                                    <>
+                                        <TicketSize size={ticket.size} estimate={ticket.estimate} />
+                                        <span className="shrink-0 text-xs text-muted-foreground">
+                                            {ticket.issue_number === null ? '' : `Issue #${ticket.issue_number} · `}
+                                            {ticketStateLabels[ticket.state]}
+                                        </span>
+                                    </>
                                 }
                             />
                         </li>
@@ -85,6 +97,7 @@ function TicketsAside({ drafts, tickets }: Pick<EffortPageProps, 'drafts' | 'tic
                             acceptanceCriteria={ticket.acceptance_criteria}
                             blockedBy={ticket.blocked_by}
                             blocks={blocks.get(ticket.position) ?? []}
+                            trailing={<TicketSize size={ticket.size} />}
                         />
                     </li>
                 ))}

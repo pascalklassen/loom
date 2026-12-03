@@ -2,6 +2,8 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowUp, Check, Sparkles, X } from 'lucide-react';
 import { useState } from 'react';
 import { LoomMark } from '@/components/Logo';
+import { ModelPicker } from '@/components/ModelPicker';
+import { UsageWarning } from '@/components/UsageMeter';
 import { PageHeader } from '@/components/PageHeader';
 import { PermissionModeSelect, quietTrigger } from '@/components/PermissionModeSelect';
 import { commandName, PromptInput } from '@/components/PromptInput';
@@ -11,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDraft, usePreference } from '@/hooks/use-stored-state';
 import { permissionModes } from '@/lib/labels';
+import { defaultReasoningLevel, levelFor } from '@/lib/reasoning';
 import { cn } from '@/lib/utils';
 import type { ClaudeCommand, ClaudeInfo, PermissionMode } from '@/types';
 
@@ -91,6 +94,7 @@ export default function Home({ projects, claude }: HomeProps) {
     const [skill, setSkill] = useState<string | null>(null);
     const [rememberedProject, rememberProject] = usePreference('project', noProject);
     const [rememberedModel, rememberModel] = usePreference('model', '');
+    const [rememberedLevel, rememberLevel] = usePreference('reasoning-level', defaultReasoningLevel);
     const [rememberedMode, rememberMode] = usePreference('permission-mode', 'default');
     const [pickedProject, setPickedProject] = useState<string | null>(null);
     const [starting, setStarting] = useState(false);
@@ -98,9 +102,8 @@ export default function Home({ projects, claude }: HomeProps) {
     // A link from a Project page wins over the remembered choice, until the user picks here.
     const wantedProject = pickedProject ?? requestedProject ?? rememberedProject;
     const project = projects.some((candidate) => String(candidate.id) === wantedProject) ? wantedProject : noProject;
-    const model = claude.models.some((candidate) => candidate.value === rememberedModel)
-        ? rememberedModel
-        : (claude.models[0]?.value ?? null);
+    const model = claude.models.find((candidate) => candidate.value === rememberedModel) ?? claude.models[0] ?? null;
+    const reasoningLevel = model === null ? null : levelFor(model, rememberedLevel);
     const mode: PermissionMode = isPermissionMode(rememberedMode) ? rememberedMode : 'default';
 
     const canStart = !starting && (prompt.trim() !== '' || skill !== null);
@@ -115,7 +118,8 @@ export default function Home({ projects, claude }: HomeProps) {
             {
                 prompt: prompt.trim(),
                 project_id: project === noProject ? null : Number(project),
-                model,
+                model: model?.value ?? null,
+                reasoning_level: reasoningLevel,
                 permission_mode: mode,
                 skill,
             },
@@ -204,18 +208,16 @@ export default function Home({ projects, claude }: HomeProps) {
                             </Select>
 
                             {model !== null && (
-                                <Select value={model} onValueChange={rememberModel}>
-                                    <SelectTrigger size="sm" aria-label="Model" className={quietTrigger}>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent position="popper" align="start">
-                                        {claude.models.map((candidate) => (
-                                            <SelectItem key={candidate.value} value={candidate.value}>
-                                                {candidate.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <ModelPicker
+                                    models={claude.models}
+                                    value={{ model: model.value, reasoningLevel }}
+                                    onChange={(choice) => {
+                                        rememberModel(choice.model);
+                                        if (choice.reasoningLevel !== null) {
+                                            rememberLevel(choice.reasoningLevel);
+                                        }
+                                    }}
+                                />
                             )}
 
                             <PermissionModeSelect value={mode} onChange={rememberMode} />
@@ -235,6 +237,7 @@ export default function Home({ projects, claude }: HomeProps) {
                             </Button>
                         </div>
                     </form>
+                    <UsageWarning className="-mt-2 px-1" />
 
                     {errors.length > 0 && (
                         <div role="alert" className="flex flex-col gap-1 text-sm text-destructive">

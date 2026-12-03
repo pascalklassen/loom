@@ -41,6 +41,83 @@ async fn a_chat_records_what_was_said_and_ends_idle(app: Application) {
     assert_eq!(chat.last_seq, 3);
 }
 
+/// The fake Claude Code answers "which model" with the model and Reasoning level it runs at.
+async fn reported_model(session_id: i64, nth: usize) -> String {
+    eventually("Claude Code to say which model it runs", async || {
+        transcript(session_id)
+            .await
+            .iter()
+            .filter_map(|event| event.data["text"].as_str())
+            .filter(|text| text.starts_with("running "))
+            .nth(nth)
+            .map(str::to_owned)
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_chat_runs_at_the_model_and_reasoning_level_it_was_started_with(app: Application) {
+    app.post("/chats")
+        .json(json!({ "prompt": "which model", "model": "opus", "reasoning_level": "max" }))
+        .await
+        .assert_redirect();
+    let chat = latest_session().await;
+
+    assert_eq!(reported_model(chat.id, 0).await, "running opus at max");
+    assert_eq!(chat.reasoning_level.as_deref(), Some("max"));
+}
+
+#[laravel::test]
+async fn switching_model_between_turns_carries_on_the_same_conversation_and_says_so(app: Application) {
+    app.post("/chats")
+        .json(json!({ "prompt": "which model", "model": "sonnet", "reasoning_level": "low" }))
+        .await
+        .assert_redirect();
+    let chat = latest_session().await;
+    assert_eq!(reported_model(chat.id, 0).await, "running sonnet at low");
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.put(format!("/sessions/{}/model", chat.id))
+        .json(json!({ "model": "opus", "reasoning_level": "high" }))
+        .await
+        .assert_redirect();
+    app.post(format!("/sessions/{}/messages", chat.id))
+        .json(json!({ "text": "which model now" }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(reported_model(chat.id, 1).await, "running opus at high");
+
+    let notices: Vec<String> = transcript(chat.id)
+        .await
+        .iter()
+        .filter(|event| event.kind == "notice")
+        .map(|event| event.data["text"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(notices, ["Switched to Opus · high."]);
+}
+
+#[laravel::test]
+async fn a_session_keeps_its_model_while_a_turn_is_working(app: Application) {
+    let chat = start_chat(&app, "hang forever").await;
+    session_in_state(chat.id, state::WORKING).await;
+
+    app.put(format!("/sessions/{}/model", chat.id))
+        .json(json!({ "model": "opus", "reasoning_level": "high" }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(Session::find_or_fail(chat.id).await.unwrap().model, None);
+}
+
+#[laravel::test]
+async fn a_chat_refuses_a_reasoning_level_claude_code_doesnt_know(app: Application) {
+    app.post("/chats")
+        .json(json!({ "prompt": "hello", "reasoning_level": "extreme" }))
+        .await
+        .assert_invalid(&["reasoning_level"]);
+}
+
 #[laravel::test]
 async fn a_chat_needs_a_message_or_a_skill(app: Application) {
     app.post("/chats")

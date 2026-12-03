@@ -36,6 +36,7 @@ pub struct StageSetup {
     pub skill: String,
     pub permission_mode: String,
     pub model: Option<String>,
+    pub reasoning_level: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -54,6 +55,7 @@ struct StageFile {
     skill: Option<String>,
     permission_mode: Option<String>,
     model: Option<String>,
+    reasoning_level: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -88,6 +90,7 @@ impl ProjectConfig {
             skill: declared.skill.unwrap_or_else(|| skill.to_owned()),
             permission_mode: declared.permission_mode.unwrap_or_else(|| permission_mode.to_owned()),
             model: declared.model,
+            reasoning_level: declared.reasoning_level,
         }
     }
 
@@ -200,6 +203,14 @@ fn parse_config(text: &str) -> Result<ConfigFile, String> {
         {
             return Err(format!(
                 "stages.{stage}.permission_mode is `{mode}`, which Loom doesn't offer"
+            ));
+        }
+
+        if let Some(level) = &setup.reasoning_level
+            && !crate::models::session::REASONING_LEVELS.contains(&level.as_str())
+        {
+            return Err(format!(
+                "stages.{stage}.reasoning_level is `{level}`, but must be low, medium, high, xhigh or max"
             ));
         }
     }

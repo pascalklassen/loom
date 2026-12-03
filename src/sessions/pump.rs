@@ -11,9 +11,10 @@ use crate::claude::protocol::{self, ASK_USER_QUESTION};
 use crate::claude::{Block, Claude, Incoming, Output, Role};
 use crate::models::session::state;
 use crate::models::waiting_point::{kind, status};
-use crate::models::{Session, WaitingPoint};
+use crate::models::{Session, UsageSample, WaitingPoint};
 
 pub const INITIALIZE: &str = "loom-initialize";
+const USAGE: &str = "loom-usage";
 
 /// A tool result can be a whole file; the Transcript keeps enough of it to read.
 const RESULT_LIMIT: usize = 30_000;
@@ -127,6 +128,16 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             update!(Session::query().filter(Session::id.eq(session_id)) { permission_mode: permission_mode }).await?;
             hub.publish_state(session_id).await?;
         }
+        Incoming::Usage { windows, on_credits } => {
+            if hub.record_usage(windows, Some(on_credits)) {
+                hub.notice(
+                    session_id,
+                    "The Usage limit is reached, so this Session now runs on Usage credits.",
+                    "warning",
+                )
+                .await?;
+            }
+        }
         Incoming::Retrying { attempt, error } => {
             let text = format!("Claude Code is retrying after an API error ({error}, attempt {attempt}).");
             hub.notice(session_id, &text, "warning").await?;
@@ -151,6 +162,16 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             )
             .await?;
 
+            if let Some(sample) = cost_usd.and_then(|total| hub.spend(session_id, total)) {
+                create!(UsageSample {
+                    window: sample.window,
+                    percent: sample.percent,
+                    cost_usd: sample.cost_usd,
+                    created_at: laravel::now(),
+                })
+                .await?;
+            }
+
             // A request the turn was waiting on can't outlive the turn.
             for waiting_point in hub.pending_waiting_points(session_id).await? {
                 if waiting_point.request_id.is_some() {
@@ -159,10 +180,21 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             }
 
             let session = Session::find_or_fail(session_id).await?;
+            let limited = is_error.then(|| hub.usage_resets_at()).flatten();
 
             if session.state != state::ENDED {
-                hub.set_state(session_id, state::IDLE).await?;
-                hub.settle(session_id).await?;
+                match limited {
+                    Some(resets_at) => {
+                        let text = format!("Usage limit reached. It resets at {}.", local_time(resets_at));
+
+                        hub.notice(session_id, &text, "warning").await?;
+                        hub.set_state(session_id, state::INTERRUPTED).await?;
+                    }
+                    None => {
+                        hub.set_state(session_id, state::IDLE).await?;
+                        hub.settle(session_id).await?;
+                    }
+                }
             }
 
             crate::factory::turn_ended(&session).await?;
@@ -303,9 +335,24 @@ fn claude_info(response: &Value) -> ClaudeInfo {
             models
                 .iter()
                 .filter_map(|model| {
+                    let reasoning_levels = match model["supportsEffort"].as_bool() {
+                        Some(true) => model["supportedEffortLevels"]
+                            .as_array()
+                            .map(|levels| {
+                                levels
+                                    .iter()
+                                    .filter_map(|level| level.as_str().map(str::to_owned))
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                        _ => Vec::new(),
+                    };
+
                     Some(ModelOption {
                         value: model["value"].as_str()?.to_owned(),
                         label: model["displayName"].as_str()?.to_owned(),
+                        reasoning_levels,
+                        more: model["overflow"].as_bool().unwrap_or(false),
                     })
                 })
                 .collect()
@@ -331,6 +378,57 @@ fn claude_info(response: &Value) -> ClaudeInfo {
         version: response["claude_code_version"].as_str().map(str::to_owned),
         models,
         commands,
+    }
+}
+
+/// How the user reads a moment: the time of day on this computer, with the day when it isn't today.
+fn local_time(at: laravel::time::Timestamp) -> String {
+    let zone = laravel::time::tz::TimeZone::system();
+    let at = at.to_zoned_datetime(zone.clone());
+
+    if at.date() == laravel::now().with_time_zone(zone).date() {
+        at.strftime("%H:%M").to_string()
+    } else {
+        at.strftime("%a %-d %b, %H:%M").to_string()
+    }
+}
+
+/// Starts Claude Code only to ask how much of the Usage limit is used, then lets it go.
+pub async fn ask_for_usage() {
+    let Ok(hub) = laravel::resolve::<SessionHub>().await else {
+        return;
+    };
+
+    let asked = async {
+        let launch = super::probe_launch().await.ok()?;
+        let (claude, mut output) = Claude::start(&launch).ok()?;
+
+        claude.send(&protocol::initialize(INITIALIZE));
+        claude.send(&protocol::get_usage(USAGE));
+
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            while let Some(Output::Message(message)) = output.recv().await {
+                match protocol::parse(&message) {
+                    Incoming::Response {
+                        request_id,
+                        success,
+                        response,
+                    } if request_id == USAGE => return success.then(|| protocol::usage_windows(&response)),
+                    _ => {}
+                }
+            }
+
+            None
+        })
+        .await;
+
+        claude.kill();
+
+        answer.ok().flatten()
+    };
+
+    if let Some(windows) = asked.await {
+        hub.record_usage(windows, None);
     }
 }
 
@@ -371,5 +469,42 @@ pub async fn probe() {
     match asked.await {
         Some(info) => hub.remember(info),
         None => hub.probe_failed(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_model_carries_the_reasoning_levels_it_supports() {
+        let info = claude_info(&json!({
+            "claude_code_version": "2.1.335",
+            "models": [
+                { "value": "opus", "displayName": "Opus 5.5", "supportsEffort": true,
+                  "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max"] },
+                { "value": "haiku-4-5", "displayName": "Haiku 4.5", "supportsThinkingOff": true, "overflow": true },
+            ],
+        }));
+
+        let shown: Vec<(&str, Vec<&str>, bool)> = info
+            .models
+            .iter()
+            .map(|model| {
+                (
+                    model.value.as_str(),
+                    model.reasoning_levels.iter().map(String::as_str).collect(),
+                    model.more,
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            shown,
+            [
+                ("opus", vec!["low", "medium", "high", "xhigh", "max"], false),
+                ("haiku-4-5", vec![], true),
+            ]
+        );
     }
 }

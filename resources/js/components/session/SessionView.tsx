@@ -175,6 +175,8 @@ function SessionViewBody({ session, claude, className }: SessionViewProps) {
                     sessionId={session.id}
                     status={status}
                     commands={claude.commands}
+                    models={claude.models}
+                    model={{ model: session.model ?? 'default', reasoningLevel: session.reasoning_level }}
                     openWaitingPoints={openWaitingPoints}
                     reconnecting={reconnecting}
                     onModeChange={setMode}

@@ -19,6 +19,7 @@ pub struct Session {
     pub state: String,
     pub permission_mode: String,
     pub model: Option<String>,
+    pub reasoning_level: Option<String>,
     #[default]
     pub last_seq: i64,
     pub created_at: Timestamp,
@@ -53,5 +54,8 @@ pub mod state {
         }
     }
 }
+
+/// The Reasoning levels Claude Code knows, from least to most.
+pub const REASONING_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 pub const PERMISSION_MODES: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];

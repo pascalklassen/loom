@@ -16,6 +16,10 @@ pub struct Ticket {
     pub worktree_path: Option<String>,
     pub session_id: Option<i64>,
     pub summary: Option<String>,
+    /// S, M or L, as Claude Code judged the Ticket when it drafted it.
+    pub size: Option<String>,
+    /// What the Ticket's Session spent, once the Ticket is done.
+    pub cost_usd: Option<f64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -30,6 +34,8 @@ impl Ticket {
         serde_json::from_value(self.acceptance_criteria.clone()).unwrap_or_default()
     }
 }
+
+pub const SIZES: [&str; 3] = ["S", "M", "L"];
 
 pub mod state {
     pub const PENDING: &str = "pending";

@@ -12,6 +12,7 @@ pub mod projects;
 pub mod session_events;
 pub mod session_interrupts;
 pub mod session_messages;
+pub mod session_models;
 pub mod session_modes;
 pub mod sessions;
 pub mod shutdowns;

@@ -12,6 +12,28 @@ _Avoid_: Repo, workspace
 The locally installed Claude agent, with its own login, plugins and permissions, that Loom drives rather than reimplements.
 _Avoid_: The CLI, the model
 
+**Reasoning level**:
+How hard Claude Code thinks before it answers, from low to max, chosen alongside the model. Each model supports its own set of levels, and some support none.
+_Avoid_: Effort, thinking, thinking budget
+
+**Usage limit**:
+How much of the user's Claude subscription Claude Code may spend before Anthropic stops it, measured as the share used of each window the account has: a 5-hour window, a Weekly limit, and on some plans a weekly limit for Fable models alone.
+_Avoid_: Rate limit, quota
+
+**5-hour window**:
+The Usage limit that resets five hours after it starts counting.
+
+**Weekly limit**:
+The Usage limit across all models that resets once a week.
+
+**Usage credits**:
+Paid usage that lets Claude Code carry on past a Usage limit instead of stopping.
+_Avoid_: Overage, extra usage
+
+**Usage estimate**:
+Loom's guess, as a range, at how much of the 5-hour window a Ticket will use, or of the Weekly limit for an account without one, from the size Claude Code gave it and what earlier Tickets of that size used.
+_Avoid_: Cost, budget
+
 **Session**:
 One resumable Claude Code conversation. A Chat is one Session; an Effort owns several.
 _Avoid_: Run, thread

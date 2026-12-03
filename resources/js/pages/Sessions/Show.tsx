@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Ellipsis } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { choiceLabel } from '@/components/ModelPicker';
 import { PageHeader, type Crumb } from '@/components/PageHeader';
 import { SessionView } from '@/components/session/SessionView';
 import { SessionStateBadge } from '@/components/SessionStateBadge';
@@ -36,7 +37,10 @@ export default function Show({ session, project, effort, claude }: ShowProps) {
         crumbs.push({ label: effort.title, href: `/efforts/${effort.id}` });
     }
 
-    const model = claude.models.find((candidate) => candidate.value === session.model)?.label ?? session.model;
+    const model =
+        session.model === null
+            ? null
+            : choiceLabel(claude.models, { model: session.model, reasoningLevel: session.reasoning_level });
 
     return (
         <>

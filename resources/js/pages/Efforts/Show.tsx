@@ -10,6 +10,7 @@ import { SessionPane } from '@/components/effort/SessionPane';
 import { SpecPanel } from '@/components/effort/SpecPanel';
 import { StageRail } from '@/components/effort/StageRail';
 import { TicketsPanel } from '@/components/effort/TicketsPanel';
+import { type ModelChoice, ModelPicker } from '@/components/ModelPicker';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,6 +22,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
 import { stageLabels } from '@/lib/labels';
+import { levelFor } from '@/lib/reasoning';
 import type { EffortPageProps, Stage } from '@/types';
 
 function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) {
@@ -60,13 +62,31 @@ export default function Show(props: EffortPageProps) {
     const [lookingBack, setLookingBack] = useState<{ from: Stage; at: Stage } | null>(null);
     const viewed = lookingBack !== null && lookingBack.from === effort.stage ? lookingBack.at : effort.stage;
     const next = effort.next;
+    // A model picked for one move doesn't carry over to the next.
+    const [picked, setPicked] = useState<{ stage: Stage; choice: ModelChoice } | null>(null);
+    const stageDefault = (): ModelChoice | null => {
+        if (next?.model == null) {
+            return null;
+        }
+        const model = next.model.model ?? 'default';
+        const known = props.claude.models.find((candidate) => candidate.value === model);
+
+        return {
+            model,
+            reasoningLevel: next.model.reasoning_level ?? (known ? levelFor(known, null) : null),
+        };
+    };
+    const pickedHere = picked !== null && picked.stage === next?.stage ? picked.choice : null;
+    const choice = pickedHere ?? stageDefault();
 
     const advance = () => {
-        router.post(
-            `/efforts/${effort.id}/advance`,
-            {},
-            { preserveScroll: true, onStart: () => setAdvancing(true), onFinish: () => setAdvancing(false) },
-        );
+        const chosen = pickedHere ? { model: pickedHere.model, reasoning_level: pickedHere.reasoningLevel } : {};
+
+        router.post(`/efforts/${effort.id}/advance`, chosen, {
+            preserveScroll: true,
+            onStart: () => setAdvancing(true),
+            onFinish: () => setAdvancing(false),
+        });
     };
 
     return (
@@ -84,6 +104,14 @@ export default function Show(props: EffortPageProps) {
                     </span>
                 }
             >
+                {next !== null && choice !== null && (
+                    <ModelPicker
+                        models={props.claude.models}
+                        value={choice}
+                        onChange={(changed) => setPicked({ stage: next.stage, choice: changed })}
+                        disabled={next.blocked !== null || advancing || effort.busy !== null}
+                    />
+                )}
                 {next !== null && (
                     <Button
                         size="sm"

@@ -152,6 +152,7 @@ fn ticket(title: &str, blocked_by: &[i64]) -> Value {
         "what_to_build": format!("Build {title}."),
         "acceptance_criteria": ["It works."],
         "blocked_by": blocked_by,
+        "size": "M",
     })
 }
 
@@ -567,4 +568,136 @@ async fn ending_an_effort_ends_its_sessions_and_removes_its_worktrees_and_branch
 
     app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
     assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().ended_at, ended.ended_at);
+}
+
+#[laravel::test]
+async fn a_stage_runs_at_its_projects_model_unless_the_user_picks_another_when_moving_into_it(app: Application) {
+    let effort = start_effort(
+        &app,
+        "models",
+        &[(
+            "config.yaml",
+            "stages:\n  tickets:\n    model: sonnet\n    reasoning_level: medium\n  implement:\n    model: sonnet\n",
+        )],
+    )
+    .await;
+
+    let grill = session_of(effort.id, kind::GRILL).await;
+    assert_eq!(
+        (grill.model.as_deref(), grill.reasoning_level.as_deref()),
+        (None, Some("high")),
+        "a Stage nobody chose a level for starts at high"
+    );
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+
+    let slicer = session_of(effort.id, kind::TICKETS).await;
+    assert_eq!(
+        (slicer.model.as_deref(), slicer.reasoning_level.as_deref()),
+        (Some("sonnet"), Some("medium"))
+    );
+
+    app.post(format!("/efforts/{}/advance", effort.id))
+        .json(json!({ "model": "opus", "reasoning_level": "max" }))
+        .await
+        .assert_redirect();
+
+    let first = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let implementer = Session::find_or_fail(first.session_id.unwrap()).await.unwrap();
+    assert_eq!(
+        (implementer.model.as_deref(), implementer.reasoning_level.as_deref()),
+        (Some("opus"), Some("max"))
+    );
+}
+
+#[laravel::test]
+async fn no_ticket_starts_while_the_usage_limit_is_reached_and_they_start_once_it_resets(app: Application) {
+    let effort = start_effort(&app, "limited", &[]).await;
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+
+    app.post("/chats")
+        .json(json!({ "prompt": "hit the limit" }))
+        .await
+        .assert_redirect();
+    let chat = Session::query()
+        .order_by(Session::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    session_in_state(chat.id, state::INTERRUPTED).await;
+
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    app.tick("start-held-tickets").await.unwrap();
+
+    assert_eq!(
+        ticket_in_state(effort.id, 1, ticket_state::PENDING).await.session_id,
+        None
+    );
+
+    app.travel(2.hours());
+    app.tick("start-held-tickets").await.unwrap();
+
+    assert!(
+        ticket_in_state(effort.id, 1, ticket_state::STUCK)
+            .await
+            .session_id
+            .is_some()
+    );
+}
+
+#[laravel::test]
+async fn each_ticket_carries_the_size_claude_code_gave_it(app: Application) {
+    let effort = start_effort(&app, "sizes", &[]).await;
+
+    through_tickets(
+        &app,
+        &effort,
+        json!([ticket("Greeting text", &[]), { "title": "Docs", "what_to_build": "Write docs.",
+            "acceptance_criteria": ["Read well."], "blocked_by": [1], "size": "S" }]),
+    )
+    .await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("tickets.0.size", "M")
+        .equals("tickets.1.size", "S")
+        .equals("tickets.1.estimate", Value::Null);
+}
+
+#[laravel::test]
+async fn a_ticket_without_a_size_is_sent_back(app: Application) {
+    let effort = start_effort(&app, "unsized", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    advance(&app, &effort, stage::SPEC).await;
+    session_in_state(grill.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "No greeting." }),
+    )
+    .await;
+    let draft = pending_draft(effort.id, "spec").await;
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    settled(effort.id).await;
+    advance(&app, &effort, stage::TICKETS).await;
+    let slicer = session_of(effort.id, kind::TICKETS).await;
+    session_in_state(slicer.id, state::IDLE).await;
+
+    let refused = call_tool(
+        &app,
+        &slicer,
+        "submit_tickets",
+        json!({ "tickets": [{ "title": "Docs", "what_to_build": "Write docs.", "acceptance_criteria": [], "blocked_by": [] }] }),
+    )
+    .await;
+
+    assert_eq!(refused["isError"], true);
+    assert!(refused.to_string().contains("size"), "{refused}");
 }

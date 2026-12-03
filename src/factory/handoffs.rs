@@ -98,8 +98,13 @@ fn definition(tool: &str) -> Value {
                                 "items": { "type": "integer" },
                                 "description": "1-based positions, in this list, of the Tickets that block this one.",
                             },
+                            "size": {
+                                "type": "string",
+                                "enum": ["S", "M", "L"],
+                                "description": "How much work the Ticket is, next to the others: S, M or L.",
+                            },
                         },
-                        "required": ["title", "what_to_build", "acceptance_criteria", "blocked_by"],
+                        "required": ["title", "what_to_build", "acceptance_criteria", "blocked_by", "size"],
                     },
                 },
             }),
@@ -266,6 +271,13 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
             )));
         };
 
+        let Some(size) = text(ticket, "size").filter(|size| crate::models::ticket::SIZES.contains(&size.as_str()))
+        else {
+            return Ok(Outcome::refused(format!(
+                "Ticket {position} needs a `size`: S, M or L."
+            )));
+        };
+
         let blocked_by: Vec<i64> = ticket["blocked_by"]
             .as_array()
             .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
@@ -284,6 +296,7 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
             "what_to_build": what_to_build,
             "acceptance_criteria": ticket["acceptance_criteria"].as_array().cloned().unwrap_or_default(),
             "blocked_by": blocked_by,
+            "size": size,
         }));
     }
 

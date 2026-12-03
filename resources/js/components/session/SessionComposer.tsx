@@ -1,15 +1,17 @@
 import { Link, router } from '@inertiajs/react';
 import { ArrowUp, Square } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { type ModelChoice, ModelPicker } from '@/components/ModelPicker';
 import { PermissionModeSelect } from '@/components/PermissionModeSelect';
 import { PromptInput } from '@/components/PromptInput';
 import { attentionText } from '@/components/SessionStateBadge';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { UsageWarning } from '@/components/UsageMeter';
 import { useDraft } from '@/hooks/use-stored-state';
 import type { LiveStatus } from '@/lib/transcript';
 import { cn } from '@/lib/utils';
-import type { ClaudeCommand, PermissionMode } from '@/types';
+import type { ClaudeCommand, ClaudeModel, PermissionMode } from '@/types';
 
 const visit = { preserveScroll: true, preserveState: true } as const;
 
@@ -17,6 +19,9 @@ type SessionComposerProps = {
     sessionId: number;
     status: LiveStatus;
     commands: ClaudeCommand[];
+    models: ClaudeModel[];
+    /** The model and Reasoning level the Session runs at. */
+    model: ModelChoice;
     /** Waiting points still open in this Session. */
     openWaitingPoints: number;
     reconnecting: boolean;
@@ -84,6 +89,8 @@ export function SessionComposer({
     sessionId,
     status,
     commands,
+    models,
+    model,
     openWaitingPoints,
     reconnecting,
     onModeChange,
@@ -134,6 +141,14 @@ export function SessionComposer({
         inputRef.current?.focus();
     };
 
+    const switchModel = (choice: ModelChoice) => {
+        router.put(
+            `/sessions/${sessionId}/model`,
+            { model: choice.model, reasoning_level: choice.reasoningLevel },
+            visit,
+        );
+    };
+
     return (
         <div className="shrink-0 px-4 pb-4">
             <div className="mx-auto w-full max-w-3xl">
@@ -163,6 +178,15 @@ export function SessionComposer({
                     />
                     <div className="flex items-center gap-1.5 px-2 pb-2">
                         <PermissionModeSelect value={status.permission_mode} onChange={changeMode} disabled={ended} />
+                        {models.length > 0 && (
+                            <ModelPicker
+                                models={models}
+                                value={model}
+                                onChange={switchModel}
+                                disabled={ended || running}
+                                disabledReason={running ? 'Switch the model once this turn has finished.' : undefined}
+                            />
+                        )}
                         <div className="ml-auto flex items-center gap-1.5">
                             {running && (
                                 <Button variant="outline" size="sm" onClick={stop} disabled={stopping}>
@@ -176,6 +200,7 @@ export function SessionComposer({
                         </div>
                     </div>
                 </div>
+                {!ended && <UsageWarning className="px-1 pt-1.5" />}
             </div>
         </div>
     );

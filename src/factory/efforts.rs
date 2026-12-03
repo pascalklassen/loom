@@ -7,6 +7,7 @@ use laravel::model::{create, update};
 use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
 
+use super::estimates;
 use super::project_config::{self, ProjectConfig};
 use super::{gates, git, github};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
@@ -22,6 +23,15 @@ pub struct Next {
     pub stage: &'static str,
     pub label: &'static str,
     pub blocked: Option<String>,
+    /// The model the Stage's new Sessions start at unless the user picks another, when moving
+    /// into the Stage starts any.
+    pub model: Option<StageModel>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StageModel {
+    pub model: Option<String>,
+    pub reasoning_level: Option<String>,
 }
 
 /// One lock per Effort: Tickets finish in parallel, but their branches join the Effort's branch
@@ -49,7 +59,7 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
 }
 
 /// Starts an Effort: cuts its branch and Worktree from the Base branch and opens the Grill.
-pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Result<Effort> {
+pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<ModelChoice>) -> laravel::Result<Effort> {
     let config = project_config::load(&project.path).await;
     let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
     let branch = format!("loom/{slug}");
@@ -67,6 +77,8 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
         branch: branch,
         worktree_path: &worktree,
         stage: stage::GRILL,
+        stage_model: choice.as_ref().map(|choice| choice.model.clone()),
+        stage_reasoning_level: choice.and_then(|choice| choice.reasoning_level),
     })
     .await?;
 
@@ -105,12 +117,14 @@ pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> 
             Next {
                 stage: stage::SPEC,
                 label: "Write the Spec",
+                model: None,
                 blocked: working.then(|| "Claude Code is still working.".to_owned()),
             }
         }
         stage::SPEC => Next {
             stage: stage::TICKETS,
             label: "Break into Tickets",
+            model: None,
             blocked: effort.spec_body.is_none().then(|| "Approve the Spec first.".to_owned()),
         },
         stage::TICKETS => {
@@ -119,6 +133,7 @@ pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> 
             Next {
                 stage: stage::IMPLEMENT,
                 label: "Start implementing",
+                model: None,
                 blocked: (!approved).then(|| "Approve the Tickets first.".to_owned()),
             }
         }
@@ -131,6 +146,7 @@ pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> 
             Next {
                 stage: stage::REVIEW,
                 label: "Start the Review",
+                model: None,
                 blocked: (open > 0).then(|| format!("{open} of the Tickets are not done yet.")),
             }
         }
@@ -142,6 +158,7 @@ pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> 
             Next {
                 stage: stage::GATES,
                 label: "Run the Gates",
+                model: None,
                 blocked: if effort.review.is_none() {
                     Some("The review isn't in yet.".to_owned())
                 } else if fixing {
@@ -154,6 +171,7 @@ pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> 
         stage::GATES => Next {
             stage: stage::MERGE,
             label: "Prepare the merge",
+            model: None,
             blocked: if has_remote {
                 merge_gates_blocker(effort, config).await?
             } else {
@@ -163,14 +181,37 @@ pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> 
         _ => return Ok(None),
     };
 
+    let opens = match next.stage {
+        stage::TICKETS => Some("tickets"),
+        stage::IMPLEMENT => Some("implement"),
+        stage::REVIEW => Some("review"),
+        stage::MERGE => Some("pr"),
+        _ => None,
+    };
+
     Ok(Some(Next {
         blocked: blocked_by_work.or(next.blocked),
+        model: opens.map(|stage_name| {
+            let setup = config.stage(stage_name);
+
+            StageModel {
+                model: setup.model,
+                reasoning_level: setup.reasoning_level,
+            }
+        }),
         ..next
     }))
 }
 
+/// The model and Reasoning level the user picked for a Stage, over the Project's default.
+#[derive(Debug, Clone)]
+pub struct ModelChoice {
+    pub model: String,
+    pub reasoning_level: Option<String>,
+}
+
 /// Moves the Effort to its next Stage, as the user asked, and starts that Stage's work.
-pub async fn advance(effort_id: i64) -> laravel::Result<()> {
+pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Result<()> {
     let mut effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project.path).await;
@@ -186,7 +227,9 @@ pub async fn advance(effort_id: i64) -> laravel::Result<()> {
 
     update!(effort {
         stage: next.stage,
-        error: None::<String>
+        error: None::<String>,
+        stage_model: choice.as_ref().map(|choice| choice.model.clone()),
+        stage_reasoning_level: choice.as_ref().and_then(|choice| choice.reasoning_level.clone())
     })
     .await?;
 
@@ -340,6 +383,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
                 what_to_build: ticket["what_to_build"].as_str().unwrap_or_default(),
                 acceptance_criteria: (ticket["acceptance_criteria"].clone()),
                 blocked_by: (ticket["blocked_by"].clone()),
+                size: ticket["size"].as_str().map(str::to_owned),
                 state: ticket_state::PENDING,
             })
             .await?;
@@ -411,6 +455,11 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         return Ok(());
     }
 
+    // A Ticket started now would only stop at the limit, so it waits for the reset.
+    if hub().await?.usage_resets_at().is_some() {
+        return Ok(());
+    }
+
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project.path).await;
     let tickets = tickets_of(effort_id).await?;
@@ -447,6 +496,20 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     }
 
     hub().await?.changed("efforts", effort_id);
+
+    Ok(())
+}
+
+/// Starts the Tickets that waited for the Usage limit to reset.
+pub async fn start_held_tickets() -> laravel::Result<()> {
+    let implementing = Effort::query()
+        .filter(Effort::stage.eq(stage::IMPLEMENT) & Effort::ended_at.is_null())
+        .get()
+        .await?;
+
+    for effort in implementing {
+        schedule(effort.id).await?;
+    }
 
     Ok(())
 }
@@ -623,7 +686,8 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     git::output(&effort.worktree_path, &["merge", "--ff-only", &branch]).await?;
 
     update!(ticket {
-        state: ticket_state::DONE
+        state: ticket_state::DONE,
+        cost_usd: estimates::session_cost(session_id).await?
     })
     .await?;
     hub.notice(session_id, "Loom merged this Ticket into the Effort's branch.", "info")
@@ -1031,20 +1095,25 @@ async fn open_session(
     ticket_id: Option<i64>,
 ) -> laravel::Result<Session> {
     let setup = config.stage(stage_name);
+    let (model, reasoning_level) = match &effort.stage_model {
+        Some(model) => (Some(model.clone()), effort.stage_reasoning_level.clone()),
+        None => (setup.model, setup.reasoning_level),
+    };
+    let hub = hub().await?;
+    let reasoning_level = reasoning_level.or_else(|| hub.default_reasoning_level(model.as_deref()));
 
-    hub()
-        .await?
-        .create(NewSession {
-            project_id: Some(effort.project_id),
-            effort_id: Some(effort.id),
-            ticket_id,
-            kind: session_kind,
-            title,
-            cwd: cwd.to_owned(),
-            permission_mode: setup.permission_mode,
-            model: setup.model,
-        })
-        .await
+    hub.create(NewSession {
+        project_id: Some(effort.project_id),
+        effort_id: Some(effort.id),
+        ticket_id,
+        kind: session_kind,
+        title,
+        cwd: cwd.to_owned(),
+        permission_mode: setup.permission_mode,
+        model,
+        reasoning_level,
+    })
+    .await
 }
 
 /// The Effort's most recent Session of a kind.

@@ -26,6 +26,22 @@ pub enum Block {
     },
 }
 
+/// One window of the account's Usage limit: `five_hour`, `seven_day`, or a model's own weekly
+/// limit such as `seven_day_fable`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsageWindow {
+    pub kind: String,
+    /// The share of the window used, in percent. It can pass 100.
+    pub used: f64,
+    /// When the window starts afresh, in Unix seconds.
+    pub resets_at: Option<i64>,
+    /// Whether Claude Code stops here unless Usage credits carry it on.
+    pub reached: bool,
+}
+
+/// Windows Claude Code reports that are not a limit of their own.
+const NOT_A_WINDOW: [&str; 2] = ["seven_day_overage_included", "seven_day_oauth_apps"];
+
 /// A line Claude Code wrote, reduced to what Loom acts on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
@@ -77,6 +93,12 @@ pub enum Incoming {
     ModeChanged {
         permission_mode: String,
     },
+    /// How much of the account's Usage limit is used, for the windows that changed.
+    Usage {
+        windows: Vec<UsageWindow>,
+        /// Whether Claude Code carries on past a limit on Usage credits.
+        on_credits: bool,
+    },
     /// Claude Code is retrying the API after an error such as a rate limit.
     Retrying {
         attempt: i64,
@@ -101,6 +123,7 @@ pub fn parse(message: &Value) -> Incoming {
             duration_ms: message["duration_ms"].as_i64(),
             cost_usd: message["total_cost_usd"].as_f64(),
         },
+        "rate_limit_event" => parse_usage(&message["rate_limit_info"]),
         "control_request" => parse_control_request(message),
         "control_cancel_request" => match text(&message["request_id"]) {
             Some(request_id) => Incoming::RequestCancelled { request_id },
@@ -139,6 +162,81 @@ fn parse_system(message: &Value) -> Incoming {
         },
         _ => Incoming::Other,
     }
+}
+
+fn parse_usage(info: &Value) -> Incoming {
+    let window = |kind: &str, window: &Value| UsageWindow {
+        kind: kind.to_owned(),
+        used: percent(window["utilization"].as_f64().unwrap_or_default() * 100.0),
+        resets_at: window["resetsAt"].as_i64(),
+        reached: window["status"] == "rejected",
+    };
+
+    let windows = match info["unifiedWindows"].as_object() {
+        Some(windows) => windows
+            .iter()
+            .filter(|(kind, _)| kind.starts_with("five_hour") || kind.starts_with("seven_day"))
+            .filter(|(kind, _)| !NOT_A_WINDOW.contains(&kind.as_str()))
+            // A window with no share used is one the account doesn't have.
+            .filter(|(_, window)| window["utilization"].is_number() || window["status"] == "rejected")
+            .map(|(kind, value)| window(kind, value))
+            .collect(),
+        // An older Claude Code reports only the window that limits the account now.
+        None => match info["rateLimitType"].as_str() {
+            Some(kind) if !NOT_A_WINDOW.contains(&kind) && kind != "overage" => {
+                let mut limiting = window(kind, info);
+
+                if limiting.reached && info["utilization"].is_null() {
+                    limiting.used = 100.0;
+                }
+
+                vec![limiting]
+            }
+            _ => Vec::new(),
+        },
+    };
+
+    Incoming::Usage {
+        windows,
+        on_credits: info["isUsingOverage"].as_bool().unwrap_or(false),
+    }
+}
+
+/// The windows in Claude Code's answer to `get_usage`, which counts in percent and dates in text.
+pub fn usage_windows(response: &Value) -> Vec<UsageWindow> {
+    let limits = &response["rate_limits"];
+    let window = |kind: String, window: &Value| {
+        Some(UsageWindow {
+            kind,
+            used: percent(window["utilization"].as_f64()?),
+            resets_at: window["resets_at"]
+                .as_str()
+                .and_then(|at| at.parse::<laravel::time::Timestamp>().ok())
+                .map(|at| at.as_second()),
+            reached: false,
+        })
+    };
+
+    let mut windows: Vec<UsageWindow> = ["five_hour", "seven_day"]
+        .into_iter()
+        .filter_map(|kind| window(kind.to_owned(), &limits[kind]))
+        .collect();
+
+    for scoped in limits["model_scoped"].as_array().into_iter().flatten() {
+        if let Some(name) = scoped["display_name"].as_str() {
+            windows.extend(window(format!("seven_day_{}", name.to_lowercase()), scoped));
+        }
+    }
+
+    for window in &mut windows {
+        window.reached = window.used >= 100.0;
+    }
+
+    windows
+}
+
+fn percent(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
 }
 
 fn parse_blocks(message: &Value, role: Role) -> Incoming {
@@ -247,12 +345,33 @@ pub fn initialize(request_id: &str) -> Value {
     control_request(request_id, json!({ "subtype": "initialize" }))
 }
 
+/// Asks how much of the Usage limit is used. Claude Code asks Anthropic with the user's login.
+pub fn get_usage(request_id: &str) -> Value {
+    control_request(
+        request_id,
+        json!({ "subtype": "get_usage", "skip_behaviors": true, "detached": true }),
+    )
+}
+
 pub fn interrupt(request_id: &str) -> Value {
     control_request(request_id, json!({ "subtype": "interrupt" }))
 }
 
 pub fn set_permission_mode(request_id: &str, mode: &str) -> Value {
     control_request(request_id, json!({ "subtype": "set_permission_mode", "mode": mode }))
+}
+
+/// Switches the running conversation to `model`, or back to Claude Code's default with `None`.
+pub fn set_model(request_id: &str, model: Option<&str>) -> Value {
+    control_request(request_id, json!({ "subtype": "set_model", "model": model }))
+}
+
+/// Sets the running conversation's Reasoning level, which Claude Code calls its effort.
+pub fn set_reasoning_level(request_id: &str, level: &str) -> Value {
+    control_request(
+        request_id,
+        json!({ "subtype": "apply_flag_settings", "settings": { "effortLevel": level } }),
+    )
 }
 
 fn control_request(request_id: &str, request: Value) -> Value {
@@ -363,6 +482,102 @@ mod tests {
                 content: "one\n[image]\ntwo".into(),
                 is_error: false
             }]
+        );
+    }
+
+    #[test]
+    fn a_usage_report_reads_each_window_as_a_percentage() {
+        let incoming = parse(&json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "allowed", "resetsAt": 1796310000, "rateLimitType": "five_hour",
+                "isUsingOverage": false,
+                "unifiedWindows": {
+                    "five_hour": { "utilization": 0.88, "resetsAt": 1796310000, "status": "allowed" },
+                    "seven_day": { "utilization": 0.12, "resetsAt": 1796688000, "status": "allowed" },
+                    "seven_day_overage_included": { "utilization": 0.5, "resetsAt": 1796688000 },
+                    "seven_day_sonnet": { "utilization": null, "resetsAt": null },
+                },
+            },
+        }));
+
+        assert_eq!(
+            incoming,
+            Incoming::Usage {
+                windows: vec![
+                    UsageWindow {
+                        kind: "five_hour".into(),
+                        used: 88.0,
+                        resets_at: Some(1796310000),
+                        reached: false
+                    },
+                    UsageWindow {
+                        kind: "seven_day".into(),
+                        used: 12.0,
+                        resets_at: Some(1796688000),
+                        reached: false
+                    },
+                ],
+                on_credits: false,
+            }
+        );
+    }
+
+    #[test]
+    fn a_usage_report_without_windows_reads_the_limiting_one() {
+        let incoming = parse(&json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": { "status": "rejected", "resetsAt": 1796310000, "rateLimitType": "five_hour", "isUsingOverage": true },
+        }));
+
+        assert_eq!(
+            incoming,
+            Incoming::Usage {
+                windows: vec![UsageWindow {
+                    kind: "five_hour".into(),
+                    used: 100.0,
+                    resets_at: Some(1796310000),
+                    reached: true
+                }],
+                on_credits: true,
+            }
+        );
+    }
+
+    #[test]
+    fn asked_for_usage_claude_code_answers_in_percent_with_model_limits_apart() {
+        let windows = usage_windows(&json!({
+            "rate_limits_available": true,
+            "rate_limits": {
+                "five_hour": { "utilization": 42, "resets_at": "2026-12-03T18:00:00Z" },
+                "seven_day": { "utilization": 7, "resets_at": "2026-12-08T00:00:00Z" },
+                "seven_day_opus": null,
+                "model_scoped": [{ "display_name": "Fable", "utilization": 30, "resets_at": "2026-12-08T00:00:00Z" }],
+            },
+        }));
+
+        assert_eq!(
+            windows,
+            vec![
+                UsageWindow {
+                    kind: "five_hour".into(),
+                    used: 42.0,
+                    resets_at: Some(1796320800),
+                    reached: false
+                },
+                UsageWindow {
+                    kind: "seven_day".into(),
+                    used: 7.0,
+                    resets_at: Some(1796688000),
+                    reached: false
+                },
+                UsageWindow {
+                    kind: "seven_day_fable".into(),
+                    used: 30.0,
+                    resets_at: Some(1796688000),
+                    reached: false
+                },
+            ]
         );
     }
 

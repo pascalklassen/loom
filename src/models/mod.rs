@@ -5,6 +5,7 @@ pub mod project;
 pub mod session;
 pub mod ticket;
 pub mod transcript_event;
+pub mod usage_sample;
 pub mod waiting_point;
 
 pub use draft::Draft;
@@ -14,4 +15,5 @@ pub use project::Project;
 pub use session::Session;
 pub use ticket::Ticket;
 pub use transcript_event::TranscriptEvent;
+pub use usage_sample::UsageSample;
 pub use waiting_point::WaitingPoint;

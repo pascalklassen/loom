@@ -45,6 +45,7 @@ Order the Tickets blockers-first, so every blocking edge points at an earlier Ti
 - `what_to_build`: the end-to-end behaviour this Ticket makes work, from the user's perspective, not a layer-by-layer implementation list
 - `acceptance_criteria`: one entry per criterion, each one checkable on the finished Ticket
 - `blocked_by`: the 1-based positions in this list of the Tickets that gate this one, or an empty list when it can start immediately
+- `size`: `S`, `M` or `L`, how much work the Ticket is next to the others in the list. Loom turns it into a Usage estimate from what earlier Tickets of that size used, so judge the work, not the time
 
 In every field, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
 

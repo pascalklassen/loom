@@ -1002,3 +1002,60 @@ async fn the_effort_page_hears_when_a_turn_of_one_of_its_sessions_ends(app: Appl
     })
     .await;
 }
+
+#[laravel::test]
+async fn a_tickets_change_leaves_out_other_tickets_work_brought_in_when_loom_brought_it_up_to_date(app: Application) {
+    let effort = start_effort(
+        &app,
+        "ticket-change",
+        &[
+            ("config.yaml", "base_branch: main\nparallel_tickets: 2\n"),
+            (
+                "gates/second-fails.yaml",
+                "when: ticket\nrun: node -e \"process.exit(require('fs').existsSync('second.txt')?1:0)\"\n",
+            ),
+        ],
+    )
+    .await;
+
+    through_tickets(&app, &effort, json!([ticket("First", &[]), ticket("Second", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+
+    let first = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let second = ticket_in_state(effort.id, 2, ticket_state::STUCK).await;
+    let second_worktree = second.worktree_path.clone().unwrap();
+
+    commit_file(&first.worktree_path.clone().unwrap(), "first.txt", "one\n");
+    finish_work(&app, &first).await;
+    ticket_in_state(effort.id, 1, ticket_state::DONE).await;
+
+    // Loom merges the Effort's branch, now holding the first Ticket, into the second before its
+    // Gate fails and sends it back.
+    commit_file(&second_worktree, "second.txt", "two\nlines\n");
+    finish_work(&app, &second).await;
+    eventually("the second Ticket to be sent back", async || {
+        last_message_to(second.session_id.unwrap())
+            .await
+            .contains("second-fails")
+            .then_some(())
+    })
+    .await;
+    assert!(Path::new(&second_worktree).join("first.txt").exists());
+
+    let response = app.get(format!("/tickets/{}/change", second.id)).await;
+    response.assert_ok();
+    let change = response.json();
+    let patch = change["patch"].as_str().unwrap();
+
+    assert!(patch.contains("+++ b/second.txt"), "{patch}");
+    assert!(!patch.contains("first.txt"), "{patch}");
+    assert_eq!(
+        change["files"],
+        json!([{ "path": "second.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
+    );
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("tickets.1.change", json!({ "files": 1, "added": 2, "removed": 0 }));
+}

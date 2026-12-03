@@ -1053,6 +1053,22 @@ pub async fn change(effort: &Effort) -> laravel::Result<Option<String>> {
     git::change(&effort.worktree_path, &base).await.map(Some)
 }
 
+/// The patch of the Ticket's Change: its Worktree against the Effort's branch. Loom merges that
+/// branch into the Ticket before checking it, so the merge-base leaves out other Tickets' work.
+/// Nothing without a Worktree.
+pub async fn ticket_change(ticket: &Ticket) -> laravel::Result<Option<String>> {
+    let Some(worktree) = ticket
+        .worktree_path
+        .as_deref()
+        .filter(|path| std::path::Path::new(path).is_dir())
+    else {
+        return Ok(None);
+    };
+    let effort = Effort::find_or_fail(ticket.effort_id).await?;
+
+    git::change(worktree, &effort.branch).await.map(Some)
+}
+
 /// A turn of this Session ended. A Ticket whose agent stopped without finishing waits for the user.
 pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
     if session.kind == kind::IMPLEMENT

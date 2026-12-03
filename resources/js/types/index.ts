@@ -284,6 +284,8 @@ export type Ticket = {
     summary: string | null;
     size: TicketSize | null;
     estimate: UsageEstimate | null;
+    /** The size of the Ticket's Change, while its Worktree differs from the Effort's branch. */
+    change: ChangeTotals | null;
 };
 
 export type TicketSize = 'S' | 'M' | 'L';

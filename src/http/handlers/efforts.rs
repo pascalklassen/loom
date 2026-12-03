@@ -72,13 +72,11 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
         .get()
         .await?;
 
-    let change = match efforts::change(&effort).await {
-        Ok(patch) => changes::totals(&changes::summarise(&patch.unwrap_or_default())),
-        Err(error) => {
-            laravel::report(error);
-            None
-        }
-    };
+    let change = totals(efforts::change(&effort).await);
+    let mut ticket_changes = Vec::with_capacity(tickets.len());
+    for ticket in &tickets {
+        ticket_changes.push(totals(efforts::ticket_change(ticket).await));
+    }
 
     let issue_url = |issue: i64| {
         repository
@@ -137,11 +135,30 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             claude => hub.info(Account::current_id().await?),
             sessions => shown_sessions,
             drafts,
-            tickets => estimates::shown(tickets, &hub).await?,
+            tickets => estimates::shown(tickets, &hub)
+                .await?
+                .into_iter()
+                .zip(ticket_changes)
+                .map(|(mut ticket, change)| {
+                    ticket["change"] = json!(change);
+                    ticket
+                })
+                .collect::<Vec<_>>(),
             gates => config.gates,
             gate_runs,
         },
     ))
+}
+
+/// The size of a Change, or nothing when it is empty or git couldn't tell.
+fn totals(patch: laravel::Result<Option<String>>) -> Option<changes::Totals> {
+    match patch {
+        Ok(patch) => changes::totals(&changes::summarise(&patch.unwrap_or_default())),
+        Err(error) => {
+            laravel::report(error);
+            None
+        }
+    }
 }
 
 /// Ends the Effort and cleans up after it.

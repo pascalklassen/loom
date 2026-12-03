@@ -43,8 +43,12 @@ _Avoid_: Prompt, approval
 A set of numbered questions Claude Code asks together, each with a recommended answer, which the user answers and submits as one.
 _Avoid_: Questionnaire, form
 
-**Interrupted**:
-The state of a Session that a Loom restart cut off. It continues when the user next sends it a message.
+**Transcript**:
+Loom's own record of everything that happened in a Session: what Claude Code said and did, and what the user replied and decided.
+_Avoid_: History, log
+
+**Notice**:
+A line Loom itself adds to a Transcript to say what happened around the conversation, such as a restart cutting a turn off.
 
 **Spec**:
 The written-up design of an Effort: the problem, the solution, user stories, and the implementation and testing decisions.
@@ -61,6 +65,36 @@ _Avoid_: Proposal, submission
 **Worktree**:
 A separate checkout of a Project on its own branch, which Loom creates for one Effort or for one Ticket of it.
 _Avoid_: Checkout, sandbox
+
+## Session states
+
+**Working**:
+The Session's turn is running.
+
+**Needs you**:
+The Session is stopped at a Waiting point until the user responds.
+
+**Idle**:
+The turn has finished and the Session waits for the user's next message.
+
+**Interrupted**:
+The Session was cut off mid-turn, because Loom restarted or Claude Code stopped. It continues when the user next sends it a message.
+
+**Ended**:
+The Session is closed for good. It can be read but not continued.
+
+## Session actions
+
+**Stop**:
+Cuts the current turn short, which leaves the Session Idle.
+_Avoid_: Cancel, abort
+
+**End**:
+Closes the Session for good.
+_Avoid_: Close, delete
+
+**Reap**:
+Loom lets an Idle Session's Claude Code process go after a long quiet spell. The Session stays Idle and picks the conversation up with its next message.
 
 ## Stages
 

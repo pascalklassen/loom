@@ -16,6 +16,7 @@ pub mod projects;
 pub mod release_approvals;
 pub mod release_retries;
 pub mod releases;
+pub mod session_changes;
 pub mod session_events;
 pub mod session_interrupts;
 pub mod session_messages;

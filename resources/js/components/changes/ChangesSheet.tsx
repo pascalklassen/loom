@@ -1,19 +1,19 @@
 import { ChevronRight, CircleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DiffStyleToggle, LineCounts, PatchDiff } from '@/components/changes/PatchDiff';
+import { ContentsDiff, DiffStyleToggle, LineCounts, PatchDiff } from '@/components/changes/PatchDiff';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { filePatches, startsCollapsed } from '@/lib/changes';
 import { plural } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import type { ChangedFile, GitChange } from '@/types';
+import type { ChangedFile, GitChange, SessionChange } from '@/types';
 
 export type ChangesSheetProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
-    /** The sub-resource that serves the Change. */
+    /** The sub-resource that serves the Change: a Ticket's or an Effort's patch, or a Session's files' contents. */
     url: string;
     /** The file to open the sheet scrolled to. */
     file?: string | null;
@@ -41,8 +41,23 @@ function anchorOf(path: string): string {
     return `change-file-${encodeURIComponent(path)}`;
 }
 
+/** What a file's diff is drawn from: its part of git's patch, or what it held before and after. */
+type FileSource = { patch: string } | { before: string; after: string };
+
+function sourcesOf(change: GitChange | SessionChange): FileSource[] {
+    if ('patch' in change) {
+        return filePatches(change.patch).map((patch) => ({ patch }));
+    }
+
+    return change.files.map((file) => ({ before: file.before ?? '', after: file.after ?? '' }));
+}
+
+function hasChangedLines(source: FileSource): boolean {
+    return 'patch' in source ? source.patch.includes('\n@@') : source.before !== source.after;
+}
+
 function useChange(url: string, open: boolean, reloadKey: unknown) {
-    const [change, setChange] = useState<GitChange | null>(null);
+    const [loaded, setLoaded] = useState<{ url: string; change: GitChange | SessionChange } | null>(null);
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
@@ -56,10 +71,10 @@ function useChange(url: string, open: boolean, reloadKey: unknown) {
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
                 }
-                return response.json() as Promise<GitChange>;
+                return response.json() as Promise<GitChange | SessionChange>;
             })
-            .then((loaded) => {
-                setChange(loaded);
+            .then((change) => {
+                setLoaded({ url, change });
                 setFailed(false);
             })
             .catch(() => {
@@ -71,23 +86,24 @@ function useChange(url: string, open: boolean, reloadKey: unknown) {
         return () => controller.abort();
     }, [url, open, reloadKey]);
 
-    return { change, failed };
+    // Another Session's Change is never shown while this one loads.
+    return { change: loaded?.url === url ? loaded.change : null, failed };
 }
 
 function FileNote({ children }: { children: string }) {
     return <p className="px-4 py-3 text-xs text-muted-foreground">{children}</p>;
 }
 
-function FileDiff({ file, patch }: { file: ChangedFile; patch: string }) {
+function FileDiff({ file, source }: { file: ChangedFile; source: FileSource }) {
     const [shown, setShown] = useState(() => !startsCollapsed(file));
 
     if (file.too_large) {
-        return <FileNote>This file’s diff is too large for Loom to keep.</FileNote>;
+        return <FileNote>This file is too large for Loom to show.</FileNote>;
     }
     if (file.status === 'binary') {
         return <FileNote>Binary file: its contents aren’t shown.</FileNote>;
     }
-    if (!patch.includes('\n@@')) {
+    if (!hasChangedLines(source)) {
         return <FileNote>{file.status === 'renamed' ? 'Renamed without changes.' : 'No changed lines.'}</FileNote>;
     }
     if (!shown) {
@@ -101,17 +117,23 @@ function FileDiff({ file, patch }: { file: ChangedFile; patch: string }) {
         );
     }
 
-    return <PatchDiff patch={patch} className="max-h-none rounded-none border-0" />;
+    const frame = 'max-h-none rounded-none border-0';
+
+    return 'patch' in source ? (
+        <PatchDiff patch={source.patch} className={frame} />
+    ) : (
+        <ContentsDiff path={file.path} before={source.before} after={source.after} className={frame} />
+    );
 }
 
 function FileSection({
     file,
-    patch,
+    source,
     open,
     onToggle,
 }: {
     file: ChangedFile;
-    patch: string;
+    source: FileSource;
     open: boolean;
     onToggle: () => void;
 }) {
@@ -134,7 +156,7 @@ function FileSection({
                 <span className={cn('shrink-0', statusTones[file.status])}>{statusLabels[file.status]}</span>
                 <LineCounts added={file.added} removed={file.removed} />
             </h3>
-            {open && <FileDiff file={file} patch={patch} />}
+            {open && <FileDiff file={file} source={source} />}
         </section>
     );
 }
@@ -142,7 +164,7 @@ function FileSection({
 /** One wide sheet over the page showing a whole Change, file by file. Read-only. */
 export function ChangesSheet({ open, onOpenChange, title, url, file, reloadKey }: ChangesSheetProps) {
     const { change, failed } = useChange(url, open, reloadKey);
-    const patches = useMemo(() => filePatches(change?.patch ?? ''), [change]);
+    const sources = useMemo(() => (change === null ? [] : sourcesOf(change)), [change]);
     const [closed, setClosed] = useState<Set<string>>(new Set());
     const scrolledTo = useRef<string | null>(null);
 
@@ -250,7 +272,7 @@ export function ChangesSheet({ open, onOpenChange, title, url, file, reloadKey }
                                 <FileSection
                                     key={changed.path}
                                     file={changed}
-                                    patch={patches[index] ?? ''}
+                                    source={sources[index] ?? { patch: '' }}
                                     open={!closed.has(changed.path)}
                                     onToggle={() =>
                                         setClosed((current) => {

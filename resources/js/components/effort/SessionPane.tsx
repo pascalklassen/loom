@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { ExternalLink } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { changeTotals } from '@/components/changes/ChangedFiles';
+import { ChangesSheet } from '@/components/changes/ChangesSheet';
 import { LineCounts } from '@/components/changes/PatchDiff';
 import { SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
@@ -34,6 +35,8 @@ type SessionPaneProps = {
 export function SessionPane({ sessions, claude, empty }: SessionPaneProps) {
     const [pickedId, setPickedId] = useState<number | null>(null);
     const [panelOpen, setPanelOpen] = useState(false);
+    const [changesOpen, setChangesOpen] = useState(false);
+    const [changesFile, setChangesFile] = useState<string | null>(null);
     const session = sessions.find((candidate) => candidate.id === pickedId) ?? sessions[0];
 
     if (session === undefined) {
@@ -42,6 +45,11 @@ export function SessionPane({ sessions, claude, empty }: SessionPaneProps) {
 
     const changedFiles = session.changes.files;
     const totals = changeTotals(changedFiles);
+    const openFile = (path: string) => {
+        setPanelOpen(false);
+        setChangesFile(path);
+        setChangesOpen(true);
+    };
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -106,6 +114,15 @@ export function SessionPane({ sessions, claude, empty }: SessionPaneProps) {
                 details={session.details}
                 changes={session.changes}
                 claude={claude}
+                onOpenFile={openFile}
+            />
+            <ChangesSheet
+                open={changesOpen}
+                onOpenChange={setChangesOpen}
+                title={session.title}
+                url={`/sessions/${session.id}/change`}
+                file={changesFile}
+                reloadKey={session.changes}
             />
         </div>
     );

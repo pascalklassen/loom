@@ -405,14 +405,24 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                     )}
                 </Section>
 
-                {config.versioning !== null && (
-                    <Section
-                        title="Releases"
-                        description={`Numbered versions cut from ${config.versioning.release_branch}, with what merged since the last.`}
-                    >
+                <Section
+                    title="Releases"
+                    description={
+                        config.versioning === null
+                            ? 'Numbered versions of the Project, with what merged since the last.'
+                            : `Numbered versions cut from ${config.versioning.release_branch}, with what merged since the last.`
+                    }
+                >
+                    {config.versioning === null ? (
+                        <EmptyRow>
+                            This Project doesn't version its Releases, so its Efforts carry no Bump. Add a{' '}
+                            <code className="font-mono text-xs">versioning</code> block to{' '}
+                            <code className="font-mono text-xs">.loom/config.yaml</code> to cut Releases.
+                        </EmptyRow>
+                    ) : (
                         <Releases project={project} releases={releases} />
-                    </Section>
-                )}
+                    )}
+                </Section>
 
                 <Section title="Chats" description="Free-form conversations with Claude Code in this Project.">
                     {chats.length === 0 ? (

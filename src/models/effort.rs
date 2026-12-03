@@ -23,8 +23,16 @@ pub struct Effort {
     pub pr_body: Option<String>,
     pub pr_number: Option<i64>,
     pub pr_url: Option<String>,
+    pub ended_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl Effort {
+    /// An Effort that merged or was ended: nothing moves it on any more.
+    pub fn is_over(&self) -> bool {
+        self.ended_at.is_some() || self.stage == stage::DONE
+    }
 }
 
 pub mod stage {

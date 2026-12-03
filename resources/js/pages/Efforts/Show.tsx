@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { ArrowRight, CircleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRight, CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { GatesPanel } from '@/components/effort/GatesPanel';
 import { ImplementPanel } from '@/components/effort/ImplementPanel';
 import { DonePanel, MergePanel } from '@/components/effort/MergePanel';
@@ -11,6 +12,12 @@ import { StageRail } from '@/components/effort/StageRail';
 import { TicketsPanel } from '@/components/effort/TicketsPanel';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
 import { stageLabels } from '@/lib/labels';
@@ -46,6 +53,9 @@ function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) 
 export default function Show(props: EffortPageProps) {
     const { effort, project } = props;
     const [advancing, setAdvancing] = useState(false);
+    const [ending, setEnding] = useState(false);
+    const menuButton = useRef<HTMLButtonElement>(null);
+    const over = effort.ended_at !== null || effort.stage === 'done';
     // Looking back lasts until the Effort moves on: then the new Stage is what matters.
     const [lookingBack, setLookingBack] = useState<{ from: Stage; at: Stage } | null>(null);
     const viewed = lookingBack !== null && lookingBack.from === effort.stage ? lookingBack.at : effort.stage;
@@ -85,6 +95,24 @@ export default function Show(props: EffortPageProps) {
                         <ArrowRight data-icon="inline-end" />
                     </Button>
                 )}
+                {!over && (
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button ref={menuButton} variant="ghost" size="icon-sm" aria-label="Effort actions">
+                                <Ellipsis />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                                variant="destructive"
+                                disabled={effort.busy !== null}
+                                onSelect={() => setEnding(true)}
+                            >
+                                End Effort…
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                )}
             </PageHeader>
 
             <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1.5">
@@ -112,6 +140,17 @@ export default function Show(props: EffortPageProps) {
                 </div>
             </div>
 
+            {effort.ended_at !== null && (
+                <div
+                    role="status"
+                    className="flex min-h-8 shrink-0 items-center gap-2 border-b bg-muted/40 px-4 py-1.5 text-xs"
+                >
+                    <CircleSlash aria-hidden="true" className="size-3.5" />
+                    This Effort was ended in its {stageLabels[effort.stage]} Stage. Its Sessions and Drafts can still be
+                    read.
+                </div>
+            )}
+
             {effort.busy !== null && (
                 <div
                     role="status"
@@ -138,6 +177,23 @@ export default function Show(props: EffortPageProps) {
             <div className="flex min-h-0 flex-1 flex-col">
                 <StagePanel key={viewed} stage={viewed} props={props} />
             </div>
+
+            <ConfirmDialog
+                open={ending}
+                onOpenChange={setEnding}
+                title="End this Effort?"
+                description={
+                    <>
+                        Its Sessions end, and its Worktrees and branches are removed, together with any uncommitted or
+                        unmerged work in them. On GitHub, its pull request and issues are closed and its branch is
+                        deleted. The Transcripts stay readable.
+                    </>
+                }
+                confirmLabel="End Effort"
+                destructive
+                returnFocusTo={menuButton}
+                onConfirm={() => router.delete(`/efforts/${effort.id}`, { preserveScroll: true })}
+            />
         </>
     );
 }

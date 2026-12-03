@@ -120,6 +120,24 @@ pub async fn close_issue(cwd: &str, issue: i64) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Closes an issue whose work was given up.
+pub async fn close_issue_not_planned(cwd: &str, issue: i64) -> laravel::Result<()> {
+    gh(
+        cwd,
+        &["issue", "close", &issue.to_string(), "--reason", "not planned"],
+        None,
+    )
+    .await?;
+
+    Ok(())
+}
+
+pub async fn close_pull_request(cwd: &str, number: i64) -> laravel::Result<()> {
+    gh(cwd, &["pr", "close", &number.to_string()], None).await?;
+
+    Ok(())
+}
+
 pub async fn create_pull_request(
     cwd: &str,
     base: &str,

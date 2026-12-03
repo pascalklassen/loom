@@ -80,7 +80,9 @@ pub async fn remove_worktree(project_path: &str, worktree: &str, branch: &str) {
     for _ in 0..20 {
         let _ = run(project_path, &["worktree", "remove", "--force", worktree]).await;
 
-        if !std::path::Path::new(worktree).exists() {
+        // Once git has let go of the Worktree it no longer knows the path, and on Windows the
+        // folder itself can outlive it while the process holds it, so the folder is removed too.
+        if !std::path::Path::new(worktree).exists() || tokio::fs::remove_dir_all(worktree).await.is_ok() {
             break;
         }
 

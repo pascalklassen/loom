@@ -14,7 +14,7 @@ export type GateStatus = 'running' | 'passed' | 'failed' | 'errored';
 /* Shared props */
 
 export type SidebarChat = { id: number; title: string; state: SessionState; project_name: string | null };
-export type SidebarEffort = { id: number; title: string; stage: Stage; needs_you: boolean };
+export type SidebarEffort = { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean };
 export type SidebarProject = { id: number; name: string; efforts: SidebarEffort[] };
 
 export type SidebarData = {
@@ -201,6 +201,7 @@ export type Effort = {
     review: { summary: string; findings: ReviewFinding[]; fixed: boolean } | null;
     pr: { title: string; body: string; number: number | null; url: string | null } | null;
     next: { stage: Stage; label: string; blocked: string | null } | null;
+    ended_at: string | null;
 };
 
 export type EffortProject = { id: number; name: string; base_branch: string; has_remote: boolean };

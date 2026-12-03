@@ -32,7 +32,7 @@ type ShowProps = {
         gates: Gate[];
     };
     chats: { id: number; title: string; state: SessionState; updated_at: string }[];
-    efforts: { id: number; title: string; stage: Stage; needs_you: boolean; updated_at: string }[];
+    efforts: { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean; updated_at: string }[];
     claude: ClaudeInfo;
 };
 
@@ -238,7 +238,7 @@ export default function Show({ project, config, chats, efforts }: ShowProps) {
                                             </span>
                                         )}
                                         <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
-                                            {stageLabels[effort.stage]}
+                                            {effort.ended ? 'Ended' : stageLabels[effort.stage]}
                                         </span>
                                         <span className="hidden w-28 shrink-0 text-right text-xs text-muted-foreground sm:inline">
                                             {timeAgo(effort.updated_at)}

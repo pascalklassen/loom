@@ -27,6 +27,7 @@ pub fn routes(route: &mut Router) {
     route.post("/projects/{project}/efforts", efforts::store);
 
     route.get("/efforts/{effort}", efforts::show);
+    route.delete("/efforts/{effort}", efforts::destroy);
     route.post("/efforts/{effort}/advance", effort_advances::store);
     route.post("/efforts/{effort}/gate-runs", gate_runs::store);
     route.post("/efforts/{effort}/fixes", effort_fixes::store);

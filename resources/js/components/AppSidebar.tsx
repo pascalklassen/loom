@@ -75,7 +75,7 @@ function ProjectItem({ project, path }: { project: SidebarProject; path: string 
                                         <span className="truncate">{effort.title}</span>
                                         <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1 text-[0.6875rem] text-muted-foreground">
                                             {effort.needs_you && <AttentionDot label="Needs you" />}
-                                            {stageLabels[effort.stage]}
+                                            {effort.ended ? 'Ended' : stageLabels[effort.stage]}
                                         </span>
                                     </Link>
                                 </SidebarMenuSubButton>

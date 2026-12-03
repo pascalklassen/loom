@@ -90,6 +90,10 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
 
 /// The button the Effort's page offers to move it on, if its Stage has one.
 pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> laravel::Result<Option<Next>> {
+    if effort.ended_at.is_some() {
+        return Ok(None);
+    }
+
     let blocked_by_work = effort.busy.clone().map(|busy| format!("Loom is busy: {busy}."));
 
     let next = match effort.stage.as_str() {
@@ -403,7 +407,7 @@ pub async fn schedule(effort_id: i64) -> laravel::Result<()> {
 async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     let effort = Effort::find_or_fail(effort_id).await?;
 
-    if effort.stage != stage::IMPLEMENT {
+    if effort.stage != stage::IMPLEMENT || effort.ended_at.is_some() {
         return Ok(());
     }
 
@@ -551,6 +555,11 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     let _guard = lock(ticket.effort_id).await?;
 
     let effort = Effort::find_or_fail(ticket.effort_id).await?;
+
+    if effort.ended_at.is_some() {
+        return Ok(());
+    }
+
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project.path).await;
     let hub = hub().await?;
@@ -628,6 +637,10 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
 /// Starts a Session that fixes the review's findings or the Gates that failed.
 pub async fn start_fix(effort_id: i64, source: &str) -> laravel::Result<()> {
     let effort = Effort::find_or_fail(effort_id).await?;
+
+    if effort.is_over() {
+        laravel::abort!(409, "This Effort is over.");
+    }
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project.path).await;
 
@@ -836,6 +849,75 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     .await
 }
 
+/// Ends an Effort that won't be merged, and cleans up after it: its Sessions end, its pending
+/// Drafts are dropped, its Worktrees and branches go, here and on the remote, and its pull request
+/// and issues are closed. What it recorded stays readable.
+pub async fn end(effort_id: i64) -> laravel::Result<()> {
+    let effort = Effort::find_or_fail(effort_id).await?;
+
+    if effort.is_over() {
+        laravel::abort!(409, "This Effort is already over.");
+    }
+
+    let project = Project::find_or_fail(effort.project_id).await?;
+
+    step(effort_id, "Ending the Effort", async move {
+        // Ended first, so neither the scheduler nor a Ticket being checked starts anything new.
+        update!(Effort::query().filter(Effort::id.eq(effort.id)) { ended_at: laravel::now() }).await?;
+        let _guard = lock(effort.id).await?;
+        let hub = hub().await?;
+
+        for session in Session::query().filter(Session::effort_id.eq(effort.id)).get().await? {
+            if session.state != session_state::ENDED {
+                hub.notice(
+                    session.id,
+                    "Loom ended this Session because its Effort was ended.",
+                    "info",
+                )
+                .await?;
+                hub.end(session.id).await?;
+            }
+        }
+
+        update!(Draft::query().filter(Draft::effort_id.eq(effort.id) & Draft::status.eq(draft_status::PENDING)) {
+            status: draft_status::SUPERSEDED,
+        })
+        .await?;
+
+        for ticket in tickets_of(effort.id).await? {
+            if let (Some(worktree), Some(branch)) = (&ticket.worktree_path, &ticket.branch) {
+                git::remove_worktree(&project.path, worktree, branch).await;
+            }
+        }
+
+        git::remove_worktree(&project.path, &effort.worktree_path, &effort.branch).await;
+
+        if github::repository_url(&project.path).await.is_some() {
+            if let Some(pr_number) = effort.pr_number
+                && let Err(error) = github::close_pull_request(&project.path, pr_number).await
+            {
+                laravel::report(error);
+            }
+
+            let _ = git::run(&project.path, &["push", "origin", "--delete", &effort.branch]).await;
+
+            for issue in effort.spec_issue.into_iter().chain(
+                tickets_of(effort.id)
+                    .await?
+                    .iter()
+                    .filter_map(|ticket| ticket.issue_number),
+            ) {
+                if let Err(error) = github::close_issue_not_planned(&project.path, issue).await {
+                    laravel::report(error);
+                }
+            }
+        }
+
+        Ok(())
+    })
+    .await
+}
+
 /// A turn of this Session ended. A Ticket whose agent stopped without finishing waits for the user.
 pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
     if session.kind == kind::IMPLEMENT
@@ -920,6 +1002,10 @@ async fn step(
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
+    if Effort::find_or_fail(effort_id).await?.ended_at.is_some() {
+        laravel::abort!(409, "This Effort has ended.");
+    }
+
     update!(Effort::query().filter(Effort::id.eq(effort_id)) { busy: label, error: None::<String> }).await?;
     let hub = hub().await?;
     hub.changed("efforts", effort_id);
@@ -1077,6 +1163,10 @@ fn slugify(title: &str) -> String {
 
 /// How the Effort's pending Draft or stuck Ticket shows in lists: it waits on the user.
 pub async fn needs_you(effort: &Effort) -> laravel::Result<bool> {
+    if effort.ended_at.is_some() {
+        return Ok(false);
+    }
+
     let pending_drafts = Draft::query()
         .filter(Draft::effort_id.eq(effort.id) & Draft::status.eq(draft_status::PENDING))
         .count()

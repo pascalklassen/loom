@@ -91,6 +91,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "review": review,
                 "pr": pr,
                 "next": next,
+                "ended_at": effort.ended_at,
             }),
             project => json!({
                 "id": project.id,
@@ -106,4 +107,13 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             gate_runs,
         },
     ))
+}
+
+/// Ends the Effort and cleans up after it.
+pub async fn destroy(effort: Effort) -> laravel::Result<Redirect> {
+    if effort.busy.is_some() {
+        return super::back(Err(laravel::Error::msg("Loom is still busy with this Effort.")));
+    }
+
+    super::back(efforts::end(effort.id).await)
 }

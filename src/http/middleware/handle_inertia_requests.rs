@@ -70,6 +70,7 @@ async fn sidebar() -> laravel::Result<Value> {
                 "id": effort.id,
                 "title": effort.title,
                 "stage": effort.stage,
+                "ended": effort.ended_at.is_some(),
                 "needs_you": efforts::needs_you(&effort).await?,
             }));
         }

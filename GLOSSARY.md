@@ -96,6 +96,12 @@ _Avoid_: Close, delete
 **Reap**:
 Loom lets an Idle Session's Claude Code process go after a long quiet spell. The Session stays Idle and picks the conversation up with its next message.
 
+## Effort actions
+
+**End**:
+Gives up an Effort before it merges. Loom ends its Sessions, removes its Worktrees and branches, and closes its pull request and issues. The Effort can still be read but no longer moves.
+_Avoid_: Cancel, abandon, delete
+
 ## Stages
 
 **Grill**:

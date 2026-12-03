@@ -521,3 +521,50 @@ async fn a_broken_loom_folder_is_reported_and_the_defaults_apply(app: Applicatio
         .equals("config.base_branch", "main")
         .has_count("config.gates", 0);
 }
+
+#[laravel::test]
+async fn ending_an_effort_ends_its_sessions_and_removes_its_worktrees_and_branches(app: Application) {
+    let effort = start_effort(&app, "end", &[]).await;
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let ticket = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let ticket_worktree = ticket.worktree_path.clone().unwrap();
+    assert!(Path::new(&ticket_worktree).exists());
+
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    let ended = settled(effort.id).await;
+
+    assert!(ended.ended_at.is_some());
+    assert_eq!(ended.error, None);
+    assert!(!Path::new(&effort.worktree_path).exists());
+    assert!(!Path::new(&ticket_worktree).exists());
+
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    assert_eq!(
+        git(Path::new(&project.path), &["branch", "--list", "loom/*"]),
+        "",
+        "the Effort's branches are left behind"
+    );
+
+    let open = Session::query()
+        .filter(Session::effort_id.eq(effort.id) & Session::state.ne(state::ENDED))
+        .count()
+        .await
+        .unwrap();
+    assert_eq!(open, 0);
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .component("Efforts/Show")
+        .equals("effort.next", Value::Null);
+
+    app.post(format!("/efforts/{}/advance", effort.id))
+        .await
+        .assert_redirect();
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().stage, stage::IMPLEMENT);
+
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().ended_at, ended.ended_at);
+}

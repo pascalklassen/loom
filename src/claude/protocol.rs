@@ -1,3 +1,4 @@
+use serde::Serialize;
 use serde_json::{Value, json};
 
 /// The name of the tool Claude Code asks its own questions with. It reaches Loom as a permission
@@ -23,7 +24,29 @@ pub enum Block {
         tool_use_id: String,
         content: String,
         is_error: bool,
+        /// What the tool did to a file, when it was one of Claude Code's file tools.
+        edit: Option<FileEdit>,
     },
+}
+
+/// A file Claude Code's Edit, MultiEdit or Write changed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileEdit {
+    pub path: String,
+    /// The file's contents before, or `None` when the tool created it.
+    pub before: Option<String>,
+    pub after: String,
+    pub hunks: Vec<Hunk>,
+}
+
+/// One hunk of a patch, its lines prefixed with `' '`, `-` or `+` as in a unified diff.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Hunk {
+    pub old_start: i64,
+    pub old_lines: i64,
+    pub new_start: i64,
+    pub new_lines: i64,
+    pub lines: Vec<String>,
 }
 
 /// One window of the account's Usage limit: `five_hour`, `seven_day`, or a model's own weekly
@@ -247,6 +270,13 @@ fn parse_blocks(message: &Value, role: Role) -> Incoming {
         Value::Array(content) => content.iter().filter_map(parse_block).collect(),
         _ => Vec::new(),
     };
+    let mut blocks = blocks;
+
+    // Claude Code reports what a tool did beside its result, on the message rather than the block,
+    // so it can only be told apart when the message carries one result.
+    if let [Block::ToolResult { edit, .. }] = blocks.as_mut_slice() {
+        *edit = file_edit(&message["tool_use_result"]);
+    }
 
     Incoming::Blocks {
         role,
@@ -269,8 +299,98 @@ fn parse_block(block: &Value) -> Option<Block> {
             tool_use_id: text(&block["tool_use_id"])?,
             content: flatten(&block["content"]),
             is_error: block["is_error"].as_bool().unwrap_or(false),
+            edit: None,
         }),
         _ => None,
+    }
+}
+
+/// Reads what Write, MultiEdit or Edit report having done to a file.
+fn file_edit(result: &Value) -> Option<FileEdit> {
+    let path = text(&result["filePath"])?;
+
+    let (before, after) = match result["type"].as_str() {
+        Some("create") => (None, text(&result["content"])?),
+        Some("update") => (Some(text(&result["originalFile"])?), text(&result["content"])?),
+        Some(_) => return None,
+        None if result["edits"].is_array() => {
+            let original = text(&result["originalFileContents"]).or_else(|| text(&result["originalFile"]))?;
+            let mut after = original.clone();
+
+            for edit in result["edits"].as_array()? {
+                after = replace(
+                    &after,
+                    edit["old_string"].as_str()?,
+                    edit["new_string"].as_str()?,
+                    edit["replace_all"].as_bool().unwrap_or(false),
+                );
+            }
+
+            (Some(original), after)
+        }
+        None => {
+            let original = text(&result["originalFile"]);
+            let after = replace(
+                original.as_deref().unwrap_or_default(),
+                result["oldString"].as_str()?,
+                result["newString"].as_str()?,
+                result["replaceAll"].as_bool().unwrap_or(false),
+            );
+
+            (original, after)
+        }
+    };
+
+    let mut hunks: Vec<Hunk> = match &result["structuredPatch"] {
+        Value::Array(hunks) => hunks.iter().map(hunk).collect::<Option<_>>()?,
+        _ => Vec::new(),
+    };
+
+    // A Write that creates a file reports no patch: all of it is new.
+    if hunks.is_empty() && before.is_none() && !after.is_empty() {
+        hunks.push(added(&after));
+    }
+
+    Some(FileEdit {
+        path,
+        before,
+        after,
+        hunks,
+    })
+}
+
+fn replace(contents: &str, old: &str, new: &str, all: bool) -> String {
+    if all {
+        contents.replace(old, new)
+    } else {
+        contents.replacen(old, new, 1)
+    }
+}
+
+fn hunk(hunk: &Value) -> Option<Hunk> {
+    Some(Hunk {
+        old_start: hunk["oldStart"].as_i64()?,
+        old_lines: hunk["oldLines"].as_i64()?,
+        new_start: hunk["newStart"].as_i64()?,
+        new_lines: hunk["newLines"].as_i64()?,
+        lines: hunk["lines"].as_array()?.iter().map(text).collect::<Option<_>>()?,
+    })
+}
+
+fn added(contents: &str) -> Hunk {
+    let mut lines: Vec<String> = contents.lines().map(|line| format!("+{line}")).collect();
+    let new_lines = lines.len() as i64;
+
+    if !contents.ends_with('\n') {
+        lines.push("\\ No newline at end of file".to_owned());
+    }
+
+    Hunk {
+        old_start: 0,
+        old_lines: 0,
+        new_start: 1,
+        new_lines,
+        lines,
     }
 }
 
@@ -480,8 +600,194 @@ mod tests {
             vec![Block::ToolResult {
                 tool_use_id: "toolu_1".into(),
                 content: "one\n[image]\ntwo".into(),
-                is_error: false
+                is_error: false,
+                edit: None,
             }]
+        );
+    }
+
+    fn tool_result_with(tool_use_result: Value) -> Option<FileEdit> {
+        let incoming = parse(&json!({
+            "type": "user",
+            "message": { "role": "user", "content": [{
+                "type": "tool_result", "tool_use_id": "toolu_1", "content": "done",
+            }] },
+            "parent_tool_use_id": null,
+            "tool_use_result": tool_use_result,
+        }));
+
+        let Incoming::Blocks { mut blocks, .. } = incoming else {
+            panic!("expected blocks")
+        };
+
+        match blocks.pop() {
+            Some(Block::ToolResult { edit, .. }) => edit,
+            other => panic!("expected a tool result, got {other:?}"),
+        }
+    }
+
+    fn hunk(old: (i64, i64), new: (i64, i64), lines: &[&str]) -> Hunk {
+        Hunk {
+            old_start: old.0,
+            old_lines: old.1,
+            new_start: new.0,
+            new_lines: new.1,
+            lines: lines.iter().map(|line| line.to_string()).collect(),
+        }
+    }
+
+    // The shapes below are as Claude Code 2.1.336 reports them, but for MultiEdit, which it no
+    // longer has: older Transcripts may still hold one.
+    #[test]
+    fn an_edit_yields_the_file_before_and_after_with_its_patch() {
+        let edit = tool_result_with(json!({
+            "filePath": "/repo/edit.txt",
+            "oldString": "beta",
+            "newString": "BETA",
+            "originalFile": "alpha\nbeta\ngamma\nbeta\n",
+            "structuredPatch": [{ "oldStart": 1, "oldLines": 4, "newStart": 1, "newLines": 4,
+                "lines": [" alpha", "-beta", "+BETA", " gamma", " beta"] }],
+            "userModified": false,
+            "replaceAll": false,
+        }));
+
+        assert_eq!(
+            edit,
+            Some(FileEdit {
+                path: "/repo/edit.txt".into(),
+                before: Some("alpha\nbeta\ngamma\nbeta\n".into()),
+                after: "alpha\nBETA\ngamma\nbeta\n".into(),
+                hunks: vec![hunk((1, 4), (1, 4), &[" alpha", "-beta", "+BETA", " gamma", " beta"])],
+            })
+        );
+    }
+
+    #[test]
+    fn an_edit_that_replaces_all_changes_every_occurrence() {
+        let edit = tool_result_with(json!({
+            "filePath": "/repo/edit.txt",
+            "oldString": "beta",
+            "newString": "BETA",
+            "originalFile": "beta\nbeta\n",
+            "structuredPatch": [{ "oldStart": 1, "oldLines": 2, "newStart": 1, "newLines": 2,
+                "lines": ["-beta", "-beta", "+BETA", "+BETA"] }],
+            "replaceAll": true,
+        }))
+        .unwrap();
+
+        assert_eq!(edit.after, "BETA\nBETA\n");
+    }
+
+    #[test]
+    fn a_multi_edit_applies_its_edits_in_order() {
+        let edit = tool_result_with(json!({
+            "filePath": "/repo/multi.txt",
+            "edits": [
+                { "old_string": "two", "new_string": "TWO", "replace_all": false },
+                { "old_string": "TWO", "new_string": "2", "replace_all": false },
+                { "old_string": "four", "new_string": "FOUR", "replace_all": false },
+            ],
+            "originalFileContents": "one\ntwo\nthree\nfour\n",
+            "structuredPatch": [{ "oldStart": 1, "oldLines": 4, "newStart": 1, "newLines": 4,
+                "lines": [" one", "-two", "+2", " three", "-four", "+FOUR"] }],
+        }));
+
+        assert_eq!(
+            edit,
+            Some(FileEdit {
+                path: "/repo/multi.txt".into(),
+                before: Some("one\ntwo\nthree\nfour\n".into()),
+                after: "one\n2\nthree\nFOUR\n".into(),
+                hunks: vec![hunk(
+                    (1, 4),
+                    (1, 4),
+                    &[" one", "-two", "+2", " three", "-four", "+FOUR"]
+                )],
+            })
+        );
+    }
+
+    #[test]
+    fn a_write_that_creates_a_file_shows_it_as_added_lines() {
+        let edit = tool_result_with(json!({
+            "type": "create",
+            "filePath": "/repo/created.txt",
+            "content": "fresh\nfile\n",
+            "structuredPatch": [],
+            "originalFile": null,
+            "userModified": false,
+        }));
+
+        assert_eq!(
+            edit,
+            Some(FileEdit {
+                path: "/repo/created.txt".into(),
+                before: None,
+                after: "fresh\nfile\n".into(),
+                hunks: vec![hunk((0, 0), (1, 2), &["+fresh", "+file"])],
+            })
+        );
+    }
+
+    #[test]
+    fn a_write_that_overwrites_a_file_keeps_only_what_changed() {
+        let edit = tool_result_with(json!({
+            "type": "update",
+            "filePath": "/repo/over.txt",
+            "content": "new first\nkeep\nnew last\n",
+            "structuredPatch": [{ "oldStart": 1, "oldLines": 3, "newStart": 1, "newLines": 3,
+                "lines": ["-old first", "+new first", " keep", "-old last", "+new last"] }],
+            "originalFile": "old first\nkeep\nold last\n",
+            "userModified": false,
+        }));
+
+        assert_eq!(
+            edit,
+            Some(FileEdit {
+                path: "/repo/over.txt".into(),
+                before: Some("old first\nkeep\nold last\n".into()),
+                after: "new first\nkeep\nnew last\n".into(),
+                hunks: vec![hunk(
+                    (1, 3),
+                    (1, 3),
+                    &["-old first", "+new first", " keep", "-old last", "+new last"]
+                )],
+            })
+        );
+    }
+
+    #[test]
+    fn a_tool_result_in_a_shape_loom_doesnt_know_has_no_edit() {
+        let read = json!({ "type": "text", "file": { "filePath": "/repo/a.txt", "content": "a\n" } });
+
+        assert_eq!(tool_result_with(read), None);
+        assert_eq!(
+            tool_result_with(json!({ "filePath": "/repo/a.txt", "oldString": 1 })),
+            None
+        );
+        assert_eq!(tool_result_with(json!("Error: file not found")), None);
+        assert_eq!(tool_result_with(Value::Null), None);
+    }
+
+    #[test]
+    fn a_message_with_several_tool_results_attaches_no_edit() {
+        let incoming = parse(&json!({
+            "type": "user",
+            "message": { "role": "user", "content": [
+                { "type": "tool_result", "tool_use_id": "toolu_1", "content": "a" },
+                { "type": "tool_result", "tool_use_id": "toolu_2", "content": "b" },
+            ] },
+            "tool_use_result": { "type": "create", "filePath": "/a", "content": "a\n", "originalFile": null },
+        }));
+
+        let Incoming::Blocks { blocks, .. } = incoming else {
+            panic!("expected blocks")
+        };
+
+        assert!(
+            blocks
+                .iter()
+                .all(|block| matches!(block, Block::ToolResult { edit: None, .. }))
         );
     }
 

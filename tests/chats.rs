@@ -419,3 +419,41 @@ async fn a_long_idle_sessions_process_is_let_go_and_its_next_message_picks_the_c
         "letting an idle process go is not an interruption"
     );
 }
+
+#[laravel::test]
+async fn a_file_claude_code_writes_then_edits_carries_its_patch_into_the_transcript(app: Application) {
+    let chat = start_chat(&app, "write the notes, then edit the notes").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    let events = transcript(chat.id).await;
+    let patches: Vec<&Value> = events
+        .iter()
+        .filter(|event| event.kind == "tool_result")
+        .map(|event| &event.data["patch"])
+        .collect();
+
+    assert_eq!(patches.len(), 2);
+    assert!(patches[0]["path"].as_str().unwrap().ends_with("notes.txt"));
+    assert_eq!(
+        patches[0]["hunks"],
+        json!([{ "old_start": 0, "old_lines": 0, "new_start": 1, "new_lines": 3,
+            "lines": ["+first", "+second", "+third"] }])
+    );
+    assert_eq!(
+        patches[1]["hunks"],
+        json!([{ "old_start": 1, "old_lines": 3, "new_start": 1, "new_lines": 3,
+            "lines": [" first", "-second", "+SECOND", " third"] }])
+    );
+}
+
+#[laravel::test]
+async fn a_patch_too_large_to_show_is_left_out_of_the_transcript(app: Application) {
+    let chat = start_chat(&app, "write a huge file").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    let events = transcript(chat.id).await;
+    let result = events.iter().find(|event| event.kind == "tool_result").unwrap();
+
+    assert_eq!(result.data["patch"], Value::Null);
+    assert_eq!(result.data["patch_too_large"], true);
+}

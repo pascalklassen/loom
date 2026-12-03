@@ -64,7 +64,11 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
 
         if (subtype === 'initialize') {
             response = {
-                commands: [{ name: 'loom:grilling', description: 'Grill the user about a plan.' }],
+                commands: [
+                    { name: 'loom:grilling', description: 'Grill the user about a plan.' },
+                    // Each Account has Skills of its own: this one names the config dir it came from.
+                    { name: 'account', description: process.env.CLAUDE_CONFIG_DIR ?? 'inherited' },
+                ],
                 models: [
                     {
                         value: 'default',

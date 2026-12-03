@@ -5,8 +5,7 @@ mod pump;
 
 pub use pump::shown;
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use laravel::container::singleton;
@@ -147,8 +146,10 @@ pub struct SessionHub {
     streams: Mutex<HashMap<i64, broadcast::Sender<StreamItem>>>,
     sequences: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<Option<i64>>>>>,
     changes: broadcast::Sender<Change>,
-    info: Mutex<ClaudeInfo>,
-    probing: AtomicBool,
+    /// What Claude Code offers under each Account, since each has plugins and Skills of its own.
+    info: Mutex<HashMap<Option<i64>, ClaudeInfo>>,
+    /// The Accounts Loom is asking Claude Code about right now.
+    probing: Mutex<HashSet<Option<i64>>>,
     /// Each Account's Usage limit. Sessions from before Accounts existed count under None.
     usage: Mutex<HashMap<Option<i64>, UsageState>>,
 }
@@ -160,32 +161,37 @@ async fn session_hub() -> laravel::Result<SessionHub> {
         streams: Mutex::default(),
         sequences: Mutex::default(),
         changes: broadcast::channel(256).0,
-        probing: AtomicBool::new(false),
+        probing: Mutex::default(),
         usage: Mutex::default(),
-        info: Mutex::new(ClaudeInfo {
-            version: None,
-            models: [
-                ("default", "Default"),
-                ("fable", "Fable"),
-                ("opus", "Opus"),
-                ("sonnet", "Sonnet"),
-                ("haiku", "Haiku"),
-            ]
-            .into_iter()
-            .map(|(value, label)| ModelOption {
-                value: value.to_owned(),
-                label: label.to_owned(),
-                reasoning_levels: if value == "haiku" {
-                    Vec::new()
-                } else {
-                    REASONING_LEVELS.map(str::to_owned).into()
-                },
-                more: false,
-            })
-            .collect(),
-            commands: Vec::new(),
-        }),
+        info: Mutex::default(),
     })
+}
+
+/// What Loom shows before Claude Code has said what it offers under an Account.
+fn assumed_info() -> ClaudeInfo {
+    ClaudeInfo {
+        version: None,
+        models: [
+            ("default", "Default"),
+            ("fable", "Fable"),
+            ("opus", "Opus"),
+            ("sonnet", "Sonnet"),
+            ("haiku", "Haiku"),
+        ]
+        .into_iter()
+        .map(|(value, label)| ModelOption {
+            value: value.to_owned(),
+            label: label.to_owned(),
+            reasoning_levels: if value == "haiku" {
+                Vec::new()
+            } else {
+                REASONING_LEVELS.map(str::to_owned).into()
+            },
+            more: false,
+        })
+        .collect(),
+        commands: Vec::new(),
+    }
 }
 
 impl SessionHub {
@@ -365,9 +371,7 @@ impl SessionHub {
         }
 
         let label = self
-            .info
-            .lock()
-            .expect("claude info")
+            .info(session.account_id)
             .models
             .iter()
             .find(|option| option.value == model)
@@ -478,17 +482,21 @@ impl SessionHub {
         let _ = self.changes.send(Change { topic, id });
     }
 
-    /// What Loom knows about the installed Claude Code: its version, models and Skills. Until a
-    /// Session has told it, Loom asks Claude Code itself in the background, and pages hear when
-    /// the answer is in.
-    pub fn info(&self) -> ClaudeInfo {
-        let info = self.info.lock().expect("claude info").clone();
+    /// What Loom knows about Claude Code under an Account: its version, models and Skills. Until a
+    /// Session under it has told Loom, Loom asks Claude Code itself in the background, and pages
+    /// hear when the answer is in.
+    pub fn info(&self, account_id: Option<i64>) -> ClaudeInfo {
+        let known = self.info.lock().expect("claude info").get(&account_id).cloned();
 
-        if info.version.is_none() && !self.probing.swap(true, Ordering::SeqCst) {
-            laravel::task::spawn(pump::probe());
+        if let Some(info) = known {
+            return info;
         }
 
-        info
+        if self.probing.lock().expect("probing").insert(account_id) {
+            laravel::task::spawn(pump::probe(account_id));
+        }
+
+        assumed_info()
     }
 
     /// An Account's Usage limit, window by window. A window whose reset has passed shows as
@@ -676,10 +684,10 @@ impl SessionHub {
         Ok(())
     }
 
-    /// The Reasoning level a Session of `model` starts at when nobody chose one: high, or the
-    /// nearest level below that the model supports. None for a model without levels.
-    pub fn default_reasoning_level(&self, model: Option<&str>) -> Option<String> {
-        let info = self.info.lock().expect("claude info");
+    /// The Reasoning level a Session of `model` under an Account starts at when nobody chose one:
+    /// high, or the nearest level below that the model supports. None for a model without levels.
+    pub fn default_reasoning_level(&self, account_id: Option<i64>, model: Option<&str>) -> Option<String> {
+        let info = self.info(account_id);
         let option = info
             .models
             .iter()
@@ -768,14 +776,15 @@ impl SessionHub {
         Ok(())
     }
 
-    pub(crate) fn remember(&self, info: ClaudeInfo) {
-        *self.info.lock().expect("claude info") = info;
+    pub(crate) fn remember(&self, account_id: Option<i64>, info: ClaudeInfo) {
+        self.info.lock().expect("claude info").insert(account_id, info);
+        self.probing.lock().expect("probing").remove(&account_id);
         self.changed("claude", 0);
     }
 
     /// The probe found nothing, so the next page that asks may try again.
-    pub(crate) fn probe_failed(&self) {
-        self.probing.store(false, Ordering::SeqCst);
+    pub(crate) fn probe_failed(&self, account_id: Option<i64>) {
+        self.probing.lock().expect("probing").remove(&account_id);
     }
 
     pub(crate) fn forget_process(&self, session_id: i64, claude: &Arc<Claude>) {

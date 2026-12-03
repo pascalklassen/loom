@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::{efforts, estimates, github, project_config};
-use crate::models::{Draft, Effort, GateRun, Project, Session};
+use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -114,7 +114,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "base_branch": config.base_branch,
                 "has_remote": repository.is_some(),
             }),
-            claude => hub.info(),
+            claude => hub.info(Account::current_id().await?),
             sessions,
             drafts,
             tickets => estimates::shown(tickets, &hub).await?,

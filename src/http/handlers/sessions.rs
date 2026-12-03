@@ -26,7 +26,7 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
 
     Ok(inertia::render(
         "Sessions/Show",
-        props! { session, project, effort, account, claude => hub.info() },
+        props! { session, project, effort, account, claude => hub.info(session.account_id) },
     ))
 }
 

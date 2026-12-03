@@ -122,7 +122,8 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             success: true,
             response,
         } if request_id == INITIALIZE => {
-            hub.remember(claude_info(&response));
+            let account_id = Session::find_or_fail(session_id).await?.account_id;
+            hub.remember(account_id, claude_info(&response));
         }
         Incoming::ModeChanged { permission_mode } => {
             update!(Session::query().filter(Session::id.eq(session_id)) { permission_mode: permission_mode }).await?;
@@ -438,17 +439,19 @@ pub async fn ask_for_usage(account_id: Option<i64>, config_dir: Option<std::path
     }
 }
 
-/// Starts Claude Code only to learn its version, models and Skills, then lets it go.
-pub async fn probe() {
+/// Starts Claude Code under an Account only to learn its version, models and Skills, then lets it
+/// go.
+pub async fn probe(account_id: Option<i64>) {
     let Ok(hub) = laravel::resolve::<SessionHub>().await else {
         return;
     };
 
     let asked = async {
-        let account = Account::find_current().await.ok()?;
-        let launch = super::probe_launch(account.map(|account| account.config_dir.into()))
-            .await
-            .ok()?;
+        let config_dir = match account_id {
+            Some(account_id) => Some(Account::find(account_id).await.ok()??.config_dir.into()),
+            None => None,
+        };
+        let launch = super::probe_launch(config_dir).await.ok()?;
         let (claude, mut output) = Claude::start(&launch).ok()?;
 
         claude.send(&protocol::initialize(INITIALIZE));
@@ -476,8 +479,8 @@ pub async fn probe() {
     };
 
     match asked.await {
-        Some(info) => hub.remember(info),
-        None => hub.probe_failed(),
+        Some(info) => hub.remember(account_id, info),
+        None => hub.probe_failed(account_id),
     }
 }
 

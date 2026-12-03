@@ -1103,7 +1103,8 @@ async fn open_session(
         None => (setup.model, setup.reasoning_level),
     };
     let hub = hub().await?;
-    let reasoning_level = reasoning_level.or_else(|| hub.default_reasoning_level(model.as_deref()));
+    let account_id = Account::current_id().await?;
+    let reasoning_level = reasoning_level.or_else(|| hub.default_reasoning_level(account_id, model.as_deref()));
 
     hub.create(NewSession {
         project_id: Some(effort.project_id),

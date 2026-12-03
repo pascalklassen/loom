@@ -271,3 +271,35 @@ async fn a_config_dir_is_adopted_by_one_account_only(app: Application) {
         .assert_failed()
         .assert_error_output_contains("already belongs to personal");
 }
+
+#[laravel::test]
+async fn models_and_skills_follow_the_current_account(app: Application) {
+    let personal = account("personal", true).await;
+    let work = account("work", false).await;
+    let hub = app.resolve::<SessionHub>().await;
+    let account_skill = async |account_id: i64, config_dir: &str| {
+        eventually(&format!("Claude Code's Skills under {config_dir}"), async || {
+            hub.info(Some(account_id))
+                .commands
+                .iter()
+                .any(|command| command.name == "account" && command.description == config_dir)
+                .then_some(())
+        })
+        .await
+    };
+
+    app.get("/").await.assert_ok();
+    account_skill(personal.id, "C:/accounts/personal").await;
+
+    app.put("/current-account")
+        .json(json!({ "account_id": work.id }))
+        .await
+        .assert_redirect();
+    app.get("/").await.assert_ok();
+    account_skill(work.id, "C:/accounts/work").await;
+
+    app.get("/")
+        .await
+        .assert_inertia()
+        .equals("claude.commands.1.description", "C:/accounts/work");
+}

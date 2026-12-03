@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::factory::{efforts, git, github, project_config};
 use crate::models::session::{kind, state};
-use crate::models::{Effort, Project, Session};
+use crate::models::{Account, Effort, Project, Session};
 use crate::sessions::SessionHub;
 
 pub async fn index() -> laravel::Result<Page> {
@@ -95,7 +95,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
             config,
             chats,
             efforts => listed,
-            claude => hub.info(),
+            claude => hub.info(Account::current_id().await?),
         },
     ))
 }

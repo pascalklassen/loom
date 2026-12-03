@@ -89,8 +89,32 @@ One vertical slice of a Spec, small enough for a single Session, that names the 
 _Avoid_: Slice, issue, task
 
 **Draft**:
-A Spec or a set of Tickets that Claude Code has submitted to Loom and the user has not yet approved.
+Something that waits for the user's approval before Loom acts on it: a Spec or a set of Tickets that Claude Code has submitted, or a Release that Loom has prepared.
 _Avoid_: Proposal, submission
+
+**Release**:
+A numbered version of a Project that the user cuts, bundling every Effort merged into the Base branch since the previous Release. Loom tags it, writes its Release notes and publishes it with its Artifacts.
+_Avoid_: Deploy, ship, publish
+
+**Version**:
+The number a Release carries, following the Project's versioning scheme.
+_Avoid_: Tag
+
+**Bump**:
+How far an Effort moves the Version: major, minor, patch or none. Claude Code proposes it with the Spec and the user may change it until the Effort merges. A Release takes the largest Bump of its Efforts, unless the user overrides it.
+_Avoid_: Increment, release type
+
+**Release branch**:
+The branch of a Project that its Releases are tagged on, which Loom fast-forwards to the Base branch for each Release. Unless the Project names one, it is the Base branch itself.
+_Avoid_: Main, production branch
+
+**Release notes**:
+Loom's account of what a Release contains, written from its Efforts and grouped by Bump.
+_Avoid_: Changelog entry
+
+**Artifact**:
+A file a Project declares it builds for each Release, which Loom attaches to the published Release.
+_Avoid_: Asset, binary, build
 
 **Worktree**:
 A separate checkout of a Project on its own branch, which Loom creates for one Effort or for one Ticket of it.
@@ -155,6 +179,26 @@ Loom runs the Project's Gates against the Effort's change.
 **Merge**:
 The Effort's change is merged into the Base branch.
 
+## Release states
+
+**Draft**:
+Loom has prepared the Release, its Version and its Release notes, and waits for the user to approve them.
+
+**Gating**:
+Loom has made the Release's version commit and runs the Release Gates and Merge Gates on it.
+
+**Publishing**:
+Loom pushes the version commit, tags it, builds the Artifacts and publishes the Release.
+
+**Published**:
+The Release is tagged and public, with its Release notes and Artifacts.
+
+**Failed**:
+A step of the Release went wrong. Until it is tagged, the Release can be retried or ended; once tagged, only retried.
+
+**Ended**:
+The user gave the Release up before it was tagged. Its Efforts go out with the next Release.
+
 ## Gates
 
 **Gate**:
@@ -166,3 +210,6 @@ A Gate that must pass before a Ticket's work is merged into the Effort's branch.
 
 **Merge Gate**:
 A Gate that must pass before an Effort merges into the Base branch.
+
+**Release Gate**:
+A Gate that must pass on the exact commit of a Release before Loom tags it.

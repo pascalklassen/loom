@@ -24,6 +24,13 @@ cargo build --release
 target/release/loom
 ```
 
+To keep Loom running without a terminal of its own, start it in the background and stop it later. `stop` asks first when a Session is Working or Needs you; pass `-n` to never be asked and `--force` to stop anyway. Its output goes to `loom.log` in `LOOM_HOME` (`~/.loom` by default):
+
+```sh
+target/release/loom start
+target/release/loom stop
+```
+
 `npm run dev` runs the server and Vite together and rebuilds on every change. A rebuild restarts the server, which ends the Claude Code processes it owns: their Sessions become Interrupted and continue with your next message.
 
 ## What a Project declares

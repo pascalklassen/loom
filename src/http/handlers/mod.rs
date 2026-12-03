@@ -14,6 +14,7 @@ pub mod session_interrupts;
 pub mod session_messages;
 pub mod session_modes;
 pub mod sessions;
+pub mod shutdowns;
 pub mod waiting_points;
 
 use laravel::inertia;

@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use laravel::{Application, inertia};
 
 use crate::http::middleware::HandleInertiaRequests;
-use crate::routes;
 use crate::sessions::SessionHub;
+use crate::{routes, running};
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -18,6 +18,18 @@ pub fn configure() -> ApplicationBuilder {
                 .every(1.minutes(), reap_idle_sessions)
                 .name("reap-idle-sessions")
                 .when(|host| host.is_server());
+            // Written once, at boot: a second Loom on the same home must not take the file back.
+            ticks
+                .every(365.days(), running::record)
+                .name("record-running-loom")
+                .immediately()
+                .when(|host| host.is_server());
+            // Ticks have no shutdown-only form, so this one waits out a year before its final run.
+            ticks
+                .every(365.days(), running::forget)
+                .name("forget-running-loom")
+                .when(|host| host.is_server())
+                .run_on_shutdown();
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {

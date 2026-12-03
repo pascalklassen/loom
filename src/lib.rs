@@ -6,6 +6,7 @@ pub mod factory;
 pub mod http;
 pub mod models;
 pub mod routes;
+pub mod running;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod sessions;

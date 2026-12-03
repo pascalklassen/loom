@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Ellipsis, PanelRight } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { ChangesSheet } from '@/components/changes/ChangesSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PageHeader, type Crumb } from '@/components/PageHeader';
 import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
@@ -35,6 +36,13 @@ export default function Show({ session, project, effort, details, changes, claud
     const [sheetOpen, setSheetOpen] = useState(false);
     const panelShown = wide ? panel === 'open' : sheetOpen;
     const togglePanel = () => (wide ? setPanel(panel === 'open' ? 'closed' : 'open') : setSheetOpen(!sheetOpen));
+    const [changesOpen, setChangesOpen] = useState(false);
+    const [changesFile, setChangesFile] = useState<string | null>(null);
+    const openFile = (path: string) => {
+        setSheetOpen(false);
+        setChangesFile(path);
+        setChangesOpen(true);
+    };
 
     const crumbs: Crumb[] = [];
     if (project) {
@@ -94,7 +102,13 @@ export default function Show({ session, project, effort, details, changes, claud
                     <SessionView session={session} claude={claude} />
                 </div>
                 {wide && panel === 'open' && (
-                    <SessionSidePanel session={session} details={details} changes={changes} claude={claude} />
+                    <SessionSidePanel
+                        session={session}
+                        details={details}
+                        changes={changes}
+                        claude={claude}
+                        onOpenFile={openFile}
+                    />
                 )}
             </div>
             {!wide && (
@@ -105,8 +119,17 @@ export default function Show({ session, project, effort, details, changes, claud
                     details={details}
                     changes={changes}
                     claude={claude}
+                    onOpenFile={openFile}
                 />
             )}
+            <ChangesSheet
+                open={changesOpen}
+                onOpenChange={setChangesOpen}
+                title={session.title}
+                url={`/sessions/${session.id}/change`}
+                file={changesFile}
+                reloadKey={changes}
+            />
 
             <ConfirmDialog
                 open={ending}

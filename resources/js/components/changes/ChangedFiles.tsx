@@ -6,27 +6,31 @@ const statusLabels: Record<ChangedFileSummary['status'], string> = {
     modified: 'Modified',
 };
 
-/** The files of a Change, each with its status and the lines it adds and removes. */
-export function ChangedFiles({ files }: { files: ChangedFileSummary[] }) {
+/** The files of a Change, each with its status and the lines it adds and removes. Clicking one opens it. */
+export function ChangedFiles({ files, onOpen }: { files: ChangedFileSummary[]; onOpen: (path: string) => void }) {
     return (
-        <ul className="flex flex-col gap-1.5 text-xs">
+        <ul className="-mx-1.5 flex flex-col text-xs">
             {files.map((file) => (
-                <li key={file.path} className="flex min-w-0 items-center gap-2">
-                    <span
-                        className="w-4 shrink-0 text-center font-mono font-medium text-muted-foreground"
-                        title={statusLabels[file.status]}
-                        aria-label={statusLabels[file.status]}
+                <li key={file.path}>
+                    <button
+                        type="button"
+                        onClick={() => onOpen(file.path)}
+                        title={`Show the Changes from ${file.path}`}
+                        className="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
                     >
-                        {file.status === 'added' ? 'A' : 'M'}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-mono" title={file.path}>
-                        {file.path}
-                    </span>
-                    {file.too_large ? (
-                        <span className="shrink-0 text-muted-foreground">Too large to show</span>
-                    ) : (
-                        <LineCounts added={file.added} removed={file.removed} />
-                    )}
+                        <span
+                            className="w-4 shrink-0 text-center font-mono font-medium text-muted-foreground"
+                            aria-label={statusLabels[file.status]}
+                        >
+                            {file.status === 'added' ? 'A' : 'M'}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-mono">{file.path}</span>
+                        {file.too_large ? (
+                            <span className="shrink-0 text-muted-foreground">Too large to show</span>
+                        ) : (
+                            <LineCounts added={file.added} removed={file.removed} />
+                        )}
+                    </button>
                 </li>
             ))}
         </ul>

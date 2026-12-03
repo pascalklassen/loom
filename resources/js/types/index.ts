@@ -177,6 +177,17 @@ export type ChangeTotals = { files: number; added: number; removed: number };
 /** A Ticket's or an Effort's Change, as its sub-resource serves it. */
 export type GitChange = { files: ChangedFile[]; patch: string };
 
+/** One file of a Session's Change, with what it held before Claude Code's first edit and after its last. */
+export type SessionChangeFile = ChangedFile & {
+    /** Null for a file Claude Code created, and for one too large to keep. */
+    before: string | null;
+    /** Null for a file too large to keep. */
+    after: string | null;
+};
+
+/** A Session's Change, as its sub-resource serves it. */
+export type SessionChange = { files: SessionChangeFile[] };
+
 export type Patch = { path: string; hunks: PatchHunk[] };
 
 export type StreamItem =

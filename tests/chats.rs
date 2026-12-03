@@ -573,3 +573,69 @@ async fn a_session_from_before_loom_kept_changes_says_so(app: Application) {
         .equals("changes.kept", false)
         .equals("changes.files", json!([]));
 }
+
+#[laravel::test]
+async fn a_sessions_change_serves_each_files_before_and_after(app: Application) {
+    let chat = start_project_chat(&app, "edit the notes").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    let response = app.get(format!("/sessions/{}/change", chat.id)).await;
+    response.assert_ok();
+
+    assert_eq!(
+        response.json(),
+        json!({ "files": [{
+            "path": "notes.txt",
+            "old_path": null,
+            "status": "modified",
+            "added": 1,
+            "removed": 1,
+            "too_large": false,
+            "before": "first\nsecond\nthird\n",
+            "after": "first\nSECOND\nthird\n",
+        }] })
+    );
+}
+
+#[laravel::test]
+async fn a_created_file_in_a_sessions_change_has_no_before(app: Application) {
+    let chat = start_chat(&app, "write the notes, then edit the notes").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    let file = app.get(format!("/sessions/{}/change", chat.id)).await.json()["files"][0].clone();
+
+    assert_eq!(file["status"], "added");
+    assert_eq!(file["before"], Value::Null);
+    assert_eq!(file["after"], "first\nSECOND\nthird\n");
+}
+
+#[laravel::test]
+async fn a_file_too_large_to_keep_comes_back_flagged_without_contents(app: Application) {
+    let chat = start_chat(&app, "write a giant file").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    let file = app.get(format!("/sessions/{}/change", chat.id)).await.json()["files"][0].clone();
+
+    assert_eq!(file["path"], "giant.txt");
+    assert_eq!(file["too_large"], true);
+    assert_eq!((&file["before"], &file["after"]), (&Value::Null, &Value::Null));
+}
+
+#[laravel::test]
+async fn a_sessions_change_follows_its_next_edit(app: Application) {
+    let chat = start_project_chat(&app, "edit the notes").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.post(format!("/sessions/{}/messages", chat.id))
+        .json(json!({ "text": "change the ending" }))
+        .await
+        .assert_redirect();
+
+    let file = eventually("the second edit in the Change", async || {
+        let file = app.get(format!("/sessions/{}/change", chat.id)).await.json()["files"][0].clone();
+        (file["after"] == "first\nSECOND\nTHIRD\n").then_some(file)
+    })
+    .await;
+    assert_eq!(file["before"], "first\nsecond\nthird\n");
+    assert_eq!((&file["added"], &file["removed"]), (&json!(2), &json!(2)));
+}

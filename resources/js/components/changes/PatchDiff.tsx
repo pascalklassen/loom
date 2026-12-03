@@ -1,15 +1,13 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useDiffStyle } from '@/hooks/use-diff-style';
 import { cn } from '@/lib/utils';
 
 const LoadedPatchDiff = lazy(() => import('@/components/changes/LoadedPatchDiff'));
+const LoadedContentsDiff = lazy(() => import('@/components/changes/LoadedContentsDiff'));
 
-/** A patch as a highlighted diff, unified or split as the user last chose. Read-only. */
-export function PatchDiff({ patch, className }: { patch: string; className?: string }) {
-    const [diffStyle] = useDiffStyle();
-
+function DiffFrame({ className, children }: { className?: string; children: ReactNode }) {
     return (
         <div className={cn('max-h-96 min-w-0 overflow-auto rounded-md border', className)}>
             <Suspense
@@ -20,9 +18,41 @@ export function PatchDiff({ patch, className }: { patch: string; className?: str
                     </div>
                 }
             >
-                <LoadedPatchDiff patch={patch} diffStyle={diffStyle} />
+                {children}
             </Suspense>
         </div>
+    );
+}
+
+/** A patch as a highlighted diff, unified or split as the user last chose. Read-only. */
+export function PatchDiff({ patch, className }: { patch: string; className?: string }) {
+    const [diffStyle] = useDiffStyle();
+
+    return (
+        <DiffFrame className={className}>
+            <LoadedPatchDiff patch={patch} diffStyle={diffStyle} />
+        </DiffFrame>
+    );
+}
+
+/** A file's contents before and after, as a highlighted diff like `PatchDiff`. Read-only. */
+export function ContentsDiff({
+    path,
+    before,
+    after,
+    className,
+}: {
+    path: string;
+    before: string;
+    after: string;
+    className?: string;
+}) {
+    const [diffStyle] = useDiffStyle();
+
+    return (
+        <DiffFrame className={className}>
+            <LoadedContentsDiff path={path} before={before} after={after} diffStyle={diffStyle} />
+        </DiffFrame>
     );
 }
 

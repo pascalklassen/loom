@@ -11,6 +11,8 @@ export type SessionSidePanelProps = {
     details: SessionDetails;
     changes: SessionChanges;
     claude: ClaudeInfo;
+    /** Opens the Changes sheet on the Session's whole Change, scrolled to this file. */
+    onOpenFile: (path: string) => void;
     /** Sections shown after Changed files. */
     children?: ReactNode;
 };
@@ -60,7 +62,7 @@ function About({ session, details, claude }: Pick<SessionSidePanelProps, 'sessio
     );
 }
 
-function Changes({ changes }: { changes: SessionChanges }) {
+function Changes({ changes, onOpenFile }: Pick<SessionSidePanelProps, 'changes' | 'onOpenFile'>) {
     return (
         <PanelSection title="Changed files">
             {!changes.kept ? (
@@ -68,7 +70,7 @@ function Changes({ changes }: { changes: SessionChanges }) {
             ) : changes.files.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Claude Code hasn't changed any files yet.</p>
             ) : (
-                <ChangedFiles files={changes.files} />
+                <ChangedFiles files={changes.files} onOpen={onOpenFile} />
             )}
         </PanelSection>
     );
@@ -78,7 +80,7 @@ function PanelBody(props: SessionSidePanelProps) {
     return (
         <div className="flex flex-col gap-6 p-4">
             <About {...props} />
-            <Changes changes={props.changes} />
+            <Changes changes={props.changes} onOpenFile={props.onOpenFile} />
             {props.children}
         </div>
     );

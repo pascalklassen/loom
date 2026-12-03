@@ -8,6 +8,7 @@ use app::models::ticket::state as ticket_state;
 use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
 use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
+use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, repository, session_in_state, transcript};
@@ -1058,4 +1059,122 @@ async fn a_tickets_change_leaves_out_other_tickets_work_brought_in_when_loom_bro
         .await
         .assert_inertia()
         .equals("tickets.1.change", json!({ "files": 1, "added": 2, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn a_tickets_change_is_still_served_after_it_merges_and_its_worktree_is_gone(app: Application) {
+    let effort = start_effort(&app, "frozen-ticket", &[]).await;
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let ticket = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let worktree = ticket.worktree_path.clone().unwrap();
+
+    commit_file(&worktree, "greeting.txt", "Hello\nthere\n");
+    finish_work(&app, &ticket).await;
+    ticket_in_state(effort.id, 1, ticket_state::DONE).await;
+    eventually("the Ticket's Worktree to be removed", async || {
+        (!Path::new(&worktree).exists()).then_some(())
+    })
+    .await;
+
+    let change = app.get(format!("/tickets/{}/change", ticket.id)).await.json();
+
+    assert!(change["patch"].as_str().unwrap().contains("+++ b/greeting.txt"));
+    assert_eq!(
+        change["files"],
+        json!([{ "path": "greeting.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
+    );
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("tickets.0.change", json!({ "files": 1, "added": 2, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn an_ended_efforts_change_and_its_tickets_changes_are_still_served_uncommitted_work_included(app: Application) {
+    let effort = start_effort(&app, "frozen-end", &[]).await;
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let ticket = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let ticket_worktree = ticket.worktree_path.clone().unwrap();
+
+    commit_file(&effort.worktree_path, "plan.txt", "Plan\n");
+    std::fs::write(Path::new(&effort.worktree_path).join("draft.txt"), "Half done\n").unwrap();
+    std::fs::write(Path::new(&ticket_worktree).join("idea.txt"), "Uncommitted\nidea\n").unwrap();
+
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    let ended = settled(effort.id).await;
+    assert_eq!(ended.error, None);
+    assert!(!Path::new(&effort.worktree_path).exists());
+    assert!(!Path::new(&ticket_worktree).exists());
+
+    let effort_patch = app.get(format!("/efforts/{}/change", effort.id)).await.json()["patch"].clone();
+    let effort_patch = effort_patch.as_str().unwrap();
+    assert!(effort_patch.contains("+++ b/plan.txt"), "{effort_patch}");
+    assert!(effort_patch.contains("+Half done"), "{effort_patch}");
+
+    let ticket_change = app.get(format!("/tickets/{}/change", ticket.id)).await.json();
+    assert_eq!(
+        ticket_change["files"],
+        json!([{ "path": "idea.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
+    );
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", json!({ "files": 2, "added": 2, "removed": 0 }))
+        .equals("tickets.0.change", json!({ "files": 1, "added": 2, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn an_efforts_change_is_frozen_at_merge_after_the_push_and_before_the_pull_request_merges(app: Application) {
+    let effort = start_effort(&app, "frozen-merge", &[]).await;
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    let origin = Path::new(&project.path).with_extension("origin.git");
+    git(
+        Path::new(&project.path),
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    git(
+        Path::new(&project.path),
+        &["remote", "add", "origin", &origin.display().to_string()],
+    );
+    git(Path::new(&project.path), &["push", "-q", "origin", "main"]);
+
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::MERGE, pr_number: 7_i64 })
+        .await
+        .unwrap();
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let failed = settled(effort.id).await;
+
+    // There is no GitHub here, so merging the pull request fails, after the push.
+    assert!(failed.error.is_some());
+    assert_eq!(
+        git(&origin, &["rev-parse", &effort.branch]),
+        git(Path::new(&effort.worktree_path), &["rev-parse", "HEAD"])
+    );
+    std::fs::write(
+        Path::new(&effort.worktree_path).join("later.txt"),
+        "After the push
+",
+    )
+    .unwrap();
+
+    let change = app.get(format!("/efforts/{}/change", effort.id)).await.json();
+    let patch = change["patch"].as_str().unwrap();
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
+    assert!(
+        !patch.contains("later.txt"),
+        "the Change wasn't frozen at Merge: {patch}"
+    );
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", json!({ "files": 1, "added": 1, "removed": 0 }));
 }

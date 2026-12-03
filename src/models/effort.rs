@@ -32,6 +32,9 @@ pub struct Effort {
     pub bump_reason: Option<String>,
     /// The Release the Effort went out in, once one was cut after it merged.
     pub release_id: Option<i64>,
+    /// The patch of its Change, kept once its branch is about to go. Served instead of git's.
+    #[serde(skip)]
+    pub frozen_patch: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -39,8 +39,20 @@ A packaged set of instructions that Claude Code follows, which Loom invokes but 
 A moment in a Session where Claude Code cannot continue until the user responds: a permission request or a question.
 _Avoid_: Prompt, approval
 
+**Question round**:
+A set of numbered questions Claude Code asks together, each with a recommended answer, which the user answers and submits as one.
+_Avoid_: Questionnaire, form
+
 **Interrupted**:
 The state of a Session that a Loom restart cut off. It continues when the user next sends it a message.
+
+**Spec**:
+The written-up design of an Effort: the problem, the solution, user stories, and the implementation and testing decisions.
+_Avoid_: PRD, plan
+
+**Ticket**:
+One vertical slice of a Spec, small enough for a single Session, that names the Tickets blocking it.
+_Avoid_: Slice, issue, task
 
 ## Stages
 

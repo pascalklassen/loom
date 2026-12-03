@@ -1,6 +1,9 @@
 import { Link } from '@inertiajs/react';
 import { ExternalLink } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { changeTotals } from '@/components/changes/ChangedFiles';
+import { LineCounts } from '@/components/changes/PatchDiff';
+import { SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
 import { SessionStateBadge, SessionStateIcon } from '@/components/SessionStateBadge';
 import { sessionKindLabels, sessionStateLabels } from '@/lib/labels';
@@ -30,11 +33,15 @@ type SessionPaneProps = {
 /** A Session embedded in an Effort's Stage panel, with a link to its own page. */
 export function SessionPane({ sessions, claude, empty }: SessionPaneProps) {
     const [pickedId, setPickedId] = useState<number | null>(null);
+    const [panelOpen, setPanelOpen] = useState(false);
     const session = sessions.find((candidate) => candidate.id === pickedId) ?? sessions[0];
 
     if (session === undefined) {
         return <EmptyPane title="No Session yet">{empty}</EmptyPane>;
     }
+
+    const changedFiles = session.changes.files;
+    const totals = changeTotals(changedFiles);
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -68,15 +75,38 @@ export function SessionPane({ sessions, claude, empty }: SessionPaneProps) {
                         <SessionStateBadge state={session.state} />
                     </>
                 )}
+                {changedFiles.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setPanelOpen(true)}
+                        title="Show the Session's changed files"
+                        className={cn(quietLink, 'ml-auto flex shrink-0 items-center gap-1.5 no-underline!')}
+                    >
+                        {changedFiles.length} {changedFiles.length === 1 ? 'file' : 'files'}
+                        <LineCounts added={totals.added} removed={totals.removed} />
+                    </button>
+                )}
                 <Link
                     href={`/sessions/${session.id}`}
-                    className={cn(quietLink, 'ml-auto flex shrink-0 items-center gap-1')}
+                    className={cn(
+                        quietLink,
+                        'flex shrink-0 items-center gap-1',
+                        changedFiles.length === 0 && 'ml-auto',
+                    )}
                 >
                     Open Session
                     <ExternalLink aria-hidden="true" className="size-3" />
                 </Link>
             </div>
             <SessionView session={session} claude={claude} />
+            <SessionSidePanelSheet
+                open={panelOpen}
+                onOpenChange={setPanelOpen}
+                session={session}
+                details={session.details}
+                changes={session.changes}
+                claude={claude}
+            />
         </div>
     );
 }

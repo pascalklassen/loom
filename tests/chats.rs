@@ -1,11 +1,12 @@
 mod support;
 
 use app::models::session::state;
-use app::models::{Session, WaitingPoint};
+use app::models::{ChangedFile, Project, Session, WaitingPoint};
 use app::sessions::SessionHub;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{call_tool, eventually, kinds, latest_session, session_in_state, transcript};
+use support::{call_tool, eventually, kinds, latest_session, repository, session_in_state, transcript};
 
 async fn start_chat(app: &Application, prompt: &str) -> Session {
     app.post("/chats")
@@ -456,4 +457,119 @@ async fn a_patch_too_large_to_show_is_left_out_of_the_transcript(app: Applicatio
 
     assert_eq!(result.data["patch"], Value::Null);
     assert_eq!(result.data["patch_too_large"], true);
+}
+
+/// A Chat in a Project whose checkout holds `notes.txt` and a file Claude Code never touches.
+async fn start_project_chat(app: &Application, prompt: &str) -> Session {
+    let repository = repository("changes");
+    std::fs::write(repository.join("notes.txt"), "first\nsecond\nthird\n").unwrap();
+    std::fs::write(repository.join("mine.txt"), "edited by the user\n").unwrap();
+
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query()
+        .order_by(Project::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+
+    app.post("/chats")
+        .json(json!({ "prompt": prompt, "project_id": project.id }))
+        .await
+        .assert_redirect();
+
+    latest_session().await
+}
+
+#[laravel::test]
+async fn the_session_page_lists_the_files_claude_code_changed(app: Application) {
+    let chat = start_project_chat(&app, "edit the notes").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.get(format!("/sessions/{}", chat.id))
+        .await
+        .assert_inertia()
+        .equals("changes.kept", true)
+        .equals(
+            "changes.files",
+            json!([{ "path": "notes.txt", "status": "modified", "added": 1, "removed": 1, "too_large": false }]),
+        );
+}
+
+#[laravel::test]
+async fn editing_one_file_twice_yields_one_file_with_its_net_counts(app: Application) {
+    let chat = start_project_chat(&app, "edit the notes, then change the ending").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.get(format!("/sessions/{}", chat.id)).await.assert_inertia().equals(
+        "changes.files",
+        json!([{ "path": "notes.txt", "status": "modified", "added": 2, "removed": 2, "too_large": false }]),
+    );
+
+    let file = ChangedFile::first_where(ChangedFile::session_id.eq(chat.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(file.before.as_deref(), Some("first\nsecond\nthird\n"));
+    assert_eq!(file.after.as_deref(), Some("first\nSECOND\nTHIRD\n"));
+}
+
+#[laravel::test]
+async fn a_file_claude_code_created_is_added(app: Application) {
+    let chat = start_chat(&app, "write the notes, then edit the notes").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.get(format!("/sessions/{}", chat.id)).await.assert_inertia().equals(
+        "changes.files",
+        json!([{ "path": "notes.txt", "status": "added", "added": 3, "removed": 0, "too_large": false }]),
+    );
+
+    let file = ChangedFile::first_where(ChangedFile::session_id.eq(chat.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(file.before, None);
+}
+
+#[laravel::test]
+async fn a_file_too_large_to_keep_is_listed_without_its_contents(app: Application) {
+    let chat = start_chat(&app, "write a giant file").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.get(format!("/sessions/{}", chat.id))
+        .await
+        .assert_inertia()
+        .equals("changes.files.0.path", "giant.txt")
+        .equals("changes.files.0.status", "added")
+        .equals("changes.files.0.too_large", true);
+
+    let file = ChangedFile::first_where(ChangedFile::session_id.eq(chat.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((file.before, file.after), (None, None));
+}
+
+#[laravel::test]
+async fn a_session_from_before_loom_kept_changes_says_so(app: Application) {
+    let session = create!(Session {
+        kind: "chat",
+        title: "Before Changes",
+        cwd: "C:/somewhere",
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(40)),
+        state: state::IDLE,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/sessions/{}", session.id))
+        .await
+        .assert_inertia()
+        .equals("changes.kept", false)
+        .equals("changes.files", json!([]));
 }

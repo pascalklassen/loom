@@ -1,14 +1,22 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { AnsiText } from '@/components/AnsiText';
 import { DiffStyleToggle, PatchDiff } from '@/components/changes/PatchDiff';
 import { Button } from '@/components/ui/button';
 import { parseAnsi, takeChars, visibleLength } from '@/lib/ansi';
 import { patchText } from '@/lib/patch';
 import { prettyJson, toolInputView } from '@/lib/tools';
+import type { CommandLanguage } from '@/lib/tools';
 import { cn } from '@/lib/utils';
 import type { Patch } from '@/types';
 
 const previewChars = 20_000;
+
+const LoadedCode = lazy(async () => {
+    const module = await import('@/components/changes/LoadedCode');
+    await module.ready;
+
+    return module;
+});
 
 /** Monospace output that scrolls sideways rather than wrapping, and holds back the tail of very long text. */
 export function CodeBlock({
@@ -48,6 +56,24 @@ export function CodeBlock({
                 </Button>
             )}
         </div>
+    );
+}
+
+/** A shell or PowerShell command, highlighted once the highlighter has loaded and plain until then. */
+function CommandCode({ command, language }: { command: string; language: CommandLanguage }) {
+    const plain = <CodeBlock text={command} />;
+
+    // A command too long to show whole keeps the plain block and its "Show all".
+    if (command.length > previewChars) {
+        return plain;
+    }
+
+    return (
+        <Suspense fallback={plain}>
+            <div className="max-h-80 min-w-0 overflow-auto rounded-md border text-xs">
+                <LoadedCode code={command} language={language} />
+            </div>
+        </Suspense>
     );
 }
 
@@ -103,7 +129,7 @@ export function ToolInput({ name, input, patch = null }: { name: string; input: 
             return (
                 <div className="flex min-w-0 flex-col gap-1.5">
                     {view.description && <p className="text-xs text-muted-foreground">{view.description}</p>}
-                    <CodeBlock text={view.command} />
+                    <CommandCode command={view.command} language={view.language} />
                 </div>
             );
         case 'edit':

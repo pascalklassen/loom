@@ -16,17 +16,18 @@ import {
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePreference } from '@/hooks/use-stored-state';
 import { sessionKindLabels } from '@/lib/labels';
-import type { ClaudeInfo, SessionDetails, SessionSummary } from '@/types';
+import type { ClaudeInfo, SessionChanges, SessionDetails, SessionSummary } from '@/types';
 
 type ShowProps = {
     session: SessionSummary;
     project: { id: number; name: string } | null;
     effort: { id: number; title: string } | null;
     details: SessionDetails;
+    changes: SessionChanges;
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, details, claude }: ShowProps) {
+export default function Show({ session, project, effort, details, changes, claude }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const wide = useMediaQuery('(min-width: 1024px)', true);
@@ -92,7 +93,9 @@ export default function Show({ session, project, effort, details, claude }: Show
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     <SessionView session={session} claude={claude} />
                 </div>
-                {wide && panel === 'open' && <SessionSidePanel session={session} details={details} claude={claude} />}
+                {wide && panel === 'open' && (
+                    <SessionSidePanel session={session} details={details} changes={changes} claude={claude} />
+                )}
             </div>
             {!wide && (
                 <SessionSidePanelSheet
@@ -100,6 +103,7 @@ export default function Show({ session, project, effort, details, claude }: Show
                     onOpenChange={setSheetOpen}
                     session={session}
                     details={details}
+                    changes={changes}
                     claude={claude}
                 />
             )}

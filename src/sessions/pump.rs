@@ -333,3 +333,43 @@ fn claude_info(response: &Value) -> ClaudeInfo {
         commands,
     }
 }
+
+/// Starts Claude Code only to learn its version, models and Skills, then lets it go.
+pub async fn probe() {
+    let Ok(hub) = laravel::resolve::<SessionHub>().await else {
+        return;
+    };
+
+    let asked = async {
+        let launch = super::probe_launch().await.ok()?;
+        let (claude, mut output) = Claude::start(&launch).ok()?;
+
+        claude.send(&protocol::initialize(INITIALIZE));
+
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+            while let Some(Output::Message(message)) = output.recv().await {
+                if let Incoming::Response {
+                    request_id,
+                    success: true,
+                    response,
+                } = protocol::parse(&message)
+                    && request_id == INITIALIZE
+                {
+                    return Some(claude_info(&response));
+                }
+            }
+
+            None
+        })
+        .await;
+
+        claude.kill();
+
+        answer.ok().flatten()
+    };
+
+    match asked.await {
+        Some(info) => hub.remember(info),
+        None => hub.probe_failed(),
+    }
+}

@@ -6,6 +6,7 @@ mod pump;
 pub use pump::shown;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use laravel::container::singleton;
@@ -92,6 +93,7 @@ pub struct SessionHub {
     sequences: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<Option<i64>>>>>,
     changes: broadcast::Sender<Change>,
     info: Mutex<ClaudeInfo>,
+    probing: AtomicBool,
 }
 
 #[singleton]
@@ -101,6 +103,7 @@ async fn session_hub() -> laravel::Result<SessionHub> {
         streams: Mutex::default(),
         sequences: Mutex::default(),
         changes: broadcast::channel(256).0,
+        probing: AtomicBool::new(false),
         info: Mutex::new(ClaudeInfo {
             version: None,
             models: [
@@ -357,8 +360,17 @@ impl SessionHub {
         let _ = self.changes.send(Change { topic, id });
     }
 
+    /// What Loom knows about the installed Claude Code: its version, models and Skills. Until a
+    /// Session has told it, Loom asks Claude Code itself in the background, and pages hear when
+    /// the answer is in.
     pub fn info(&self) -> ClaudeInfo {
-        self.info.lock().expect("claude info").clone()
+        let info = self.info.lock().expect("claude info").clone();
+
+        if info.version.is_none() && !self.probing.swap(true, Ordering::SeqCst) {
+            laravel::task::spawn(pump::probe());
+        }
+
+        info
     }
 
     pub fn is_running(&self, session_id: i64) -> bool {
@@ -462,6 +474,12 @@ impl SessionHub {
 
     pub(crate) fn remember(&self, info: ClaudeInfo) {
         *self.info.lock().expect("claude info") = info;
+        self.changed("claude", 0);
+    }
+
+    /// The probe found nothing, so the next page that asks may try again.
+    pub(crate) fn probe_failed(&self) {
+        self.probing.store(false, Ordering::SeqCst);
     }
 
     pub(crate) fn forget_process(&self, session_id: i64, claude: &Arc<Claude>) {
@@ -536,6 +554,26 @@ impl From<TranscriptEvent> for StreamItem {
 
 fn now() -> Value {
     serde_json::to_value(laravel::now()).unwrap_or_default()
+}
+
+/// How to start Claude Code just to ask what it offers, with no conversation.
+pub(crate) async fn probe_launch() -> laravel::Result<Launch> {
+    let config = laravel::config();
+    let loom = config.section::<Loom>();
+    let cwd = loom.home_path();
+    let plugin_dir = std::path::absolute(config.app.base_path.join("plugin"))?;
+
+    tokio::fs::create_dir_all(&cwd).await?;
+
+    Ok(Launch {
+        program: loom.claude_bin.clone(),
+        script: loom.claude_script.clone(),
+        cwd,
+        session_id: laravel::str::uuid().to_string(),
+        permission_mode: "default".to_owned(),
+        plugin_dir: plugin_dir.is_dir().then_some(plugin_dir),
+        ..Launch::default()
+    })
 }
 
 async fn launch(session: &Session) -> laravel::Result<Launch> {

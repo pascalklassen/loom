@@ -1,0 +1,75 @@
+# Loom
+
+Loom is a personal software factory: a local app that drives Claude Code, both for open-ended conversation and for taking a piece of work from an idea to a merged change.
+
+## Language
+
+**Project**:
+A local git repository registered with Loom, in which Claude Code works.
+_Avoid_: Repo, workspace
+
+**Claude Code**:
+The locally installed Claude agent, with its own login, plugins and permissions, that Loom drives rather than reimplements.
+_Avoid_: The CLI, the model
+
+**Session**:
+One resumable Claude Code conversation. A Chat is one Session; an Effort owns several.
+_Avoid_: Run, thread
+
+**Chat**:
+A free-form conversation with Claude Code, with no Stages. It belongs to a Project or to none.
+_Avoid_: Conversation
+
+**Effort**:
+One piece of work in a Project that travels through Stages, from an idea to a change merged into the Base branch.
+_Avoid_: Feature, task, workflow, pipeline
+
+**Stage**:
+One step of an Effort. Only the user moves an Effort from one Stage to the next.
+_Avoid_: Step, phase
+
+**Base branch**:
+The branch of a Project that its Efforts merge into.
+_Avoid_: Target branch, main
+
+**Skill**:
+A packaged set of instructions that Claude Code follows, which Loom invokes but never interprets.
+
+**Waiting point**:
+A moment in a Session where Claude Code cannot continue until the user responds: a permission request or a question.
+_Avoid_: Prompt, approval
+
+**Interrupted**:
+The state of a Session that a Loom restart cut off. It continues when the user next sends it a message.
+
+## Stages
+
+**Grill**:
+The user and Claude Code interview each other until the Effort's design is agreed.
+
+**Spec**:
+The agreed design is written up as a spec.
+
+**Tickets**:
+The spec is broken into tickets, each naming the tickets that block it.
+
+**Implement**:
+Claude Code builds the tickets on the Effort's branch.
+
+**Review**:
+Claude Code reviews the Effort's whole change, and its findings are fixed.
+
+**Gates**:
+Loom runs the Project's Gates against the Effort's change.
+
+**Merge**:
+The Effort's change is merged into the Base branch.
+
+## Gates
+
+**Gate**:
+A check a Project declares, which a change must pass before Loom moves it on. Loom runs it, never Claude Code.
+_Avoid_: Check, hook
+
+**Merge Gate**:
+A Gate that must pass before an Effort merges.

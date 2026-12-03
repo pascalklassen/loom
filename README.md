@@ -17,6 +17,13 @@ npm run build
 cargo run            # http://127.0.0.1:7420
 ```
 
+On Windows a running `cargo run` holds `target/debug/loom.exe` open, so `cargo test` in the same checkout can't rebuild it. Run the Loom you work in from a release build instead, which the tests never touch:
+
+```sh
+cargo build --release
+target/release/loom
+```
+
 `npm run dev` runs the server and Vite together and rebuilds on every change. A rebuild restarts the server, which ends the Claude Code processes it owns: their Sessions become Interrupted and continue with your next message.
 
 ## What a Project declares
@@ -38,7 +45,7 @@ A Project without the folder still works: its Efforts use the defaults and have 
 cargo fmt
 cargo clippy --all-targets -- -D warnings
 cargo test
-npm run types:check && npm run check && npm run build
+npm run types:check && npm run check && npm run test:js && npm run build
 ```
 
 The tests never start the real Claude Code; they drive `tests/support/fake-claude.mjs`, which speaks the same protocol.

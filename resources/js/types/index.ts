@@ -1,0 +1,220 @@
+/**
+ * The contract between the Rust backend and this frontend: enums, shared props, page payloads and the
+ * live event streams. Types used by one page only live in that page's file.
+ */
+
+export type SessionState = 'working' | 'needs_you' | 'idle' | 'interrupted' | 'ended';
+export type SessionKind = 'chat' | 'grill' | 'tickets' | 'implement' | 'review' | 'fix' | 'pr';
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
+export type Stage = 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
+export type TicketState = 'pending' | 'running' | 'checking' | 'done' | 'stuck';
+export type DraftStatus = 'pending' | 'approved' | 'changes_requested' | 'superseded';
+export type GateStatus = 'running' | 'passed' | 'failed' | 'errored';
+
+/* Shared props */
+
+export type SidebarChat = { id: number; title: string; state: SessionState; project_name: string | null };
+export type SidebarEffort = { id: number; title: string; stage: Stage; needs_you: boolean };
+export type SidebarProject = { id: number; name: string; efforts: SidebarEffort[] };
+
+export type SidebarData = {
+    chats: SidebarChat[];
+    projects: SidebarProject[];
+    needs_you: number;
+};
+
+export type SharedProps = {
+    name: string;
+    sidebar: SidebarData;
+    errors: Record<string, string>;
+};
+
+export type ClaudeModel = { value: string; label: string };
+export type ClaudeCommand = { name: string; description: string };
+
+export type ClaudeInfo = {
+    version: string | null;
+    models: ClaudeModel[];
+    commands: ClaudeCommand[];
+};
+
+/* Sessions */
+
+export type SessionSummary = {
+    id: number;
+    title: string;
+    kind: SessionKind;
+    state: SessionState;
+    permission_mode: PermissionMode;
+    model: string | null;
+    cwd: string;
+    last_seq: number;
+};
+
+export type EffortSession = SessionSummary & { ticket_id: number | null };
+
+/* Waiting points */
+
+export type PermissionWaitingPoint = {
+    id: number;
+    kind: 'permission';
+    tool_name: string;
+    input: unknown;
+    description: string | null;
+    can_always_allow: boolean;
+};
+
+export type AskedQuestion = {
+    question: string;
+    header: string;
+    multiSelect: boolean;
+    options: { label: string; description: string }[];
+};
+
+export type QuestionWaitingPoint = { id: number; kind: 'question'; questions: AskedQuestion[] };
+
+export type RoundQuestion = { title: string; body: string; options: string[]; recommendation: string };
+
+export type RoundWaitingPoint = { id: number; kind: 'round'; questions: RoundQuestion[] };
+
+export type WaitingPoint = PermissionWaitingPoint | QuestionWaitingPoint | RoundWaitingPoint;
+
+export type WaitingPointOutcome = 'allowed' | 'denied' | 'answered' | 'cancelled';
+
+export type RoundAnswer = { accepted: boolean; answer: string };
+
+export type WaitingPointAnswer =
+    | { decision: 'allow' }
+    | { decision: 'allow_always' }
+    | { decision: 'deny'; message?: string }
+    | { decision: 'answer'; answers: Record<string, string> }
+    | { decision: 'answer'; round: RoundAnswer[] };
+
+/* The per-Session event stream */
+
+type Item<Kind extends string, Seq, Data> = { seq: Seq; kind: Kind; data: Data; at: string };
+
+export type NoticeLevel = 'info' | 'warning' | 'error';
+
+export type StreamItem =
+    | Item<'user', number, { text: string }>
+    | Item<'assistant_text', number, { text: string; parent_tool_use_id: string | null }>
+    | Item<'thinking', number, { text: string }>
+    | Item<'tool_use', number, { id: string; name: string; input: unknown; parent_tool_use_id: string | null }>
+    | Item<
+          'tool_result',
+          number,
+          { tool_use_id: string; content: string; is_error: boolean; parent_tool_use_id: string | null }
+      >
+    | Item<'waiting_point', number, WaitingPoint>
+    | Item<'waiting_point_resolved', number, { id: number; outcome: WaitingPointOutcome; note: string | null }>
+    | Item<
+          'result',
+          number,
+          {
+              is_error: boolean;
+              subtype: string;
+              errors: string[];
+              duration_ms: number | null;
+              cost_usd: number | null;
+          }
+      >
+    | Item<'notice', number, { text: string; level: NoticeLevel }>
+    | Item<'delta', null, { text: string }>
+    | Item<'state', null, { state: SessionState; permission_mode: PermissionMode }>;
+
+export type StreamItemKind = StreamItem['kind'];
+
+/** One `update` event of `GET /events`. */
+export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects'; id: number };
+
+/* Projects and Efforts */
+
+export type Gate = { name: string; kind: string; when: 'ticket' | 'merge'; run: string; timeout: string };
+
+export type GateRun = {
+    id: number;
+    ticket_id: number | null;
+    trigger: 'ticket' | 'merge';
+    name: string;
+    command: string;
+    status: GateStatus;
+    exit_code: number | null;
+    output: string;
+    started_at: string;
+    finished_at: string | null;
+};
+
+export type SpecDraftPayload = { title: string; body: string };
+
+export type DraftTicket = {
+    title: string;
+    what_to_build: string;
+    acceptance_criteria: string[];
+    /** 1-based positions of the Tickets blocking this one. */
+    blocked_by: number[];
+};
+
+export type TicketsDraftPayload = { tickets: DraftTicket[] };
+
+export type Draft = {
+    id: number;
+    kind: 'spec' | 'tickets';
+    status: DraftStatus;
+    feedback: string | null;
+    payload: unknown;
+    created_at: string;
+};
+
+export type Ticket = {
+    id: number;
+    position: number;
+    title: string;
+    what_to_build: string;
+    acceptance_criteria: string[];
+    /** Positions of the Tickets blocking this one. */
+    blocked_by: number[];
+    issue_number: number | null;
+    state: TicketState;
+    session_id: number | null;
+    summary: string | null;
+};
+
+export type ReviewFinding = {
+    axis: 'standards' | 'spec';
+    severity: 'blocker' | 'important' | 'nit';
+    title: string;
+    detail: string;
+    file: string | null;
+    line: number | null;
+};
+
+export type Effort = {
+    id: number;
+    title: string;
+    idea: string;
+    stage: Stage;
+    branch: string;
+    busy: string | null;
+    error: string | null;
+    spec: { title: string; body: string; issue_number: number | null; issue_url: string | null } | null;
+    review: { summary: string; findings: ReviewFinding[]; fixed: boolean } | null;
+    pr: { title: string; body: string; number: number | null; url: string | null } | null;
+    next: { stage: Stage; label: string; blocked: string | null } | null;
+};
+
+export type EffortProject = { id: number; name: string; base_branch: string; has_remote: boolean };
+
+/** The props of `Efforts/Show`, which its Stage panels share. */
+export type EffortPageProps = {
+    effort: Effort;
+    project: EffortProject;
+    claude: ClaudeInfo;
+    sessions: EffortSession[];
+    /** Newest first. */
+    drafts: Draft[];
+    tickets: Ticket[];
+    gates: Gate[];
+    /** Newest first. */
+    gate_runs: GateRun[];
+};

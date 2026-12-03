@@ -1,0 +1,201 @@
+import { Link, router } from '@inertiajs/react';
+import { CircleAlert, CircleCheck, ExternalLink, GitMerge } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { EmptyPane, PanelColumn, quietLink, SessionLinks } from '@/components/effort/SessionPane';
+import { Markdown } from '@/components/Markdown';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { sessionsOfKind } from '@/lib/effort';
+import { plural } from '@/lib/labels';
+import { cn } from '@/lib/utils';
+import type { EffortPageProps } from '@/types';
+
+function ExternalAnchor({ href, children }: { href: string; children: ReactNode }) {
+    return (
+        <a
+            href={href}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={cn(quietLink, 'flex w-fit items-center gap-1 text-xs')}
+        >
+            {children}
+            <ExternalLink aria-hidden="true" className="size-3" />
+        </a>
+    );
+}
+
+function NoRemote() {
+    return (
+        <Alert variant="destructive">
+            <CircleAlert />
+            <AlertTitle>This Project has no remote</AlertTitle>
+            <AlertDescription>
+                There is nowhere to open a pull request, so this Effort cannot merge. Add a remote to the repository and
+                push its Base branch, then come back.
+            </AlertDescription>
+        </Alert>
+    );
+}
+
+/** The pull request of an Effort, and the button that merges it into the Base branch. */
+export function MergePanel({ effort, project, sessions }: EffortPageProps) {
+    const [confirming, setConfirming] = useState(false);
+    const [merging, setMerging] = useState(false);
+    const mergeButton = useRef<HTMLButtonElement>(null);
+    const pr = effort.pr;
+    const prSessions = sessionsOfKind(sessions, 'pr');
+    const canMerge = effort.stage === 'merge' && project.has_remote && pr !== null && effort.busy === null;
+
+    const merge = () => {
+        router.post(
+            `/efforts/${effort.id}/merge`,
+            {},
+            { preserveScroll: true, onStart: () => setMerging(true), onFinish: () => setMerging(false) },
+        );
+    };
+
+    if (pr === null) {
+        return (
+            <PanelColumn>
+                {!project.has_remote && <NoRemote />}
+                <EmptyPane title="No pull request yet">
+                    Claude Code writes the pull request’s title and description from the Effort’s change. They appear
+                    here.
+                </EmptyPane>
+                <SessionLinks sessions={prSessions} />
+            </PanelColumn>
+        );
+    }
+
+    return (
+        <>
+            <PanelColumn
+                footer={
+                    effort.stage === 'merge' ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                            <Button
+                                ref={mergeButton}
+                                size="sm"
+                                disabled={!canMerge || merging}
+                                onClick={() => setConfirming(true)}
+                            >
+                                <GitMerge data-icon="inline-start" />
+                                Merge into {project.base_branch}
+                            </Button>
+                            {!project.has_remote && (
+                                <span className="text-xs text-destructive">Blocked: the Project has no remote.</span>
+                            )}
+                        </div>
+                    ) : undefined
+                }
+            >
+                {!project.has_remote && <NoRemote />}
+                <div className="flex flex-col gap-2">
+                    <p className="text-xs text-muted-foreground">
+                        Pull request from <span className="font-mono">{effort.branch}</span> into{' '}
+                        <span className="font-mono">{project.base_branch}</span>
+                    </p>
+                    <h2 className="text-lg font-semibold tracking-tight">{pr.title}</h2>
+                    {pr.url ? (
+                        <ExternalAnchor href={pr.url}>
+                            Opened as pull request{pr.number === null ? '' : ` #${pr.number}`}
+                        </ExternalAnchor>
+                    ) : (
+                        <p className="text-xs text-muted-foreground">Not opened yet.</p>
+                    )}
+                </div>
+                <Markdown>{pr.body}</Markdown>
+                <SessionLinks sessions={prSessions} />
+            </PanelColumn>
+
+            <ConfirmDialog
+                open={confirming}
+                onOpenChange={setConfirming}
+                title={`Merge into ${project.base_branch}?`}
+                description={`The change of “${effort.title}” is merged into the Base branch of ${project.name}. Loom cannot undo a merge.`}
+                confirmLabel="Merge"
+                returnFocusTo={mergeButton}
+                onConfirm={merge}
+            />
+        </>
+    );
+}
+
+/** Where an Effort ends: what it produced, with links. */
+export function DonePanel({ effort, project, tickets, sessions }: EffortPageProps) {
+    return (
+        <PanelColumn>
+            <div className="flex items-start gap-3">
+                <CircleCheck
+                    aria-hidden="true"
+                    className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                />
+                <div className="flex flex-col gap-1">
+                    <h2 className="text-lg font-semibold tracking-tight">Merged into {project.base_branch}</h2>
+                    <p className="text-sm text-muted-foreground">
+                        This Effort is done. Its change is part of the Base branch of{' '}
+                        <Link
+                            href={`/projects/${project.id}`}
+                            className="underline underline-offset-3 hover:text-foreground"
+                        >
+                            {project.name}
+                        </Link>
+                        .
+                    </p>
+                </div>
+            </div>
+
+            <dl className="grid gap-4 rounded-xl border p-4 sm:grid-cols-3">
+                <div className="flex flex-col gap-1">
+                    <dt className="text-xs text-muted-foreground">Spec</dt>
+                    <dd className="text-sm">
+                        {effort.spec === null ? (
+                            'None'
+                        ) : effort.spec.issue_url ? (
+                            <ExternalAnchor href={effort.spec.issue_url}>
+                                {effort.spec.issue_number === null
+                                    ? effort.spec.title
+                                    : `Issue #${effort.spec.issue_number}`}
+                            </ExternalAnchor>
+                        ) : (
+                            effort.spec.title
+                        )}
+                    </dd>
+                </div>
+                <div className="flex flex-col gap-1">
+                    <dt className="text-xs text-muted-foreground">Tickets</dt>
+                    <dd className="text-sm">{plural(tickets.length, 'Ticket')} built</dd>
+                </div>
+                <div className="flex flex-col gap-1">
+                    <dt className="text-xs text-muted-foreground">Pull request</dt>
+                    <dd className="text-sm">
+                        {effort.pr?.url ? (
+                            <ExternalAnchor href={effort.pr.url}>
+                                {effort.pr.number === null ? effort.pr.title : `#${effort.pr.number}`}
+                            </ExternalAnchor>
+                        ) : (
+                            (effort.pr?.title ?? 'None')
+                        )}
+                    </dd>
+                </div>
+            </dl>
+
+            <section aria-labelledby="done-idea" className="flex flex-col gap-2">
+                <h3 id="done-idea" className="text-sm font-medium">
+                    The idea it started from
+                </h3>
+                <p className="text-sm whitespace-pre-wrap text-muted-foreground">{effort.idea}</p>
+            </section>
+
+            {sessions.length > 0 && (
+                <section aria-labelledby="done-sessions" className="flex flex-col gap-2">
+                    <h3 id="done-sessions" className="text-sm font-medium">
+                        Sessions
+                    </h3>
+                    <SessionLinks sessions={sessions} />
+                </section>
+            )}
+        </PanelColumn>
+    );
+}

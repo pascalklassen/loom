@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { prettyJson, toolInputView } from '@/lib/tools';
+import { cn } from '@/lib/utils';
+
+const previewChars = 20_000;
+
+/** Monospace output that scrolls sideways rather than wrapping, and holds back the tail of very long text. */
+export function CodeBlock({
+    text,
+    tone = 'plain',
+    className,
+}: {
+    text: string;
+    tone?: 'plain' | 'error';
+    className?: string;
+}) {
+    const [showAll, setShowAll] = useState(false);
+    const long = text.length > previewChars;
+    const shown = long && !showAll ? text.slice(0, previewChars) : text;
+
+    return (
+        <div className="flex min-w-0 flex-col items-start gap-1.5">
+            <pre
+                tabIndex={0}
+                className={cn(
+                    'max-h-80 w-full overflow-auto rounded-md border bg-muted/40 p-2.5 font-mono text-xs leading-relaxed whitespace-pre outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                    tone === 'error' && 'border-destructive/40 text-destructive',
+                    className,
+                )}
+            >
+                {shown}
+                {long && !showAll && '\n…'}
+            </pre>
+            {long && !showAll && (
+                <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
+                    Show all {text.length.toLocaleString('en')} characters
+                </Button>
+            )}
+        </div>
+    );
+}
+
+function DetailLabel({ children }: { children: string }) {
+    return <div className="text-[0.6875rem] font-medium text-muted-foreground">{children}</div>;
+}
+
+function DiffLines({ text, sign }: { text: string; sign: '-' | '+' }) {
+    const tone =
+        sign === '-'
+            ? 'bg-red-500/10 text-red-800 dark:text-red-300'
+            : 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300';
+
+    return (
+        <>
+            {text.split('\n').map((line, index) => (
+                // Lines never reorder, so the index is a stable key.
+                <span key={index} className={cn('block min-w-max px-2.5', tone)}>
+                    <span aria-hidden="true" className="mr-2 opacity-60 select-none">
+                        {sign}
+                    </span>
+                    {line}
+                </span>
+            ))}
+        </>
+    );
+}
+
+/** What a tool was asked to do: the command, the edit, the file, or the raw input. */
+export function ToolInput({ name, input }: { name: string; input: unknown }) {
+    const view = toolInputView(name, input);
+
+    if (view === null) {
+        return <CodeBlock text={prettyJson(input)} />;
+    }
+
+    switch (view.type) {
+        case 'command':
+            return (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                    {view.description && <p className="text-xs text-muted-foreground">{view.description}</p>}
+                    <CodeBlock text={view.command} />
+                </div>
+            );
+        case 'edit':
+            return (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                    <p className="font-mono text-xs break-all text-muted-foreground">{view.path}</p>
+                    <pre
+                        tabIndex={0}
+                        className="max-h-80 overflow-auto rounded-md border py-1.5 font-mono text-xs leading-relaxed whitespace-pre outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                        <DiffLines text={view.before} sign="-" />
+                        <DiffLines text={view.after} sign="+" />
+                    </pre>
+                </div>
+            );
+        case 'write':
+            return (
+                <div className="flex min-w-0 flex-col gap-1.5">
+                    <p className="font-mono text-xs break-all text-muted-foreground">{view.path}</p>
+                    <CodeBlock text={view.content} />
+                </div>
+            );
+        case 'prompt':
+            return <p className="text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{view.prompt}</p>;
+    }
+}
+
+export function ToolOutput({ content, isError }: { content: string; isError: boolean }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <DetailLabel>{isError ? 'Error' : 'Result'}</DetailLabel>
+            {content.trim() === '' ? (
+                <p className="text-xs text-muted-foreground">No output.</p>
+            ) : (
+                <CodeBlock text={content} tone={isError ? 'error' : 'plain'} />
+            )}
+        </div>
+    );
+}
+
+export { DetailLabel };

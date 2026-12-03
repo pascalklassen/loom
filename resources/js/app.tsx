@@ -1,10 +1,19 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
+import AppLayout from '@/layouts/AppLayout';
+import { withAppName, withNeedsYouCount } from '@/lib/title';
+import type { SharedProps } from '@/types';
 
 void createInertiaApp({
     serverHead: true,
+    // The Error page stands alone: it may be rendered without the shared props the layout needs.
+    layout: (name) => (name === 'Error' ? undefined : AppLayout),
+    title: (title, page) => {
+        const shared: Partial<SharedProps> = page.props;
+        return withNeedsYouCount(withAppName(title), shared.sidebar?.needs_you ?? 0);
+    },
     progress: {
-        color: '#F53003',
+        color: '#737373',
     },
 });
 

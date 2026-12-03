@@ -9,9 +9,22 @@ let permissionMode = after('--permission-mode') ?? 'default';
 
 const out = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 const assistant = (content) =>
-    out({ type: 'assistant', message: { role: 'assistant', content: [content] }, parent_tool_use_id: null, session_id: sessionId });
+    out({
+        type: 'assistant',
+        message: { role: 'assistant', content: [content] },
+        parent_tool_use_id: null,
+        session_id: sessionId,
+    });
 const result = (subtype = 'success') =>
-    out({ type: 'result', subtype, is_error: subtype !== 'success', duration_ms: 1, total_cost_usd: 0, session_id: sessionId, errors: [] });
+    out({
+        type: 'result',
+        subtype,
+        is_error: subtype !== 'success',
+        duration_ms: 1,
+        total_cost_usd: 0,
+        session_id: sessionId,
+        errors: [],
+    });
 
 let waiting = null;
 let calls = 0;
@@ -48,7 +61,11 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
                 waiting = null;
             }
 
-            out({ type: 'user', message: { role: 'user', content: '[Request interrupted by user]' }, parent_tool_use_id: null });
+            out({
+                type: 'user',
+                message: { role: 'user', content: '[Request interrupted by user]' },
+                parent_tool_use_id: null,
+            });
             result('error_during_execution');
         }
 
@@ -61,11 +78,24 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         waiting = null;
 
         if (answer.behavior === 'allow') {
-            const content = answer.updatedInput.answers ? `answers: ${JSON.stringify(answer.updatedInput.answers)}` : 'File created.';
-            out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, content }] }, parent_tool_use_id: null });
+            const content = answer.updatedInput.answers
+                ? `answers: ${JSON.stringify(answer.updatedInput.answers)}`
+                : 'File created.';
+            out({
+                type: 'user',
+                message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, content }] },
+                parent_tool_use_id: null,
+            });
             assistant({ type: 'text', text: 'done' });
         } else {
-            out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, content: answer.message, is_error: true }] }, parent_tool_use_id: null });
+            out({
+                type: 'user',
+                message: {
+                    role: 'user',
+                    content: [{ type: 'tool_result', tool_use_id: toolUseId, content: answer.message, is_error: true }],
+                },
+                parent_tool_use_id: null,
+            });
             assistant({ type: 'text', text: 'denied' });
         }
 
@@ -78,7 +108,14 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
 
     const text = message.message.content;
 
-    out({ type: 'system', subtype: 'init', session_id: sessionId, model: 'fake', permissionMode, claude_code_version: 'fake' });
+    out({
+        type: 'system',
+        subtype: 'init',
+        session_id: sessionId,
+        model: 'fake',
+        permissionMode,
+        claude_code_version: 'fake',
+    });
     out({ ...message, isReplay: true });
 
     if (text.includes('crash now')) {
@@ -95,7 +132,19 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         const question = text.includes('ask me');
         const name = question ? 'AskUserQuestion' : 'Write';
         const input = question
-            ? { questions: [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }] }] }
+            ? {
+                  questions: [
+                      {
+                          question: 'Which color?',
+                          header: 'Color',
+                          multiSelect: false,
+                          options: [
+                              { label: 'Red', description: '' },
+                              { label: 'Blue', description: '' },
+                          ],
+                      },
+                  ],
+              }
             : { file_path: 'hello.txt', content: 'hi' };
 
         assistant({ type: 'tool_use', id: toolUseId, name, input });
@@ -109,13 +158,19 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
                 tool_name: name,
                 input,
                 description: question ? undefined : 'hello.txt',
-                permission_suggestions: question ? [] : [{ type: 'setMode', mode: 'acceptEdits', destination: 'localSettings' }],
+                permission_suggestions: question
+                    ? []
+                    : [{ type: 'setMode', mode: 'acceptEdits', destination: 'localSettings' }],
                 tool_use_id: toolUseId,
             },
         });
     }
 
-    out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'echo: ' } }, parent_tool_use_id: null });
+    out({
+        type: 'stream_event',
+        event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'echo: ' } },
+        parent_tool_use_id: null,
+    });
     assistant({ type: 'text', text: `echo: ${text}` });
     result();
 });

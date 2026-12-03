@@ -462,14 +462,13 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
     settled(effort.id).await;
 
     // Without a GitHub remote there is nowhere to open the pull request.
-    let page = app
-        .get(format!("/efforts/{}", effort.id))
-        .header("X-Inertia", "true")
-        .await;
-    let next = page.json()["props"]["effort"]["next"].clone();
-
-    assert_eq!(next["stage"], "merge");
-    assert!(next["blocked"].as_str().unwrap().contains("no GitHub remote"), "{next}");
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .component("Efforts/Show")
+        .equals("effort.next.stage", "merge")
+        .satisfies::<String>("effort.next.blocked", |blocked| blocked.contains("no GitHub remote"))
+        .has_count("tickets", 3);
 }
 
 #[laravel::test]
@@ -503,33 +502,22 @@ async fn a_ticket_whose_gate_fails_goes_back_to_its_agent_with_the_output(app: A
         "failed work must not join the Effort's branch"
     );
 
-    let page = app
-        .get(format!("/efforts/{}", effort.id))
-        .header("X-Inertia", "true")
-        .await;
-    assert!(
-        page.json()["props"]["effort"]["next"]["blocked"]
-            .as_str()
-            .unwrap()
-            .contains("not done yet")
-    );
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .satisfies::<String>("effort.next.blocked", |blocked| blocked.contains("not done yet"));
 }
 
 #[laravel::test]
 async fn a_broken_loom_folder_is_reported_and_the_defaults_apply(app: Application) {
     let effort = start_effort(&app, "broken", &[("gates/typo.yaml", "when: sometimes\nrun: true\n")]).await;
 
-    let page = app
-        .get(format!("/projects/{}", effort.project_id))
-        .header("X-Inertia", "true")
-        .await;
-    let config = page.json()["props"]["config"].clone();
-
-    assert_eq!(config["present"], true);
-    assert!(
-        config["error"].as_str().unwrap().contains(".loom/gates/typo.yaml"),
-        "{config}"
-    );
-    assert_eq!(config["base_branch"], "main");
-    assert_eq!(config["gates"], json!([]));
+    app.get(format!("/projects/{}", effort.project_id))
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .equals("config.present", true)
+        .satisfies::<String>("config.error", |error| error.contains(".loom/gates/typo.yaml"))
+        .equals("config.base_branch", "main")
+        .has_count("config.gates", 0);
 }

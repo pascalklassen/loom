@@ -1,0 +1,409 @@
+//! The tools through which an agent hands work to Loom. An agent never publishes anything itself:
+//! it submits, ends its turn, and Loom (or the user, for a Draft) takes it from there.
+
+use laravel::model::{create, update};
+use serde_json::{Value, json};
+
+use super::efforts;
+use crate::models::draft::{kind as draft_kind, status as draft_status};
+use crate::models::effort::stage;
+use crate::models::session::kind;
+use crate::models::waiting_point::{kind as waiting_kind, status as waiting_status};
+use crate::models::{Draft, Effort, Session, WaitingPoint};
+use crate::sessions::SessionHub;
+
+pub struct Outcome {
+    pub text: String,
+    pub is_error: bool,
+}
+
+impl Outcome {
+    fn done(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            is_error: false,
+        }
+    }
+
+    fn refused(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            is_error: true,
+        }
+    }
+}
+
+/// The tools a Session of this kind is offered.
+pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
+    match session_kind {
+        kind::GRILL => &["ask_questions", "submit_spec"],
+        kind::TICKETS => &["ask_questions", "submit_tickets"],
+        kind::IMPLEMENT | kind::FIX => &["finish_work"],
+        kind::REVIEW => &["submit_review"],
+        kind::PR => &["submit_pr_body"],
+        _ => &["ask_questions"],
+    }
+}
+
+pub fn definitions(session_kind: &str) -> Vec<Value> {
+    tools_for(session_kind).iter().map(|tool| definition(tool)).collect()
+}
+
+fn definition(tool: &str) -> Value {
+    let (description, properties, required): (&str, Value, &[&str]) = match tool {
+        "ask_questions" => (
+            "Put one round of questions in front of the user as a form. After calling this, end your turn: the \
+             answers arrive as the next user message.",
+            json!({
+                "questions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string", "description": "A short name for the question." },
+                            "body": { "type": "string", "description": "The question itself, in markdown." },
+                            "options": { "type": "array", "items": { "type": "string" }, "description": "Short choices, if the question has them." },
+                            "recommendation": { "type": "string", "description": "The answer you recommend." },
+                        },
+                        "required": ["title", "body", "recommendation"],
+                    },
+                },
+            }),
+            &["questions"],
+        ),
+        "submit_spec" => (
+            "Submit the Spec as a Draft for the user to approve or send back. After calling this, end your turn.",
+            json!({
+                "title": { "type": "string" },
+                "body": { "type": "string", "description": "The whole Spec, in markdown." },
+            }),
+            &["title", "body"],
+        ),
+        "submit_tickets" => (
+            "Submit the Tickets as a Draft for the user to approve or send back. List blockers first. After \
+             calling this, end your turn.",
+            json!({
+                "tickets": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string" },
+                            "what_to_build": { "type": "string" },
+                            "acceptance_criteria": { "type": "array", "items": { "type": "string" } },
+                            "blocked_by": {
+                                "type": "array",
+                                "items": { "type": "integer" },
+                                "description": "1-based positions, in this list, of the Tickets that block this one.",
+                            },
+                        },
+                        "required": ["title", "what_to_build", "acceptance_criteria", "blocked_by"],
+                    },
+                },
+            }),
+            &["tickets"],
+        ),
+        "finish_work" => (
+            "Tell Loom the work is complete: tests pass and everything is committed on the current branch. Loom \
+             then runs the Project's Gates and merges. After calling this, end your turn.",
+            json!({ "summary": { "type": "string", "description": "What was built, in a few lines." } }),
+            &["summary"],
+        ),
+        "submit_review" => (
+            "Submit the review of the Effort's change. An empty findings list means it passed. After calling \
+             this, end your turn.",
+            json!({
+                "summary": { "type": "string" },
+                "findings": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "axis": { "type": "string", "enum": ["standards", "spec"] },
+                            "severity": { "type": "string", "enum": ["blocker", "important", "nit"] },
+                            "title": { "type": "string" },
+                            "detail": { "type": "string" },
+                            "file": { "type": "string" },
+                            "line": { "type": "integer" },
+                        },
+                        "required": ["axis", "severity", "title", "detail"],
+                    },
+                },
+            }),
+            &["summary", "findings"],
+        ),
+        _ => (
+            "Submit the pull request's title and body. Loom opens the pull request. After calling this, end your turn.",
+            json!({ "title": { "type": "string" }, "body": { "type": "string" } }),
+            &["title", "body"],
+        ),
+    };
+
+    json!({
+        "name": tool,
+        "description": description,
+        "inputSchema": { "type": "object", "properties": properties, "required": required },
+    })
+}
+
+pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
+    if !tools_for(&session.kind).contains(&tool) {
+        return Outcome::refused(format!("`{tool}` is not a tool this Session has."));
+    }
+
+    let handled = match tool {
+        "ask_questions" => ask_questions(session, arguments).await,
+        "submit_spec" => submit_spec(session, arguments).await,
+        "submit_tickets" => submit_tickets(session, arguments).await,
+        "finish_work" => finish_work(session, arguments).await,
+        "submit_review" => submit_review(session, arguments).await,
+        _ => submit_pr_body(session, arguments).await,
+    };
+
+    handled.unwrap_or_else(|error| {
+        let refusal = Outcome::refused(format!("Loom couldn't take this: {error}"));
+        laravel::report(error);
+
+        refusal
+    })
+}
+
+async fn ask_questions(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(questions) = arguments["questions"]
+        .as_array()
+        .filter(|questions| !questions.is_empty())
+    else {
+        return Ok(Outcome::refused("`questions` must hold at least one question."));
+    };
+
+    let hub = laravel::resolve::<SessionHub>().await?;
+    let round_is_open = hub
+        .pending_waiting_points(session.id)
+        .await?
+        .iter()
+        .any(|waiting_point| waiting_point.kind == waiting_kind::ROUND);
+
+    if round_is_open {
+        return Ok(Outcome::refused(
+            "A round is already in front of the user. End your turn and wait for their answers.",
+        ));
+    }
+
+    let mut round = Vec::new();
+
+    for question in questions {
+        let (Some(title), Some(body)) = (text(question, "title"), text(question, "body")) else {
+            return Ok(Outcome::refused("Every question needs a `title` and a `body`."));
+        };
+
+        round.push(json!({
+            "title": title,
+            "body": body,
+            "options": question["options"].as_array().cloned().unwrap_or_default(),
+            "recommendation": text(question, "recommendation").unwrap_or_default(),
+        }));
+    }
+
+    let waiting_point = create!(WaitingPoint {
+        session_id: session.id,
+        kind: waiting_kind::ROUND,
+        status: waiting_status::PENDING,
+        payload: (json!({ "questions": round })),
+    })
+    .await?;
+
+    hub.append(session.id, "waiting_point", crate::sessions::shown(&waiting_point))
+        .await?;
+
+    Ok(Outcome::done(
+        "The questions are in front of the user. End your turn now; their answers arrive as the next message.",
+    ))
+}
+
+async fn submit_spec(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let (Some(title), Some(body)) = (text(arguments, "title"), text(arguments, "body")) else {
+        return Ok(Outcome::refused("A Spec needs a `title` and a `body`."));
+    };
+
+    let effort = effort_of(session).await?;
+
+    if effort.stage != stage::SPEC {
+        return Ok(Outcome::refused(
+            "The Effort is not in its Spec Stage. Only the user moves an Effort between Stages: tell them the \
+             Effort is ready for its Spec and end your turn.",
+        ));
+    }
+
+    submit_draft(
+        session,
+        &effort,
+        draft_kind::SPEC,
+        json!({ "title": title, "body": body }),
+    )
+    .await?;
+
+    Ok(Outcome::done(
+        "The Spec is a Draft in front of the user. End your turn now. If they request changes, their comment \
+         arrives as the next message.",
+    ))
+}
+
+async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(tickets) = arguments["tickets"].as_array().filter(|tickets| !tickets.is_empty()) else {
+        return Ok(Outcome::refused("`tickets` must hold at least one Ticket."));
+    };
+
+    let mut drafted = Vec::new();
+
+    for (index, ticket) in tickets.iter().enumerate() {
+        let position = index as i64 + 1;
+
+        let (Some(title), Some(what_to_build)) = (text(ticket, "title"), text(ticket, "what_to_build")) else {
+            return Ok(Outcome::refused(format!(
+                "Ticket {position} needs a `title` and `what_to_build`."
+            )));
+        };
+
+        let blocked_by: Vec<i64> = ticket["blocked_by"]
+            .as_array()
+            .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
+            .unwrap_or_default();
+
+        // Blockers come first in the list, which also rules out a cycle.
+        if let Some(blocker) = blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
+            return Ok(Outcome::refused(format!(
+                "Ticket {position} is blocked by position {blocker}, but a blocker must come earlier in the list. \
+                 Reorder the Tickets so blockers come first and submit again."
+            )));
+        }
+
+        drafted.push(json!({
+            "title": title,
+            "what_to_build": what_to_build,
+            "acceptance_criteria": ticket["acceptance_criteria"].as_array().cloned().unwrap_or_default(),
+            "blocked_by": blocked_by,
+        }));
+    }
+
+    let effort = effort_of(session).await?;
+
+    if effort.stage != stage::TICKETS {
+        return Ok(Outcome::refused("The Effort is not in its Tickets Stage."));
+    }
+
+    submit_draft(session, &effort, draft_kind::TICKETS, json!({ "tickets": drafted })).await?;
+
+    Ok(Outcome::done(
+        "The Tickets are a Draft in front of the user. End your turn now. If they request changes, their comment \
+         arrives as the next message.",
+    ))
+}
+
+async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payload: Value) -> laravel::Result<()> {
+    update!(Draft::query().filter(
+        Draft::effort_id.eq(effort.id) & Draft::kind.eq(draft_kind) & Draft::status.ne(draft_status::APPROVED)
+    ) {
+        status: draft_status::SUPERSEDED,
+    })
+    .await?;
+
+    create!(Draft {
+        effort_id: effort.id,
+        session_id: session.id,
+        kind: draft_kind,
+        status: draft_status::PENDING,
+        payload: (payload),
+    })
+    .await?;
+
+    let hub = laravel::resolve::<SessionHub>().await?;
+    let what = if draft_kind == draft_kind::SPEC {
+        "the Spec"
+    } else {
+        "the Tickets"
+    };
+
+    hub.notice(
+        session.id,
+        &format!("Submitted {what} as a Draft for your approval."),
+        "info",
+    )
+    .await?;
+    hub.changed("efforts", effort.id);
+
+    Ok(())
+}
+
+async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let summary = text(arguments, "summary").unwrap_or_default();
+
+    if session.kind == kind::IMPLEMENT {
+        efforts::ticket_finished(session, &summary).await?;
+    } else {
+        efforts::fix_finished(session, &summary).await?;
+    }
+
+    Ok(Outcome::done(
+        "Loom is checking the work now. End your turn. If a Gate fails or the merge conflicts, a message will \
+         tell you what to fix.",
+    ))
+}
+
+async fn submit_review(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(findings) = arguments["findings"].as_array() else {
+        return Ok(Outcome::refused(
+            "`findings` must be a list; an empty one means the review passed.",
+        ));
+    };
+
+    let mut effort = effort_of(session).await?;
+    let review = json!({ "summary": text(arguments, "summary").unwrap_or_default(), "findings": findings });
+    let count = findings.len();
+
+    update!(effort {
+        review: (review),
+        review_fixed: false
+    })
+    .await?;
+
+    let hub = laravel::resolve::<SessionHub>().await?;
+    let text = match count {
+        0 => "Submitted the review: no findings.".to_owned(),
+        1 => "Submitted the review: 1 finding.".to_owned(),
+        count => format!("Submitted the review: {count} findings."),
+    };
+
+    hub.notice(session.id, &text, "info").await?;
+    hub.changed("efforts", effort.id);
+
+    Ok(Outcome::done("Loom has the review. End your turn now."))
+}
+
+async fn submit_pr_body(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let (Some(title), Some(body)) = (text(arguments, "title"), text(arguments, "body")) else {
+        return Ok(Outcome::refused("A pull request needs a `title` and a `body`."));
+    };
+
+    let effort = effort_of(session).await?;
+
+    efforts::pull_request_written(effort, &title, &body).await?;
+
+    Ok(Outcome::done("Loom is opening the pull request. End your turn now."))
+}
+
+async fn effort_of(session: &Session) -> laravel::Result<Effort> {
+    match session.effort_id {
+        Some(effort_id) => Effort::find_or_fail(effort_id).await,
+        None => Err(laravel::Error::msg("this Session belongs to no Effort")),
+    }
+}
+
+fn text(value: &Value, key: &str) -> Option<String> {
+    value[key]
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}

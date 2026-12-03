@@ -1,17 +1,90 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use crate::factory::efforts;
+use crate::models::draft::status as draft_status;
+use crate::models::session::{kind, state};
+use crate::models::{Draft, Effort, Project, Session};
+use crate::sessions::SessionHub;
 
 pub struct HandleInertiaRequests;
 
+/// Whether this process has already marked the Sessions a restart cut off.
+static RECOVERED: AtomicBool = AtomicBool::new(false);
+
 impl inertia::Middleware for HandleInertiaRequests {
-    async fn share(&self, request: &Request) -> laravel::Result<Props> {
+    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+        if !RECOVERED.swap(true, Ordering::SeqCst) {
+            laravel::resolve::<SessionHub>()
+                .await?
+                .interrupt_all_after_restart()
+                .await?;
+        }
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            sidebar => sidebar().await?,
         })
     }
 
     fn error_page(&self) -> Option<&str> {
         Some("Error")
     }
+}
+
+async fn sidebar() -> laravel::Result<Value> {
+    let projects = Project::query().order_by(Project::name.asc()).get().await?;
+
+    let mut chats = Vec::new();
+
+    for chat in Session::query()
+        .filter(Session::kind.eq(kind::CHAT))
+        .order_by(Session::updated_at.desc())
+        .limit(30)
+        .get()
+        .await?
+    {
+        let project_name = projects
+            .iter()
+            .find(|project| Some(project.id) == chat.project_id)
+            .map(|project| project.name.clone());
+
+        chats.push(json!({ "id": chat.id, "title": chat.title, "state": chat.state, "project_name": project_name }));
+    }
+
+    let mut listed = Vec::new();
+
+    for project in &projects {
+        let mut project_efforts = Vec::new();
+
+        for effort in Effort::query()
+            .filter(Effort::project_id.eq(project.id))
+            .order_by(Effort::id.desc())
+            .get()
+            .await?
+        {
+            project_efforts.push(json!({
+                "id": effort.id,
+                "title": effort.title,
+                "stage": effort.stage,
+                "needs_you": efforts::needs_you(&effort).await?,
+            }));
+        }
+
+        listed.push(json!({ "id": project.id, "name": project.name, "efforts": project_efforts }));
+    }
+
+    let waiting_sessions = Session::query()
+        .filter(Session::state.is_in([state::NEEDS_YOU, state::INTERRUPTED]))
+        .count()
+        .await?;
+    let waiting_drafts = Draft::query()
+        .filter(Draft::status.eq(draft_status::PENDING))
+        .count()
+        .await?;
+
+    Ok(json!({ "chats": chats, "projects": listed, "needs_you": waiting_sessions + waiting_drafts }))
 }

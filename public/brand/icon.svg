@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Loom">
+  <g fill="none" stroke-width="8" stroke-linecap="round">
+    <path stroke="#2d5a47" d="M6 20H34 M54 20H58 M6 44H10 M30 44H58"/>
+    <path stroke="#4a7563" d="M20 6V10 M20 30V58 M44 6V34 M44 54V58"/>
+  </g>
+</svg>

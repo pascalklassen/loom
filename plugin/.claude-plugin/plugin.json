@@ -1,0 +1,23 @@
+{
+    "name": "loom",
+    "version": "0.1.0",
+    "description": "The skills Loom runs an Effort with: grilling, Spec and Ticket flows, TDD, code review and PR bodies, each handing its result to Loom.",
+    "author": {
+        "name": "pascalklassen",
+        "url": "https://github.com/pascalklassen"
+    },
+    "repository": "https://github.com/pascalklassen/loom",
+    "license": "MIT",
+    "keywords": ["loom", "engineering", "skills", "tdd", "code-review", "grilling", "domain-modeling"],
+    "skills": [
+        "./skills/grilling",
+        "./skills/grill-with-docs",
+        "./skills/domain-modeling",
+        "./skills/to-spec",
+        "./skills/to-tickets",
+        "./skills/implement",
+        "./skills/tdd",
+        "./skills/code-review",
+        "./skills/pr"
+    ]
+}

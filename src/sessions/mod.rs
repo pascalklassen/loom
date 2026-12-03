@@ -1,0 +1,632 @@
+//! Runs Sessions: owns every Claude Code process, records what happens as the Transcript, and
+//! tells open pages about it.
+
+mod pump;
+
+pub use pump::shown;
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use laravel::container::singleton;
+use laravel::model::{create, update};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::sync::broadcast;
+
+use crate::claude::{Claude, Launch, protocol};
+use crate::config::loom::Loom;
+use crate::factory::handoffs;
+use crate::models::session::{kind, state};
+use crate::models::waiting_point::{self, status};
+use crate::models::{Session, TranscriptEvent, WaitingPoint};
+
+/// One entry of a Session's live stream: a stored Transcript event, or (without a `seq`) something
+/// passing that is never replayed, such as text still being written.
+#[derive(Clone, Debug, Serialize)]
+pub struct StreamItem {
+    pub seq: Option<i64>,
+    pub kind: String,
+    pub data: Value,
+    pub at: Value,
+}
+
+/// Says that something a page may be showing has changed, so the page can ask again.
+#[derive(Clone, Debug, Serialize)]
+pub struct Change {
+    pub topic: &'static str,
+    pub id: i64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ClaudeInfo {
+    pub version: Option<String>,
+    pub models: Vec<ModelOption>,
+    pub commands: Vec<CommandOption>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ModelOption {
+    pub value: String,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CommandOption {
+    pub name: String,
+    pub description: String,
+}
+
+pub struct NewSession {
+    pub project_id: Option<i64>,
+    pub effort_id: Option<i64>,
+    pub ticket_id: Option<i64>,
+    pub kind: &'static str,
+    pub title: String,
+    pub cwd: String,
+    pub permission_mode: String,
+    pub model: Option<String>,
+}
+
+/// The user's response to a Waiting point.
+pub enum Answer {
+    Allow,
+    /// Allow, and stop asking for calls like this one for the rest of the Session.
+    AllowAlways,
+    Deny(Option<String>),
+    /// Answers to Claude Code's own question, keyed by question text.
+    Question(HashMap<String, String>),
+    /// Answers to a Question round, one per question in order.
+    Round(Vec<RoundAnswer>),
+}
+
+pub struct RoundAnswer {
+    pub accepted: bool,
+    pub answer: String,
+}
+
+pub struct SessionHub {
+    live: Mutex<HashMap<i64, Arc<Claude>>>,
+    streams: Mutex<HashMap<i64, broadcast::Sender<StreamItem>>>,
+    sequences: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<Option<i64>>>>>,
+    changes: broadcast::Sender<Change>,
+    info: Mutex<ClaudeInfo>,
+}
+
+#[singleton]
+async fn session_hub() -> laravel::Result<SessionHub> {
+    Ok(SessionHub {
+        live: Mutex::default(),
+        streams: Mutex::default(),
+        sequences: Mutex::default(),
+        changes: broadcast::channel(256).0,
+        info: Mutex::new(ClaudeInfo {
+            version: None,
+            models: [
+                ("default", "Default"),
+                ("fable", "Fable"),
+                ("opus", "Opus"),
+                ("sonnet", "Sonnet"),
+                ("haiku", "Haiku"),
+            ]
+            .into_iter()
+            .map(|(value, label)| ModelOption {
+                value: value.to_owned(),
+                label: label.to_owned(),
+            })
+            .collect(),
+            commands: Vec::new(),
+        }),
+    })
+}
+
+impl SessionHub {
+    pub async fn create(&self, new: NewSession) -> laravel::Result<Session> {
+        let session = create!(Session {
+            project_id: new.project_id,
+            effort_id: new.effort_id,
+            ticket_id: new.ticket_id,
+            kind: new.kind,
+            title: new.title,
+            cwd: new.cwd,
+            claude_session_id: laravel::str::uuid().to_string(),
+            mcp_token: laravel::str::random(40),
+            state: state::IDLE,
+            permission_mode: new.permission_mode,
+            model: new.model,
+        })
+        .await?;
+
+        self.changed("sessions", session.id);
+
+        Ok(session)
+    }
+
+    /// Sends the user's message to the Session, starting or resuming Claude Code when it isn't
+    /// running. A message sent while a turn is open is taken up when its tool calls finish.
+    pub async fn send(&self, session_id: i64, text: &str) -> laravel::Result<()> {
+        let session = Session::find_or_fail(session_id).await?;
+
+        if session.state == state::ENDED {
+            laravel::abort!(409, "This Session has ended.");
+        }
+
+        self.append(session_id, "user", json!({ "text": text })).await?;
+
+        let claude = match self.running(session_id) {
+            Some(claude) => claude,
+            None => {
+                if session.state == state::INTERRUPTED {
+                    self.notice(session_id, "Resumed.", "info").await?;
+                }
+
+                self.start(&session).await?
+            }
+        };
+
+        // The state changes first: Claude Code may finish the turn before this function returns.
+        self.set_state(session_id, state::WORKING).await?;
+
+        if !claude.send(&protocol::user_message(text)) {
+            self.stop_process(session_id);
+            self.set_state(session_id, state::INTERRUPTED).await?;
+            laravel::abort!(
+                503,
+                "Claude Code stopped taking messages. Send the message again to restart it."
+            );
+        }
+
+        Ok(())
+    }
+
+    pub async fn answer(&self, waiting_point: WaitingPoint, answer: Answer) -> laravel::Result<()> {
+        if waiting_point.status != status::PENDING {
+            return Ok(());
+        }
+
+        let session_id = waiting_point.session_id;
+        let payload = waiting_point.payload.clone();
+        let request_id = waiting_point.request_id.clone().unwrap_or_default();
+
+        let (outcome, note, reply) = match answer {
+            Answer::Allow => (
+                "allowed",
+                None,
+                Some(protocol::allow(&request_id, &payload["input"], &[])),
+            ),
+            Answer::AllowAlways => {
+                let suggestions = payload["suggestions"].as_array().cloned().unwrap_or_default();
+                let note = Some("for the rest of this Session".to_owned());
+
+                (
+                    "allowed",
+                    note,
+                    Some(protocol::allow(&request_id, &payload["input"], &suggestions)),
+                )
+            }
+            Answer::Deny(reason) => {
+                let message = match &reason {
+                    Some(reason) => format!("The user denied this tool call in Loom. Reason: {reason}"),
+                    None => "The user denied this tool call in Loom.".to_owned(),
+                };
+
+                ("denied", reason, Some(protocol::deny(&request_id, &message)))
+            }
+            Answer::Question(answers) => {
+                let mut input = payload["input"].clone();
+                input["answers"] = json!(answers);
+                let note = answers.values().cloned().collect::<Vec<_>>().join("; ");
+
+                ("answered", Some(note), Some(protocol::allow(&request_id, &input, &[])))
+            }
+            Answer::Round(answers) => {
+                self.resolve(waiting_point, "answered", None).await?;
+
+                return self.send(session_id, &round_reply(&payload, &answers)).await;
+            }
+        };
+
+        // The Waiting point is closed before Claude Code hears the answer, because it may finish
+        // the turn at once and the Session's state must not then be set back to Working.
+        self.resolve(waiting_point, outcome, note).await?;
+        self.settle(session_id).await?;
+
+        if let (Some(reply), Some(claude)) = (reply, self.running(session_id)) {
+            claude.send(&reply);
+        }
+
+        Ok(())
+    }
+
+    /// Cuts the current turn short. The Session stays open for the next message.
+    pub async fn interrupt(&self, session_id: i64) -> laravel::Result<()> {
+        match self.running(session_id) {
+            Some(claude) => {
+                claude.send(&protocol::interrupt(&laravel::str::uuid().to_string()));
+            }
+            None => self.set_state(session_id, state::IDLE).await?,
+        }
+
+        self.cancel_waiting_points(session_id, false).await
+    }
+
+    pub async fn set_mode(&self, session_id: i64, mode: &str) -> laravel::Result<()> {
+        if let Some(claude) = self.running(session_id) {
+            claude.send(&protocol::set_permission_mode(&laravel::str::uuid().to_string(), mode));
+        }
+
+        update!(Session::query().filter(Session::id.eq(session_id)) { permission_mode: mode }).await?;
+        self.publish_state(session_id).await
+    }
+
+    /// Closes the Session for good and ends its Claude Code process.
+    pub async fn end(&self, session_id: i64) -> laravel::Result<()> {
+        self.stop_process(session_id);
+        self.cancel_waiting_points(session_id, true).await?;
+        self.set_state(session_id, state::ENDED).await
+    }
+
+    /// Lets the Session's Claude Code process go without ending the Session.
+    pub fn stop_process(&self, session_id: i64) {
+        if let Some(claude) = self.live.lock().expect("live sessions").remove(&session_id) {
+            claude.kill();
+        }
+    }
+
+    pub async fn notice(&self, session_id: i64, text: &str, level: &str) -> laravel::Result<()> {
+        self.append(session_id, "notice", json!({ "text": text, "level": level }))
+            .await?;
+
+        Ok(())
+    }
+
+    /// Records a Transcript event and shows it to the pages watching the Session.
+    pub async fn append(&self, session_id: i64, kind: &str, data: Value) -> laravel::Result<StreamItem> {
+        let sequence = Arc::clone(self.sequences.lock().expect("sequences").entry(session_id).or_default());
+        let mut last = sequence.lock().await;
+
+        let seq = match *last {
+            Some(last) => last + 1,
+            None => Session::find_or_fail(session_id).await?.last_seq + 1,
+        };
+
+        let event = create!(TranscriptEvent {
+            session_id,
+            seq,
+            kind,
+            data: (data.clone()),
+            created_at: laravel::now()
+        })
+        .await?;
+        update!(Session::query().filter(Session::id.eq(session_id)) { last_seq: seq }).await?;
+        *last = Some(seq);
+
+        let item = StreamItem::from(event);
+        self.publish(session_id, item.clone());
+
+        Ok(item)
+    }
+
+    /// Shows the pages watching the Session something that isn't kept.
+    pub fn publish_passing(&self, session_id: i64, kind: &str, data: Value) {
+        self.publish(
+            session_id,
+            StreamItem {
+                seq: None,
+                kind: kind.to_owned(),
+                data,
+                at: now(),
+            },
+        );
+    }
+
+    pub fn subscribe(&self, session_id: i64) -> broadcast::Receiver<StreamItem> {
+        self.streams
+            .lock()
+            .expect("streams")
+            .entry(session_id)
+            .or_insert_with(|| broadcast::channel(1024).0)
+            .subscribe()
+    }
+
+    pub fn subscribe_to_changes(&self) -> broadcast::Receiver<Change> {
+        self.changes.subscribe()
+    }
+
+    pub fn changed(&self, topic: &'static str, id: i64) {
+        let _ = self.changes.send(Change { topic, id });
+    }
+
+    pub fn info(&self) -> ClaudeInfo {
+        self.info.lock().expect("claude info").clone()
+    }
+
+    pub fn is_running(&self, session_id: i64) -> bool {
+        self.running(session_id).is_some()
+    }
+
+    /// After a restart no Claude Code process is left, so every Session that was mid-turn is
+    /// Interrupted, and the permission requests those processes were waiting on are gone.
+    pub async fn interrupt_all_after_restart(&self) -> laravel::Result<()> {
+        let cut_off = Session::query()
+            .filter(Session::state.is_in([state::WORKING, state::NEEDS_YOU]))
+            .get()
+            .await?;
+
+        for session in cut_off {
+            if self.is_running(session.id) {
+                continue;
+            }
+
+            self.cancel_waiting_points(session.id, false).await?;
+            self.notice(session.id, "Loom restarted while this Session was working.", "warning")
+                .await?;
+            self.set_state(session.id, state::INTERRUPTED).await?;
+        }
+
+        Ok(())
+    }
+
+    pub(crate) async fn set_state(&self, session_id: i64, new_state: &str) -> laravel::Result<()> {
+        update!(Session::query().filter(Session::id.eq(session_id)) { state: new_state }).await?;
+        self.publish_state(session_id).await
+    }
+
+    /// Moves the Session to the state its Waiting points and its turn call for.
+    pub(crate) async fn settle(&self, session_id: i64) -> laravel::Result<()> {
+        let session = Session::find_or_fail(session_id).await?;
+
+        if session.state == state::ENDED || session.state == state::INTERRUPTED {
+            return Ok(());
+        }
+
+        let pending = self.pending_waiting_points(session_id).await?;
+        let blocking_the_turn = pending.iter().any(|waiting_point| waiting_point.request_id.is_some());
+
+        let settled = if blocking_the_turn || (session.state == state::IDLE && !pending.is_empty()) {
+            state::NEEDS_YOU
+        } else if session.state == state::NEEDS_YOU && pending.is_empty() {
+            if self.is_running(session_id) {
+                state::WORKING
+            } else {
+                state::IDLE
+            }
+        } else {
+            return Ok(());
+        };
+
+        self.set_state(session_id, settled).await
+    }
+
+    pub(crate) async fn pending_waiting_points(&self, session_id: i64) -> laravel::Result<Vec<WaitingPoint>> {
+        WaitingPoint::query()
+            .filter(WaitingPoint::session_id.eq(session_id) & WaitingPoint::status.eq(status::PENDING))
+            .get()
+            .await
+    }
+
+    pub(crate) async fn resolve(
+        &self,
+        mut waiting_point: WaitingPoint,
+        outcome: &str,
+        note: Option<String>,
+    ) -> laravel::Result<()> {
+        let resolved = if outcome == "cancelled" {
+            status::CANCELLED
+        } else {
+            status::RESOLVED
+        };
+
+        update!(waiting_point { status: resolved }).await?;
+        self.append(
+            waiting_point.session_id,
+            "waiting_point_resolved",
+            json!({ "id": waiting_point.id, "outcome": outcome, "note": note }),
+        )
+        .await?;
+
+        Ok(())
+    }
+
+    /// Withdraws the Session's open Waiting points. A Question round outlives its process, so it is
+    /// only withdrawn when `rounds_too` says the Session itself is over.
+    pub(crate) async fn cancel_waiting_points(&self, session_id: i64, rounds_too: bool) -> laravel::Result<()> {
+        for waiting_point in self.pending_waiting_points(session_id).await? {
+            if rounds_too || waiting_point.kind != waiting_point::kind::ROUND {
+                self.resolve(waiting_point, "cancelled", None).await?;
+            }
+        }
+
+        Ok(())
+    }
+
+    pub(crate) fn remember(&self, info: ClaudeInfo) {
+        *self.info.lock().expect("claude info") = info;
+    }
+
+    pub(crate) fn forget_process(&self, session_id: i64, claude: &Arc<Claude>) {
+        let mut live = self.live.lock().expect("live sessions");
+
+        if live
+            .get(&session_id)
+            .is_some_and(|current| Arc::ptr_eq(current, claude))
+        {
+            live.remove(&session_id);
+        }
+    }
+
+    fn running(&self, session_id: i64) -> Option<Arc<Claude>> {
+        self.live.lock().expect("live sessions").get(&session_id).cloned()
+    }
+
+    async fn start(&self, session: &Session) -> laravel::Result<Arc<Claude>> {
+        let launch = launch(session).await?;
+        let (claude, output) = Claude::start(&launch).map_err(|error| {
+            laravel::Error::msg(format!(
+                "Loom couldn't start Claude Code (`{}`): {error}",
+                launch.program
+            ))
+        })?;
+        let claude = Arc::new(claude);
+
+        claude.send(&protocol::initialize(pump::INITIALIZE));
+        self.live
+            .lock()
+            .expect("live sessions")
+            .insert(session.id, Arc::clone(&claude));
+        laravel::task::spawn(pump::run(session.id, Arc::clone(&claude), output));
+
+        Ok(claude)
+    }
+
+    async fn publish_state(&self, session_id: i64) -> laravel::Result<()> {
+        let session = Session::find_or_fail(session_id).await?;
+
+        self.publish_passing(
+            session_id,
+            "state",
+            json!({ "state": session.state, "permission_mode": session.permission_mode }),
+        );
+        self.changed("sessions", session_id);
+
+        if let Some(effort_id) = session.effort_id {
+            self.changed("efforts", effort_id);
+        }
+
+        Ok(())
+    }
+
+    fn publish(&self, session_id: i64, item: StreamItem) {
+        if let Some(stream) = self.streams.lock().expect("streams").get(&session_id) {
+            let _ = stream.send(item);
+        }
+    }
+}
+
+impl From<TranscriptEvent> for StreamItem {
+    fn from(event: TranscriptEvent) -> Self {
+        Self {
+            seq: Some(event.seq),
+            kind: event.kind,
+            data: event.data,
+            at: serde_json::to_value(event.created_at).unwrap_or_default(),
+        }
+    }
+}
+
+fn now() -> Value {
+    serde_json::to_value(laravel::now()).unwrap_or_default()
+}
+
+async fn launch(session: &Session) -> laravel::Result<Launch> {
+    let config = laravel::config();
+    let loom = config.section::<Loom>();
+
+    tokio::fs::create_dir_all(&session.cwd).await?;
+
+    let mcp_directory = config.app.storage_path("app/mcp");
+    tokio::fs::create_dir_all(&mcp_directory).await?;
+    let mcp_config = mcp_directory.join(format!("{}.json", session.id));
+    let endpoint = format!("{}/api/mcp/{}", config.app.url.trim_end_matches('/'), session.mcp_token);
+    tokio::fs::write(
+        &mcp_config,
+        json!({ "mcpServers": { "loom": { "type": "http", "url": endpoint } } }).to_string(),
+    )
+    .await?;
+
+    let plugin_dir = config.app.base_path.join("plugin");
+
+    Ok(Launch {
+        program: loom.claude_bin.clone(),
+        script: loom.claude_script.clone(),
+        cwd: session.cwd.clone().into(),
+        session_id: session.claude_session_id.clone(),
+        resume: session.claude_started,
+        model: session.model.clone().filter(|model| model != "default"),
+        permission_mode: session.permission_mode.clone(),
+        mcp_config: Some(mcp_config),
+        plugin_dir: plugin_dir.is_dir().then_some(plugin_dir),
+        allowed_tools: handoffs::tools_for(&session.kind)
+            .iter()
+            .map(|tool| format!("mcp__loom__{tool}"))
+            .collect(),
+        // In an Effort the remote and the tracker are Loom's alone.
+        disallowed_tools: if session.kind == kind::CHAT {
+            Vec::new()
+        } else {
+            [
+                "Bash(git push *)",
+                "Bash(gh *)",
+                "PowerShell(git push *)",
+                "PowerShell(gh *)",
+            ]
+            .map(str::to_owned)
+            .into()
+        },
+    })
+}
+
+/// What Claude Code reads as the user's answers to a Question round.
+fn round_reply(payload: &Value, answers: &[RoundAnswer]) -> String {
+    let questions = payload["questions"].as_array().cloned().unwrap_or_default();
+    let mut reply = String::from("My answers to your questions:\n");
+
+    for (index, question) in questions.iter().enumerate() {
+        let title = question["title"].as_str().unwrap_or("Question");
+        let number = index + 1;
+
+        let line = match answers.get(index) {
+            Some(RoundAnswer { accepted: true, answer }) if answer.trim().is_empty() => {
+                format!(
+                    "yes, your recommendation ({})",
+                    question["recommendation"].as_str().unwrap_or_default()
+                )
+            }
+            Some(RoundAnswer { accepted: true, answer }) => format!(
+                "yes, your recommendation ({}), with this note: {}",
+                question["recommendation"].as_str().unwrap_or_default(),
+                answer.trim()
+            ),
+            Some(RoundAnswer { answer, .. }) if !answer.trim().is_empty() => answer.trim().to_owned(),
+            _ => "(no answer)".to_owned(),
+        };
+
+        reply.push_str(&format!("\nQ{number} - {title}: {line}"));
+    }
+
+    reply
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_round_reply_names_each_question_with_its_answer() {
+        let payload = json!({ "questions": [
+            { "title": "Storage", "recommendation": "SQLite" },
+            { "title": "Auth", "recommendation": "None" },
+            { "title": "Port", "recommendation": "7420" },
+        ] });
+        let answers = [
+            RoundAnswer {
+                accepted: true,
+                answer: String::new(),
+            },
+            RoundAnswer {
+                accepted: false,
+                answer: "Passkeys".into(),
+            },
+            RoundAnswer {
+                accepted: true,
+                answer: "but make it configurable".into(),
+            },
+        ];
+
+        let reply = round_reply(&payload, &answers);
+
+        assert!(reply.contains("Q1 - Storage: yes, your recommendation (SQLite)"));
+        assert!(reply.contains("Q2 - Auth: Passkeys"));
+        assert!(reply.contains("Q3 - Port: yes, your recommendation (7420), with this note: but make it configurable"));
+    }
+}

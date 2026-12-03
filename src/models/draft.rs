@@ -1,0 +1,27 @@
+use laravel::model::model;
+use laravel::time::Timestamp;
+
+#[model]
+pub struct Draft {
+    pub id: i64,
+    pub effort_id: i64,
+    pub session_id: i64,
+    pub kind: String,
+    pub status: String,
+    pub payload: serde_json::Value,
+    pub feedback: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+pub mod kind {
+    pub const SPEC: &str = "spec";
+    pub const TICKETS: &str = "tickets";
+}
+
+pub mod status {
+    pub const PENDING: &str = "pending";
+    pub const APPROVED: &str = "approved";
+    pub const CHANGES_REQUESTED: &str = "changes_requested";
+    pub const SUPERSEDED: &str = "superseded";
+}

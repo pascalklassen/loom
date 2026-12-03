@@ -1,0 +1,304 @@
+mod support;
+
+use app::models::session::state;
+use app::models::{Session, WaitingPoint};
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::{call_tool, eventually, kinds, latest_session, session_in_state, transcript};
+
+async fn start_chat(app: &Application, prompt: &str) -> Session {
+    app.post("/chats")
+        .json(json!({ "prompt": prompt }))
+        .await
+        .assert_redirect();
+
+    latest_session().await
+}
+
+async fn pending_waiting_point(session_id: i64) -> WaitingPoint {
+    eventually("a Waiting point", async || {
+        WaitingPoint::first_where(WaitingPoint::session_id.eq(session_id) & WaitingPoint::status.eq("pending"))
+            .await
+            .unwrap()
+    })
+    .await
+}
+
+#[laravel::test]
+async fn a_chat_records_what_was_said_and_ends_idle(app: Application) {
+    let chat = start_chat(&app, "hello there").await;
+
+    assert_eq!(chat.title, "hello there");
+    assert_eq!(chat.project_id, None);
+
+    let chat = session_in_state(chat.id, state::IDLE).await;
+    let events = transcript(chat.id).await;
+
+    assert_eq!(kinds(chat.id).await, ["user", "assistant_text", "result"]);
+    assert_eq!(events[1].data["text"], "echo: hello there");
+    assert!(chat.claude_started);
+    assert_eq!(chat.last_seq, 3);
+}
+
+#[laravel::test]
+async fn a_chat_needs_a_message_or_a_skill(app: Application) {
+    app.post("/chats")
+        .json(json!({ "prompt": "" }))
+        .await
+        .assert_invalid(&["prompt"]);
+}
+
+#[laravel::test]
+async fn a_skill_is_invoked_as_a_slash_command(app: Application) {
+    app.post("/chats")
+        .json(json!({ "prompt": "my plan", "skill": "loom:grilling" }))
+        .await
+        .assert_redirect();
+
+    let chat = session_in_state(latest_session().await.id, state::IDLE).await;
+
+    assert_eq!(transcript(chat.id).await[0].data["text"], "/loom:grilling my plan");
+}
+
+#[laravel::test]
+async fn a_second_message_continues_the_same_conversation(app: Application) {
+    let chat = start_chat(&app, "first").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.post(format!("/sessions/{}/messages", chat.id))
+        .json(json!({ "text": "second" }))
+        .await
+        .assert_redirect();
+
+    eventually("the second reply", async || {
+        (transcript(chat.id).await.len() == 6).then_some(())
+    })
+    .await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    assert_eq!(transcript(chat.id).await[4].data["text"], "echo: second");
+}
+
+#[laravel::test]
+async fn a_permission_request_waits_for_the_user_and_allowing_it_lets_the_turn_finish(app: Application) {
+    let chat = start_chat(&app, "this needs permission").await;
+    let waiting_point = pending_waiting_point(chat.id).await;
+
+    assert_eq!(
+        session_in_state(chat.id, state::NEEDS_YOU).await.state,
+        state::NEEDS_YOU
+    );
+    assert_eq!(waiting_point.payload["tool_name"], "Write");
+
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .json(json!({ "decision": "allow" }))
+        .await
+        .assert_redirect();
+
+    session_in_state(chat.id, state::IDLE).await;
+
+    assert_eq!(
+        kinds(chat.id).await,
+        [
+            "user",
+            "tool_use",
+            "waiting_point",
+            "waiting_point_resolved",
+            "tool_result",
+            "assistant_text",
+            "result"
+        ]
+    );
+}
+
+#[laravel::test]
+async fn denying_a_permission_request_tells_claude_code_why(app: Application) {
+    let chat = start_chat(&app, "this needs permission").await;
+    let waiting_point = pending_waiting_point(chat.id).await;
+
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .json(json!({ "decision": "deny", "message": "not that file" }))
+        .await
+        .assert_redirect();
+
+    session_in_state(chat.id, state::IDLE).await;
+
+    let events = transcript(chat.id).await;
+    let result = events.iter().find(|event| event.kind == "tool_result").unwrap();
+
+    assert_eq!(result.data["is_error"], true);
+    assert!(
+        result.data["content"]
+            .as_str()
+            .unwrap()
+            .contains("Reason: not that file")
+    );
+}
+
+#[laravel::test]
+async fn claude_codes_own_question_is_answered_through_its_waiting_point(app: Application) {
+    let chat = start_chat(&app, "please ask me something").await;
+    let waiting_point = pending_waiting_point(chat.id).await;
+
+    assert_eq!(waiting_point.kind, "question");
+
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .json(json!({ "decision": "answer", "answers": { "Which color?": "Blue" } }))
+        .await
+        .assert_redirect();
+
+    session_in_state(chat.id, state::IDLE).await;
+
+    let events = transcript(chat.id).await;
+    let result = events.iter().find(|event| event.kind == "tool_result").unwrap();
+
+    assert!(
+        result.data["content"]
+            .as_str()
+            .unwrap()
+            .contains(r#""Which color?":"Blue""#)
+    );
+}
+
+#[laravel::test]
+async fn stopping_a_turn_withdraws_its_waiting_point_and_leaves_the_session_idle(app: Application) {
+    let chat = start_chat(&app, "this needs permission").await;
+    let waiting_point = pending_waiting_point(chat.id).await;
+
+    app.post(format!("/sessions/{}/interrupt", chat.id))
+        .await
+        .assert_redirect();
+
+    session_in_state(chat.id, state::IDLE).await;
+
+    assert_eq!(
+        WaitingPoint::find_or_fail(waiting_point.id).await.unwrap().status,
+        "cancelled"
+    );
+}
+
+#[laravel::test]
+async fn a_session_whose_claude_code_dies_is_interrupted_and_resumes_on_the_next_message(app: Application) {
+    let chat = start_chat(&app, "first").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.post(format!("/sessions/{}/messages", chat.id))
+        .json(json!({ "text": "crash now" }))
+        .await
+        .assert_redirect();
+    session_in_state(chat.id, state::INTERRUPTED).await;
+
+    let events = transcript(chat.id).await;
+    assert!(
+        events.last().unwrap().data["text"]
+            .as_str()
+            .unwrap()
+            .contains("simulated crash")
+    );
+
+    app.post(format!("/sessions/{}/messages", chat.id))
+        .json(json!({ "text": "are you back" }))
+        .await
+        .assert_redirect();
+    session_in_state(chat.id, state::IDLE).await;
+
+    let texts: Vec<String> = transcript(chat.id)
+        .await
+        .iter()
+        .filter(|event| event.kind == "assistant_text" || event.kind == "notice")
+        .map(|event| event.data["text"].as_str().unwrap().to_owned())
+        .collect();
+
+    assert!(texts.contains(&"Resumed.".to_owned()), "{texts:?}");
+    assert!(texts.contains(&"echo: are you back".to_owned()), "{texts:?}");
+}
+
+#[laravel::test]
+async fn an_ended_session_takes_no_more_messages(app: Application) {
+    let chat = start_chat(&app, "hello").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.delete(format!("/sessions/{}", chat.id))
+        .await
+        .assert_redirect_to("/");
+    session_in_state(chat.id, state::ENDED).await;
+
+    app.post(format!("/sessions/{}/messages", chat.id))
+        .json(json!({ "text": "still there?" }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(kinds(chat.id).await, ["user", "assistant_text", "result"]);
+}
+
+#[laravel::test]
+async fn a_question_round_is_shown_as_a_waiting_point_and_its_answers_go_back_as_a_message(app: Application) {
+    let chat = start_chat(&app, "grill me").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    let result = call_tool(
+        &app,
+        &chat,
+        "ask_questions",
+        json!({ "questions": [
+            { "title": "Storage", "body": "Where should data live?", "options": ["SQLite", "Postgres"], "recommendation": "SQLite" },
+            { "title": "Auth", "body": "Do we need login?", "recommendation": "No" },
+        ] }),
+    )
+    .await;
+
+    assert_eq!(result["isError"], false);
+
+    let waiting_point = pending_waiting_point(chat.id).await;
+    assert_eq!(waiting_point.kind, "round");
+
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .json(json!({ "decision": "answer", "round": [
+            { "accepted": true, "answer": "" },
+            { "accepted": false, "answer": "Passkeys" },
+        ] }))
+        .await
+        .assert_redirect();
+
+    eventually("the answers to reach Claude Code", async || {
+        transcript(chat.id)
+            .await
+            .iter()
+            .any(|event| {
+                event.kind == "assistant_text"
+                    && event.data["text"].as_str().unwrap().contains("Q2 - Auth: Passkeys")
+                    && event.data["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Q1 - Storage: yes, your recommendation (SQLite)")
+            })
+            .then_some(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_chat_is_only_offered_the_tools_of_its_kind(app: Application) {
+    let chat = start_chat(&app, "hello").await;
+
+    let listed = app
+        .post(format!("/api/mcp/{}", chat.mcp_token))
+        .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+        .await;
+    let tools: Vec<Value> = listed.json()["result"]["tools"].as_array().unwrap().clone();
+
+    assert_eq!(tools.len(), 1);
+    assert_eq!(tools[0]["name"], "ask_questions");
+
+    let refused = call_tool(&app, &chat, "submit_spec", json!({ "title": "x", "body": "y" })).await;
+
+    assert_eq!(refused["isError"], true);
+}
+
+#[laravel::test]
+async fn the_mcp_endpoint_needs_a_sessions_token(app: Application) {
+    app.post("/api/mcp/not-a-token")
+        .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+        .await
+        .assert_not_found();
+}

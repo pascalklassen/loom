@@ -1,0 +1,46 @@
+use laravel::model::model;
+use laravel::time::Timestamp;
+
+#[model]
+pub struct Effort {
+    pub id: i64,
+    pub project_id: i64,
+    pub title: String,
+    pub idea: String,
+    pub slug: String,
+    pub branch: String,
+    pub worktree_path: String,
+    pub stage: String,
+    pub busy: Option<String>,
+    pub error: Option<String>,
+    pub spec_title: Option<String>,
+    pub spec_body: Option<String>,
+    pub spec_issue: Option<i64>,
+    pub review: Option<serde_json::Value>,
+    #[default]
+    pub review_fixed: bool,
+    pub pr_title: Option<String>,
+    pub pr_body: Option<String>,
+    pub pr_number: Option<i64>,
+    pub pr_url: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+pub mod stage {
+    pub const GRILL: &str = "grill";
+    pub const SPEC: &str = "spec";
+    pub const TICKETS: &str = "tickets";
+    pub const IMPLEMENT: &str = "implement";
+    pub const REVIEW: &str = "review";
+    pub const GATES: &str = "gates";
+    pub const MERGE: &str = "merge";
+    pub const DONE: &str = "done";
+
+    pub const ORDER: [&str; 8] = [GRILL, SPEC, TICKETS, IMPLEMENT, REVIEW, GATES, MERGE, DONE];
+
+    pub fn after(stage: &str) -> Option<&'static str> {
+        let index = ORDER.iter().position(|candidate| *candidate == stage)?;
+        ORDER.get(index + 1).copied()
+    }
+}

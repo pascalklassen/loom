@@ -1,10 +1,37 @@
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::handlers::welcome;
+use crate::http::handlers::{
+    chats, drafts, effort_advances, effort_fixes, effort_merges, efforts, events, gate_runs, home, projects,
+    session_events, session_interrupts, session_messages, session_modes, sessions, waiting_points,
+};
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
+    route.get("/", home::show);
+    route.get("/events", events::index);
+
+    route.post("/chats", chats::store);
+
+    route.get("/sessions/{session}", sessions::show);
+    route.delete("/sessions/{session}", sessions::destroy);
+    route.get("/sessions/{session}/events", session_events::index);
+    route.post("/sessions/{session}/messages", session_messages::store);
+    route.post("/sessions/{session}/interrupt", session_interrupts::store);
+    route.put("/sessions/{session}/mode", session_modes::update);
+    route.put("/waiting-points/{id}", waiting_points::update);
+
+    route.get("/projects", projects::index);
+    route.post("/projects", projects::store);
+    route.get("/projects/{project}", projects::show);
+    route.delete("/projects/{project}", projects::destroy);
+    route.post("/projects/{project}/efforts", efforts::store);
+
+    route.get("/efforts/{effort}", efforts::show);
+    route.post("/efforts/{effort}/advance", effort_advances::store);
+    route.post("/efforts/{effort}/gate-runs", gate_runs::store);
+    route.post("/efforts/{effort}/fixes", effort_fixes::store);
+    route.post("/efforts/{effort}/merge", effort_merges::store);
+    route.put("/drafts/{draft}", drafts::update);
 
     route
         .fallback(async || laravel::abort(404))

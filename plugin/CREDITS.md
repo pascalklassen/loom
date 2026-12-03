@@ -1,0 +1,45 @@
+# Credits
+
+The skills in this plugin are adapted from [Matt Pocock's skills](https://github.com/mattpocock/skills) (version 1.3.1), which are published under the MIT License. They keep his skill names and as much of his text as Loom allows.
+
+One difference runs through every adapted skill: an agent working for Loom never publishes anything and never touches the remote or the issue tracker. Where Matt's skill publishes an issue, opens a PR, creates a branch or reads the tracker, the Loom version hands its result to Loom through one of the `loom` MCP server's tools and ends its turn.
+
+## Skills
+
+| Skill | Status | What changed |
+| --- | --- | --- |
+| `domain-modeling` | Near-verbatim | Nothing. `GLOSSARY-FORMAT.md` and `ADR-FORMAT.md` are unchanged too. |
+| `tdd` | Near-verbatim | Skill cross-references only. `tests.md` and `mocking.md` are unchanged. |
+| `pr` | Near-verbatim | Finishes by calling `submit_pr_body`. Its own credits are in [`skills/pr/CREDITS.md`](skills/pr/CREDITS.md). |
+| `grilling` | Adapted | Each round is presented with `ask_questions`; Matt's markdown format is the fallback. |
+| `grill-with-docs` | Adapted | Calls the `loom:` skills, and stops once the Effort is ready for its Spec. |
+| `to-spec` | Adapted | Ends in `submit_spec` instead of publishing. The spec template is unchanged. |
+| `to-tickets` | Adapted | Ends in `submit_tickets`, which replaces the quiz and the publishing. |
+| `implement` | Adapted | Covers review findings, failing Gates and merge conflicts, leaves Review to Loom, and ends in `finish_work`. |
+| `code-review` | Adapted | Reviews an Effort's whole change against its Base branch and ends in `submit_review`. |
+
+Matt's `implement-spec` and `setup-matt-pocock-skills` have no counterpart here: Loom is the orchestrator, and a Project's `.loom/` folder replaces the setup.
+
+## License of the original work
+
+MIT License
+
+Copyright (c) 2026 Matt Pocock
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

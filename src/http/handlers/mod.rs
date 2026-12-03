@@ -1,1 +1,30 @@
-pub mod welcome;
+pub mod chats;
+pub mod drafts;
+pub mod effort_advances;
+pub mod effort_fixes;
+pub mod effort_merges;
+pub mod efforts;
+pub mod events;
+pub mod gate_runs;
+pub mod home;
+pub mod mcp;
+pub mod projects;
+pub mod session_events;
+pub mod session_interrupts;
+pub mod session_messages;
+pub mod session_modes;
+pub mod sessions;
+pub mod waiting_points;
+
+use laravel::inertia;
+use laravel::prelude::*;
+
+/// Sends the user back to the page they acted on. An action Loom refused becomes a message on
+/// that page rather than an error page.
+pub fn back(outcome: laravel::Result<()>) -> laravel::Result<Redirect> {
+    if let Err(error) = outcome {
+        inertia::flash("error", error.to_string())?;
+    }
+
+    Ok(Redirect::back())
+}

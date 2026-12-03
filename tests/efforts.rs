@@ -169,6 +169,11 @@ async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Applicati
     session_in_state(grill.id, state::IDLE).await;
 
     assert_eq!(grill.cwd, effort.worktree_path);
+    app.get(format!("/sessions/{}", grill.id))
+        .await
+        .assert_inertia()
+        .component("Sessions/Show")
+        .equals("details.branch", &effort.branch);
     assert_eq!(
         transcript(grill.id).await[0].data["text"],
         "/loom:grill-with-docs Add a greeting\n\nSay hello to the user."
@@ -337,6 +342,10 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
         first_prompt.starts_with("/loom:implement Ticket 1 of 3: Greeting text"),
         "{first_prompt}"
     );
+    app.get(format!("/sessions/{}", first.session_id.unwrap()))
+        .await
+        .assert_inertia()
+        .equals("details.branch", first.branch.as_deref().unwrap());
     assert_eq!(
         Session::find_or_fail(first.session_id.unwrap())
             .await

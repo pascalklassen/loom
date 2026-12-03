@@ -47,24 +47,11 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
     let repository = github::repository_url(&project.path).await;
     let next = efforts::next(&effort, &config, repository.is_some()).await?;
 
-    let sessions = Session::query()
-        .filter(Session::effort_id.eq(effort.id))
-        .order_by(Session::id.asc())
-        .get()
-        .await?;
-    let mut shown_sessions = Vec::with_capacity(sessions.len());
-    for session in sessions {
-        let mut shown = serde_json::to_value(&session)?;
-        shown["details"] = super::sessions::details(&session, Some(&effort)).await?;
-        shown["changes"] = super::sessions::changes(&session).await?;
-        shown_sessions.push(shown);
-    }
     let drafts = Draft::query()
         .filter(Draft::effort_id.eq(effort.id))
         .order_by(Draft::id.desc())
         .get()
         .await?;
-    let tickets = efforts::tickets_of(effort.id).await?;
     let gate_runs = GateRun::query()
         .filter(GateRun::effort_id.eq(effort.id))
         .order_by(GateRun::id.desc())
@@ -73,10 +60,6 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
         .await?;
 
     let change = totals(efforts::change(&effort).await);
-    let mut ticket_changes = Vec::with_capacity(tickets.len());
-    for ticket in &tickets {
-        ticket_changes.push(totals(efforts::ticket_change(ticket).await));
-    }
 
     let issue_url = |issue: i64| {
         repository
@@ -133,21 +116,52 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "versioned": config.versioning.is_some(),
             }),
             claude => hub.info(Account::current_id().await?),
-            sessions => shown_sessions,
+            sessions => sessions_of(&effort).await?,
             drafts,
-            tickets => estimates::shown(tickets, &hub)
-                .await?
-                .into_iter()
-                .zip(ticket_changes)
-                .map(|(mut ticket, change)| {
-                    ticket["change"] = json!(change);
-                    ticket
-                })
-                .collect::<Vec<_>>(),
+            tickets => tickets_of(&effort, &hub).await?,
             gates => config.gates,
             gate_runs,
         },
     ))
+}
+
+/// The Effort's Sessions, each with what its side panel shows.
+async fn sessions_of(effort: &Effort) -> laravel::Result<Vec<serde_json::Value>> {
+    let sessions = Session::query()
+        .filter(Session::effort_id.eq(effort.id))
+        .order_by(Session::id.asc())
+        .get()
+        .await?;
+    let mut shown = Vec::with_capacity(sessions.len());
+
+    for session in sessions {
+        let mut session_shown = serde_json::to_value(&session)?;
+        session_shown["details"] = session.details(Some(effort)).await?;
+        session_shown["changes"] = session.changed_files().await?;
+        shown.push(session_shown);
+    }
+
+    Ok(shown)
+}
+
+/// The Effort's Tickets, each with its estimate and the size of its Change.
+async fn tickets_of(effort: &Effort, hub: &SessionHub) -> laravel::Result<Vec<serde_json::Value>> {
+    let tickets = efforts::tickets_of(effort.id).await?;
+    let mut changes = Vec::with_capacity(tickets.len());
+
+    for ticket in &tickets {
+        changes.push(totals(efforts::ticket_change(ticket).await));
+    }
+
+    Ok(estimates::shown(tickets, hub)
+        .await?
+        .into_iter()
+        .zip(changes)
+        .map(|(mut ticket, change)| {
+            ticket["change"] = json!(change);
+            ticket
+        })
+        .collect())
 }
 
 /// The size of a Change, or nothing when it is empty or git couldn't tell.

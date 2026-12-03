@@ -1,5 +1,8 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
+use serde_json::{Value, json};
+
+use super::{Account, ChangedFile, Effort, Ticket};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort.
 #[model(table = "loom_sessions")]
@@ -29,6 +32,29 @@ pub struct Session {
     pub change_kept: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl Session {
+    /// The files of the Session's Change as its side panel lists them, and whether Loom kept it.
+    pub async fn changed_files(&self) -> laravel::Result<Value> {
+        Ok(json!({ "kept": self.change_kept, "files": ChangedFile::listed(self.id).await? }))
+    }
+
+    /// What the Session's side panel tells about it beyond the Session itself: the Account it runs
+    /// under, and the branch of the Worktree an Effort Session works in.
+    pub async fn details(&self, effort: Option<&Effort>) -> laravel::Result<Value> {
+        let account = match self.account_id {
+            Some(account_id) => Account::find(account_id).await?.map(|account| account.name),
+            None => None,
+        };
+        let ticket_branch = match self.ticket_id {
+            Some(ticket_id) => Ticket::find(ticket_id).await?.and_then(|ticket| ticket.branch),
+            None => None,
+        };
+        let branch = ticket_branch.or_else(|| effort.map(|effort| effort.branch.clone()));
+
+        Ok(json!({ "account": account, "branch": branch }))
+    }
 }
 
 pub mod kind {

@@ -906,6 +906,19 @@ async fn a_project_that_does_not_version_takes_a_spec_without_a_bump(app: Applic
     assert_eq!(taken["isError"], false);
 }
 
+/// A Ticket's or an Effort's Change as its sub-resource serves it: the whole patch, joined from
+/// each file's part, and the files without their parts.
+fn patch_and_files(mut change: Value) -> (String, Value) {
+    let mut patch = String::new();
+
+    for file in change["files"].as_array_mut().unwrap() {
+        patch.push_str(file["patch"].as_str().unwrap());
+        file.as_object_mut().unwrap().remove("patch");
+    }
+
+    (patch, change["files"].take())
+}
+
 #[laravel::test]
 async fn an_efforts_change_holds_its_commits_and_the_uncommitted_and_untracked_work_in_its_worktree(app: Application) {
     let effort = start_effort(&app, "change", &[]).await;
@@ -926,15 +939,14 @@ async fn an_efforts_change_holds_its_commits_and_the_uncommitted_and_untracked_w
 
     let response = app.get(format!("/efforts/{}/change", effort.id)).await;
     response.assert_ok();
-    let change = response.json();
-    let patch = change["patch"].as_str().unwrap();
+    let (patch, files) = patch_and_files(response.json());
 
     assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
     assert!(patch.contains("+Says hello."), "{patch}");
     assert!(patch.contains("+++ b/notes.txt"), "{patch}");
     assert!(!patch.contains("debug.log"), "{patch}");
     assert_eq!(
-        change["files"]
+        files
             .as_array()
             .unwrap()
             .iter()
@@ -969,7 +981,7 @@ async fn an_efforts_change_reports_renames_as_renames_and_binary_files_as_binary
     git(worktree, &["add", "-A"]);
     git(worktree, &["commit", "-q", "-m", "rename and add a logo"]);
 
-    let files = app.get(format!("/efforts/{}/change", effort.id)).await.json()["files"].clone();
+    let (_, files) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
 
     assert_eq!(
         files,
@@ -1045,13 +1057,12 @@ async fn a_tickets_change_leaves_out_other_tickets_work_brought_in_when_loom_bro
 
     let response = app.get(format!("/tickets/{}/change", second.id)).await;
     response.assert_ok();
-    let change = response.json();
-    let patch = change["patch"].as_str().unwrap();
+    let (patch, files) = patch_and_files(response.json());
 
     assert!(patch.contains("+++ b/second.txt"), "{patch}");
     assert!(!patch.contains("first.txt"), "{patch}");
     assert_eq!(
-        change["files"],
+        files,
         json!([{ "path": "second.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
     );
 
@@ -1078,11 +1089,11 @@ async fn a_tickets_change_is_still_served_after_it_merges_and_its_worktree_is_go
     })
     .await;
 
-    let change = app.get(format!("/tickets/{}/change", ticket.id)).await.json();
+    let (patch, files) = patch_and_files(app.get(format!("/tickets/{}/change", ticket.id)).await.json());
 
-    assert!(change["patch"].as_str().unwrap().contains("+++ b/greeting.txt"));
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
     assert_eq!(
-        change["files"],
+        files,
         json!([{ "path": "greeting.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
     );
     app.get(format!("/efforts/{}", effort.id))
@@ -1110,14 +1121,13 @@ async fn an_ended_efforts_change_and_its_tickets_changes_are_still_served_uncomm
     assert!(!Path::new(&effort.worktree_path).exists());
     assert!(!Path::new(&ticket_worktree).exists());
 
-    let effort_patch = app.get(format!("/efforts/{}/change", effort.id)).await.json()["patch"].clone();
-    let effort_patch = effort_patch.as_str().unwrap();
+    let (effort_patch, _) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
     assert!(effort_patch.contains("+++ b/plan.txt"), "{effort_patch}");
     assert!(effort_patch.contains("+Half done"), "{effort_patch}");
 
-    let ticket_change = app.get(format!("/tickets/{}/change", ticket.id)).await.json();
+    let (_, ticket_files) = patch_and_files(app.get(format!("/tickets/{}/change", ticket.id)).await.json());
     assert_eq!(
-        ticket_change["files"],
+        ticket_files,
         json!([{ "path": "idea.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
     );
 
@@ -1129,8 +1139,8 @@ async fn an_ended_efforts_change_and_its_tickets_changes_are_still_served_uncomm
 }
 
 #[laravel::test]
-async fn an_efforts_change_is_frozen_at_merge_after_the_push_and_before_the_pull_request_merges(app: Application) {
-    let effort = start_effort(&app, "frozen-merge", &[]).await;
+async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: Application) {
+    let effort = start_effort(&app, "failed-merge", &[]).await;
     let project = Project::find_or_fail(effort.project_id).await.unwrap();
     let origin = Path::new(&project.path).with_extension("origin.git");
     git(
@@ -1143,7 +1153,12 @@ async fn an_efforts_change_is_frozen_at_merge_after_the_push_and_before_the_pull
     );
     git(Path::new(&project.path), &["push", "-q", "origin", "main"]);
 
-    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    commit_file(
+        &effort.worktree_path,
+        "greeting.txt",
+        "Hello
+",
+    );
     update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::MERGE, pr_number: 7_i64 })
         .await
         .unwrap();
@@ -1155,26 +1170,25 @@ async fn an_efforts_change_is_frozen_at_merge_after_the_push_and_before_the_pull
 
     // There is no GitHub here, so merging the pull request fails, after the push.
     assert!(failed.error.is_some());
+    assert_eq!(failed.frozen_patch, None);
     assert_eq!(
         git(&origin, &["rev-parse", &effort.branch]),
         git(Path::new(&effort.worktree_path), &["rev-parse", "HEAD"])
     );
-    std::fs::write(
-        Path::new(&effort.worktree_path).join("later.txt"),
-        "After the push
-",
-    )
-    .unwrap();
 
-    let change = app.get(format!("/efforts/{}/change", effort.id)).await.json();
-    let patch = change["patch"].as_str().unwrap();
-    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
-    assert!(
-        !patch.contains("later.txt"),
-        "the Change wasn't frozen at Merge: {patch}"
+    // A Fix Session's later work still shows, as the branch it lands on is still there.
+    commit_file(
+        &effort.worktree_path,
+        "later.txt",
+        "After the failed merge
+",
     );
+
+    let (patch, _) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
+    assert!(patch.contains("+++ b/later.txt"), "{patch}");
     app.get(format!("/efforts/{}", effort.id))
         .await
         .assert_inertia()
-        .equals("effort.change", json!({ "files": 1, "added": 1, "removed": 0 }));
+        .equals("effort.change", json!({ "files": 2, "added": 2, "removed": 0 }));
 }

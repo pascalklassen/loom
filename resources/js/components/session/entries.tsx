@@ -150,7 +150,7 @@ const ToolCall = memo(function ToolCall({ entry }: { entry: ToolEntry }) {
                         <DetailLabel>Input</DetailLabel>
                         <ToolInput name={entry.name} input={entry.input} patch={patch} />
                         {entry.result?.patchTooLarge && (
-                            <p className="text-xs text-muted-foreground">This edit is too large to show as a diff.</p>
+                            <p className="text-xs text-muted-foreground">This edit is too large to show.</p>
                         )}
                     </div>
                     {entry.children.length > 0 && (

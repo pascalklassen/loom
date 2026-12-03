@@ -4,10 +4,10 @@ import { ContentsDiff, DiffStyleToggle, LineCounts, PatchDiff } from '@/componen
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
-import { filePatches, startsCollapsed } from '@/lib/changes';
+import { startsCollapsed } from '@/lib/changes';
 import { plural } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import type { ChangedFile, GitChange, SessionChange } from '@/types';
+import type { ChangedFile, GitChange, GitChangeFile, SessionChange, SessionChangeFile } from '@/types';
 
 export type ChangesSheetProps = {
     open: boolean;
@@ -44,12 +44,8 @@ function anchorOf(path: string): string {
 /** What a file's diff is drawn from: its part of git's patch, or what it held before and after. */
 type FileSource = { patch: string } | { before: string; after: string };
 
-function sourcesOf(change: GitChange | SessionChange): FileSource[] {
-    if ('patch' in change) {
-        return filePatches(change.patch).map((patch) => ({ patch }));
-    }
-
-    return change.files.map((file) => ({ before: file.before ?? '', after: file.after ?? '' }));
+function sourceOf(file: GitChangeFile | SessionChangeFile): FileSource {
+    return 'patch' in file ? { patch: file.patch } : { before: file.before ?? '', after: file.after ?? '' };
 }
 
 function hasChangedLines(source: FileSource): boolean {
@@ -110,7 +106,7 @@ function FileDiff({ file, source }: { file: ChangedFile; source: FileSource }) {
         return (
             <div className="flex items-center gap-3 px-4 py-3 text-xs text-muted-foreground">
                 <Button variant="outline" size="xs" onClick={() => setShown(true)}>
-                    Show diff
+                    Show changes
                 </Button>
                 {plural(file.added + file.removed, 'changed line')}
             </div>
@@ -164,7 +160,10 @@ function FileSection({
 /** One wide sheet over the page showing a whole Change, file by file. Read-only. */
 export function ChangesSheet({ open, onOpenChange, title, url, file, reloadKey }: ChangesSheetProps) {
     const { change, failed } = useChange(url, open, reloadKey);
-    const sources = useMemo(() => (change === null ? [] : sourcesOf(change)), [change]);
+    const sources = useMemo(
+        () => (change === null ? [] : (change.files as (GitChangeFile | SessionChangeFile)[]).map(sourceOf)),
+        [change],
+    );
     const [closed, setClosed] = useState<Set<string>>(new Set());
     const scrolledTo = useRef<string | null>(null);
 

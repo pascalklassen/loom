@@ -1,11 +1,14 @@
 //! What git's patch of a Ticket's or an Effort's Change says, file by file.
 
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use super::git;
+use crate::models::changed_file::status;
 
+/// One file's part of a Ticket's or an Effort's Change.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct ChangedFile {
+pub struct FileChange<'a> {
     pub path: String,
     /// Where a renamed file came from.
     pub old_path: Option<String>,
@@ -14,14 +17,9 @@ pub struct ChangedFile {
     pub removed: u64,
     /// Its diff was too large for Loom to keep: only its counts are known.
     pub too_large: bool,
-}
-
-pub mod status {
-    pub const ADDED: &str = "added";
-    pub const MODIFIED: &str = "modified";
-    pub const DELETED: &str = "deleted";
-    pub const RENAMED: &str = "renamed";
-    pub const BINARY: &str = "binary";
+    /// Its part of the patch, from its `diff --git` line on.
+    #[serde(skip)]
+    pub patch: &'a str,
 }
 
 /// The size of a whole Change, as its header button shows it.
@@ -33,12 +31,27 @@ pub struct Totals {
 }
 
 /// Each file a patch changes, in the patch's order.
-pub fn summarise(patch: &str) -> Vec<ChangedFile> {
+pub fn summarise(patch: &str) -> Vec<FileChange<'_>> {
     git::file_diffs(patch).into_iter().map(summarise_file).collect()
 }
 
+/// A Ticket's or an Effort's Change as the Changes sheet loads it: each file with its own part of
+/// the patch.
+pub fn shown(patch: &str) -> Value {
+    let files: Vec<Value> = summarise(patch)
+        .into_iter()
+        .map(|file| {
+            let mut shown = json!(file);
+            shown["patch"] = json!(file.patch);
+            shown
+        })
+        .collect();
+
+    json!({ "files": files })
+}
+
 /// The size of a patch, or nothing when it changes no file.
-pub fn totals(files: &[ChangedFile]) -> Option<Totals> {
+pub fn totals(files: &[FileChange]) -> Option<Totals> {
     (!files.is_empty()).then(|| Totals {
         files: files.len(),
         added: files.iter().map(|file| file.added).sum(),
@@ -46,24 +59,16 @@ pub fn totals(files: &[ChangedFile]) -> Option<Totals> {
     })
 }
 
-fn summarise_file(diff: &str) -> ChangedFile {
+fn summarise_file(diff: &str) -> FileChange<'_> {
     let mut lines = diff.lines();
     let first = lines.next().unwrap_or_default();
     let (mut old_path, mut new_path) = paths_of(first);
-    let (mut added, mut removed) = (0, 0);
+    let header: Vec<&str> = lines.by_ref().take_while(|line| !line.starts_with("@@")).collect();
+    let (mut added, mut removed) = git::line_counts(lines);
     let (mut created, mut deleted, mut renamed, mut binary, mut too_large) = (false, false, false, false, false);
-    let mut in_hunks = false;
 
-    for line in lines {
-        if in_hunks {
-            if line.starts_with('+') {
-                added += 1;
-            } else if line.starts_with('-') {
-                removed += 1;
-            }
-        } else if line.starts_with("@@") {
-            in_hunks = true;
-        } else if line.starts_with("new file mode") {
+    for line in header {
+        if line.starts_with("new file mode") {
             created = true;
         } else if line.starts_with("deleted file mode") {
             deleted = true;
@@ -96,13 +101,14 @@ fn summarise_file(diff: &str) -> ChangedFile {
         status::MODIFIED
     };
 
-    ChangedFile {
+    FileChange {
         path: if deleted { old_path.clone() } else { new_path },
         old_path: renamed.then_some(old_path),
         status,
         added,
         removed,
         too_large,
+        patch: diff,
     }
 }
 
@@ -148,13 +154,14 @@ mod tests {
 
         assert_eq!(
             summarise(&patch),
-            vec![ChangedFile {
+            vec![FileChange {
                 path: "big.txt".into(),
                 old_path: None,
                 status: status::MODIFIED,
                 added: 1200,
                 removed: 3,
                 too_large: true,
+                patch: &patch,
             }]
         );
     }

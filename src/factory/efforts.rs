@@ -706,8 +706,9 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
         return send_back(ticket, message).await;
     }
 
-    freeze_ticket(&ticket).await?;
+    let change = live_ticket_change(&ticket).await?;
     git::output(&effort.worktree_path, &["merge", "--ff-only", &branch]).await?;
+    freeze_ticket(ticket.id, change).await?;
 
     update!(ticket {
         state: ticket_state::DONE,
@@ -935,8 +936,11 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 
     step(effort_id, "Merging", async move {
         git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
-        freeze(&effort).await?;
+        // Taken before the merge, while the Base branch is still where the branch forked from, and
+        // kept only once it merged: until then the branch lives on and its Change stays live.
+        let change = live_change(&effort).await?;
         github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+        freeze(effort.id, change).await?;
 
         // GitHub closes linked issues only on a merge into the default branch, so Loom closes
         // them itself whatever the Base branch is.
@@ -1010,13 +1014,17 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         // What was left, uncommitted work included, stays readable once the Worktrees are gone.
         let tickets = tickets_of(effort.id).await?;
 
-        for ticket in &tickets {
-            if let Err(error) = freeze_ticket(ticket).await {
+        // A Ticket that merged has its Change kept already, and whatever is left of its Worktree
+        // no longer holds it.
+        for ticket in tickets.iter().filter(|ticket| ticket.frozen_patch.is_none()) {
+            if let Err(error) = async { freeze_ticket(ticket.id, live_ticket_change(ticket).await?).await }.await {
                 laravel::report(error);
             }
         }
 
-        if let Err(error) = freeze(&effort).await {
+        if effort.frozen_patch.is_none()
+            && let Err(error) = async { freeze(effort.id, live_change(&effort).await?).await }.await
+        {
             laravel::report(error);
         }
 
@@ -1099,19 +1107,19 @@ async fn live_ticket_change(ticket: &Ticket) -> laravel::Result<Option<String>> 
     git::change(worktree, &effort.branch).await.map(Some)
 }
 
-/// Keeps the Effort's Change as it is now, for when its branch and Worktree are gone.
-async fn freeze(effort: &Effort) -> laravel::Result<()> {
-    if let Some(patch) = live_change(effort).await? {
-        update!(Effort::query().filter(Effort::id.eq(effort.id)) { frozen_patch: patch }).await?;
+/// Keeps the Effort's Change for good, for when its branch and Worktree are gone.
+async fn freeze(effort_id: i64, change: Option<String>) -> laravel::Result<()> {
+    if let Some(patch) = change {
+        update!(Effort::query().filter(Effort::id.eq(effort_id)) { frozen_patch: patch }).await?;
     }
 
     Ok(())
 }
 
-/// Keeps the Ticket's Change as it is now, for when its branch and Worktree are gone.
-async fn freeze_ticket(ticket: &Ticket) -> laravel::Result<()> {
-    if let Some(patch) = live_ticket_change(ticket).await? {
-        update!(Ticket::query().filter(Ticket::id.eq(ticket.id)) { frozen_patch: patch }).await?;
+/// Keeps the Ticket's Change for good, for when its branch and Worktree are gone.
+async fn freeze_ticket(ticket_id: i64, change: Option<String>) -> laravel::Result<()> {
+    if let Some(patch) = change {
+        update!(Ticket::query().filter(Ticket::id.eq(ticket_id)) { frozen_patch: patch }).await?;
     }
 
     Ok(())

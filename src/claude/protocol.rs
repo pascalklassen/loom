@@ -265,12 +265,11 @@ fn percent(value: f64) -> f64 {
 fn parse_blocks(message: &Value, role: Role) -> Incoming {
     let content = &message["message"]["content"];
 
-    let blocks = match content {
+    let mut blocks = match content {
         Value::String(content) => vec![Block::Text(content.clone())],
         Value::Array(content) => content.iter().filter_map(parse_block).collect(),
         _ => Vec::new(),
     };
-    let mut blocks = blocks;
 
     // Claude Code reports what a tool did beside its result, on the message rather than the block,
     // so it can only be told apart when the message carries one result.

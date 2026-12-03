@@ -61,7 +61,7 @@ export function DiffStyleToggle() {
     const [diffStyle, setDiffStyle] = useDiffStyle();
 
     return (
-        <div role="group" aria-label="Diff layout" className="flex items-center gap-0.5">
+        <div role="group" aria-label="Layout of Changes" className="flex items-center gap-0.5">
             {(['unified', 'split'] as const).map((style) => (
                 <Button
                     key={style}

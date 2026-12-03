@@ -174,8 +174,11 @@ export type ChangedFile = {
 
 export type ChangeTotals = { files: number; added: number; removed: number };
 
+/** One file of a Ticket's or an Effort's Change, with its part of git's patch. */
+export type GitChangeFile = ChangedFile & { patch: string };
+
 /** A Ticket's or an Effort's Change, as its sub-resource serves it. */
-export type GitChange = { files: ChangedFile[]; patch: string };
+export type GitChange = { files: GitChangeFile[] };
 
 /** One file of a Session's Change, with what it held before Claude Code's first edit and after its last. */
 export type SessionChangeFile = ChangedFile & {

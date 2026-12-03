@@ -147,17 +147,22 @@ fn keep_small(file: &str) -> String {
 
     let mut lines = file.lines();
     let header: Vec<&str> = lines.by_ref().take_while(|line| !line.starts_with("@@")).collect();
-    let (mut added, mut removed) = (0, 0);
-
-    for line in lines {
-        if line.starts_with('+') {
-            added += 1;
-        } else if line.starts_with('-') {
-            removed += 1;
-        }
-    }
+    let (added, removed) = line_counts(lines);
 
     format!("{}\n{TOO_LARGE} +{added} -{removed}\n", header.join("\n"))
+}
+
+/// The lines a file's hunks add and remove.
+pub fn line_counts<'a>(hunks: impl Iterator<Item = &'a str>) -> (u64, u64) {
+    hunks.fold((0, 0), |(added, removed), line| {
+        if line.starts_with('+') {
+            (added + 1, removed)
+        } else if line.starts_with('-') {
+            (added, removed + 1)
+        } else {
+            (added, removed)
+        }
+    })
 }
 
 /// Marks a file whose diff Loom didn't keep; followed by its counts.

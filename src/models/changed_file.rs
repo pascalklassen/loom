@@ -24,9 +24,14 @@ pub struct ChangedFile {
     pub updated_at: Timestamp,
 }
 
+/// A changed file's status. A Session's Change only ever adds or modifies files; a Ticket's or an
+/// Effort's, which comes from git, has the others too.
 pub mod status {
     pub const ADDED: &str = "added";
     pub const MODIFIED: &str = "modified";
+    pub const DELETED: &str = "deleted";
+    pub const RENAMED: &str = "renamed";
+    pub const BINARY: &str = "binary";
 }
 
 /// Neither side of a file larger than this is kept.
@@ -35,23 +40,40 @@ pub const SIZE_LIMIT: usize = 1024 * 1024;
 impl ChangedFile {
     /// A Session's changed files as its side panel lists them, without their contents.
     pub async fn listed(session_id: i64) -> laravel::Result<Vec<Value>> {
-        let files = Self::query()
+        Ok(Self::of(session_id).await?.iter().map(Self::summary).collect())
+    }
+
+    /// A Session's changed files with what each held before and after, shaped for the Changes
+    /// sheet like the files of a Ticket's or an Effort's Change. A Session's never renames one.
+    pub async fn with_contents(session_id: i64) -> laravel::Result<Vec<Value>> {
+        Ok(Self::of(session_id)
+            .await?
+            .iter()
+            .map(|file| {
+                let mut shown = file.summary();
+                shown["old_path"] = Value::Null;
+                shown["before"] = json!(file.before);
+                shown["after"] = json!(file.after);
+                shown
+            })
+            .collect())
+    }
+
+    async fn of(session_id: i64) -> laravel::Result<Vec<Self>> {
+        Self::query()
             .filter(Self::session_id.eq(session_id))
             .order_by(Self::path.asc())
             .get()
-            .await?;
+            .await
+    }
 
-        Ok(files
-            .into_iter()
-            .map(|file| {
-                json!({
-                    "path": file.path,
-                    "status": file.status,
-                    "added": file.added,
-                    "removed": file.removed,
-                    "too_large": file.too_large,
-                })
-            })
-            .collect())
+    fn summary(&self) -> Value {
+        json!({
+            "path": self.path,
+            "status": self.status,
+            "added": self.added,
+            "removed": self.removed,
+            "too_large": self.too_large,
+        })
     }
 }

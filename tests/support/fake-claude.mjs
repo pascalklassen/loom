@@ -1,5 +1,8 @@
 // Stands in for Claude Code in tests: speaks the same stream-json protocol over stdin and stdout,
-// with replies chosen by words in the prompt. Shapes follow a capture of the real CLI (2.1.335).
+// with replies chosen by words in the prompt. Shapes follow a capture of the real CLI (2.1.335);
+// the `tool_use_result` of Edit and Write, a capture of 2.1.336.
+import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
 
 const args = process.argv.slice(2);
@@ -50,6 +53,78 @@ const usage = (status, fiveHour, isUsingOverage = false) =>
         },
         session_id: sessionId,
     });
+
+// The patch of one change between `before` and `after`, with three lines around it, as Claude Code
+// reports it. Enough for the fake's own edits, which each change one stretch of a file.
+const structuredPatch = (before, after) => {
+    const split = (contents) => contents.replace(/\n$/, '').split('\n');
+    const [old, now] = [split(before), split(after)];
+    let start = 0;
+    while (start < old.length && start < now.length && old[start] === now[start]) start++;
+    let end = 0;
+    while (end < old.length - start && end < now.length - start && old.at(-1 - end) === now.at(-1 - end)) end++;
+
+    if (start === old.length && start === now.length) return [];
+
+    const from = Math.max(0, start - 3);
+    const oldTo = Math.min(old.length, old.length - end + 3);
+    const newTo = Math.min(now.length, now.length - end + 3);
+    const lines = [
+        ...old.slice(from, start).map((line) => ` ${line}`),
+        ...old.slice(start, old.length - end).map((line) => `-${line}`),
+        ...now.slice(start, now.length - end).map((line) => `+${line}`),
+        ...old.slice(old.length - end, oldTo).map((line) => ` ${line}`),
+    ];
+
+    return [{ oldStart: from + 1, oldLines: oldTo - from, newStart: from + 1, newLines: newTo - from, lines }];
+};
+
+// Uses Edit or Write on a file in the working directory, reporting it the way Claude Code does.
+const fileTool = (name, input) => {
+    const toolUseId = `toolu_${++calls}`;
+    const filePath = path.resolve(input.file_path);
+    const originalFile = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+    let toolUseResult;
+    let content;
+
+    if (name === 'Write') {
+        fs.writeFileSync(filePath, input.content);
+        toolUseResult = {
+            type: originalFile === null ? 'create' : 'update',
+            filePath,
+            content: input.content,
+            structuredPatch: originalFile === null ? [] : structuredPatch(originalFile, input.content),
+            originalFile,
+            userModified: false,
+        };
+        content =
+            originalFile === null
+                ? `File created successfully at: ${filePath}`
+                : `The file ${filePath} has been updated successfully.`;
+    } else {
+        const after = originalFile.replace(input.old_string, input.new_string);
+        fs.writeFileSync(filePath, after);
+        toolUseResult = {
+            filePath,
+            oldString: input.old_string,
+            newString: input.new_string,
+            originalFile,
+            structuredPatch: structuredPatch(originalFile, after),
+            userModified: false,
+            replaceAll: false,
+        };
+        content = `The file ${filePath} has been updated successfully.`;
+    }
+
+    assistant({ type: 'tool_use', id: toolUseId, name, input });
+    out({
+        type: 'user',
+        message: { role: 'user', content: [{ tool_use_id: toolUseId, type: 'tool_result', content }] },
+        parent_tool_use_id: null,
+        session_id: sessionId,
+        tool_use_result: toolUseResult,
+    });
+};
 
 let fiveHour = 0.45;
 let waiting = null;
@@ -208,6 +283,30 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     if (text.includes('which account')) {
         assistant({ type: 'text', text: `config ${process.env.CLAUDE_CONFIG_DIR ?? 'inherited'}` });
         return result();
+    }
+
+    if (text.includes('write the notes')) {
+        fileTool('Write', { file_path: 'notes.txt', content: 'first\nsecond\nthird\n' });
+    }
+
+    if (text.includes('edit the notes')) {
+        fileTool('Edit', { file_path: 'notes.txt', old_string: 'second', new_string: 'SECOND', replace_all: false });
+    }
+
+    if (text.includes('change the ending')) {
+        fileTool('Edit', { file_path: 'notes.txt', old_string: 'third', new_string: 'THIRD', replace_all: false });
+    }
+
+    if (text.includes('write a giant file')) {
+        const content = Array.from({ length: 20_000 }, (_, line) => `line ${line + 1} `.padEnd(63, '.') + '\n').join(
+            '',
+        );
+        fileTool('Write', { file_path: 'giant.txt', content });
+    }
+
+    if (text.includes('write a huge file')) {
+        const content = Array.from({ length: 6000 }, (_, line) => `line ${line + 1}\n`).join('');
+        fileTool('Write', { file_path: 'huge.txt', content });
     }
 
     if (text.includes('which model')) {

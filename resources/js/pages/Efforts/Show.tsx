@@ -1,8 +1,10 @@
 import { Head, router } from '@inertiajs/react';
 import { ArrowRight, CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BumpSelect } from '@/components/BumpSelect';
+import { ChangesSheet } from '@/components/changes/ChangesSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { EffortChangeButton, OpenEffortChange } from '@/components/effort/EffortChange';
 import { GatesPanel } from '@/components/effort/GatesPanel';
 import { ImplementPanel } from '@/components/effort/ImplementPanel';
 import { DonePanel, MergePanel } from '@/components/effort/MergePanel';
@@ -57,6 +59,8 @@ export default function Show(props: EffortPageProps) {
     const { effort, project } = props;
     const [advancing, setAdvancing] = useState(false);
     const [ending, setEnding] = useState(false);
+    const [changesOpen, setChangesOpen] = useState(false);
+    const openChanges = useCallback(() => setChangesOpen(true), []);
     const menuButton = useRef<HTMLButtonElement>(null);
     const over = effort.ended_at !== null || effort.stage === 'done';
     // Looking back lasts until the Effort moves on: then the new Stage is what matters.
@@ -91,7 +95,7 @@ export default function Show(props: EffortPageProps) {
     };
 
     return (
-        <>
+        <OpenEffortChange value={openChanges}>
             <Head title={effort.title} />
             <PageHeader
                 title={effort.title}
@@ -105,6 +109,7 @@ export default function Show(props: EffortPageProps) {
                     </span>
                 }
             >
+                {effort.change !== null && <EffortChangeButton change={effort.change} />}
                 {project.versioned && (
                     <BumpSelect
                         quiet
@@ -235,6 +240,14 @@ export default function Show(props: EffortPageProps) {
                 returnFocusTo={menuButton}
                 onConfirm={() => router.delete(`/efforts/${effort.id}`, { preserveScroll: true })}
             />
-        </>
+
+            <ChangesSheet
+                open={changesOpen}
+                onOpenChange={setChangesOpen}
+                title={effort.title}
+                url={`/efforts/${effort.id}/change`}
+                reloadKey={effort}
+            />
+        </OpenEffortChange>
     );
 }

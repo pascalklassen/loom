@@ -83,7 +83,36 @@ export type SessionSummary = {
     last_seq: number;
 };
 
-export type EffortSession = SessionSummary & { ticket_id: number | null };
+export type EffortSession = SessionSummary & {
+    ticket_id: number | null;
+    details: SessionDetails;
+    changes: SessionChanges;
+};
+
+/** What a Session's side panel tells beyond the Session itself. */
+export type SessionDetails = {
+    /** The Account the Session runs under, for good. */
+    account: string | null;
+    /** The branch of the Worktree an Effort Session works in. */
+    branch: string | null;
+};
+
+/** One file of a Session's Change, without its contents. */
+export type ChangedFileSummary = {
+    path: string;
+    status: 'added' | 'modified';
+    added: number;
+    removed: number;
+    /** Too large for Loom to keep: listed as changed, without a diff. */
+    too_large: boolean;
+};
+
+/** A Session's Change, file by file. */
+export type SessionChanges = {
+    /** False for a Session recorded before Loom kept Changes. */
+    kept: boolean;
+    files: ChangedFileSummary[];
+};
 
 /* Waiting points */
 
@@ -128,6 +157,42 @@ type Item<Kind extends string, Seq, Data> = { seq: Seq; kind: Kind; data: Data; 
 
 export type NoticeLevel = 'info' | 'warning' | 'error';
 
+/** One hunk of a patch as Claude Code reports it, its lines prefixed with `' '`, `-` or `+`. */
+export type PatchHunk = { old_start: number; old_lines: number; new_start: number; new_lines: number; lines: string[] };
+
+/** A file a Ticket's or an Effort's Change touches, as git reports it. */
+export type ChangedFile = {
+    path: string;
+    /** Where a renamed file came from. */
+    old_path: string | null;
+    status: 'added' | 'modified' | 'deleted' | 'renamed' | 'binary';
+    added: number;
+    removed: number;
+    /** Too large for Loom to keep: only its counts are known. */
+    too_large: boolean;
+};
+
+export type ChangeTotals = { files: number; added: number; removed: number };
+
+/** One file of a Ticket's or an Effort's Change, with its part of git's patch. */
+export type GitChangeFile = ChangedFile & { patch: string };
+
+/** A Ticket's or an Effort's Change, as its sub-resource serves it. */
+export type GitChange = { files: GitChangeFile[] };
+
+/** One file of a Session's Change, with what it held before Claude Code's first edit and after its last. */
+export type SessionChangeFile = ChangedFile & {
+    /** Null for a file Claude Code created, and for one too large to keep. */
+    before: string | null;
+    /** Null for a file too large to keep. */
+    after: string | null;
+};
+
+/** A Session's Change, as its sub-resource serves it. */
+export type SessionChange = { files: SessionChangeFile[] };
+
+export type Patch = { path: string; hunks: PatchHunk[] };
+
 export type StreamItem =
     | Item<'user', number, { text: string }>
     | Item<'assistant_text', number, { text: string; parent_tool_use_id: string | null }>
@@ -136,7 +201,16 @@ export type StreamItem =
     | Item<
           'tool_result',
           number,
-          { tool_use_id: string; content: string; is_error: boolean; parent_tool_use_id: string | null }
+          {
+              tool_use_id: string;
+              content: string;
+              is_error: boolean;
+              parent_tool_use_id: string | null;
+              /** Claude Code's own patch of the file an Edit, MultiEdit or Write changed. */
+              patch?: Patch;
+              /** The tool changed a file, but its patch was too long for Loom to keep. */
+              patch_too_large?: boolean;
+          }
       >
     | Item<'waiting_point', number, WaitingPoint>
     | Item<'waiting_point_resolved', number, { id: number; outcome: WaitingPointOutcome; note: string | null }>
@@ -213,6 +287,8 @@ export type Ticket = {
     summary: string | null;
     size: TicketSize | null;
     estimate: UsageEstimate | null;
+    /** The size of the Ticket's Change, while its Worktree differs from the Effort's branch. */
+    change: ChangeTotals | null;
 };
 
 export type TicketSize = 'S' | 'M' | 'L';
@@ -252,6 +328,8 @@ export type Effort = {
     bump: Bump | null;
     bump_reason: string | null;
     release_id: number | null;
+    /** The size of the Effort's Change, once its branch or Worktree differs from the Base branch. */
+    change: ChangeTotals | null;
 };
 
 export type EffortProject = {

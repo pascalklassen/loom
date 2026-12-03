@@ -19,6 +19,9 @@ const USAGE: &str = "loom-usage";
 /// A tool result can be a whole file; the Transcript keeps enough of it to read.
 const RESULT_LIMIT: usize = 30_000;
 
+/// A patch longer than this, in lines, would slow the Transcript down more than it helps to read.
+const PATCH_LINE_LIMIT: usize = 5_000;
+
 pub async fn run(session_id: i64, claude: Arc<Claude>, mut output: UnboundedReceiver<Output>) {
     let hub = match laravel::resolve::<SessionHub>().await {
         Ok(hub) => hub,
@@ -247,6 +250,7 @@ async fn record(
                 tool_use_id,
                 mut content,
                 is_error,
+                edit,
             },
         ) => {
             if content.len() > RESULT_LIMIT {
@@ -254,17 +258,28 @@ async fn record(
                 content.push_str("\n… (cut short by Loom)");
             }
 
-            hub.append(
-                session_id,
-                "tool_result",
-                json!({
-                    "tool_use_id": tool_use_id,
-                    "content": content,
-                    "is_error": is_error,
-                    "parent_tool_use_id": parent,
-                }),
-            )
-            .await?;
+            let mut data = json!({
+                "tool_use_id": tool_use_id,
+                "content": content,
+                "is_error": is_error,
+                "parent_tool_use_id": parent,
+            });
+
+            if let Some(edit) = &edit {
+                let lines: usize = edit.hunks.iter().map(|hunk| hunk.lines.len()).sum();
+
+                if lines > PATCH_LINE_LIMIT {
+                    data["patch_too_large"] = json!(true);
+                } else {
+                    data["patch"] = json!({ "path": edit.path, "hunks": edit.hunks });
+                }
+            }
+
+            hub.append(session_id, "tool_result", data).await?;
+
+            if let Some(edit) = edit.filter(|_| !replay) {
+                hub.record_edit(session_id, &edit).await?;
+            }
         }
         // Loom records what the user sends itself; what Claude Code adds on its own is a marker
         // such as "[Request interrupted by user]".

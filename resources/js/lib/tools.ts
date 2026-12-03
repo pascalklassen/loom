@@ -30,6 +30,11 @@ export function isSubAgentTool(name: string): boolean {
     return name === 'Task' || name === 'Agent';
 }
 
+/** Tools that run a command in a shell: their output may carry terminal colours. */
+export function isTerminalTool(name: string): boolean {
+    return name === 'Bash' || name === 'PowerShell';
+}
+
 const summaryKeys = ['command', 'file_path', 'path', 'pattern', 'query', 'url', 'description', 'prompt', 'skill'];
 
 export function summarizeToolInput(name: string, input: unknown): string {
@@ -107,9 +112,12 @@ export function prettyJson(value: unknown): string {
     }
 }
 
+/** The language a terminal tool's command is highlighted as. */
+export type CommandLanguage = 'bash' | 'powershell';
+
 /** The parts of a tool input worth showing as more than raw JSON, or null to show the JSON. */
 export type ToolInputView =
-    | { type: 'command'; command: string; description: string | null }
+    | { type: 'command'; command: string; description: string | null; language: CommandLanguage }
     | { type: 'edit'; path: string; before: string; after: string }
     | { type: 'write'; path: string; content: string }
     | { type: 'prompt'; prompt: string };
@@ -117,8 +125,13 @@ export type ToolInputView =
 export function toolInputView(name: string, input: unknown): ToolInputView | null {
     const fields = record(input);
 
-    if ((name === 'Bash' || name === 'PowerShell') && string(fields.command) !== null) {
-        return { type: 'command', command: String(fields.command), description: string(fields.description) };
+    if (isTerminalTool(name) && string(fields.command) !== null) {
+        return {
+            type: 'command',
+            command: String(fields.command),
+            description: string(fields.description),
+            language: name === 'PowerShell' ? 'powershell' : 'bash',
+        };
     }
 
     if (name === 'Edit' && typeof fields.old_string === 'string' && typeof fields.new_string === 'string') {

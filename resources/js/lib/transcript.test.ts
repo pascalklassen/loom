@@ -43,11 +43,55 @@ void test('pairs a tool result with its tool call and leaves other entries untou
     const after = reduceTranscript(before, [toolResult('a', 'ok')]);
 
     assert.equal(after.entries.length, 3);
-    assert.deepEqual(tool(after.entries[1]).result, { content: 'ok', isError: false });
+    assert.deepEqual(tool(after.entries[1]).result, {
+        content: 'ok',
+        isError: false,
+        patch: null,
+        patchTooLarge: false,
+    });
     assert.equal(tool(after.entries[2]).result, null);
     assert.equal(after.entries[0], before.entries[0], 'the user entry keeps its identity');
     assert.equal(after.entries[2], before.entries[2], 'the other tool call keeps its identity');
     assert.notEqual(after.entries[1], before.entries[1]);
+});
+
+void test("attaches a tool result's patch to its tool call", () => {
+    const patch = {
+        path: '/repo/notes.txt',
+        hunks: [{ old_start: 1, old_lines: 1, new_start: 1, new_lines: 1, lines: ['-a', '+b'] }],
+    };
+    const state = reduceTranscript(emptyTranscript, [
+        toolUse('a', 'Edit'),
+        {
+            seq: next(),
+            kind: 'tool_result',
+            data: { tool_use_id: 'a', content: 'ok', is_error: false, parent_tool_use_id: null, patch },
+            at,
+        },
+        toolUse('b', 'Write'),
+        {
+            seq: next(),
+            kind: 'tool_result',
+            data: { tool_use_id: 'b', content: 'ok', is_error: false, parent_tool_use_id: null, patch_too_large: true },
+            at,
+        },
+        toolUse('c', 'Edit'),
+        toolResult('c', 'ok'),
+    ]);
+
+    assert.deepEqual(tool(state.entries[0]).result, { content: 'ok', isError: false, patch, patchTooLarge: false });
+    assert.deepEqual(tool(state.entries[1]).result, {
+        content: 'ok',
+        isError: false,
+        patch: null,
+        patchTooLarge: true,
+    });
+    assert.deepEqual(tool(state.entries[2]).result, {
+        content: 'ok',
+        isError: false,
+        patch: null,
+        patchTooLarge: false,
+    });
 });
 
 void test('ignores a result for a tool call it never saw', () => {
@@ -74,7 +118,12 @@ void test('nests sub-agent items under their parent tool call, to any depth', ()
     assert.equal(task.children.length, 2);
     assert.equal(task.children[0].type, 'assistant');
     const inner = tool(task.children[1]);
-    assert.deepEqual(tool(inner.children[0]).result, { content: 'three matches', isError: false });
+    assert.deepEqual(tool(inner.children[0]).result, {
+        content: 'three matches',
+        isError: false,
+        patch: null,
+        patchTooLarge: false,
+    });
     assert.equal(inner.result?.content, 'done');
     assert.equal(task.result?.content, 'report');
     assert.equal(countNested(task), 3);

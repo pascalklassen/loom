@@ -1,23 +1,41 @@
-import { useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { AnsiText } from '@/components/AnsiText';
+import { DiffStyleToggle, PatchDiff } from '@/components/changes/PatchDiff';
 import { Button } from '@/components/ui/button';
+import { parseAnsi, takeChars, visibleLength } from '@/lib/ansi';
+import { patchText } from '@/lib/patch';
 import { prettyJson, toolInputView } from '@/lib/tools';
+import type { CommandLanguage } from '@/lib/tools';
 import { cn } from '@/lib/utils';
+import type { Patch } from '@/types';
 
 const previewChars = 20_000;
+
+const LoadedCode = lazy(async () => {
+    const module = await import('@/components/changes/LoadedCode');
+    await module.ready;
+
+    return module;
+});
 
 /** Monospace output that scrolls sideways rather than wrapping, and holds back the tail of very long text. */
 export function CodeBlock({
     text,
     tone = 'plain',
+    ansi = false,
     className,
 }: {
     text: string;
     tone?: 'plain' | 'error';
+    /** Show the text's terminal colours as colours. */
+    ansi?: boolean;
     className?: string;
 }) {
     const [showAll, setShowAll] = useState(false);
-    const long = text.length > previewChars;
-    const shown = long && !showAll ? text.slice(0, previewChars) : text;
+    const segments = useMemo(() => (ansi ? parseAnsi(text) : [{ text, style: {} }]), [ansi, text]);
+    const length = visibleLength(segments);
+    const long = length > previewChars;
+    const shown = long && !showAll ? takeChars(segments, previewChars) : segments;
 
     return (
         <div className="flex min-w-0 flex-col items-start gap-1.5">
@@ -29,15 +47,33 @@ export function CodeBlock({
                     className,
                 )}
             >
-                {shown}
+                <AnsiText segments={shown} />
                 {long && !showAll && '\n…'}
             </pre>
             {long && !showAll && (
                 <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
-                    Show all {text.length.toLocaleString('en')} characters
+                    Show all {length.toLocaleString('en')} characters
                 </Button>
             )}
         </div>
+    );
+}
+
+/** A shell or PowerShell command, highlighted once the highlighter has loaded and plain until then. */
+function CommandCode({ command, language }: { command: string; language: CommandLanguage }) {
+    const plain = <CodeBlock text={command} />;
+
+    // A command too long to show whole keeps the plain block and its "Show all".
+    if (command.length > previewChars) {
+        return plain;
+    }
+
+    return (
+        <Suspense fallback={plain}>
+            <div className="max-h-80 min-w-0 overflow-auto rounded-md border text-xs">
+                <LoadedCode code={command} language={language} />
+            </div>
+        </Suspense>
     );
 }
 
@@ -66,8 +102,22 @@ function DiffLines({ text, sign }: { text: string; sign: '-' | '+' }) {
     );
 }
 
-/** What a tool was asked to do: the command, the edit, the file, or the raw input. */
-export function ToolInput({ name, input }: { name: string; input: unknown }) {
+/** What a tool was asked to do: the command, the edit, the file, or the raw input. An edit that
+ * Claude Code reported a patch for shows that patch; one recorded before Loom kept patches shows the
+ * old and new text it was asked for. */
+export function ToolInput({ name, input, patch = null }: { name: string; input: unknown; patch?: Patch | null }) {
+    if (patch !== null) {
+        return (
+            <div className="flex min-w-0 flex-col gap-1.5">
+                <div className="flex min-w-0 items-center gap-2">
+                    <p className="min-w-0 flex-1 font-mono text-xs break-all text-muted-foreground">{patch.path}</p>
+                    <DiffStyleToggle />
+                </div>
+                <PatchDiff patch={patchText(patch)} />
+            </div>
+        );
+    }
+
     const view = toolInputView(name, input);
 
     if (view === null) {
@@ -79,7 +129,7 @@ export function ToolInput({ name, input }: { name: string; input: unknown }) {
             return (
                 <div className="flex min-w-0 flex-col gap-1.5">
                     {view.description && <p className="text-xs text-muted-foreground">{view.description}</p>}
-                    <CodeBlock text={view.command} />
+                    <CommandCode command={view.command} language={view.language} />
                 </div>
             );
         case 'edit':
@@ -107,14 +157,14 @@ export function ToolInput({ name, input }: { name: string; input: unknown }) {
     }
 }
 
-export function ToolOutput({ content, isError }: { content: string; isError: boolean }) {
+export function ToolOutput({ content, isError, ansi }: { content: string; isError: boolean; ansi: boolean }) {
     return (
         <div className="flex min-w-0 flex-col gap-1">
             <DetailLabel>{isError ? 'Error' : 'Result'}</DetailLabel>
             {content.trim() === '' ? (
                 <p className="text-xs text-muted-foreground">No output.</p>
             ) : (
-                <CodeBlock text={content} tone={isError ? 'error' : 'plain'} />
+                <CodeBlock text={content} tone={isError ? 'error' : 'plain'} ansi={ansi} />
             )}
         </div>
     );

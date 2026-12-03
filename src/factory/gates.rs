@@ -10,6 +10,14 @@ use crate::models::GateRun;
 use crate::models::gate_run::status;
 use crate::sessions::SessionHub;
 
+/// Gates run without a terminal, so tools print no colour unless told to. A Gate that wants plain
+/// output unsets these in its own command.
+const FORCED_COLOUR: [(&str, &str); 3] = [
+    ("FORCE_COLOR", "1"),
+    ("CLICOLOR_FORCE", "1"),
+    ("CARGO_TERM_COLOR", "always"),
+];
+
 /// The end of a Gate's output is where the failure is, so that is what Loom keeps.
 const OUTPUT_LIMIT: usize = 60_000;
 
@@ -30,7 +38,8 @@ impl Checked {
 }
 
 /// Runs the Gates in `cwd`, in order, stopping at the first that doesn't pass. Each Gate's command
-/// sees `env` (the Bump and Version it checks) beside Loom's own environment. Returns the runs.
+/// sees `env` (the Bump and Version it checks) and colour forced on, beside Loom's own environment.
+/// Returns the runs.
 pub async fn run(
     checked: Checked,
     trigger: &str,
@@ -64,6 +73,14 @@ pub async fn run(
 
         let seconds = timeout_seconds(&gate.timeout).unwrap_or(600);
         let mut process = Process::shell(gate.run.clone()).path(cwd);
+
+        for (name, value) in FORCED_COLOUR {
+            process = process.env(name, value);
+        }
+
+        if std::env::var_os("TERM").is_none() {
+            process = process.env("TERM", "xterm-256color");
+        }
 
         for (name, value) in env {
             process = process.env(*name, value.clone());
@@ -130,10 +147,49 @@ pub fn failure_report(runs: &[GateRun]) -> String {
             run.name,
             run.command,
             run.exit_code.map_or_else(|| "none".to_owned(), |code| code.to_string()),
-            run.output.trim()
+            without_colour(&run.output).trim()
         ),
         None => String::new(),
     }
+}
+
+/// Gate output keeps its colour for the user; an agent reads it as clean text.
+fn without_colour(output: &str) -> String {
+    let mut plain = String::with_capacity(output.len());
+    let mut chars = output.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            plain.push(c);
+            continue;
+        }
+
+        match chars.next() {
+            // CSI: parameters, then one final byte from `@` to `~`.
+            Some('[') => {
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            // OSC (hyperlinks, titles): ends at BEL or ESC `\`.
+            Some(']') => {
+                while let Some(c) = chars.next() {
+                    if c == '\u{7}' || (c == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
+                        break;
+                    }
+                }
+            }
+            // Character set choice, as `tput sgr0` prints: one more character.
+            Some('(' | ')') => {
+                chars.next();
+            }
+            _ => {}
+        }
+    }
+
+    plain
 }
 
 fn tail(output: &str) -> String {

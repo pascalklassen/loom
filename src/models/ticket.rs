@@ -20,6 +20,9 @@ pub struct Ticket {
     pub size: Option<String>,
     /// What the Ticket's Session spent, once the Ticket is done.
     pub cost_usd: Option<f64>,
+    /// The patch of its Change, kept once its branch is about to go. Served instead of git's.
+    #[serde(skip)]
+    pub frozen_patch: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

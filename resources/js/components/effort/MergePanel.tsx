@@ -2,6 +2,7 @@ import { Link, router } from '@inertiajs/react';
 import { CircleAlert, CircleCheck, ExternalLink, GitMerge } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { EffortChangeLink } from '@/components/effort/EffortChange';
 import { EmptyPane, PanelColumn, quietLink, SessionLinks } from '@/components/effort/SessionPane';
 import { Markdown } from '@/components/Markdown';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -63,6 +64,7 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
                     Claude Code writes the pull request’s title and description from the Effort’s change. They appear
                     here.
                 </EmptyPane>
+                <EffortChangeLink change={effort.change} />
                 <SessionLinks sessions={prSessions} />
             </PanelColumn>
         );
@@ -104,6 +106,7 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
                     ) : (
                         <p className="text-xs text-muted-foreground">Not opened yet.</p>
                     )}
+                    <EffortChangeLink change={effort.change} />
                 </div>
                 <Markdown>{pr.body}</Markdown>
                 <SessionLinks sessions={prSessions} />

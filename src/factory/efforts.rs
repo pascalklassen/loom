@@ -706,7 +706,9 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
         return send_back(ticket, message).await;
     }
 
+    let change = live_ticket_change(&ticket).await?;
     git::output(&effort.worktree_path, &["merge", "--ff-only", &branch]).await?;
+    freeze_ticket(ticket.id, change).await?;
 
     update!(ticket {
         state: ticket_state::DONE,
@@ -934,7 +936,11 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 
     step(effort_id, "Merging", async move {
         git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
+        // Taken before the merge, while the Base branch is still where the branch forked from, and
+        // kept only once it merged: until then the branch lives on and its Change stays live.
+        let change = live_change(&effort).await?;
         github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+        freeze(effort.id, change).await?;
 
         // GitHub closes linked issues only on a merge into the default branch, so Loom closes
         // them itself whatever the Base branch is.
@@ -1005,7 +1011,24 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         })
         .await?;
 
-        for ticket in tickets_of(effort.id).await? {
+        // What was left, uncommitted work included, stays readable once the Worktrees are gone.
+        let tickets = tickets_of(effort.id).await?;
+
+        // A Ticket that merged has its Change kept already, and whatever is left of its Worktree
+        // no longer holds it.
+        for ticket in tickets.iter().filter(|ticket| ticket.frozen_patch.is_none()) {
+            if let Err(error) = async { freeze_ticket(ticket.id, live_ticket_change(ticket).await?).await }.await {
+                laravel::report(error);
+            }
+        }
+
+        if effort.frozen_patch.is_none()
+            && let Err(error) = async { freeze(effort.id, live_change(&effort).await?).await }.await
+        {
+            laravel::report(error);
+        }
+
+        for ticket in tickets {
             if let (Some(worktree), Some(branch)) = (&ticket.worktree_path, &ticket.branch) {
                 git::remove_worktree(&project.path, worktree, branch).await;
             }
@@ -1037,6 +1060,69 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+/// The patch of the Effort's Change: the copy Loom froze before its branch went, or else what
+/// its pull request contains plus the uncommitted and untracked work in its Worktree. Nothing once
+/// its Worktree is gone without a frozen copy.
+pub async fn change(effort: &Effort) -> laravel::Result<Option<String>> {
+    match &effort.frozen_patch {
+        Some(patch) => Ok(Some(patch.clone())),
+        None => live_change(effort).await,
+    }
+}
+
+async fn live_change(effort: &Effort) -> laravel::Result<Option<String>> {
+    if !std::path::Path::new(&effort.worktree_path).is_dir() {
+        return Ok(None);
+    }
+
+    let project = Project::find_or_fail(effort.project_id).await?;
+    let config = project_config::load(&project.path).await;
+    let base = git::base_ref(&project.path, &config.base_branch).await;
+
+    git::change(&effort.worktree_path, &base).await.map(Some)
+}
+
+/// The patch of the Ticket's Change: the copy Loom froze before its branch went, or else its
+/// Worktree against the Effort's branch. Loom merges that branch into the Ticket before checking
+/// it, so the merge-base leaves out other Tickets' work. Nothing without either.
+pub async fn ticket_change(ticket: &Ticket) -> laravel::Result<Option<String>> {
+    match &ticket.frozen_patch {
+        Some(patch) => Ok(Some(patch.clone())),
+        None => live_ticket_change(ticket).await,
+    }
+}
+
+async fn live_ticket_change(ticket: &Ticket) -> laravel::Result<Option<String>> {
+    let Some(worktree) = ticket
+        .worktree_path
+        .as_deref()
+        .filter(|path| std::path::Path::new(path).is_dir())
+    else {
+        return Ok(None);
+    };
+    let effort = Effort::find_or_fail(ticket.effort_id).await?;
+
+    git::change(worktree, &effort.branch).await.map(Some)
+}
+
+/// Keeps the Effort's Change for good, for when its branch and Worktree are gone.
+async fn freeze(effort_id: i64, change: Option<String>) -> laravel::Result<()> {
+    if let Some(patch) = change {
+        update!(Effort::query().filter(Effort::id.eq(effort_id)) { frozen_patch: patch }).await?;
+    }
+
+    Ok(())
+}
+
+/// Keeps the Ticket's Change for good, for when its branch and Worktree are gone.
+async fn freeze_ticket(ticket_id: i64, change: Option<String>) -> laravel::Result<()> {
+    if let Some(patch) = change {
+        update!(Ticket::query().filter(Ticket::id.eq(ticket_id)) { frozen_patch: patch }).await?;
+    }
+
+    Ok(())
 }
 
 /// A turn of this Session ended. A Ticket whose agent stopped without finishing waits for the user.

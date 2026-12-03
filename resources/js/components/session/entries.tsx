@@ -15,14 +15,16 @@ import {
     Wrench,
     type LucideIcon,
 } from 'lucide-react';
-import { createContext, memo, useContext, useState } from 'react';
+import { createContext, memo, useContext, useMemo, useState } from 'react';
+import { LineCounts } from '@/components/changes/PatchDiff';
 import { Markdown } from '@/components/Markdown';
 import { DetailLabel, ToolInput, ToolOutput } from '@/components/session/ToolDetails';
 import { WaitingPointCard } from '@/components/session/WaitingPointCard';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { formatCost, formatDuration, plural } from '@/lib/labels';
-import { isSubAgentTool, summarizeToolInput, toolDisplayName } from '@/lib/tools';
+import { patchCounts } from '@/lib/patch';
+import { isSubAgentTool, isTerminalTool, summarizeToolInput, toolDisplayName } from '@/lib/tools';
 import {
     countNested,
     type NoticeEntry,
@@ -125,6 +127,8 @@ const ToolCall = memo(function ToolCall({ entry }: { entry: ToolEntry }) {
     const active = useContext(SessionActiveContext);
     const summary = summarizeToolInput(entry.name, entry.input);
     const nested = entry.children.length > 0 || isSubAgentTool(entry.name) ? countNested(entry) : 0;
+    const patch = entry.result?.patch ?? null;
+    const counts = useMemo(() => (patch === null ? null : patchCounts(patch)), [patch]);
 
     return (
         <div data-entry="tool" className="min-w-0">
@@ -136,6 +140,7 @@ const ToolCall = memo(function ToolCall({ entry }: { entry: ToolEntry }) {
                 <ToolStatusIcon entry={entry} active={active} />
                 <span className="shrink-0 font-medium">{toolDisplayName(entry.name)}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{summary}</span>
+                {counts !== null && <LineCounts added={counts.added} removed={counts.removed} />}
                 {nested > 0 && <span className="shrink-0 text-muted-foreground">{plural(nested, 'step')}</span>}
                 {entry.result === null && !active && <span className="shrink-0 text-muted-foreground">No result</span>}
             </button>
@@ -143,7 +148,10 @@ const ToolCall = memo(function ToolCall({ entry }: { entry: ToolEntry }) {
                 <div className="mt-1 mb-2 ml-3 flex min-w-0 flex-col gap-3 border-l py-1 pl-3">
                     <div className="flex min-w-0 flex-col gap-1">
                         <DetailLabel>Input</DetailLabel>
-                        <ToolInput name={entry.name} input={entry.input} />
+                        <ToolInput name={entry.name} input={entry.input} patch={patch} />
+                        {entry.result?.patchTooLarge && (
+                            <p className="text-xs text-muted-foreground">This edit is too large to show.</p>
+                        )}
                     </div>
                     {entry.children.length > 0 && (
                         <div className="flex min-w-0 flex-col gap-1">
@@ -156,7 +164,11 @@ const ToolCall = memo(function ToolCall({ entry }: { entry: ToolEntry }) {
                         </div>
                     )}
                     {entry.result !== null && (
-                        <ToolOutput content={entry.result.content} isError={entry.result.isError} />
+                        <ToolOutput
+                            content={entry.result.content}
+                            isError={entry.result.isError}
+                            ansi={isTerminalTool(entry.name)}
+                        />
                     )}
                 </div>
             )}

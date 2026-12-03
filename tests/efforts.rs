@@ -6,7 +6,9 @@ use app::models::effort::stage;
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
 use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
+use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
+use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, repository, session_in_state, transcript};
@@ -169,6 +171,11 @@ async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Applicati
     session_in_state(grill.id, state::IDLE).await;
 
     assert_eq!(grill.cwd, effort.worktree_path);
+    app.get(format!("/sessions/{}", grill.id))
+        .await
+        .assert_inertia()
+        .component("Sessions/Show")
+        .equals("details.branch", &effort.branch);
     assert_eq!(
         transcript(grill.id).await[0].data["text"],
         "/loom:grill-with-docs Add a greeting\n\nSay hello to the user."
@@ -180,6 +187,29 @@ async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Applicati
         "",
         "the Worktree shows in git status"
     );
+}
+
+#[laravel::test]
+async fn the_effort_page_shows_each_sessions_change(app: Application) {
+    let effort = start_effort(&app, "session-change", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    app.post(format!("/sessions/{}/messages", grill.id))
+        .json(json!({ "text": "write the notes" }))
+        .await
+        .assert_redirect();
+    session_in_state(grill.id, state::IDLE).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("sessions.0.details.branch", &effort.branch)
+        .equals("sessions.0.changes.kept", true)
+        .equals(
+            "sessions.0.changes.files",
+            json!([{ "path": "notes.txt", "status": "added", "added": 3, "removed": 0, "too_large": false }]),
+        );
 }
 
 #[laravel::test]
@@ -337,6 +367,10 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
         first_prompt.starts_with("/loom:implement Ticket 1 of 3: Greeting text"),
         "{first_prompt}"
     );
+    app.get(format!("/sessions/{}", first.session_id.unwrap()))
+        .await
+        .assert_inertia()
+        .equals("details.branch", first.branch.as_deref().unwrap());
     assert_eq!(
         Session::find_or_fail(first.session_id.unwrap())
             .await
@@ -478,7 +512,10 @@ async fn a_ticket_whose_gate_fails_goes_back_to_its_agent_with_the_output(app: A
     let effort = start_effort(
         &app,
         "gate",
-        &[("gates/broken.yaml", "when: ticket\nrun: echo nope && exit 3\n")],
+        &[(
+            "gates/broken.yaml",
+            "when: ticket\nrun: node -e \"const e=process.env;console.log([e.FORCE_COLOR,e.CLICOLOR_FORCE,e.CARGO_TERM_COLOR,e.TERM].join(' '));console.log(String.fromCharCode(27)+'[31mnope'+String.fromCharCode(27)+'[0m');process.exit(3)\"\n",
+        )],
     )
     .await;
 
@@ -498,6 +535,22 @@ async fn a_ticket_whose_gate_fails_goes_back_to_its_agent_with_the_output(app: A
         .then_some(())
     })
     .await;
+
+    let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".to_owned());
+    let run = GateRun::first_where(GateRun::name.eq("broken")).await.unwrap().unwrap();
+    assert!(
+        run.output.contains(&format!("1 1 always {term}")),
+        "the Gate's command must see colour forced on, but printed {:?}",
+        run.output
+    );
+    assert!(
+        run.output.contains("\u{1b}[31mnope"),
+        "the Gate's output is stored raw, colour included"
+    );
+    assert!(
+        !last_message_to(only.session_id.unwrap()).await.contains('\u{1b}'),
+        "the agent must get the Gate's output without escape codes"
+    );
 
     assert!(
         !Path::new(&effort.worktree_path).join("work.txt").exists(),
@@ -851,4 +904,291 @@ async fn a_project_that_does_not_version_takes_a_spec_without_a_bump(app: Applic
     .await;
 
     assert_eq!(taken["isError"], false);
+}
+
+/// A Ticket's or an Effort's Change as its sub-resource serves it: the whole patch, joined from
+/// each file's part, and the files without their parts.
+fn patch_and_files(mut change: Value) -> (String, Value) {
+    let mut patch = String::new();
+
+    for file in change["files"].as_array_mut().unwrap() {
+        patch.push_str(file["patch"].as_str().unwrap());
+        file.as_object_mut().unwrap().remove("patch");
+    }
+
+    (patch, change["files"].take())
+}
+
+#[laravel::test]
+async fn an_efforts_change_holds_its_commits_and_the_uncommitted_and_untracked_work_in_its_worktree(app: Application) {
+    let effort = start_effort(&app, "change", &[]).await;
+    let worktree = Path::new(&effort.worktree_path);
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", Value::Null);
+
+    std::fs::write(worktree.join(".gitignore"), "*.log\n").unwrap();
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    std::fs::write(worktree.join("README.md"), "# Test\n\nSays hello.\n").unwrap();
+    std::fs::write(worktree.join("notes.txt"), "Not yet added.\n").unwrap();
+    std::fs::write(worktree.join("debug.log"), "Ignored.\n").unwrap();
+    let index = std::fs::read(Path::new(&git(worktree, &["rev-parse", "--git-path", "index"]))).ok();
+    let status = git(worktree, &["status", "--porcelain"]);
+
+    let response = app.get(format!("/efforts/{}/change", effort.id)).await;
+    response.assert_ok();
+    let (patch, files) = patch_and_files(response.json());
+
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
+    assert!(patch.contains("+Says hello."), "{patch}");
+    assert!(patch.contains("+++ b/notes.txt"), "{patch}");
+    assert!(!patch.contains("debug.log"), "{patch}");
+    assert_eq!(
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["path"] == "README.md")
+            .cloned(),
+        Some(
+            json!({ "path": "README.md", "old_path": null, "status": "modified", "added": 2, "removed": 0, "too_large": false })
+        )
+    );
+
+    assert_eq!(git(worktree, &["status", "--porcelain"]), status);
+    assert_eq!(
+        std::fs::read(Path::new(&git(worktree, &["rev-parse", "--git-path", "index"]))).ok(),
+        index,
+        "computing the Change touched the Worktree's index"
+    );
+
+    // .gitignore, greeting.txt, README.md and notes.txt.
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", json!({ "files": 4, "added": 5, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn an_efforts_change_reports_renames_as_renames_and_binary_files_as_binary(app: Application) {
+    let effort = start_effort(&app, "change-kinds", &[]).await;
+    let worktree = Path::new(&effort.worktree_path);
+
+    git(worktree, &["mv", "README.md", "GUIDE.md"]);
+    std::fs::write(worktree.join("logo.png"), [0u8, 159, 146, 150, 0, 1, 2]).unwrap();
+    git(worktree, &["add", "-A"]);
+    git(worktree, &["commit", "-q", "-m", "rename and add a logo"]);
+
+    let (_, files) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
+
+    assert_eq!(
+        files,
+        json!([
+            { "path": "GUIDE.md", "old_path": "README.md", "status": "renamed", "added": 0, "removed": 0, "too_large": false },
+            { "path": "logo.png", "old_path": null, "status": "binary", "added": 0, "removed": 0, "too_large": false },
+        ])
+    );
+}
+
+#[laravel::test]
+async fn the_effort_page_hears_when_a_turn_of_one_of_its_sessions_ends(app: Application) {
+    let effort = start_effort(&app, "turn-ended", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    let mut changes = app.resolve::<SessionHub>().await.subscribe_to_changes();
+
+    app.post(format!("/sessions/{}/messages", grill.id))
+        .json(json!({ "text": "and then?" }))
+        .await
+        .assert_redirect();
+
+    eventually("the Effort to be announced as changed", async || {
+        while let Ok(change) = changes.try_recv() {
+            if change.topic == "efforts" && change.id == effort.id {
+                return Some(());
+            }
+        }
+
+        None
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn a_tickets_change_leaves_out_other_tickets_work_brought_in_when_loom_brought_it_up_to_date(app: Application) {
+    let effort = start_effort(
+        &app,
+        "ticket-change",
+        &[
+            ("config.yaml", "base_branch: main\nparallel_tickets: 2\n"),
+            (
+                "gates/second-fails.yaml",
+                "when: ticket\nrun: node -e \"process.exit(require('fs').existsSync('second.txt')?1:0)\"\n",
+            ),
+        ],
+    )
+    .await;
+
+    through_tickets(&app, &effort, json!([ticket("First", &[]), ticket("Second", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+
+    let first = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let second = ticket_in_state(effort.id, 2, ticket_state::STUCK).await;
+    let second_worktree = second.worktree_path.clone().unwrap();
+
+    commit_file(&first.worktree_path.clone().unwrap(), "first.txt", "one\n");
+    finish_work(&app, &first).await;
+    ticket_in_state(effort.id, 1, ticket_state::DONE).await;
+
+    // Loom merges the Effort's branch, now holding the first Ticket, into the second before its
+    // Gate fails and sends it back.
+    commit_file(&second_worktree, "second.txt", "two\nlines\n");
+    finish_work(&app, &second).await;
+    eventually("the second Ticket to be sent back", async || {
+        last_message_to(second.session_id.unwrap())
+            .await
+            .contains("second-fails")
+            .then_some(())
+    })
+    .await;
+    assert!(Path::new(&second_worktree).join("first.txt").exists());
+
+    let response = app.get(format!("/tickets/{}/change", second.id)).await;
+    response.assert_ok();
+    let (patch, files) = patch_and_files(response.json());
+
+    assert!(patch.contains("+++ b/second.txt"), "{patch}");
+    assert!(!patch.contains("first.txt"), "{patch}");
+    assert_eq!(
+        files,
+        json!([{ "path": "second.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
+    );
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("tickets.1.change", json!({ "files": 1, "added": 2, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn a_tickets_change_is_still_served_after_it_merges_and_its_worktree_is_gone(app: Application) {
+    let effort = start_effort(&app, "frozen-ticket", &[]).await;
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let ticket = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let worktree = ticket.worktree_path.clone().unwrap();
+
+    commit_file(&worktree, "greeting.txt", "Hello\nthere\n");
+    finish_work(&app, &ticket).await;
+    ticket_in_state(effort.id, 1, ticket_state::DONE).await;
+    eventually("the Ticket's Worktree to be removed", async || {
+        (!Path::new(&worktree).exists()).then_some(())
+    })
+    .await;
+
+    let (patch, files) = patch_and_files(app.get(format!("/tickets/{}/change", ticket.id)).await.json());
+
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
+    assert_eq!(
+        files,
+        json!([{ "path": "greeting.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
+    );
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("tickets.0.change", json!({ "files": 1, "added": 2, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn an_ended_efforts_change_and_its_tickets_changes_are_still_served_uncommitted_work_included(app: Application) {
+    let effort = start_effort(&app, "frozen-end", &[]).await;
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let ticket = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let ticket_worktree = ticket.worktree_path.clone().unwrap();
+
+    commit_file(&effort.worktree_path, "plan.txt", "Plan\n");
+    std::fs::write(Path::new(&effort.worktree_path).join("draft.txt"), "Half done\n").unwrap();
+    std::fs::write(Path::new(&ticket_worktree).join("idea.txt"), "Uncommitted\nidea\n").unwrap();
+
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    let ended = settled(effort.id).await;
+    assert_eq!(ended.error, None);
+    assert!(!Path::new(&effort.worktree_path).exists());
+    assert!(!Path::new(&ticket_worktree).exists());
+
+    let (effort_patch, _) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
+    assert!(effort_patch.contains("+++ b/plan.txt"), "{effort_patch}");
+    assert!(effort_patch.contains("+Half done"), "{effort_patch}");
+
+    let (_, ticket_files) = patch_and_files(app.get(format!("/tickets/{}/change", ticket.id)).await.json());
+    assert_eq!(
+        ticket_files,
+        json!([{ "path": "idea.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
+    );
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", json!({ "files": 2, "added": 2, "removed": 0 }))
+        .equals("tickets.0.change", json!({ "files": 1, "added": 2, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: Application) {
+    let effort = start_effort(&app, "failed-merge", &[]).await;
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    let origin = Path::new(&project.path).with_extension("origin.git");
+    git(
+        Path::new(&project.path),
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    git(
+        Path::new(&project.path),
+        &["remote", "add", "origin", &origin.display().to_string()],
+    );
+    git(Path::new(&project.path), &["push", "-q", "origin", "main"]);
+
+    commit_file(
+        &effort.worktree_path,
+        "greeting.txt",
+        "Hello
+",
+    );
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::MERGE, pr_number: 7_i64 })
+        .await
+        .unwrap();
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let failed = settled(effort.id).await;
+
+    // There is no GitHub here, so merging the pull request fails, after the push.
+    assert!(failed.error.is_some());
+    assert_eq!(failed.frozen_patch, None);
+    assert_eq!(
+        git(&origin, &["rev-parse", &effort.branch]),
+        git(Path::new(&effort.worktree_path), &["rev-parse", "HEAD"])
+    );
+
+    // A Fix Session's later work still shows, as the branch it lands on is still there.
+    commit_file(
+        &effort.worktree_path,
+        "later.txt",
+        "After the failed merge
+",
+    );
+
+    let (patch, _) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
+    assert!(patch.contains("+++ b/later.txt"), "{patch}");
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", json!({ "files": 2, "added": 2, "removed": 0 }));
 }

@@ -265,7 +265,7 @@ async fn record(
                 "parent_tool_use_id": parent,
             });
 
-            if let Some(edit) = edit {
+            if let Some(edit) = &edit {
                 let lines: usize = edit.hunks.iter().map(|hunk| hunk.lines.len()).sum();
 
                 if lines > PATCH_LINE_LIMIT {
@@ -276,6 +276,10 @@ async fn record(
             }
 
             hub.append(session_id, "tool_result", data).await?;
+
+            if let Some(edit) = edit.filter(|_| !replay) {
+                hub.record_edit(session_id, &edit).await?;
+            }
         }
         // Loom records what the user sends itself; what Claude Code adds on its own is a marker
         // such as "[Request interrupted by user]".

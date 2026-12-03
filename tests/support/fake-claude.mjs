@@ -293,6 +293,17 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         fileTool('Edit', { file_path: 'notes.txt', old_string: 'second', new_string: 'SECOND', replace_all: false });
     }
 
+    if (text.includes('change the ending')) {
+        fileTool('Edit', { file_path: 'notes.txt', old_string: 'third', new_string: 'THIRD', replace_all: false });
+    }
+
+    if (text.includes('write a giant file')) {
+        const content = Array.from({ length: 20_000 }, (_, line) => `line ${line + 1} `.padEnd(63, '.') + '\n').join(
+            '',
+        );
+        fileTool('Write', { file_path: 'giant.txt', content });
+    }
+
     if (text.includes('write a huge file')) {
         const content = Array.from({ length: 6000 }, (_, line) => `line ${line + 1}\n`).join('');
         fileTool('Write', { file_path: 'huge.txt', content });

@@ -188,6 +188,29 @@ async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Applicati
 }
 
 #[laravel::test]
+async fn the_effort_page_shows_each_sessions_change(app: Application) {
+    let effort = start_effort(&app, "session-change", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    app.post(format!("/sessions/{}/messages", grill.id))
+        .json(json!({ "text": "write the notes" }))
+        .await
+        .assert_redirect();
+    session_in_state(grill.id, state::IDLE).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("sessions.0.details.branch", &effort.branch)
+        .equals("sessions.0.changes.kept", true)
+        .equals(
+            "sessions.0.changes.files",
+            json!([{ "path": "notes.txt", "status": "added", "added": 3, "removed": 0, "too_large": false }]),
+        );
+}
+
+#[laravel::test]
 async fn a_spec_is_drafted_sent_back_and_approved(app: Application) {
     let effort = start_effort(&app, "spec", &[]).await;
     let grill = session_of(effort.id, kind::GRILL).await;

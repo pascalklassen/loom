@@ -25,6 +25,7 @@ regex = "1"
 serde-saphyr = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "sync", "time"] }
 tracing = "0.1"
+similar = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }

@@ -24,6 +24,9 @@ pub struct Session {
     pub reasoning_level: Option<String>,
     #[default]
     pub last_seq: i64,
+    /// Whether Loom kept the Session's Change. Sessions from before it did never had it kept.
+    #[default]
+    pub change_kept: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

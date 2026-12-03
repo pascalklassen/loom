@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Account, Effort, Project, Session, Ticket};
+use crate::models::{Account, ChangedFile, Effort, Project, Session, Ticket};
 use crate::sessions::SessionHub;
 
 pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<Page> {
@@ -17,12 +17,18 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
         None => None,
     };
     let details = details(&session, effort.as_ref()).await?;
+    let changes = changes(&session).await?;
     let effort = effort.map(|effort| json!({ "id": effort.id, "title": effort.title }));
 
     Ok(inertia::render(
         "Sessions/Show",
-        props! { session, project, effort, details, claude => hub.info(session.account_id) },
+        props! { session, project, effort, details, changes, claude => hub.info(session.account_id) },
     ))
+}
+
+/// The files of a Session's Change, and whether Loom kept it at all.
+pub async fn changes(session: &Session) -> laravel::Result<serde_json::Value> {
+    Ok(json!({ "kept": session.change_kept, "files": ChangedFile::listed(session.id).await? }))
 }
 
 /// What a Session's side panel tells about it beyond the Session itself: the Account it runs

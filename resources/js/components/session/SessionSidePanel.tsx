@@ -1,15 +1,17 @@
 import type { ReactNode } from 'react';
+import { ChangedFiles } from '@/components/changes/ChangedFiles';
 import { choiceLabel } from '@/components/ModelPicker';
 import { SessionStateBadge } from '@/components/SessionStateBadge';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { sessionKindLabels } from '@/lib/labels';
-import type { ClaudeInfo, SessionDetails, SessionSummary } from '@/types';
+import type { ClaudeInfo, SessionChanges, SessionDetails, SessionSummary } from '@/types';
 
 export type SessionSidePanelProps = {
     session: SessionSummary;
     details: SessionDetails;
+    changes: SessionChanges;
     claude: ClaudeInfo;
-    /** Sections shown after About. */
+    /** Sections shown after Changed files. */
     children?: ReactNode;
 };
 
@@ -31,7 +33,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
-function About({ session, details, claude }: Omit<SessionSidePanelProps, 'children'>) {
+function About({ session, details, claude }: Pick<SessionSidePanelProps, 'session' | 'details' | 'claude'>) {
     return (
         <PanelSection title="About">
             <dl className="flex flex-col gap-3">
@@ -58,10 +60,25 @@ function About({ session, details, claude }: Omit<SessionSidePanelProps, 'childr
     );
 }
 
+function Changes({ changes }: { changes: SessionChanges }) {
+    return (
+        <PanelSection title="Changed files">
+            {!changes.kept ? (
+                <p className="text-sm text-muted-foreground">This Session was recorded before Loom kept Changes.</p>
+            ) : changes.files.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Claude Code hasn't changed any files yet.</p>
+            ) : (
+                <ChangedFiles files={changes.files} />
+            )}
+        </PanelSection>
+    );
+}
+
 function PanelBody(props: SessionSidePanelProps) {
     return (
         <div className="flex flex-col gap-6 p-4">
             <About {...props} />
+            <Changes changes={props.changes} />
             {props.children}
         </div>
     );

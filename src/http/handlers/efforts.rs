@@ -52,6 +52,13 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
         .order_by(Session::id.asc())
         .get()
         .await?;
+    let mut shown_sessions = Vec::with_capacity(sessions.len());
+    for session in sessions {
+        let mut shown = serde_json::to_value(&session)?;
+        shown["details"] = super::sessions::details(&session, Some(&effort)).await?;
+        shown["changes"] = super::sessions::changes(&session).await?;
+        shown_sessions.push(shown);
+    }
     let drafts = Draft::query()
         .filter(Draft::effort_id.eq(effort.id))
         .order_by(Draft::id.desc())
@@ -119,7 +126,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "versioned": config.versioning.is_some(),
             }),
             claude => hub.info(Account::current_id().await?),
-            sessions,
+            sessions => shown_sessions,
             drafts,
             tickets => estimates::shown(tickets, &hub).await?,
             gates => config.gates,

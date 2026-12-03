@@ -83,7 +83,11 @@ export type SessionSummary = {
     last_seq: number;
 };
 
-export type EffortSession = SessionSummary & { ticket_id: number | null };
+export type EffortSession = SessionSummary & {
+    ticket_id: number | null;
+    details: SessionDetails;
+    changes: SessionChanges;
+};
 
 /** What a Session's side panel tells beyond the Session itself. */
 export type SessionDetails = {
@@ -91,6 +95,23 @@ export type SessionDetails = {
     account: string | null;
     /** The branch of the Worktree an Effort Session works in. */
     branch: string | null;
+};
+
+/** One file of a Session's Change, without its contents. */
+export type ChangedFileSummary = {
+    path: string;
+    status: 'added' | 'modified';
+    added: number;
+    removed: number;
+    /** Too large for Loom to keep: listed as changed, without a diff. */
+    too_large: boolean;
+};
+
+/** A Session's Change, file by file. */
+export type SessionChanges = {
+    /** False for a Session recorded before Loom kept Changes. */
+    kept: boolean;
+    files: ChangedFileSummary[];
 };
 
 /* Waiting points */

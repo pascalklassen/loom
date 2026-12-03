@@ -1,6 +1,7 @@
 //! Runs Sessions: owns every Claude Code process, records what happens as the Transcript, and
 //! tells open pages about it.
 
+mod changes;
 mod pump;
 
 pub use pump::shown;
@@ -211,6 +212,7 @@ impl SessionHub {
             permission_mode: new.permission_mode,
             model: new.model,
             reasoning_level: new.reasoning_level,
+            change_kept: true,
         })
         .await?;
 

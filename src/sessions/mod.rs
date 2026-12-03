@@ -34,7 +34,7 @@ pub struct StreamItem {
 
 /// Says that something a page may be showing has changed, so the page can ask again.
 #[derive(Clone, Debug, Serialize)]
-pub struct Change {
+pub struct Changed {
     pub topic: &'static str,
     pub id: i64,
 }
@@ -145,7 +145,7 @@ pub struct SessionHub {
     live: Mutex<HashMap<i64, Arc<Claude>>>,
     streams: Mutex<HashMap<i64, broadcast::Sender<StreamItem>>>,
     sequences: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<Option<i64>>>>>,
-    changes: broadcast::Sender<Change>,
+    changes: broadcast::Sender<Changed>,
     /// What Claude Code offers under each Account, since each has plugins and Skills of its own.
     info: Mutex<HashMap<Option<i64>, ClaudeInfo>>,
     /// The Accounts Loom is asking Claude Code about right now.
@@ -474,12 +474,12 @@ impl SessionHub {
             .subscribe()
     }
 
-    pub fn subscribe_to_changes(&self) -> broadcast::Receiver<Change> {
+    pub fn subscribe_to_changes(&self) -> broadcast::Receiver<Changed> {
         self.changes.subscribe()
     }
 
     pub fn changed(&self, topic: &'static str, id: i64) {
-        let _ = self.changes.send(Change { topic, id });
+        let _ = self.changes.send(Changed { topic, id });
     }
 
     /// What Loom knows about Claude Code under an Account: its version, models and Skills. Until a

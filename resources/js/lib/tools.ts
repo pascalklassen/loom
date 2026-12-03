@@ -112,9 +112,12 @@ export function prettyJson(value: unknown): string {
     }
 }
 
+/** The language a terminal tool's command is highlighted as. */
+export type CommandLanguage = 'bash' | 'powershell';
+
 /** The parts of a tool input worth showing as more than raw JSON, or null to show the JSON. */
 export type ToolInputView =
-    | { type: 'command'; command: string; description: string | null }
+    | { type: 'command'; command: string; description: string | null; language: CommandLanguage }
     | { type: 'edit'; path: string; before: string; after: string }
     | { type: 'write'; path: string; content: string }
     | { type: 'prompt'; prompt: string };
@@ -123,7 +126,12 @@ export function toolInputView(name: string, input: unknown): ToolInputView | nul
     const fields = record(input);
 
     if (isTerminalTool(name) && string(fields.command) !== null) {
-        return { type: 'command', command: String(fields.command), description: string(fields.description) };
+        return {
+            type: 'command',
+            command: String(fields.command),
+            description: string(fields.description),
+            language: name === 'PowerShell' ? 'powershell' : 'bash',
+        };
     }
 
     if (name === 'Edit' && typeof fields.old_string === 'string' && typeof fields.new_string === 'string') {

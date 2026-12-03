@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::factory::efforts;
 use crate::models::draft::status as draft_status;
 use crate::models::session::{kind, state};
-use crate::models::{Draft, Effort, Project, Session};
+use crate::models::{Account, Draft, Effort, Project, Session};
 use crate::sessions::SessionHub;
 
 pub struct HandleInertiaRequests;
@@ -25,18 +25,43 @@ impl inertia::Middleware for HandleInertiaRequests {
         }
 
         let hub = laravel::resolve::<SessionHub>().await?;
-        hub.ask_for_usage();
+        let accounts = Account::query().order_by(Account::name.asc()).get().await?;
+        let current = accounts.iter().find(|account| account.current);
+
+        if accounts.is_empty() {
+            hub.ask_for_usage(None);
+        }
+
+        for account in &accounts {
+            hub.ask_for_usage(Some(account));
+        }
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
             sidebar => sidebar().await?,
-            usage => hub.usage(),
+            usage => hub.usage(current.map(|account| account.id)),
+            accounts => switcher(&accounts, &hub),
         })
     }
 
     fn error_page(&self) -> Option<&str> {
         Some("Error")
     }
+}
+
+/// Every Account, each with the Usage limit Loom last heard of, for the Account switcher.
+fn switcher(accounts: &[Account], hub: &SessionHub) -> Value {
+    accounts
+        .iter()
+        .map(|account| {
+            json!({
+                "id": account.id,
+                "name": account.name,
+                "current": account.current,
+                "usage": hub.usage(Some(account.id)),
+            })
+        })
+        .collect()
 }
 
 async fn sidebar() -> laravel::Result<Value> {

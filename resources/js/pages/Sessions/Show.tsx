@@ -22,10 +22,12 @@ type ShowProps = {
     session: SessionSummary;
     project: { id: number; name: string } | null;
     effort: { id: number; title: string } | null;
+    /** The Account the Session runs under, for good. */
+    account: string | null;
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, claude }: ShowProps) {
+export default function Show({ session, project, effort, account, claude }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
 
@@ -78,6 +80,12 @@ export default function Show({ session, project, effort, claude }: ShowProps) {
                                 <>
                                     <span className="mt-1 text-xs text-muted-foreground">Model</span>
                                     <span className="text-xs">{model}</span>
+                                </>
+                            )}
+                            {account && (
+                                <>
+                                    <span className="mt-1 text-xs text-muted-foreground">Account</span>
+                                    <span className="text-xs">{account}</span>
                                 </>
                             )}
                         </DropdownMenuLabel>

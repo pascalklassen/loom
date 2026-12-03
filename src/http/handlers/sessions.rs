@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Effort, Project, Session};
+use crate::models::{Account, Effort, Project, Session};
 use crate::sessions::SessionHub;
 
 pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<Page> {
@@ -19,9 +19,14 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
         None => None,
     };
 
+    let account = match session.account_id {
+        Some(account_id) => Account::find(account_id).await?.map(|account| account.name),
+        None => None,
+    };
+
     Ok(inertia::render(
         "Sessions/Show",
-        props! { session, project, effort, claude => hub.info() },
+        props! { session, project, effort, account, claude => hub.info() },
     ))
 }
 

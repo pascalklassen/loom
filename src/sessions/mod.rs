@@ -21,7 +21,7 @@ use crate::config::loom::Loom;
 use crate::factory::handoffs;
 use crate::models::session::{REASONING_LEVELS, kind, state};
 use crate::models::waiting_point::{self, status};
-use crate::models::{Session, TranscriptEvent, WaitingPoint};
+use crate::models::{Account, Session, TranscriptEvent, WaitingPoint};
 
 /// One entry of a Session's live stream: a stored Transcript event, or (without a `seq`) something
 /// passing that is never replayed, such as text still being written.
@@ -63,7 +63,7 @@ pub struct CommandOption {
     pub description: String,
 }
 
-/// What Loom last heard of the account's Usage limit, as pages show it.
+/// What Loom last heard of an Account's Usage limit, as pages show it.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Usage {
     pub windows: Vec<ShownWindow>,
@@ -82,7 +82,7 @@ pub struct ShownWindow {
 struct UsageState {
     windows: Vec<protocol::UsageWindow>,
     on_credits: bool,
-    /// When the window that put the account on Usage credits resets, in Unix seconds.
+    /// When the window that put the Account on Usage credits resets, in Unix seconds.
     credits_until: Option<i64>,
     asked: bool,
     /// How far the window Usage estimates count in has moved since the last sample.
@@ -92,15 +92,16 @@ struct UsageState {
     totals: HashMap<i64, f64>,
 }
 
-/// How far a window moved while Claude Code spent `cost_usd`.
+/// How far a window moved while Claude Code spent `cost_usd` under an Account.
 pub(crate) struct Sample {
+    pub account_id: Option<i64>,
     pub window: String,
     pub percent: f64,
     pub cost_usd: f64,
 }
 
 impl UsageState {
-    /// Usage estimates count in the 5-hour window, or the Weekly limit for an account without one.
+    /// Usage estimates count in the 5-hour window, or the Weekly limit for an Account without one.
     fn estimated_window(&self) -> &'static str {
         let known = |kind: &str| self.windows.iter().any(|window| window.kind == kind);
 
@@ -148,7 +149,8 @@ pub struct SessionHub {
     changes: broadcast::Sender<Change>,
     info: Mutex<ClaudeInfo>,
     probing: AtomicBool,
-    usage: Mutex<UsageState>,
+    /// Each Account's Usage limit. Sessions from before Accounts existed count under None.
+    usage: Mutex<HashMap<Option<i64>, UsageState>>,
 }
 
 #[singleton]
@@ -188,7 +190,9 @@ async fn session_hub() -> laravel::Result<SessionHub> {
 
 impl SessionHub {
     pub async fn create(&self, new: NewSession) -> laravel::Result<Session> {
+        let account_id = Account::current_id().await?;
         let session = create!(Session {
+            account_id: account_id,
             project_id: new.project_id,
             effort_id: new.effort_id,
             ticket_id: new.ticket_id,
@@ -487,10 +491,13 @@ impl SessionHub {
         info
     }
 
-    /// The account's Usage limit, window by window. A window whose reset has passed shows as
+    /// An Account's Usage limit, window by window. A window whose reset has passed shows as
     /// unused, since nothing has been spent in it yet.
-    pub fn usage(&self) -> Usage {
-        let usage = self.usage.lock().expect("usage");
+    pub fn usage(&self, account_id: Option<i64>) -> Usage {
+        let accounts = self.usage.lock().expect("usage");
+        let Some(usage) = accounts.get(&account_id) else {
+            return Usage::default();
+        };
         let now = laravel::now().timestamp().as_second();
 
         let mut windows: Vec<ShownWindow> = usage
@@ -523,15 +530,19 @@ impl SessionHub {
         }
     }
 
-    /// The window Usage estimates count in.
-    pub fn estimated_window(&self) -> &'static str {
-        self.usage.lock().expect("usage").estimated_window()
+    /// The window an Account's Usage estimates count in.
+    pub fn estimated_window(&self, account_id: Option<i64>) -> &'static str {
+        self.usage
+            .lock()
+            .expect("usage")
+            .get(&account_id)
+            .map_or("five_hour", UsageState::estimated_window)
     }
 
-    /// When Claude Code may work again, if a window of the Usage limit is used up and no Usage
-    /// credits carry it on.
-    pub fn usage_resets_at(&self) -> Option<laravel::time::Timestamp> {
-        let usage = self.usage();
+    /// When Claude Code may work again under an Account, if a window of its Usage limit is used up
+    /// and no Usage credits carry it on.
+    pub fn usage_resets_at(&self, account_id: Option<i64>) -> Option<laravel::time::Timestamp> {
+        let usage = self.usage(account_id);
 
         if usage.on_credits {
             return None;
@@ -546,22 +557,33 @@ impl SessionHub {
             .max()
     }
 
-    /// Asks Claude Code for the Usage limit once, so pages have it before any Session has run.
-    pub fn ask_for_usage(&self) {
+    /// Asks Claude Code for an Account's Usage limit once, so pages have it before any Session has
+    /// run under it. With no Account given, asks under whatever config dir Loom was started with.
+    pub fn ask_for_usage(&self, account: Option<&Account>) {
+        let account_id = account.map(|account| account.id);
         let ask = {
-            let mut usage = self.usage.lock().expect("usage");
-            !std::mem::replace(&mut usage.asked, true)
+            let mut accounts = self.usage.lock().expect("usage");
+            let usage = accounts.entry(account_id).or_default();
+            // A Session may already have told Loom, and a later answer would only be older.
+            !std::mem::replace(&mut usage.asked, true) && usage.windows.is_empty()
         };
 
         if ask {
-            laravel::task::spawn(pump::ask_for_usage());
+            let config_dir = account.map(|account| account.config_dir.clone().into());
+            laravel::task::spawn(pump::ask_for_usage(account_id, config_dir));
         }
     }
 
-    /// Takes in the windows Claude Code reported. Says whether this report moved the account onto
-    /// Usage credits.
-    pub(crate) fn record_usage(&self, windows: Vec<protocol::UsageWindow>, on_credits: Option<bool>) -> bool {
-        let mut usage = self.usage.lock().expect("usage");
+    /// Takes in the windows Claude Code reported under an Account. Says whether this report moved
+    /// the Account onto Usage credits.
+    pub(crate) fn record_usage(
+        &self,
+        account_id: Option<i64>,
+        windows: Vec<protocol::UsageWindow>,
+        on_credits: Option<bool>,
+    ) -> bool {
+        let mut accounts = self.usage.lock().expect("usage");
+        let usage = accounts.entry(account_id).or_default();
 
         for window in windows {
             let estimated = window.kind == usage.estimated_window();
@@ -596,7 +618,7 @@ impl SessionHub {
                 .max();
         }
 
-        drop(usage);
+        drop(accounts);
         self.changed("usage", 0);
 
         on_credits == Some(true) && !was_on_credits
@@ -604,8 +626,9 @@ impl SessionHub {
 
     /// Takes in a Session's running total of what it spent. Once the window has moved and work
     /// has been paid for since the last sample, the two make a new one.
-    pub(crate) fn spend(&self, session_id: i64, total: f64) -> Option<Sample> {
-        let mut usage = self.usage.lock().expect("usage");
+    pub(crate) fn spend(&self, session_id: i64, account_id: Option<i64>, total: f64) -> Option<Sample> {
+        let mut accounts = self.usage.lock().expect("usage");
+        let usage = accounts.entry(account_id).or_default();
         let before = usage.totals.insert(session_id, total).unwrap_or(0.0);
 
         // A total below the last one comes from a new Claude Code process, which counts afresh.
@@ -616,6 +639,7 @@ impl SessionHub {
         }
 
         let sample = Sample {
+            account_id,
             window: usage.estimated_window().to_owned(),
             percent: usage.risen,
             cost_usd: usage.spent,
@@ -828,8 +852,8 @@ fn now() -> Value {
     serde_json::to_value(laravel::now()).unwrap_or_default()
 }
 
-/// How to start Claude Code just to ask what it offers, with no conversation.
-pub(crate) async fn probe_launch() -> laravel::Result<Launch> {
+/// How to start Claude Code under an Account just to ask it something, with no conversation.
+pub(crate) async fn probe_launch(config_dir: Option<std::path::PathBuf>) -> laravel::Result<Launch> {
     let config = laravel::config();
     let loom = config.section::<Loom>();
     let cwd = loom.home_path();
@@ -840,6 +864,7 @@ pub(crate) async fn probe_launch() -> laravel::Result<Launch> {
     Ok(Launch {
         program: loom.claude_bin.clone(),
         script: loom.claude_script.clone(),
+        config_dir,
         cwd,
         session_id: laravel::str::uuid().to_string(),
         permission_mode: "default".to_owned(),
@@ -867,9 +892,17 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
 
     let plugin_dir = std::path::absolute(config.app.base_path.join("plugin"))?;
 
+    let config_dir = match session.account_id {
+        Some(account_id) => Account::find(account_id)
+            .await?
+            .map(|account| account.config_dir.into()),
+        None => None,
+    };
+
     Ok(Launch {
         program: loom.claude_bin.clone(),
         script: loom.claude_script.clone(),
+        config_dir,
         cwd: session.cwd.clone().into(),
         session_id: session.claude_session_id.clone(),
         resume: session.claude_started,

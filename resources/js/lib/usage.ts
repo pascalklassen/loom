@@ -38,6 +38,19 @@ function range(low: number, high: number): string {
     return from === to ? `~${from}%` : `~${from}–${to}%`;
 }
 
+/** The fullest window of an Account's Usage limit in a few characters, such as "5h 42%". */
+export function usageSummary(usage: Usage): string {
+    const fullest = [...usage.windows].sort((left, right) => right.used - left.used)[0];
+
+    if (fullest === undefined) {
+        return '—';
+    }
+
+    return fullest.reached
+        ? `${shortWindow(fullest.kind)} used up`
+        : `${shortWindow(fullest.kind)} ${Math.round(fullest.used)}%`;
+}
+
 /** A Usage estimate as it reads beside a Ticket: "~5–10% of 5h". */
 export function estimateText(estimate: UsageEstimate): string {
     return `${range(estimate.low, estimate.high)} of ${shortWindow(estimate.window)}`;

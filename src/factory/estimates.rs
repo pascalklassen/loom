@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Ticket, TranscriptEvent, UsageSample};
+use crate::models::{Account, Ticket, TranscriptEvent, UsageSample};
 use crate::sessions::SessionHub;
 
 /// How many finished Tickets of a size the guess looks back on.
@@ -66,7 +66,8 @@ pub async fn session_cost(session_id: i64) -> laravel::Result<Option<f64>> {
 
 /// The Tickets as the Effort's page shows them, each with its Usage estimate.
 pub async fn shown(tickets: Vec<Ticket>, hub: &SessionHub) -> laravel::Result<Vec<Value>> {
-    let rate = rate(hub.estimated_window()).await?;
+    let account_id = Account::current_id().await?;
+    let rate = rate(account_id, hub.estimated_window(account_id)).await?;
 
     let finished: Vec<(String, f64)> = Ticket::query()
         .filter(Ticket::state.eq(ticket_state::DONE) & Ticket::cost_usd.is_not_null() & Ticket::size.is_not_null())
@@ -93,9 +94,15 @@ pub async fn shown(tickets: Vec<Ticket>, hub: &SessionHub) -> laravel::Result<Ve
         .collect())
 }
 
-async fn rate(window: &str) -> laravel::Result<Option<Rate>> {
+/// What a dollar of work uses of the window, learned only from the Account's own samples, since
+/// each plan's window is a different size.
+async fn rate(account_id: Option<i64>, window: &str) -> laravel::Result<Option<Rate>> {
+    let account = match account_id {
+        Some(account_id) => UsageSample::account_id.eq(account_id),
+        None => UsageSample::account_id.is_null(),
+    };
     let samples = UsageSample::query()
-        .filter(UsageSample::window.eq(window))
+        .filter(UsageSample::window.eq(window) & account)
         .order_by(UsageSample::id.desc())
         .limit(SAMPLES)
         .get()

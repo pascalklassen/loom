@@ -8,6 +8,8 @@ pub struct Session {
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
+    /// The Account the Session started under, which it keeps for good.
+    pub account_id: Option<i64>,
     pub kind: String,
     pub title: String,
     pub cwd: String,

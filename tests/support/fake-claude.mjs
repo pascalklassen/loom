@@ -196,6 +196,11 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         usage('rejected', 1, true);
     }
 
+    if (text.includes('which account')) {
+        assistant({ type: 'text', text: `config ${process.env.CLAUDE_CONFIG_DIR ?? 'inherited'}` });
+        return result();
+    }
+
     if (text.includes('which model')) {
         assistant({ type: 'text', text: `running ${model} at ${effort}` });
         return result();

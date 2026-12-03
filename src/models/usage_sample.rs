@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 #[model]
 pub struct UsageSample {
     pub id: i64,
+    pub account_id: Option<i64>,
     pub window: String,
     pub percent: f64,
     pub cost_usd: f64,

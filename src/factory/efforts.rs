@@ -14,7 +14,7 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::stage;
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Draft, Effort, GateRun, Project, Session, Ticket};
+use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket};
 use crate::sessions::{NewSession, SessionHub};
 
 /// The move the user may make next on an Effort, and what stands in its way.
@@ -455,8 +455,11 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         return Ok(());
     }
 
-    // A Ticket started now would only stop at the limit, so it waits for the reset.
-    if hub().await?.usage_resets_at().is_some() {
+    // A Ticket started now would only stop at the Current Account's limit, so it waits for the
+    // reset, or for a switch to another Account.
+    let account_id = Account::current_id().await?;
+
+    if hub().await?.usage_resets_at(account_id).is_some() {
         return Ok(());
     }
 

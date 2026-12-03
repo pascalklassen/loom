@@ -28,10 +28,16 @@ export type UsageWindow = { kind: string; used: number; resets_at: string | null
 
 export type Usage = { windows: UsageWindow[]; on_credits: boolean };
 
+/** A Claude login Claude Code runs under, with the Usage limit Loom last heard of for it. */
+export type SharedAccount = { id: number; name: string; current: boolean; usage: Usage };
+
 export type SharedProps = {
     name: string;
     sidebar: SidebarData;
+    /** The Current Account's Usage limit. */
     usage?: Usage;
+    /** Every Account, for the Account switcher. */
+    accounts?: SharedAccount[];
     errors: Record<string, string>;
 };
 

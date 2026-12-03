@@ -11,7 +11,7 @@ use crate::claude::protocol::{self, ASK_USER_QUESTION};
 use crate::claude::{Block, Claude, Incoming, Output, Role};
 use crate::models::session::state;
 use crate::models::waiting_point::{kind, status};
-use crate::models::{Session, UsageSample, WaitingPoint};
+use crate::models::{Account, Session, UsageSample, WaitingPoint};
 
 pub const INITIALIZE: &str = "loom-initialize";
 const USAGE: &str = "loom-usage";
@@ -129,7 +129,9 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             hub.publish_state(session_id).await?;
         }
         Incoming::Usage { windows, on_credits } => {
-            if hub.record_usage(windows, Some(on_credits)) {
+            let account_id = Session::find_or_fail(session_id).await?.account_id;
+
+            if hub.record_usage(account_id, windows, Some(on_credits)) {
                 hub.notice(
                     session_id,
                     "The Usage limit is reached, so this Session now runs on Usage credits.",
@@ -162,8 +164,11 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             )
             .await?;
 
-            if let Some(sample) = cost_usd.and_then(|total| hub.spend(session_id, total)) {
+            let account_id = Session::find_or_fail(session_id).await?.account_id;
+
+            if let Some(sample) = cost_usd.and_then(|total| hub.spend(session_id, account_id, total)) {
                 create!(UsageSample {
+                    account_id: sample.account_id,
                     window: sample.window,
                     percent: sample.percent,
                     cost_usd: sample.cost_usd,
@@ -180,7 +185,7 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             }
 
             let session = Session::find_or_fail(session_id).await?;
-            let limited = is_error.then(|| hub.usage_resets_at()).flatten();
+            let limited = is_error.then(|| hub.usage_resets_at(session.account_id)).flatten();
 
             if session.state != state::ENDED {
                 match limited {
@@ -393,14 +398,15 @@ fn local_time(at: laravel::time::Timestamp) -> String {
     }
 }
 
-/// Starts Claude Code only to ask how much of the Usage limit is used, then lets it go.
-pub async fn ask_for_usage() {
+/// Starts Claude Code under an Account only to ask how much of its Usage limit is used, then lets
+/// it go.
+pub async fn ask_for_usage(account_id: Option<i64>, config_dir: Option<std::path::PathBuf>) {
     let Ok(hub) = laravel::resolve::<SessionHub>().await else {
         return;
     };
 
     let asked = async {
-        let launch = super::probe_launch().await.ok()?;
+        let launch = super::probe_launch(config_dir).await.ok()?;
         let (claude, mut output) = Claude::start(&launch).ok()?;
 
         claude.send(&protocol::initialize(INITIALIZE));
@@ -428,7 +434,7 @@ pub async fn ask_for_usage() {
     };
 
     if let Some(windows) = asked.await {
-        hub.record_usage(windows, None);
+        hub.record_usage(account_id, windows, None);
     }
 }
 
@@ -439,7 +445,10 @@ pub async fn probe() {
     };
 
     let asked = async {
-        let launch = super::probe_launch().await.ok()?;
+        let account = Account::find_current().await.ok()?;
+        let launch = super::probe_launch(account.map(|account| account.config_dir.into()))
+            .await
+            .ok()?;
         let (claude, mut output) = Claude::start(&launch).ok()?;
 
         claude.send(&protocol::initialize(INITIALIZE));

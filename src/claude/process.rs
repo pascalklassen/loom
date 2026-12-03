@@ -31,6 +31,8 @@ const STDERR_TAIL: usize = 4_000;
 pub struct Launch {
     pub program: String,
     pub script: Option<String>,
+    /// The config dir of the Account Claude Code runs under. None leaves Loom's own environment.
+    pub config_dir: Option<PathBuf>,
     pub cwd: PathBuf,
     pub session_id: String,
     /// Whether Claude Code already holds this conversation, so it is resumed rather than created.
@@ -130,6 +132,10 @@ impl Claude {
 
         for variable in INHERITED_SESSION_VARIABLES {
             command.env_remove(variable);
+        }
+
+        if let Some(config_dir) = &launch.config_dir {
+            command.env("CLAUDE_CONFIG_DIR", config_dir);
         }
 
         #[cfg(windows)]

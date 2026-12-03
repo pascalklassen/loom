@@ -2,8 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    chats, drafts, effort_advances, effort_fixes, effort_merges, efforts, events, gate_runs, home, projects,
-    session_events, session_interrupts, session_messages, session_models, session_modes, sessions, waiting_points,
+    accounts, chats, current_accounts, drafts, effort_advances, effort_fixes, effort_merges, efforts, events,
+    gate_runs, home, projects, session_events, session_interrupts, session_messages, session_models, session_modes,
+    sessions, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -11,6 +12,11 @@ pub fn routes(route: &mut Router) {
     route.get("/events", events::index);
 
     route.post("/chats", chats::store);
+
+    route.get("/accounts", accounts::index);
+    route.put("/accounts/{account}", accounts::update);
+    route.delete("/accounts/{account}", accounts::destroy);
+    route.put("/current-account", current_accounts::update);
 
     route.get("/sessions/{session}", sessions::show);
     route.delete("/sessions/{session}", sessions::destroy);

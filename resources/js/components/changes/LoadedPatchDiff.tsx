@@ -1,16 +1,18 @@
 import { PatchDiff } from '@pierre/diffs/react';
 import type { DiffStyle } from '@/hooks/use-diff-style';
 
-/** The only module that imports `@pierre/diffs`, so its highlighter loads when a diff is first shown. */
+/** Loom follows the OS colour scheme, and so does all code it highlights. */
+export const theme = { light: 'pierre-light', dark: 'pierre-dark' } as const;
+
+/** Imported lazily, like `LoadedCode`, so `@pierre/diffs` and its highlighter load when a diff is first shown. */
 export default function LoadedPatchDiff({ patch, diffStyle }: { patch: string; diffStyle: DiffStyle }) {
     return (
         <PatchDiff
             patch={patch}
             options={{
                 diffStyle,
-                // Loom follows the OS colour scheme, and so do its diffs.
                 themeType: 'system',
-                theme: { light: 'pierre-light', dark: 'pierre-dark' },
+                theme,
                 disableFileHeader: true,
                 overflow: 'scroll',
             }}

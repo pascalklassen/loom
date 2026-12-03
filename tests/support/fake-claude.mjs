@@ -30,17 +30,22 @@ const result = (subtype = 'success') =>
         errors: [],
     });
 
+// A window's reset stays put while it runs, so it is fixed once: reckoned afresh for each message, a
+// second ticking over between two turns would read as a new window.
+const fiveHourResets = Math.floor(Date.now() / 1000) + 3600;
+const sevenDayResets = Math.floor(Date.now() / 1000) + 3 * 86400;
+
 const usage = (status, fiveHour, isUsingOverage = false) =>
     out({
         type: 'rate_limit_event',
         rate_limit_info: {
             status,
-            resetsAt: Math.floor(Date.now() / 1000) + 3600,
+            resetsAt: fiveHourResets,
             rateLimitType: 'five_hour',
             isUsingOverage,
             unifiedWindows: {
-                five_hour: { utilization: fiveHour, resetsAt: Math.floor(Date.now() / 1000) + 3600, status },
-                seven_day: { utilization: 0.1, resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400, status: 'allowed' },
+                five_hour: { utilization: fiveHour, resetsAt: fiveHourResets, status },
+                seven_day: { utilization: 0.1, resetsAt: sevenDayResets, status: 'allowed' },
             },
         },
         session_id: sessionId,

@@ -1,0 +1,535 @@
+mod support;
+
+use std::path::Path;
+
+use app::models::effort::stage;
+use app::models::session::{kind, state};
+use app::models::ticket::state as ticket_state;
+use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::{call_tool, eventually, git, repository, session_in_state, transcript};
+
+/// Registers a repository with the given `.loom` files as a Project and starts an Effort in it.
+async fn start_effort(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
+    let repository = repository(name);
+
+    for (file, contents) in loom_files {
+        let path = repository.join(".loom").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    }
+
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query()
+        .order_by(Project::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+
+    app.post(format!("/projects/{}/efforts", project.id))
+        .json(json!({ "title": "Add a greeting", "idea": "Say hello to the user." }))
+        .await
+        .assert_redirect();
+
+    Effort::query()
+        .order_by(Effort::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("an Effort")
+}
+
+async fn session_of(effort_id: i64, session_kind: &str) -> Session {
+    eventually(&format!("a {session_kind} Session"), async || {
+        Session::query()
+            .filter(Session::effort_id.eq(effort_id) & Session::kind.eq(session_kind))
+            .order_by(Session::id.desc())
+            .first()
+            .await
+            .unwrap()
+    })
+    .await
+}
+
+async fn advance(app: &Application, effort: &Effort, to: &str) {
+    app.post(format!("/efforts/{}/advance", effort.id))
+        .await
+        .assert_redirect();
+
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().stage, to);
+}
+
+async fn pending_draft(effort_id: i64, draft_kind: &str) -> Draft {
+    Draft::first_where(Draft::effort_id.eq(effort_id) & Draft::kind.eq(draft_kind) & Draft::status.eq("pending"))
+        .await
+        .unwrap()
+        .expect("a pending Draft")
+}
+
+async fn ticket_in_state(effort_id: i64, position: i64, wanted: &str) -> Ticket {
+    eventually(&format!("Ticket {position} to be {wanted}"), async || {
+        Ticket::first_where(Ticket::effort_id.eq(effort_id) & Ticket::position.eq(position))
+            .await
+            .unwrap()
+            .filter(|ticket| ticket.state == wanted)
+    })
+    .await
+}
+
+async fn settled(effort_id: i64) -> Effort {
+    eventually("Loom to finish its step", async || {
+        Effort::find(effort_id)
+            .await
+            .unwrap()
+            .filter(|effort| effort.busy.is_none())
+    })
+    .await
+}
+
+/// Does a Ticket's work the way an agent would: a commit in the Ticket's Worktree.
+fn commit_file(worktree: &str, file: &str, contents: &str) {
+    std::fs::write(Path::new(worktree).join(file), contents).unwrap();
+    git(Path::new(worktree), &["add", "-A"]);
+    git(Path::new(worktree), &["commit", "-q", "-m", &format!("add {file}")]);
+}
+
+async fn finish_work(app: &Application, ticket: &Ticket) -> Value {
+    let session = Session::find_or_fail(ticket.session_id.unwrap()).await.unwrap();
+
+    call_tool(app, &session, "finish_work", json!({ "summary": "Done." })).await
+}
+
+async fn last_message_to(session_id: i64) -> String {
+    transcript(session_id)
+        .await
+        .iter()
+        .rev()
+        .find(|event| event.kind == "user")
+        .map(|event| event.data["text"].as_str().unwrap().to_owned())
+        .unwrap_or_default()
+}
+
+async fn through_tickets(app: &Application, effort: &Effort, tickets: Value) {
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    advance(app, effort, stage::SPEC).await;
+    session_in_state(grill.id, state::IDLE).await;
+    call_tool(
+        app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "## Problem Statement\n\nNo greeting." }),
+    )
+    .await;
+    let draft = pending_draft(effort.id, "spec").await;
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    settled(effort.id).await;
+
+    advance(app, effort, stage::TICKETS).await;
+    let slicer = session_of(effort.id, kind::TICKETS).await;
+    session_in_state(slicer.id, state::IDLE).await;
+    call_tool(app, &slicer, "submit_tickets", json!({ "tickets": tickets })).await;
+    let draft = pending_draft(effort.id, "tickets").await;
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    settled(effort.id).await;
+}
+
+fn ticket(title: &str, blocked_by: &[i64]) -> Value {
+    json!({
+        "title": title,
+        "what_to_build": format!("Build {title}."),
+        "acceptance_criteria": ["It works."],
+        "blocked_by": blocked_by,
+    })
+}
+
+#[laravel::test]
+async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Application) {
+    let effort = start_effort(&app, "start", &[]).await;
+
+    assert_eq!(effort.stage, stage::GRILL);
+    assert!(effort.branch.starts_with("loom/add-a-greeting-"));
+    assert!(Path::new(&effort.worktree_path).join("README.md").exists());
+
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    assert_eq!(grill.cwd, effort.worktree_path);
+    assert_eq!(
+        transcript(grill.id).await[0].data["text"],
+        "/loom:grill-with-docs Add a greeting\n\nSay hello to the user."
+    );
+
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    assert_eq!(
+        git(Path::new(&project.path), &["status", "--porcelain"]),
+        "",
+        "the Worktree shows in git status"
+    );
+}
+
+#[laravel::test]
+async fn a_spec_is_drafted_sent_back_and_approved(app: Application) {
+    let effort = start_effort(&app, "spec", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    let early = call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "Too soon." }),
+    )
+    .await;
+    assert_eq!(
+        early["isError"], true,
+        "only the user moves an Effort to its Spec Stage"
+    );
+
+    advance(&app, &effort, stage::SPEC).await;
+    session_in_state(grill.id, state::IDLE).await;
+    assert_eq!(last_message_to(grill.id).await, "/loom:to-spec");
+
+    call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "First try." }),
+    )
+    .await;
+    let first = pending_draft(effort.id, "spec").await;
+
+    app.put(format!("/drafts/{}", first.id))
+        .json(json!({ "decision": "request_changes" }))
+        .await
+        .assert_invalid(&["feedback"]);
+    app.put(format!("/drafts/{}", first.id))
+        .json(json!({ "decision": "request_changes", "feedback": "Name the user stories." }))
+        .await
+        .assert_redirect();
+
+    assert!(last_message_to(grill.id).await.contains("Name the user stories."));
+    session_in_state(grill.id, state::IDLE).await;
+
+    call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "Second try." }),
+    )
+    .await;
+    let second = pending_draft(effort.id, "spec").await;
+    app.put(format!("/drafts/{}", second.id))
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+
+    let effort = settled(effort.id).await;
+
+    assert_eq!(effort.spec_body.as_deref(), Some("Second try."));
+    assert_eq!(
+        effort.spec_issue, None,
+        "a Project without a GitHub remote publishes nothing"
+    );
+    assert_eq!(effort.error, None);
+}
+
+#[laravel::test]
+async fn tickets_must_list_their_blockers_first(app: Application) {
+    let effort = start_effort(&app, "order", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    advance(&app, &effort, stage::SPEC).await;
+    session_in_state(grill.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "Spec." }),
+    )
+    .await;
+    let draft = pending_draft(effort.id, "spec").await;
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    settled(effort.id).await;
+    advance(&app, &effort, stage::TICKETS).await;
+
+    let slicer = session_of(effort.id, kind::TICKETS).await;
+    assert!(
+        transcript(slicer.id).await[0].data["text"]
+            .as_str()
+            .unwrap()
+            .contains("# Spec: Greeting")
+    );
+
+    let refused = call_tool(
+        &app,
+        &slicer,
+        "submit_tickets",
+        json!({ "tickets": [ticket("First", &[2]), ticket("Second", &[])] }),
+    )
+    .await;
+
+    assert_eq!(refused["isError"], true);
+    assert!(
+        refused["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("blockers come first")
+    );
+}
+
+#[laravel::test]
+async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: Application) {
+    let effort = start_effort(
+        &app,
+        "implement",
+        &[
+            ("config.yaml", "base_branch: main\nparallel_tickets: 2\n"),
+            ("gates/versions.yaml", "when: ticket\nrun: git --version\n"),
+            ("gates/final.yaml", "when: merge\nrun: git --version\n"),
+        ],
+    )
+    .await;
+
+    through_tickets(
+        &app,
+        &effort,
+        json!([
+            ticket("Greeting text", &[]),
+            ticket("Greeting page", &[1]),
+            ticket("Docs", &[])
+        ]),
+    )
+    .await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+
+    // Two may run at once: the first, and the third, which nothing blocks. The fake Claude Code
+    // ends its turn without finishing, so both wait for the user.
+    let first = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let third = ticket_in_state(effort.id, 3, ticket_state::STUCK).await;
+    assert_eq!(
+        ticket_in_state(effort.id, 2, ticket_state::PENDING).await.session_id,
+        None
+    );
+
+    let first_prompt = transcript(first.session_id.unwrap()).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        first_prompt.starts_with("/loom:implement Ticket 1 of 3: Greeting text"),
+        "{first_prompt}"
+    );
+    assert_eq!(
+        Session::find_or_fail(first.session_id.unwrap())
+            .await
+            .unwrap()
+            .permission_mode,
+        "auto"
+    );
+
+    // Uncommitted work is sent back.
+    let first_worktree = first.worktree_path.clone().unwrap();
+    std::fs::write(Path::new(&first_worktree).join("greeting.txt"), "hello\n").unwrap();
+    finish_work(&app, &first).await;
+    eventually("the Ticket to be sent back", async || {
+        last_message_to(first.session_id.unwrap())
+            .await
+            .contains("uncommitted changes")
+            .then_some(())
+    })
+    .await;
+
+    commit_file(&first_worktree, "greeting.txt", "hello\n");
+    finish_work(&app, &first).await;
+    ticket_in_state(effort.id, 1, ticket_state::DONE).await;
+
+    assert!(
+        Path::new(&effort.worktree_path).join("greeting.txt").exists(),
+        "the Ticket joined the Effort's branch"
+    );
+    eventually("the finished Ticket's Worktree to be removed", async || {
+        (!Path::new(&first_worktree).exists()).then_some(())
+    })
+    .await;
+    assert_eq!(
+        session_in_state(first.session_id.unwrap(), state::ENDED).await.state,
+        state::ENDED
+    );
+
+    // Its blocker done, the second Ticket starts, cut from the Effort's branch as it now is.
+    let second = ticket_in_state(effort.id, 2, ticket_state::STUCK).await;
+    assert!(
+        Path::new(&second.worktree_path.clone().unwrap())
+            .join("greeting.txt")
+            .exists()
+    );
+
+    // The third Ticket was cut before the first landed and touches the same file.
+    let third_worktree = third.worktree_path.clone().unwrap();
+    commit_file(&third_worktree, "greeting.txt", "hi\n");
+    finish_work(&app, &third).await;
+    eventually("the conflict to be sent back", async || {
+        last_message_to(third.session_id.unwrap())
+            .await
+            .contains("they conflict with yours")
+            .then_some(())
+    })
+    .await;
+    assert_eq!(
+        git(Path::new(&third_worktree), &["status", "--porcelain"]),
+        "",
+        "the failed merge was undone"
+    );
+
+    let _ = std::process::Command::new("git")
+        .args(["merge", &effort.branch])
+        .current_dir(&third_worktree)
+        .output();
+    commit_file(&third_worktree, "greeting.txt", "hello and hi\n");
+    finish_work(&app, &third).await;
+    ticket_in_state(effort.id, 3, ticket_state::DONE).await;
+
+    commit_file(&second.worktree_path.clone().unwrap(), "page.txt", "page\n");
+    finish_work(&app, &second).await;
+    ticket_in_state(effort.id, 2, ticket_state::DONE).await;
+
+    let merged = std::fs::read_to_string(Path::new(&effort.worktree_path).join("greeting.txt")).unwrap();
+    assert_eq!(merged, "hello and hi\n");
+    assert!(Path::new(&effort.worktree_path).join("page.txt").exists());
+
+    let ticket_runs = GateRun::query()
+        .filter(GateRun::trigger.eq("ticket"))
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(ticket_runs.len(), 3, "each Ticket passed its Gate once before merging");
+    assert!(ticket_runs.iter().all(|run| run.status == "passed"));
+
+    // Review, fixes and the Merge Gates.
+    advance(&app, &effort, stage::REVIEW).await;
+    let reviewer = session_of(effort.id, kind::REVIEW).await;
+    session_in_state(reviewer.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &reviewer,
+        "submit_review",
+        json!({ "summary": "One thing.", "findings": [
+            { "axis": "spec", "severity": "important", "title": "No farewell", "detail": "The Spec asks for one." },
+        ] }),
+    )
+    .await;
+
+    app.post(format!("/efforts/{}/fixes", effort.id))
+        .json(json!({ "source": "review" }))
+        .await
+        .assert_redirect();
+    let fixer = session_of(effort.id, kind::FIX).await;
+    session_in_state(fixer.id, state::IDLE).await;
+    assert!(
+        transcript(fixer.id).await[0].data["text"]
+            .as_str()
+            .unwrap()
+            .contains("No farewell")
+    );
+
+    commit_file(&effort.worktree_path, "farewell.txt", "bye\n");
+    call_tool(&app, &fixer, "finish_work", json!({ "summary": "Added the farewell." })).await;
+    assert!(Effort::find_or_fail(effort.id).await.unwrap().review_fixed);
+
+    advance(&app, &effort, stage::GATES).await;
+    eventually("the Merge Gate to pass", async || {
+        GateRun::first_where(GateRun::trigger.eq("merge") & GateRun::status.eq("passed"))
+            .await
+            .unwrap()
+    })
+    .await;
+    settled(effort.id).await;
+
+    // Without a GitHub remote there is nowhere to open the pull request.
+    let page = app
+        .get(format!("/efforts/{}", effort.id))
+        .header("X-Inertia", "true")
+        .await;
+    let next = page.json()["props"]["effort"]["next"].clone();
+
+    assert_eq!(next["stage"], "merge");
+    assert!(next["blocked"].as_str().unwrap().contains("no GitHub remote"), "{next}");
+}
+
+#[laravel::test]
+async fn a_ticket_whose_gate_fails_goes_back_to_its_agent_with_the_output(app: Application) {
+    let effort = start_effort(
+        &app,
+        "gate",
+        &[("gates/broken.yaml", "when: ticket\nrun: echo nope && exit 3\n")],
+    )
+    .await;
+
+    through_tickets(&app, &effort, json!([ticket("Only", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+
+    let only = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    commit_file(&only.worktree_path.clone().unwrap(), "work.txt", "work\n");
+    finish_work(&app, &only).await;
+
+    eventually("the Gate's failure to be sent back", async || {
+        let message = last_message_to(only.session_id.unwrap()).await;
+
+        (message.contains("The Gate `broken` did not pass")
+            && message.contains("nope")
+            && message.contains("Exit code: 3"))
+        .then_some(())
+    })
+    .await;
+
+    assert!(
+        !Path::new(&effort.worktree_path).join("work.txt").exists(),
+        "failed work must not join the Effort's branch"
+    );
+
+    let page = app
+        .get(format!("/efforts/{}", effort.id))
+        .header("X-Inertia", "true")
+        .await;
+    assert!(
+        page.json()["props"]["effort"]["next"]["blocked"]
+            .as_str()
+            .unwrap()
+            .contains("not done yet")
+    );
+}
+
+#[laravel::test]
+async fn a_broken_loom_folder_is_reported_and_the_defaults_apply(app: Application) {
+    let effort = start_effort(&app, "broken", &[("gates/typo.yaml", "when: sometimes\nrun: true\n")]).await;
+
+    let page = app
+        .get(format!("/projects/{}", effort.project_id))
+        .header("X-Inertia", "true")
+        .await;
+    let config = page.json()["props"]["config"].clone();
+
+    assert_eq!(config["present"], true);
+    assert!(
+        config["error"].as_str().unwrap().contains(".loom/gates/typo.yaml"),
+        "{config}"
+    );
+    assert_eq!(config["base_branch"], "main");
+    assert_eq!(config["gates"], json!([]));
+}

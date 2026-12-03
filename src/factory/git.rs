@@ -74,8 +74,19 @@ pub async fn add_worktree(project_path: &str, worktree: &str, branch: &str, from
     Ok(())
 }
 
+/// Removes a Worktree and its branch. A Claude Code process that was just told to stop may hold
+/// the folder open for a moment longer, so the removal is retried for a few seconds.
 pub async fn remove_worktree(project_path: &str, worktree: &str, branch: &str) {
-    let _ = run(project_path, &["worktree", "remove", "--force", worktree]).await;
+    for _ in 0..20 {
+        let _ = run(project_path, &["worktree", "remove", "--force", worktree]).await;
+
+        if !std::path::Path::new(worktree).exists() {
+            break;
+        }
+
+        laravel::task::sleep(300.milliseconds()).await;
+    }
+
     let _ = run(project_path, &["worktree", "prune"]).await;
     let _ = run(project_path, &["branch", "-D", branch]).await;
 }

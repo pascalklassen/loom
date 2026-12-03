@@ -1,6 +1,5 @@
 use laravel::http::sse::EventStream;
 use laravel::prelude::*;
-use tokio::sync::broadcast::error::RecvError;
 
 use crate::models::{Session, TranscriptEvent};
 use crate::sessions::{SessionHub, StreamItem};
@@ -34,19 +33,14 @@ pub async fn index(
             sender.send(Json(StreamItem::from(event))).await?;
         }
 
-        loop {
-            match live.recv().await {
-                Ok(item) => {
-                    if item.seq.is_some_and(|seq| seq <= last) {
-                        continue;
-                    }
-
-                    last = item.seq.unwrap_or(last);
-                    sender.send(Json(item)).await?;
-                }
-                // A page that fell behind reconnects and asks for what it missed.
-                Err(RecvError::Lagged(_) | RecvError::Closed) => break,
+        // A page that fell behind is cut off here; it reconnects and asks for what it missed.
+        while let Ok(item) = live.recv().await {
+            if item.seq.is_some_and(|seq| seq <= last) {
+                continue;
             }
+
+            last = item.seq.unwrap_or(last);
+            sender.send(Json(item)).await?;
         }
 
         Ok(())

@@ -85,6 +85,7 @@ pub fn repository(name: &str) -> PathBuf {
     git(&path, &["config", "user.email", "loom@example.test"]);
     git(&path, &["config", "user.name", "Loom Tests"]);
     git(&path, &["config", "commit.gpgsign", "false"]);
+    git(&path, &["config", "core.autocrlf", "false"]);
     std::fs::write(path.join("README.md"), "# Test\n").unwrap();
     git(&path, &["add", "-A"]);
     git(&path, &["commit", "-q", "-m", "first"]);

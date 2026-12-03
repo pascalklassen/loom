@@ -323,7 +323,8 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
             }
 
             Ok(())
-        })?;
+        })
+        .await?;
     } else {
         let drafted = draft.payload["tickets"].as_array().cloned().unwrap_or_default();
 
@@ -344,7 +345,8 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
             effort.id,
             "Publishing the Tickets",
             publish_tickets(effort.id, project.path.clone()),
-        )?;
+        )
+        .await?;
     }
 
     hub.changed("efforts", effort.id);
@@ -715,6 +717,7 @@ pub async fn run_merge_gates(effort_id: i64) -> laravel::Result<()> {
 
         Ok(())
     })
+    .await
 }
 
 /// The PR Session handed over the title and body, so Loom pushes the branch and opens the PR.
@@ -774,6 +777,7 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
 
         Ok(())
     })
+    .await
 }
 
 /// Merges the Effort's pull request, once its Merge Gates have passed on the commit being merged.
@@ -829,6 +833,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 
         Ok(())
     })
+    .await
 }
 
 /// A turn of this Session ended. A Ticket whose agent stopped without finishing waits for the user.
@@ -908,17 +913,18 @@ async fn latest_merge_runs(effort_id: i64) -> laravel::Result<Vec<GateRun>> {
 }
 
 /// Runs one of Loom's own steps on an Effort in the background, showing it as the Effort's `busy`
-/// line while it runs and as its `error` if it fails.
-fn step(
+/// line while it runs and as its `error` if it fails. The Effort is busy from the moment this
+/// returns, so the user's next click can't overtake the step.
+async fn step(
     effort_id: i64,
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
-    laravel::task::background(async move {
-        update!(Effort::query().filter(Effort::id.eq(effort_id)) { busy: label, error: None::<String> }).await?;
-        let hub = hub().await?;
-        hub.changed("efforts", effort_id);
+    update!(Effort::query().filter(Effort::id.eq(effort_id)) { busy: label, error: None::<String> }).await?;
+    let hub = hub().await?;
+    hub.changed("efforts", effort_id);
 
+    laravel::task::background(async move {
         let outcome = work.await;
         let error = outcome.as_ref().err().map(|error| format!("{label} failed: {error}"));
 

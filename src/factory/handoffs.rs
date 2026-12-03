@@ -363,7 +363,7 @@ async fn submit_review(session: &Session, arguments: &Value) -> laravel::Result<
     let count = findings.len();
 
     update!(effort {
-        review: (review),
+        review: review,
         review_fixed: false
     })
     .await?;

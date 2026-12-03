@@ -2,10 +2,10 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_fixes, effort_merges, efforts,
-    events, gate_runs, home, projects, release_approvals, release_retries, releases, session_events,
-    session_interrupts, session_messages, session_models, session_modes, sessions, update_installations,
-    waiting_points,
+    accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_changes, effort_fixes,
+    effort_merges, efforts, events, gate_runs, home, projects, release_approvals, release_retries, releases,
+    session_events, session_interrupts, session_messages, session_models, session_modes, sessions,
+    update_installations, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -48,6 +48,7 @@ pub fn routes(route: &mut Router) {
     route.delete("/efforts/{effort}", efforts::destroy);
     route.post("/efforts/{effort}/advance", effort_advances::store);
     route.put("/efforts/{effort}/bump", effort_bumps::update);
+    route.get("/efforts/{effort}/change", effort_changes::show);
     route.post("/efforts/{effort}/gate-runs", gate_runs::store);
     route.post("/efforts/{effort}/fixes", effort_fixes::store);
     route.post("/efforts/{effort}/merge", effort_merges::store);

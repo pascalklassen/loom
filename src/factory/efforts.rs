@@ -1039,6 +1039,20 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
     .await
 }
 
+/// The patch of the Effort's Change: what its pull request contains, plus the uncommitted and
+/// untracked work in its Worktree. Nothing once its Worktree is gone.
+pub async fn change(effort: &Effort) -> laravel::Result<Option<String>> {
+    if !std::path::Path::new(&effort.worktree_path).is_dir() {
+        return Ok(None);
+    }
+
+    let project = Project::find_or_fail(effort.project_id).await?;
+    let config = project_config::load(&project.path).await;
+    let base = git::base_ref(&project.path, &config.base_branch).await;
+
+    git::change(&effort.worktree_path, &base).await.map(Some)
+}
+
 /// A turn of this Session ended. A Ticket whose agent stopped without finishing waits for the user.
 pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
     if session.kind == kind::IMPLEMENT

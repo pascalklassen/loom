@@ -67,6 +67,102 @@ pub async fn uncommitted(cwd: &str) -> laravel::Result<String> {
     output(cwd, &["status", "--porcelain"]).await
 }
 
+/// A file whose diff is longer than this keeps only its header and its counts.
+const LARGEST_FILE_DIFF: usize = 1024 * 1024;
+
+/// The patch of a Worktree's files as they are now, committed or not, against where HEAD forked
+/// from `against`. Untracked files are included unless ignored. The files are staged into a copy
+/// of the Worktree's index, so its own index is never touched.
+pub async fn change(cwd: &str, against: &str) -> laravel::Result<String> {
+    let fork = output(cwd, &["merge-base", against, "HEAD"]).await?;
+    let index = std::env::temp_dir().join(format!("loom-index-{}", laravel::str::random(12)));
+    let own_index = std::path::Path::new(cwd).join(output(cwd, &["rev-parse", "--git-path", "index"]).await?);
+
+    // A copy keeps git's record of which files are unchanged, so it doesn't hash every file again.
+    let patch = async {
+        if tokio::fs::copy(&own_index, &index).await.is_err() {
+            run_with_index(cwd, &index, &["read-tree", "HEAD"]).await?;
+        }
+
+        diff_through(cwd, &index, &fork).await
+    }
+    .await;
+    let _ = tokio::fs::remove_file(&index).await;
+
+    Ok(file_diffs(&patch?).into_iter().map(keep_small).collect())
+}
+
+async fn diff_through(cwd: &str, index: &std::path::Path, fork: &str) -> laravel::Result<String> {
+    run_with_index(cwd, index, &["add", "--all"]).await?;
+
+    run_with_index(
+        cwd,
+        index,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--cached",
+            "--no-color",
+            "--no-ext-diff",
+            "--find-renames",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            fork,
+        ],
+    )
+    .await
+}
+
+async fn run_with_index(cwd: &str, index: &std::path::Path, arguments: &[&str]) -> laravel::Result<String> {
+    let command: Vec<&str> = std::iter::once("git").chain(arguments.iter().copied()).collect();
+    let result = Process::new(command)
+        .path(cwd)
+        .env("GIT_INDEX_FILE", index.display().to_string())
+        .timeout(5.minutes())
+        .run()
+        .await?
+        .ensure_successful()?;
+
+    Ok(result.output().into_owned())
+}
+
+/// Each file's part of a patch, from its `diff --git` line up to the next one.
+pub fn file_diffs(patch: &str) -> Vec<&str> {
+    let mut starts: Vec<usize> = patch
+        .match_indices("diff --git ")
+        .map(|(at, _)| at)
+        .filter(|at| *at == 0 || patch.as_bytes()[at - 1] == b'\n')
+        .collect();
+    starts.push(patch.len());
+
+    starts.windows(2).map(|pair| &patch[pair[0]..pair[1]]).collect()
+}
+
+/// A file's diff as it is, or only its header and counts when it is too large to keep.
+fn keep_small(file: &str) -> String {
+    if file.len() <= LARGEST_FILE_DIFF {
+        return file.to_owned();
+    }
+
+    let mut lines = file.lines();
+    let header: Vec<&str> = lines.by_ref().take_while(|line| !line.starts_with("@@")).collect();
+    let (mut added, mut removed) = (0, 0);
+
+    for line in lines {
+        if line.starts_with('+') {
+            added += 1;
+        } else if line.starts_with('-') {
+            removed += 1;
+        }
+    }
+
+    format!("{}\n{TOO_LARGE} +{added} -{removed}\n", header.join("\n"))
+}
+
+/// Marks a file whose diff Loom didn't keep; followed by its counts.
+pub const TOO_LARGE: &str = "Loom: too large to keep";
+
 pub async fn add_worktree(project_path: &str, worktree: &str, branch: &str, from: &str) -> laravel::Result<()> {
     ignore_worktrees(project_path).await?;
     output(project_path, &["worktree", "add", "-b", branch, worktree, from]).await?;

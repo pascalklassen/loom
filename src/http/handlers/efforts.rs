@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::{efforts, estimates, github, project_config};
+use crate::factory::{changes, efforts, estimates, github, project_config};
 use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
 use crate::sessions::SessionHub;
 
@@ -65,6 +65,14 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
         .get()
         .await?;
 
+    let change = match efforts::change(&effort).await {
+        Ok(patch) => changes::totals(&changes::summarise(&patch.unwrap_or_default())),
+        Err(error) => {
+            laravel::report(error);
+            None
+        }
+    };
+
     let issue_url = |issue: i64| {
         repository
             .as_ref()
@@ -110,6 +118,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "bump": effort.bump,
                 "bump_reason": effort.bump_reason,
                 "release_id": effort.release_id,
+                "change": change,
             }),
             project => json!({
                 "id": project.id,

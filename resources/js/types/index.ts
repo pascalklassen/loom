@@ -139,6 +139,23 @@ export type NoticeLevel = 'info' | 'warning' | 'error';
 /** One hunk of a patch as Claude Code reports it, its lines prefixed with `' '`, `-` or `+`. */
 export type PatchHunk = { old_start: number; old_lines: number; new_start: number; new_lines: number; lines: string[] };
 
+/** A file a Ticket's or an Effort's Change touches, as git reports it. */
+export type ChangedFile = {
+    path: string;
+    /** Where a renamed file came from. */
+    old_path: string | null;
+    status: 'added' | 'modified' | 'deleted' | 'renamed' | 'binary';
+    added: number;
+    removed: number;
+    /** Too large for Loom to keep: only its counts are known. */
+    too_large: boolean;
+};
+
+export type ChangeTotals = { files: number; added: number; removed: number };
+
+/** A Ticket's or an Effort's Change, as its sub-resource serves it. */
+export type GitChange = { files: ChangedFile[]; patch: string };
+
 export type Patch = { path: string; hunks: PatchHunk[] };
 
 export type StreamItem =
@@ -274,6 +291,8 @@ export type Effort = {
     bump: Bump | null;
     bump_reason: string | null;
     release_id: number | null;
+    /** The size of the Effort's Change, once its branch or Worktree differs from the Base branch. */
+    change: ChangeTotals | null;
 };
 
 export type EffortProject = {

@@ -1,6 +1,7 @@
 //! Moves Efforts through their Stages. Agents think, write and commit; everything that touches
 //! the remote or the issue tracker, and every Gate, is done here, by Loom itself.
 
+pub mod changes;
 pub mod efforts;
 pub mod estimates;
 pub mod gates;

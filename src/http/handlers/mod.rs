@@ -4,6 +4,7 @@ pub mod current_accounts;
 pub mod drafts;
 pub mod effort_advances;
 pub mod effort_bumps;
+pub mod effort_changes;
 pub mod effort_fixes;
 pub mod effort_merges;
 pub mod efforts;

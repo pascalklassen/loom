@@ -6,6 +6,7 @@ use app::models::effort::stage;
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
 use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
+use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -879,4 +880,102 @@ async fn a_project_that_does_not_version_takes_a_spec_without_a_bump(app: Applic
     .await;
 
     assert_eq!(taken["isError"], false);
+}
+
+#[laravel::test]
+async fn an_efforts_change_holds_its_commits_and_the_uncommitted_and_untracked_work_in_its_worktree(app: Application) {
+    let effort = start_effort(&app, "change", &[]).await;
+    let worktree = Path::new(&effort.worktree_path);
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", Value::Null);
+
+    std::fs::write(worktree.join(".gitignore"), "*.log\n").unwrap();
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    std::fs::write(worktree.join("README.md"), "# Test\n\nSays hello.\n").unwrap();
+    std::fs::write(worktree.join("notes.txt"), "Not yet added.\n").unwrap();
+    std::fs::write(worktree.join("debug.log"), "Ignored.\n").unwrap();
+    let index = std::fs::read(Path::new(&git(worktree, &["rev-parse", "--git-path", "index"]))).ok();
+    let status = git(worktree, &["status", "--porcelain"]);
+
+    let response = app.get(format!("/efforts/{}/change", effort.id)).await;
+    response.assert_ok();
+    let change = response.json();
+    let patch = change["patch"].as_str().unwrap();
+
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
+    assert!(patch.contains("+Says hello."), "{patch}");
+    assert!(patch.contains("+++ b/notes.txt"), "{patch}");
+    assert!(!patch.contains("debug.log"), "{patch}");
+    assert_eq!(
+        change["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["path"] == "README.md")
+            .cloned(),
+        Some(
+            json!({ "path": "README.md", "old_path": null, "status": "modified", "added": 2, "removed": 0, "too_large": false })
+        )
+    );
+
+    assert_eq!(git(worktree, &["status", "--porcelain"]), status);
+    assert_eq!(
+        std::fs::read(Path::new(&git(worktree, &["rev-parse", "--git-path", "index"]))).ok(),
+        index,
+        "computing the Change touched the Worktree's index"
+    );
+
+    // .gitignore, greeting.txt, README.md and notes.txt.
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.change", json!({ "files": 4, "added": 5, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn an_efforts_change_reports_renames_as_renames_and_binary_files_as_binary(app: Application) {
+    let effort = start_effort(&app, "change-kinds", &[]).await;
+    let worktree = Path::new(&effort.worktree_path);
+
+    git(worktree, &["mv", "README.md", "GUIDE.md"]);
+    std::fs::write(worktree.join("logo.png"), [0u8, 159, 146, 150, 0, 1, 2]).unwrap();
+    git(worktree, &["add", "-A"]);
+    git(worktree, &["commit", "-q", "-m", "rename and add a logo"]);
+
+    let files = app.get(format!("/efforts/{}/change", effort.id)).await.json()["files"].clone();
+
+    assert_eq!(
+        files,
+        json!([
+            { "path": "GUIDE.md", "old_path": "README.md", "status": "renamed", "added": 0, "removed": 0, "too_large": false },
+            { "path": "logo.png", "old_path": null, "status": "binary", "added": 0, "removed": 0, "too_large": false },
+        ])
+    );
+}
+
+#[laravel::test]
+async fn the_effort_page_hears_when_a_turn_of_one_of_its_sessions_ends(app: Application) {
+    let effort = start_effort(&app, "turn-ended", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    let mut changes = app.resolve::<SessionHub>().await.subscribe_to_changes();
+
+    app.post(format!("/sessions/{}/messages", grill.id))
+        .json(json!({ "text": "and then?" }))
+        .await
+        .assert_redirect();
+
+    eventually("the Effort to be announced as changed", async || {
+        while let Ok(change) = changes.try_recv() {
+            if change.topic == "efforts" && change.id == effort.id {
+                return Some(());
+            }
+        }
+
+        None
+    })
+    .await;
 }

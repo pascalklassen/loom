@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Wrench } from 'lucide-react';
 import { useState } from 'react';
+import { EffortChangeLink } from '@/components/effort/EffortChange';
 import { EmptyPane, PanelColumn, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
 import { Markdown } from '@/components/Markdown';
 import { Button } from '@/components/ui/button';
@@ -53,10 +54,15 @@ function ReviewAside({ effort }: Pick<EffortPageProps, 'effort'>) {
 
     if (review === null) {
         return (
-            <EmptyPane title="No review yet">
-                Claude Code reviews the Effort’s whole change against the Project’s standards and the Spec. Its findings
-                appear here.
-            </EmptyPane>
+            <>
+                <EmptyPane title="No review yet">
+                    Claude Code reviews the Effort’s whole change against the Project’s standards and the Spec. Its
+                    findings appear here.
+                </EmptyPane>
+                <div className="flex justify-center pb-6">
+                    <EffortChangeLink change={effort.change} />
+                </div>
+            </>
         );
     }
 
@@ -93,6 +99,7 @@ function ReviewAside({ effort }: Pick<EffortPageProps, 'effort'>) {
                 {review.fixed && review.findings.length > 0 && (
                     <p className="text-xs text-muted-foreground">These findings were sent to Claude Code to fix.</p>
                 )}
+                <EffortChangeLink change={effort.change} />
             </div>
             {review.summary.trim() !== '' && <Markdown>{review.summary}</Markdown>}
 

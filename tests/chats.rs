@@ -2,6 +2,7 @@ mod support;
 
 use app::models::session::state;
 use app::models::{Session, WaitingPoint};
+use app::sessions::SessionHub;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, kinds, latest_session, session_in_state, transcript};
@@ -301,4 +302,43 @@ async fn the_mcp_endpoint_needs_a_sessions_token(app: Application) {
         .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
         .await
         .assert_not_found();
+}
+
+#[laravel::test]
+async fn a_long_idle_sessions_process_is_let_go_and_its_next_message_picks_the_conversation_up(app: Application) {
+    let chat = start_chat(&app, "hello").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    let hub = app.resolve::<SessionHub>().await;
+    assert!(hub.is_running(chat.id));
+
+    app.tick("reap-idle-sessions").await.unwrap();
+    assert!(
+        hub.is_running(chat.id),
+        "a Session that was just used keeps its process"
+    );
+
+    app.travel(31.minutes());
+    app.tick("reap-idle-sessions").await.unwrap();
+
+    assert!(!hub.is_running(chat.id));
+    assert_eq!(session_in_state(chat.id, state::IDLE).await.state, state::IDLE);
+
+    app.post(format!("/sessions/{}/messages", chat.id))
+        .json(json!({ "text": "still there?" }))
+        .await
+        .assert_redirect();
+    eventually("the reply after the process was let go", async || {
+        transcript(chat.id)
+            .await
+            .iter()
+            .any(|event| event.data["text"] == "echo: still there?")
+            .then_some(())
+    })
+    .await;
+
+    assert!(
+        !kinds(chat.id).await.contains(&"notice".to_owned()),
+        "letting an idle process go is not an interruption"
+    );
 }

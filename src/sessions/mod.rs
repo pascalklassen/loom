@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use laravel::container::singleton;
 use laravel::model::{create, update};
+use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -271,6 +272,25 @@ impl SessionHub {
         if let Some(claude) = self.live.lock().expect("live sessions").remove(&session_id) {
             claude.kill();
         }
+    }
+
+    /// Lets go of the Claude Code processes of Sessions that have sat Idle for half an hour. Such a
+    /// Session stays Idle, and Claude Code picks the conversation up again with its next message.
+    pub async fn reap_idle(&self) -> laravel::Result<()> {
+        let running: Vec<i64> = self.live.lock().expect("live sessions").keys().copied().collect();
+
+        for session_id in running {
+            let quiet = match Session::find(session_id).await? {
+                Some(session) => session.state == state::IDLE && session.updated_at.plus(30.minutes()).is_past(),
+                None => true,
+            };
+
+            if quiet {
+                self.stop_process(session_id);
+            }
+        }
+
+        Ok(())
     }
 
     pub async fn notice(&self, session_id: i64, text: &str, level: &str) -> laravel::Result<()> {

@@ -85,6 +85,14 @@ export type SessionSummary = {
 
 export type EffortSession = SessionSummary & { ticket_id: number | null };
 
+/** What a Session's side panel tells beyond the Session itself. */
+export type SessionDetails = {
+    /** The Account the Session runs under, for good. */
+    account: string | null;
+    /** The branch of the Worktree an Effort Session works in. */
+    branch: string | null;
+};
+
 /* Waiting points */
 
 export type PermissionWaitingPoint = {

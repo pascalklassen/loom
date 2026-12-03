@@ -1,9 +1,9 @@
 import { Head, router } from '@inertiajs/react';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, PanelRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { choiceLabel } from '@/components/ModelPicker';
 import { PageHeader, type Crumb } from '@/components/PageHeader';
+import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
 import { SessionStateBadge } from '@/components/SessionStateBadge';
 import { Button } from '@/components/ui/button';
@@ -11,25 +11,29 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useMediaQuery } from '@/hooks/use-media-query';
+import { usePreference } from '@/hooks/use-stored-state';
 import { sessionKindLabels } from '@/lib/labels';
-import type { ClaudeInfo, SessionSummary } from '@/types';
+import type { ClaudeInfo, SessionDetails, SessionSummary } from '@/types';
 
 type ShowProps = {
     session: SessionSummary;
     project: { id: number; name: string } | null;
     effort: { id: number; title: string } | null;
-    /** The Account the Session runs under, for good. */
-    account: string | null;
+    details: SessionDetails;
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, account, claude }: ShowProps) {
+export default function Show({ session, project, effort, details, claude }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
+    const wide = useMediaQuery('(min-width: 1024px)', true);
+    const [panel, setPanel] = usePreference('session-panel', 'open');
+    const [sheetOpen, setSheetOpen] = useState(false);
+    const panelShown = wide ? panel === 'open' : sheetOpen;
+    const togglePanel = () => (wide ? setPanel(panel === 'open' ? 'closed' : 'open') : setSheetOpen(!sheetOpen));
 
     const crumbs: Crumb[] = [];
     if (project) {
@@ -38,11 +42,6 @@ export default function Show({ session, project, effort, account, claude }: Show
     if (effort) {
         crumbs.push({ label: effort.title, href: `/efforts/${effort.id}` });
     }
-
-    const model =
-        session.model === null
-            ? null
-            : choiceLabel(claude.models, { model: session.model, reasoningLevel: session.reasoning_level });
 
     return (
         <>
@@ -61,35 +60,23 @@ export default function Show({ session, project, effort, account, claude }: Show
                     </>
                 }
             >
+                <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={panelShown ? 'Hide details' : 'Show details'}
+                    aria-pressed={panelShown}
+                    title={panelShown ? 'Hide details' : 'Show details'}
+                    onClick={togglePanel}
+                >
+                    <PanelRight />
+                </Button>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <Button
-                            ref={menuButton}
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Session details and actions"
-                        >
+                        <Button ref={menuButton} variant="ghost" size="icon-sm" aria-label="Session actions">
                             <Ellipsis />
                         </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-72">
-                        <DropdownMenuLabel className="flex flex-col gap-1.5 font-normal">
-                            <span className="text-xs text-muted-foreground">Working directory</span>
-                            <span className="font-mono text-xs break-all">{session.cwd}</span>
-                            {model && (
-                                <>
-                                    <span className="mt-1 text-xs text-muted-foreground">Model</span>
-                                    <span className="text-xs">{model}</span>
-                                </>
-                            )}
-                            {account && (
-                                <>
-                                    <span className="mt-1 text-xs text-muted-foreground">Account</span>
-                                    <span className="text-xs">{account}</span>
-                                </>
-                            )}
-                        </DropdownMenuLabel>
-                        <DropdownMenuSeparator />
+                    <DropdownMenuContent align="end">
                         <DropdownMenuItem
                             variant="destructive"
                             disabled={session.state === 'ended'}
@@ -101,7 +88,21 @@ export default function Show({ session, project, effort, account, claude }: Show
                 </DropdownMenu>
             </PageHeader>
 
-            <SessionView session={session} claude={claude} />
+            <div className="flex min-h-0 flex-1">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    <SessionView session={session} claude={claude} />
+                </div>
+                {wide && panel === 'open' && <SessionSidePanel session={session} details={details} claude={claude} />}
+            </div>
+            {!wide && (
+                <SessionSidePanelSheet
+                    open={sheetOpen}
+                    onOpenChange={setSheetOpen}
+                    session={session}
+                    details={details}
+                    claude={claude}
+                />
+            )}
 
             <ConfirmDialog
                 open={ending}

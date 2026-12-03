@@ -169,6 +169,11 @@ async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Applicati
     session_in_state(grill.id, state::IDLE).await;
 
     assert_eq!(grill.cwd, effort.worktree_path);
+    app.get(format!("/sessions/{}", grill.id))
+        .await
+        .assert_inertia()
+        .component("Sessions/Show")
+        .equals("details.branch", &effort.branch);
     assert_eq!(
         transcript(grill.id).await[0].data["text"],
         "/loom:grill-with-docs Add a greeting\n\nSay hello to the user."
@@ -337,6 +342,10 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
         first_prompt.starts_with("/loom:implement Ticket 1 of 3: Greeting text"),
         "{first_prompt}"
     );
+    app.get(format!("/sessions/{}", first.session_id.unwrap()))
+        .await
+        .assert_inertia()
+        .equals("details.branch", first.branch.as_deref().unwrap());
     assert_eq!(
         Session::find_or_fail(first.session_id.unwrap())
             .await
@@ -478,7 +487,10 @@ async fn a_ticket_whose_gate_fails_goes_back_to_its_agent_with_the_output(app: A
     let effort = start_effort(
         &app,
         "gate",
-        &[("gates/broken.yaml", "when: ticket\nrun: echo nope && exit 3\n")],
+        &[(
+            "gates/broken.yaml",
+            "when: ticket\nrun: node -e \"const e=process.env;console.log([e.FORCE_COLOR,e.CLICOLOR_FORCE,e.CARGO_TERM_COLOR,e.TERM].join(' '));console.log(String.fromCharCode(27)+'[31mnope'+String.fromCharCode(27)+'[0m');process.exit(3)\"\n",
+        )],
     )
     .await;
 
@@ -498,6 +510,22 @@ async fn a_ticket_whose_gate_fails_goes_back_to_its_agent_with_the_output(app: A
         .then_some(())
     })
     .await;
+
+    let term = std::env::var("TERM").unwrap_or_else(|_| "xterm-256color".to_owned());
+    let run = GateRun::first_where(GateRun::name.eq("broken")).await.unwrap().unwrap();
+    assert!(
+        run.output.contains(&format!("1 1 always {term}")),
+        "the Gate's command must see colour forced on, but printed {:?}",
+        run.output
+    );
+    assert!(
+        run.output.contains("\u{1b}[31mnope"),
+        "the Gate's output is stored raw, colour included"
+    );
+    assert!(
+        !last_message_to(only.session_id.unwrap()).await.contains('\u{1b}'),
+        "the agent must get the Gate's output without escape codes"
+    );
 
     assert!(
         !Path::new(&effort.worktree_path).join("work.txt").exists(),

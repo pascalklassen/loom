@@ -9,6 +9,7 @@ use tokio::sync::OwnedMutexGuard;
 
 use super::estimates;
 use super::project_config::{self, ProjectConfig};
+use super::versioning::Bump;
 use super::{gates, git, github};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::stage;
@@ -359,7 +360,16 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
 
         update!(effort {
             spec_title: &title,
-            spec_body: &body
+            spec_body: &body,
+            // A Bump the user already set wins over the one the Spec proposed.
+            bump: effort
+                .bump
+                .clone()
+                .or_else(|| draft.payload["bump"].as_str().map(str::to_owned)),
+            bump_reason: effort
+                .bump_reason
+                .clone()
+                .or_else(|| draft.payload["bump_reason"].as_str().map(str::to_owned))
         })
         .await?;
 
@@ -675,7 +685,11 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     }
 
     let ticket_gates = config.gates_for("ticket");
-    let runs = gates::run(effort.id, Some(ticket.id), "ticket", &worktree, &ticket_gates).await?;
+    let checked = gates::Checked::Effort {
+        effort_id: effort.id,
+        ticket_id: Some(ticket.id),
+    };
+    let runs = gates::run(checked, "ticket", &worktree, &ticket_gates, &bump_env(&effort)).await?;
 
     if !gates::all_passed(&runs, &ticket_gates) {
         let message = format!(
@@ -786,18 +800,44 @@ pub async fn run_merge_gates(effort_id: i64) -> laravel::Result<()> {
         let project = Project::find_or_fail(effort.project_id).await?;
         let config = project_config::load(&project.path).await;
 
+        let checked = gates::Checked::Effort {
+            effort_id: effort.id,
+            ticket_id: None,
+        };
+
         gates::run(
-            effort.id,
-            None,
+            checked,
             "merge",
             &effort.worktree_path,
             &config.gates_for("merge"),
+            &bump_env(&effort),
         )
         .await?;
 
         Ok(())
     })
     .await
+}
+
+/// What a Gate of the Effort is told about its Bump. An Effort without one counts as a patch.
+fn bump_env(effort: &Effort) -> Vec<(&'static str, String)> {
+    vec![("LOOM_BUMP", effort.bump.clone().unwrap_or_else(|| "patch".to_owned()))]
+}
+
+/// The user changes how far the Effort moves the Version, which they may until it merges.
+pub async fn change_bump(mut effort: Effort, bump: Bump) -> laravel::Result<()> {
+    if effort.is_over() {
+        laravel::abort!(409, "This Effort is over, so its Bump is settled.");
+    }
+
+    update!(effort {
+        bump: bump.as_str(),
+        bump_reason: "Set by the user."
+    })
+    .await?;
+    hub().await?.changed("efforts", effort.id);
+
+    Ok(())
 }
 
 /// The PR Session handed over the title and body, so Loom pushes the branch and opens the PR.
@@ -876,6 +916,14 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 
     if let Some(blocker) = merge_gates_blocker(&effort, &config).await? {
         laravel::abort!(409, "{blocker}");
+    }
+
+    if let Some(release) = super::releases::open_release(project.id).await? {
+        laravel::abort!(
+            409,
+            "Release {} of this Project is under way. Merge once it is published or ended.",
+            release.version
+        );
     }
 
     step(effort_id, "Merging", async move {

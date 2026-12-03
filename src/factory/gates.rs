@@ -13,22 +13,45 @@ use crate::sessions::SessionHub;
 /// The end of a Gate's output is where the failure is, so that is what Loom keeps.
 const OUTPUT_LIMIT: usize = 60_000;
 
-/// Runs the Gates in `cwd`, in order, stopping at the first that doesn't pass. Returns the runs.
+/// What a run of Gates checks: an Effort's change, one Ticket of it, or a Release.
+#[derive(Debug, Clone, Copy)]
+pub enum Checked {
+    Effort { effort_id: i64, ticket_id: Option<i64> },
+    Release(i64),
+}
+
+impl Checked {
+    fn announce(self, hub: &SessionHub) {
+        match self {
+            Self::Effort { effort_id, .. } => hub.changed("efforts", effort_id),
+            Self::Release(release_id) => hub.changed("releases", release_id),
+        }
+    }
+}
+
+/// Runs the Gates in `cwd`, in order, stopping at the first that doesn't pass. Each Gate's command
+/// sees `env` (the Bump and Version it checks) beside Loom's own environment. Returns the runs.
 pub async fn run(
-    effort_id: i64,
-    ticket_id: Option<i64>,
+    checked: Checked,
     trigger: &str,
     cwd: &str,
     gates: &[Gate],
+    env: &[(&str, String)],
 ) -> laravel::Result<Vec<GateRun>> {
     let hub = laravel::resolve::<SessionHub>().await?;
     let head_sha = git::head(cwd).await.ok();
     let mut runs = Vec::new();
 
+    let (effort_id, ticket_id, release_id) = match checked {
+        Checked::Effort { effort_id, ticket_id } => (Some(effort_id), ticket_id, None),
+        Checked::Release(release_id) => (None, None, Some(release_id)),
+    };
+
     for gate in gates {
         let mut run = create!(GateRun {
             effort_id,
             ticket_id,
+            release_id,
             trigger,
             name: &gate.name,
             command: &gate.run,
@@ -37,14 +60,16 @@ pub async fn run(
             head_sha: head_sha.clone(),
         })
         .await?;
-        hub.changed("efforts", effort_id);
+        checked.announce(&hub);
 
         let seconds = timeout_seconds(&gate.timeout).unwrap_or(600);
-        let finished = Process::shell(gate.run.clone())
-            .path(cwd)
-            .timeout(seconds.seconds())
-            .run()
-            .await;
+        let mut process = Process::shell(gate.run.clone()).path(cwd);
+
+        for (name, value) in env {
+            process = process.env(*name, value.clone());
+        }
+
+        let finished = process.timeout(seconds.seconds()).run().await;
 
         let (outcome, exit_code, output) = match finished {
             Ok(result) => {
@@ -80,7 +105,7 @@ pub async fn run(
             finished_at: laravel::now()
         })
         .await?;
-        hub.changed("efforts", effort_id);
+        checked.announce(&hub);
 
         let passed = run.status == status::PASSED;
         runs.push(run);

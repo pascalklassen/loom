@@ -1,0 +1,362 @@
+mod support;
+
+use std::path::{Path, PathBuf};
+
+use app::models::effort::stage;
+use app::models::release::state;
+use app::models::{Effort, GateRun, Project, Release};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::{eventually, git, repository};
+
+const CARGO_TOML: &str = "[package]\nname = \"widget\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+const CARGO_LOCK: &str = "version = 4\n\n[[package]]\nname = \"widget\"\nversion = \"0.1.0\"\n";
+
+/// A Project whose `origin` is a bare repository beside it, with a Cargo package at 0.1.0.
+async fn versioned_project(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> (Project, PathBuf) {
+    let path = repository(name);
+    let origin = path.with_extension("origin.git");
+
+    git(
+        &path,
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    std::fs::write(path.join("Cargo.toml"), CARGO_TOML).unwrap();
+    std::fs::write(path.join("Cargo.lock"), CARGO_LOCK).unwrap();
+
+    for (file, contents) in loom_files {
+        let file = path.join(".loom").join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, contents).unwrap();
+    }
+
+    git(&path, &["add", "-A"]);
+    git(&path, &["commit", "-q", "-m", "a package"]);
+    git(&path, &["remote", "add", "origin", &origin.display().to_string()]);
+    git(&path, &["push", "-q", "origin", "main", "main:stable"]);
+
+    app.post("/projects")
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query()
+        .order_by(Project::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+
+    (project, origin)
+}
+
+/// An Effort that has already merged, as far as a Release is concerned.
+async fn merged_effort(project: &Project, title: &str, bump: Option<&str>) -> Effort {
+    create!(Effort {
+        project_id: project.id,
+        title: title,
+        idea: "",
+        slug: title.to_lowercase().replace(' ', "-"),
+        branch: format!("loom/{title}"),
+        worktree_path: "",
+        stage: stage::DONE,
+        bump: bump.map(str::to_owned),
+    })
+    .await
+    .unwrap()
+}
+
+async fn cut_release(app: &Application, project: &Project, body: Value) -> Release {
+    app.post(format!("/projects/{}/releases", project.id))
+        .json(body)
+        .await
+        .assert_redirect();
+
+    Release::query()
+        .filter(Release::project_id.eq(project.id))
+        .order_by(Release::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("a Release")
+}
+
+async fn release_in_state(release_id: i64, wanted: &str) -> Release {
+    eventually(&format!("the Release to be {wanted}"), async || {
+        Release::find(release_id)
+            .await
+            .unwrap()
+            .filter(|release| release.state == wanted && release.busy.is_none())
+    })
+    .await
+}
+
+fn node_check(condition: &str) -> String {
+    format!("when: release\nrun: 'node -e \"process.exit({condition} ? 0 : 1)\"'\n")
+}
+
+fn slashes(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
+}
+
+#[laravel::test]
+async fn a_release_takes_the_largest_bump_of_its_efforts_and_is_tagged_on_the_release_branch(app: Application) {
+    let (project, origin) = versioned_project(
+        &app,
+        "release",
+        &[
+            (
+                "config.yaml",
+                "versioning:\n  release_branch: stable\n  changelog: CHANGELOG.md\n  files:\n    - path: Cargo.toml\n      kind: cargo\n",
+            ),
+            (
+                "gates/version.yaml",
+                &node_check("process.env.LOOM_VERSION === ''0.2.0'' && process.env.LOOM_BUMP === ''minor''"),
+            ),
+        ],
+    )
+    .await;
+    git(&PathBuf::from(&project.path), &["tag", "v0.1.0"]);
+    git(&PathBuf::from(&project.path), &["push", "-q", "origin", "v0.1.0"]);
+
+    let features = merged_effort(&project, "Add greetings", Some("minor")).await;
+    merged_effort(&project, "Fix a typo", Some("patch")).await;
+    merged_effort(&project, "Write docs", Some("none")).await;
+    merged_effort(&project, "Older work", None).await;
+    let unmerged = create!(Effort {
+        project_id: project.id,
+        title: "Still in review",
+        idea: "",
+        slug: "still",
+        branch: "loom/still",
+        worktree_path: "",
+        stage: stage::REVIEW,
+        bump: Some("major".to_owned()),
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("releases.next.current", "0.1.0")
+        .equals("releases.next.version", "0.2.0")
+        .equals("releases.next.bump", "minor")
+        .has_count("releases.next.efforts", 4)
+        .equals("releases.next.efforts.3.unbumped", true);
+
+    let release = cut_release(&app, &project, json!({})).await;
+
+    assert_eq!(release.state, state::DRAFT);
+    assert_eq!(release.version, "0.2.0");
+    let features_at = release.notes.find("Add greetings").unwrap();
+    let fixes_at = release.notes.find("Fix a typo").unwrap();
+    let other_at = release.notes.find("Write docs").unwrap();
+    assert!(
+        release.notes.find("### Features").unwrap() < features_at,
+        "{}",
+        release.notes
+    );
+    assert!(features_at < release.notes.find("### Fixes").unwrap());
+    assert!(fixes_at < release.notes.find("### Other").unwrap() && other_at > fixes_at);
+    assert!(release.notes.contains("Older work"));
+    assert!(!release.notes.contains("Still in review"));
+
+    app.put(format!("/releases/{}", release.id))
+        .json(json!({ "notes": "Greetings, and a typo fixed." }))
+        .await
+        .assert_redirect();
+
+    app.post(format!("/releases/{}/approval", release.id))
+        .await
+        .assert_redirect();
+    let release = release_in_state(release.id, state::PUBLISHED).await;
+
+    assert_eq!(release.error, None);
+    assert_eq!(release.tag.as_deref(), Some("v0.2.0"));
+    assert!(release.tagged);
+
+    let manifest = git(&origin, &["show", "main:Cargo.toml"]);
+    assert!(manifest.contains("version = \"0.2.0\""), "{manifest}");
+    assert!(git(&origin, &["show", "main:Cargo.lock"]).contains("version = \"0.2.0\""));
+    let changelog = git(&origin, &["show", "main:CHANGELOG.md"]);
+    assert!(
+        changelog.contains("## v0.2.0") && changelog.contains("Greetings, and a typo fixed."),
+        "{changelog}"
+    );
+
+    let main = git(&origin, &["rev-parse", "main"]);
+    assert_eq!(
+        git(&origin, &["rev-parse", "stable"]),
+        main,
+        "the Release branch was fast-forwarded"
+    );
+    assert_eq!(git(&origin, &["rev-parse", "v0.2.0^{commit}"]), main);
+
+    let run = GateRun::first_where(GateRun::release_id.eq(release.id))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(run.status, "passed", "{}", run.output);
+
+    assert_eq!(
+        Effort::find_or_fail(features.id).await.unwrap().release_id,
+        Some(release.id)
+    );
+    assert_eq!(Effort::find_or_fail(unmerged.id).await.unwrap().release_id, None);
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("releases.next.current", "0.2.0")
+        .has_count("releases.next.efforts", 0)
+        .equals("releases.history.0.version", "0.2.0");
+}
+
+#[laravel::test]
+async fn a_release_whose_gate_fails_holds_merges_back_until_it_is_retried(app: Application) {
+    let marker = std::env::temp_dir().join(format!("loom-release-pass-{}", laravel::str::random(8)));
+    let (project, origin) = versioned_project(
+        &app,
+        "retry",
+        &[
+            (
+                "config.yaml",
+                "versioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n",
+            ),
+            (
+                "gates/marker.yaml",
+                &node_check(&format!("require(''fs'').existsSync(''{}'')", slashes(&marker))),
+            ),
+        ],
+    )
+    .await;
+    git(&PathBuf::from(&project.path), &["tag", "v0.1.0"]);
+    git(&PathBuf::from(&project.path), &["push", "-q", "origin", "v0.1.0"]);
+    merged_effort(&project, "Fix a typo", Some("patch")).await;
+    let main_before = git(&origin, &["rev-parse", "main"]);
+
+    let release = cut_release(&app, &project, json!({})).await;
+    app.post(format!("/releases/{}/approval", release.id))
+        .await
+        .assert_redirect();
+    let failed = release_in_state(release.id, state::FAILED).await;
+
+    assert!(
+        failed.error.as_deref().unwrap().contains("marker"),
+        "{:?}",
+        failed.error
+    );
+    assert!(!failed.tagged);
+    assert_eq!(git(&origin, &["rev-parse", "main"]), main_before, "nothing was pushed");
+    assert_eq!(git(&origin, &["tag", "--list", "v0.1.1"]), "");
+
+    // A Release under way holds the Project's merges back.
+    let waiting = create!(Effort {
+        project_id: project.id,
+        title: "Ready to merge",
+        idea: "",
+        slug: "ready",
+        branch: "loom/ready",
+        worktree_path: "",
+        stage: stage::MERGE,
+        pr_number: 7,
+    })
+    .await
+    .unwrap();
+    app.post(format!("/efforts/{}/merge", waiting.id))
+        .await
+        .assert_redirect();
+    let waiting = Effort::find_or_fail(waiting.id).await.unwrap();
+    assert_eq!((waiting.stage.as_str(), waiting.busy), (stage::MERGE, None));
+
+    std::fs::write(&marker, "").unwrap();
+    app.post(format!("/releases/{}/retry", release.id))
+        .await
+        .assert_redirect();
+    release_in_state(release.id, state::PUBLISHED).await;
+
+    assert!(git(&origin, &["show", "main:Cargo.toml"]).contains("version = \"0.1.1\""));
+    assert_eq!(
+        git(&origin, &["rev-parse", "v0.1.1^{commit}"]),
+        git(&origin, &["rev-parse", "main"])
+    );
+}
+
+#[laravel::test]
+async fn the_first_release_takes_the_version_in_the_files_as_it_is(app: Application) {
+    let (project, origin) = versioned_project(
+        &app,
+        "first",
+        &[(
+            "config.yaml",
+            "versioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n",
+        )],
+    )
+    .await;
+    let main_before = git(&origin, &["rev-parse", "main"]);
+
+    let first = cut_release(&app, &project, json!({})).await;
+    assert_eq!((first.version.as_str(), first.bump.as_str()), ("0.1.0", "none"));
+
+    app.post(format!("/releases/{}/approval", first.id))
+        .await
+        .assert_redirect();
+    release_in_state(first.id, state::PUBLISHED).await;
+
+    assert_eq!(
+        git(&origin, &["rev-parse", "main"]),
+        main_before,
+        "nothing needed a version commit"
+    );
+    assert_eq!(git(&origin, &["rev-parse", "v0.1.0^{commit}"]), main_before);
+
+    // With nothing merged since, a Release needs the user's Bump or Version.
+    app.post(format!("/projects/{}/releases", project.id))
+        .json(json!({}))
+        .await
+        .assert_redirect();
+    assert_eq!(
+        Release::query()
+            .filter(Release::project_id.eq(project.id))
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+
+    app.post(format!("/projects/{}/releases", project.id))
+        .json(json!({ "bump": "none" }))
+        .await
+        .assert_redirect();
+    assert_eq!(
+        Release::query()
+            .filter(Release::project_id.eq(project.id))
+            .count()
+            .await
+            .unwrap(),
+        1,
+        "a Bump of none would release 0.1.0 again"
+    );
+
+    app.post(format!("/projects/{}/releases", project.id))
+        .json(json!({ "version": "0.0.9" }))
+        .await
+        .assert_invalid(&["version"]);
+
+    let exact = cut_release(&app, &project, json!({ "version": "1.0.0" })).await;
+    assert_eq!(
+        (exact.version.as_str(), exact.bump.as_str()),
+        ("1.0.0", "major"),
+        "the Gates are told how far a Version set by hand moves"
+    );
+
+    app.put(format!("/releases/{}", exact.id))
+        .json(json!({ "bump": "patch" }))
+        .await
+        .assert_redirect();
+    assert_eq!(Release::find_or_fail(exact.id).await.unwrap().version, "0.1.1");
+
+    app.delete(format!("/releases/{}", exact.id)).await.assert_redirect();
+    assert_eq!(Release::find_or_fail(exact.id).await.unwrap().state, state::ENDED);
+}

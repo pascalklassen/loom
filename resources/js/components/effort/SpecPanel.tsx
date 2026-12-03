@@ -3,6 +3,7 @@ import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/
 import { EmptyPane, PanelColumn, quietLink, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
 import { Markdown } from '@/components/Markdown';
 import { sessionsOfKind, specPayload } from '@/lib/effort';
+import { bumpLabels } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type { EffortPageProps } from '@/types';
 
@@ -45,6 +46,12 @@ function SpecAside({ effort, drafts }: Pick<EffortPageProps, 'effort' | 'drafts'
                         Claude Code is revising the Spec and will submit it again.
                     </p>
                 </div>
+            )}
+            {'bump' in spec && spec.bump !== null && (
+                <p className="text-sm text-muted-foreground">
+                    Bump: <span className="font-medium text-foreground">{bumpLabels[spec.bump]}</span>
+                    {spec.bump_reason ? ` · ${spec.bump_reason}` : ''}
+                </p>
             )}
             <Markdown>{spec.body}</Markdown>
             <EarlierDrafts drafts={specDrafts.slice(1)} />

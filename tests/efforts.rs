@@ -701,3 +701,102 @@ async fn a_ticket_without_a_size_is_sent_back(app: Application) {
     assert_eq!(refused["isError"], true);
     assert!(refused.to_string().contains("size"), "{refused}");
 }
+
+const VERSIONED: (&str, &str) = ("config.yaml", "versioning:\n  scheme: semver\n");
+
+async fn in_spec_stage(app: &Application, effort: &Effort) -> Session {
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    advance(app, effort, stage::SPEC).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    grill
+}
+
+#[laravel::test]
+async fn an_effort_carries_the_bump_its_spec_proposed_and_the_user_may_change_it(app: Application) {
+    let effort = start_effort(
+        &app,
+        "bump",
+        &[
+            VERSIONED,
+            (
+                "gates/bump.yaml",
+                "when: merge\nrun: 'node -e \"process.exit(process.env.LOOM_BUMP === ''major'' ? 0 : 1)\"'\n",
+            ),
+        ],
+    )
+    .await;
+    let grill = in_spec_stage(&app, &effort).await;
+
+    let unbumped = call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "No greeting." }),
+    )
+    .await;
+    assert_eq!(
+        unbumped["isError"], true,
+        "a versioned Project needs a Bump with the Spec"
+    );
+    assert!(unbumped.to_string().contains("bump"), "{unbumped}");
+
+    call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "No greeting.", "bump": "minor", "bump_reason": "A new feature." }),
+    )
+    .await;
+    let draft = pending_draft(effort.id, "spec").await;
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    settled(effort.id).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.bump", "minor")
+        .equals("effort.bump_reason", "A new feature.");
+
+    app.put(format!("/efforts/{}/bump", effort.id))
+        .json(json!({ "bump": "huge" }))
+        .await
+        .assert_invalid(&["bump"]);
+    app.put(format!("/efforts/{}/bump", effort.id))
+        .json(json!({ "bump": "major" }))
+        .await
+        .assert_redirect();
+    assert_eq!(
+        Effort::find_or_fail(effort.id).await.unwrap().bump.as_deref(),
+        Some("major")
+    );
+
+    // A Gate can check the Bump: this one passes only for a major change.
+    app.post(format!("/efforts/{}/gate-runs", effort.id))
+        .await
+        .assert_redirect();
+    settled(effort.id).await;
+
+    let run = GateRun::first_where(GateRun::name.eq("bump")).await.unwrap().unwrap();
+    assert_eq!(run.status, "passed", "{}", run.output);
+}
+
+#[laravel::test]
+async fn a_project_that_does_not_version_takes_a_spec_without_a_bump(app: Application) {
+    let effort = start_effort(&app, "unversioned", &[]).await;
+    let grill = in_spec_stage(&app, &effort).await;
+
+    let taken = call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "No greeting." }),
+    )
+    .await;
+
+    assert_eq!(taken["isError"], false);
+}

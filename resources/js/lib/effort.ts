@@ -1,4 +1,5 @@
 import type {
+    Bump,
     Draft,
     DraftTicket,
     EffortSession,
@@ -16,6 +17,10 @@ function isStrings(value: unknown): value is string[] {
     return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
+function isBump(value: unknown): value is Bump {
+    return value === 'none' || value === 'patch' || value === 'minor' || value === 'major';
+}
+
 /** A Draft's payload is untyped JSON: read it only when it has the shape its kind promises. */
 export function specPayload(draft: Draft): SpecDraftPayload | null {
     const payload = draft.payload;
@@ -23,7 +28,12 @@ export function specPayload(draft: Draft): SpecDraftPayload | null {
         isRecord(payload) &&
         typeof payload.title === 'string' &&
         typeof payload.body === 'string'
-        ? { title: payload.title, body: payload.body }
+        ? {
+              title: payload.title,
+              body: payload.body,
+              bump: isBump(payload.bump) ? payload.bump : null,
+              bump_reason: typeof payload.bump_reason === 'string' ? payload.bump_reason : null,
+          }
         : null;
 }
 

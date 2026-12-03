@@ -1,4 +1,14 @@
-import type { DraftStatus, GateStatus, PermissionMode, SessionKind, SessionState, Stage, TicketState } from '@/types';
+import type {
+    Bump,
+    DraftStatus,
+    GateStatus,
+    PermissionMode,
+    SessionKind,
+    SessionState,
+    ReleaseState,
+    Stage,
+    TicketState,
+} from '@/types';
 
 export const sessionStateLabels: Record<SessionState, string> = {
     working: 'Working',
@@ -110,3 +120,21 @@ export function formatCost(usd: number): string {
 export function plural(count: number, singular: string, pluralForm: string = `${singular}s`): string {
     return `${count} ${count === 1 ? singular : pluralForm}`;
 }
+
+export const bumps: { value: Bump; label: string; hint: string }[] = [
+    { value: 'major', label: 'Major', hint: 'A breaking change' },
+    { value: 'minor', label: 'Minor', hint: 'A new feature' },
+    { value: 'patch', label: 'Patch', hint: 'A fix' },
+    { value: 'none', label: 'None', hint: 'Docs, tests or tooling: the Version stays' },
+];
+
+export const bumpLabels: Record<Bump, string> = { major: 'Major', minor: 'Minor', patch: 'Patch', none: 'None' };
+
+export const releaseStateLabels: Record<ReleaseState, string> = {
+    draft: 'Draft',
+    gating: 'Gating',
+    publishing: 'Publishing',
+    published: 'Published',
+    failed: 'Failed',
+    ended: 'Ended',
+};

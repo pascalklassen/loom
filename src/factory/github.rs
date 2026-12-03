@@ -175,6 +175,39 @@ pub async fn merge_pull_request(cwd: &str, number: i64, method: &str) -> laravel
     Ok(())
 }
 
+/// Publishes the tag as a GitHub release with its notes and files, and returns its page. It is
+/// made as a draft first, so nobody sees it before every file is attached; a retry picks it up.
+pub async fn publish_release(cwd: &str, tag: &str, notes: &str, files: &[String]) -> laravel::Result<String> {
+    if gh(cwd, &["release", "view", tag], None).await.is_err() {
+        gh(
+            cwd,
+            &[
+                "release",
+                "create",
+                tag,
+                "--draft",
+                "--verify-tag",
+                "--title",
+                tag,
+                "--notes-file",
+                "-",
+            ],
+            Some(notes),
+        )
+        .await?;
+    }
+
+    if !files.is_empty() {
+        let mut arguments = vec!["release", "upload", tag, "--clobber"];
+        arguments.extend(files.iter().map(String::as_str));
+        gh(cwd, &arguments, None).await?;
+    }
+
+    gh(cwd, &["release", "edit", tag, "--draft=false"], None).await?;
+
+    gh(cwd, &["release", "view", tag, "--json", "url", "--jq", ".url"], None).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -14,7 +14,7 @@ This skill takes the current conversation context and codebase understanding and
 
 Check with the user that these seams match their expectations.
 
-3. Write the Spec using the template below, then submit it to Loom: call `mcp__loom__submit_spec` with a short `title` and the filled-in template as `body`, and end your turn. If the tool is not directly callable, load it with ToolSearch.
+3. Write the Spec using the template below, then submit it to Loom: call `mcp__loom__submit_spec` with a short `title` and the filled-in template as `body`, and end your turn. When the Project versions its Releases, also pass a `bump` (major for a breaking change, minor for a feature, patch for a fix, none for docs, tests or tooling) and a one-line `bump_reason`; Loom refuses the Spec without them. If the tool is not directly callable, load it with ToolSearch.
 
 Loom holds the Spec as a Draft, which the user approves or sends back. When they send it back, their comment arrives as the next user message: apply it and submit the whole Spec again.
 

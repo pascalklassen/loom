@@ -39,12 +39,32 @@ A Project tells Loom about itself in a `.loom` folder, read from the Project's m
 
 ```
 .loom/
-  config.yaml        base_branch, parallel_tickets, merge_method, and per Stage: skill, permission_mode, model
-  gates/<name>.yaml  one Gate each: when (ticket or merge), run (a shell command), timeout (90s, 10m, 1h)
-  worktrees/         where Loom keeps an Effort's Worktrees; git never sees it
+  config.yaml            base_branch, parallel_tickets, merge_method, per Stage: skill, permission_mode, model,
+                         and versioning (below)
+  gates/<name>.yaml      one Gate each: when (ticket, merge or release), run (a shell command), timeout (90s, 10m, 1h)
+  artifacts/<name>.yaml  one Artifact each, built for every Release: run, files (`*` and `{version}` allowed), timeout
+  worktrees/             where Loom keeps an Effort's Worktrees; git never sees it
 ```
 
 A Project without the folder still works: its Efforts use the defaults and have no Gates. Loom's own `.loom` is an example.
+
+A Project that cuts Releases says how in a `versioning` block. Without one, Loom never touches its version:
+
+```yaml
+versioning:
+  scheme: semver           # the only scheme yet; `off` turns Releases off
+  source: tag              # where the current Version is read: tag, or the path of one of the files
+  tag: v{version}          # how a Version is tagged; `none` for no tags
+  release_branch: main     # fast-forwarded to the Base branch for each Release; the Base branch by default
+  changelog: CHANGELOG.md  # optional: each Release's notes are added on top
+  files:                   # rewritten in the version commit
+    - path: Cargo.toml
+      kind: cargo          # cargo (also moves Cargo.lock), npm, pyproject
+    - path: src/version.py
+      pattern: "VERSION = '(.*)'"  # or a regex whose first group is the version
+```
+
+Every Gate sees the Bump it checks as `LOOM_BUMP`, and a Release's Gates also see `LOOM_VERSION`, so a Gate such as `cargo semver-checks --release-type $LOOM_BUMP` can check that a Bump is right.
 
 ## Checking a change
 

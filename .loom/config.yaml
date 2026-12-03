@@ -2,3 +2,8 @@
 base_branch: dev
 parallel_tickets: 3
 merge_method: merge
+versioning:
+    release_branch: main
+    files:
+        - path: Cargo.toml
+          kind: cargo

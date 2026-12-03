@@ -27,6 +27,11 @@ pub struct Effort {
     /// The model the user picked for the current Stage's Sessions, over the Project's default.
     pub stage_model: Option<String>,
     pub stage_reasoning_level: Option<String>,
+    /// How far the Effort moves the Version, as proposed with its Spec or set by the user.
+    pub bump: Option<String>,
+    pub bump_reason: Option<String>,
+    /// The Release the Effort went out in, once one was cut after it merged.
+    pub release_id: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { ArrowRight, CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { BumpSelect } from '@/components/BumpSelect';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { GatesPanel } from '@/components/effort/GatesPanel';
 import { ImplementPanel } from '@/components/effort/ImplementPanel';
@@ -104,6 +105,18 @@ export default function Show(props: EffortPageProps) {
                     </span>
                 }
             >
+                {project.versioned && (
+                    <BumpSelect
+                        quiet
+                        value={effort.bump}
+                        disabled={over}
+                        placeholder="Bump: not set"
+                        onChange={(bump) =>
+                            router.put(`/efforts/${effort.id}/bump`, { bump }, { preserveScroll: true })
+                        }
+                        className="hidden sm:flex"
+                    />
+                )}
                 {next !== null && choice !== null && (
                     <ModelPicker
                         models={props.claude.models}

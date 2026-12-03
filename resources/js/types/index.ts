@@ -10,6 +10,8 @@ export type Stage = 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gat
 export type TicketState = 'pending' | 'running' | 'checking' | 'done' | 'stuck';
 export type DraftStatus = 'pending' | 'approved' | 'changes_requested' | 'superseded';
 export type GateStatus = 'running' | 'passed' | 'failed' | 'errored';
+export type Bump = 'none' | 'patch' | 'minor' | 'major';
+export type ReleaseState = 'draft' | 'gating' | 'publishing' | 'published' | 'failed' | 'ended';
 
 /* Shared props */
 
@@ -140,16 +142,16 @@ export type StreamItem =
 export type StreamItemKind = StreamItem['kind'];
 
 /** One `update` event of `GET /events`. */
-export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects'; id: number };
+export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects' | 'releases'; id: number };
 
 /* Projects and Efforts */
 
-export type Gate = { name: string; kind: string; when: 'ticket' | 'merge'; run: string; timeout: string };
+export type Gate = { name: string; kind: string; when: 'ticket' | 'merge' | 'release'; run: string; timeout: string };
 
 export type GateRun = {
     id: number;
     ticket_id: number | null;
-    trigger: 'ticket' | 'merge';
+    trigger: 'ticket' | 'merge' | 'release';
     name: string;
     command: string;
     status: GateStatus;
@@ -159,7 +161,7 @@ export type GateRun = {
     finished_at: string | null;
 };
 
-export type SpecDraftPayload = { title: string; body: string };
+export type SpecDraftPayload = { title: string; body: string; bump: Bump | null; bump_reason: string | null };
 
 export type DraftTicket = {
     title: string;
@@ -230,9 +232,59 @@ export type Effort = {
         model: { model: string | null; reasoning_level: string | null } | null;
     } | null;
     ended_at: string | null;
+    /** How far the Effort moves the Version, once its Spec proposed one or the user set it. */
+    bump: Bump | null;
+    bump_reason: string | null;
+    release_id: number | null;
 };
 
-export type EffortProject = { id: number; name: string; base_branch: string; has_remote: boolean };
+export type EffortProject = {
+    id: number;
+    name: string;
+    base_branch: string;
+    has_remote: boolean;
+    /** Whether the Project cuts versioned Releases, so its Efforts carry a Bump. */
+    versioned: boolean;
+};
+
+/* Releases */
+
+export type Versioning = {
+    scheme: string;
+    source: string;
+    tag: string | null;
+    release_branch: string;
+    changelog: string | null;
+    files: { path: string }[];
+};
+
+export type Artifact = { name: string; run: string; files: string[]; timeout: string };
+
+export type Release = {
+    id: number;
+    project_id: number;
+    state: ReleaseState;
+    version: string;
+    bump: Bump;
+    notes: string;
+    tag: string | null;
+    tagged: boolean;
+    url: string | null;
+    busy: string | null;
+    error: string | null;
+    published_at: string | null;
+    created_at: string;
+};
+
+/** The Release a Project would cut now. */
+export type ReleasePreview = {
+    current: string;
+    version: string;
+    bump: Bump;
+    released_before: boolean;
+    efforts: { id: number; title: string; bump: Bump | null; unbumped: boolean }[];
+    blocked: string | null;
+};
 
 /** The props of `Efforts/Show`, which its Stage panels share. */
 export type EffortPageProps = {

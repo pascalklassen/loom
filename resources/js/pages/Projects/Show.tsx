@@ -1,7 +1,8 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { CircleAlert, MessageSquarePlus, Plus } from 'lucide-react';
+import { CircleAlert, MessageSquarePlus, Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
+import { BumpSelect } from '@/components/BumpSelect';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -17,9 +18,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
+import { bumpLabels, releaseStateLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import type { ClaudeInfo, Gate, SessionState, Stage } from '@/types';
+import type { Bump, ClaudeInfo, Gate, Release, ReleasePreview, SessionState, Stage, Versioning } from '@/types';
 
 type ShowProps = {
     project: { id: number; name: string; path: string; has_remote: boolean };
@@ -30,10 +31,24 @@ type ShowProps = {
         parallel_tickets: number;
         merge_method: string;
         gates: Gate[];
+        versioning: Versioning | null;
     };
     chats: { id: number; title: string; state: SessionState; updated_at: string }[];
     efforts: { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean; updated_at: string }[];
     claude: ClaudeInfo;
+    releases: {
+        /** The Release the Project would cut now; null while one is under way or it doesn't version. */
+        next: ReleasePreview | null;
+        next_error: string | null;
+        /** Newest first. */
+        history: Release[];
+    };
+};
+
+const gateTriggers: Record<Gate['when'], string> = {
+    ticket: 'A Ticket merges',
+    merge: 'The Effort merges',
+    release: 'A Release is tagged',
 };
 
 const rowLink =
@@ -105,6 +120,148 @@ function StartEffortDialog({ projectId }: { projectId: number }) {
                 </Form>
             </DialogContent>
         </Dialog>
+    );
+}
+
+function CutReleaseDialog({ projectId, next }: { projectId: number; next: ReleasePreview }) {
+    const [open, setOpen] = useState(false);
+    const [bump, setBump] = useState<Bump | null>(null);
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button size="sm" variant="outline">
+                    <Tag data-icon="inline-start" />
+                    Cut a Release
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <Form
+                    action={`/projects/${projectId}/releases`}
+                    method="post"
+                    transform={(data) => ({ ...data, bump: bump ?? undefined })}
+                    onSuccess={() => setOpen(false)}
+                    className="grid gap-4"
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle>Cut a Release</DialogTitle>
+                                <DialogDescription>
+                                    {next.released_before
+                                        ? `The Efforts merged since ${next.current} make it ${next.version}.`
+                                        : `Nothing has been released yet, so the first Release is ${next.version} as the files say.`}{' '}
+                                    Loom prepares a Draft with its Release notes for you to check before anything is
+                                    pushed or tagged.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="grid gap-1.5">
+                                <Label>Bump</Label>
+                                <BumpSelect
+                                    value={bump}
+                                    onChange={setBump}
+                                    placeholder={`As the Efforts say: ${bumpLabels[next.bump]}`}
+                                    className="w-full"
+                                />
+                            </div>
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="release-version">Or an exact Version</Label>
+                                <Input
+                                    id="release-version"
+                                    name="version"
+                                    autoComplete="off"
+                                    placeholder={next.version}
+                                    aria-invalid={errors.version ? true : undefined}
+                                />
+                                {errors.version && <p className="text-sm text-destructive">{errors.version}</p>}
+                            </div>
+                            <DialogFooter>
+                                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={processing}>
+                                    Prepare the Draft
+                                </Button>
+                            </DialogFooter>
+                        </>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function Releases({ project, releases }: Pick<ShowProps, 'project' | 'releases'>) {
+    const { next, history } = releases;
+
+    return (
+        <div className="flex flex-col gap-3">
+            {releases.next_error !== null && (
+                <Alert variant="destructive">
+                    <CircleAlert />
+                    <AlertTitle>Loom can't work out the next Version</AlertTitle>
+                    <AlertDescription className="whitespace-pre-wrap">{releases.next_error}</AlertDescription>
+                </Alert>
+            )}
+            {next !== null && (
+                <div className="flex flex-col gap-3 rounded-xl border p-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <p className="text-sm">
+                            Next: <span className="font-mono font-medium">{next.version}</span>
+                            <span className="text-muted-foreground">
+                                {next.released_before
+                                    ? ` · ${bumpLabels[next.bump]} from ${next.current}`
+                                    : ' · the first Release'}
+                            </span>
+                        </p>
+                        <div className="ml-auto">
+                            <CutReleaseDialog projectId={project.id} next={next} />
+                        </div>
+                    </div>
+                    {next.blocked !== null && <p className="text-sm text-muted-foreground">{next.blocked}</p>}
+                    {next.efforts.length > 0 && (
+                        <ul className="flex flex-col gap-1 text-sm">
+                            {next.efforts.map((effort) => (
+                                <li key={effort.id} className="flex items-center gap-2">
+                                    <Link href={`/efforts/${effort.id}`} className="min-w-0 truncate hover:underline">
+                                        {effort.title}
+                                    </Link>
+                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                        {effort.bump === null ? 'Patch' : bumpLabels[effort.bump]}
+                                    </span>
+                                    {effort.unbumped && (
+                                        <span className={cn('shrink-0 text-xs', attentionText)}>
+                                            merged without a Bump
+                                        </span>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            )}
+            {history.length === 0 ? (
+                <EmptyRow>No Releases yet.</EmptyRow>
+            ) : (
+                <ul className="divide-y overflow-hidden rounded-xl border">
+                    {history.map((release) => (
+                        <li key={release.id}>
+                            <Link href={`/releases/${release.id}`} className={rowLink}>
+                                <span className="min-w-0 flex-1 truncate font-mono font-medium">
+                                    {release.tag ?? release.version}
+                                </span>
+                                <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
+                                    {releaseStateLabels[release.state]}
+                                </span>
+                                <span className="hidden w-28 shrink-0 text-right text-xs text-muted-foreground sm:inline">
+                                    {timeAgo(release.published_at ?? release.created_at)}
+                                </span>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
     );
 }
 
@@ -189,9 +346,7 @@ function Configuration({ config, hasRemote }: Pick<ShowProps, 'config'> & { hasR
                                             {gate.kind}
                                         </span>
                                     </th>
-                                    <td className="px-4 py-2 text-muted-foreground">
-                                        {gate.when === 'ticket' ? 'A Ticket merges' : 'The Effort merges'}
-                                    </td>
+                                    <td className="px-4 py-2 text-muted-foreground">{gateTriggers[gate.when]}</td>
                                     <td className="px-4 py-2 font-mono text-xs">{gate.run}</td>
                                     <td className="px-4 py-2 text-muted-foreground">{gate.timeout}</td>
                                 </tr>
@@ -204,7 +359,7 @@ function Configuration({ config, hasRemote }: Pick<ShowProps, 'config'> & { hasR
     );
 }
 
-export default function Show({ project, config, chats, efforts }: ShowProps) {
+export default function Show({ project, config, chats, efforts, releases }: ShowProps) {
     return (
         <>
             <Head title={project.name} />
@@ -249,6 +404,15 @@ export default function Show({ project, config, chats, efforts }: ShowProps) {
                         </ul>
                     )}
                 </Section>
+
+                {config.versioning !== null && (
+                    <Section
+                        title="Releases"
+                        description={`Numbered versions cut from ${config.versioning.release_branch}, with what merged since the last.`}
+                    >
+                        <Releases project={project} releases={releases} />
+                    </Section>
+                )}
 
                 <Section title="Chats" description="Free-form conversations with Claude Code in this Project.">
                     {chats.length === 0 ? (

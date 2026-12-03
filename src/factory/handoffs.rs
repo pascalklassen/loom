@@ -4,12 +4,13 @@
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
-use super::efforts;
+use super::versioning::Bump;
+use super::{efforts, project_config};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::stage;
 use crate::models::session::kind;
 use crate::models::waiting_point::{kind as waiting_kind, status as waiting_status};
-use crate::models::{Draft, Effort, Session, WaitingPoint};
+use crate::models::{Draft, Effort, Project, Session, WaitingPoint};
 use crate::sessions::SessionHub;
 
 pub struct Outcome {
@@ -73,10 +74,16 @@ fn definition(tool: &str) -> Value {
             &["questions"],
         ),
         "submit_spec" => (
-            "Submit the Spec as a Draft for the user to approve or send back. After calling this, end your turn.",
+            "Submit the Spec as a Draft for the user to approve or send back. When the Project versions its Releases, also propose the Effort's Bump. After calling this, end your turn.",
             json!({
                 "title": { "type": "string" },
                 "body": { "type": "string", "description": "The whole Spec, in markdown." },
+                "bump": {
+                    "type": "string",
+                    "enum": Bump::NAMES,
+                    "description": "How far this change moves the Project's Version: major for a breaking change, minor for a new feature, patch for a fix, none for docs, tests or tooling.",
+                },
+                "bump_reason": { "type": "string", "description": "Why that Bump, in one line." },
             }),
             &["title", "body"],
         ),
@@ -233,6 +240,21 @@ async fn submit_spec(session: &Session, arguments: &Value) -> laravel::Result<Ou
     };
 
     let effort = effort_of(session).await?;
+    let bump = text(arguments, "bump");
+
+    if let Some(bump) = &bump
+        && Bump::parse(bump).is_none()
+    {
+        return Ok(Outcome::refused(format!(
+            "`bump` is `{bump}`, but must be major, minor, patch or none."
+        )));
+    }
+
+    if (bump.is_none() || text(arguments, "bump_reason").is_none()) && versions_its_releases(&effort).await? {
+        return Ok(Outcome::refused(
+            "This Project versions its Releases, so the Spec needs a `bump` (major, minor, patch or none) and a one-line `bump_reason`.",
+        ));
+    }
 
     if effort.stage != stage::SPEC {
         return Ok(Outcome::refused(
@@ -245,7 +267,7 @@ async fn submit_spec(session: &Session, arguments: &Value) -> laravel::Result<Ou
         session,
         &effort,
         draft_kind::SPEC,
-        json!({ "title": title, "body": body }),
+        json!({ "title": title, "body": body, "bump": bump, "bump_reason": text(arguments, "bump_reason") }),
     )
     .await?;
 
@@ -404,6 +426,12 @@ async fn submit_pr_body(session: &Session, arguments: &Value) -> laravel::Result
     efforts::pull_request_written(effort, &title, &body).await?;
 
     Ok(Outcome::done("Loom is opening the pull request. End your turn now."))
+}
+
+async fn versions_its_releases(effort: &Effort) -> laravel::Result<bool> {
+    let project = Project::find_or_fail(effort.project_id).await?;
+
+    Ok(project_config::load(&project.path).await.versioning.is_some())
 }
 
 async fn effort_of(session: &Session) -> laravel::Result<Effort> {

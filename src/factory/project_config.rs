@@ -6,6 +6,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::git;
+use super::versioning::FileKind;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectConfig {
@@ -19,6 +20,38 @@ pub struct ProjectConfig {
     #[serde(skip)]
     stages: HashMap<String, StageFile>,
     pub gates: Vec<Gate>,
+    /// How the Project numbers its Releases; none when it doesn't cut Releases.
+    pub versioning: Option<Versioning>,
+    pub artifacts: Vec<Artifact>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Versioning {
+    pub scheme: String,
+    /// Where the current Version is read: `tag`, or the path of one of the version files.
+    pub source: String,
+    /// How a Version is written as a tag, such as `v{version}`; none when Releases aren't tagged.
+    pub tag: Option<String>,
+    pub release_branch: String,
+    /// The file Release notes are added to, if the Project keeps one.
+    pub changelog: Option<String>,
+    pub files: Vec<VersionFile>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct VersionFile {
+    pub path: String,
+    #[serde(skip)]
+    pub kind: FileKind,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Artifact {
+    pub name: String,
+    pub run: String,
+    /// The files the command builds, relative to the repository; `{version}` is the Release's Version.
+    pub files: Vec<String>,
+    pub timeout: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -47,6 +80,36 @@ struct ConfigFile {
     merge_method: Option<String>,
     #[serde(default)]
     stages: HashMap<String, StageFile>,
+    versioning: Option<VersioningFile>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VersioningFile {
+    scheme: Option<String>,
+    source: Option<String>,
+    tag: Option<String>,
+    release_branch: Option<String>,
+    changelog: Option<String>,
+    #[serde(default)]
+    files: Vec<VersionFileEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct VersionFileEntry {
+    path: String,
+    kind: Option<String>,
+    pattern: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ArtifactFile {
+    name: Option<String>,
+    run: String,
+    files: Vec<String>,
+    timeout: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -97,6 +160,61 @@ impl ProjectConfig {
     pub fn gates_for(&self, when: &str) -> Vec<Gate> {
         self.gates.iter().filter(|gate| gate.when == when).cloned().collect()
     }
+
+    fn defaults(default_branch: &str) -> Self {
+        Self {
+            present: false,
+            error: None,
+            base_branch: default_branch.to_owned(),
+            parallel_tickets: 3,
+            merge_method: "merge".to_owned(),
+            stages: HashMap::new(),
+            gates: Vec::new(),
+            versioning: None,
+            artifacts: Vec::new(),
+        }
+    }
+
+    fn from_file(file: ConfigFile, default_branch: &str, gates: Vec<Gate>, artifacts: Vec<Artifact>) -> Self {
+        let defaults = Self::defaults(default_branch);
+        let base_branch = file.base_branch.unwrap_or(defaults.base_branch);
+        let versioning = file
+            .versioning
+            .filter(|versioning| versioning.scheme.as_deref() != Some("off"))
+            .map(|versioning| Versioning {
+                scheme: versioning.scheme.unwrap_or_else(|| "semver".to_owned()),
+                source: versioning.source.unwrap_or_else(|| "tag".to_owned()),
+                tag: match versioning.tag.as_deref() {
+                    Some("none") => None,
+                    Some(tag) => Some(tag.to_owned()),
+                    None => Some("v{version}".to_owned()),
+                },
+                release_branch: versioning.release_branch.unwrap_or_else(|| base_branch.clone()),
+                changelog: versioning.changelog,
+                files: versioning
+                    .files
+                    .into_iter()
+                    .filter_map(|entry| {
+                        Some(VersionFile {
+                            kind: file_kind(&entry).ok()?,
+                            path: entry.path,
+                        })
+                    })
+                    .collect(),
+            });
+
+        Self {
+            present: true,
+            parallel_tickets: file.parallel_tickets.unwrap_or(3).clamp(1, 12),
+            merge_method: file.merge_method.unwrap_or(defaults.merge_method),
+            stages: file.stages,
+            base_branch,
+            gates,
+            versioning,
+            artifacts,
+            ..defaults
+        }
+    }
 }
 
 /// Reads the Project's `.loom` folder from its main checkout, so an Effort can't loosen the Gates
@@ -105,37 +223,21 @@ pub async fn load(project_path: &str) -> ProjectConfig {
     let folder = Path::new(project_path).join(".loom");
     let default_branch = git::default_branch(project_path).await;
 
-    let defaults = |present: bool, error: Option<String>| ProjectConfig {
-        present,
-        error,
-        base_branch: default_branch.clone(),
-        parallel_tickets: 3,
-        merge_method: "merge".to_owned(),
-        stages: HashMap::new(),
-        gates: Vec::new(),
-    };
-
     if !folder.is_dir() {
-        return defaults(false, None);
+        return ProjectConfig::defaults(&default_branch);
     }
 
     match read(&folder).await {
-        Ok((file, gates)) => {
-            let mut config = defaults(true, None);
-
-            config.base_branch = file.base_branch.unwrap_or(config.base_branch);
-            config.parallel_tickets = file.parallel_tickets.unwrap_or(3).clamp(1, 12);
-            config.merge_method = file.merge_method.unwrap_or(config.merge_method);
-            config.stages = file.stages;
-            config.gates = gates;
-
-            config
-        }
-        Err(error) => defaults(true, Some(error)),
+        Ok((file, gates, artifacts)) => ProjectConfig::from_file(file, &default_branch, gates, artifacts),
+        Err(error) => ProjectConfig {
+            present: true,
+            error: Some(error),
+            ..ProjectConfig::defaults(&default_branch)
+        },
     }
 }
 
-async fn read(folder: &Path) -> Result<(ConfigFile, Vec<Gate>), String> {
+async fn read(folder: &Path) -> Result<(ConfigFile, Vec<Gate>, Vec<Artifact>), String> {
     let config_path = folder.join("config.yaml");
 
     let file = match tokio::fs::read_to_string(&config_path).await {
@@ -143,39 +245,52 @@ async fn read(folder: &Path) -> Result<(ConfigFile, Vec<Gate>), String> {
         Err(_) => ConfigFile::default(),
     };
 
-    let mut gates = Vec::new();
+    let mut gates = read_folder(folder, "gates", parse_gate).await?;
+    gates.sort_by(|left, right| left.name.cmp(&right.name));
+    let mut artifacts = read_folder(folder, "artifacts", parse_artifact).await?;
+    artifacts.sort_by(|left, right| left.name.cmp(&right.name));
 
-    if let Ok(mut entries) = tokio::fs::read_dir(folder.join("gates")).await {
-        while let Ok(Some(entry)) = entries.next_entry().await {
-            let path = entry.path();
-            let is_yaml = path
-                .extension()
-                .is_some_and(|extension| extension == "yaml" || extension == "yml");
+    Ok((file, gates, artifacts))
+}
 
-            if !is_yaml {
-                continue;
-            }
+/// Parses each YAML file in a folder of `.loom`, named after its file unless it names itself.
+async fn read_folder<T>(
+    folder: &Path,
+    name: &str,
+    parse: fn(&str, &str) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
+    let mut parsed = Vec::new();
+    let Ok(mut entries) = tokio::fs::read_dir(folder.join(name)).await else {
+        return Ok(parsed);
+    };
 
-            let stem = path
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or("gate")
-                .to_owned();
-            let shown = format!(
-                ".loom/gates/{}",
-                path.file_name().and_then(|name| name.to_str()).unwrap_or_default()
-            );
-            let text = tokio::fs::read_to_string(&path)
-                .await
-                .map_err(|error| format!("{shown}: {error}"))?;
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let path = entry.path();
+        let is_yaml = path
+            .extension()
+            .is_some_and(|extension| extension == "yaml" || extension == "yml");
 
-            gates.push(parse_gate(&stem, &text).map_err(|error| format!("{shown}: {error}"))?);
+        if !is_yaml {
+            continue;
         }
+
+        let stem = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or(name)
+            .to_owned();
+        let shown = format!(
+            ".loom/{name}/{}",
+            path.file_name().and_then(|name| name.to_str()).unwrap_or_default()
+        );
+        let text = tokio::fs::read_to_string(&path)
+            .await
+            .map_err(|error| format!("{shown}: {error}"))?;
+
+        parsed.push(parse(&stem, &text).map_err(|error| format!("{shown}: {error}"))?);
     }
 
-    gates.sort_by(|left, right| left.name.cmp(&right.name));
-
-    Ok((file, gates))
+    Ok(parsed)
 }
 
 fn parse_config(text: &str) -> Result<ConfigFile, String> {
@@ -215,7 +330,85 @@ fn parse_config(text: &str) -> Result<ConfigFile, String> {
         }
     }
 
+    if let Some(versioning) = &file.versioning {
+        check_versioning(versioning)?;
+    }
+
     Ok(file)
+}
+
+fn check_versioning(versioning: &VersioningFile) -> Result<(), String> {
+    let scheme = versioning.scheme.as_deref().unwrap_or("semver");
+
+    if scheme == "off" {
+        return Ok(());
+    }
+
+    if scheme != "semver" {
+        return Err(format!(
+            "versioning.scheme is `{scheme}`, but the only scheme Loom follows yet is semver (or off)"
+        ));
+    }
+
+    for entry in &versioning.files {
+        file_kind(entry).map_err(|error| format!("versioning.files `{}`: {error}", entry.path))?;
+    }
+
+    let source = versioning.source.as_deref().unwrap_or("tag");
+
+    if source != "tag" && !versioning.files.iter().any(|entry| entry.path == source) {
+        return Err(format!(
+            "versioning.source is `{source}`, which is neither tag nor one of versioning.files"
+        ));
+    }
+
+    match versioning.tag.as_deref() {
+        Some("none") if source == "tag" => Err(
+            "versioning.tag is none, so the Version can't be read from tags: name a version file as versioning.source"
+                .to_owned(),
+        ),
+        Some(tag) if tag != "none" && !tag.contains("{version}") => {
+            Err(format!("versioning.tag is `{tag}`, but must contain {{version}}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn file_kind(entry: &VersionFileEntry) -> Result<FileKind, String> {
+    match (entry.kind.as_deref(), &entry.pattern) {
+        (Some("cargo"), None) => Ok(FileKind::Cargo),
+        (Some("npm"), None) => Ok(FileKind::Npm),
+        (Some("pyproject"), None) => Ok(FileKind::Pyproject),
+        (None, Some(pattern)) => {
+            regex::Regex::new(pattern).map_err(|error| format!("the pattern is not a regex: {error}"))?;
+
+            Ok(FileKind::Pattern(pattern.clone()))
+        }
+        (Some(kind), None) => Err(format!("kind is `{kind}`, but must be cargo, npm or pyproject")),
+        _ => Err("give it either a kind or a pattern".to_owned()),
+    }
+}
+
+fn parse_artifact(file_stem: &str, text: &str) -> Result<Artifact, String> {
+    let file: ArtifactFile = serde_saphyr::from_str(text).map_err(|error| error.to_string())?;
+
+    if file.run.trim().is_empty() {
+        return Err("run is empty".to_owned());
+    }
+
+    if file.files.is_empty() {
+        return Err("files is empty: name what the command builds".to_owned());
+    }
+
+    let timeout = file.timeout.unwrap_or_else(|| "30m".to_owned());
+    timeout_seconds(&timeout).ok_or_else(|| format!("timeout is `{timeout}`, but must look like 90s, 10m or 1h"))?;
+
+    Ok(Artifact {
+        name: file.name.unwrap_or_else(|| file_stem.to_owned()),
+        run: file.run,
+        files: file.files,
+        timeout,
+    })
 }
 
 fn parse_gate(file_stem: &str, text: &str) -> Result<Gate, String> {
@@ -228,8 +421,8 @@ fn parse_gate(file_stem: &str, text: &str) -> Result<Gate, String> {
         ));
     }
 
-    if file.when != "ticket" && file.when != "merge" {
-        return Err(format!("when is `{}`, but must be ticket or merge", file.when));
+    if !["ticket", "merge", "release"].contains(&file.when.as_str()) {
+        return Err(format!("when is `{}`, but must be ticket, merge or release", file.when));
     }
 
     if file.run.trim().is_empty() {
@@ -264,6 +457,7 @@ pub fn timeout_seconds(timeout: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::factory::versioning::FileKind;
 
     #[test]
     fn a_gate_file_declares_a_command_and_when_it_runs() {
@@ -289,7 +483,7 @@ mod tests {
     fn a_gate_file_with_an_unknown_trigger_is_refused() {
         let error = parse_gate("test", "when: push\nrun: cargo test\n").unwrap_err();
 
-        assert!(error.contains("must be ticket or merge"), "{error}");
+        assert!(error.contains("must be ticket, merge or release"), "{error}");
     }
 
     #[test]
@@ -323,5 +517,164 @@ mod tests {
         assert_eq!(timeout_seconds("1h"), Some(3600));
         assert_eq!(timeout_seconds("10"), None);
         assert_eq!(timeout_seconds("0m"), None);
+    }
+
+    fn config_from(text: &str) -> ProjectConfig {
+        let file = parse_config(text).unwrap();
+
+        ProjectConfig::from_file(file, "main", Vec::new(), Vec::new())
+    }
+
+    #[test]
+    fn a_project_versions_its_releases_only_when_it_says_so() {
+        let config = config_from(
+            "base_branch: dev
+",
+        );
+        assert!(config.versioning.is_none());
+
+        let config = config_from(
+            "versioning:
+  scheme: off
+",
+        );
+        assert!(config.versioning.is_none());
+    }
+
+    #[test]
+    fn versioning_defaults_to_semver_tags_on_the_base_branch() {
+        let config = config_from(
+            "base_branch: dev
+versioning:
+  files:
+    - path: Cargo.toml
+      kind: cargo
+",
+        );
+        let versioning = config.versioning.unwrap();
+
+        assert_eq!(versioning.scheme, "semver");
+        assert_eq!(versioning.source, "tag");
+        assert_eq!(versioning.tag.as_deref(), Some("v{version}"));
+        assert_eq!(versioning.release_branch, "dev");
+        assert_eq!(versioning.changelog, None);
+        assert_eq!(versioning.files[0].path, "Cargo.toml");
+        assert_eq!(versioning.files[0].kind, FileKind::Cargo);
+    }
+
+    #[test]
+    fn versioning_names_its_source_tags_branch_changelog_and_files() {
+        let config = config_from(
+            "versioning:
+  source: version.py
+  tag: none
+  release_branch: main
+  changelog: CHANGELOG.md
+  files:
+    - path: version.py
+      pattern: \"VERSION = '(.*)'\"
+",
+        );
+        let versioning = config.versioning.unwrap();
+
+        assert_eq!(versioning.source, "version.py");
+        assert_eq!(versioning.tag, None);
+        assert_eq!(versioning.release_branch, "main");
+        assert_eq!(versioning.changelog.as_deref(), Some("CHANGELOG.md"));
+        assert_eq!(versioning.files[0].kind, FileKind::Pattern("VERSION = '(.*)'".into()));
+    }
+
+    #[test]
+    fn a_versioning_block_loom_cannot_follow_is_refused() {
+        let refused = |text: &str, expected: &str| {
+            let error = parse_config(text).unwrap_err();
+            assert!(error.contains(expected), "{error}");
+        };
+
+        refused(
+            "versioning:
+  scheme: calver
+",
+            "scheme",
+        );
+        refused(
+            "versioning:
+  files:
+    - path: a.txt
+",
+            "kind or a pattern",
+        );
+        refused(
+            "versioning:
+  files:
+    - path: a.gradle
+      kind: gradle
+",
+            "kind",
+        );
+        refused(
+            "versioning:
+  files:
+    - path: a.txt
+      pattern: \"(\"
+",
+            "pattern",
+        );
+        refused(
+            "versioning:
+  source: VERSION
+",
+            "VERSION",
+        );
+        refused(
+            "versioning:
+  tag: latest
+",
+            "{version}",
+        );
+        refused(
+            "versioning:
+  tag: none
+",
+            "source",
+        );
+    }
+
+    #[test]
+    fn a_release_gate_runs_before_a_release_is_tagged() {
+        let gate = parse_gate(
+            "package",
+            "when: release
+run: cargo package
+",
+        )
+        .unwrap();
+
+        assert_eq!(gate.when, "release");
+    }
+
+    #[test]
+    fn an_artifact_file_declares_a_command_and_the_files_it_builds() {
+        let artifact = parse_artifact(
+            "windows",
+            "run: cargo build --release
+files:
+  - target/release/loom-{version}.exe
+",
+        )
+        .unwrap();
+
+        assert_eq!(artifact.name, "windows");
+        assert_eq!(artifact.files, vec!["target/release/loom-{version}.exe".to_owned()]);
+        assert_eq!(artifact.timeout, "30m");
+        assert!(
+            parse_artifact(
+                "empty",
+                "run: make
+files: []
+"
+            )
+            .is_err()
+        );
     }
 }

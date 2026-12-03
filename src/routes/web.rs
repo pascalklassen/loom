@@ -2,9 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    accounts, chats, current_accounts, drafts, effort_advances, effort_fixes, effort_merges, efforts, events,
-    gate_runs, home, projects, session_events, session_interrupts, session_messages, session_models, session_modes,
-    sessions, waiting_points,
+    accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_fixes, effort_merges, efforts,
+    events, gate_runs, home, projects, release_approvals, release_retries, releases, session_events,
+    session_interrupts, session_messages, session_models, session_modes, sessions, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -32,10 +32,18 @@ pub fn routes(route: &mut Router) {
     route.get("/projects/{project}", projects::show);
     route.delete("/projects/{project}", projects::destroy);
     route.post("/projects/{project}/efforts", efforts::store);
+    route.post("/projects/{project}/releases", releases::store);
+
+    route.get("/releases/{release}", releases::show);
+    route.put("/releases/{release}", releases::update);
+    route.delete("/releases/{release}", releases::destroy);
+    route.post("/releases/{release}/approval", release_approvals::store);
+    route.post("/releases/{release}/retry", release_retries::store);
 
     route.get("/efforts/{effort}", efforts::show);
     route.delete("/efforts/{effort}", efforts::destroy);
     route.post("/efforts/{effort}/advance", effort_advances::store);
+    route.put("/efforts/{effort}/bump", effort_bumps::update);
     route.post("/efforts/{effort}/gate-runs", gate_runs::store);
     route.post("/efforts/{effort}/fixes", effort_fixes::store);
     route.post("/efforts/{effort}/merge", effort_merges::store);

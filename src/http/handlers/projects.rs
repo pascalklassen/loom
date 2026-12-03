@@ -3,9 +3,10 @@ use laravel::model::create;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::{efforts, git, github, project_config};
+use crate::factory::{efforts, git, github, project_config, releases};
+use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
-use crate::models::{Account, Effort, Project, Session};
+use crate::models::{Account, Effort, Project, Release, Session};
 use crate::sessions::SessionHub;
 
 pub async fn index() -> laravel::Result<Page> {
@@ -88,6 +89,21 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
         }));
     }
 
+    let next = match (&config.versioning, releases::open_release(project.id).await?) {
+        (Some(versioning), None) => Some(
+            releases::preview(&project, &config, versioning)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        _ => None,
+    };
+    let history = Release::query()
+        .filter(Release::project_id.eq(project.id) & Release::state.ne(release_state::ENDED))
+        .order_by(Release::id.desc())
+        .limit(30)
+        .get()
+        .await?;
+
     Ok(inertia::render(
         "Projects/Show",
         props! {
@@ -95,6 +111,11 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
             config,
             chats,
             efforts => listed,
+            releases => json!({
+                "next": next.as_ref().and_then(|next| next.as_ref().ok()),
+                "next_error": next.and_then(Result::err),
+                "history": history,
+            }),
             claude => hub.info(Account::current_id().await?),
         },
     ))

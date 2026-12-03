@@ -4,7 +4,8 @@ use laravel::time::Timestamp;
 #[model]
 pub struct GateRun {
     pub id: i64,
-    pub effort_id: i64,
+    pub effort_id: Option<i64>,
+    pub release_id: Option<i64>,
     pub ticket_id: Option<i64>,
     pub trigger: String,
     pub name: String,

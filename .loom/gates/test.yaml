@@ -1,0 +1,3 @@
+when: merge
+run: cargo test
+timeout: 20m

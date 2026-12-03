@@ -1,6 +1,8 @@
-# Laravel for Rust Application
+# Loom
 
-This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
+Loom is a personal software factory: a local, single-user app that drives the installed Claude Code CLI, for Chats and for Efforts that travel through Stages to a merged change. It is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind + shadcn/ui frontend, and SQLite.
+
+Read `GLOSSARY.md` before naming anything, and use its terms in code, tests and UI copy. `docs/adr/` records the decisions a reader would otherwise undo.
 
 ## Project Layout
 
@@ -8,10 +10,14 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
 - `src/http/handlers/` — Request handlers organized by resource.
 - `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
-- `src/models/` — Database models and factories.
+- `src/models/` — Database models, each with the names of its states.
+- `src/claude/` — The only code that knows Claude Code's stream-json protocol (ADR 0001): `protocol.rs` reads and writes messages, `process.rs` owns the child process.
+- `src/sessions/` — `SessionHub`: starts, resumes and ends Sessions, records the Transcript, relays Waiting points, and feeds the pages' event streams.
+- `src/factory/` — Efforts: Stage moves, Drafts, the parallel Ticket scheduler, Gates, and every git and `gh` command Loom runs itself (ADR 0002). `handoffs.rs` holds the MCP tools agents hand work over with.
+- `plugin/` — Loom's skills, loaded into every Session it starts. Adapted from Matt Pocock's skills; see `plugin/CREDITS.md`.
+- `.loom/` — Loom's own Project config and Gates.
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
-- `src/events/` & `src/listeners/` — Application events and listeners.
 - `database/migrations/` — SQL migrations.
 - `resources/js/pages/` — Inertia React page components.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
@@ -25,6 +31,14 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npm run check:fix`
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+
+## Loom's own rules
+
+- Anything that touches a remote or the issue tracker is done by Loom in `src/factory`, never by an agent's prompt or skill.
+- A message Claude Code sends that `src/claude/protocol.rs` doesn't recognise is ignored, never an error. When the protocol changes, change `protocol.rs` and `tests/support/fake-claude.mjs` together.
+- Change a Session's state before telling Claude Code something that may end the turn: its answer can arrive before the next line runs.
+- Tests use `app::testing::create`, which copies a migrated template database for each test. Don't add `refresh_database()`: it fails on Windows paths in this framework version.
+- A page learns of changes from `SessionHub::changed` and a Session's stream from `SessionHub::append`. Write to the database through them when a page should see it.
 
 ## Conventions
 

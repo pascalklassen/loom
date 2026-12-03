@@ -1,0 +1,3 @@
+when: merge
+run: cargo clippy --all-targets -- -D warnings
+timeout: 20m

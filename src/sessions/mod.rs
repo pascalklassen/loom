@@ -524,7 +524,8 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
 
     tokio::fs::create_dir_all(&session.cwd).await?;
 
-    let mcp_directory = config.app.storage_path("app/mcp");
+    // Claude Code runs in the Session's folder, so the paths Loom hands it must not be relative.
+    let mcp_directory = std::path::absolute(config.app.storage_path("app/mcp"))?;
     tokio::fs::create_dir_all(&mcp_directory).await?;
     let mcp_config = mcp_directory.join(format!("{}.json", session.id));
     let endpoint = format!("{}/api/mcp/{}", config.app.url.trim_end_matches('/'), session.mcp_token);
@@ -534,7 +535,7 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
     )
     .await?;
 
-    let plugin_dir = config.app.base_path.join("plugin");
+    let plugin_dir = std::path::absolute(config.app.base_path.join("plugin"))?;
 
     Ok(Launch {
         program: loom.claude_bin.clone(),

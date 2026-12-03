@@ -1,0 +1,4 @@
+# How Loom works on Loom itself.
+base_branch: dev
+parallel_tickets: 3
+merge_method: merge

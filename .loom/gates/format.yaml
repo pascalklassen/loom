@@ -1,0 +1,3 @@
+when: ticket
+run: cargo fmt --check
+timeout: 5m

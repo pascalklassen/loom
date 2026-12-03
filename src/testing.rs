@@ -38,6 +38,8 @@ pub fn create() -> Application {
 pub fn configure() -> ApplicationBuilder {
     crate::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
         ("APP_ENV", "testing"),
+        // A key of the tests' own, so they run in a checkout that has no `.env`, such as a Worktree.
+        ("APP_KEY", "base64:BBs/CvuPW5/jj8XKTiPpabiunUxCGtyU9vgiAXZXa6A="),
         ("APP_DEBUG", "true"),
         ("BCRYPT_ROUNDS", "4"),
         ("BROADCAST_CONNECTION", "discard"),

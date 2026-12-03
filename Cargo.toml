@@ -22,7 +22,10 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "sync
 tracing = "0.1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

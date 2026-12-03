@@ -7,9 +7,9 @@ use laravel::console::Console;
 const WARP: &str = "#4a7563";
 const WEFT: &str = "#2d5a47";
 
-struct Loom;
+struct LoomTheme;
 
-impl Theme for Loom {
+impl Theme for LoomTheme {
     fn bar_color(&self, state: &ThemeState) -> Style {
         match state {
             ThemeState::Active => Style::new().color256(72),
@@ -27,7 +27,7 @@ impl Theme for Loom {
 
 /// Puts Loom's theme on the prompts and spinners, and weaves its mark above what follows.
 pub fn weave(console: &mut Console) {
-    cliclack::set_theme(Loom);
+    cliclack::set_theme(LoomTheme);
 
     console.new_line();
     console.markup(format!(

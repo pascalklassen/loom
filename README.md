@@ -24,7 +24,7 @@ cargo build --release
 target/release/loom
 ```
 
-To keep Loom running without a terminal of its own, start it in the background and stop it later. `stop` asks first when a Session is Working or Needs you; pass `-n` to never be asked and `--force` to stop anyway. Its output goes to `loom.log` in `LOOM_HOME` (`~/.loom` by default):
+To keep Loom running without a terminal of its own, start it in the background and shut it down later. `stop` asks first when a Session is Working or Needs you; pass `-n` to never be asked and `--force` to shut it down anyway. A Loom you run in a terminal is shut down with Ctrl+C there. Its output goes to `loom.log` in `LOOM_HOME` (`~/.loom` by default):
 
 ```sh
 target/release/loom start

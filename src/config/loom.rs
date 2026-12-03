@@ -13,6 +13,9 @@ pub struct Loom {
     /// Where Loom keeps what belongs to no Project, such as the folders of Project-less Chats.
     #[env("LOOM_HOME")]
     pub home: Option<String>,
+    /// Set by `loom start` on the Loom it launches, which has a console to itself.
+    #[env("LOOM_DETACHED", default = false)]
+    pub detached: bool,
 }
 
 impl Loom {

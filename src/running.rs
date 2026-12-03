@@ -20,6 +20,13 @@ pub struct Running {
     pub token: String,
 }
 
+/// What came of asking a Loom to shut down.
+pub enum ShutDown {
+    Begun,
+    /// It shares a terminal, where its Ctrl+C would reach every other program too.
+    InATerminal,
+}
+
 #[singleton]
 async fn this_loom(server: Section<Server>) -> laravel::Result<Running> {
     Ok(Running {
@@ -40,10 +47,10 @@ impl Running {
         serde_json::from_str(&contents).ok()
     }
 
-    /// The Loom recorded in `home`, if it still answers. A state file left by a crash is ignored.
+    /// The Loom recorded in `home`, if it is still up. A state file left by a crash is ignored.
     pub async fn find(home: &Path) -> Option<Self> {
         let recorded = Self::recorded(home)?;
-        recorded.answers().await.then_some(recorded)
+        (is_alive(recorded.pid) && recorded.answers().await).then_some(recorded)
     }
 
     /// Whether `home`'s state file still names this Loom, which a Loom removes last as it exits.
@@ -63,12 +70,17 @@ impl Running {
     }
 
     /// Asks this Loom to shut down the way it does on Ctrl+C.
-    pub async fn shut_down(&self) -> laravel::Result<()> {
-        client::post(format!("{}/api/shutdown", self.url()))
+    pub async fn shut_down(&self) -> laravel::Result<ShutDown> {
+        let response = client::post(format!("{}/api/shutdown", self.url()))
             .token(&self.token)
-            .ensure_successful()
             .await?;
-        Ok(())
+
+        if response.status() == 409 {
+            return Ok(ShutDown::InATerminal);
+        }
+
+        response.ensure_successful()?;
+        Ok(ShutDown::Begun)
     }
 
     /// Ends this Loom and the Claude Code processes it started, without letting it finish.
@@ -87,6 +99,18 @@ impl Running {
 
 pub async fn record(running: Inject<Running>, loom: Section<Loom>) -> laravel::Result<()> {
     let home = loom.home_path();
+
+    if let Some(other) = Running::recorded(&home).filter(|other| other.pid != running.pid)
+        && is_alive(other.pid)
+    {
+        tracing::warn!(
+            "Another Loom (pid {}) is recorded in {}, so `loom stop` won't reach this one.",
+            other.pid,
+            home.display()
+        );
+        return Ok(());
+    }
+
     std::fs::create_dir_all(&home)?;
     std::fs::write(Running::path(&home), serde_json::to_string_pretty(&*running)?)?;
     Ok(())
@@ -100,4 +124,59 @@ pub async fn forget(running: Inject<Running>, loom: Section<Loom>) -> laravel::R
     }
 
     Ok(())
+}
+
+/// Whether this Loom may raise Ctrl+C on itself without reaching other programs. On Windows that
+/// signal goes to every process on the console, which only `loom start` gives a Loom to itself.
+pub fn can_interrupt_itself(loom: &Loom) -> bool {
+    cfg!(unix) || loom.detached
+}
+
+/// The framework shuts down gracefully only on a signal, so Loom sends one to itself.
+pub fn interrupt_itself() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Console::{CTRL_C_EVENT, GenerateConsoleCtrlEvent, SetConsoleCtrlHandler};
+
+        // SAFETY: plain calls into the console API, with no pointers.
+        unsafe {
+            // A process may have inherited the setting to ignore Ctrl+C, as from `cargo`.
+            SetConsoleCtrlHandler(None, 0);
+            GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
+        }
+    }
+
+    #[cfg(unix)]
+    {
+        // SAFETY: sends a signal to this process; no memory is involved.
+        unsafe {
+            libc::kill(libc::getpid(), libc::SIGTERM);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn is_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+
+    // SAFETY: the handle is checked before use and closed after; the exit code is a local.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return false;
+        }
+
+        let mut code = 0;
+        let queried = GetExitCodeProcess(process, &mut code) != 0;
+        CloseHandle(process);
+
+        queried && code == STILL_ACTIVE as u32
+    }
+}
+
+#[cfg(unix)]
+fn is_alive(pid: u32) -> bool {
+    // SAFETY: signal 0 only checks that the process exists.
+    unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
 }

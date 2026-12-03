@@ -8,12 +8,12 @@ use crate::config::loom::Loom;
 use crate::console::theme;
 use crate::models::Session;
 use crate::models::session::state;
-use crate::running::Running;
+use crate::running::{Running, ShutDown};
 
-/// Stop the Loom running in the background.
+/// Shut down the Loom running in the background.
 #[command("stop")]
 pub async fn stop(
-    /// Stop even when a Session is Working or Needs you.
+    /// Shut down even when a Session is Working or Needs you.
     #[arg(long)]
     force: bool,
     console: &mut Console,
@@ -42,40 +42,49 @@ pub async fn stop(
         console.table(
             ["Session", "State"],
             busy.iter()
-                .map(|session| [session.title.clone(), shown(&session.state).to_owned()]),
+                .map(|session| [session.title.clone(), state::label(&session.state).to_owned()]),
         );
 
-        if !console.confirm("Stop Loom anyway?").default(false).await? {
-            console.info("Loom keeps running. Pass --force to stop it anyway.");
+        if !console.confirm("Shut Loom down anyway?").default(false).await? {
+            console.info("Loom keeps running. Pass --force to shut it down anyway.");
             return Ok(1);
         }
     }
 
-    running.shut_down().await?;
+    let deadline = Instant::now() + Duration::from(server.shutdown_timeout) + Duration::from_secs(10);
+
+    match running.shut_down().await {
+        Ok(ShutDown::Begun) => {}
+        Ok(ShutDown::InATerminal) => {
+            console.error("Loom is running in a terminal. Press Ctrl+C there to shut it down.");
+            return Ok(1);
+        }
+        Err(error) => {
+            console.warn(format!("Loom didn't take the request to shut down: {error}"));
+            return Ok(kill(&running, &home, console));
+        }
+    }
 
     let spinner = console.spinner("Unthreading the loom…")?;
-    let deadline = Instant::now() + Duration::from(server.shutdown_timeout) + Duration::from_secs(10);
 
     while running.is_recorded_in(&home) {
         if Instant::now() > deadline {
-            running.kill();
-            spinner.cancel("Loom didn't stop in time, so it was ended.")?;
-            let _ = std::fs::remove_file(Running::path(&home));
-            return Ok(0);
+            spinner.cancel("Loom didn't shut down in time.")?;
+            return Ok(kill(&running, &home, console));
         }
 
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
 
-    spinner.finish("Loom has stopped.")?;
+    spinner.finish("Loom has shut down.")?;
     Ok(0)
 }
 
-fn shown(session_state: &str) -> &'static str {
-    match session_state {
-        state::NEEDS_YOU => "Needs you",
-        _ => "Working",
-    }
+fn kill(running: &Running, home: &std::path::Path, console: &mut Console) -> u8 {
+    running.kill();
+    let _ = std::fs::remove_file(Running::path(home));
+    console.warn("Loom's process was killed. Its Sessions become Interrupted when it next starts.");
+    0
 }
 
 fn plural(count: usize, one: &str, many: &str) -> String {

@@ -17,6 +17,19 @@ static NEXT_DATABASE: AtomicU32 = AtomicU32::new(0);
 /// database file's path, and a drive letter makes that URL unparseable. So the migrations run once
 /// per test binary into a template file, and every test gets a copy of it.
 pub fn create() -> Application {
+    create_with([])
+}
+
+/// Like [`create`], with variables of the test's own on top.
+pub fn create_with<const N: usize>(envs: [(&str, String); N]) -> Application {
+    configure()
+        .with_env("DATABASE_URL", database())
+        .with_envs(envs)
+        .create()
+}
+
+/// A fresh copy of the migrated template database, as a URL from the checkout.
+pub fn database() -> String {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(DATABASES);
     let template = TEMPLATE.get_or_init(|| migrated_template(&directory));
     let name = format!(
@@ -27,43 +40,43 @@ pub fn create() -> Application {
 
     std::fs::copy(template, directory.join(&name)).expect("copy the template database");
 
-    configure()
-        .with_env(
-            "DATABASE_URL",
-            format!("sqlite://{DATABASES}/{name}?mode=rw&busy_timeout=5000"),
-        )
-        .create()
+    format!("sqlite://{DATABASES}/{name}?mode=rw&busy_timeout=5000")
 }
 
+/// What every test application runs with. Tests that run the `loom` binary give it these too.
+pub const ENV: [(&str, &str); 18] = [
+    ("APP_ENV", "testing"),
+    // A key of the tests' own, so they run in a checkout that has no `.env`, such as a Worktree.
+    ("APP_KEY", "base64:BBs/CvuPW5/jj8XKTiPpabiunUxCGtyU9vgiAXZXa6A="),
+    ("APP_DEBUG", "true"),
+    ("BCRYPT_ROUNDS", "4"),
+    ("BROADCAST_CONNECTION", "discard"),
+    ("CACHE_STORE", "memory"),
+    ("FEATURE_STORE", "memory"),
+    ("INERTIA_SSR", "false"),
+    ("MAIL_MAILER", "log"),
+    ("OTEL_SDK_DISABLED", "true"),
+    ("QUEUE_CONNECTION", "sync"),
+    ("SEARCH_ENGINE", "database"),
+    ("SESSION_DRIVER", "memory"),
+    ("SMS_SENDER", "log"),
+    ("WORKFLOW_STORE", "memory"),
+    // Tests drive a scripted stand-in for Claude Code, never the real one.
+    ("LOOM_CLAUDE_BIN", "node"),
+    (
+        "LOOM_CLAUDE_SCRIPT",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/fake-claude.mjs"),
+    ),
+    (
+        "LOOM_HOME",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/storage/app/testing/home"),
+    ),
+];
+
 pub fn configure() -> ApplicationBuilder {
-    crate::configure().for_testing(env!("CARGO_MANIFEST_DIR")).with_envs([
-        ("APP_ENV", "testing"),
-        // A key of the tests' own, so they run in a checkout that has no `.env`, such as a Worktree.
-        ("APP_KEY", "base64:BBs/CvuPW5/jj8XKTiPpabiunUxCGtyU9vgiAXZXa6A="),
-        ("APP_DEBUG", "true"),
-        ("BCRYPT_ROUNDS", "4"),
-        ("BROADCAST_CONNECTION", "discard"),
-        ("CACHE_STORE", "memory"),
-        ("FEATURE_STORE", "memory"),
-        ("INERTIA_SSR", "false"),
-        ("MAIL_MAILER", "log"),
-        ("OTEL_SDK_DISABLED", "true"),
-        ("QUEUE_CONNECTION", "sync"),
-        ("SEARCH_ENGINE", "database"),
-        ("SESSION_DRIVER", "memory"),
-        ("SMS_SENDER", "log"),
-        ("WORKFLOW_STORE", "memory"),
-        // Tests drive a scripted stand-in for Claude Code, never the real one.
-        ("LOOM_CLAUDE_BIN", "node"),
-        (
-            "LOOM_CLAUDE_SCRIPT",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/fake-claude.mjs"),
-        ),
-        (
-            "LOOM_HOME",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/storage/app/testing/home"),
-        ),
-    ])
+    crate::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs(ENV)
 }
 
 fn migrated_template(directory: &Path) -> PathBuf {

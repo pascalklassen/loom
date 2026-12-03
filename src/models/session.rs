@@ -41,6 +41,17 @@ pub mod state {
     pub const IDLE: &str = "idle";
     pub const INTERRUPTED: &str = "interrupted";
     pub const ENDED: &str = "ended";
+
+    pub fn label(state: &str) -> &'static str {
+        match state {
+            WORKING => "Working",
+            NEEDS_YOU => "Needs you",
+            IDLE => "Idle",
+            INTERRUPTED => "Interrupted",
+            ENDED => "Ended",
+            _ => "Unknown",
+        }
+    }
 }
 
 pub const PERMISSION_MODES: [&str; 4] = ["default", "acceptEdits", "plan", "auto"];

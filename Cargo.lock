@@ -2340,6 +2340,7 @@ dependencies = [
  "cliclack",
  "console",
  "laravel-rust",
+ "libc",
  "mimalloc",
  "serde",
  "serde-saphyr",

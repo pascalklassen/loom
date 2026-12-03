@@ -1,4 +1,5 @@
 use std::fs::{File, OpenOptions};
+use std::io::{Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -31,7 +32,8 @@ pub async fn start(console: &mut Console, loom: Section<Loom>) -> laravel::Resul
     }
 
     std::fs::create_dir_all(&home)?;
-    let log = log_path(&home);
+    let log = home.join("loom.log");
+    let earlier_runs = std::fs::metadata(&log).map_or(0, |log| log.len());
     let mut server = launch(&log)?;
 
     let spinner = console.spinner("Threading the loom…")?;
@@ -58,7 +60,10 @@ pub async fn start(console: &mut Console, loom: Section<Loom>) -> laravel::Resul
     let Some(running) = running else {
         spinner.fail("Loom didn't start.")?;
         let _ = server.kill();
-        console.note(format!("The end of {}", log.display()), escape_markup(tail(&log, 20)));
+        console.note(
+            format!("What Loom wrote to {}", log.display()),
+            escape_markup(tail(&log, earlier_runs, 20)),
+        );
         return Ok(1);
     };
 
@@ -71,15 +76,15 @@ pub async fn start(console: &mut Console, loom: Section<Loom>) -> laravel::Resul
     Ok(0)
 }
 
-fn log_path(home: &Path) -> std::path::PathBuf {
-    home.join("loom.log")
-}
-
-/// Runs this same binary as the server, detached from the terminal and writing to the Log.
+/// Runs this same binary as the server, detached from the terminal and writing to `log`.
 fn launch(log: &Path) -> std::io::Result<Child> {
     let output = OpenOptions::new().create(true).append(true).open(log)?;
     let mut command = Command::new(std::env::current_exe()?);
-    command.stdin(Stdio::null()).stdout(output.try_clone()?).stderr(output);
+    command
+        .env("LOOM_DETACHED", "true")
+        .stdin(Stdio::null())
+        .stdout(output.try_clone()?)
+        .stderr(output);
 
     // A console of its own, hidden, so that `loom stop` can raise Ctrl+C on it alone.
     #[cfg(windows)]
@@ -90,11 +95,17 @@ fn launch(log: &Path) -> std::io::Result<Child> {
         keep_own_output_to_self();
     }
 
-    // Out of the terminal's process group, so a Ctrl+C there doesn't reach it.
+    // A session of its own, so neither a Ctrl+C in the terminal nor closing it reaches it.
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        command.process_group(0);
+        // SAFETY: `setsid` is async-signal-safe, as code run between fork and exec must be.
+        unsafe {
+            command.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
     }
 
     command.spawn()
@@ -115,10 +126,13 @@ fn keep_own_output_to_self() {
     }
 }
 
-fn tail(log: &Path, lines: usize) -> String {
+/// The last `lines` of what was written to `log` after its first `skip` bytes.
+fn tail(log: &Path, skip: u64, lines: usize) -> String {
     let contents = File::open(log)
-        .ok()
-        .and_then(|file| std::io::read_to_string(file).ok())
+        .and_then(|mut file| {
+            file.seek(SeekFrom::Start(skip))?;
+            std::io::read_to_string(file)
+        })
         .unwrap_or_default();
     let all: Vec<&str> = contents.lines().collect();
     all[all.len().saturating_sub(lines)..].join("\n")

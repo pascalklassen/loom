@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_fixes, effort_merges, efforts,
     events, gate_runs, home, projects, release_approvals, release_retries, releases, session_events,
-    session_interrupts, session_messages, session_models, session_modes, sessions, waiting_points,
+    session_interrupts, session_messages, session_models, session_modes, sessions, update_installations,
+    waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -17,6 +18,9 @@ pub fn routes(route: &mut Router) {
     route.put("/accounts/{account}", accounts::update);
     route.delete("/accounts/{account}", accounts::destroy);
     route.put("/current-account", current_accounts::update);
+
+    route.post("/update/installation", update_installations::store);
+    route.delete("/update/installation", update_installations::destroy);
 
     route.get("/sessions/{session}", sessions::show);
     route.delete("/sessions/{session}", sessions::destroy);

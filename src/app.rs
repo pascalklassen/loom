@@ -5,6 +5,7 @@ use laravel::{Application, inertia};
 use crate::factory::efforts;
 use crate::http::middleware::HandleInertiaRequests;
 use crate::sessions::SessionHub;
+use crate::updates::Updates;
 use crate::{routes, running};
 
 pub fn configure() -> ApplicationBuilder {
@@ -22,6 +23,10 @@ pub fn configure() -> ApplicationBuilder {
             ticks
                 .every(1.minutes(), efforts::start_held_tickets)
                 .name("start-held-tickets")
+                .when(|host| host.is_server());
+            ticks
+                .every(10.seconds(), install_waiting_update)
+                .name("install-waiting-update")
                 .when(|host| host.is_server());
             // Written once, at boot: a second Loom on the same home must not take the file back.
             ticks
@@ -45,6 +50,10 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn create() -> Application {
     configure().create()
+}
+
+async fn install_waiting_update(updates: Inject<Updates>) -> laravel::Result<()> {
+    updates.install_if_waiting_and_quiet().await
 }
 
 async fn reap_idle_sessions(hub: Inject<SessionHub>) -> laravel::Result<()> {

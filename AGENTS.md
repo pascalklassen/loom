@@ -14,6 +14,9 @@ Read `GLOSSARY.md` before naming anything, and use its terms in code, tests and 
 - `src/claude/` — The only code that knows Claude Code's stream-json protocol (ADR 0001): `protocol.rs` reads and writes messages, `process.rs` owns the child process.
 - `src/sessions/` — `SessionHub`: starts, resumes and ends Sessions, records the Transcript, relays Waiting points, and feeds the pages' event streams.
 - `src/factory/` — Efforts: Stage moves, Drafts, the parallel Ticket scheduler, Gates, and every git and `gh` command Loom runs itself (ADR 0002). `handoffs.rs` holds the MCP tools agents hand work over with.
+- `src/updates.rs` — Updates of Loom itself: what the desktop app offers, and when one installs.
+- `src/installation.rs` — An installed Loom's folder, home and environment, shared by the desktop app and the installed `loom`.
+- `desktop/` — The Tauri app the installer ships, which runs Loom's server in-process (ADR 0005), and the script that builds its installer.
 - `plugin/` — Loom's skills, loaded into every Session it starts. Adapted from Matt Pocock's skills; see `plugin/CREDITS.md`.
 - `.loom/` — Loom's own Project config and Gates.
 - `src/config/` — Application configuration structs.
@@ -24,10 +27,10 @@ Read `GLOSSARY.md` before naming anything, and use its terms in code, tests and 
 
 ## Commands
 
-- Run tests: `cargo test` (filter by name, e.g. `cargo test posts`)
+- Run tests: `cargo test --workspace` (filter by name, e.g. `cargo test posts`)
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
-- Lint Rust: `cargo clippy --all-targets`
-- Format Rust: `cargo fmt`
+- Lint Rust: `cargo clippy --workspace --all-targets`
+- Format Rust: `cargo fmt --all`
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npm run check:fix`
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)

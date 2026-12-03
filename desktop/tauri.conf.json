@@ -1,0 +1,36 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "Loom",
+    "mainBinaryName": "loom-desktop",
+    "identifier": "io.github.pascalklassen.loom",
+    "build": {
+        "frontendDist": "loading"
+    },
+    "app": {
+        "windows": [],
+        "security": {
+            "csp": null
+        }
+    },
+    "bundle": {
+        "active": true,
+        "targets": ["nsis"],
+        "createUpdaterArtifacts": true,
+        "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+        "windows": {
+            "nsis": {
+                "installMode": "currentUser",
+                "installerHooks": "installer/hooks.nsh"
+            }
+        }
+    },
+    "plugins": {
+        "updater": {
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI5MTNDQkI5M0VGQ0U3MDYKUldRRzUvdyt1Y3NUS1Q2NDZXTk9PM1diOG5hRGU2aFhUUTYvYU5kdEdibHJKZzQxR1YyWnhob04K",
+            "endpoints": ["https://github.com/pascalklassen/loom/releases/latest/download/latest.json"],
+            "windows": {
+                "installMode": "passive"
+            }
+        }
+    }
+}

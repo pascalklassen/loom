@@ -9,6 +9,7 @@ use laravel::console::{Console, command, escape_markup};
 
 use crate::config::loom::Loom;
 use crate::console::theme;
+use crate::installation::Installation;
 use crate::running::Running;
 
 const READY_WITHIN: Duration = Duration::from_secs(30);
@@ -24,6 +25,20 @@ pub async fn start(console: &mut Console, loom: Section<Loom>) -> laravel::Resul
         return Ok(0);
     }
 
+    let log = home.join("loom.log");
+    let earlier_runs = std::fs::metadata(&log).map_or(0, |log| log.len());
+
+    if loom.installed {
+        let Some(installation) = Installation::of_this_cli() else {
+            console.error("This `loom` belongs to no installed Loom.");
+            return Ok(1);
+        };
+
+        let desktop_app = installation.open_desktop_app()?;
+
+        return wait_for(console, &home, desktop_app, earlier_runs, false).await;
+    }
+
     if cfg!(debug_assertions) {
         console.warn(
             "This is a debug build: while it runs, `cargo test` can't rebuild it. \
@@ -32,9 +47,20 @@ pub async fn start(console: &mut Console, loom: Section<Loom>) -> laravel::Resul
     }
 
     std::fs::create_dir_all(&home)?;
+    let server = launch(&log)?;
+
+    wait_for(console, &home, server, earlier_runs, true).await
+}
+
+/// Waits for the Loom just launched as `server` to answer, and reports how its start went.
+async fn wait_for(
+    console: &mut Console,
+    home: &Path,
+    mut server: Child,
+    earlier_runs: u64,
+    offer_browser: bool,
+) -> laravel::Result<u8> {
     let log = home.join("loom.log");
-    let earlier_runs = std::fs::metadata(&log).map_or(0, |log| log.len());
-    let mut server = launch(&log)?;
 
     let spinner = console.spinner("Threading the loom…")?;
     let started = Instant::now();
@@ -44,7 +70,7 @@ pub async fn start(console: &mut Console, loom: Section<Loom>) -> laravel::Resul
             break None;
         }
 
-        if let Some(running) = Running::recorded(&home).filter(|running| running.pid == server.id())
+        if let Some(running) = Running::recorded(home).filter(|running| running.pid == server.id())
             && running.answers().await
         {
             break Some(running);
@@ -69,7 +95,7 @@ pub async fn start(console: &mut Console, loom: Section<Loom>) -> laravel::Resul
 
     spinner.finish(format!("Loom is running at {}", running.url()))?;
 
-    if console.confirm("Open Loom in your browser?").default(false).await? {
+    if offer_browser && console.confirm("Open Loom in your browser?").default(false).await? {
         open_in_browser(&running.url());
     }
 
@@ -92,7 +118,7 @@ fn launch(log: &Path) -> std::io::Result<Child> {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
-        keep_own_output_to_self();
+        crate::running::keep_own_output_to_self();
     }
 
     // A session of its own, so neither a Ctrl+C in the terminal nor closing it reaches it.
@@ -109,21 +135,6 @@ fn launch(log: &Path) -> std::io::Result<Child> {
     }
 
     command.spawn()
-}
-
-/// Windows hands every inheritable handle to a child, so the server would hold this command's own
-/// output open, and whoever reads it, an agent say, would wait until Loom stops.
-#[cfg(windows)]
-fn keep_own_output_to_self() {
-    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
-    use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE};
-
-    for stream in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-        // SAFETY: the handle comes from the process's own standard streams; only its flag changes.
-        unsafe {
-            SetHandleInformation(GetStdHandle(stream), HANDLE_FLAG_INHERIT, 0);
-        }
-    }
 }
 
 /// The last `lines` of what was written to `log` after its first `skip` bytes.

@@ -15,3 +15,6 @@
 # Local environment
 .env
 /.cargo/config.local.toml
+
+# Tauri writes these when it builds the desktop app
+/desktop/gen

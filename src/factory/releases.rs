@@ -472,7 +472,16 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
         git::output(&project.path, &["worktree", "add", "--detach", &worktree, &at]).await?;
     }
 
-    let built = build_artifacts(release_id, &config.artifacts, &worktree, &release.version, &env).await?;
+    let mut artifact_env = env.clone();
+    artifact_env.push(("LOOM_RELEASE_NOTES", release.notes.clone()));
+    let built = build_artifacts(
+        release_id,
+        &config.artifacts,
+        &worktree,
+        &release.version,
+        &artifact_env,
+    )
+    .await?;
 
     let url = match (&release.tag, github::repository_url(&project.path).await) {
         (Some(tag), Some(_)) => {
@@ -509,12 +518,10 @@ async fn version_commit(release: &Release, versioning: &Versioning, worktree: &s
 
         if file.kind == FileKind::Cargo
             && let Some(name) = versioning::cargo_package_name(&text)
+            && let Some(lock) = cargo_lock_of(&path, Path::new(worktree))
+            && let Ok(locked) = tokio::fs::read_to_string(&lock).await
         {
-            let lock = path.with_file_name("Cargo.lock");
-
-            if let Ok(locked) = tokio::fs::read_to_string(&lock).await {
-                tokio::fs::write(&lock, versioning::write_cargo_lock(&locked, &name, &release.version)).await?;
-            }
+            tokio::fs::write(&lock, versioning::write_cargo_lock(&locked, &name, &release.version)).await?;
         }
     }
 
@@ -565,6 +572,16 @@ fn with_entry(changelog: &str, heading: &str, notes: &str) -> String {
         Some((title, rest)) => format!("# {title}\n\n{entry}\n{}", rest.trim_start()),
         None => format!("{entry}\n{changelog}"),
     }
+}
+
+/// The `Cargo.lock` a manifest's package is locked in: its own, or its workspace's further up.
+fn cargo_lock_of(manifest: &Path, root: &Path) -> Option<PathBuf> {
+    manifest
+        .ancestors()
+        .skip(1)
+        .take_while(|folder| folder.starts_with(root))
+        .map(|folder| folder.join("Cargo.lock"))
+        .find(|lock| lock.is_file())
 }
 
 /// Builds each Artifact in the Worktree and returns the files to attach.

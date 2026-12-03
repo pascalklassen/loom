@@ -33,8 +33,24 @@ export type Usage = { windows: UsageWindow[]; on_credits: boolean };
 /** A Claude login Claude Code runs under, with the Usage limit Loom last heard of for it. */
 export type SharedAccount = { id: number; name: string; current: boolean; usage: Usage };
 
+/** What would be cut off if Loom installed an Update now: Sessions Working or Needing you, Gates, Releases. */
+export type UnderWay = { sessions: number; gates: number; releases: number };
+
+/** A newer Release of Loom itself, downloaded and ready to install. */
+export type LoomUpdate = {
+    version: string;
+    notes: string;
+    /** The user asked to install it once nothing is under way. */
+    waiting: boolean;
+    installing: boolean;
+    /** What it waits for, while the user waits. */
+    under_way: UnderWay | null;
+};
+
 export type SharedProps = {
     name: string;
+    /** The running Loom's Version, and the Update it can install. */
+    loom: { version: string; update: LoomUpdate | null };
     sidebar: SidebarData;
     /** The Current Account's Usage limit. */
     usage?: Usage;
@@ -142,7 +158,7 @@ export type StreamItem =
 export type StreamItemKind = StreamItem['kind'];
 
 /** One `update` event of `GET /events`. */
-export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects' | 'releases'; id: number };
+export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects' | 'releases' | 'loom'; id: number };
 
 /* Projects and Efforts */
 

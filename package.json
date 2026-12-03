@@ -9,7 +9,7 @@
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit",
-        "test:js": "node --test \"resources/js/**/*.test.ts\"",
+        "test:js": "node --test \"resources/js/**/*.test.ts\" \"desktop/*.test.mjs\"",
         "check": "vp check",
         "check:fix": "vp check --fix"
     },
@@ -38,6 +38,7 @@
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
     },
     "devDependencies": {
+        "@tauri-apps/cli": "^2.13.0",
         "@types/node": "^22.13.5",
         "concurrently": "^10.0.6",
         "laravel-vite-plugin": "^3.2.0",

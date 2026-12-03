@@ -360,3 +360,55 @@ async fn the_first_release_takes_the_version_in_the_files_as_it_is(app: Applicat
     app.delete(format!("/releases/{}", exact.id)).await.assert_redirect();
     assert_eq!(Release::find_or_fail(exact.id).await.unwrap().state, state::ENDED);
 }
+
+#[laravel::test]
+async fn artifacts_see_the_release_notes_and_a_workspace_member_moves_the_workspaces_lock(app: Application) {
+    let (project, origin) = versioned_project(
+        &app,
+        "workspace",
+        &[
+            (
+                "config.yaml",
+                "versioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n    - path: desktop/Cargo.toml\n      kind: cargo\n",
+            ),
+            (
+                "artifacts/notes.yaml",
+                "run: 'node -e \"require(''fs'').writeFileSync(''notes.txt'', process.env.LOOM_RELEASE_NOTES); process.exit(process.env.LOOM_RELEASE_NOTES === ''Desktop, at last.'' ? 0 : 1)\"'\nfiles: [notes.txt]\n",
+            ),
+        ],
+    )
+    .await;
+    let path = PathBuf::from(&project.path);
+    std::fs::create_dir_all(path.join("desktop")).unwrap();
+    std::fs::write(
+        path.join("desktop/Cargo.toml"),
+        "[package]\nname = \"widget-desktop\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        path.join("Cargo.lock"),
+        format!("{CARGO_LOCK}\n[[package]]\nname = \"widget-desktop\"\nversion = \"0.1.0\"\n"),
+    )
+    .unwrap();
+    git(&path, &["add", "-A"]);
+    git(&path, &["commit", "-q", "-m", "a desktop app"]);
+    git(&path, &["push", "-q", "origin", "main"]);
+    git(&path, &["tag", "v0.1.0"]);
+    git(&path, &["push", "-q", "origin", "v0.1.0"]);
+    merged_effort(&project, "Add a desktop app", Some("minor")).await;
+
+    let release = cut_release(&app, &project, json!({})).await;
+    app.put(format!("/releases/{}", release.id))
+        .json(json!({ "notes": "Desktop, at last." }))
+        .await
+        .assert_redirect();
+    app.post(format!("/releases/{}/approval", release.id))
+        .await
+        .assert_redirect();
+    let release = release_in_state(release.id, state::PUBLISHED).await;
+
+    assert_eq!(release.error, None);
+    let lock = git(&origin, &["show", "main:Cargo.lock"]);
+    assert_eq!(lock.matches("version = \"0.2.0\"").count(), 2, "{lock}");
+    assert!(git(&origin, &["show", "main:desktop/Cargo.toml"]).contains("version = \"0.2.0\""));
+}

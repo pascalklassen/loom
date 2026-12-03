@@ -4,11 +4,13 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::config::loom::Loom;
 use crate::factory::efforts;
 use crate::models::draft::status as draft_status;
 use crate::models::session::{kind, state};
 use crate::models::{Account, Draft, Effort, Project, Session};
 use crate::sessions::SessionHub;
+use crate::updates::Updates;
 
 pub struct HandleInertiaRequests;
 
@@ -41,6 +43,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             sidebar => sidebar().await?,
             usage => hub.usage(current.map(|account| account.id)),
             accounts => switcher(&accounts, &hub),
+            loom => json!({
+                "version": laravel::config().section::<Loom>().version(),
+                "update": laravel::resolve::<Updates>().await?.shown().await?,
+            }),
         })
     }
 

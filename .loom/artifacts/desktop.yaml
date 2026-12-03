@@ -1,0 +1,8 @@
+# The installed Loom (ADR 0005): its installer, the installer's signature, and the latest.json that
+# installed Looms find their Updates through.
+run: npm ci && node desktop/build-installer.mjs
+files:
+    - target/release/bundle/nsis/Loom_{version}_x64-setup.exe
+    - target/release/bundle/nsis/Loom_{version}_x64-setup.exe.sig
+    - target/release/bundle/nsis/latest.json
+timeout: 1h

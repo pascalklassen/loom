@@ -16,16 +16,31 @@ pub struct Loom {
     /// Set by `loom start` on the Loom it launches, which has a console to itself.
     #[env("LOOM_DETACHED", default = false)]
     pub detached: bool,
+    /// Set on the Loom the desktop app runs, and on the `loom` installed beside it.
+    #[env("LOOM_INSTALLED", default = false)]
+    pub installed: bool,
 }
 
 impl Loom {
-    pub fn home_path(&self) -> PathBuf {
-        if let Some(home) = &self.home {
-            return PathBuf::from(home);
+    /// This Loom's Version. A Loom built from a checkout says so, to tell it from the installed one.
+    pub fn version(&self) -> String {
+        let version = env!("CARGO_PKG_VERSION");
+
+        if self.installed {
+            version.to_owned()
+        } else {
+            format!("{version}-dev")
         }
-
-        let user_home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
-
-        user_home.map_or_else(|| PathBuf::from(".loom"), |home| PathBuf::from(home).join(".loom"))
     }
+
+    pub fn home_path(&self) -> PathBuf {
+        self.home.as_ref().map_or_else(default_home, PathBuf::from)
+    }
+}
+
+/// `.loom` in the user's home folder.
+pub fn default_home() -> PathBuf {
+    let user_home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+
+    user_home.map_or_else(|| PathBuf::from(".loom"), |home| PathBuf::from(home).join(".loom"))
 }

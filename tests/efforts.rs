@@ -6,6 +6,7 @@ use app::models::effort::stage;
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
 use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
+use app::updates::{Update, Updates};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, repository, session_in_state, transcript};
@@ -640,6 +641,57 @@ async fn no_ticket_starts_while_the_usage_limit_is_reached_and_they_start_once_i
 
     assert!(
         ticket_in_state(effort.id, 1, ticket_state::STUCK)
+            .await
+            .session_id
+            .is_some()
+    );
+}
+
+#[laravel::test]
+async fn no_ticket_starts_while_an_update_waits_to_install(app: Application) {
+    let effort = start_effort(&app, "updating", &[]).await;
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+
+    app.post("/chats")
+        .json(json!({ "prompt": "hang forever" }))
+        .await
+        .assert_redirect();
+    let chat = Session::query()
+        .order_by(Session::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+    session_in_state(chat.id, state::WORKING).await;
+
+    app.resolve::<Updates>()
+        .await
+        .offer(
+            Update {
+                version: "9.9.9".to_owned(),
+                notes: String::new(),
+            },
+            || {},
+        )
+        .await;
+    app.post("/update/installation")
+        .json(json!({ "now": false }))
+        .await
+        .assert_redirect();
+
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    app.tick("start-held-tickets").await.unwrap();
+
+    assert_eq!(
+        ticket_in_state(effort.id, 1, ticket_state::PENDING).await.session_id,
+        None
+    );
+
+    app.delete("/update/installation").await.assert_redirect();
+    app.tick("start-held-tickets").await.unwrap();
+
+    assert!(
+        ticket_in_state(effort.id, 1, ticket_state::RUNNING)
             .await
             .session_id
             .is_some()

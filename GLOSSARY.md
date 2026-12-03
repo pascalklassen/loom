@@ -116,6 +116,10 @@ _Avoid_: Changelog entry
 A file a Project declares it builds for each Release, which Loom attaches to the published Release.
 _Avoid_: Asset, binary, build
 
+**Update**:
+A Published Release of Loom itself that is newer than the Loom that's running, which Loom installs over itself when the user asks.
+_Avoid_: Upgrade, new version
+
 **Worktree**:
 A separate checkout of a Project on its own branch, which Loom creates for one Effort or for one Ticket of it.
 _Avoid_: Checkout, sandbox

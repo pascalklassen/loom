@@ -155,6 +155,23 @@ pub fn interrupt_itself() {
     }
 }
 
+/// Windows hands every inheritable handle to a child, so a Loom this command starts would hold the
+/// command's own output open, and whoever reads it, an agent say, would wait until Loom stops.
+pub fn keep_own_output_to_self() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+        use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE};
+
+        for stream in [STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+            // SAFETY: the handle comes from the process's own standard streams; only its flag changes.
+            unsafe {
+                SetHandleInformation(GetStdHandle(stream), HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
 #[cfg(windows)]
 fn is_alive(pid: u32) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};

@@ -3,6 +3,7 @@ import { FolderGit2, SquarePen } from 'lucide-react';
 import { LoomLogo } from '@/components/Logo';
 import { AccountSwitcher } from '@/components/AccountSwitcher';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
+import { UpdateNotice } from '@/components/UpdateNotice';
 import { UsageMeter } from '@/components/UsageMeter';
 import {
     Sidebar,
@@ -93,6 +94,7 @@ function ProjectItem({ project, path }: { project: SidebarProject; path: string 
 export function AppSidebar() {
     const page = usePage();
     const sidebar = page.props.sidebar ?? emptySidebar;
+    const loom = page.props.loom;
     const path = page.url.split(/[?#]/)[0];
 
     return (
@@ -163,6 +165,7 @@ export function AppSidebar() {
             </SidebarContent>
 
             <SidebarFooter>
+                <UpdateNotice />
                 <AccountSwitcher />
                 <UsageMeter />
                 <p
@@ -181,6 +184,7 @@ export function AppSidebar() {
                         'Nothing needs you'
                     )}
                 </p>
+                {loom && <p className="px-2 pb-1 text-[0.6875rem] text-muted-foreground/70">Loom {loom.version}</p>}
             </SidebarFooter>
             <SidebarRail />
         </Sidebar>

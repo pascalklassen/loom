@@ -1,0 +1,13 @@
+{
+    "bundle": {
+        "resources": {
+            "../public/build/": "public/build/",
+            "../public/brand/": "public/brand/",
+            "../public/favicon.svg": "public/favicon.svg",
+            "../resources/views/": "resources/views/",
+            "../plugin/": "plugin/",
+            "../target/release/loom.exe": "bin/loom.exe",
+            "installer/path.ps1": "path.ps1"
+        }
+    }
+}

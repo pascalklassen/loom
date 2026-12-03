@@ -17,6 +17,7 @@ use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
 use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket};
 use crate::sessions::{NewSession, SessionHub};
+use crate::updates::Updates;
 
 /// The move the user may make next on an Effort, and what stands in its way.
 #[derive(Debug, Clone, Serialize)]
@@ -470,6 +471,11 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     let account_id = Account::current_id().await?;
 
     if hub().await?.usage_resets_at(account_id).is_some() {
+        return Ok(());
+    }
+
+    // The user is waiting for Loom to go quiet so it can replace itself.
+    if laravel::resolve::<Updates>().await?.is_waiting() {
         return Ok(());
     }
 

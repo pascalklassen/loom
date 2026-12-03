@@ -7,3 +7,5 @@ versioning:
     files:
         - path: Cargo.toml
           kind: cargo
+        - path: desktop/Cargo.toml
+          kind: cargo

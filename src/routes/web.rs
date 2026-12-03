@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_changes, effort_fixes,
     effort_merges, efforts, events, gate_runs, home, projects, release_approvals, release_retries, releases,
-    session_events, session_interrupts, session_messages, session_models, session_modes, sessions,
+    session_events, session_interrupts, session_messages, session_models, session_modes, sessions, ticket_changes,
     update_installations, waiting_points,
 };
 
@@ -53,6 +53,7 @@ pub fn routes(route: &mut Router) {
     route.post("/efforts/{effort}/fixes", effort_fixes::store);
     route.post("/efforts/{effort}/merge", effort_merges::store);
     route.put("/drafts/{draft}", drafts::update);
+    route.get("/tickets/{ticket}/change", ticket_changes::show);
 
     route
         .fallback(async || laravel::abort(404))

@@ -23,6 +23,7 @@ pub mod session_models;
 pub mod session_modes;
 pub mod sessions;
 pub mod shutdowns;
+pub mod ticket_changes;
 pub mod update_installations;
 pub mod waiting_points;
 

@@ -1,6 +1,10 @@
 import { Link, usePage } from '@inertiajs/react';
+import { FileDiff } from 'lucide-react';
+import { useState } from 'react';
+import { ChangesSheet } from '@/components/changes/ChangesSheet';
+import { LineCounts } from '@/components/changes/PatchDiff';
 import { GateRunItem } from '@/components/effort/GateRuns';
-import { EmptyPane } from '@/components/effort/SessionPane';
+import { EmptyPane, quietLink } from '@/components/effort/SessionPane';
 import { positions } from '@/components/effort/TicketOutline';
 import { TicketSize } from '@/components/effort/TicketSize';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
@@ -18,14 +22,19 @@ const columns: { state: TicketState; hint: string }[] = [
     { state: 'done', hint: 'Merged into the Effort’s branch' },
 ];
 
+/** The states in which a Ticket's work is worth measuring. */
+const measured: TicketState[] = ['running', 'checking', 'done'];
+
 function TicketCard({
     ticket,
     session,
     runs,
+    onShowChange,
 }: {
     ticket: Ticket;
     session: EffortSession | undefined;
     runs: GateRun[];
+    onShowChange: () => void;
 }) {
     return (
         <li className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
@@ -63,6 +72,18 @@ function TicketCard({
                 </div>
             )}
 
+            {ticket.change !== null && measured.includes(ticket.state) && (
+                <button
+                    type="button"
+                    onClick={onShowChange}
+                    aria-label={`See Ticket #${ticket.position}’s Changes: ${ticket.change.added} added, ${ticket.change.removed} removed`}
+                    className={cn(quietLink, 'flex w-fit items-center gap-1.5 text-xs')}
+                >
+                    <FileDiff aria-hidden="true" className="size-3" />
+                    <LineCounts added={ticket.change.added} removed={ticket.change.removed} />
+                </button>
+            )}
+
             {ticket.session_id !== null && (
                 <Link
                     href={`/sessions/${ticket.session_id}`}
@@ -82,6 +103,8 @@ function TicketCard({
 /** The Tickets of an Effort as a board, one column per state. */
 export function ImplementPanel({ tickets, sessions, gate_runs }: EffortPageProps) {
     const { usage } = usePage<SharedProps>().props;
+    const [changeOf, setChangeOf] = useState<number | null>(null);
+    const [changeOpen, setChangeOpen] = useState(false);
 
     if (tickets.length === 0) {
         return (
@@ -95,6 +118,7 @@ export function ImplementPanel({ tickets, sessions, gate_runs }: EffortPageProps
     const ordered = [...tickets].sort((a, b) => a.position - b.position);
     const reached = usage?.on_credits ? undefined : usage?.windows.find((window) => window.reached);
     const waiting = ordered.some((ticket) => ticket.state === 'pending');
+    const changed = ordered.find((ticket) => ticket.id === changeOf);
 
     return (
         <div className="relative flex min-h-0 flex-1 flex-col overflow-auto">
@@ -137,6 +161,10 @@ export function ImplementPanel({ tickets, sessions, gate_runs }: EffortPageProps
                                         ticket={ticket}
                                         session={sessions.find((session) => session.id === ticket.session_id)}
                                         runs={latestRuns(gate_runs, 'ticket', ticket.id)}
+                                        onShowChange={() => {
+                                            setChangeOf(ticket.id);
+                                            setChangeOpen(true);
+                                        }}
                                     />
                                 ))}
                             </ul>
@@ -144,6 +172,18 @@ export function ImplementPanel({ tickets, sessions, gate_runs }: EffortPageProps
                     );
                 })}
             </div>
+
+            {changed !== undefined && (
+                // One sheet per Ticket, so another Ticket's Change never shows under this one's title.
+                <ChangesSheet
+                    key={changed.id}
+                    open={changeOpen}
+                    onOpenChange={setChangeOpen}
+                    title={`#${changed.position} ${changed.title}`}
+                    url={`/tickets/${changed.id}/change`}
+                    reloadKey={changed}
+                />
+            )}
         </div>
     );
 }

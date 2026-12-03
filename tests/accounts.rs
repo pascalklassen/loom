@@ -44,6 +44,13 @@ async fn a_chat_runs_under_the_current_account(app: Application) {
 
     assert_eq!(chat.account_id, Some(work.id));
     assert_eq!(reported_config(chat.id, 0).await, "config C:/accounts/work");
+
+    app.get(format!("/sessions/{}", chat.id))
+        .await
+        .assert_inertia()
+        .component("Sessions/Show")
+        .equals("details.account", "work")
+        .equals("details.branch", serde_json::Value::Null);
 }
 
 #[laravel::test]

@@ -120,6 +120,10 @@ _Avoid_: Asset, binary, build
 A Published Release of Loom itself that is newer than the Loom that's running, which Loom installs over itself when the user asks.
 _Avoid_: Upgrade, new version
 
+**Change**:
+What an Effort, a Ticket or a Session did to a Project's files, file by file. An Effort's Change is exactly what its pull request contains; a Session's Change is only what Claude Code edited through its own file tools.
+_Avoid_: Diff, patch, changeset
+
 **Worktree**:
 A separate checkout of a Project on its own branch, which Loom creates for one Effort or for one Ticket of it.
 _Avoid_: Checkout, sandbox

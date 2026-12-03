@@ -71,7 +71,7 @@ export function GateRunItem({ run, dense = false }: { run: GateRun; dense?: bool
                         {run.status === 'running' ? 'No output yet.' : 'The Gate printed nothing.'}
                     </p>
                 ) : (
-                    <CodeBlock text={run.output} />
+                    <CodeBlock text={run.output} ansi />
                 )}
             </div>
         </details>

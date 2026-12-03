@@ -30,6 +30,11 @@ export function isSubAgentTool(name: string): boolean {
     return name === 'Task' || name === 'Agent';
 }
 
+/** Tools that run a command in a shell: their output may carry terminal colours. */
+export function isTerminalTool(name: string): boolean {
+    return name === 'Bash' || name === 'PowerShell';
+}
+
 const summaryKeys = ['command', 'file_path', 'path', 'pattern', 'query', 'url', 'description', 'prompt', 'skill'];
 
 export function summarizeToolInput(name: string, input: unknown): string {
@@ -117,7 +122,7 @@ export type ToolInputView =
 export function toolInputView(name: string, input: unknown): ToolInputView | null {
     const fields = record(input);
 
-    if ((name === 'Bash' || name === 'PowerShell') && string(fields.command) !== null) {
+    if (isTerminalTool(name) && string(fields.command) !== null) {
         return { type: 'command', command: String(fields.command), description: string(fields.description) };
     }
 

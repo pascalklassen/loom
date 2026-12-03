@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { AnsiText } from '@/components/AnsiText';
 import { Button } from '@/components/ui/button';
+import { parseAnsi, takeChars, visibleLength } from '@/lib/ansi';
 import { prettyJson, toolInputView } from '@/lib/tools';
 import { cn } from '@/lib/utils';
 
@@ -9,15 +11,20 @@ const previewChars = 20_000;
 export function CodeBlock({
     text,
     tone = 'plain',
+    ansi = false,
     className,
 }: {
     text: string;
     tone?: 'plain' | 'error';
+    /** Show the text's terminal colours as colours. */
+    ansi?: boolean;
     className?: string;
 }) {
     const [showAll, setShowAll] = useState(false);
-    const long = text.length > previewChars;
-    const shown = long && !showAll ? text.slice(0, previewChars) : text;
+    const segments = useMemo(() => (ansi ? parseAnsi(text) : [{ text, style: {} }]), [ansi, text]);
+    const length = visibleLength(segments);
+    const long = length > previewChars;
+    const shown = long && !showAll ? takeChars(segments, previewChars) : segments;
 
     return (
         <div className="flex min-w-0 flex-col items-start gap-1.5">
@@ -29,12 +36,12 @@ export function CodeBlock({
                     className,
                 )}
             >
-                {shown}
+                <AnsiText segments={shown} />
                 {long && !showAll && '\n…'}
             </pre>
             {long && !showAll && (
                 <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
-                    Show all {text.length.toLocaleString('en')} characters
+                    Show all {length.toLocaleString('en')} characters
                 </Button>
             )}
         </div>
@@ -107,14 +114,14 @@ export function ToolInput({ name, input }: { name: string; input: unknown }) {
     }
 }
 
-export function ToolOutput({ content, isError }: { content: string; isError: boolean }) {
+export function ToolOutput({ content, isError, ansi }: { content: string; isError: boolean; ansi: boolean }) {
     return (
         <div className="flex min-w-0 flex-col gap-1">
             <DetailLabel>{isError ? 'Error' : 'Result'}</DetailLabel>
             {content.trim() === '' ? (
                 <p className="text-xs text-muted-foreground">No output.</p>
             ) : (
-                <CodeBlock text={content} tone={isError ? 'error' : 'plain'} />
+                <CodeBlock text={content} tone={isError ? 'error' : 'plain'} ansi={ansi} />
             )}
         </div>
     );

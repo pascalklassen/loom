@@ -22,7 +22,7 @@ import { WaitingPointCard } from '@/components/session/WaitingPointCard';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { formatCost, formatDuration, plural } from '@/lib/labels';
-import { isSubAgentTool, summarizeToolInput, toolDisplayName } from '@/lib/tools';
+import { isSubAgentTool, isTerminalTool, summarizeToolInput, toolDisplayName } from '@/lib/tools';
 import {
     countNested,
     type NoticeEntry,
@@ -156,7 +156,11 @@ const ToolCall = memo(function ToolCall({ entry }: { entry: ToolEntry }) {
                         </div>
                     )}
                     {entry.result !== null && (
-                        <ToolOutput content={entry.result.content} isError={entry.result.isError} />
+                        <ToolOutput
+                            content={entry.result.content}
+                            isError={entry.result.isError}
+                            ansi={isTerminalTool(entry.name)}
+                        />
                     )}
                 </div>
             )}

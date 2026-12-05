@@ -2,6 +2,7 @@ import type {
     Bump,
     IssueCategory,
     IssueState,
+    IssueTarget,
     DecisionKind,
     DraftStatus,
     MapState,
@@ -179,6 +180,8 @@ export const releaseStateLabels: Record<ReleaseState, string> = {
 };
 
 export const issueCategoryLabels: Record<IssueCategory, string> = { bug: 'Bug', enhancement: 'Enhancement' };
+
+export const issueTargetLabels: Record<IssueTarget, string> = { project: 'This Project', loom: 'Loom' };
 
 export const issueStateLabels: Record<IssueState, string> = {
     'needs-triage': 'Needs triage',

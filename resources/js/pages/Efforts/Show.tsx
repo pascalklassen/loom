@@ -16,6 +16,7 @@ import { TicketsPanel } from '@/components/effort/TicketsPanel';
 import { type ModelChoice, ModelPicker } from '@/components/ModelPicker';
 import { FastForwardFailed } from '@/components/FastForwardFailed';
 import { PageHeader } from '@/components/PageHeader';
+import { attentionText } from '@/components/SessionStateBadge';
 import { StepFailedBanner } from '@/components/StepFailedBanner';
 import { Button } from '@/components/ui/button';
 import {
@@ -88,7 +89,11 @@ function Retros({ retros }: { retros: Retro[] }) {
                     >
                         {timeAgo(retro.created_at)}
                     </Link>{' '}
-                    ({retro.filed === 0 ? 'nothing filed' : `${plural(retro.filed, 'Issue')} filed`})
+                    {retro.needs_you ? (
+                        <span className={attentionText}>(needs you)</span>
+                    ) : (
+                        `(${retro.filed === 0 ? 'nothing filed' : `${plural(retro.filed, 'Issue')} filed`})`
+                    )}
                     {index < retros.length - 1 ? ',' : ''}
                 </span>
             ))}

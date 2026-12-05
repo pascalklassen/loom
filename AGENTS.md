@@ -15,7 +15,7 @@ Read `GLOSSARY.md` before naming anything, and use its terms in code, tests and 
 - `src/sessions/` — `SessionHub`: starts, resumes and ends Sessions, records the Transcript, relays Waiting points, and feeds the pages' event streams.
 - `src/factory/` — Efforts: Stage moves, Drafts, the parallel Ticket scheduler, Gates, and every git and `gh` command Loom runs itself (ADR 0002). `handoffs.rs` holds the MCP tools agents hand work over with.
 - `src/factory/triage.rs` — Triage of a Project's Issues on its GitHub Tracker: reading them, filing Bug reports, labelling, and each Issue's Triage Session in a Worktree of its own, whose documents alone land.
-- `src/factory/retros.rs` — Retros: a Session that looks back on an Effort from the Project's own folder, with the evidence Loom gathers into one file outside the Project, and the Trackers it may file Issues to.
+- `src/factory/retros.rs` — Retros: a Session that looks back on an Effort from the Project's own folder, with the evidence Loom gathers into one file outside the Project, the Trackers it may file Issues to, and the proposed Issues Draft whose ticked Issues Loom files through Triage's GitHub helpers.
 - `src/factory/maps.rs` — Maps: work too big for one Effort, on a branch and Worktree of their own. Starting, charting, handing off and Ending a Map, with the Effort module's git, Worktree, Gate and Merge helpers.
 - `src/updates.rs` — Updates of Loom itself: what the desktop app offers, and when one installs.
 - `src/installation.rs` — An installed Loom's folder, home and environment, shared by the desktop app and the installed `loom`.

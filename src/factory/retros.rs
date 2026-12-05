@@ -2,15 +2,15 @@
 //! harder than it should have been, in the Project's environment and in Loom itself. Loom gathers
 //! the evidence into one file outside the Project before the Session starts, and lists the Trackers
 //! the Retro may file to with their open Issues. The Retro runs in the Project's own folder and
-//! changes nothing.
+//! changes nothing. It proposes Issues as a Draft, and Loom files the ones the user ticks.
 
-use laravel::model::create;
+use laravel::model::{create, update};
 use serde_json::{Value, json};
 
 use super::{efforts, project_config, triage};
-use crate::models::draft::status as draft_status;
+use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::gate_run::status as gate_status;
-use crate::models::session::kind;
+use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
 use crate::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket, TranscriptEvent};
 use crate::sessions::{NewSession, SessionHub};
@@ -19,6 +19,7 @@ use crate::sessions::{NewSession, SessionHub};
 pub const PROJECT: &str = "project";
 /// The Tracker of Loom's own Project.
 pub const LOOM: &str = "loom";
+pub const TARGETS: [&str; 2] = [PROJECT, LOOM];
 
 /// A Tracker a Retro may file Issues to: `project` or `loom`, and the Project it belongs to.
 struct Target {
@@ -413,13 +414,229 @@ fn quoted(text: &str) -> String {
         .join("\n")
 }
 
+/// Puts the Issues a Retro Session proposes in front of the user as a Draft, in place of any it
+/// proposed before. Refuses an Issue aimed at a target this Retro can't file to.
+pub async fn issues_proposed(session: &Session, issues: Vec<Value>) -> laravel::Result<Result<(), String>> {
+    let Some(retro) = Retro::first_where(Retro::session_id.eq(session.id)).await? else {
+        return Ok(Err("This Session is no Retro.".to_owned()));
+    };
+    let project_id = session
+        .project_id
+        .ok_or_else(|| laravel::Error::msg("this Retro looks back on no Project"))?;
+    let project = Project::find_or_fail(project_id).await?;
+    let targets = targets(&project).await?;
+
+    for (index, issue) in issues.iter().enumerate() {
+        let target = issue["target"].as_str().unwrap_or_default();
+
+        if !targets.iter().any(|known| known.name == target) {
+            let names: Vec<String> = targets.iter().map(|known| format!("`{}`", known.name)).collect();
+
+            return Ok(Err(format!(
+                "Issue {} is aimed at `{target}`, but this Retro can't file there. It may file to: {}.",
+                index + 1,
+                names.join(", ")
+            )));
+        }
+    }
+
+    let looked_back_on = match retro.effort_id {
+        Some(effort_id) => Effort::find_or_fail(effort_id).await?.title,
+        None => String::new(),
+    };
+    let payload = json!({
+        "issues": issues,
+        "targets": targets
+            .iter()
+            .map(|target| (target.name.to_owned(), json!(target.project.id)))
+            .collect::<serde_json::Map<_, _>>(),
+        "origin": format!("Proposed by a Loom Retro on the Effort \"{looked_back_on}\" in {}.", project.name),
+    });
+
+    update!(Draft::query().filter(
+        Draft::session_id.eq(session.id)
+            & Draft::kind.eq(draft_kind::PROPOSED_ISSUES)
+            & Draft::status.eq(draft_status::PENDING)
+    ) {
+        status: draft_status::SUPERSEDED,
+    })
+    .await?;
+
+    create!(Draft {
+        session_id: session.id,
+        kind: draft_kind::PROPOSED_ISSUES,
+        status: draft_status::PENDING,
+        payload: (payload),
+    })
+    .await?;
+
+    let hub = laravel::resolve::<SessionHub>().await?;
+    hub.notice(
+        session.id,
+        "Submitted the proposed Issues as a Draft for your approval.",
+        "info",
+    )
+    .await?;
+    changed(&hub, &retro);
+
+    Ok(Ok(()))
+}
+
+/// Applies the user's decision on a Retro's proposed Issues. Approved, Loom files the ticked ones,
+/// by their 1-based positions, records how many, and the Retro is done. Sent back, the Draft goes
+/// to the Retro Session with the user's comment.
+pub async fn decide_draft(
+    mut draft: Draft,
+    approve: bool,
+    feedback: Option<String>,
+    ticked: &[i64],
+) -> laravel::Result<()> {
+    let retro = Retro::first_where(Retro::session_id.eq(draft.session_id))
+        .await?
+        .ok_or_else(|| laravel::Error::msg("this Draft belongs to no Retro"))?;
+    let hub = laravel::resolve::<SessionHub>().await?;
+
+    if !approve {
+        efforts::settle_draft(&mut draft, "proposed Issues", false, feedback).await?;
+        changed(&hub, &retro);
+
+        return Ok(());
+    }
+
+    if draft.status != draft_status::PENDING {
+        laravel::abort!(409, "This Draft has already been decided.");
+    }
+
+    let filed = file_ticked(&mut draft, ticked).await?;
+
+    update!(Retro::query().filter(Retro::id.eq(retro.id)) { filed: filed }).await?;
+    efforts::settle_draft(&mut draft, "proposed Issues", true, None).await?;
+
+    if Session::find_or_fail(retro.session_id).await?.state != session_state::ENDED {
+        let what = match filed {
+            0 => "no Issues".to_owned(),
+            1 => "1 Issue".to_owned(),
+            filed => format!("{filed} Issues"),
+        };
+
+        hub.notice(
+            retro.session_id,
+            &format!("Loom filed {what}, so this Retro is done."),
+            "info",
+        )
+        .await?;
+        hub.end(retro.session_id).await?;
+    }
+
+    changed(&hub, &retro);
+
+    Ok(())
+}
+
+/// Files the proposed Issues at the ticked positions, each on its target's Tracker with the line
+/// naming where it came from. Each one's number is kept on the Draft as it is filed, so approving
+/// again after a failure part-way files none twice. How many are filed.
+async fn file_ticked(draft: &mut Draft, ticked: &[i64]) -> laravel::Result<i64> {
+    let mut positions = ticked.to_vec();
+    positions.sort_unstable();
+    positions.dedup();
+
+    let count = draft.payload["issues"].as_array().map_or(0, Vec::len) as i64;
+
+    if let Some(position) = positions.iter().find(|position| !(1..=count).contains(*position)) {
+        return Err(laravel::Error::msg(format!(
+            "The Draft has no Issue {position}, so Loom filed nothing."
+        )));
+    }
+
+    for position in &positions {
+        let index = (*position - 1) as usize;
+        let issue = draft.payload["issues"][index].clone();
+
+        if issue["number"].is_i64() {
+            continue;
+        }
+
+        let field = |key: &str| issue[key].as_str().unwrap_or_default().trim().to_owned();
+        let project_id = draft.payload["targets"][field("target")]
+            .as_i64()
+            .ok_or_else(|| laravel::Error::msg(format!("Issue {position} has no target to file to")))?;
+        let project = Project::find_or_fail(project_id).await?;
+        let body = format!(
+            "{}\n\n{}",
+            field("body"),
+            draft.payload["origin"].as_str().unwrap_or_default()
+        );
+        let number = triage::file(&project, &field("title"), &body, &field("category")).await?;
+
+        let mut payload = draft.payload.clone();
+        payload["issues"][index]["number"] = json!(number);
+        update!(draft { payload: payload }).await?;
+    }
+
+    Ok(positions.len() as i64)
+}
+
+/// The Retro Session was ended, so its proposed Issues no longer wait on the user.
+pub async fn session_ended(session: &Session) -> laravel::Result<()> {
+    let Some(retro) = Retro::first_where(Retro::session_id.eq(session.id)).await? else {
+        return Ok(());
+    };
+
+    update!(Draft::query().filter(
+        Draft::session_id.eq(session.id)
+            & Draft::kind.eq(draft_kind::PROPOSED_ISSUES)
+            & Draft::status.eq(draft_status::PENDING)
+    ) {
+        status: draft_status::SUPERSEDED,
+    })
+    .await?;
+    changed(&*laravel::resolve::<SessionHub>().await?, &retro);
+
+    Ok(())
+}
+
+fn changed(hub: &SessionHub, retro: &Retro) {
+    hub.changed("sessions", retro.session_id);
+
+    if let Some(effort_id) = retro.effort_id {
+        hub.changed("efforts", effort_id);
+    }
+}
+
+/// Whether the Retro's proposed Issues wait on the user.
+async fn needs_you(retro: &Retro) -> laravel::Result<bool> {
+    Ok(Draft::query()
+        .filter(
+            Draft::session_id.eq(retro.session_id)
+                & Draft::kind.eq(draft_kind::PROPOSED_ISSUES)
+                & Draft::status.eq(draft_status::PENDING),
+        )
+        .count()
+        .await?
+        > 0)
+}
+
 /// The Effort's Retros, latest first, as its page lists them.
-pub async fn of_effort(effort_id: i64) -> laravel::Result<Vec<Retro>> {
-    Retro::query()
+pub async fn of_effort(effort_id: i64) -> laravel::Result<Vec<Value>> {
+    let retros = Retro::query()
         .filter(Retro::effort_id.eq(effort_id))
         .order_by(Retro::id.desc())
         .get()
-        .await
+        .await?;
+    let mut listed = Vec::with_capacity(retros.len());
+
+    for retro in retros {
+        listed.push(json!({
+            "id": retro.id,
+            "session_id": retro.session_id,
+            "filed": retro.filed,
+            "created_at": retro.created_at,
+            "needs_you": needs_you(&retro).await?,
+        }));
+    }
+
+    Ok(listed)
 }
 
 /// The Retro a Retro Session is, as its page shows it: with the Effort it looks back on.
@@ -436,11 +653,19 @@ pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
         None => None,
     };
 
+    let drafts = Draft::query()
+        .filter(Draft::session_id.eq(session.id) & Draft::kind.eq(draft_kind::PROPOSED_ISSUES))
+        .order_by(Draft::id.desc())
+        .get()
+        .await?;
+
     Ok(Some(json!({
         "id": retro.id,
         "filed": retro.filed,
         "created_at": retro.created_at,
         "effort": effort.map(|effort| json!({ "id": effort.id, "title": effort.title })),
+        "needs_you": needs_you(&retro).await?,
+        "drafts": drafts,
     })))
 }
 

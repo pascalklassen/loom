@@ -7,6 +7,7 @@ import { CommitButton, UnpublishedAlert } from '@/components/session/CommitDialo
 import { PageHeader, type Crumb } from '@/components/PageHeader';
 import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
+import { ProposedIssues } from '@/components/session/ProposedIssues';
 import { TriageOutcome } from '@/components/session/TriageOutcome';
 import { SessionStateBadge } from '@/components/SessionStateBadge';
 import { Button } from '@/components/ui/button';
@@ -135,6 +136,7 @@ export default function Show({
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     {commit !== null && <UnpublishedAlert sessionId={session.id} commit={commit} />}
                     {triage !== null && <TriageOutcome triage={triage} />}
+                    {retro !== null && <ProposedIssues retro={retro} />}
                     <SessionView session={session} claude={claude} />
                 </div>
                 {wide && panel === 'open' && (

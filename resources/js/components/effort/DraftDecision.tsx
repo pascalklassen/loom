@@ -7,7 +7,14 @@ import { draftStatusLabels, timeAgo } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type { Draft } from '@/types';
 
-const noun = { spec: 'Spec', tickets: 'Tickets', map: 'Map', efforts: 'Efforts', triage: 'outcome' } as const;
+const noun = {
+    spec: 'Spec',
+    tickets: 'Tickets',
+    map: 'Map',
+    efforts: 'Efforts',
+    triage: 'outcome',
+    proposed_issues: 'proposed Issues',
+} as const;
 
 /** Where a Draft stands, as a line of text. */
 export function DraftStatusLine({ draft, className }: { draft: Draft; className?: string }) {
@@ -44,8 +51,11 @@ export function DraftFeedback({ draft }: { draft: Draft }) {
     );
 }
 
-/** Approve a pending Draft, or send it back with what should change. Renders nothing once decided. */
-export function DraftDecision({ draft }: { draft: Draft }) {
+/**
+ * Approve a pending Draft, or send it back with what should change. Renders nothing once decided.
+ * Approving proposed Issues carries the ticked positions, under a button label of its own.
+ */
+export function DraftDecision({ draft, approval }: { draft: Draft; approval?: { label: string; ticked: number[] } }) {
     const [requesting, setRequesting] = useState(false);
     const [feedback, setFeedback] = useState('');
     const [sending, setSending] = useState(false);
@@ -54,7 +64,9 @@ export function DraftDecision({ draft }: { draft: Draft }) {
         return null;
     }
 
-    const send = (data: { decision: 'approve' } | { decision: 'request_changes'; feedback: string }) => {
+    const send = (
+        data: { decision: 'approve'; ticked?: number[] } | { decision: 'request_changes'; feedback: string },
+    ) => {
         router.put(`/drafts/${draft.id}`, data, {
             preserveScroll: true,
             onStart: () => setSending(true),
@@ -104,9 +116,13 @@ export function DraftDecision({ draft }: { draft: Draft }) {
 
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={sending} onClick={() => send({ decision: 'approve' })}>
+            <Button
+                size="sm"
+                disabled={sending}
+                onClick={() => send({ decision: 'approve', ticked: approval?.ticked })}
+            >
                 <Check data-icon="inline-start" />
-                Approve {noun[draft.kind]}
+                {approval?.label ?? `Approve ${noun[draft.kind]}`}
             </Button>
             <Button variant="outline" size="sm" disabled={sending} onClick={() => setRequesting(true)}>
                 Request changes

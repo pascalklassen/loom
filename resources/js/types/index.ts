@@ -365,7 +365,7 @@ export type EffortsDraftPayload = { efforts: DraftedEffort[] };
 
 export type Draft = {
     id: number;
-    kind: 'spec' | 'tickets' | 'map' | 'efforts' | 'triage';
+    kind: 'spec' | 'tickets' | 'map' | 'efforts' | 'triage' | 'proposed_issues';
     status: DraftStatus;
     feedback: string | null;
     payload: unknown;
@@ -559,6 +559,8 @@ export type Retro = {
     created_at: string;
     /** How many Issues Loom filed from it. */
     filed: number;
+    /** Whether its proposed Issues wait on the user. */
+    needs_you: boolean;
 };
 
 /** The Retro a Retro Session is, with the Effort it looks back on. */
@@ -567,7 +569,25 @@ export type SessionRetro = {
     created_at: string;
     filed: number;
     effort: { id: number; title: string } | null;
+    needs_you: boolean;
+    /** Its proposed Issues Drafts, newest first. */
+    drafts: Draft[];
 };
+
+/** Whose Tracker a proposed Issue is filed on: this Project's, or Loom's own. */
+export type IssueTarget = 'project' | 'loom';
+
+/** An Issue an agent proposes, and its number once Loom filed it. */
+export type ProposedIssue = {
+    title: string;
+    body: string;
+    category: IssueCategory;
+    target: IssueTarget;
+    number?: number;
+};
+
+/** What a proposed Issues Draft carries. */
+export type ProposedIssuesPayload = { issues: ProposedIssue[] };
 
 /* Triage */
 

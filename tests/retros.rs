@@ -2,13 +2,14 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
+use app::models::draft::{kind as draft_kind, status as draft_status};
 use app::models::session::{kind, state};
 use app::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket};
 use app::sessions::SessionHub;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{eventually, git, repository, session_in_state, transcript};
+use support::{call_tool, eventually, git, repository, session_in_state, transcript};
 
 /// Loom's own repository, as its package names it.
 const LOOM_REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
@@ -368,4 +369,190 @@ async fn a_retro_starts_on_a_working_merged_or_ended_effort_without_disturbing_i
     .await;
     start_retro(&app, &ended).await;
     assert_eq!(Session::find_or_fail(grill.id).await.unwrap().state, state::ENDED);
+}
+
+/// What the fake GitHub holds for the repository now.
+fn github(repository: &Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(repository.join(".git/fake-github.json")).unwrap()).unwrap()
+}
+
+fn proposed(title: &str, category: &str, target: &str) -> Value {
+    json!({ "title": title, "body": format!("## What happened\n\n{title}."), "category": category, "target": target })
+}
+
+async fn pending_draft(session: &Session) -> Draft {
+    Draft::first_where(Draft::session_id.eq(session.id) & Draft::status.eq(draft_status::PENDING))
+        .await
+        .unwrap()
+        .expect("a pending Draft")
+}
+
+#[laravel::test]
+async fn propose_issues_refuses_an_unknown_category_or_target_and_a_target_the_retro_cant_file_to(app: Application) {
+    // The Project's Tracker isn't GitHub, so only Loom's own is a target.
+    let project = register(&app, &repository("retro-refusals")).await;
+    register_loom(&app, json!([])).await;
+    let (effort, grill) = start_effort(&app, &project, "Say hello to the user.").await;
+    session_in_state(grill.id, state::IDLE).await;
+    let (_, session) = start_retro(&app, &effort).await;
+
+    for (issue, complaint) in [
+        (proposed("Lint misses unused names", "chore", "loom"), "category"),
+        (proposed("Lint misses unused names", "bug", "elsewhere"), "target"),
+        (proposed("Lint misses unused names", "bug", "project"), "project"),
+    ] {
+        let result = call_tool(&app, &session, "propose_issues", json!({ "issues": [issue] })).await;
+
+        assert_eq!(result["isError"], true, "{result}");
+        assert!(result.to_string().contains(complaint), "{result}");
+    }
+    assert_eq!(Draft::query().count().await.unwrap(), 0);
+
+    // Finding nothing worth filing is an answer too.
+    let result = call_tool(&app, &session, "propose_issues", json!({ "issues": [] })).await;
+    assert_eq!(result["isError"], false, "{result}");
+
+    let draft = pending_draft(&session).await;
+    assert_eq!(draft.kind, draft_kind::PROPOSED_ISSUES);
+    assert_eq!(draft.payload["issues"], json!([]));
+}
+
+#[laravel::test]
+async fn approving_a_ticked_subset_files_exactly_those_issues_and_ends_the_retro(app: Application) {
+    let repository = on_github(
+        "retro-files",
+        "https://github.com/acme/widgets.git",
+        json!([issue(1, "Export fails")]),
+        &[],
+    );
+    let project = register(&app, &repository).await;
+    let loom = register_loom(&app, json!([issue(9, "Loom forgets the model")])).await;
+    let (effort, grill) = start_effort(&app, &project, "Say hello to the user.").await;
+    session_in_state(grill.id, state::IDLE).await;
+    let (retro, session) = start_retro(&app, &effort).await;
+    let needs_you_before = effort_page(&app, &effort).await["sidebar"]["needs_you"]
+        .as_i64()
+        .unwrap();
+
+    let result = call_tool(
+        &app,
+        &session,
+        "propose_issues",
+        json!({ "issues": [
+            proposed("AGENTS.md doesn't name the test command", "enhancement", "project"),
+            proposed("The implement Skill forgets to run clippy", "bug", "loom"),
+            proposed("Lint misses unused names", "enhancement", "project"),
+        ] }),
+    )
+    .await;
+    assert_eq!(result["isError"], false, "{result}");
+    let draft = pending_draft(&session).await;
+
+    // The Draft waits on the user.
+    let page = effort_page(&app, &effort).await;
+    assert_eq!(page["retros"][0]["needs_you"], true);
+    assert_eq!(page["sidebar"]["needs_you"], needs_you_before + 1);
+    app.get(format!("/sessions/{}", session.id))
+        .await
+        .assert_inertia()
+        .equals("retro.needs_you", true)
+        .equals("retro.drafts.0.id", draft.id);
+
+    // A position the Draft doesn't have files nothing.
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve", "ticked": [1, 4] }))
+        .await
+        .assert_redirect();
+    assert_eq!(github(&repository)["issues"].as_array().unwrap().len(), 1);
+    assert_eq!(pending_draft(&session).await.id, draft.id);
+
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve", "ticked": [1, 2] }))
+        .await
+        .assert_redirect();
+
+    let on_project = github(&repository)["issues"].as_array().unwrap().clone();
+    assert_eq!(on_project.len(), 2);
+    assert_eq!(on_project[1]["title"], "AGENTS.md doesn't name the test command");
+    assert_eq!(on_project[1]["labels"], json!(["enhancement", "needs-triage"]));
+    let body = on_project[1]["body"].as_str().unwrap();
+    assert!(
+        body.starts_with("## What happened\n\nAGENTS.md doesn't name the test command."),
+        "{body}"
+    );
+    let origin = body.trim_end().lines().last().unwrap();
+    assert!(
+        origin.contains("Retro") && origin.contains("\"Add a greeting\""),
+        "{body}"
+    );
+
+    let on_loom = github(Path::new(&loom.path))["issues"].as_array().unwrap().clone();
+    assert_eq!(on_loom.len(), 2);
+    assert_eq!(on_loom[1]["title"], "The implement Skill forgets to run clippy");
+    assert_eq!(on_loom[1]["labels"], json!(["bug", "needs-triage"]));
+    assert!(on_loom[1]["body"].as_str().unwrap().trim_end().ends_with(origin));
+
+    assert_eq!(Retro::find_or_fail(retro.id).await.unwrap().filed, 2);
+    assert_eq!(
+        Draft::find_or_fail(draft.id).await.unwrap().status,
+        draft_status::APPROVED
+    );
+    session_in_state(session.id, state::ENDED).await;
+
+    let page = effort_page(&app, &effort).await;
+    assert_eq!(page["retros"][0]["filed"], 2);
+    assert_eq!(page["retros"][0]["needs_you"], false);
+}
+
+#[laravel::test]
+async fn requesting_changes_sends_the_feedback_to_the_retro_which_proposes_again(app: Application) {
+    let repository = on_github("retro-reworks", "https://github.com/acme/widgets.git", json!([]), &[]);
+    let project = register(&app, &repository).await;
+    let (effort, grill) = start_effort(&app, &project, "Say hello to the user.").await;
+    session_in_state(grill.id, state::IDLE).await;
+    let (_, session) = start_retro(&app, &effort).await;
+
+    call_tool(
+        &app,
+        &session,
+        "propose_issues",
+        json!({ "issues": [proposed("Lint misses unused names", "bug", "project")] }),
+    )
+    .await;
+    let draft = pending_draft(&session).await;
+
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "request_changes", "feedback": "It is an enhancement, not a bug." }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(
+        Draft::find_or_fail(draft.id).await.unwrap().status,
+        draft_status::CHANGES_REQUESTED
+    );
+    eventually("the feedback in the Retro's Transcript", async || {
+        transcript(session.id).await.into_iter().find(|event| {
+            event.kind == "user"
+                && event.data["text"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("It is an enhancement, not a bug."))
+        })
+    })
+    .await;
+    session_in_state(session.id, state::IDLE).await;
+
+    let result = call_tool(
+        &app,
+        &session,
+        "propose_issues",
+        json!({ "issues": [proposed("Lint misses unused names", "enhancement", "project")] }),
+    )
+    .await;
+    assert_eq!(result["isError"], false, "{result}");
+
+    let reworked = pending_draft(&session).await;
+    assert_ne!(reworked.id, draft.id);
+    assert_eq!(reworked.payload["issues"][0]["category"], "enhancement");
+    assert_eq!(github(&repository)["issues"], json!([]));
+    assert_ne!(Session::find_or_fail(session.id).await.unwrap().state, state::ENDED);
 }

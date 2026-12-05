@@ -1083,6 +1083,39 @@ Grill the user on this opportunity until the design is agreed, then recommend th
     )
 }
 
+/// The folder of its own Loom made in its home for a Session that works in no Project: a Chat's or
+/// a Retro's. None for a Session that works in a Project or a Worktree.
+fn scratch_folder(cwd: &str) -> Option<std::path::PathBuf> {
+    let home = laravel::config().section::<Loom>().home_path();
+    let cwd = std::path::Path::new(cwd);
+
+    [home.join("chats"), home.join("retros")]
+        .iter()
+        .any(|scratch| cwd.parent() == Some(scratch.as_path()))
+        .then(|| cwd.to_path_buf())
+}
+
+/// Removes the folder, waiting a moment for a process that was just let go to stop holding it.
+async fn remove_folder(folder: &std::path::Path) {
+    let mut tries = 0;
+
+    loop {
+        match tokio::fs::remove_dir_all(folder).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                tries += 1;
+
+                if tries == 20 {
+                    laravel::report(laravel::Error::from(error));
+                    return;
+                }
+
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            _ => return,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1114,38 +1147,5 @@ mod tests {
         assert!(reply.contains("Q1 - Storage: yes, your recommendation (SQLite)"));
         assert!(reply.contains("Q2 - Auth: Passkeys"));
         assert!(reply.contains("Q3 - Port: yes, your recommendation (7420), with this note: but make it configurable"));
-    }
-}
-
-/// The folder of its own Loom made in its home for a Session that works in no Project: a Chat's or
-/// a Retro's. None for a Session that works in a Project or a Worktree.
-fn scratch_folder(cwd: &str) -> Option<std::path::PathBuf> {
-    let home = laravel::config().section::<Loom>().home_path();
-    let cwd = std::path::Path::new(cwd);
-
-    [home.join("chats"), home.join("retros")]
-        .iter()
-        .any(|scratch| cwd.parent() == Some(scratch.as_path()))
-        .then(|| cwd.to_path_buf())
-}
-
-/// Removes the folder, waiting a moment for a process that was just let go to stop holding it.
-async fn remove_folder(folder: &std::path::Path) {
-    let mut tries = 0;
-
-    loop {
-        match tokio::fs::remove_dir_all(folder).await {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                tries += 1;
-
-                if tries == 20 {
-                    laravel::report(laravel::Error::from(error));
-                    return;
-                }
-
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            }
-            _ => return,
-        }
     }
 }

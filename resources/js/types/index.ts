@@ -228,7 +228,8 @@ export type WaitingPointAnswer =
     | { decision: 'deny'; message?: string }
     | { decision: 'answer'; answers: Record<string, string> }
     | { decision: 'answer'; round: RoundAnswer[] }
-    | { decision: 'none'; message: string };
+    | { decision: 'none'; message: string }
+    | { decision: 'pick'; pick: number };
 
 /* The per-Session event stream */
 

@@ -168,7 +168,7 @@ export default function Show({
                     {commit !== null && <UnpublishedAlert sessionId={session.id} commit={commit} />}
                     {triage !== null && <TriageOutcome triage={triage} />}
                     {retros.length > 0 && <RetroList retros={retros} />}
-                    {retro !== null && <ProposedIssues retro={retro} />}
+                    {retro !== null && <ProposedIssues drafts={retro.drafts} />}
                     <SessionView session={session} claude={claude} />
                 </div>
                 {wide && panel === 'open' && (

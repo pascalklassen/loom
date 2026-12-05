@@ -16,8 +16,9 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket, TranscriptEvent};
-use crate::sessions::{NewSession, SessionHub};
+use crate::models::waiting_point::status as waiting_status;
+use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket, TranscriptEvent, WaitingPoint};
+use crate::sessions::{Answer, NewSession, SessionHub};
 use crate::updates::Updates;
 
 /// The move the user may make next on an Effort, and what stands in its way.
@@ -370,6 +371,49 @@ async fn open_first_stage(effort: &Effort, config: &ProjectConfig) -> laravel::R
     }
 
     hub().await?.send(session.id, prompt.trim()).await
+}
+
+/// Carries the Architecture scan's Deepening opportunity at the 1-based `position`. The Effort is
+/// retitled after it, its branch keeping the name it was cut with. On a GitHub Tracker the
+/// opportunities left over wait as proposed Issues. Then the Grill hears which one to grill.
+pub async fn carry(waiting_point: WaitingPoint, position: usize) -> laravel::Result<()> {
+    if waiting_point.status != waiting_status::PENDING {
+        return Ok(());
+    }
+
+    let session = Session::find_or_fail(waiting_point.session_id).await?;
+    let effort_id = session
+        .effort_id
+        .ok_or_else(|| laravel::Error::msg("this scan belongs to no Effort"))?;
+    let opportunities = waiting_point.payload["opportunities"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let title = opportunities
+        .get(position.wrapping_sub(1))
+        .and_then(|carried| carried["title"].as_str())
+        .map(str::trim)
+        .ok_or_else(|| laravel::Error::msg(format!("The report has no opportunity {position}.")))?;
+
+    update!(Effort::query().filter(Effort::id.eq(effort_id)) { title: title }).await?;
+
+    let effort = Effort::find_or_fail(effort_id).await?;
+    let project = Project::find_or_fail(effort.project_id).await?;
+
+    if super::triage::github_tracker(&project).await.is_ok() {
+        let leftovers = opportunities
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| index + 1 != position)
+            .map(|(_, opportunity)| opportunity);
+
+        super::retros::leftovers_proposed(&effort, &session, &project, leftovers).await?;
+    }
+
+    let hub = hub().await?;
+    hub.changed("efforts", effort.id);
+
+    hub.answer(waiting_point, Answer::Carry(position)).await
 }
 
 /// The button the Effort's page offers to move it on, if its Stage has one.

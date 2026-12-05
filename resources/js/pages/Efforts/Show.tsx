@@ -17,6 +17,7 @@ import { type ModelChoice, ModelPicker } from '@/components/ModelPicker';
 import { FastForwardFailed } from '@/components/FastForwardFailed';
 import { PageHeader } from '@/components/PageHeader';
 import { RetroList } from '@/components/RetroList';
+import { ProposedIssues } from '@/components/session/ProposedIssues';
 import { StepFailedBanner } from '@/components/StepFailedBanner';
 import { Button } from '@/components/ui/button';
 import {
@@ -120,11 +121,19 @@ function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) 
             );
         case 'grill':
             return (
-                <SessionPane
-                    sessions={sessionsOfKind(props.sessions, 'grill')}
-                    claude={props.claude}
-                    empty="The Grill Session, where you and Claude Code agree on the design, has not started yet."
-                />
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    {/* The Deepening opportunities an Architecture scan's pick left over. */}
+                    <ProposedIssues
+                        drafts={props.drafts.filter((draft) => draft.kind === 'proposed_issues')}
+                        title="Opportunities left over, as proposed Issues"
+                        reworkable={false}
+                    />
+                    <SessionPane
+                        sessions={sessionsOfKind(props.sessions, 'grill')}
+                        claude={props.claude}
+                        empty="The Grill Session, where you and Claude Code agree on the design, has not started yet."
+                    />
+                </div>
             );
         case 'spec':
             return <SpecPanel {...props} />;

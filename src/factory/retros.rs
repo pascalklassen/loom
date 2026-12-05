@@ -3,7 +3,8 @@
 //! gathers the evidence into one file outside the Project before the Session starts, and lists the
 //! Trackers the Retro may file to with their open Issues. The Retro runs in the Project's own
 //! folder, or in a scratch folder for a Chat with no Project, and changes nothing.
-//! It proposes Issues as a Draft, and Loom files the ones the user ticks.
+//! It proposes Issues as a Draft, and Loom files the ones the user ticks. The same Draft holds the
+//! Deepening opportunities an Architecture scan's pick leaves over.
 
 use laravel::model::{create, update};
 use serde_json::{Value, json};
@@ -615,21 +616,24 @@ pub async fn issues_proposed(session: &Session, issues: Vec<Value>) -> laravel::
     Ok(Ok(()))
 }
 
-/// Applies the user's decision on a Retro's proposed Issues. Approved, Loom files the ticked ones,
-/// by their 1-based positions, records how many, and the Retro is done. Sent back, the Draft goes
-/// to the Retro Session with the user's comment.
+/// Applies the user's decision on proposed Issues. Approved, Loom files the ticked ones, by their
+/// 1-based positions. A Retro then records how many, and is done; the Grill that proposed an
+/// Architecture scan's leftovers carries on. Sent back, the Draft goes to the Retro Session with
+/// the user's comment.
 pub async fn decide_draft(
     mut draft: Draft,
     approve: bool,
     feedback: Option<String>,
     ticked: &[i64],
 ) -> laravel::Result<()> {
-    let retro = Retro::first_where(Retro::session_id.eq(draft.session_id))
-        .await?
-        .ok_or_else(|| laravel::Error::msg("this Draft belongs to no Retro"))?;
+    let retro = Retro::first_where(Retro::session_id.eq(draft.session_id)).await?;
     let hub = laravel::resolve::<SessionHub>().await?;
 
     if !approve {
+        let Some(retro) = retro else {
+            return Err(laravel::Error::msg(NOT_REWORKABLE));
+        };
+
         efforts::settle_draft(&mut draft, "proposed Issues", false, feedback).await?;
         changed(&hub, &retro);
 
@@ -642,19 +646,28 @@ pub async fn decide_draft(
 
     let filed = file_ticked(&mut draft, ticked).await?;
 
-    update!(Retro::query().filter(Retro::id.eq(retro.id)) { filed: filed }).await?;
+    if let Some(retro) = &retro {
+        update!(Retro::query().filter(Retro::id.eq(retro.id)) { filed: filed }).await?;
+    }
+
     efforts::settle_draft(&mut draft, "proposed Issues", true, None).await?;
 
-    if Session::find_or_fail(retro.session_id).await?.state != session_state::ENDED {
-        let what = match filed {
-            0 => "no Issues".to_owned(),
-            1 => "1 Issue".to_owned(),
-            filed => format!("{filed} Issues"),
-        };
+    let Some(retro) = retro else {
+        hub.notice(draft.session_id, &format!("Loom filed {}.", issue_count(filed)), "info")
+            .await?;
+        hub.changed("sessions", draft.session_id);
 
+        if let Some(effort_id) = draft.effort_id {
+            hub.changed("efforts", effort_id);
+        }
+
+        return Ok(());
+    };
+
+    if Session::find_or_fail(retro.session_id).await?.state != session_state::ENDED {
         hub.notice(
             retro.session_id,
-            &format!("Loom filed {what}, so this Retro is done."),
+            &format!("Loom filed {}, so this Retro is done.", issue_count(filed)),
             "info",
         )
         .await?;
@@ -664,6 +677,138 @@ pub async fn decide_draft(
     changed(&hub, &retro);
 
     Ok(())
+}
+
+/// Why proposed Issues no Retro made can't be sent back: the Grill that proposed an Architecture
+/// scan's leftovers has no tool to propose them again.
+pub const NOT_REWORKABLE: &str = "The opportunities left over can't be reworked. File the ones worth keeping, or none.";
+
+/// Whether the user may send the proposed Issues back: only a Retro's can be proposed again.
+pub async fn reworkable(draft: &Draft) -> laravel::Result<bool> {
+    Ok(Retro::first_where(Retro::session_id.eq(draft.session_id))
+        .await?
+        .is_some())
+}
+
+fn issue_count(filed: i64) -> String {
+    match filed {
+        0 => "no Issues".to_owned(),
+        1 => "1 Issue".to_owned(),
+        filed => format!("{filed} Issues"),
+    }
+}
+
+/// Puts the Architecture scan's Deepening opportunities the user didn't carry in front of them as
+/// proposed Issues for the Project's Tracker: each an enhancement whose body is its card.
+pub async fn leftovers_proposed<'a>(
+    effort: &Effort,
+    grill: &Session,
+    project: &Project,
+    leftovers: impl IntoIterator<Item = &'a Value>,
+) -> laravel::Result<()> {
+    let issues: Vec<Value> = leftovers
+        .into_iter()
+        .map(|opportunity| {
+            json!({
+                "title": opportunity["title"],
+                "body": card(opportunity),
+                "category": triage::ENHANCEMENT,
+                "target": PROJECT,
+            })
+        })
+        .collect();
+
+    if issues.is_empty() {
+        return Ok(());
+    }
+
+    create!(Draft {
+        effort_id: effort.id,
+        session_id: grill.id,
+        kind: draft_kind::PROPOSED_ISSUES,
+        status: draft_status::PENDING,
+        payload: (json!({
+            "issues": issues,
+            "targets": { PROJECT: project.id },
+            "origin": format!(
+                "_Filed by Loom from the Architecture scan of {} (`{}`) in the Project {}._",
+                LookedBackOn::Effort(effort).name(),
+                effort.slug,
+                project.name
+            ),
+        })),
+    })
+    .await?;
+
+    laravel::resolve::<SessionHub>()
+        .await?
+        .notice(
+            grill.id,
+            "Proposed the opportunities left over as Issues, for your approval.",
+            "info",
+        )
+        .await
+}
+
+/// A Deepening opportunity's card as Markdown, its diagrams in Mermaid blocks.
+fn card(opportunity: &Value) -> String {
+    let field = |key: &str| opportunity[key].as_str().map(str::trim).filter(|text| !text.is_empty());
+    let strength = match field("strength") {
+        Some("strong") => "Strong",
+        Some("worth_exploring") => "Worth exploring",
+        _ => "Speculative",
+    };
+    let files: Vec<String> = opportunity["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|file| format!("- `{file}`"))
+        .collect();
+    let mut text = format!(
+        "**Strength:** {strength}
+
+**Files:**
+
+{}
+",
+        files.join(
+            "
+"
+        )
+    );
+
+    for (heading, key) in [
+        ("Problem", "problem"),
+        ("Proposed change", "change"),
+        ("Benefits", "benefits"),
+        ("ADR conflict", "adr_conflict"),
+    ] {
+        if let Some(section) = field(key) {
+            text.push_str(&format!(
+                "
+## {heading}
+
+{section}
+"
+            ));
+        }
+    }
+
+    for (heading, key) in [("Before", "before"), ("After", "after")] {
+        if let Some(diagram) = field(key) {
+            text.push_str(&format!(
+                "
+## {heading}
+
+{}
+",
+                fenced(diagram, "mermaid")
+            ));
+        }
+    }
+
+    text
 }
 
 /// Files the proposed Issues at the ticked positions, each on its target's Tracker with the line

@@ -141,6 +141,8 @@ pub enum Answer {
     Round(Vec<RoundAnswer>),
     /// None of an Architecture scan's Deepening opportunities, with what to scan for instead.
     NoneOfThese(String),
+    /// The Architecture scan's Deepening opportunity at this 1-based position, to grill.
+    Carry(usize),
 }
 
 pub struct RoundAnswer {
@@ -319,6 +321,16 @@ impl SessionHub {
                 self.resolve(waiting_point, "answered", Some(note)).await?;
 
                 return self.send(session_id, &none_of_these(&feedback)).await;
+            }
+            Answer::Carry(position) => {
+                let title = payload["opportunities"][position - 1]["title"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                self.resolve(waiting_point, "answered", Some(format!("Carry this one: {title}")))
+                    .await?;
+
+                return self.send(session_id, &carry(position, &title)).await;
             }
         };
 
@@ -1022,6 +1034,15 @@ fn none_of_these(feedback: &str) -> String {
         "None of these Deepening opportunities.{steer}
 
 Scan again with this in mind, and submit the new report with submit_scan."
+    )
+}
+
+/// What Claude Code reads when the user carries one of its Deepening opportunities.
+fn carry(position: usize, title: &str) -> String {
+    format!(
+        "Carry this one: Deepening opportunity {position}, \"{title}\". Loom has retitled the Effort after it.
+
+Grill the user on this opportunity until the design is agreed, then recommend the Route."
     )
 }
 

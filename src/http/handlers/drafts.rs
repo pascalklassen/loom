@@ -30,6 +30,10 @@ pub async fn update(draft: Draft, Valid(input): Valid<Decision>) -> laravel::Res
     }
 
     if draft.kind == kind::PROPOSED_ISSUES {
+        if !approve && !retros::reworkable(&draft).await? {
+            laravel::validation::invalid!(decision => retros::NOT_REWORKABLE);
+        }
+
         let ticked = input.ticked.unwrap_or_default();
 
         return back(retros::decide_draft(draft, approve, input.feedback, &ticked).await);

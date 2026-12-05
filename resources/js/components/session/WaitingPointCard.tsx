@@ -490,10 +490,13 @@ function OpportunityCard({
     position,
     opportunity,
     top,
+    carry,
 }: {
     position: number;
     opportunity: DeepeningOpportunity;
     top: boolean;
+    /** Carries this opportunity, while the report still waits for the user's pick. */
+    carry?: { onCarry: () => void; sending: boolean };
 }) {
     const sections: [string, string][] = [
         ['Problem', opportunity.problem],
@@ -547,13 +550,27 @@ function OpportunityCard({
                     </div>
                 </div>
             )}
+
+            {carry && (
+                <div>
+                    <Button
+                        size="sm"
+                        variant={top ? 'default' : 'outline'}
+                        disabled={carry.sending}
+                        onClick={carry.onCarry}
+                        aria-label={`Carry this one: ${opportunity.title}`}
+                    >
+                        <Check data-icon="inline-start" />
+                        Carry this one
+                    </Button>
+                </div>
+            )}
         </li>
     );
 }
 
 /** None of these, with what to scan for instead: sends the scan round again. */
-function NoneOfThese({ id }: { id: number }) {
-    const { answer, sending } = useAnswer(id);
+function NoneOfThese({ answer, sending }: { answer: Answer; sending: boolean }) {
     const [writing, setWriting] = useState(false);
     const [feedback, setFeedback] = useState('');
 
@@ -595,8 +612,13 @@ function NoneOfThese({ id }: { id: number }) {
     );
 }
 
-/** The scan's report, one card per Deepening opportunity. It stays in the Transcript once answered. */
+/**
+ * The scan's report, one card per Deepening opportunity, each of which the user may carry. It stays
+ * in the Transcript once answered.
+ */
 function ScanCard({ point, open }: { point: ScanWaitingPoint; open: boolean }) {
+    const { answer, sending } = useAnswer(point.id);
+
     return (
         <Card
             icon={Layers}
@@ -611,10 +633,13 @@ function ScanCard({ point, open }: { point: ScanWaitingPoint; open: boolean }) {
                         position={index + 1}
                         opportunity={opportunity}
                         top={index + 1 === point.top}
+                        carry={
+                            open ? { onCarry: () => answer({ decision: 'pick', pick: index + 1 }), sending } : undefined
+                        }
                     />
                 ))}
             </ol>
-            {open && <NoneOfThese id={point.id} />}
+            {open && <NoneOfThese answer={answer} sending={sending} />}
         </Card>
     );
 }

@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use serde_json::Value;
 
 use super::back;
+use crate::factory::efforts;
 use crate::models::WaitingPoint;
 use crate::models::waiting_point::kind;
 use crate::sessions::{Answer, RoundAnswer, SessionHub};
@@ -16,9 +17,12 @@ pub struct Response {
     message: Option<String>,
     answers: Option<Value>,
     round: Option<Value>,
+    /// The 1-based position of the Deepening opportunity carried, for an Architecture scan.
+    pick: Option<i64>,
 }
 
-/// Records the user's response to a Waiting point and passes it to Claude Code.
+/// Records the user's response to a Waiting point and passes it to Claude Code. Carrying one of an
+/// Architecture scan's Deepening opportunities also retitles the Effort.
 pub async fn update(
     Params(id): Params<i64>,
     hub: Inject<SessionHub>,
@@ -63,6 +67,17 @@ pub async fn update(
         }
         "none" => {
             laravel::validation::invalid!(decision => "Only an Architecture scan can be answered with none of these.")
+        }
+        "pick" if waiting_point.kind == kind::SCAN => {
+            let count = waiting_point.payload["opportunities"].as_array().map_or(0, Vec::len) as i64;
+            let Some(position) = input.pick.filter(|pick| (1..=count).contains(pick)) else {
+                laravel::validation::invalid!(pick => "Pick one of the report's Deepening opportunities.")
+            };
+
+            return back(efforts::carry(waiting_point, position as usize).await);
+        }
+        "pick" => {
+            laravel::validation::invalid!(decision => "Only an Architecture scan can be answered with a pick.")
         }
         _ => laravel::validation::invalid!(decision => "Loom doesn't know this decision."),
     };

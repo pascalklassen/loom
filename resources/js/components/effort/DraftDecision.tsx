@@ -52,10 +52,19 @@ export function DraftFeedback({ draft }: { draft: Draft }) {
 }
 
 /**
- * Approve a pending Draft, or send it back with what should change. Renders nothing once decided.
- * Approving proposed Issues carries the ticked positions, under a button label of its own.
+ * Approve a pending Draft, or send it back with what should change, unless nothing can rework it.
+ * Renders nothing once decided. Approving proposed Issues carries the ticked positions, under a
+ * button label of its own.
  */
-export function DraftDecision({ draft, approval }: { draft: Draft; approval?: { label: string; ticked: number[] } }) {
+export function DraftDecision({
+    draft,
+    approval,
+    reworkable = true,
+}: {
+    draft: Draft;
+    approval?: { label: string; ticked: number[] };
+    reworkable?: boolean;
+}) {
     const [requesting, setRequesting] = useState(false);
     const [feedback, setFeedback] = useState('');
     const [sending, setSending] = useState(false);
@@ -124,9 +133,11 @@ export function DraftDecision({ draft, approval }: { draft: Draft; approval?: { 
                 <Check data-icon="inline-start" />
                 {approval?.label ?? `Approve ${noun[draft.kind]}`}
             </Button>
-            <Button variant="outline" size="sm" disabled={sending} onClick={() => setRequesting(true)}>
-                Request changes
-            </Button>
+            {reworkable && (
+                <Button variant="outline" size="sm" disabled={sending} onClick={() => setRequesting(true)}>
+                    Request changes
+                </Button>
+            )}
         </div>
     );
 }

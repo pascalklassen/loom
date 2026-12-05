@@ -2,7 +2,12 @@ import { Form, Head, Link, router } from '@inertiajs/react';
 import { FolderGit2, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { BrowseFolderButton } from '@/components/FolderBrowser';
+import {
+    BrowseFolderButton,
+    type SnapshotChoice,
+    SnapshotPathsDialog,
+    snapshotPaths,
+} from '@/components/FolderBrowser';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -14,17 +19,27 @@ type Project = { id: number; name: string; path: string; efforts_count: number; 
 
 type IndexProps = { projects: Project[] };
 
+const everything: SnapshotChoice = { everything: true, paths: [] };
+
 function RegisterForm() {
     const [path, setPath] = useState('');
+    const [snapshot, setSnapshot] = useState<SnapshotChoice>(everything);
 
     return (
         <Form
             action="/projects"
             method="post"
             resetOnSuccess
-            onSuccess={() => setPath('')}
+            onSuccess={() => {
+                setPath('');
+                setSnapshot(everything);
+            }}
             options={{ preserveScroll: true }}
-            transform={(data) => ({ ...data, name: data.name === '' ? null : data.name })}
+            transform={(data) => ({
+                ...data,
+                name: data.name === '' ? null : data.name,
+                snapshot_paths: snapshotPaths(snapshot),
+            })}
             className="grid gap-3 rounded-xl border p-4 sm:grid-cols-[2fr_1fr_auto] sm:items-start"
         >
             {({ errors, processing }) => (
@@ -69,6 +84,38 @@ function RegisterForm() {
                     <Button type="submit" disabled={processing} className="sm:mt-5.5">
                         Register
                     </Button>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-3">
+                        <span className="text-sm">
+                            Snapshot:{' '}
+                            {snapshot.everything ? (
+                                'everything'
+                            ) : (
+                                <span className="font-mono text-xs">{snapshot.paths.join(', ')}</span>
+                            )}
+                        </span>
+                        <SnapshotPathsDialog
+                            root={path.trim().replace(/^"|"$/g, '')}
+                            initial={snapshot}
+                            title="Choose what Loom snapshots"
+                            saveLabel="Use these paths"
+                            onSave={(choice, close) => {
+                                setSnapshot(choice);
+                                close();
+                            }}
+                            trigger={
+                                <Button type="button" variant="outline" size="sm" disabled={path.trim() === ''}>
+                                    Choose paths…
+                                </Button>
+                            }
+                        />
+                        <span className="w-full text-xs text-muted-foreground">
+                            Only for a folder that isn't a git repository: Loom saves the choice as snapshot.paths in
+                            its .loom/config.yaml.
+                        </span>
+                        {errors.snapshot_paths && (
+                            <p className="w-full text-sm text-destructive">{errors.snapshot_paths}</p>
+                        )}
+                    </div>
                 </>
             )}
         </Form>

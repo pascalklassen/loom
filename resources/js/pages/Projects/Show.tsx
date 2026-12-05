@@ -1,5 +1,5 @@
-import { Form, Head, Link, router } from '@inertiajs/react';
-import { Bug, CircleAlert, Map as MapIcon, MessageSquarePlus, Tag } from 'lucide-react';
+import { Deferred, Form, Head, Link, router } from '@inertiajs/react';
+import { Bug, CircleAlert, GitPullRequestArrow, Map as MapIcon, MessageSquarePlus, Tag } from 'lucide-react';
 import { useId, useState } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { BumpSelect } from '@/components/BumpSelect';
@@ -50,6 +50,20 @@ import type {
     VersionControl,
 } from '@/types';
 
+/** Where the Project's checkout stands against its remote; null for a Folder Project or a folder under no version control. */
+type Checkout = {
+    vcs: VersionControl;
+    /** git's current branch, or where in the SVN repository the working copy is. */
+    branch: string | null;
+    /** What the git branch tracks, such as `origin/main`. */
+    upstream: string | null;
+    /** The commits the git branch lacks, or the paths out of date in SVN. */
+    behind: number | null;
+    ahead: number | null;
+    /** Why Loom couldn't ask the remote just now. */
+    error: string | null;
+} | null;
+
 /** How a Chat's Commits are written: a style for the drafter, and the model that drafts. */
 type CommitSetup = { style: string | null; model: string | null };
 
@@ -89,6 +103,8 @@ type ShowProps = {
         /** The commit setup `.loom/config.yaml` declares. */
         commit: CommitSetup;
     };
+    /** Deferred: it asks the remote first. */
+    checkout?: Checkout;
     chats: { id: number; title: string; state: SessionState; updated_at: string }[];
     efforts: {
         id: number;
@@ -354,6 +370,91 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
         <div className="flex flex-col gap-0.5">
             <dt className="text-xs text-muted-foreground">{label}</dt>
             <dd className="text-sm">{children}</dd>
+        </div>
+    );
+}
+
+function plural(count: number, one: string, many: string): string {
+    return `${count} ${count === 1 ? one : many}`;
+}
+
+/** How far the checkout's branch is from what it tracks, in a few words. */
+function standingText(checkout: NonNullable<Checkout>): React.ReactNode {
+    const code = (text: string) => <code className="font-mono text-xs">{text}</code>;
+
+    if (checkout.vcs === 'svn') {
+        const where = checkout.branch === null ? 'The working copy' : code(checkout.branch);
+
+        if (checkout.behind === null) {
+            return <>{where}</>;
+        }
+
+        return checkout.behind === 0 ? (
+            <>{where} is up to date with the server.</>
+        ) : (
+            <>
+                {where} has {plural(checkout.behind, 'path', 'paths')} out of date.
+            </>
+        );
+    }
+
+    if (checkout.branch === null) {
+        return 'The checkout is on a detached HEAD.';
+    }
+
+    if (checkout.upstream === null || checkout.behind === null || checkout.ahead === null) {
+        return <>{code(checkout.branch)} tracks no remote branch.</>;
+    }
+
+    const parts = [
+        checkout.behind > 0 ? `${plural(checkout.behind, 'commit', 'commits')} behind` : null,
+        checkout.ahead > 0 ? `${plural(checkout.ahead, 'commit', 'commits')} ahead of` : null,
+    ].filter((part) => part !== null);
+
+    if (parts.length === 0) {
+        return (
+            <>
+                {code(checkout.branch)} is up to date with {code(checkout.upstream)}.
+            </>
+        );
+    }
+
+    return (
+        <>
+            {code(checkout.branch)} is {parts.join(' and ')} {code(checkout.upstream)}.
+        </>
+    );
+}
+
+/** The checkout's branch against its remote, with a Pull to bring it level. */
+function CheckoutStanding({ projectId, checkout }: { projectId: number; checkout: NonNullable<Checkout> }) {
+    const [pulling, setPulling] = useState(false);
+    const pull = () =>
+        router.post(
+            `/projects/${projectId}/pulls`,
+            {},
+            { preserveScroll: true, onStart: () => setPulling(true), onFinish: () => setPulling(false) },
+        );
+
+    return (
+        <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+                <span className="min-w-0">{standingText(checkout)}</span>
+                <Button
+                    variant={checkout.behind !== null && checkout.behind > 0 ? 'default' : 'outline'}
+                    size="xs"
+                    disabled={pulling}
+                    onClick={pull}
+                >
+                    {pulling ? <Spinner data-icon="inline-start" /> : <GitPullRequestArrow data-icon="inline-start" />}
+                    Pull
+                </Button>
+            </div>
+            {checkout.error !== null && (
+                <p className={cn('text-xs wrap-break-word', attentionText)}>
+                    Loom couldn&apos;t ask the remote just now: {checkout.error}
+                </p>
+            )}
         </div>
     );
 }
@@ -647,7 +748,7 @@ function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'
     );
 }
 
-export default function Show({ project, config, chats, efforts, maps, releases }: ShowProps) {
+export default function Show({ project, checkout, config, chats, efforts, maps, releases }: ShowProps) {
     const triaged = config.tracker === 'github' && !project.folder;
 
     return (
@@ -673,7 +774,24 @@ export default function Show({ project, config, chats, efforts, maps, releases }
                 <StartEffortDialog projectId={project.id} refused={project.efforts_refused} />
             </PageHeader>
             <PageBody>
-                <p className="-mb-4 font-mono text-xs break-all text-muted-foreground">{project.path}</p>
+                <div className="-mb-4 flex flex-col gap-2">
+                    <p className="font-mono text-xs break-all text-muted-foreground">{project.path}</p>
+                    {!project.folder && project.version_control !== null && (
+                        <Deferred
+                            data="checkout"
+                            fallback={
+                                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                                    <Spinner className="size-3.5" />
+                                    Asking the remote what&apos;s new…
+                                </p>
+                            }
+                        >
+                            {checkout !== undefined && checkout !== null ? (
+                                <CheckoutStanding projectId={project.id} checkout={checkout} />
+                            ) : null}
+                        </Deferred>
+                    )}
+                </div>
 
                 {project.snapshot !== null && <FirstSnapshot snapshot={project.snapshot} />}
 

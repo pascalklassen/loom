@@ -7,22 +7,9 @@ use app::models::{Project, Session};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{git, kinds, latest_session, repository, session_in_state, transcript};
-
-/// A git repository whose `main` tracks a bare `origin`, standing in for a remote.
-fn repository_with_remote(name: &str) -> (PathBuf, PathBuf) {
-    let work = repository(name);
-    let remote = work.with_file_name(format!("{}-origin.git", work.file_name().unwrap().to_string_lossy()));
-
-    git(
-        work.parent().unwrap(),
-        &["init", "-q", "--bare", "-b", "main", &remote.display().to_string()],
-    );
-    git(&work, &["remote", "add", "origin", &remote.display().to_string()]);
-    git(&work, &["push", "-q", "-u", "origin", "main"]);
-
-    (work, remote)
-}
+use support::{
+    git, kinds, latest_session, push_from_elsewhere, repository, repository_with_remote, session_in_state, transcript,
+};
 
 /// Registers the folder as a Project, starts a Chat in it and waits for its turn to end.
 async fn idle_chat_in(app: &Application, folder: &Path, prompt: &str) -> Session {
@@ -265,27 +252,6 @@ async fn a_commit_without_the_push_stays_local(app: Application) {
             .ends_with("“Add the notes” without pushing it.")
     );
     assert_eq!(outcome["error"], Value::Null);
-}
-
-/// Someone else pushed to the remote's `main` since the working copy last fetched it.
-fn push_from_elsewhere(remote: &Path, file: &str, contents: &str) {
-    let other = std::env::temp_dir().join(format!("loom-test-elsewhere-{}", laravel::str::random(8)));
-    git(
-        remote.parent().unwrap(),
-        &[
-            "clone",
-            "-q",
-            &remote.display().to_string(),
-            &other.display().to_string(),
-        ],
-    );
-    git(&other, &["config", "user.email", "other@example.test"]);
-    git(&other, &["config", "user.name", "Someone Else"]);
-    git(&other, &["config", "commit.gpgsign", "false"]);
-    std::fs::write(other.join(file), contents).unwrap();
-    git(&other, &["add", "-A"]);
-    git(&other, &["commit", "-q", "-m", "Elsewhere"]);
-    git(&other, &["push", "-q", "origin", "main"]);
 }
 
 #[laravel::test]

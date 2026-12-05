@@ -383,6 +383,15 @@ async fn the_first_release_takes_the_version_in_the_files_as_it_is(app: Applicat
     let first = release_in_state(first.id, state::PUBLISHED).await;
 
     assert_eq!(first.error, None);
+    // The test's GitHub origin takes pushes only, so the checkout couldn't fetch what the Release pushed.
+    assert!(
+        first
+            .fast_forward_failed
+            .as_deref()
+            .is_some_and(|failed| failed.starts_with("Loom couldn't fetch from origin")),
+        "{:?}",
+        first.fast_forward_failed
+    );
     assert_eq!(
         git(&origin, &["rev-parse", "main"]),
         main_before,

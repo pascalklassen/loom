@@ -23,6 +23,8 @@ pub struct Triage {
     pub pr_url: Option<String>,
     pub busy: Option<String>,
     pub error: Option<String>,
+    /// Why the Project's checkout wasn't Fast-forwarded after this landed on the remote's Base branch.
+    pub fast_forward_failed: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

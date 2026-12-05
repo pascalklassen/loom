@@ -130,6 +130,14 @@ _Avoid_: Spike, mockup, demo
 The branch of a Project that its Efforts merge into. In a Folder Project, it is the folder itself.
 _Avoid_: Target branch, main
 
+**Pull**:
+Loom brings a Project's own checkout level with its remote, when the user asks from the Project or from a Chat whose Commit the remote refused: in git by rebasing the current branch onto what it tracks, in SVN by updating. Conflicts go to the Chat to resolve, or to a new Chat in the Project. A Folder Project has no Pull.
+_Avoid_: Update, sync, catch up
+
+**Fast-forward**:
+Loom moves the checkout's Base branch up to the remote's by itself after it lands work there (an Effort's Merge, a Map's or a Triage's documents, a Release), but only when that needs no merge or rebase and touches none of the user's uncommitted changes. Otherwise it leaves the checkout alone and says so.
+_Avoid_: Auto-pull, sync
+
 **Skill**:
 A packaged set of instructions that Claude Code follows, which Loom invokes but never interprets.
 
@@ -229,10 +237,6 @@ Loom lets an Idle Session's Claude Code process go after a long quiet spell. The
 **Commit**:
 Loom records the files of a Chat's Project that the user chose in the Project's version control, with a message the user approved, and publishes them: in git by committing and pushing, in SVN by committing to the server.
 _Avoid_: Save, sync
-
-**Pull**:
-Loom brings a Chat's Project level with its remote when a Commit couldn't be published because the remote moved ahead: in git by rebasing onto it, in SVN by updating. Conflicts go to the Chat to resolve, or to a new Chat in the Project when it has ended.
-_Avoid_: Update, sync, catch up
 
 ## Effort states
 

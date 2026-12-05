@@ -1,5 +1,6 @@
 import { CircleAlert, ExternalLink } from 'lucide-react';
 import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/components/effort/DraftDecision';
+import { FastForwardFailed } from '@/components/FastForwardFailed';
 import { Markdown } from '@/components/Markdown';
 import { Spinner } from '@/components/ui/spinner';
 import { issueCategoryLabels, issueStateLabels } from '@/lib/labels';
@@ -43,6 +44,14 @@ export function TriageOutcome({ triage }: { triage: SessionTriage }) {
                     <Spinner className="size-3.5" />
                     {triage.busy}
                 </p>
+            )}
+            {triage.fast_forward_failed !== null && (
+                <FastForwardFailed
+                    landed="The Triage's documents landed."
+                    baseBranch={triage.base_branch}
+                    reason={triage.fast_forward_failed}
+                    projectId={triage.project_id}
+                />
             )}
             {triage.error !== null && (
                 <p role="alert" className="flex items-start gap-2 text-destructive">

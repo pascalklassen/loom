@@ -5,7 +5,9 @@ use std::path::Path;
 
 use laravel::process::ProcessResult;
 
-use super::{Entry, Pulled, Status, TempFile, Unpublished, failure, output_of, process_error, untracked_diff};
+use super::{
+    Entry, Pulled, Standing, Status, TempFile, Unpublished, Vcs, failure, output_of, process_error, untracked_diff,
+};
 use crate::factory::git;
 
 /// What the current branch tracks.
@@ -27,6 +29,19 @@ impl GitCopy {
             return Some("Install git to commit from Loom.".to_owned());
         }
 
+        if let Some(doing) = self.in_the_middle_of().await {
+            return Some(format!("The Project is in the middle of {doing}. Finish it first."));
+        }
+
+        if self.current_branch().await.is_none() {
+            return Some("The Project is on a detached HEAD, so there is no branch to commit to.".to_owned());
+        }
+
+        None
+    }
+
+    /// The operation git is part way through in the checkout, such as a rebase.
+    pub async fn in_the_middle_of(&self) -> Option<&'static str> {
         for (marker, doing) in [
             ("MERGE_HEAD", "a merge"),
             ("rebase-merge", "a rebase"),
@@ -37,12 +52,8 @@ impl GitCopy {
             if let Ok(path) = self.output(&["rev-parse", "--git-path", marker]).await
                 && Path::new(&self.root).join(path).exists()
             {
-                return Some(format!("The Project is in the middle of {doing}. Finish it first."));
+                return Some(doing);
             }
-        }
-
-        if self.current_branch().await.is_none() {
-            return Some("The Project is on a detached HEAD, so there is no branch to commit to.".to_owned());
         }
 
         None
@@ -212,6 +223,47 @@ impl GitCopy {
         }
     }
 
+    /// Fetches what the current branch tracks, then counts the commits between the two.
+    pub(super) async fn standing(&self) -> Standing {
+        let branch = self.current_branch().await;
+        let has_remote = self.output(&["remote"]).await.is_ok_and(|remotes| !remotes.is_empty());
+        let error = if has_remote {
+            match self.run(&["fetch", "--quiet", "--prune"]).await {
+                Ok(result) if result.successful() => None,
+                Ok(result) => Some(process_error(&result)),
+                Err(error) => Some(error.to_string()),
+            }
+        } else {
+            None
+        };
+
+        let upstream = match &branch {
+            Some(_) => self
+                .output(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"])
+                .await
+                .ok()
+                .filter(|upstream| !upstream.is_empty()),
+            None => None,
+        };
+        let counts = match &upstream {
+            Some(_) => self
+                .output(&["rev-list", "--left-right", "--count", "HEAD...@{upstream}"])
+                .await
+                .ok()
+                .and_then(|counts| ahead_and_behind(&counts)),
+            None => None,
+        };
+
+        Standing {
+            vcs: Vcs::Git,
+            branch,
+            upstream,
+            ahead: counts.map(|(ahead, _)| ahead),
+            behind: counts.map(|(_, behind)| behind),
+            error,
+        }
+    }
+
     /// Rebases the branch onto what it tracks on the remote, stashing the user's other edits for
     /// the rebase and bringing them back after it.
     pub(super) async fn pull(&self) -> Result<Pulled, String> {
@@ -286,6 +338,14 @@ fn entries(output: &str) -> Vec<Entry> {
     entries
 }
 
+/// `git rev-list --left-right --count HEAD...@{upstream}`: the commits only the branch has, then
+/// those only its upstream has.
+fn ahead_and_behind(counts: &str) -> Option<(u64, u64)> {
+    let (ahead, behind) = counts.split_once(char::is_whitespace)?;
+
+    Some((ahead.trim().parse().ok()?, behind.trim().parse().ok()?))
+}
+
 /// Whether git refused a push because the remote has commits the branch doesn't.
 fn rejected(error: &str) -> bool {
     ["[rejected]", "non-fast-forward", "fetch first"]
@@ -315,6 +375,12 @@ mod tests {
                 entry("both.rs", Status::Conflicted),
             ]
         );
+    }
+
+    #[test]
+    fn counts_read_as_ahead_then_behind() {
+        assert_eq!(ahead_and_behind("1\t3"), Some((1, 3)));
+        assert_eq!(ahead_and_behind("nonsense"), None);
     }
 
     #[test]

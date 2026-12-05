@@ -1,6 +1,7 @@
 import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/components/effort/DraftDecision';
-import { EmptyPane, PanelColumn, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
+import { EmptyPane, PanelColumn, quietLink, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
 import { usePage } from '@inertiajs/react';
+import { cn } from '@/lib/utils';
 import { TicketOutline } from '@/components/effort/TicketOutline';
 import { TicketSize } from '@/components/effort/TicketSize';
 import { blocksByPosition, sessionsOfKind, ticketsPayload } from '@/lib/effort';
@@ -39,6 +40,7 @@ function TicketsAside({ drafts, tickets }: Pick<EffortPageProps, 'drafts' | 'tic
                                 acceptanceCriteria={ticket.acceptance_criteria}
                                 blockedBy={ticket.blocked_by}
                                 blocks={blocks.get(ticket.position) ?? []}
+                                published={<Published issueUrl={ticket.issue_url} path={ticket.path} />}
                                 trailing={
                                     <>
                                         <TicketSize size={ticket.size} estimate={ticket.estimate} />
@@ -121,4 +123,25 @@ export function TicketsPanel({ drafts, tickets, sessions, claude }: EffortPagePr
             aside={<TicketsAside drafts={drafts} tickets={tickets} />}
         />
     );
+}
+
+/** Where the Tracker published a Ticket: a link to its issue, or its file's path. */
+function Published({ issueUrl, path }: { issueUrl: string | null; path: string | null }) {
+    if (issueUrl !== null) {
+        return (
+            <a href={issueUrl} target="_blank" rel="noreferrer noopener" className={cn(quietLink, 'w-fit text-xs')}>
+                Published as an issue
+            </a>
+        );
+    }
+
+    if (path !== null) {
+        return (
+            <p className="text-xs text-muted-foreground">
+                Published as <code className="font-mono wrap-break-word">{path}</code>
+            </p>
+        );
+    }
+
+    return null;
 }

@@ -1,11 +1,10 @@
 import { Link, router } from '@inertiajs/react';
-import { CircleAlert, CircleCheck, ExternalLink, GitMerge } from 'lucide-react';
+import { CircleCheck, ExternalLink, GitMerge } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EffortChangeLink } from '@/components/effort/EffortChange';
 import { EmptyPane, PanelColumn, quietLink, SessionLinks } from '@/components/effort/SessionPane';
 import { Markdown } from '@/components/Markdown';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { sessionsOfKind } from '@/lib/effort';
 import { plural } from '@/lib/labels';
@@ -26,20 +25,7 @@ function ExternalAnchor({ href, children }: { href: string; children: ReactNode 
     );
 }
 
-function LocalMerge() {
-    return (
-        <Alert variant="destructive">
-            <CircleAlert />
-            <AlertTitle>This Project merges locally</AlertTitle>
-            <AlertDescription>
-                Its origin isn’t on GitHub, so there is nowhere to open a pull request, and Loom can’t merge locally
-                yet. This Effort cannot merge for now.
-            </AlertDescription>
-        </Alert>
-    );
-}
-
-/** The pull request of an Effort, and the button that merges it into the Base branch. */
+/** The write-up of an Effort, as its pull request or its merge commit, and the button that merges it into the Base branch. */
 export function MergePanel({ effort, project, sessions }: EffortPageProps) {
     const [confirming, setConfirming] = useState(false);
     const [merging, setMerging] = useState(false);
@@ -47,7 +33,10 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
     const pr = effort.pr;
     const prSessions = sessionsOfKind(sessions, 'pr');
     const viaPullRequest = project.merge_via === 'pull_request';
-    const canMerge = effort.stage === 'merge' && viaPullRequest && pr !== null && effort.busy === null;
+    const canMerge = effort.stage === 'merge' && effort.merge_blocked === null && effort.busy === null;
+    const needs = viaPullRequest
+        ? 'Merges through its open pull request on GitHub.'
+        : `Merges in your own checkout of ${project.name}, which must be on ${project.base_branch} with no uncommitted changes. Nothing is pushed.`;
 
     const merge = () => {
         router.post(
@@ -60,11 +49,16 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
     if (pr === null) {
         return (
             <PanelColumn>
-                {!viaPullRequest && <LocalMerge />}
-                <EmptyPane title="No pull request yet">
-                    Claude Code writes the pull request’s title and description from the Effort’s change. They appear
-                    here.
-                </EmptyPane>
+                {viaPullRequest ? (
+                    <EmptyPane title="No pull request yet">
+                        Claude Code writes the pull request’s title and description from the Effort’s change. They
+                        appear here.
+                    </EmptyPane>
+                ) : (
+                    <EmptyPane title="No merge commit message yet">
+                        Claude Code writes the merge commit’s message from the Effort’s change. It appears here.
+                    </EmptyPane>
+                )}
                 <EffortChangeLink change={effort.change} />
                 <SessionLinks sessions={prSessions} />
             </PanelColumn>
@@ -86,21 +80,25 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
                                 <GitMerge data-icon="inline-start" />
                                 Merge into {project.base_branch}
                             </Button>
-                            {!viaPullRequest && (
-                                <span className="text-xs text-destructive">Blocked: the Project merges locally.</span>
+                            {effort.merge_blocked === null ? (
+                                <span className="text-xs text-muted-foreground">{needs}</span>
+                            ) : (
+                                <span role="status" className="text-xs text-destructive">
+                                    {effort.merge_blocked}
+                                </span>
                             )}
                         </div>
                     ) : undefined
                 }
             >
-                {!viaPullRequest && <LocalMerge />}
                 <div className="flex flex-col gap-2">
                     <p className="text-xs text-muted-foreground">
-                        Pull request from <span className="font-mono">{effort.branch}</span> into{' '}
+                        {viaPullRequest ? 'Pull request' : 'Merge commit'} from{' '}
+                        <span className="font-mono">{effort.branch}</span> into{' '}
                         <span className="font-mono">{project.base_branch}</span>
                     </p>
                     <h2 className="text-lg font-semibold tracking-tight">{pr.title}</h2>
-                    {pr.url ? (
+                    {!viaPullRequest ? null : pr.url ? (
                         <ExternalAnchor href={pr.url}>
                             Opened as pull request{pr.number === null ? '' : ` #${pr.number}`}
                         </ExternalAnchor>
@@ -117,7 +115,11 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
                 open={confirming}
                 onOpenChange={setConfirming}
                 title={`Merge into ${project.base_branch}?`}
-                description={`The change of “${effort.title}” is merged into the Base branch of ${project.name}. Loom cannot undo a merge.`}
+                description={
+                    viaPullRequest
+                        ? `The pull request of “${effort.title}” is merged into the Base branch of ${project.name}. Loom cannot undo a merge.`
+                        : `The change of “${effort.title}” is merged into ${project.base_branch} in your checkout of ${project.name}, and its branch and Worktree are removed. Loom cannot undo a merge.`
+                }
                 confirmLabel="Merge"
                 returnFocusTo={mergeButton}
                 onConfirm={merge}
@@ -172,7 +174,9 @@ export function DonePanel({ effort, project, tickets, sessions }: EffortPageProp
                     <dd className="text-sm">{plural(tickets.length, 'Ticket')} built</dd>
                 </div>
                 <div className="flex flex-col gap-1">
-                    <dt className="text-xs text-muted-foreground">Pull request</dt>
+                    <dt className="text-xs text-muted-foreground">
+                        {project.merge_via === 'pull_request' ? 'Pull request' : 'Merge commit'}
+                    </dt>
                     <dd className="text-sm">
                         {effort.pr?.url ? (
                             <ExternalAnchor href={effort.pr.url}>

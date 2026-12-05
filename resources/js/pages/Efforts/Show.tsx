@@ -26,7 +26,22 @@ import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
 import { stageLabels } from '@/lib/labels';
 import { levelFor } from '@/lib/reasoning';
-import type { EffortPageProps, Stage } from '@/types';
+import type { EffortPageProps, EffortProject, Stage } from '@/types';
+
+/** What ending an Effort cleans up, naming GitHub only where the Project's Tracker or merge route uses it. */
+function EndDescription({ project }: { project: EffortProject }) {
+    const onGithub = [
+        project.merge_via === 'pull_request' && 'its pull request is closed and its branch is deleted',
+        project.tracker === 'github' && 'its issues are closed',
+    ].filter(Boolean);
+
+    return (
+        <>
+            Its Sessions end, and its Worktrees and branches are removed, together with any uncommitted or unmerged work
+            in them.{onGithub.length > 0 && ` On GitHub, ${onGithub.join(', and ')}.`} The Transcripts stay readable.
+        </>
+    );
+}
 
 function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) {
     switch (stage) {
@@ -228,13 +243,7 @@ export default function Show(props: EffortPageProps) {
                 open={ending}
                 onOpenChange={setEnding}
                 title="End this Effort?"
-                description={
-                    <>
-                        Its Sessions end, and its Worktrees and branches are removed, together with any uncommitted or
-                        unmerged work in them. On GitHub, its pull request and issues are closed and its branch is
-                        deleted. The Transcripts stay readable.
-                    </>
-                }
+                description={<EndDescription project={project} />}
                 confirmLabel="End Effort"
                 destructive
                 returnFocusTo={menuButton}

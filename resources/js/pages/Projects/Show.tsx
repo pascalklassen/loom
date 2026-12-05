@@ -399,11 +399,7 @@ function Configuration({ config, folder }: Pick<ShowProps, 'config'> & { folder:
                     </Fact>
                 )}
                 <Fact label="Merges via">
-                    {config.merge_via === 'pull_request' ? (
-                        'GitHub pull requests'
-                    ) : (
-                        <span className={attentionText}>Local merge: not available yet</span>
-                    )}
+                    {config.merge_via === 'pull_request' ? 'GitHub pull requests' : 'Local merge into your checkout'}
                 </Fact>
             </dl>
             {config.gates.length === 0 ? (

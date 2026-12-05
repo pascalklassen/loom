@@ -8,9 +8,9 @@ use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
 
 use super::estimates;
-use super::project_config::{self, MergeVia, ProjectConfig, Tracker};
+use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
-use super::{gates, git, github};
+use super::{gates, git, github, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::stage;
 use crate::models::session::{kind, state as session_state};
@@ -178,10 +178,7 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
             stage: stage::MERGE,
             label: "Prepare the merge",
             model: None,
-            blocked: match config.merge_via {
-                MergeVia::PullRequest => merge_gates_blocker(effort, config).await?,
-                MergeVia::Local => Some("This Project merges locally, which Loom can't do yet.".to_owned()),
-            },
+            blocked: merge_gates_blocker(effort, config).await?,
         },
         _ => return Ok(None),
     };
@@ -285,20 +282,23 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
         }
         stage::GATES => run_merge_gates(effort.id).await?,
         stage::MERGE => {
-            let session = open_session(
-                &effort,
-                &config,
-                kind::PR,
-                "pr",
-                format!("Pull request: {}", effort.title),
-                &effort.worktree_path,
-                None,
-            )
-            .await?;
+            let (title, instructions) = match config.merge_via {
+                MergeVia::PullRequest => (
+                    format!("Pull request: {}", effort.title),
+                    format!("/{}\n\nWrite the pull request", config.stage("pr").skill),
+                ),
+                MergeVia::Local => (
+                    format!("Merge commit: {}", effort.title),
+                    "Loom merges this Effort into its Base branch locally. Write the merge commit message: a \
+                     one-line subject as the `title` and plain prose as the `body`, and hand them over with \
+                     `mcp__loom__submit_pr_body`. Then end your turn.\n\nWrite the merge commit message"
+                        .to_owned(),
+                ),
+            };
+            let session = open_session(&effort, &config, kind::PR, "pr", title, &effort.worktree_path, None).await?;
             let prompt = format!(
-                "/{}\n\nWrite the pull request for this Effort's change against `{base}` (`git log {base}..HEAD`, \
+                "{instructions} for this Effort's change against `{base}` (`git log {base}..HEAD`, \
                  `git diff {base}...HEAD`).\n\n{}\n\n{}",
-                config.stage("pr").skill,
                 spec_text(&effort),
                 tickets_text(effort.id).await?,
             );
@@ -355,8 +355,6 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         .await?;
 
     let mut effort = Effort::find_or_fail(draft.effort_id).await?;
-    let project = Project::find_or_fail(effort.project_id).await?;
-    let tracker = project_config::load(&project).await.tracker;
 
     if draft.kind == draft_kind::SPEC {
         let title = draft.payload["title"].as_str().unwrap_or(&effort.title).to_owned();
@@ -377,15 +375,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         })
         .await?;
 
-        step(effort.id, "Publishing the Spec", async move {
-            if tracker == Tracker::Github {
-                let issue = github::create_issue(&project.path, &title, &body).await?;
-                update!(Effort::query().filter(Effort::id.eq(effort.id)) { spec_issue: issue }).await?;
-            }
-
-            Ok(())
-        })
-        .await?;
+        step(effort.id, "Publishing the Spec", tracker::publish_spec(effort.id)).await?;
     } else {
         let drafted = draft.payload["tickets"].as_array().cloned().unwrap_or_default();
 
@@ -403,54 +393,10 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
             .await?;
         }
 
-        step(
-            effort.id,
-            "Publishing the Tickets",
-            publish_tickets(effort.id, project.path.clone(), tracker),
-        )
-        .await?;
+        step(effort.id, "Publishing the Tickets", tracker::publish_tickets(effort.id)).await?;
     }
 
     hub.changed("efforts", effort.id);
-
-    Ok(())
-}
-
-async fn publish_tickets(effort_id: i64, project_path: String, tracker: Tracker) -> laravel::Result<()> {
-    if tracker != Tracker::Github {
-        return Ok(());
-    }
-
-    let effort = Effort::find_or_fail(effort_id).await?;
-    let tickets = tickets_of(effort_id).await?;
-    let mut issues: HashMap<i64, i64> = HashMap::new();
-
-    for mut ticket in tickets {
-        let blockers: Vec<i64> = ticket
-            .blockers()
-            .iter()
-            .filter_map(|position| issues.get(position).copied())
-            .collect();
-        let issue =
-            github::create_issue(&project_path, &ticket.title, &issue_body(&effort, &ticket, &blockers)).await?;
-
-        issues.insert(ticket.position, issue);
-        update!(ticket { issue_number: issue }).await?;
-
-        // The issue body already names the parent and the blockers, so a repository without
-        // sub-issues or dependencies still reads right.
-        if let Some(spec_issue) = effort.spec_issue
-            && let Err(error) = github::add_sub_issue(&project_path, spec_issue, issue).await
-        {
-            laravel::report(error);
-        }
-
-        for blocker in blockers {
-            if let Err(error) = github::add_blocker(&project_path, issue, blocker).await {
-                laravel::report(error);
-            }
-        }
-    }
 
     Ok(())
 }
@@ -952,7 +898,59 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
     .await
 }
 
-/// Merges the Effort's pull request, once its Merge Gates have passed on the commit being merged.
+/// What stands in the way of merging an Effort in its Merge Stage: what its route needs, an open
+/// pull request or a clean checkout on the Base branch, and its Merge Gates passed.
+pub async fn merge_blocker(
+    effort: &Effort,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<Option<String>> {
+    let route = match config.merge_via {
+        MergeVia::PullRequest => effort
+            .pr_number
+            .is_none()
+            .then(|| "The pull request isn't open yet.".to_owned()),
+        MergeVia::Local if effort.pr_body.is_none() => Some("The merge commit message isn't written yet.".to_owned()),
+        MergeVia::Local => checkout_blocker(project, config).await?,
+    };
+
+    match route {
+        Some(blocker) => Ok(Some(blocker)),
+        None => merge_gates_blocker(effort, config).await,
+    }
+}
+
+/// Why the Project's own checkout can't take a local merge: it must be on the Base branch, with
+/// nothing uncommitted that the merge could touch.
+async fn checkout_blocker(project: &Project, config: &ProjectConfig) -> laravel::Result<Option<String>> {
+    let branch = git::output(&project.path, &["branch", "--show-current"]).await?;
+    let base = &config.base_branch;
+
+    if branch != *base {
+        let on = if branch.is_empty() {
+            "a detached HEAD".to_owned()
+        } else {
+            format!("`{branch}`")
+        };
+
+        return Ok(Some(format!(
+            "The checkout at {} is on {on}, not the Base branch `{base}`. Switch it to `{base}` to merge.",
+            project.path
+        )));
+    }
+
+    let uncommitted = git::output(&project.path, &["status", "--porcelain", "--untracked-files=no"]).await?;
+
+    Ok((!uncommitted.is_empty()).then(|| {
+        format!(
+            "The checkout at {} has uncommitted changes. Commit or stash them to merge.",
+            project.path
+        )
+    }))
+}
+
+/// Merges the Effort into its Base branch by its Project's route, once its Merge Gates have passed
+/// on the commit being merged.
 pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     let effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
@@ -962,15 +960,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         laravel::abort!(409, "This Effort is not in its Merge Stage.");
     }
 
-    if config.merge_via != MergeVia::PullRequest {
-        laravel::abort!(409, "This Project merges locally, which Loom can't do yet.");
-    }
-
-    let Some(pr_number) = effort.pr_number else {
-        laravel::abort!(409, "The pull request isn't open yet.");
-    };
-
-    if let Some(blocker) = merge_gates_blocker(&effort, &config).await? {
+    if let Some(blocker) = merge_blocker(&effort, &project, &config).await? {
         laravel::abort!(409, "{blocker}");
     }
 
@@ -983,28 +973,24 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     }
 
     step(effort_id, "Merging", async move {
-        git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
+        let via_pull_request = config.merge_via == MergeVia::PullRequest;
+
+        if via_pull_request {
+            git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
+        }
         // Taken before the merge, while the Base branch is still where the branch forked from, and
         // kept only once it merged: until then the branch lives on and its Change stays live.
         let change = live_change(&effort).await?;
-        github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+
+        match effort.pr_number.filter(|_| via_pull_request) {
+            Some(pr_number) => {
+                github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+            }
+            None => merge_locally(&effort, &project, &config).await?,
+        }
         freeze(effort.id, change).await?;
 
-        // GitHub closes linked issues only on a merge into the default branch, so Loom closes
-        // them itself whatever the Base branch is.
-        let tickets = tickets_of(effort.id).await?;
-
-        if config.tracker == Tracker::Github {
-            for issue in effort
-                .spec_issue
-                .into_iter()
-                .chain(tickets.iter().filter_map(|ticket| ticket.issue_number))
-            {
-                if let Err(error) = github::close_issue(&project.path, issue).await {
-                    laravel::report(error);
-                }
-            }
-        }
+        tracker::merged(&effort, &project, &config).await;
 
         let hub = hub().await?;
 
@@ -1014,16 +1000,72 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
             }
         }
 
-        let _ = git::run(&effort.worktree_path, &["push", "origin", "--delete", &effort.branch]).await;
+        if via_pull_request {
+            let _ = git::run(&effort.worktree_path, &["push", "origin", "--delete", &effort.branch]).await;
+        }
         git::remove_worktree(&project.path, &effort.worktree_path, &effort.branch).await;
-        // The user's own checkout is theirs: Loom only brings the remote's state in.
-        let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
+        if via_pull_request {
+            // The user's own checkout is theirs: Loom only brings the remote's state in.
+            let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
+        }
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::DONE }).await?;
 
         Ok(())
     })
     .await
+}
+
+/// Merges the Effort's branch into the Base branch in the Project's own checkout, by the Project's
+/// merge method, with the write-up as the merge or squash commit's message. A merge that conflicts
+/// is undone, leaving the checkout as it was.
+async fn merge_locally(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let title = effort.pr_title.clone().unwrap_or_else(|| effort.title.clone());
+    let body = effort.pr_body.clone().unwrap_or_default();
+    let mut message = vec!["-m", title.as_str()];
+    if !body.trim().is_empty() {
+        message.extend(["-m", body.trim()]);
+    }
+
+    let merged = match config.merge_method.as_str() {
+        "squash" => {
+            async {
+                git::output(&project.path, &["merge", "--squash", &effort.branch]).await?;
+                git::output(&project.path, &[&["commit"], message.as_slice()].concat()).await
+            }
+            .await
+        }
+        "rebase" => {
+            if let Err(error) = git::output(&effort.worktree_path, &["rebase", &config.base_branch]).await {
+                let _ = git::run(&effort.worktree_path, &["rebase", "--abort"]).await;
+
+                return Err(conflict(&config.base_branch, error));
+            }
+
+            git::output(&project.path, &["merge", "--ff-only", &effort.branch]).await
+        }
+        _ => {
+            git::output(
+                &project.path,
+                &[&["merge", "--no-ff"], message.as_slice(), &[&effort.branch]].concat(),
+            )
+            .await
+        }
+    };
+
+    if let Err(error) = merged {
+        let _ = git::run(&project.path, &["reset", "--merge"]).await;
+
+        return Err(conflict(&config.base_branch, error));
+    }
+
+    Ok(())
+}
+
+fn conflict(base_branch: &str, error: laravel::Error) -> laravel::Error {
+    laravel::Error::msg(format!(
+        "The Effort's branch doesn't merge cleanly into `{base_branch}`, so Loom left the checkout as it was: {error}"
+    ))
 }
 
 /// Ends an Effort that won't be merged, and cleans up after it: its Sessions end, its pending
@@ -1097,18 +1139,7 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
             let _ = git::run(&project.path, &["push", "origin", "--delete", &effort.branch]).await;
         }
 
-        if config.tracker == Tracker::Github {
-            for issue in effort.spec_issue.into_iter().chain(
-                tickets_of(effort.id)
-                    .await?
-                    .iter()
-                    .filter_map(|ticket| ticket.issue_number),
-            ) {
-                if let Err(error) = github::close_issue_not_planned(&project.path, issue).await {
-                    laravel::report(error);
-                }
-            }
-        }
+        tracker::ended(&effort, &project, &config).await;
 
         Ok(())
     })
@@ -1369,29 +1400,7 @@ async fn tickets_text(effort_id: i64) -> laravel::Result<String> {
     Ok(format!("# Tickets\n\n{}", tickets.join("\n\n")))
 }
 
-fn issue_body(effort: &Effort, ticket: &Ticket, blockers: &[i64]) -> String {
-    let parent = effort
-        .spec_issue
-        .map(|issue| format!("## Parent\n\n#{issue}\n\n"))
-        .unwrap_or_default();
-    let blocked_by = if blockers.is_empty() {
-        "None (can start immediately)".to_owned()
-    } else {
-        blockers
-            .iter()
-            .map(|issue| format!("- #{issue}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-
-    format!(
-        "{parent}## What to build\n\n{}\n\n## Acceptance criteria\n\n{}\n\n## Blocked by\n\n{blocked_by}",
-        ticket.what_to_build,
-        checklist(&ticket.criteria())
-    )
-}
-
-fn checklist(criteria: &[String]) -> String {
+pub(super) fn checklist(criteria: &[String]) -> String {
     criteria
         .iter()
         .map(|criterion| format!("- [ ] {criterion}"))
@@ -1408,7 +1417,7 @@ fn worktree_path(project_path: &str, slug: &str) -> String {
         .to_string()
 }
 
-fn slugify(title: &str) -> String {
+pub(super) fn slugify(title: &str) -> String {
     let mut slug = String::new();
 
     for character in title.chars() {

@@ -168,7 +168,7 @@ fn encode(text: &str) -> String {
 
 fn project_listing(root: &Path, path: &str) -> String {
     format!(
-        "/folders?root={}&path={}",
+        "/snapshot-folders?root={}&path={}",
         encode(&root.to_string_lossy()),
         encode(path)
     )

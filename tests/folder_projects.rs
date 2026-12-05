@@ -186,7 +186,7 @@ async fn a_folder_project_tracks_and_merges_locally_whatever_its_config_says(app
         .assert_inertia()
         .equals("config.tracker", "local")
         .equals("config.merge_via", "local")
-        .equals("config.repository", Value::Null)
+        .equals("config.github_url", Value::Null)
         .satisfies::<String>("config.error", |error| {
             error.contains("tracker is github")
                 && error.contains("merge_via is pull_request")

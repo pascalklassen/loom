@@ -335,6 +335,9 @@ pub async fn retry(release: Release) -> laravel::Result<()> {
         laravel::abort!(409, "Only a failed Release can be retried.");
     }
 
+    let project = Project::find_or_fail(release.project_id).await?;
+    refuse_unless_available(&project_config::load(&project).await)?;
+
     let from = if release.tagged {
         state::PUBLISHING
     } else {
@@ -503,7 +506,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     )
     .await?;
 
-    let url = match (&release.tag, &config.repository) {
+    let url = match (&release.tag, &config.github_url) {
         (Some(tag), Some(_)) => {
             doing(release_id, "Publishing on GitHub").await?;
             Some(github::publish_release(&worktree, tag, &release.notes, &built).await?)

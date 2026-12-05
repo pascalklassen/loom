@@ -1,7 +1,8 @@
 //! Read-only links in a Folder Project's Worktrees (ADR 0007). What the Snapshot doesn't cover is
 //! linked into each Worktree at its real path, so an agent can read and build against the whole
-//! folder. The links are kept out of git in that Worktree alone, and Sessions there may not edit
-//! through them.
+//! folder: a folder by a junction, a file by a hard link, or a copy where the Worktree is on
+//! another drive. The links are kept out of git in that Worktree alone, and Sessions there may not
+//! edit through them.
 
 use std::path::Path;
 
@@ -9,14 +10,12 @@ use laravel::prelude::*;
 
 use super::git;
 use super::project_config::{ProjectConfig, Tracker};
+use super::snapshots::{is_within, never_holds};
 use crate::models::Project;
 
 /// Where a Worktree's links are listed, as the patterns that keep them out of git. It sits in the
 /// Worktree's own git folder, so it goes when git lets go of the Worktree.
 const LIST: &str = "loom-links";
-
-/// Never linked: SVN's and git's metadata are of no use to an agent.
-const NEVER_LINKED: [&str; 2] = [".svn", ".git"];
 
 /// Links what the Project's Snapshot doesn't cover into a Worktree of a Folder Project. A git
 /// Project's Worktrees hold the whole repository and need none.
@@ -26,7 +25,7 @@ pub async fn create(project: &Project, config: &ProjectConfig, worktree: &str) -
     }
 
     let folder = Path::new(&project.path);
-    let mut covered = normalized(&config.snapshot_paths);
+    let mut covered = config.snapshot_paths.clone();
 
     // An empty list snapshots everything, so there is nothing left to link.
     if covered.is_empty() {
@@ -35,7 +34,7 @@ pub async fn create(project: &Project, config: &ProjectConfig, worktree: &str) -
 
     // Loom writes the Local Tracker's files there itself, so they must never land in the folder.
     if config.tracker == Tracker::Local {
-        covered.extend(normalized(std::slice::from_ref(&config.docs_folder)));
+        covered.push(config.docs_folder.clone());
     }
 
     let links = uncovered(folder, "", &covered);
@@ -65,7 +64,13 @@ pub async fn create(project: &Project, config: &ProjectConfig, worktree: &str) -
             tokio::fs::create_dir_all(parent).await?;
         }
 
-        junction(&at, &folder.join(link)).await?;
+        let real = folder.join(link);
+
+        if real.is_dir() {
+            junction(&at, &real).await?;
+        } else if tokio::fs::hard_link(&real, &at).await.is_err() {
+            tokio::fs::copy(&real, &at).await?;
+        }
     }
 
     Ok(())
@@ -118,8 +123,9 @@ pub async fn deny_rules(worktree: &str, folder: &str) -> Vec<String> {
 
     for link in of(worktree).await {
         let real = Path::new(folder).join(&link);
+        let under = if real.is_dir() { "/**" } else { "" };
 
-        for pattern in [format!("./{link}/**"), format!("/{}/**", posix(&real))] {
+        for pattern in [format!("./{link}{under}"), format!("/{}{under}", posix(&real))] {
             rules.push(format!("Edit({pattern})"));
             rules.push(format!("Write({pattern})"));
         }
@@ -128,43 +134,35 @@ pub async fn deny_rules(worktree: &str, folder: &str) -> Vec<String> {
     rules
 }
 
-/// The paths, relative to the folder, as forward-slashed paths without a leading or trailing slash.
-fn normalized(paths: &[String]) -> Vec<String> {
-    paths
-        .iter()
-        .map(|path| path.replace('\\', "/").trim_matches('/').to_owned())
-        .filter(|path| !path.is_empty() && path != ".")
-        .collect()
-}
-
-/// The folders under `under` that no covered path reaches, descending only into those a covered
-/// path lies inside.
+/// The folders and files under `under` that no covered path reaches, descending only into the
+/// folders a covered path lies inside. What no Snapshot holds is of no use to an agent.
 fn uncovered(folder: &Path, under: &str, covered: &[String]) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(folder.join(under)) else {
         return Vec::new();
     };
-    let mut names: Vec<String> = entries
+    let mut found: Vec<(String, bool)> = entries
         .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| !NEVER_LINKED.contains(&name.as_str()))
+        .filter_map(|entry| {
+            let kind = entry.file_type().ok()?;
+            let path = match under {
+                "" => entry.file_name().to_string_lossy().into_owned(),
+                _ => format!("{under}/{}", entry.file_name().to_string_lossy()),
+            };
+
+            (kind.is_dir() || kind.is_file()).then_some((path, kind.is_dir()))
+        })
+        .filter(|(path, _)| !never_holds(path))
         .collect();
-    names.sort();
+    found.sort();
 
     let mut links = Vec::new();
 
-    for name in names {
-        let path = if under.is_empty() {
-            name
-        } else {
-            format!("{under}/{name}")
-        };
-
+    for (path, is_dir) in found {
         if covered.iter().any(|covered| is_within(&path, covered)) {
             continue;
         }
 
-        if covered.iter().any(|covered| is_within(covered, &path)) {
+        if is_dir && covered.iter().any(|covered| is_within(covered, &path)) {
             links.extend(uncovered(folder, &path, covered));
         } else {
             links.push(path);
@@ -172,14 +170,6 @@ fn uncovered(folder: &Path, under: &str, covered: &[String]) -> Vec<String> {
     }
 
     links
-}
-
-fn is_within(path: &str, folder: &str) -> bool {
-    path.eq_ignore_ascii_case(folder)
-        || path
-            .get(..folder.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(folder))
-            && path[folder.len()..].starts_with('/')
 }
 
 /// A gitignore pattern matching exactly this path from the Worktree's root.
@@ -239,21 +229,18 @@ mod tests {
         for dir in ["src/app", "src/lib", "vendor", "docs/efforts/old", "docs/api", ".svn"] {
             std::fs::create_dir_all(folder.join(dir)).unwrap();
         }
-        std::fs::write(folder.join("build.xml"), "").unwrap();
+        for file in ["build.xml", "src/Makefile", "src/app/main.c"] {
+            std::fs::write(folder.join(file), "").unwrap();
+        }
 
-        let covered = normalized(&["src/app/".to_owned(), "docs\\efforts".to_owned()]);
+        let covered = vec!["src/app".to_owned(), "docs/efforts".to_owned()];
 
-        assert_eq!(uncovered(&folder, "", &covered), vec!["docs/api", "src/lib", "vendor"]);
+        assert_eq!(
+            uncovered(&folder, "", &covered),
+            vec!["build.xml", "docs/api", "src/Makefile", "src/lib", "vendor"]
+        );
 
         let _ = std::fs::remove_dir_all(folder);
-    }
-
-    #[test]
-    fn a_path_within_a_folder_must_be_inside_it() {
-        assert!(is_within("src/app", "src"));
-        assert!(is_within("SRC", "src"));
-        assert!(!is_within("srcs", "src"));
-        assert!(!is_within("src", "src/app"));
     }
 
     #[test]

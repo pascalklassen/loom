@@ -5,12 +5,14 @@ use laravel::prelude::*;
 use crate::factory::{project_config, snapshots};
 use crate::models::Project;
 use crate::models::project::snapshot_state;
+use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct SnapshotPaths {
     /// Paths inside the Project's folder; none means everything.
+    #[validate(PathsInsideTheFolder)]
     paths: Vec<String>,
 }
 
@@ -27,15 +29,7 @@ pub async fn update(
         return Ok(Redirect::back());
     }
 
-    if !input.paths.iter().all(|path| project_config::names_a_path_inside(path)) {
-        laravel::validation::invalid!(paths => "Choose only paths inside the Project's folder.");
-    }
-
-    project_config::write_snapshot_paths(
-        std::path::Path::new(&project.path),
-        &project_config::tidy_snapshot_paths(&input.paths),
-    )
-    .await?;
+    project_config::write_snapshot_paths(std::path::Path::new(&project.path), &input.paths).await?;
 
     // Until a Snapshot has been taken whole, Efforts wait for this one.
     if project.snapshot_state.as_deref() != Some(snapshot_state::DONE) {

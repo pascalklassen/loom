@@ -89,15 +89,13 @@ pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<Mo
     let branch = format!("loom/{slug}");
     let worktree = worktree_path(project, &slug)?;
 
-    let base = if project.is_folder() {
+    if project.is_folder() {
         snapshots::take(project).await?;
-
-        config.base_branch.clone()
-    } else {
+    } else if config.merge_via == MergeVia::PullRequest {
         let _ = git::run(&project.path, &["fetch", "origin", &config.base_branch]).await;
+    }
 
-        git::base_ref(&project.path, &config.base_branch).await
-    };
+    let base = base_ref(project, &config).await;
     git::add_worktree(project.repository(), &worktree, &branch, &base).await?;
 
     if let Err(error) = links::create(project, &config, &worktree).await {
@@ -266,7 +264,7 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
     .await?;
 
     let hub = hub().await?;
-    let base = git::base_ref(&effort.worktree_path, &config.base_branch).await;
+    let base = base_ref(&project, &config).await;
 
     match next.stage {
         stage::SPEC => {
@@ -957,7 +955,7 @@ pub async fn merge_blocker(
             .is_none()
             .then(|| "The pull request isn't open yet.".to_owned()),
         MergeVia::Local if effort.pr_body.is_none() => Some("The merge commit message isn't written yet.".to_owned()),
-        MergeVia::Local => checkout_blocker(project, config).await?,
+        MergeVia::Local => checkout_blocker(effort, project, config).await?,
     };
 
     match route {
@@ -967,8 +965,12 @@ pub async fn merge_blocker(
 }
 
 /// Why the Project's own checkout can't take a local merge: it must be on the Base branch, with
-/// nothing uncommitted that the merge could touch.
-async fn checkout_blocker(project: &Project, config: &ProjectConfig) -> laravel::Result<Option<String>> {
+/// nothing uncommitted, and no untracked file where the Effort adds one.
+async fn checkout_blocker(
+    effort: &Effort,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<Option<String>> {
     // A Folder Project's folder is only written where the Effort changed it, whatever else is in it.
     if project.is_folder() {
         return Ok(None);
@@ -992,10 +994,38 @@ async fn checkout_blocker(project: &Project, config: &ProjectConfig) -> laravel:
 
     let uncommitted = git::output(&project.path, &["status", "--porcelain", "--untracked-files=no"]).await?;
 
-    Ok((!uncommitted.is_empty()).then(|| {
-        format!(
+    if !uncommitted.is_empty() {
+        return Ok(Some(format!(
             "The checkout at {} has uncommitted changes. Commit or stash them to merge.",
             project.path
+        )));
+    }
+
+    // Untracked files elsewhere are the user's business, and the merge leaves them alone.
+    let untracked = git::output(&project.path, &["ls-files", "-z", "--others", "--exclude-standard"]).await?;
+    let added = git::output(
+        &project.path,
+        &[
+            "diff",
+            "-z",
+            "--name-only",
+            "--diff-filter=A",
+            &format!("HEAD...{}", effort.branch),
+        ],
+    )
+    .await?;
+    let added: HashSet<&str> = added.split('\0').filter(|path| !path.is_empty()).collect();
+    let in_the_way: Vec<String> = untracked
+        .split('\0')
+        .filter(|path| added.contains(path))
+        .map(|path| format!("`{path}`"))
+        .collect();
+
+    Ok((!in_the_way.is_empty()).then(|| {
+        format!(
+            "The checkout at {} has untracked files where the Effort adds its own: {}. Move them away to merge.",
+            project.path,
+            in_the_way.join(", ")
         )
     }))
 }
@@ -1339,9 +1369,19 @@ async fn live_change(effort: &Effort) -> laravel::Result<Option<String>> {
 
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
-    let base = git::base_ref(project.repository(), &config.base_branch).await;
+    let base = base_ref(&project, &config).await;
 
     git::change(&effort.worktree_path, &base, None).await.map(Some)
+}
+
+/// The ref the Project's Efforts are cut from and compared against. One that merges through pull
+/// requests lands on the remote, so the remote's Base branch counts and a stale local one doesn't.
+/// One that merges locally lands in the local Base branch, which the remote never sees.
+async fn base_ref(project: &Project, config: &ProjectConfig) -> String {
+    match config.merge_via {
+        MergeVia::PullRequest => git::base_ref(project.repository(), &config.base_branch).await,
+        MergeVia::Local => config.base_branch.clone(),
+    }
 }
 
 /// The patch of the Ticket's Change: the copy Loom froze before its branch went, or else its

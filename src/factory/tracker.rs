@@ -149,7 +149,7 @@ pub fn ticket_path(effort: &Effort, config: &ProjectConfig, ticket: &Ticket) -> 
 
 /// The web page of an issue the GitHub Tracker opened.
 pub fn issue_url(config: &ProjectConfig, issue: Option<i64>) -> Option<String> {
-    let repository = config.repository.as_ref()?;
+    let repository = config.github_url.as_ref()?;
 
     Some(format!("{repository}/issues/{}", issue?))
 }

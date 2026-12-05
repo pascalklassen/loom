@@ -485,3 +485,28 @@ async fn a_project_that_doesnt_merge_through_github_pull_requests_cuts_no_releas
             );
     }
 }
+
+#[laravel::test]
+async fn a_failed_release_isnt_retried_once_its_project_no_longer_merges_through_github(app: Application) {
+    let config = "merge_via: local\nversioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n";
+    let (project, origin) = github_project(&app, "retry-local", &[("config.yaml", config)]).await;
+    let release = create!(Release {
+        project_id: project.id,
+        state: state::FAILED,
+        version: "0.2.0",
+        bump: "minor",
+        notes: "Notes",
+        tag: "v0.2.0",
+        error: "The Gate failed.",
+    })
+    .await
+    .unwrap();
+
+    app.post(format!("/releases/{}/retry", release.id))
+        .await
+        .assert_redirect();
+
+    let release = Release::find_or_fail(release.id).await.unwrap();
+    assert_eq!((release.state.as_str(), release.busy), (state::FAILED, None));
+    assert_eq!(git(&origin, &["tag", "--list"]), "");
+}

@@ -91,7 +91,7 @@ pub async fn show(release: Release) -> laravel::Result<Page> {
         _ => None,
     };
     // Artifacts a workflow builds on the tag are only linked, from the tag's Actions runs.
-    let actions_url = match (&config.repository, &release.tag) {
+    let actions_url = match (&config.github_url, &release.tag) {
         (Some(repository), Some(tag)) if release.tagged => Some(format!("{repository}/actions?query=branch%3A{tag}")),
         _ => None,
     };

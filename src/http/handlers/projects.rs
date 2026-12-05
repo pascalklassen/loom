@@ -10,6 +10,7 @@ use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
 use crate::models::{Account, Effort, Project, Release, Session};
+use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
 pub async fn index() -> laravel::Result<Page> {
@@ -45,6 +46,7 @@ pub struct NewProject {
     name: Option<String>,
     /// What a Folder Project's Snapshots hold; none leaves its `.loom/config.yaml` as it is, and
     /// an empty list means everything.
+    #[validate(PathsInsideTheFolder)]
     snapshot_paths: Option<Vec<String>>,
 }
 
@@ -59,12 +61,6 @@ pub async fn store(
 
     if !std::path::Path::new(given).is_dir() {
         laravel::validation::invalid!(path => "This folder doesn't exist on this machine.");
-    }
-
-    if let Some(paths) = &input.snapshot_paths
-        && !paths.iter().all(|path| project_config::names_a_path_inside(path))
-    {
-        laravel::validation::invalid!(snapshot_paths => "Choose only paths inside the folder.");
     }
 
     let (path, git_dir) = match git::toplevel(given).await {
@@ -92,8 +88,7 @@ pub async fn store(
     if git_dir.is_some()
         && let Some(paths) = &input.snapshot_paths
     {
-        project_config::write_snapshot_paths(std::path::Path::new(&path), &project_config::tidy_snapshot_paths(paths))
-            .await?;
+        project_config::write_snapshot_paths(std::path::Path::new(&path), paths).await?;
     }
 
     let project = create!(Project {

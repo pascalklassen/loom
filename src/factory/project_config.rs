@@ -25,8 +25,9 @@ pub struct ProjectConfig {
     /// Where the Local Tracker writes its files, relative to the repository.
     pub docs_folder: String,
     /// The Project's repository page on GitHub, when its `origin` is there.
-    pub repository: Option<String>,
-    /// What a Folder Project's Snapshots hold, relative to its folder; empty means everything.
+    pub github_url: Option<String>,
+    /// What a Folder Project's Snapshots hold, relative to its folder and tidied as
+    /// [`tidy_paths`] does; empty means everything.
     pub snapshot_paths: Vec<String>,
     /// Gitignore-style patterns a Folder Project's Snapshots leave out.
     pub ignore: Vec<String>,
@@ -204,8 +205,8 @@ impl ProjectConfig {
 
     /// The defaults follow the Project's `origin`: GitHub's issues and pull requests when it is
     /// there, and Loom's own local ways otherwise, as for every Folder Project.
-    fn defaults(default_branch: &str, repository: Option<String>) -> Self {
-        let (tracker, merge_via) = match repository {
+    fn defaults(default_branch: &str, github_url: Option<String>) -> Self {
+        let (tracker, merge_via) = match github_url {
             Some(_) => (Tracker::Github, MergeVia::PullRequest),
             None => (Tracker::Local, MergeVia::Local),
         };
@@ -219,7 +220,7 @@ impl ProjectConfig {
             tracker,
             merge_via,
             docs_folder: "docs/efforts".to_owned(),
-            repository,
+            github_url,
             snapshot_paths: Vec::new(),
             ignore: Vec::new(),
             stages: HashMap::new(),
@@ -232,13 +233,13 @@ impl ProjectConfig {
     fn from_file(
         file: ConfigFile,
         default_branch: &str,
-        repository: Option<String>,
+        github_url: Option<String>,
         folder: bool,
         gates: Vec<Gate>,
         artifacts: Vec<Artifact>,
     ) -> Self {
-        let defaults = Self::defaults(default_branch, repository);
-        let on_github = defaults.repository.is_some();
+        let defaults = Self::defaults(default_branch, github_url);
+        let on_github = defaults.github_url.is_some();
         let mut impossible = Vec::new();
         let tracker = match file.tracker {
             Some(Tracker::Github) if !on_github => {
@@ -299,8 +300,10 @@ impl ProjectConfig {
             merge_method: file.merge_method.unwrap_or(defaults.merge_method),
             tracker,
             merge_via,
-            docs_folder: file.docs_folder.unwrap_or(defaults.docs_folder),
-            snapshot_paths: file.snapshot.paths,
+            docs_folder: file
+                .docs_folder
+                .map_or(defaults.docs_folder, |folder| tidy_paths(&[folder]).concat()),
+            snapshot_paths: tidy_paths(&file.snapshot.paths),
             ignore: file.ignore,
             stages: file.stages,
             base_branch,
@@ -321,7 +324,7 @@ pub const FOLDER_BRANCH: &str = "main";
 /// one, gets the defaults. A Folder Project has no `origin`, so its defaults are Loom's local ways.
 pub async fn load(project: &Project) -> ProjectConfig {
     let folder = Path::new(&project.path).join(".loom");
-    let (default_branch, repository) = if project.is_folder() {
+    let (default_branch, github_url) = if project.is_folder() {
         (FOLDER_BRANCH.to_owned(), None)
     } else {
         (
@@ -331,22 +334,22 @@ pub async fn load(project: &Project) -> ProjectConfig {
     };
 
     if !folder.is_dir() {
-        return ProjectConfig::defaults(&default_branch, repository);
+        return ProjectConfig::defaults(&default_branch, github_url);
     }
 
     match read(&folder).await {
         Ok((file, gates, artifacts)) => {
-            ProjectConfig::from_file(file, &default_branch, repository, project.is_folder(), gates, artifacts)
+            ProjectConfig::from_file(file, &default_branch, github_url, project.is_folder(), gates, artifacts)
         }
         Err(error) => ProjectConfig {
             present: true,
             error: Some(error),
-            ..ProjectConfig::defaults(&default_branch, repository)
+            ..ProjectConfig::defaults(&default_branch, github_url)
         },
     }
 }
 
-/// Whether a Snapshot path names a place inside the Project's folder, on any platform.
+/// Whether a path, relative to the Project's folder, names a place inside it on any platform.
 pub fn names_a_path_inside(path: &str) -> bool {
     !path.trim().is_empty()
         && !path.starts_with(['/', '\\'])
@@ -354,9 +357,9 @@ pub fn names_a_path_inside(path: &str) -> bool {
         && !path.split(['/', '\\']).any(|part| part == "..")
 }
 
-/// Snapshot paths written the way `.loom/config.yaml` keeps them: with forward slashes, and
-/// without leading or trailing ones, a `.` or doubles.
-pub fn tidy_snapshot_paths(paths: &[String]) -> Vec<String> {
+/// Paths relative to the Project's folder, written the way Loom keeps them: with forward slashes,
+/// and without leading or trailing ones, a `.`, or doubles.
+pub fn tidy_paths(paths: &[String]) -> Vec<String> {
     let mut tidied: Vec<String> = Vec::new();
 
     for path in paths {
@@ -383,8 +386,8 @@ pub async fn ignore_patterns(folder: &Path) -> Vec<String> {
     parse_config(&text).map(|file| file.ignore).unwrap_or_default()
 }
 
-/// Writes `snapshot.paths` into a folder's `.loom/config.yaml`, creating the file if needed and
-/// keeping the rest of it, comments included. No paths means everything.
+/// Writes `snapshot.paths` into a folder's `.loom/config.yaml`, tidied, creating the file if needed
+/// and keeping the rest of it, comments included. No paths means everything.
 pub async fn write_snapshot_paths(folder: &Path, paths: &[String]) -> std::io::Result<()> {
     let loom = folder.join(".loom");
     let file = loom.join("config.yaml");
@@ -395,7 +398,7 @@ pub async fn write_snapshot_paths(folder: &Path, paths: &[String]) -> std::io::R
     };
 
     tokio::fs::create_dir_all(&loom).await?;
-    tokio::fs::write(&file, with_snapshot_paths(&text, paths)).await
+    tokio::fs::write(&file, with_snapshot_paths(&text, &tidy_paths(paths))).await
 }
 
 /// Replaces the top-level `snapshot` block, which holds nothing but the paths, or adds one.
@@ -504,9 +507,7 @@ fn parse_config(text: &str) -> Result<ConfigFile, String> {
     let file: ConfigFile = serde_saphyr::from_str(text).map_err(|error| error.to_string())?;
 
     if let Some(folder) = &file.docs_folder
-        && (folder.trim().is_empty()
-            || Path::new(folder).is_absolute()
-            || folder.split(['/', '\\']).any(|part| part == ".."))
+        && !names_a_path_inside(folder)
     {
         return Err(format!(
             "docs_folder is `{folder}`, but must be a folder inside the repository"
@@ -744,13 +745,13 @@ mod tests {
         config_with_origin(text, None)
     }
 
-    fn config_with_origin(text: &str, repository: Option<&str>) -> ProjectConfig {
+    fn config_with_origin(text: &str, github_url: Option<&str>) -> ProjectConfig {
         let file = parse_config(text).unwrap();
 
         ProjectConfig::from_file(
             file,
             "main",
-            repository.map(str::to_owned),
+            github_url.map(str::to_owned),
             false,
             Vec::new(),
             Vec::new(),
@@ -786,6 +787,9 @@ mod tests {
         let config = config_from("snapshot:\n  paths: [src, tools/build]\nignore: [node_modules/, '*.obj']\n");
 
         assert_eq!(config.snapshot_paths, vec!["src", "tools/build"]);
+        let tidied = config_from("snapshot:\n  paths: ['src\\app\\', ./tools//build, src/app]\ndocs_folder: notes/\n");
+        assert_eq!(tidied.snapshot_paths, vec!["src/app", "tools/build"]);
+        assert_eq!(tidied.docs_folder, "notes");
         assert_eq!(config.ignore, vec!["node_modules/", "*.obj"]);
         assert!(config_from("").snapshot_paths.is_empty());
         assert!(parse_config("snapshot:\n  paths: [../elsewhere]\n").is_err());

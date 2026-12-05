@@ -6,20 +6,45 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use laravel::container::singleton;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::process::{Process, ProcessResult};
 
+use super::git;
 use super::project_config::{self, ProjectConfig};
 use crate::config::loom::Loom;
+use crate::folders;
 use crate::models::Project;
 use crate::models::project::snapshot_state;
 use crate::sessions::SessionHub;
 
-/// Left out of every Snapshot, whatever the Project's config says.
-const ALWAYS_LEFT_OUT: [&str; 2] = [".svn/", "/.loom/worktrees/"];
+/// What no Snapshot holds, whatever the Project's config says: SVN's and git's metadata wherever
+/// they are, and Loom's own Worktrees. As in a `.gitignore`, a name alone is left out at any depth,
+/// and a path only from the folder's root.
+const NEVER_HELD: [&str; 3] = [".svn", ".git", ".loom/worktrees"];
+
+/// Whether a path relative to the folder lies in what no Snapshot holds.
+pub fn never_holds(path: &str) -> bool {
+    NEVER_HELD.iter().any(|left_out| {
+        if left_out.contains('/') {
+            is_within(path, left_out)
+        } else {
+            path.split('/').any(|part| part.eq_ignore_ascii_case(left_out))
+        }
+    })
+}
+
+/// Whether a path relative to the folder is `folder` or lies inside it, as Windows compares names.
+pub fn is_within(path: &str, folder: &str) -> bool {
+    path.eq_ignore_ascii_case(folder)
+        || path
+            .get(..folder.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(folder))
+            && path[folder.len()..].starts_with('/')
+}
 
 /// One lock per Folder Project, so two Snapshots never stage into the same index at once.
 pub struct SnapshotLocks {
@@ -124,10 +149,77 @@ pub async fn forget(project: &Project) {
     let _ = tokio::fs::remove_dir_all(repository.git_dir).await;
 }
 
+/// The folders one level inside `path`, relative to `root`, that a Snapshot of the root could hold,
+/// for choosing what it holds. A path that leads outside the root, by `..`, from a drive or
+/// through a link, is refused.
+pub async fn folders_to_offer(root: &str, path: &str, timeout: Duration) -> Result<Vec<String>, String> {
+    const LEFT_OUT: &str = "Loom leaves this folder out of every Snapshot.";
+
+    if !Path::new(root).is_absolute() {
+        return Err("Give the Project folder's full path.".to_owned());
+    }
+
+    let outside = || "Only folders inside the Project can be chosen.".to_owned();
+
+    if !path.is_empty() && !project_config::names_a_path_inside(path) {
+        return Err(outside());
+    }
+
+    let relative = project_config::tidy_paths(&[path.to_owned()]).concat();
+
+    if let (Ok(real_root), Ok(real)) = (
+        std::fs::canonicalize(root),
+        std::fs::canonicalize(Path::new(root).join(&relative)),
+    ) && !real.starts_with(&real_root)
+    {
+        return Err(outside());
+    }
+
+    if offered(&relative).is_none() {
+        return Err(LEFT_OUT.to_owned());
+    }
+
+    let folders = folders::list(&Path::new(root).join(&relative).to_string_lossy(), timeout).await?;
+    let prefix = if relative.is_empty() {
+        String::new()
+    } else {
+        format!("{relative}/")
+    };
+    let mut asked: Vec<String> = folders
+        .iter()
+        .filter_map(|name| offered(&format!("{prefix}{name}")))
+        .collect();
+    if !relative.is_empty() {
+        asked.push(prefix.clone());
+    }
+
+    let ignore = project_config::ignore_patterns(Path::new(root)).await;
+    let left_out = left_out(root, &ignore, &asked)
+        .await
+        .map_err(|error| error.to_string())?;
+
+    if left_out.contains(&prefix) {
+        return Err(LEFT_OUT.to_owned());
+    }
+
+    Ok(folders
+        .into_iter()
+        .filter(|name| offered(&format!("{prefix}{name}")).is_some_and(|folder| !left_out.contains(&folder)))
+        .collect())
+}
+
+/// The folder as `check-ignore` is asked about it, unless no Snapshot could hold it. `.loom` is
+/// never offered either: it holds the Project's settings, which Loom reads from the folder itself.
+fn offered(folder: &str) -> Option<String> {
+    let loom_settings = folder.split('/').any(|part| part.eq_ignore_ascii_case(".loom"));
+
+    (!never_holds(folder) && !loom_settings).then(|| format!("{folder}/"))
+}
+
 /// Which of the given folders, relative to `folder` and each ending in `/`, a Snapshot of it would
 /// leave out: what `.gitignore` files, the `ignore` patterns and Loom itself leave out. Asks git in
 /// a throwaway repository, so the answer is git's own and the folder's repository is never touched.
-pub async fn left_out(folder: &str, ignore: &[String], paths: &[String]) -> laravel::Result<Vec<String>> {
+async fn left_out(folder: &str, ignore: &[String], paths: &[String]) -> laravel::Result<Vec<String>> {
     if paths.is_empty() {
         return Ok(Vec::new());
     }
@@ -159,21 +251,13 @@ pub async fn left_out(folder: &str, ignore: &[String], paths: &[String]) -> lara
 }
 
 async fn write_exclude(git_dir: &Path, ignore: &[String]) -> std::io::Result<()> {
-    let exclude: Vec<&str> = ALWAYS_LEFT_OUT
+    let exclude: Vec<String> = NEVER_HELD
         .iter()
-        .copied()
-        .chain(ignore.iter().map(String::as_str))
+        .map(|left_out| format!("{left_out}/"))
+        .chain(ignore.iter().cloned())
         .collect();
     tokio::fs::create_dir_all(git_dir.join("info")).await?;
-    tokio::fs::write(
-        git_dir.join("info").join("exclude"),
-        exclude.join(
-            "
-",
-        ) + "
-",
-    )
-    .await
+    tokio::fs::write(git_dir.join("info").join("exclude"), exclude.join("\n") + "\n").await
 }
 
 async fn lock(project_id: i64) -> laravel::Result<tokio::sync::OwnedMutexGuard<()>> {
@@ -211,6 +295,7 @@ impl<'a> Repository<'a> {
     async fn run<S: AsRef<str>>(&self, arguments: &[S]) -> laravel::Result<ProcessResult> {
         let command: Vec<&str> = ["git", "--git-dir", self.git_dir, "--work-tree", self.folder]
             .into_iter()
+            .chain(git::AS_LOOM)
             .chain(arguments.iter().map(AsRef::as_ref))
             .collect();
 
@@ -246,8 +331,6 @@ impl<'a> Repository<'a> {
                 ("core.longpaths", "true"),
                 ("core.untrackedCache", "true"),
                 ("commit.gpgsign", "false"),
-                ("user.name", "Loom"),
-                ("user.email", "loom@localhost"),
             ] {
                 self.output(&["config", key, value]).await?;
             }
@@ -269,17 +352,11 @@ impl<'a> Repository<'a> {
 
     /// Brings the index to the configured paths as they are in the folder now.
     async fn stage(&self, config: &ProjectConfig) -> laravel::Result<()> {
-        let paths: Vec<String> = config
-            .snapshot_paths
-            .iter()
-            .map(|path| path.replace('\\', "/").trim_matches('/').to_owned())
-            .filter(|path| !path.is_empty() && path != ".")
-            .collect();
-
-        if paths.is_empty() {
+        if config.snapshot_paths.is_empty() {
             self.output(&["add", "--all", "--", ":/"]).await?;
         } else {
-            let (present, gone): (Vec<&String>, Vec<&String>) = paths
+            let (present, gone): (Vec<&String>, Vec<&String>) = config
+                .snapshot_paths
                 .iter()
                 .partition(|path| Path::new(self.folder).join(path).exists());
 
@@ -412,4 +489,35 @@ fn with(arguments: &[&str], paths: &[String]) -> Vec<String> {
         .map(|argument| (*argument).to_owned())
         .chain(paths.iter().cloned())
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_within_a_folder_must_be_inside_it() {
+        assert!(is_within("src/app", "src"));
+        assert!(is_within("SRC", "src"));
+        assert!(!is_within("srcs", "src"));
+        assert!(!is_within("src", "src/app"));
+    }
+
+    #[test]
+    fn version_control_metadata_is_never_held_anywhere_and_loom_worktrees_only_at_the_root() {
+        for left_out in [
+            ".svn",
+            "src/.svn",
+            ".git",
+            "lib/.GIT/objects",
+            ".loom/worktrees",
+            ".loom/worktrees/x",
+        ] {
+            assert!(never_holds(left_out), "{left_out}");
+        }
+
+        for held in ["src", ".loom", ".loom/gates", "src/.loom/worktrees", ".svnignore"] {
+            assert!(!never_holds(held), "{held}");
+        }
+    }
 }

@@ -57,7 +57,7 @@ type ShowProps = {
         merge_via: MergeVia;
         docs_folder: string;
         /** The Project's repository page on GitHub, when its origin is there. */
-        repository: string | null;
+        github_url: string | null;
         /** What a Folder Project's Snapshots hold; empty means everything. */
         snapshot_paths: string[];
         /** Gitignore-style patterns a Folder Project's Snapshots leave out. */

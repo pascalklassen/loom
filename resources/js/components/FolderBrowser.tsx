@@ -98,7 +98,7 @@ function useListings(root: string | null) {
             const url =
                 root === null
                     ? `/folders?path=${encodeURIComponent(path)}`
-                    : `/folders?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`;
+                    : `/snapshot-folders?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`;
 
             fetch(url, json)
                 .then((response) => {

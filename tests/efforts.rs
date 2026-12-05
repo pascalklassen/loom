@@ -817,6 +817,73 @@ async fn a_rebase_merge_puts_the_efforts_commits_on_the_base_branch(app: Applica
 }
 
 #[laravel::test]
+async fn a_project_that_merges_locally_cuts_and_compares_its_efforts_against_its_own_base_branch(app: Application) {
+    let checkout = repository("beside-origin");
+    let origin = checkout.with_extension("origin.git");
+    git(
+        &checkout,
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    git(&checkout, &["remote", "add", "origin", &origin.display().to_string()]);
+    git(&checkout, &["push", "-q", "origin", "main"]);
+    // An earlier Effort that merged locally, which Loom never pushed.
+    std::fs::write(checkout.join("landed.txt"), "Landed\n").unwrap();
+    git(&checkout, &["add", "landed.txt"]);
+    git(&checkout, &["commit", "-q", "-m", "an earlier Effort"]);
+
+    app.post("/projects")
+        .json(json!({ "path": checkout.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().unwrap();
+    app.post(format!("/projects/{}/efforts", project.id))
+        .json(json!({ "title": "Build on it", "idea": "Use what landed." }))
+        .await
+        .assert_redirect();
+    let effort = Effort::query().first().await.unwrap().unwrap();
+
+    assert_eq!(
+        git(Path::new(&effort.worktree_path), &["rev-parse", "HEAD"]),
+        git(&checkout, &["rev-parse", "main"])
+    );
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    let (patch, _) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
+    assert!(patch.contains("+++ b/greeting.txt"), "{patch}");
+    assert!(!patch.contains("landed.txt"), "{patch}");
+}
+
+#[laravel::test]
+async fn a_local_merge_is_refused_while_an_untracked_file_in_the_checkout_is_in_its_way(app: Application) {
+    let (effort, project) = ready_to_merge(&app, "untracked", &[]).await;
+    let checkout = Path::new(&project.path);
+    let before = git(checkout, &["rev-parse", "main"]);
+
+    std::fs::write(checkout.join("unrelated.txt"), "Mine\n").unwrap();
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.merge_blocked", Value::Null);
+
+    std::fs::write(checkout.join("farewell.txt"), "Mine\n").unwrap();
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .satisfies::<String>("effort.merge_blocked", |blocked| {
+            blocked.contains("untracked") && blocked.contains("farewell.txt")
+        });
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+
+    assert_eq!(settled(effort.id).await.stage, stage::MERGE);
+    assert_eq!(git(checkout, &["rev-parse", "main"]), before);
+    assert_eq!(
+        std::fs::read_to_string(checkout.join("farewell.txt")).unwrap(),
+        "Mine\n"
+    );
+}
+
+#[laravel::test]
 async fn a_local_merge_is_refused_with_its_reason_on_a_dirty_checkout_or_one_off_the_base_branch(app: Application) {
     let (effort, project) = ready_to_merge(
         &app,
@@ -994,7 +1061,7 @@ async fn a_project_tracks_and_merges_on_github_only_when_its_origin_is_there(app
         .equals("config.error", Value::Null)
         .equals("config.tracker", "github")
         .equals("config.merge_via", "pull_request")
-        .equals("config.repository", "https://github.com/acme/widgets");
+        .equals("config.github_url", "https://github.com/acme/widgets");
 }
 
 #[laravel::test]
@@ -1866,6 +1933,7 @@ async fn start_folder_effort(app: &Application, name: &str, config: &str) -> (Ef
     for (file, contents) in [
         ("vendor/lib.c", "int lib;\n"),
         ("docs/api/readme.txt", "Read me.\n"),
+        ("build.xml", "<project/>\n"),
         (".loom/config.yaml", config),
         (".loom/gates/compiles.yaml", "when: ticket\nrun: git --version\n"),
         (".loom/gates/final.yaml", "when: merge\nrun: git --version\n"),
@@ -1935,6 +2003,11 @@ async fn a_folder_projects_effort_starts_from_a_fresh_snapshot_in_a_worktree_out
         std::fs::read_to_string(worktree.join("vendor/lib.c")).unwrap(),
         "int lib;\n"
     );
+    // A file can't be a junction, but a file the Snapshot doesn't cover is there all the same.
+    assert_eq!(
+        std::fs::read_to_string(worktree.join("build.xml")).unwrap(),
+        "<project/>\n"
+    );
     assert_eq!(git(worktree, &["status", "--porcelain"]), "");
 
     // Claude Code runs in the Worktree, its file tools barred from the links.
@@ -1953,6 +2026,8 @@ async fn a_folder_projects_effort_starts_from_a_fresh_snapshot_in_a_worktree_out
         "Write(./vendor/**)",
         "Edit(./docs/api/**)",
         "Write(./docs/api/**)",
+        "Edit(./build.xml)",
+        "Write(./build.xml)",
     ] {
         assert!(denied.contains(rule), "{denied}");
     }

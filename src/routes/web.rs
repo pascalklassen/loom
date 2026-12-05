@@ -5,7 +5,8 @@ use crate::http::handlers::{
     account_logins, accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_changes,
     effort_fixes, effort_merges, efforts, events, folders, gate_runs, home, project_snapshot_paths, projects,
     release_approvals, release_retries, releases, session_changes, session_events, session_interrupts,
-    session_messages, session_models, session_modes, sessions, ticket_changes, update_installations, waiting_points,
+    session_messages, session_models, session_modes, sessions, snapshot_folders, ticket_changes, update_installations,
+    waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -36,6 +37,7 @@ pub fn routes(route: &mut Router) {
     route.put("/waiting-points/{id}", waiting_points::update);
 
     route.get("/folders", folders::index);
+    route.get("/snapshot-folders", snapshot_folders::index);
 
     route.get("/projects", projects::index);
     route.post("/projects", projects::store);

@@ -16,7 +16,8 @@ export type SessionKind =
     | 'decision'
     | 'hand_off'
     | 'diagnose'
-    | 'triage';
+    | 'triage'
+    | 'retro';
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
 
@@ -544,6 +545,30 @@ export type EffortPageProps = {
     gates: Gate[];
     /** Newest first. */
     gate_runs: GateRun[];
+    /** Newest first. */
+    retros: Retro[];
+    /** Whether a Retro on this Effort could file its Issues anywhere. */
+    can_retro: boolean;
+};
+
+/* Retro */
+
+/** A Retro: a Session of its own that looks back on an Effort. */
+export type Retro = {
+    id: number;
+    session_id: number;
+    /** When it started. */
+    created_at: string;
+    /** How many Issues Loom filed from it. */
+    filed: number;
+};
+
+/** The Retro a Retro Session is, with the Effort it looks back on. */
+export type SessionRetro = {
+    id: number;
+    created_at: string;
+    filed: number;
+    effort: { id: number; title: string } | null;
 };
 
 /* Triage */

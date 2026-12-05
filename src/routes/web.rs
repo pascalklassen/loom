@@ -3,12 +3,12 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account_logins, accounts, bug_report_projects, chats, current_accounts, decision_reopens, decision_starts, drafts,
-    effort_advances, effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_starts, efforts,
-    events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, project_commit_setups, project_pulls,
-    project_snapshot_paths, projects, release_approvals, release_retries, releases, session_changes,
-    session_commit_messages, session_commits, session_events, session_interrupts, session_messages, session_models,
-    session_modes, session_pulls, session_pushes, sessions, snapshot_folders, ticket_changes, triages,
-    update_installations, waiting_points,
+    effort_advances, effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_retros,
+    effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps,
+    project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals, release_retries,
+    releases, session_changes, session_commit_messages, session_commits, session_events, session_interrupts,
+    session_messages, session_models, session_modes, session_pulls, session_pushes, sessions, snapshot_folders,
+    ticket_changes, triages, update_installations, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -77,6 +77,7 @@ pub fn routes(route: &mut Router) {
     route.post("/efforts/{effort}/fixes", effort_fixes::store);
     route.post("/efforts/{effort}/merge", effort_merges::store);
     route.post("/efforts/{effort}/start", effort_starts::store);
+    route.post("/efforts/{effort}/retros", effort_retros::store);
     route.delete("/efforts/{effort}/error", effort_errors::destroy);
     route.get("/maps/{map}", maps::show);
     route.delete("/maps/{map}", maps::destroy);

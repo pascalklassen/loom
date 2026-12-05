@@ -12,6 +12,7 @@ pub mod effort_changes;
 pub mod effort_errors;
 pub mod effort_fixes;
 pub mod effort_merges;
+pub mod effort_retros;
 pub mod effort_starts;
 pub mod efforts;
 pub mod events;

@@ -19,7 +19,15 @@ import {
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePreference } from '@/hooks/use-stored-state';
 import { sessionKindLabels } from '@/lib/labels';
-import type { ClaudeInfo, CommitSummary, SessionChanges, SessionDetails, SessionSummary, SessionTriage } from '@/types';
+import type {
+    ClaudeInfo,
+    CommitSummary,
+    SessionChanges,
+    SessionDetails,
+    SessionRetro,
+    SessionSummary,
+    SessionTriage,
+} from '@/types';
 
 type ShowProps = {
     session: SessionSummary;
@@ -28,6 +36,8 @@ type ShowProps = {
     map: { id: number; title: string } | null;
     /** The Triage a Triage Session works on. */
     triage: SessionTriage | null;
+    /** The Retro a Retro Session is. */
+    retro: SessionRetro | null;
     details: SessionDetails;
     changes: SessionChanges;
     /** Where the Chat's Project stands for a Commit; null for a Chat with nothing to commit to. */
@@ -35,7 +45,18 @@ type ShowProps = {
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, map, triage, details, changes, commit, claude }: ShowProps) {
+export default function Show({
+    session,
+    project,
+    effort,
+    map,
+    triage,
+    retro,
+    details,
+    changes,
+    commit,
+    claude,
+}: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const wide = useMediaQuery('(min-width: 1024px)', true);
@@ -55,8 +76,10 @@ export default function Show({ session, project, effort, map, triage, details, c
     if (project) {
         crumbs.push({ label: project.name, href: `/projects/${project.id}` });
     }
-    if (effort) {
-        crumbs.push({ label: effort.title, href: `/efforts/${effort.id}` });
+    // A Retro Session belongs to no Effort, but looks back on one.
+    const lookedBackOn = effort ?? retro?.effort ?? null;
+    if (lookedBackOn) {
+        crumbs.push({ label: lookedBackOn.title, href: `/efforts/${lookedBackOn.id}` });
     }
     if (map) {
         crumbs.push({ label: map.title, href: `/maps/${map.id}` });

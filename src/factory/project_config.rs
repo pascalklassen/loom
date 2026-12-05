@@ -201,6 +201,8 @@ const STAGES: [(&str, &str, &str); 13] = [
     ("decision", "loom:wayfinder", "default"),
     ("hand_off", "loom:to-efforts", "default"),
     ("triage", "loom:triage", "default"),
+    // Looks back and changes nothing.
+    ("retro", "loom:retro", "plan"),
 ];
 
 impl ProjectConfig {
@@ -962,6 +964,18 @@ mod tests {
             ("house:to-efforts", "plan", Some("opus"), Some("high"))
         );
         assert!(parse_config("stages:\n  handoff:\n    skill: x\n").is_err());
+    }
+
+    #[test]
+    fn a_retro_runs_the_retro_skill_read_only_by_default_and_can_be_overridden() {
+        let retro = config_from("").stage("retro");
+
+        assert_eq!(retro.skill, "loom:retro");
+        assert_eq!(retro.permission_mode, "plan");
+
+        let retro = config_from("stages:\n  retro:\n    permission_mode: default\n").stage("retro");
+
+        assert_eq!(retro.permission_mode, "default");
     }
 
     #[test]

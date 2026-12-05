@@ -806,3 +806,37 @@ async fn a_retro_started_while_the_chat_is_working_leaves_the_chat_running(app: 
 
     assert_eq!(Session::find_or_fail(chat.id).await.unwrap().state, state::WORKING);
 }
+
+#[laravel::test]
+async fn deleting_a_chat_forgets_its_retros_and_their_scratch_folders(app: Application) {
+    let chat = start_chat(&app, None, "Why is the export slow?").await;
+    session_in_state(chat.id, state::IDLE).await;
+    register_loom(&app, json!([])).await;
+    let (retro, session) = start_chat_retro(&app, &chat).await;
+
+    app.delete(format!("/chats/{}", chat.id)).await.assert_redirect();
+
+    assert!(Retro::find(retro.id).await.unwrap().is_none());
+    assert!(Session::find(session.id).await.unwrap().is_none());
+    assert!(transcript(session.id).await.is_empty());
+    assert!(
+        !Path::new(&session.cwd).exists(),
+        "the Retro's scratch folder is left behind"
+    );
+}
+
+#[laravel::test]
+async fn deleting_an_effort_forgets_its_retros(app: Application) {
+    let loom = register_loom(&app, json!([])).await;
+    let (effort, grill) = start_effort(&app, &loom, "Say hello.").await;
+    session_in_state(grill.id, state::IDLE).await;
+    let (retro, session) = start_retro(&app, &effort).await;
+
+    app.post(format!("/efforts/{}/deletion", effort.id))
+        .await
+        .assert_redirect();
+
+    assert!(Retro::find(retro.id).await.unwrap().is_none());
+    assert!(Session::find(session.id).await.unwrap().is_none());
+    assert!(Session::find(grill.id).await.unwrap().is_none());
+}

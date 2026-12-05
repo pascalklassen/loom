@@ -9,6 +9,7 @@ pub mod drafts;
 pub mod effort_advances;
 pub mod effort_bumps;
 pub mod effort_changes;
+pub mod effort_deletions;
 pub mod effort_errors;
 pub mod effort_fixes;
 pub mod effort_merges;
@@ -61,4 +62,26 @@ pub fn back(outcome: laravel::Result<()>) -> laravel::Result<Redirect> {
     }
 
     Ok(Redirect::back())
+}
+
+/// Sends the user back to the page they acted on, or to `elsewhere` when that page was `gone`'s,
+/// which no longer exists.
+pub fn away_from(request: &Request, gone: &str, elsewhere: String) -> Redirect {
+    let from = request.header("referer").map(path_of);
+
+    if from == Some(gone) {
+        Redirect::to(elsewhere)
+    } else {
+        Redirect::back()
+    }
+}
+
+/// A URL's path, without its origin, query or fragment.
+fn path_of(url: &str) -> &str {
+    let path = match url.split_once("://") {
+        Some((_, rest)) => rest.find('/').map_or("/", |start| &rest[start..]),
+        None => url,
+    };
+
+    path.split(['?', '#']).next().unwrap_or(path)
 }

@@ -1736,62 +1736,101 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         laravel::abort!(409, "This Effort is already over.");
     }
 
+    step(effort_id, "Ending the Effort", wind_up(effort)).await
+}
+
+/// The work of `end`, which `delete` waits for when the Effort isn't over yet.
+async fn wind_up(effort: Effort) -> laravel::Result<()> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
 
-    step(effort_id, "Ending the Effort", async move {
-        // Ended first, so neither the scheduler nor a Ticket being checked starts anything new.
-        update!(Effort::query().filter(Effort::id.eq(effort.id)) { ended_at: laravel::now() }).await?;
-        let _guard = lock(effort.id).await?;
-        let hub = hub().await?;
+    // Ended first, so neither the scheduler nor a Ticket being checked starts anything new.
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { ended_at: laravel::now() }).await?;
+    let _guard = lock(effort.id).await?;
+    let hub = hub().await?;
 
-        for session in Session::query().filter(Session::effort_id.eq(effort.id)).get().await? {
-            if session.state != session_state::ENDED {
-                hub.notice(
-                    session.id,
-                    "Loom ended this Session because its Effort was ended.",
-                    "info",
-                )
-                .await?;
-                hub.end(session.id).await?;
-            }
+    for session in Session::query().filter(Session::effort_id.eq(effort.id)).get().await? {
+        if session.state != session_state::ENDED {
+            hub.notice(
+                session.id,
+                "Loom ended this Session because its Effort was ended.",
+                "info",
+            )
+            .await?;
+            hub.end(session.id).await?;
         }
+    }
 
-        update!(Draft::query().filter(Draft::effort_id.eq(effort.id) & Draft::status.eq(draft_status::PENDING)) {
-            status: draft_status::SUPERSEDED,
-        })
-        .await?;
+    update!(Draft::query().filter(Draft::effort_id.eq(effort.id) & Draft::status.eq(draft_status::PENDING)) {
+        status: draft_status::SUPERSEDED,
+    })
+    .await?;
 
-        // What was left, uncommitted work included, stays readable once the Worktrees are gone.
-        let tickets = tickets_of(effort.id).await?;
+    // What was left, uncommitted work included, stays readable once the Worktrees are gone.
+    let tickets = tickets_of(effort.id).await?;
 
-        // A Ticket that merged has its Change kept already, and whatever is left of its Worktree
-        // no longer holds it.
-        for ticket in tickets.iter().filter(|ticket| ticket.frozen_patch.is_none()) {
-            if let Err(error) = async { freeze_ticket(ticket.id, live_ticket_change(ticket).await?).await }.await {
-                laravel::report(error);
-            }
-        }
-
-        if effort.frozen_patch.is_none()
-            && let Err(error) = async { freeze(effort.id, live_change(&effort).await?).await }.await
-        {
+    // A Ticket that merged has its Change kept already, and whatever is left of its Worktree
+    // no longer holds it.
+    for ticket in tickets.iter().filter(|ticket| ticket.frozen_patch.is_none()) {
+        if let Err(error) = async { freeze_ticket(ticket.id, live_ticket_change(ticket).await?).await }.await {
             laravel::report(error);
         }
+    }
 
-        for ticket in tickets {
-            if let (Some(worktree), Some(branch)) = (&ticket.worktree_path, &ticket.branch) {
-                git::remove_worktree(project.repository(), worktree, branch).await;
-            }
+    if effort.frozen_patch.is_none()
+        && let Err(error) = async { freeze(effort.id, live_change(&effort).await?).await }.await
+    {
+        laravel::report(error);
+    }
+
+    for ticket in tickets {
+        if let (Some(worktree), Some(branch)) = (&ticket.worktree_path, &ticket.branch) {
+            git::remove_worktree(project.repository(), worktree, branch).await;
         }
+    }
 
-        git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
-        withdraw(&project, &config, &effort.branch, effort.pr_number).await;
-        tracker::ended(&effort, &project, &config).await;
+    git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
+    withdraw(&project, &config, &effort.branch, effort.pr_number).await;
+    tracker::ended(&effort, &project, &config).await;
 
-        unblock_dependents(&effort).await
-    })
-    .await
+    unblock_dependents(&effort).await
+}
+
+/// Deletes the Effort: Ends it first unless it is over already, then forgets it for good, with
+/// its Sessions and their Transcripts, its Tickets, Drafts, Gate runs and Retros. What it merged
+/// stays merged.
+pub async fn delete(effort_id: i64) -> laravel::Result<()> {
+    let effort = Effort::find_or_fail(effort_id).await?;
+
+    if effort.busy.is_some() {
+        laravel::abort!(409, "Loom is still busy with this Effort.");
+    }
+
+    if !effort.is_over() {
+        wind_up(effort.clone()).await?;
+    }
+
+    let _guard = lock(effort.id).await?;
+    let hub = hub().await?;
+
+    super::retros::delete_of_effort(effort.id).await?;
+
+    for session in Session::query().filter(Session::effort_id.eq(effort.id)).get().await? {
+        hub.delete(session.id).await?;
+    }
+
+    Ticket::query().filter(Ticket::effort_id.eq(effort.id)).delete().await?;
+    Draft::query().filter(Draft::effort_id.eq(effort.id)).delete().await?;
+    GateRun::query()
+        .filter(GateRun::effort_id.eq(effort.id))
+        .delete()
+        .await?;
+    Effort::query().filter(Effort::id.eq(effort.id)).delete().await?;
+
+    unblock_dependents(&effort).await?;
+    hub.changed("efforts", effort.id);
+
+    Ok(())
 }
 
 /// Takes work that won't merge off the remote, when the Project merges through pull requests: its

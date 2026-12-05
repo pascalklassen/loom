@@ -639,3 +639,59 @@ async fn a_sessions_change_follows_its_next_edit(app: Application) {
     assert_eq!(file["before"], "first\nsecond\nthird\n");
     assert_eq!((&file["added"], &file["removed"]), (&json!(2), &json!(2)));
 }
+
+#[laravel::test]
+async fn deleting_a_chat_ends_it_and_forgets_it_for_good(app: Application) {
+    let chat = start_chat(&app, "hang forever").await;
+    session_in_state(chat.id, state::WORKING).await;
+    let kept = start_chat(&app, "hello").await;
+
+    app.delete(format!("/chats/{}", chat.id))
+        .header("Referer", format!("/sessions/{}", chat.id))
+        .await
+        .assert_redirect_to("/");
+
+    assert!(!app.resolve::<SessionHub>().await.is_running(chat.id));
+    assert!(
+        !std::path::Path::new(&chat.cwd).exists(),
+        "its scratch folder is left behind"
+    );
+    assert!(Session::find(chat.id).await.unwrap().is_none());
+    assert!(transcript(chat.id).await.is_empty());
+    app.get(format!("/sessions/{}", chat.id)).await.assert_not_found();
+
+    let page = app.get(format!("/sessions/{}", kept.id)).await;
+    let listed: Vec<i64> = page.assert_inertia().page().props["sidebar"]["chats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|chat| chat["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(listed, [kept.id]);
+}
+
+#[laravel::test]
+async fn deleting_a_chat_from_another_page_stays_on_that_page(app: Application) {
+    let chat = start_chat(&app, "hello").await;
+    let open = start_chat(&app, "hello again").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.delete(format!("/chats/{}", chat.id))
+        .header("Referer", format!("/sessions/{}", open.id))
+        .await
+        .assert_redirect_to(format!("/sessions/{}", open.id));
+
+    assert!(Session::find(chat.id).await.unwrap().is_none());
+}
+
+#[laravel::test]
+async fn only_a_chat_is_deleted_as_one(app: Application) {
+    let chat = start_chat(&app, "hello").await;
+    session_in_state(chat.id, state::IDLE).await;
+    laravel::model::update!(Session::query().filter(Session::id.eq(chat.id)) { kind: "triage" })
+        .await
+        .unwrap();
+
+    app.delete(format!("/chats/{}", chat.id)).await.assert_not_found();
+    assert!(Session::find(chat.id).await.unwrap().is_some());
+}

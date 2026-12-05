@@ -2,8 +2,9 @@ use laravel::config::Section;
 use laravel::prelude::*;
 
 use crate::config::loom::Loom;
-use crate::models::Project;
+use crate::factory::retros;
 use crate::models::session::{PERMISSION_MODES, kind};
+use crate::models::{Project, Session};
 use crate::sessions::{NewSession, SessionHub};
 
 #[laravel::input]
@@ -84,4 +85,20 @@ pub async fn store(
     }
 
     Ok(Redirect::to(format!("/sessions/{}", session.id)))
+}
+
+/// Deletes the Chat: ends it if it isn't Ended yet, then forgets it, its Transcript and its Retros.
+pub async fn destroy(session: Session, hub: Inject<SessionHub>, request: Request) -> laravel::Result<Redirect> {
+    if session.kind != kind::CHAT {
+        laravel::abort!(404);
+    }
+
+    retros::delete_of_chat(session.id).await?;
+    hub.delete(session.id).await?;
+
+    Ok(super::away_from(
+        &request,
+        &format!("/sessions/{}", session.id),
+        "/".to_owned(),
+    ))
 }

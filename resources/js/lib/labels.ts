@@ -1,6 +1,7 @@
 import type {
     Bump,
     DraftStatus,
+    MapState,
     GateStatus,
     PermissionMode,
     SessionKind,
@@ -27,6 +28,7 @@ export const sessionKindLabels: Record<SessionKind, string> = {
     review: 'Review',
     fix: 'Fix',
     pr: 'Pull request',
+    chart: 'Charting',
 };
 
 export const permissionModes: { value: PermissionMode; label: string; hint: string }[] = [
@@ -52,6 +54,13 @@ export const routeLabels: Record<Route, string> = {
     full: 'Full',
     quick: 'Quick',
     bug: 'Bug',
+};
+
+export const mapStateLabels: Record<MapState, string> = {
+    charting: 'Charting',
+    wayfinding: 'Wayfinding',
+    handing_off: 'Handing off',
+    done: 'Done',
 };
 
 export const ticketStateLabels: Record<TicketState, string> = {

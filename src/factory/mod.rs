@@ -10,6 +10,7 @@ pub mod git;
 pub mod github;
 pub mod handoffs;
 pub mod links;
+pub mod maps;
 pub mod project_config;
 pub mod releases;
 pub mod snapshots;

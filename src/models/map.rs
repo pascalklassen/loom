@@ -1,0 +1,43 @@
+use laravel::model::model;
+use laravel::time::Timestamp;
+
+/// Work too big and foggy for one Effort, charted as Decisions in its own branch and Worktree,
+/// and handed off as Efforts once the way is clear.
+#[model]
+pub struct Map {
+    pub id: i64,
+    pub project_id: i64,
+    pub title: String,
+    pub idea: String,
+    pub slug: String,
+    pub branch: String,
+    pub worktree_path: String,
+    pub state: String,
+    pub ended_at: Option<Timestamp>,
+    /// Where the Map leads, as its Charting Session named it.
+    pub destination: Option<String>,
+    pub notes: Option<String>,
+    /// What is not yet specified, one entry per piece of fog.
+    pub fog: serde_json::Value,
+    pub out_of_scope: serde_json::Value,
+    /// The Map's issue on the Tracker, once it is published.
+    pub issue_number: Option<i64>,
+    pub busy: Option<String>,
+    pub error: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+impl Map {
+    /// A Map that was ended or is done: nothing moves it on any more.
+    pub fn is_over(&self) -> bool {
+        self.ended_at.is_some() || self.state == state::DONE
+    }
+}
+
+pub mod state {
+    pub const CHARTING: &str = "charting";
+    pub const WAYFINDING: &str = "wayfinding";
+    pub const HANDING_OFF: &str = "handing_off";
+    pub const DONE: &str = "done";
+}

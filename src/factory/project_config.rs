@@ -186,7 +186,7 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 7] = [
+const STAGES: [(&str, &str, &str); 8] = [
     ("grill", "loom:grill-with-docs", "default"),
     ("spec", "loom:to-spec", "default"),
     ("tickets", "loom:to-tickets", "default"),
@@ -194,6 +194,7 @@ const STAGES: [(&str, &str, &str); 7] = [
     ("review", "loom:code-review", "default"),
     ("fix", "loom:implement", "auto"),
     ("pr", "loom:pr", "default"),
+    ("chart", "loom:wayfinder", "default"),
 ];
 
 impl ProjectConfig {
@@ -824,6 +825,30 @@ mod tests {
 
         assert_eq!(file.base_branch.as_deref(), Some("dev"));
         assert_eq!(file.stages["implement"].permission_mode.as_deref(), Some("acceptEdits"));
+    }
+
+    #[test]
+    fn a_maps_charting_session_runs_the_wayfinder_skill_by_default_and_can_be_overridden() {
+        let chart = config_from("").stage("chart");
+
+        assert_eq!(chart.skill, "loom:wayfinder");
+        assert_eq!(chart.permission_mode, "default");
+
+        let chart = config_from(
+            "stages:\n  chart:\n    skill: house:wayfinder\n    permission_mode: plan\n    model: sonnet\n    reasoning_level: max\n",
+        )
+        .stage("chart");
+
+        assert_eq!(
+            (
+                chart.skill.as_str(),
+                chart.permission_mode.as_str(),
+                chart.model.as_deref(),
+                chart.reasoning_level.as_deref()
+            ),
+            ("house:wayfinder", "plan", Some("sonnet"), Some("max"))
+        );
+        assert!(parse_config("stages:\n  chart:\n    permission_mode: yolo\n").is_err());
     }
 
     #[test]

@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{changes, efforts, estimates, tracker};
-use crate::models::effort::stage;
+use crate::models::effort::{route, stage};
 use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
 use crate::sessions::SessionHub;
 
@@ -14,6 +14,9 @@ pub struct NewEffort {
     #[validate(required, max_length(120))]
     title: String,
     idea: Option<String>,
+    /// Bug arrives with the Diagnose Stage.
+    #[validate(one_of("full", "quick"))]
+    route: Option<String>,
     model: Option<String>,
     #[validate(one_of("low", "medium", "high", "xhigh", "max"))]
     reasoning_level: Option<String>,
@@ -30,6 +33,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
         &project,
         input.title.trim(),
         input.idea.unwrap_or_default().trim(),
+        input.route.as_deref().unwrap_or(route::QUICK),
         choice,
     )
     .await
@@ -97,6 +101,8 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "id": effort.id,
                 "title": effort.title,
                 "idea": effort.idea,
+                "route": effort.route,
+                "stages": route::stages(&effort.route),
                 "stage": effort.stage,
                 "branch": effort.branch,
                 "busy": effort.busy,

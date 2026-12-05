@@ -6,6 +6,7 @@ import type {
     SessionKind,
     SessionState,
     ReleaseState,
+    Route,
     Stage,
     TicketState,
 } from '@/types';
@@ -35,9 +36,8 @@ export const permissionModes: { value: PermissionMode; label: string; hint: stri
     { value: 'auto', label: 'Auto', hint: 'Claude Code decides what is safe to run without asking' },
 ];
 
-export const stages: Stage[] = ['grill', 'spec', 'tickets', 'implement', 'review', 'gates', 'merge', 'done'];
-
 export const stageLabels: Record<Stage, string> = {
+    diagnose: 'Diagnose',
     grill: 'Grill',
     spec: 'Spec',
     tickets: 'Tickets',
@@ -46,6 +46,12 @@ export const stageLabels: Record<Stage, string> = {
     gates: 'Gates',
     merge: 'Merge',
     done: 'Done',
+};
+
+export const routeLabels: Record<Route, string> = {
+    full: 'Full',
+    quick: 'Quick',
+    bug: 'Bug',
 };
 
 export const ticketStateLabels: Record<TicketState, string> = {

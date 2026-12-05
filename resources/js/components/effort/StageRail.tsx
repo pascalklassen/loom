@@ -1,9 +1,11 @@
 import { Check, ChevronRight } from 'lucide-react';
-import { stageLabels, stages } from '@/lib/labels';
+import { stageLabels } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type { Stage } from '@/types';
 
 type StageRailProps = {
+    /** The Stages of the Effort's Route, in order, ending in Done. */
+    stages: Stage[];
     /** The Stage the Effort is in. */
     current: Stage;
     /** The Stage whose panel is on screen: the current one, or an earlier one being looked back at. */
@@ -11,8 +13,8 @@ type StageRailProps = {
     onView: (stage: Stage) => void;
 };
 
-/** The Stages of an Effort in order. Earlier Stages and the current one can be opened; later ones cannot yet. */
-export function StageRail({ current, viewed, onView }: StageRailProps) {
+/** The Stages of an Effort's Route in order. Earlier Stages and the current one can be opened; later ones cannot yet. */
+export function StageRail({ stages, current, viewed, onView }: StageRailProps) {
     const currentIndex = stages.indexOf(current);
     // "Done" is where an Effort ends up, not a Stage to wait in: it joins the rail once reached.
     const shown = current === 'done' ? stages : stages.filter((stage) => stage !== 'done');

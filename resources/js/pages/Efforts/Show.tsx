@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
-import { stageLabels } from '@/lib/labels';
+import { routeLabels, stageLabels } from '@/lib/labels';
 import { levelFor } from '@/lib/reasoning';
 import type { EffortPageProps, EffortProject, Stage } from '@/types';
 
@@ -177,7 +177,14 @@ export default function Show(props: EffortPageProps) {
             </PageHeader>
 
             <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1.5">
+                <span
+                    className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium"
+                    title="The Route decides which Stages the Effort travels"
+                >
+                    {routeLabels[effort.route]} Route
+                </span>
                 <StageRail
+                    stages={effort.stages}
                     current={effort.stage}
                     viewed={viewed}
                     onView={(stage) =>

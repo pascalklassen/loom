@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 
 use super::back;
-use crate::factory::efforts;
+use crate::factory::{efforts, maps};
 use crate::models::Draft;
 
 #[laravel::input]
@@ -12,7 +12,7 @@ pub struct Decision {
     feedback: Option<String>,
 }
 
-/// Approves a Draft or sends it back with the user's comment.
+/// Approves a Draft, of an Effort or of a Map, or sends it back with the user's comment.
 pub async fn update(draft: Draft, Valid(input): Valid<Decision>) -> laravel::Result<Redirect> {
     let approve = input.decision == "approve";
 
@@ -25,5 +25,8 @@ pub async fn update(draft: Draft, Valid(input): Valid<Decision>) -> laravel::Res
         laravel::validation::invalid!(feedback => "Say what should change.");
     }
 
-    back(efforts::decide_draft(draft, approve, input.feedback).await)
+    back(match draft.map_id {
+        Some(_) => maps::decide_draft(draft, approve, input.feedback).await,
+        None => efforts::decide_draft(draft, approve, input.feedback).await,
+    })
 }

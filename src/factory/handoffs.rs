@@ -7,11 +7,13 @@ use serde_json::{Value, json};
 use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
 use super::{efforts, git};
+use crate::models::decision::kind as decision_kind;
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
+use crate::models::map::state as map_state;
 use crate::models::session::kind;
 use crate::models::waiting_point::{kind as waiting_kind, status as waiting_status};
-use crate::models::{Draft, Effort, Project, Session, WaitingPoint};
+use crate::models::{Draft, Effort, Map, Project, Session, WaitingPoint};
 use crate::sessions::SessionHub;
 
 pub struct Outcome {
@@ -44,6 +46,7 @@ pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
         kind::IMPLEMENT | kind::FIX => &["finish_work"],
         kind::REVIEW => &["submit_review"],
         kind::PR => &["submit_pr_body"],
+        kind::CHART => &["ask_questions", "submit_map"],
         _ => &["ask_questions"],
     }
 }
@@ -129,6 +132,47 @@ fn definition(tool: &str) -> Value {
             }),
             &["tickets"],
         ),
+        "submit_map" => (
+            "Submit the charted Map as a Draft for the user to approve or send back. Refer to every Decision by \
+             its title, never by a number. List blockers first. After calling this, end your turn.",
+            json!({
+                "destination": { "type": "string", "description": "Where the Map leads: what is true once it is done, in markdown." },
+                "notes": { "type": "string", "description": "What the charting settled that every Decision should know, in markdown." },
+                "fog": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "What is not yet specified well enough to be a Decision, one line each.",
+                },
+                "out_of_scope": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "What the Map deliberately leaves out, one line each.",
+                },
+                "decisions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string", "description": "A short, unique name the Decision is referred to by." },
+                            "question": { "type": "string", "description": "What resolving it answers, in markdown." },
+                            "kind": { "type": "string", "enum": decision_kind::ALL },
+                            "hitl": {
+                                "type": "boolean",
+                                "description": "True when resolving it needs the user in the loop (grilling, prototypes, tasks only they can do); false when Claude Code can resolve it alone (AFK).",
+                            },
+                            "blocked_by": {
+                                "type": "array",
+                                "items": { "type": "integer" },
+                                "description": "1-based positions, in this list, of the Decisions that block this one.",
+                            },
+                        },
+                        "required": ["title", "question", "kind", "hitl", "blocked_by"],
+                    },
+                },
+            }),
+            &["destination", "fog", "out_of_scope", "decisions"],
+        ),
         "finish_work" => (
             "Tell Loom the work is complete: tests pass and everything is committed on the current branch. Loom \
              then runs the Project's Gates and merges. When you built a Quick Effort in its Grill Session, also \
@@ -197,6 +241,7 @@ pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
         "submit_tickets" => submit_tickets(session, arguments).await,
         "finish_work" => finish_work(session, arguments).await,
         "submit_review" => submit_review(session, arguments).await,
+        "submit_map" => submit_map(session, arguments).await,
         _ => submit_pr_body(session, arguments).await,
     };
 
@@ -322,7 +367,6 @@ async fn submit_spec(session: &Session, arguments: &Value) -> laravel::Result<Ou
 
     submit_draft(
         session,
-        &effort,
         draft_kind::SPEC,
         json!({ "title": title, "body": body, "bump": bump, "bump_reason": text(arguments, "bump_reason") }),
     )
@@ -385,7 +429,7 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
         return Ok(Outcome::refused("The Effort is not in its Tickets Stage."));
     }
 
-    submit_draft(session, &effort, draft_kind::TICKETS, json!({ "tickets": drafted })).await?;
+    submit_draft(session, draft_kind::TICKETS, json!({ "tickets": drafted })).await?;
 
     Ok(Outcome::done(
         "The Tickets are a Draft in front of the user. End your turn now. If they request changes, their comment \
@@ -393,16 +437,22 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
     ))
 }
 
-async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payload: Value) -> laravel::Result<()> {
-    update!(Draft::query().filter(
-        Draft::effort_id.eq(effort.id) & Draft::kind.eq(draft_kind) & Draft::status.ne(draft_status::APPROVED)
-    ) {
+/// Puts a Draft in front of the user for the Session's Effort or Map, superseding any earlier one
+/// of its kind that wasn't approved.
+async fn submit_draft(session: &Session, draft_kind: &str, payload: Value) -> laravel::Result<()> {
+    let earlier = match session.map_id {
+        Some(map_id) => Draft::map_id.eq(map_id),
+        None => Draft::effort_id.eq(session.effort_id),
+    };
+
+    update!(Draft::query().filter(earlier & Draft::kind.eq(draft_kind) & Draft::status.ne(draft_status::APPROVED)) {
         status: draft_status::SUPERSEDED,
     })
     .await?;
 
     create!(Draft {
-        effort_id: effort.id,
+        effort_id: session.effort_id,
+        map_id: session.map_id,
         session_id: session.id,
         kind: draft_kind,
         status: draft_status::PENDING,
@@ -411,10 +461,10 @@ async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payl
     .await?;
 
     let hub = laravel::resolve::<SessionHub>().await?;
-    let what = if draft_kind == draft_kind::SPEC {
-        "the Spec"
-    } else {
-        "the Tickets"
+    let what = match draft_kind {
+        draft_kind::SPEC => "the Spec",
+        draft_kind::TICKETS => "the Tickets",
+        _ => "the Map",
     };
 
     hub.notice(
@@ -423,9 +473,106 @@ async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payl
         "info",
     )
     .await?;
-    hub.changed("efforts", effort.id);
+
+    if let Some(effort_id) = session.effort_id {
+        hub.changed("efforts", effort_id);
+    }
+    if let Some(map_id) = session.map_id {
+        hub.changed("maps", map_id);
+    }
 
     Ok(())
+}
+
+async fn submit_map(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(destination) = text(arguments, "destination") else {
+        return Ok(Outcome::refused("A Map needs a `destination`."));
+    };
+    let Some(decisions) = arguments["decisions"]
+        .as_array()
+        .filter(|decisions| !decisions.is_empty())
+    else {
+        return Ok(Outcome::refused(
+            "`decisions` must hold at least one Decision. When nothing is foggy and the work fits one Effort, \
+             tell the user so instead and end your turn.",
+        ));
+    };
+
+    let mut drafted: Vec<Value> = Vec::new();
+
+    for (index, decision) in decisions.iter().enumerate() {
+        let position = index as i64 + 1;
+
+        let (Some(title), Some(question)) = (text(decision, "title"), text(decision, "question")) else {
+            return Ok(Outcome::refused(format!(
+                "Decision {position} needs a `title` and a `question`."
+            )));
+        };
+
+        if drafted.iter().any(|earlier| earlier["title"] == title.as_str()) {
+            return Ok(Outcome::refused(format!(
+                "Two Decisions are called \"{title}\". Decisions are referred to by name, so give each its own."
+            )));
+        }
+
+        let Some(decision_kind) = text(decision, "kind").filter(|found| decision_kind::ALL.contains(&found.as_str()))
+        else {
+            return Ok(Outcome::refused(format!(
+                "\"{title}\" needs a `kind`: research, prototype, grilling or task."
+            )));
+        };
+
+        let Some(hitl) = decision["hitl"].as_bool() else {
+            return Ok(Outcome::refused(format!(
+                "\"{title}\" needs `hitl`: true when it needs the user in the loop, false when it doesn't."
+            )));
+        };
+
+        let blocked_by: Vec<i64> = decision["blocked_by"]
+            .as_array()
+            .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
+            .unwrap_or_default();
+
+        // Blockers come first in the list, which also rules out a cycle.
+        if let Some(blocker) = blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
+            return Ok(Outcome::refused(format!(
+                "\"{title}\" is blocked by position {blocker}, but a blocker must come earlier in the list. \
+                 Reorder the Decisions so blockers come first and submit again."
+            )));
+        }
+
+        drafted.push(json!({
+            "title": title,
+            "question": question,
+            "kind": decision_kind,
+            "hitl": hitl,
+            "blocked_by": blocked_by,
+        }));
+    }
+
+    let map = map_of(session).await?;
+
+    if map.is_over() || map.state != map_state::CHARTING {
+        return Ok(Outcome::refused("The Map is no longer being charted."));
+    }
+
+    submit_draft(
+        session,
+        draft_kind::MAP,
+        json!({
+            "destination": destination,
+            "notes": text(arguments, "notes"),
+            "fog": lines(&arguments["fog"]),
+            "out_of_scope": lines(&arguments["out_of_scope"]),
+            "decisions": drafted,
+        }),
+    )
+    .await?;
+
+    Ok(Outcome::done(
+        "The Map is a Draft in front of the user. End your turn now. If they request changes, their comment \
+         arrives as the next message.",
+    ))
 }
 
 async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
@@ -555,6 +702,29 @@ async fn effort_of(session: &Session) -> laravel::Result<Effort> {
         Some(effort_id) => Effort::find_or_fail(effort_id).await,
         None => Err(laravel::Error::msg("this Session belongs to no Effort")),
     }
+}
+
+async fn map_of(session: &Session) -> laravel::Result<Map> {
+    match session.map_id {
+        Some(map_id) => Map::find_or_fail(map_id).await,
+        None => Err(laravel::Error::msg("this Session belongs to no Map")),
+    }
+}
+
+/// The non-empty lines of a list of strings.
+fn lines(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {

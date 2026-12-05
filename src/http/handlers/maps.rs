@@ -3,7 +3,8 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::maps;
-use crate::models::{Account, Map, Project, Session};
+use crate::models::decision::state as decision_state;
+use crate::models::{Account, Decision, Draft, Map, Project, Session};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -29,6 +30,11 @@ pub async fn store(project: Project, Valid(input): Valid<NewMap>) -> laravel::Re
 
 pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
     let project = Project::find_or_fail(map.project_id).await?;
+    let drafts = Draft::query()
+        .filter(Draft::map_id.eq(map.id))
+        .order_by(Draft::id.desc())
+        .get()
+        .await?;
 
     Ok(inertia::render(
         "Maps/Show",
@@ -49,9 +55,48 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
             }),
             project => json!({ "id": project.id, "name": project.name, "folder": project.is_folder() }),
             claude => hub.info(Account::current_id().await?),
+            decisions => charted(&maps::decisions_of(map.id).await?),
+            drafts,
             sessions => sessions_of(&map).await?,
         },
     ))
+}
+
+/// The Map's Decisions at low resolution: those resolved so far, the frontier that can be taken
+/// now, those still blocked, and those ruled out. Each names its blockers by title.
+fn charted(decisions: &[Decision]) -> serde_json::Value {
+    let shown = |decision: &Decision| {
+        let blockers = decision.blockers();
+        let names = |of: Vec<&Decision>| of.iter().map(|blocker| blocker.title.clone()).collect::<Vec<_>>();
+
+        json!({
+            "id": decision.id,
+            "title": decision.title,
+            "question": decision.question,
+            "kind": decision.kind,
+            "hitl": decision.hitl,
+            "state": decision.state,
+            "answer": decision.answer,
+            "gist": decision.gist,
+            "prototype_branch": decision.prototype_branch,
+            "blocked_by": names(decisions.iter().filter(|blocker| blockers.contains(&blocker.position)).collect()),
+            "waits_on": names(decision.waits_on(decisions)),
+        })
+    };
+    let group = |belongs: &dyn Fn(&Decision) -> bool| {
+        decisions
+            .iter()
+            .filter(|decision| belongs(decision))
+            .map(shown)
+            .collect::<Vec<_>>()
+    };
+
+    json!({
+        "so_far": group(&|decision| decision.state == decision_state::RESOLVED),
+        "frontier": group(&|decision| decision.is_on_frontier(decisions)),
+        "blocked": group(&|decision| !decision.is_settled() && !decision.is_on_frontier(decisions)),
+        "ruled_out": group(&|decision| decision.state == decision_state::OUT_OF_SCOPE),
+    })
 }
 
 /// The Map's Sessions, each with what its side panel shows.

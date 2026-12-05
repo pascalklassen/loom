@@ -1,5 +1,6 @@
 import type {
     Bump,
+    DecisionKind,
     DraftStatus,
     MapState,
     GateStatus,
@@ -61,6 +62,13 @@ export const mapStateLabels: Record<MapState, string> = {
     wayfinding: 'Wayfinding',
     handing_off: 'Handing off',
     done: 'Done',
+};
+
+export const decisionKindLabels: Record<DecisionKind, string> = {
+    research: 'Research',
+    prototype: 'Prototype',
+    grilling: 'Grilling',
+    task: 'Task',
 };
 
 export const ticketStateLabels: Record<TicketState, string> = {

@@ -7,12 +7,14 @@ use laravel::container::Inject;
 use laravel::model::{create, update};
 use serde_json::json;
 
-use super::efforts::{cut_from_base, slugify, worktree_path};
+use super::efforts::{self, cut_from_base, slugify, worktree_path};
 use super::git;
 use super::project_config::{self, ProjectConfig};
+use crate::models::decision::state as decision_state;
+use crate::models::draft::status as draft_status;
 use crate::models::map::state;
 use crate::models::session::{kind, state as session_state};
-use crate::models::{Account, Map, Project, Session};
+use crate::models::{Account, Decision, Draft, Map, Project, Session};
 use crate::sessions::{NewSession, SessionHub};
 
 async fn hub() -> laravel::Result<Inject<SessionHub>> {
@@ -58,6 +60,63 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
     Ok(map)
 }
 
+/// Applies the user's decision on the Map's Draft: an approved one charts the Map and moves it on
+/// to Wayfinding, and a rejected one goes back to the Charting Session with the user's comment.
+pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<String>) -> laravel::Result<()> {
+    let map_id = draft
+        .map_id
+        .ok_or_else(|| laravel::Error::msg("this Draft belongs to no Map"))?;
+    let mut map = Map::find_or_fail(map_id).await?;
+
+    if map.is_over() || map.state != state::CHARTING {
+        laravel::abort!(409, "This Map is no longer being charted.");
+    }
+
+    if !efforts::settle_draft(&mut draft, "Map", approve, feedback).await? {
+        return Ok(());
+    }
+
+    let charted = &draft.payload;
+
+    update!(map {
+        state: state::WAYFINDING,
+        destination: charted["destination"].as_str().map(str::to_owned),
+        notes: charted["notes"].as_str().map(str::to_owned),
+        fog: charted["fog"].clone(),
+        out_of_scope: charted["out_of_scope"].clone(),
+    })
+    .await?;
+
+    let decisions = charted["decisions"].as_array().cloned().unwrap_or_default();
+
+    for (index, decision) in decisions.iter().enumerate() {
+        create!(Decision {
+            map_id: map.id,
+            position: index as i64 + 1,
+            title: decision["title"].as_str().unwrap_or_default(),
+            question: decision["question"].as_str().unwrap_or_default(),
+            kind: decision["kind"].as_str().unwrap_or_default(),
+            hitl: decision["hitl"].as_bool().unwrap_or(true),
+            blocked_by: (decision["blocked_by"].clone()),
+            state: decision_state::OPEN,
+        })
+        .await?;
+    }
+
+    hub().await?.changed("maps", map.id);
+
+    Ok(())
+}
+
+/// The Map's Decisions, in the order they were charted.
+pub async fn decisions_of(map_id: i64) -> laravel::Result<Vec<Decision>> {
+    Decision::query()
+        .filter(Decision::map_id.eq(map_id))
+        .order_by(Decision::position.asc())
+        .get()
+        .await
+}
+
 /// Ends a Map and cleans up after it: its Sessions end, and its Worktree and branch go. What it
 /// recorded stays readable.
 pub async fn end(map_id: i64) -> laravel::Result<()> {
@@ -80,6 +139,11 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
                 hub.end(session.id).await?;
             }
         }
+
+        update!(Draft::query().filter(Draft::map_id.eq(map.id) & Draft::status.eq(draft_status::PENDING)) {
+            status: draft_status::SUPERSEDED,
+        })
+        .await?;
 
         git::remove_worktree(project.repository(), &map.worktree_path, &map.branch).await;
 

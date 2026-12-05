@@ -88,8 +88,9 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
         }));
     }
 
+    let unavailable = releases::unavailable(&config);
     let next = match (&config.versioning, releases::open_release(project.id).await?) {
-        (Some(versioning), None) => Some(
+        (Some(versioning), None) if unavailable.is_none() => Some(
             releases::preview(&project, &config, versioning)
                 .await
                 .map_err(|error| error.to_string()),
@@ -113,6 +114,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
             releases => json!({
                 "next": next.as_ref().and_then(|next| next.as_ref().ok()),
                 "next_error": next.and_then(Result::err),
+                "unavailable": unavailable,
                 "history": history,
             }),
             claude => hub.info(Account::current_id().await?),

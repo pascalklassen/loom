@@ -10,6 +10,7 @@ pub mod effort_fixes;
 pub mod effort_merges;
 pub mod efforts;
 pub mod events;
+pub mod folders;
 pub mod gate_runs;
 pub mod home;
 pub mod mcp;

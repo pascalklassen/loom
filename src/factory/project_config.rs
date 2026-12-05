@@ -346,6 +346,100 @@ pub async fn load(project: &Project) -> ProjectConfig {
     }
 }
 
+/// Whether a Snapshot path names a place inside the Project's folder, on any platform.
+pub fn names_a_path_inside(path: &str) -> bool {
+    !path.trim().is_empty()
+        && !path.starts_with(['/', '\\'])
+        && !path.contains(':')
+        && !path.split(['/', '\\']).any(|part| part == "..")
+}
+
+/// Snapshot paths written the way `.loom/config.yaml` keeps them: with forward slashes, and
+/// without leading or trailing ones, a `.` or doubles.
+pub fn tidy_snapshot_paths(paths: &[String]) -> Vec<String> {
+    let mut tidied: Vec<String> = Vec::new();
+
+    for path in paths {
+        let path = path
+            .split(['/', '\\'])
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect::<Vec<_>>()
+            .join("/");
+
+        if !path.is_empty() && !tidied.contains(&path) {
+            tidied.push(path);
+        }
+    }
+
+    tidied
+}
+
+/// The `ignore` patterns a folder's `.loom/config.yaml` declares; none when it can't be read.
+pub async fn ignore_patterns(folder: &Path) -> Vec<String> {
+    let Ok(text) = tokio::fs::read_to_string(folder.join(".loom").join("config.yaml")).await else {
+        return Vec::new();
+    };
+
+    parse_config(&text).map(|file| file.ignore).unwrap_or_default()
+}
+
+/// Writes `snapshot.paths` into a folder's `.loom/config.yaml`, creating the file if needed and
+/// keeping the rest of it, comments included. No paths means everything.
+pub async fn write_snapshot_paths(folder: &Path, paths: &[String]) -> std::io::Result<()> {
+    let loom = folder.join(".loom");
+    let file = loom.join("config.yaml");
+    let text = match tokio::fs::read_to_string(&file).await {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+
+    tokio::fs::create_dir_all(&loom).await?;
+    tokio::fs::write(&file, with_snapshot_paths(&text, paths)).await
+}
+
+/// Replaces the top-level `snapshot` block, which holds nothing but the paths, or adds one.
+fn with_snapshot_paths(text: &str, paths: &[String]) -> String {
+    let mut block = String::from("snapshot:\n");
+
+    if paths.is_empty() {
+        block.push_str("  paths: []\n");
+    } else {
+        block.push_str("  paths:\n");
+        for path in paths {
+            block.push_str(&format!("    - '{}'\n", path.replace('\'', "''")));
+        }
+    }
+
+    let lines: Vec<&str> = text.lines().collect();
+    let starts_block = |line: &str| line.starts_with("snapshot:");
+    let Some(start) = lines.iter().position(|line| starts_block(line)) else {
+        let mut text = text.to_owned();
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+
+        return text + &block;
+    };
+    let end = lines[start + 1..]
+        .iter()
+        .position(|line| !line.trim().is_empty() && !line.starts_with([' ', '\t']))
+        .map_or(lines.len(), |offset| start + 1 + offset);
+
+    let mut rewritten = String::new();
+    for line in &lines[..start] {
+        rewritten.push_str(line);
+        rewritten.push('\n');
+    }
+    rewritten.push_str(&block);
+    for line in &lines[end..] {
+        rewritten.push_str(line);
+        rewritten.push('\n');
+    }
+
+    rewritten
+}
+
 async fn read(folder: &Path) -> Result<(ConfigFile, Vec<Gate>, Vec<Artifact>), String> {
     let config_path = folder.join("config.yaml");
 
@@ -420,7 +514,7 @@ fn parse_config(text: &str) -> Result<ConfigFile, String> {
     }
 
     for path in &file.snapshot.paths {
-        if path.trim().is_empty() || Path::new(path).is_absolute() || path.split(['/', '\\']).any(|part| part == "..") {
+        if !names_a_path_inside(path) {
             return Err(format!(
                 "snapshot.paths has `{path}`, but must only name paths inside the Project's folder"
             ));

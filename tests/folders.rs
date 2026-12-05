@@ -156,3 +156,99 @@ async fn listings_go_through_the_session_and_its_request_forgery_protection(app:
         .assert_ok()
         .assert_cookie_present("XSRF-TOKEN");
 }
+
+fn encode(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+fn project_listing(root: &Path, path: &str) -> String {
+    format!(
+        "/folders?root={}&path={}",
+        encode(&root.to_string_lossy()),
+        encode(path)
+    )
+}
+
+fn write(root: &Path, file: &str, contents: &str) {
+    let file = root.join(file);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, contents).unwrap();
+}
+
+#[laravel::test]
+async fn project_mode_lists_the_folders_inside_a_path_relative_to_the_project(app: Application) {
+    let root = folder("project-mode");
+    std::fs::create_dir_all(root.join("src").join("lib").join("deep")).unwrap();
+    std::fs::create_dir_all(root.join("src").join("app")).unwrap();
+
+    app.get(project_listing(&root, ""))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "path": "", "folders": ["src"], "error": null }));
+    app.get(project_listing(&root, "src"))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "path": "src", "folders": ["app", "lib"], "error": null }));
+    app.get(project_listing(&root, "src/lib"))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "path": "src/lib", "folders": ["deep"], "error": null }));
+}
+
+#[laravel::test]
+async fn project_mode_refuses_paths_that_lead_outside_the_project(app: Application) {
+    let parent = folder("escapes");
+    let root = parent.join("project");
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::create_dir_all(parent.join("sibling")).unwrap();
+    let refused = json!({ "folders": null, "error": "Only folders inside the Project can be chosen." });
+
+    let absolute = parent.join("sibling").to_string_lossy().into_owned();
+    let from_the_drive_root = if cfg!(windows) { r"\sibling" } else { "/sibling" };
+
+    for escape in ["..", "../sibling", "src/../..", &absolute, from_the_drive_root] {
+        app.get(project_listing(&root, escape))
+            .await
+            .assert_ok()
+            .assert_json(refused.clone());
+    }
+}
+
+#[laravel::test]
+async fn project_mode_hides_version_control_loom_and_ignored_folders(app: Application) {
+    let root = folder("hidden");
+    for kept in ["src/lib", "src/vendor", "docs"] {
+        std::fs::create_dir_all(root.join(kept)).unwrap();
+    }
+    for hidden in [
+        ".svn",
+        ".git",
+        ".loom/worktrees",
+        "build",
+        "src/node_modules",
+        "src/obj",
+    ] {
+        std::fs::create_dir_all(root.join(hidden)).unwrap();
+    }
+    write(&root, ".gitignore", "build/\n");
+    write(&root, "src/.gitignore", "obj/\n");
+    write(&root, ".loom/config.yaml", "ignore:\n  - node_modules/\n");
+
+    app.get(project_listing(&root, ""))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "folders": ["docs", "src"], "error": null }));
+    app.get(project_listing(&root, "src"))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "folders": ["lib", "vendor"], "error": null }));
+    app.get(project_listing(&root, ".svn"))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "folders": null }));
+}

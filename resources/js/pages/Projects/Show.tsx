@@ -1,8 +1,9 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Form, Head, Link, router } from '@inertiajs/react';
 import { CircleAlert, MessageSquarePlus, Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { BumpSelect } from '@/components/BumpSelect';
+import { SnapshotPathsDialog, snapshotPaths } from '@/components/FolderBrowser';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -351,7 +352,32 @@ function FirstSnapshot({ snapshot }: { snapshot: NonNullable<ShowProps['project'
     return null;
 }
 
-function Configuration({ config, folder }: Pick<ShowProps, 'config'> & { folder: boolean }) {
+function ChangeSnapshotPaths({ project, paths }: { project: ShowProps['project']; paths: string[] }) {
+    return (
+        <SnapshotPathsDialog
+            root={project.path}
+            initial={{ everything: paths.length === 0, paths }}
+            title="Change what Loom snapshots"
+            saveLabel="Save and take a Snapshot"
+            onSave={(choice, close) =>
+                router.put(
+                    `/projects/${project.id}/snapshot-paths`,
+                    { paths: snapshotPaths(choice) },
+                    { preserveScroll: true, onSuccess: close },
+                )
+            }
+            trigger={
+                <Button type="button" variant="outline" size="xs" className="w-fit">
+                    Change…
+                </Button>
+            }
+        />
+    );
+}
+
+function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'>) {
+    const folder = project.folder;
+
     return (
         <div className="flex flex-col gap-3">
             {config.error !== null && (
@@ -391,11 +417,14 @@ function Configuration({ config, folder }: Pick<ShowProps, 'config'> & { folder:
                 </Fact>
                 {folder && (
                     <Fact label="Snapshot">
-                        {config.snapshot_paths.length === 0 ? (
-                            'Everything'
-                        ) : (
-                            <span className="font-mono text-xs">{config.snapshot_paths.join(', ')}</span>
-                        )}
+                        <span className="flex flex-col items-start gap-1">
+                            {config.snapshot_paths.length === 0 ? (
+                                'Everything'
+                            ) : (
+                                <span className="font-mono text-xs">{config.snapshot_paths.join(', ')}</span>
+                            )}
+                            <ChangeSnapshotPaths project={project} paths={config.snapshot_paths} />
+                        </span>
                     </Fact>
                 )}
                 <Fact label="Merges via">
@@ -547,7 +576,7 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                 </Section>
 
                 <Section title="Configuration" description="What this Project declares in its .loom folder.">
-                    <Configuration config={config} folder={project.folder} />
+                    <Configuration config={config} project={project} />
                 </Section>
             </PageBody>
         </>

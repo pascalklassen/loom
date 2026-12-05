@@ -14,6 +14,7 @@ pub mod folders;
 pub mod gate_runs;
 pub mod home;
 pub mod mcp;
+pub mod project_snapshot_paths;
 pub mod projects;
 pub mod release_approvals;
 pub mod release_retries;

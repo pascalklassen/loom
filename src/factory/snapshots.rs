@@ -48,8 +48,8 @@ pub fn new_git_dir(loom: &Loom, folder: &str) -> laravel::Result<String> {
     Ok(std::path::absolute(git_dir)?.display().to_string())
 }
 
-/// Takes a Folder Project's first Snapshot in the background, telling its page how it goes.
-pub fn take_first(mut project: Project) {
+/// Takes a Snapshot of a Folder Project in the background, telling its page how it goes.
+pub fn take_in_background(mut project: Project) {
     laravel::task::spawn(async move {
         let outcome = take(&project).await;
         let (state, error) = match outcome {
@@ -122,6 +122,58 @@ pub async fn forget(project: &Project) {
 
     let _ = repository.run(&["fsmonitor--daemon", "stop"]).await;
     let _ = tokio::fs::remove_dir_all(repository.git_dir).await;
+}
+
+/// Which of the given folders, relative to `folder` and each ending in `/`, a Snapshot of it would
+/// leave out: what `.gitignore` files, the `ignore` patterns and Loom itself leave out. Asks git in
+/// a throwaway repository, so the answer is git's own and the folder's repository is never touched.
+pub async fn left_out(folder: &str, ignore: &[String], paths: &[String]) -> laravel::Result<Vec<String>> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let scratch = std::env::temp_dir().join(format!("loom-ignore-{}", laravel::str::random(12).to_lowercase()));
+    let git_dir = scratch.display().to_string();
+    let repository = Repository {
+        git_dir: &git_dir,
+        folder,
+    };
+    let answer = async {
+        repository.output(&["init", "-q"]).await?;
+        write_exclude(&scratch, ignore).await?;
+        let checked = repository
+            .run(&with(&["check-ignore", "--no-index", "--"], paths))
+            .await?;
+
+        // check-ignore exits with 1 when it leaves nothing out.
+        if !matches!(checked.exit_code(), Some(0 | 1)) {
+            return Err(laravel::Error::msg(checked.error_output().trim().to_owned()));
+        }
+
+        laravel::Result::Ok(checked.output().lines().map(str::to_owned).collect())
+    }
+    .await;
+    let _ = tokio::fs::remove_dir_all(&scratch).await;
+
+    answer
+}
+
+async fn write_exclude(git_dir: &Path, ignore: &[String]) -> std::io::Result<()> {
+    let exclude: Vec<&str> = ALWAYS_LEFT_OUT
+        .iter()
+        .copied()
+        .chain(ignore.iter().map(String::as_str))
+        .collect();
+    tokio::fs::create_dir_all(git_dir.join("info")).await?;
+    tokio::fs::write(
+        git_dir.join("info").join("exclude"),
+        exclude.join(
+            "
+",
+        ) + "
+",
+    )
+    .await
 }
 
 async fn lock(project_id: i64) -> laravel::Result<tokio::sync::OwnedMutexGuard<()>> {
@@ -210,13 +262,7 @@ impl<'a> Repository<'a> {
         // Efforts would see the folder instead of their own files. Each command names it instead.
         let _ = self.run(&["config", "--unset", "core.worktree"]).await;
 
-        let exclude: Vec<&str> = ALWAYS_LEFT_OUT
-            .iter()
-            .copied()
-            .chain(config.ignore.iter().map(String::as_str))
-            .collect();
-        tokio::fs::create_dir_all(git_dir.join("info")).await?;
-        tokio::fs::write(git_dir.join("info").join("exclude"), exclude.join("\n") + "\n").await?;
+        write_exclude(git_dir, &config.ignore).await?;
 
         Ok(())
     }

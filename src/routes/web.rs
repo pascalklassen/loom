@@ -3,9 +3,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account_logins, accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_changes,
-    effort_fixes, effort_merges, efforts, events, folders, gate_runs, home, projects, release_approvals,
-    release_retries, releases, session_changes, session_events, session_interrupts, session_messages, session_models,
-    session_modes, sessions, ticket_changes, update_installations, waiting_points,
+    effort_fixes, effort_merges, efforts, events, folders, gate_runs, home, project_snapshot_paths, projects,
+    release_approvals, release_retries, releases, session_changes, session_events, session_interrupts,
+    session_messages, session_models, session_modes, sessions, ticket_changes, update_installations, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -41,6 +41,7 @@ pub fn routes(route: &mut Router) {
     route.post("/projects", projects::store);
     route.get("/projects/{project}", projects::show);
     route.delete("/projects/{project}", projects::destroy);
+    route.put("/projects/{project}/snapshot-paths", project_snapshot_paths::update);
     route.post("/projects/{project}/efforts", efforts::store);
     route.post("/projects/{project}/releases", releases::store);
 

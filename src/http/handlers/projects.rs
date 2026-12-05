@@ -43,6 +43,9 @@ pub struct NewProject {
     #[validate(required)]
     path: String,
     name: Option<String>,
+    /// What a Folder Project's Snapshots hold; none leaves its `.loom/config.yaml` as it is, and
+    /// an empty list means everything.
+    snapshot_paths: Option<Vec<String>>,
 }
 
 /// Registers a folder as a Project: the root of the git repository it is in, or else the folder
@@ -56,6 +59,12 @@ pub async fn store(
 
     if !std::path::Path::new(given).is_dir() {
         laravel::validation::invalid!(path => "This folder doesn't exist on this machine.");
+    }
+
+    if let Some(paths) = &input.snapshot_paths
+        && !paths.iter().all(|path| project_config::names_a_path_inside(path))
+    {
+        laravel::validation::invalid!(snapshot_paths => "Choose only paths inside the folder.");
     }
 
     let (path, git_dir) = match git::toplevel(given).await {
@@ -80,6 +89,13 @@ pub async fn store(
     let name = input.name.filter(|name| !name.trim().is_empty()).unwrap_or(folder);
     let snapshot_state = git_dir.is_some().then(|| snapshot_state::TAKING.to_owned());
 
+    if git_dir.is_some()
+        && let Some(paths) = &input.snapshot_paths
+    {
+        project_config::write_snapshot_paths(std::path::Path::new(&path), &project_config::tidy_snapshot_paths(paths))
+            .await?;
+    }
+
     let project = create!(Project {
         name: name,
         path: path,
@@ -90,7 +106,7 @@ pub async fn store(
     hub.changed("projects", project.id);
 
     if project.is_folder() {
-        snapshots::take_first(project.clone());
+        snapshots::take_in_background(project.clone());
     }
 
     Ok(Redirect::to(format!("/projects/{}", project.id)))

@@ -314,10 +314,15 @@ pub async fn taken_issues(project_id: i64) -> laravel::Result<HashMap<i64, Effor
 
 /// Files the user's Bug report as an Issue of the Project's Tracker, waiting for Triage. Its number.
 pub async fn report(project: &Project, title: &str, body: &str) -> laravel::Result<i64> {
+    file(project, title, body, BUG).await
+}
+
+/// Files an Issue of `category` on the Project's Tracker, waiting for Triage. Its number.
+pub async fn file(project: &Project, title: &str, body: &str, category: &str) -> laravel::Result<i64> {
     github_tracker(project).await?;
     ensure_labels(&project.path).await?;
 
-    let number = github::create_labelled_issue(&project.path, title, body, &[BUG, NEEDS_TRIAGE]).await?;
+    let number = github::create_labelled_issue(&project.path, title, body, &[category, NEEDS_TRIAGE]).await?;
     counted_again(project.id).await?;
 
     Ok(number)

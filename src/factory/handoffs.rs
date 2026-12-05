@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
-use super::{efforts, git, maps, triage};
+use super::{efforts, git, maps, retros, triage};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
@@ -51,6 +51,7 @@ pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
         kind::DECISION => &["ask_questions", "resolve_decision"],
         kind::HAND_OFF => &["ask_questions", "submit_efforts"],
         kind::TRIAGE => &["ask_questions", "submit_triage"],
+        kind::RETRO => &["ask_questions", "propose_issues"],
         _ => &["ask_questions"],
     }
 }
@@ -289,6 +290,32 @@ fn definition(tool: &str) -> Value {
             }),
             &["category", "state", "comment"],
         ),
+        "propose_issues" => (
+            "Propose the Issues you found as a Draft. The user ticks the ones Loom files, each on its target's              Tracker labelled with its category and needs-triage, or requests changes. An empty list says you              found nothing worth filing. After calling this, end your turn: if the user requests changes, their              comment arrives as the next message.",
+            json!({
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string" },
+                            "body": {
+                                "type": "string",
+                                "description": "The Issue in markdown: what happened, quoting its evidence, and the fix you suggest. Loom adds a line naming where it came from.",
+                            },
+                            "category": { "type": "string", "enum": triage::CATEGORIES },
+                            "target": {
+                                "type": "string",
+                                "enum": retros::TARGETS,
+                                "description": "Whose Tracker it is filed on: project for this Project's, loom for Loom's own. Only the targets Loom listed for you.",
+                            },
+                        },
+                        "required": ["title", "body", "category", "target"],
+                    },
+                },
+            }),
+            &["issues"],
+        ),
         "submit_review" => (
             "Submit the review of the Effort's change. An empty findings list means it passed. After calling \
              this, end your turn.",
@@ -374,6 +401,7 @@ pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
         "resolve_decision" => resolve_decision(session, arguments).await,
         "submit_efforts" => submit_efforts(session, arguments).await,
         "submit_triage" => submit_triage(session, arguments).await,
+        "propose_issues" => propose_issues(session, arguments).await,
         _ => submit_pr_body(session, arguments).await,
     };
 
@@ -1118,6 +1146,54 @@ async fn submit_triage(session: &Session, arguments: &Value) -> laravel::Result<
     Ok(Outcome::done(
         "The outcome is a Draft in front of the user. End your turn now. If they request changes, their comment \
          arrives as the next message.",
+    ))
+}
+
+async fn propose_issues(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(issues) = arguments["issues"].as_array() else {
+        return Ok(Outcome::refused(
+            "`issues` must be a list. An empty one says you found nothing worth filing.",
+        ));
+    };
+
+    let mut proposed = Vec::with_capacity(issues.len());
+
+    for (index, issue) in issues.iter().enumerate() {
+        let position = index + 1;
+        let (Some(title), Some(body), Some(category), Some(target)) = (
+            text(issue, "title"),
+            text(issue, "body"),
+            text(issue, "category"),
+            text(issue, "target"),
+        ) else {
+            return Ok(Outcome::refused(format!(
+                "Issue {position} needs a `title`, a `body`, a `category` and a `target`."
+            )));
+        };
+
+        if !triage::CATEGORIES.contains(&category.as_str()) {
+            return Ok(Outcome::refused(format!(
+                "Issue {position}'s `category` is `{category}`, but must be one of: {}.",
+                triage::CATEGORIES.join(", ")
+            )));
+        }
+
+        if !retros::TARGETS.contains(&target.as_str()) {
+            return Ok(Outcome::refused(format!(
+                "Issue {position}'s `target` is `{target}`, but must be one of: {}.",
+                retros::TARGETS.join(", ")
+            )));
+        }
+
+        proposed.push(json!({ "title": title, "body": body, "category": category, "target": target }));
+    }
+
+    if let Err(refusal) = retros::issues_proposed(session, proposed).await? {
+        return Ok(Outcome::refused(refusal));
+    }
+
+    Ok(Outcome::done(
+        "The proposed Issues are a Draft in front of the user. End your turn now. If they request changes,          their comment arrives as the next message.",
     ))
 }
 

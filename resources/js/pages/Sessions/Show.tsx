@@ -8,6 +8,7 @@ import { PageHeader, type Crumb } from '@/components/PageHeader';
 import { RetroList } from '@/components/RetroList';
 import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
+import { ProposedIssues } from '@/components/session/ProposedIssues';
 import { TriageOutcome } from '@/components/session/TriageOutcome';
 import { SessionStateBadge } from '@/components/SessionStateBadge';
 import { Button } from '@/components/ui/button';
@@ -167,6 +168,7 @@ export default function Show({
                     {commit !== null && <UnpublishedAlert sessionId={session.id} commit={commit} />}
                     {triage !== null && <TriageOutcome triage={triage} />}
                     {retros.length > 0 && <RetroList retros={retros} />}
+                    {retro !== null && <ProposedIssues retro={retro} />}
                     <SessionView session={session} claude={claude} />
                 </div>
                 {wide && panel === 'open' && (

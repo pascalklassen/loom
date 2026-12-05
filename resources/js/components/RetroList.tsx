@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { attentionText } from '@/components/SessionStateBadge';
 import { plural, timeAgo } from '@/lib/labels';
 import type { Retro } from '@/types';
 
@@ -16,7 +17,11 @@ export function RetroList({ retros }: { retros: Retro[] }) {
                     >
                         {timeAgo(retro.created_at)}
                     </Link>{' '}
-                    ({retro.filed === 0 ? 'nothing filed' : `${plural(retro.filed, 'Issue')} filed`})
+                    {retro.needs_you ? (
+                        <span className={attentionText}>(needs you)</span>
+                    ) : (
+                        `(${retro.filed === 0 ? 'nothing filed' : `${plural(retro.filed, 'Issue')} filed`})`
+                    )}
                     {index < retros.length - 1 ? ',' : ''}
                 </span>
             ))}

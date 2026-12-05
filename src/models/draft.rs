@@ -24,6 +24,8 @@ pub mod kind {
     pub const EFFORTS: &str = "efforts";
     /// The outcome of a Triage.
     pub const TRIAGE: &str = "triage";
+    /// Issues an agent found, which Loom files once the user ticks them.
+    pub const PROPOSED_ISSUES: &str = "proposed_issues";
 }
 
 pub mod status {

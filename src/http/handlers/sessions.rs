@@ -55,10 +55,12 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
     ))
 }
 
-/// Ends the Session. A Triage Session's Triage ends with it.
+/// Ends the Session. A Triage Session's Triage ends with it, and a Retro's proposed Issues no
+/// longer wait.
 pub async fn destroy(session: Session, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
     hub.end(session.id).await?;
     triage::session_ended(&session).await?;
+    retros::session_ended(&session).await?;
 
     let retro = match session.kind.as_str() {
         kind::RETRO => Retro::first_where(Retro::session_id.eq(session.id)).await?,

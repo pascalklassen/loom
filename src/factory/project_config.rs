@@ -186,7 +186,7 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 13] = [
+const STAGES: [(&str, &str, &str); 14] = [
     ("diagnose", "loom:diagnosing-bugs", "auto"),
     ("grill", "loom:grill-with-docs", "default"),
     // An architecture Effort's Grill, which opens with an Architecture scan.

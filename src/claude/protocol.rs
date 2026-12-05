@@ -5,6 +5,9 @@ use serde_json::{Value, json};
 /// request, and its answer goes back as the tool's updated input.
 pub const ASK_USER_QUESTION: &str = "AskUserQuestion";
 
+/// The API error an assistant message carries when its Account has no login Anthropic accepts.
+pub const AUTHENTICATION_FAILED: &str = "authentication_failed";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Assistant,
@@ -80,6 +83,8 @@ pub enum Incoming {
         parent_tool_use_id: Option<String>,
         blocks: Vec<Block>,
         replay: bool,
+        /// The API error Claude Code stands this message in for, such as `authentication_failed`.
+        error: Option<String>,
     },
     /// A piece of the text block being written now.
     TextDelta {
@@ -282,6 +287,7 @@ fn parse_blocks(message: &Value, role: Role) -> Incoming {
         parent_tool_use_id: text(&message["parent_tool_use_id"]),
         blocks,
         replay: message["isReplay"].as_bool().unwrap_or(false),
+        error: text(&message["error"]),
     }
 }
 
@@ -603,6 +609,22 @@ mod tests {
                 edit: None,
             }]
         );
+    }
+
+    #[test]
+    fn an_assistant_message_names_the_api_error_it_stands_in_for() {
+        let incoming = parse(&json!({
+            "type": "assistant",
+            "message": { "role": "assistant", "content": [{ "type": "text", "text": "Not logged in · Please run /login" }] },
+            "parent_tool_use_id": null,
+            "error": "authentication_failed",
+        }));
+
+        let Incoming::Blocks { error, .. } = incoming else {
+            panic!("expected blocks")
+        };
+
+        assert_eq!(error.as_deref(), Some(AUTHENTICATION_FAILED));
     }
 
     fn tool_result_with(tool_use_result: Value) -> Option<FileEdit> {

@@ -30,8 +30,22 @@ export type UsageWindow = { kind: string; used: number; resets_at: string | null
 
 export type Usage = { windows: UsageWindow[]; on_credits: boolean };
 
-/** A Claude login Claude Code runs under, with the Usage limit Loom last heard of for it. */
-export type SharedAccount = { id: number; name: string; current: boolean; usage: Usage };
+export type LoginState = 'unknown' | 'logged_in' | 'logged_out' | 'logging_in';
+
+/** What Claude Code last said of an Account's login, and a login from Loom under way. */
+export type Login = {
+    state: LoginState;
+    email: string | null;
+    plan: string | null;
+    expires_at: string | null;
+    /** The page the user logs in at, while logging in. */
+    url: string | null;
+    /** Why the last login from Loom failed. */
+    failure: string | null;
+};
+
+/** A Claude login Claude Code runs under, with the Usage limit and login Loom last heard of for it. */
+export type SharedAccount = { id: number; name: string; current: boolean; usage: Usage; login: Login };
 
 /** What would be cut off if Loom installed an Update now: Sessions Working or Needing you, Gates, Releases. */
 export type UnderWay = { sessions: number; gates: number; releases: number };
@@ -54,6 +68,8 @@ export type SharedProps = {
     sidebar: SidebarData;
     /** The Current Account's Usage limit. */
     usage?: Usage;
+    /** The Current Account's login, or with no Accounts, the login of the config dir Loom started with. */
+    login?: Login;
     /** Every Account, for the Account switcher. */
     accounts?: SharedAccount[];
     errors: Record<string, string>;
@@ -225,7 +241,8 @@ export type StreamItem =
               cost_usd: number | null;
           }
       >
-    | Item<'notice', number, { text: string; level: NoticeLevel }>
+    /** `login` names the Account a Notice asks the user to log in to. */
+    | Item<'notice', number, { text: string; level: NoticeLevel; login?: number | null }>
     | Item<'delta', null, { text: string }>
     | Item<'state', null, { state: SessionState; permission_mode: PermissionMode }>;
 

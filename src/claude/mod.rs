@@ -2,6 +2,7 @@
 //! protocol over stdin and stdout. The protocol has no published wire spec, so everything Loom
 //! knows about it lives in this module, and anything it doesn't recognise is ignored.
 
+pub mod auth;
 pub mod process;
 pub mod protocol;
 

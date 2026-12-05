@@ -2,13 +2,15 @@ import { Form, Head, router } from '@inertiajs/react';
 import { Trash2, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { logIn, loginSummary } from '@/components/Login';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { plural } from '@/lib/labels';
+import { cn } from '@/lib/utils';
 import { usageSummary } from '@/lib/usage';
-import type { Usage } from '@/types';
+import type { Login, Usage } from '@/types';
 
 type Account = {
     id: number;
@@ -17,6 +19,7 @@ type Account = {
     current: boolean;
     open_sessions: number;
     usage: Usage;
+    login: Login;
 };
 
 type IndexProps = { accounts: Account[] };
@@ -90,6 +93,21 @@ export default function Index({ accounts }: IndexProps) {
                                         >
                                             {account.config_dir}
                                         </span>
+                                        <span
+                                            className={cn(
+                                                'flex items-center gap-2 text-xs',
+                                                account.login.state === 'logged_out'
+                                                    ? 'text-destructive'
+                                                    : 'text-muted-foreground',
+                                            )}
+                                        >
+                                            {loginSummary(account.login)}
+                                            {account.login.state === 'logged_out' && (
+                                                <Button size="xs" onClick={() => logIn(account.id)}>
+                                                    Log in
+                                                </Button>
+                                            )}
+                                        </span>
                                     </div>
                                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                                         {usageSummary(account.usage)} · {plural(account.open_sessions, 'open Session')}
@@ -131,7 +149,7 @@ export default function Index({ accounts }: IndexProps) {
 
                 <Section
                     title="Add an Account"
-                    description="Logging in happens in a terminal. Run one of these where Loom is installed:"
+                    description="Adding an Account happens in a terminal. Run one of these where Loom is installed; once it's added, you can log it in again from here."
                 >
                     <pre className="overflow-x-auto rounded-xl border bg-muted/40 p-4 font-mono text-xs leading-6">
                         {'loom account:add work                   # a new config dir, then log in\n'}

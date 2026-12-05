@@ -15,8 +15,10 @@ import {
     Wrench,
     type LucideIcon,
 } from 'lucide-react';
+import { usePage } from '@inertiajs/react';
 import { createContext, memo, useContext, useMemo, useState } from 'react';
 import { LineCounts } from '@/components/changes/PatchDiff';
+import { logIn } from '@/components/Login';
 import { Markdown } from '@/components/Markdown';
 import { DetailLabel, ToolInput, ToolOutput } from '@/components/session/ToolDetails';
 import { WaitingPointCard } from '@/components/session/WaitingPointCard';
@@ -35,6 +37,7 @@ import {
     type UserEntry,
 } from '@/lib/transcript';
 import { cn } from '@/lib/utils';
+import type { SharedProps } from '@/types';
 
 /** Whether the Session can still produce results: a tool call without one is running, not abandoned. */
 export const SessionActiveContext = createContext(false);
@@ -228,11 +231,18 @@ const noticeStyles: Record<NoticeEntry['level'], { icon: LucideIcon; tone: strin
 
 function Notice({ entry }: { entry: NoticeEntry }) {
     const { icon: Icon, tone } = noticeStyles[entry.level];
+    const accounts = usePage<SharedProps>().props.accounts;
+    const loggedOut = accounts?.find((account) => account.id === entry.login && account.login.state === 'logged_out');
 
     return (
         <div data-entry="notice" className={cn('flex items-start gap-2 px-1.5 text-xs', tone)}>
             <Icon aria-hidden="true" className="mt-px size-3.5 shrink-0" />
             <p className="min-w-0 wrap-break-word whitespace-pre-wrap">{entry.text}</p>
+            {loggedOut !== undefined && (
+                <Button size="xs" className="-my-0.5 shrink-0" onClick={() => logIn(loggedOut.id)}>
+                    Log in
+                </Button>
+            )}
         </div>
     );
 }

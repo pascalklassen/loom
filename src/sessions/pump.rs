@@ -6,7 +6,7 @@ use laravel::model::{create, update};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
-use super::{ClaudeInfo, CommandOption, ModelOption, SessionHub};
+use super::{ClaudeInfo, CommandOption, Logins, ModelOption, SessionHub};
 use crate::claude::protocol::{self, ASK_USER_QUESTION};
 use crate::claude::{Block, Claude, Incoming, Output, Role};
 use crate::models::session::state;
@@ -28,9 +28,15 @@ pub async fn run(session_id: i64, claude: Arc<Claude>, mut output: UnboundedRece
         Err(error) => return laravel::report(error),
     };
 
+    let logins = match laravel::resolve::<Logins>().await {
+        Ok(logins) => logins,
+        Err(error) => return laravel::report(error),
+    };
+    let mut turn = Turn::default();
+
     while let Some(output) = output.recv().await {
         let handled = match output {
-            Output::Message(message) => handle(&hub, session_id, &claude, &message).await,
+            Output::Message(message) => handle(&hub, &logins, &mut turn, session_id, &claude, &message).await,
             Output::Exited { code, stderr } => {
                 let exited = exited(&hub, session_id, &claude, code, &stderr).await;
 
@@ -48,7 +54,21 @@ pub async fn run(session_id: i64, claude: Arc<Claude>, mut output: UnboundedRece
     }
 }
 
-async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Value) -> laravel::Result<()> {
+/// What Loom remembers of the turn under way, between the lines Claude Code writes.
+#[derive(Default)]
+struct Turn {
+    /// Anthropic refused the Account's login, so the turn did nothing.
+    refused: bool,
+}
+
+async fn handle(
+    hub: &SessionHub,
+    logins: &Logins,
+    turn: &mut Turn,
+    session_id: i64,
+    claude: &Claude,
+    message: &Value,
+) -> laravel::Result<()> {
     match protocol::parse(message) {
         Incoming::Init { .. } => {
             update!(Session::query().filter(Session::id.eq(session_id)) { claude_started: true }).await?;
@@ -58,9 +78,15 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
             parent_tool_use_id,
             blocks,
             replay,
+            error,
         } => {
             for block in blocks {
                 record(hub, session_id, role, parent_tool_use_id.as_deref(), block, replay).await?;
+            }
+
+            if !replay && error.as_deref() == Some(protocol::AUTHENTICATION_FAILED) {
+                turn.refused = true;
+                refused(hub, logins, session_id).await?;
             }
         }
         Incoming::TextDelta { text } => hub.publish_passing(session_id, "delta", json!({ "text": text })),
@@ -190,9 +216,15 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
 
             let session = Session::find_or_fail(session_id).await?;
             let limited = is_error.then(|| hub.usage_resets_at(session.account_id)).flatten();
+            let refused = std::mem::take(&mut turn.refused);
+
+            if !is_error && logins.accepted(session.account_id) {
+                hub.changed("accounts", session.account_id.unwrap_or(0));
+            }
 
             if session.state != state::ENDED {
                 match limited {
+                    _ if refused => hub.set_state(session_id, state::INTERRUPTED).await?,
                     Some(resets_at) => {
                         let text = format!("Usage limit reached. It resets at {}.", local_time(resets_at));
 
@@ -210,6 +242,36 @@ async fn handle(hub: &SessionHub, session_id: i64, claude: &Claude, message: &Va
         }
         Incoming::Response { .. } | Incoming::Other => {}
     }
+
+    Ok(())
+}
+
+/// The turn can't go on until the user logs in again, so Loom says so and marks the Account.
+async fn refused(hub: &SessionHub, logins: &Logins, session_id: i64) -> laravel::Result<()> {
+    let session = Session::find_or_fail(session_id).await?;
+    let account = match session.account_id {
+        Some(account_id) => Account::find(account_id).await?,
+        None => None,
+    };
+
+    logins.refused(session.account_id);
+    hub.changed("accounts", session.account_id.unwrap_or(0));
+
+    let text = match &account {
+        Some(account) => format!(
+            "Claude Code isn't logged in to {}. Log in, then send a message to carry on.",
+            account.name
+        ),
+        None => "Claude Code isn't logged in. Run `claude auth login` in a terminal, then send a message to                  carry on."
+            .to_owned(),
+    };
+
+    hub.append(
+        session_id,
+        "notice",
+        json!({ "text": text, "level": "error", "login": session.account_id }),
+    )
+    .await?;
 
     Ok(())
 }

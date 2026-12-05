@@ -9,7 +9,7 @@ use crate::factory::efforts;
 use crate::models::draft::status as draft_status;
 use crate::models::session::{kind, state};
 use crate::models::{Account, Draft, Effort, Project, Session};
-use crate::sessions::SessionHub;
+use crate::sessions::{Logins, SessionHub};
 use crate::updates::Updates;
 
 pub struct HandleInertiaRequests;
@@ -30,19 +30,24 @@ impl inertia::Middleware for HandleInertiaRequests {
         let accounts = Account::query().order_by(Account::name.asc()).get().await?;
         let current = accounts.iter().find(|account| account.current);
 
+        let logins = laravel::resolve::<Logins>().await?;
+
         if accounts.is_empty() {
             hub.ask_for_usage(None);
+            logins.ask(None);
         }
 
         for account in &accounts {
             hub.ask_for_usage(Some(account));
+            logins.ask(Some(account));
         }
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
             sidebar => sidebar().await?,
             usage => hub.usage(current.map(|account| account.id)),
-            accounts => switcher(&accounts, &hub),
+            login => logins.login(current.map(|account| account.id)),
+            accounts => switcher(&accounts, &hub, &logins),
             loom => json!({
                 "version": laravel::config().section::<Loom>().version(),
                 "update": laravel::resolve::<Updates>().await?.shown().await?,
@@ -55,8 +60,8 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 }
 
-/// Every Account, each with the Usage limit Loom last heard of, for the Account switcher.
-fn switcher(accounts: &[Account], hub: &SessionHub) -> Value {
+/// Every Account, each with the Usage limit and login Loom last heard of, for the Account switcher.
+fn switcher(accounts: &[Account], hub: &SessionHub, logins: &Logins) -> Value {
     accounts
         .iter()
         .map(|account| {
@@ -65,6 +70,7 @@ fn switcher(accounts: &[Account], hub: &SessionHub) -> Value {
                 "name": account.name,
                 "current": account.current,
                 "usage": hub.usage(Some(account.id)),
+                "login": logins.login(Some(account.id)),
             })
         })
         .collect()

@@ -41,7 +41,13 @@ export type ResultEntry = EntryBase & {
     durationMs: number | null;
     costUsd: number | null;
 };
-export type NoticeEntry = EntryBase & { type: 'notice'; text: string; level: NoticeLevel };
+export type NoticeEntry = EntryBase & {
+    type: 'notice';
+    text: string;
+    level: NoticeLevel;
+    /** The Account the user must log in to before the Session can carry on. */
+    login: number | null;
+};
 
 export type TranscriptEntry =
     | UserEntry
@@ -259,7 +265,17 @@ export function reduceTranscript(state: TranscriptState, items: readonly StreamI
                 break;
 
             case 'notice':
-                append({ type: 'notice', key, at: item.at, text: item.data.text, level: item.data.level }, null);
+                append(
+                    {
+                        type: 'notice',
+                        key,
+                        at: item.at,
+                        text: item.data.text,
+                        level: item.data.level,
+                        login: item.data.login ?? null,
+                    },
+                    null,
+                );
                 break;
 
             case 'delta':

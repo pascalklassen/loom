@@ -6,9 +6,9 @@ use serde_json::json;
 use super::back;
 use crate::models::session::state;
 use crate::models::{Account, Session};
-use crate::sessions::SessionHub;
+use crate::sessions::{Logins, SessionHub};
 
-pub async fn index(hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn index(hub: Inject<SessionHub>, logins: Inject<Logins>) -> laravel::Result<Page> {
     let mut accounts = Vec::new();
 
     for account in Account::query().order_by(Account::name.asc()).get().await? {
@@ -24,6 +24,7 @@ pub async fn index(hub: Inject<SessionHub>) -> laravel::Result<Page> {
             "current": account.current,
             "open_sessions": open_sessions,
             "usage": hub.usage(Some(account.id)),
+            "login": logins.login(Some(account.id)),
         }));
     }
 

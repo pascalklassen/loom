@@ -13,6 +13,51 @@ let model = after('--model') ?? 'default';
 let effort = after('--effort') ?? 'unset';
 
 const out = (message) => process.stdout.write(JSON.stringify(message) + '\n');
+
+// An Account's config dir holding this file has no login. Without a config dir, Claude Code is
+// logged in.
+const loggedOutMarker = process.env.CLAUDE_CONFIG_DIR
+    ? path.join(process.env.CLAUDE_CONFIG_DIR, 'fake-logged-out')
+    : null;
+const loggedIn = () => loggedOutMarker === null || !fs.existsSync(loggedOutMarker);
+
+// `claude auth status --json`: exits with an error when there is no login, as Claude Code does.
+if (args[0] === 'auth' && args[1] === 'status') {
+    const status = loggedIn()
+        ? {
+              loggedIn: true,
+              authMethod: 'claude.ai',
+              email: 'fake@example.test',
+              subscriptionType: 'max',
+              loginExpiresAt: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
+          }
+        : { loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' };
+
+    process.stdout.write(JSON.stringify(status, null, 2) + '\n');
+    process.exit(status.loggedIn ? 0 : 1);
+}
+
+// `claude auth login` without a terminal: names the login page as a terminal hyperlink, then
+// takes a pasted code. "good-code" logs in.
+if (args[0] === 'auth' && args[1] === 'login') {
+    const url = 'https://claude.test/oauth/authorize?state=fake';
+
+    process.stdout.write('Opening browser to sign in…\n');
+    process.stdout.write(`If the browser didn't open, visit:\n\x1b]8;;${url}\x07${url}\x1b]8;;\x07\n`);
+    process.stdout.write('Paste code here if prompted > ');
+
+    readline.createInterface({ input: process.stdin }).on('line', (code) => {
+        if (code.trim() === 'good-code') {
+            fs.rmSync(loggedOutMarker, { force: true });
+            process.stdout.write('Login successful.\n');
+            process.exit(0);
+        }
+
+        process.stderr.write("Couldn't log in: Invalid code\n");
+        process.exit(1);
+    });
+}
+
 const assistant = (content) =>
     out({
         type: 'assistant',
@@ -22,11 +67,11 @@ const assistant = (content) =>
     });
 // Like Claude Code, the cost a result reports is the process's running total.
 let totalCost = 0;
-const result = (subtype = 'success') =>
+const result = (subtype = 'success', isError = subtype !== 'success') =>
     out({
         type: 'result',
         subtype,
-        is_error: subtype !== 'success',
+        is_error: isError,
         duration_ms: 1,
         total_cost_usd: (totalCost += 0.5),
         session_id: sessionId,
@@ -130,7 +175,9 @@ let fiveHour = 0.45;
 let waiting = null;
 let calls = 0;
 
-readline.createInterface({ input: process.stdin }).on('line', (line) => {
+const conversation = args[0] === 'auth' ? null : readline.createInterface({ input: process.stdin });
+
+conversation?.on('line', (line) => {
     const message = JSON.parse(line);
 
     if (message.type === 'control_request') {
@@ -256,6 +303,18 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
         claude_code_version: 'fake',
     });
     out({ ...message, isReplay: true });
+
+    // As Claude Code 2.1.336 answers a turn when Anthropic refuses the login.
+    if (!loggedIn()) {
+        out({
+            type: 'assistant',
+            message: { role: 'assistant', content: [{ type: 'text', text: 'Not logged in · Please run /login' }] },
+            parent_tool_use_id: null,
+            session_id: sessionId,
+            error: 'authentication_failed',
+        });
+        return result('success', true);
+    }
 
     if (text.includes('crash now')) {
         process.stderr.write('simulated crash\n');

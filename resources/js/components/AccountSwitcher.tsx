@@ -10,6 +10,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { logIn } from '@/components/Login';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { usageSummary } from '@/lib/usage';
 import type { SharedProps } from '@/types';
@@ -48,13 +49,22 @@ export function AccountSwitcher() {
                             {accounts.map((account) => (
                                 <DropdownMenuRadioItem key={account.id} value={String(account.id)}>
                                     <span className="truncate">{account.name}</span>
-                                    <span className="ml-auto pl-2 text-xs text-muted-foreground tabular-nums">
-                                        {usageSummary(account.usage)}
-                                    </span>
+                                    {account.login.state === 'logged_out' ? (
+                                        <span className="ml-auto pl-2 text-xs text-destructive">Logged out</span>
+                                    ) : (
+                                        <span className="ml-auto pl-2 text-xs text-muted-foreground tabular-nums">
+                                            {usageSummary(account.usage)}
+                                        </span>
+                                    )}
                                 </DropdownMenuRadioItem>
                             ))}
                         </DropdownMenuRadioGroup>
                         <DropdownMenuSeparator />
+                        {current !== undefined && current.login.state === 'logged_out' && (
+                            <DropdownMenuItem onSelect={() => logIn(current.id)}>
+                                Log in to {current.name}
+                            </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem asChild>
                             <Link href="/accounts">Manage Accounts</Link>
                         </DropdownMenuItem>

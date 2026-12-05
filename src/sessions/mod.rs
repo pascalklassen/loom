@@ -2,8 +2,10 @@
 //! tells open pages about it.
 
 mod changes;
+pub mod logins;
 mod pump;
 
+pub use logins::Logins;
 pub use pump::shown;
 
 use std::collections::{HashMap, HashSet};

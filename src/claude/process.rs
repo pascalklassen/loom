@@ -117,29 +117,36 @@ pub struct Claude {
     kill: Arc<Notify>,
 }
 
+/// Claude Code under an Account's config dir, with its stdio piped and none of the variables that
+/// would make it part of another session. Killed when dropped.
+pub(crate) fn command(program: &str, config_dir: Option<&std::path::Path>) -> Command {
+    let mut command = Command::new(program);
+
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env_remove("APP_KEY")
+        .kill_on_drop(true);
+
+    for variable in INHERITED_SESSION_VARIABLES {
+        command.env_remove(variable);
+    }
+
+    if let Some(config_dir) = config_dir {
+        command.env("CLAUDE_CONFIG_DIR", config_dir);
+    }
+
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+
+    command
+}
+
 impl Claude {
     pub fn start(launch: &Launch) -> std::io::Result<(Self, mpsc::UnboundedReceiver<Output>)> {
-        let mut command = Command::new(&launch.program);
-
-        command
-            .args(launch.arguments())
-            .current_dir(&launch.cwd)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .env_remove("APP_KEY")
-            .kill_on_drop(true);
-
-        for variable in INHERITED_SESSION_VARIABLES {
-            command.env_remove(variable);
-        }
-
-        if let Some(config_dir) = &launch.config_dir {
-            command.env("CLAUDE_CONFIG_DIR", config_dir);
-        }
-
-        #[cfg(windows)]
-        command.creation_flags(CREATE_NO_WINDOW);
+        let mut command = command(&launch.program, launch.config_dir.as_deref());
+        command.args(launch.arguments()).current_dir(&launch.cwd);
 
         let mut child = command.spawn()?;
         let pid = child.id();

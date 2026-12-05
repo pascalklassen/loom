@@ -407,6 +407,12 @@ pub fn shown(waiting_point: &WaitingPoint) -> Value {
             "kind": kind::QUESTION,
             "questions": payload["input"]["questions"],
         }),
+        kind::SCAN => json!({
+            "id": waiting_point.id,
+            "kind": kind::SCAN,
+            "opportunities": payload["opportunities"],
+            "top": payload["top"],
+        }),
         _ => json!({
             "id": waiting_point.id,
             "kind": kind::ROUND,

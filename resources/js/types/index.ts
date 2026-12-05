@@ -198,7 +198,25 @@ export type RoundQuestion = { title: string; body: string; options: string[]; re
 
 export type RoundWaitingPoint = { id: number; kind: 'round'; questions: RoundQuestion[] };
 
-export type WaitingPoint = PermissionWaitingPoint | QuestionWaitingPoint | RoundWaitingPoint;
+export type DeepeningStrength = 'strong' | 'worth_exploring' | 'speculative';
+
+/** A Deepening opportunity, as an Architecture scan reports it. `before` and `after` are Mermaid sources. */
+export type DeepeningOpportunity = {
+    title: string;
+    files: string[];
+    problem: string;
+    change: string;
+    benefits: string;
+    strength: DeepeningStrength;
+    adr_conflict: string | null;
+    before: string | null;
+    after: string | null;
+};
+
+/** An Architecture scan's report, waiting for the user's pick. `top` is the 1-based position of its recommendation. */
+export type ScanWaitingPoint = { id: number; kind: 'scan'; opportunities: DeepeningOpportunity[]; top: number };
+
+export type WaitingPoint = PermissionWaitingPoint | QuestionWaitingPoint | RoundWaitingPoint | ScanWaitingPoint;
 
 export type WaitingPointOutcome = 'allowed' | 'denied' | 'answered' | 'cancelled';
 
@@ -209,7 +227,8 @@ export type WaitingPointAnswer =
     | { decision: 'allow_always' }
     | { decision: 'deny'; message?: string }
     | { decision: 'answer'; answers: Record<string, string> }
-    | { decision: 'answer'; round: RoundAnswer[] };
+    | { decision: 'answer'; round: RoundAnswer[] }
+    | { decision: 'none'; message: string };
 
 /* The per-Session event stream */
 

@@ -139,6 +139,8 @@ pub enum Answer {
     Question(HashMap<String, String>),
     /// Answers to a Question round, one per question in order.
     Round(Vec<RoundAnswer>),
+    /// None of an Architecture scan's Deepening opportunities, with what to scan for instead.
+    NoneOfThese(String),
 }
 
 pub struct RoundAnswer {
@@ -308,6 +310,15 @@ impl SessionHub {
                 self.resolve(waiting_point, "answered", None).await?;
 
                 return self.send(session_id, &round_reply(&payload, &answers)).await;
+            }
+            Answer::NoneOfThese(feedback) => {
+                let note = match feedback.as_str() {
+                    "" => "None of these".to_owned(),
+                    feedback => format!("None of these: {feedback}"),
+                };
+                self.resolve(waiting_point, "answered", Some(note)).await?;
+
+                return self.send(session_id, &none_of_these(&feedback)).await;
             }
         };
 
@@ -772,11 +783,11 @@ impl SessionHub {
         Ok(())
     }
 
-    /// Withdraws the Session's open Waiting points. A Question round outlives its process, so it is
-    /// only withdrawn when `rounds_too` says the Session itself is over.
+    /// Withdraws the Session's open Waiting points. A Question round or a scan outlives its process,
+    /// so it is only withdrawn when `rounds_too` says the Session itself is over.
     pub(crate) async fn cancel_waiting_points(&self, session_id: i64, rounds_too: bool) -> laravel::Result<()> {
         for waiting_point in self.pending_waiting_points(session_id).await? {
-            if rounds_too || waiting_point.kind != waiting_point::kind::ROUND {
+            if rounds_too || !waiting_point::kind::outlives_its_turn(&waiting_point.kind) {
                 self.resolve(waiting_point, "cancelled", None).await?;
             }
         }
@@ -959,7 +970,8 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
         permission_mode: session.permission_mode.clone(),
         mcp_config: Some(mcp_config),
         plugin_dir: plugin_dir.is_dir().then_some(plugin_dir),
-        allowed_tools: handoffs::tools_for(&session.kind)
+        allowed_tools: handoffs::tools_for(session)
+            .await?
             .iter()
             .map(|tool| format!("mcp__loom__{tool}"))
             .collect(),
@@ -997,6 +1009,20 @@ fn round_reply(payload: &Value, answers: &[RoundAnswer]) -> String {
     }
 
     reply
+}
+
+/// What Claude Code reads when the user picks none of its Deepening opportunities.
+fn none_of_these(feedback: &str) -> String {
+    let steer = match feedback {
+        "" => String::new(),
+        feedback => format!(" {feedback}"),
+    };
+
+    format!(
+        "None of these Deepening opportunities.{steer}
+
+Scan again with this in mind, and submit the new report with submit_scan."
+    )
 }
 
 #[cfg(test)]

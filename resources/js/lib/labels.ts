@@ -1,5 +1,6 @@
 import type {
     Bump,
+    DeepeningStrength,
     IssueCategory,
     IssueState,
     IssueTarget,
@@ -182,6 +183,12 @@ export const releaseStateLabels: Record<ReleaseState, string> = {
 export const issueCategoryLabels: Record<IssueCategory, string> = { bug: 'Bug', enhancement: 'Enhancement' };
 
 export const issueTargetLabels: Record<IssueTarget, string> = { project: 'This Project', loom: 'Loom' };
+
+export const deepeningStrengthLabels: Record<DeepeningStrength, string> = {
+    strong: 'Strong',
+    worth_exploring: 'Worth exploring',
+    speculative: 'Speculative',
+};
 
 export const issueStateLabels: Record<IssueState, string> = {
     'needs-triage': 'Needs triage',

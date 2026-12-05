@@ -1449,3 +1449,317 @@ async fn reopening_a_resolved_decision_puts_it_back_to_open_with_its_old_answer(
     let resolved_again = resolved(map.id, "Plugin API shape").await;
     assert_eq!(resolved_again.gist.as_deref(), Some("Plugins see a wide API"));
 }
+
+/// Waits until Loom is done moving the Map on: a scheduler run waits for the Map's lock, which a
+/// resolution holds until it has scheduled what comes next or handed the Map off.
+async fn after_scheduling(app: &Application) {
+    app.tick("start-held-decisions").await.unwrap();
+}
+
+async fn hand_off_sessions(map_id: i64) -> Vec<Session> {
+    Session::query()
+        .filter(Session::map_id.eq(map_id) & Session::kind.eq(kind::HAND_OFF))
+        .get()
+        .await
+        .unwrap()
+}
+
+/// Waits for the Map to hand off and its hand-off Session to have its prompt.
+async fn handing_off(map_id: i64) -> Session {
+    eventually("the Map to hand off", async || {
+        Map::find(map_id)
+            .await
+            .unwrap()
+            .filter(|map| map.state == map_state::HANDING_OFF)
+    })
+    .await;
+    let session = Session::first_where(Session::map_id.eq(map_id) & Session::kind.eq(kind::HAND_OFF))
+        .await
+        .unwrap()
+        .expect("the hand-off Session");
+    eventually("the hand-off prompt", async || {
+        (!transcript(session.id).await.is_empty()).then_some(())
+    })
+    .await;
+
+    session_in_state(session.id, state::IDLE).await
+}
+
+#[laravel::test]
+async fn the_map_hands_off_once_nothing_is_open_or_running_and_the_fog_is_empty(app: Application) {
+    let map = wayfinding(
+        &app,
+        "hand-off",
+        json!([grilling("Plugin API shape", &[]), grilling("Plugin manifest", &[])]),
+    )
+    .await;
+    let (_, api_session) = start_decision(&app, map.id, "Plugin API shape").await;
+    let (_, manifest_session) = start_decision(&app, map.id, "Plugin manifest").await;
+
+    resolve_with(
+        &app,
+        map.id,
+        &api_session,
+        "Plugin API shape",
+        json!({ "fog_graduated": ["How plugins are distributed"] }),
+    )
+    .await;
+    after_scheduling(&app).await;
+
+    assert_eq!(
+        Map::find_or_fail(map.id).await.unwrap().state,
+        map_state::WAYFINDING,
+        "the fog is gone, but a Decision is still running"
+    );
+    assert!(hand_off_sessions(map.id).await.is_empty());
+
+    resolve(&app, &manifest_session, "A TOML manifest").await;
+    let hand_off = handing_off(map.id).await;
+
+    let map = Map::find_or_fail(map.id).await.unwrap();
+    assert_eq!(map.state, map_state::HANDING_OFF);
+    assert_eq!(hand_off.cwd, map.worktree_path);
+    assert_eq!(hand_off.permission_mode, "default");
+    assert_eq!(hand_off_sessions(map.id).await.len(), 1);
+
+    let prompt = transcript(hand_off.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(prompt.starts_with("/loom:to-efforts Plugin system\n"), "{prompt}");
+    for part in [
+        "### Destination\n\nLoom loads plugins.",
+        "Plugins run in a sandbox.",
+        "**Plugin manifest**: A TOML manifest",
+        "## The resolved Decisions\n\n### Plugin API shape\n\nKind: grilling\n\nPlugin API shape?\n\n**Answer**\n\nWe decided: narrow.",
+        "### Plugin manifest\n\nKind: grilling\n\nPlugin manifest?\n\n**Answer**\n\nWe decided: A TOML manifest.",
+    ] {
+        assert!(prompt.contains(part), "the prompt lacks {part:?}:\n{prompt}");
+    }
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("map.state", map_state::HANDING_OFF)
+        .equals("sessions.3.kind", kind::HAND_OFF);
+}
+
+#[laravel::test]
+async fn fog_left_on_the_map_keeps_it_wayfinding(app: Application) {
+    let map = wayfinding(&app, "hand-off-fog", json!([grilling("Plugin API shape", &[])])).await;
+    let (decision, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    resolve(&app, &session, "A narrow API").await;
+    resolved(map.id, "Plugin API shape").await;
+    after_scheduling(&app).await;
+
+    assert_eq!(
+        Map::find_or_fail(map.id).await.unwrap().state,
+        map_state::WAYFINDING,
+        "no Decision is open, but the fog is not cleared"
+    );
+    assert!(hand_off_sessions(map.id).await.is_empty());
+
+    app.post(format!("/decisions/{}/reopen", decision.id))
+        .await
+        .assert_redirect();
+    let (_, again) = start_decision(&app, map.id, "Plugin API shape").await;
+    resolve_with(
+        &app,
+        map.id,
+        &again,
+        "Plugin API shape",
+        json!({ "fog_graduated": ["How plugins are distributed"] }),
+    )
+    .await;
+
+    handing_off(map.id).await;
+    assert_eq!(Map::find_or_fail(map.id).await.unwrap().state, map_state::HANDING_OFF);
+}
+
+/// A Map with its one Decision resolved and its fog cleared, so its hand-off Session is open.
+async fn handed_off(app: &Application, name: &str) -> (Map, Session) {
+    let map = wayfinding(
+        app,
+        name,
+        json!([grilling("Plugin API shape", &[]), grilling("Plugin manifest", &[])]),
+    )
+    .await;
+    let (_, first) = start_decision(app, map.id, "Plugin API shape").await;
+    resolve_with(
+        app,
+        map.id,
+        &first,
+        "Plugin API shape",
+        json!({ "fog_graduated": ["How plugins are distributed"] }),
+    )
+    .await;
+    let (_, second) = start_decision(app, map.id, "Plugin manifest").await;
+    resolve(app, &second, "A TOML manifest").await;
+
+    let session = handing_off(map.id).await;
+
+    (Map::find_or_fail(map.id).await.unwrap(), session)
+}
+
+fn proposed(title: &str, route: &str, decisions: &[&str], blocked_by: &[i64]) -> Value {
+    json!({
+        "title": title,
+        "idea": format!("Build {title}."),
+        "route": route,
+        "decisions": decisions,
+        "blocked_by": blocked_by,
+    })
+}
+
+async fn pending_efforts(map_id: i64) -> Draft {
+    Draft::first_where(Draft::map_id.eq(map_id) & Draft::kind.eq("efforts") & Draft::status.eq("pending"))
+        .await
+        .unwrap()
+        .expect("a pending Efforts Draft")
+}
+
+#[laravel::test]
+async fn submit_efforts_drafts_the_efforts_and_sending_them_back_reaches_the_hand_off_session(app: Application) {
+    let (map, session) = handed_off(&app, "efforts-draft").await;
+
+    let submitted = call_tool(
+        &app,
+        &session,
+        "submit_efforts",
+        json!({ "efforts": [
+            proposed("Plugin loader", "full", &["Plugin API shape", "Plugin manifest"], &[]),
+            proposed("Manifest checks", "quick", &["Plugin manifest"], &[1]),
+        ] }),
+    )
+    .await;
+    assert_eq!(submitted["isError"], false, "{submitted}");
+    let first = pending_efforts(map.id).await;
+    assert_eq!(first.session_id, session.id);
+    assert_eq!(first.effort_id, None);
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("drafts.0.id", first.id)
+        .equals("drafts.0.kind", "efforts")
+        .equals("drafts.0.status", "pending")
+        .equals("drafts.0.payload.efforts.0.title", "Plugin loader")
+        .equals("drafts.0.payload.efforts.0.idea", "Build Plugin loader.")
+        .equals("drafts.0.payload.efforts.0.route", "full")
+        .equals(
+            "drafts.0.payload.efforts.0.decisions",
+            json!(["Plugin API shape", "Plugin manifest"]),
+        )
+        .equals("drafts.0.payload.efforts.1.blocked_by", json!([1]));
+
+    decide(
+        &app,
+        &first,
+        json!({ "decision": "request_changes", "feedback": "Fold the checks into the loader." }),
+    )
+    .await;
+
+    assert!(
+        last_message_to(session.id)
+            .await
+            .contains("Changes requested on the Efforts Draft:\n\nFold the checks into the loader.")
+    );
+    assert_eq!(Map::find_or_fail(map.id).await.unwrap().state, map_state::HANDING_OFF);
+    session_in_state(session.id, state::IDLE).await;
+
+    call_tool(
+        &app,
+        &session,
+        "submit_efforts",
+        json!({ "efforts": [proposed("Plugin loader", "quick", &["Plugin manifest"], &[])] }),
+    )
+    .await;
+    let second = pending_efforts(map.id).await;
+    assert_ne!(second.id, first.id);
+    let first = Draft::find_or_fail(first.id).await.unwrap();
+    assert_eq!(first.status, "superseded");
+    assert_eq!(first.feedback.as_deref(), Some("Fold the checks into the loader."));
+}
+
+#[laravel::test]
+async fn an_empty_list_of_efforts_is_accepted(app: Application) {
+    let (map, session) = handed_off(&app, "efforts-none").await;
+
+    let submitted = call_tool(&app, &session, "submit_efforts", json!({ "efforts": [] })).await;
+
+    assert_eq!(submitted["isError"], false, "{submitted}");
+    assert_eq!(pending_efforts(map.id).await.payload, json!({ "efforts": [] }));
+}
+
+#[laravel::test]
+async fn submit_efforts_refuses_forward_blockers_unknown_decisions_and_routes(app: Application) {
+    let (map, session) = handed_off(&app, "efforts-refused").await;
+
+    for (efforts, refusal) in [
+        (
+            json!([
+                proposed("Plugin loader", "full", &[], &[2]),
+                proposed("Checks", "quick", &[], &[])
+            ]),
+            "earlier in the list",
+        ),
+        (
+            json!([proposed("Plugin loader", "full", &[], &[1])]),
+            "earlier in the list",
+        ),
+        (
+            json!([proposed("Plugin loader", "full", &[], &[0])]),
+            "earlier in the list",
+        ),
+        (
+            json!([proposed("Plugin loader", "full", &["Plugin sandbox"], &[])]),
+            "no resolved Decision called that",
+        ),
+        (json!([proposed("Plugin loader", "huge", &[], &[])]), "needs a `route`"),
+        (
+            json!([{ "title": "Plugin loader", "route": "full" }]),
+            "needs a `title` and an `idea`",
+        ),
+    ] {
+        let refused = call_tool(&app, &session, "submit_efforts", json!({ "efforts": efforts })).await;
+
+        assert_eq!(refused["isError"], true, "{efforts} was taken");
+        let text = refused["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(refusal), "{efforts} was refused with {text:?}");
+    }
+
+    let unlisted = call_tool(&app, &session, "submit_efforts", json!({})).await;
+    assert_eq!(unlisted["isError"], true);
+
+    assert_eq!(
+        Draft::query()
+            .filter(Draft::map_id.eq(map.id) & Draft::kind.eq("efforts"))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[laravel::test]
+async fn submit_efforts_is_refused_before_the_map_hands_off(app: Application) {
+    let map = wayfinding(&app, "efforts-early", json!([grilling("Plugin API shape", &[])])).await;
+    let (_, session) = start_decision(&app, map.id, "Plugin API shape").await;
+    let chart = chart_session(map.id).await;
+
+    for early in [&session, &chart] {
+        let refused = call_tool(&app, early, "submit_efforts", json!({ "efforts": [] })).await;
+
+        assert_eq!(refused["isError"], true, "{}", early.kind);
+    }
+
+    assert_eq!(
+        Draft::query()
+            .filter(Draft::map_id.eq(map.id) & Draft::kind.eq("efforts"))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+}

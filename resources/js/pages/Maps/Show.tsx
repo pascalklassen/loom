@@ -14,9 +14,18 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
-import { mapPayload, sessionsOfKind } from '@/lib/effort';
-import { decisionKindLabels, mapStateLabels } from '@/lib/labels';
-import type { ClaudeInfo, DecisionKind, DecisionState, Draft, EffortSession, MapDraftPayload, MapState } from '@/types';
+import { effortsPayload, mapPayload, sessionsOfKind } from '@/lib/effort';
+import { decisionKindLabels, mapStateLabels, routeLabels } from '@/lib/labels';
+import type {
+    ClaudeInfo,
+    DecisionKind,
+    DecisionState,
+    Draft,
+    EffortsDraftPayload,
+    EffortSession,
+    MapDraftPayload,
+    MapState,
+} from '@/types';
 
 /** A charted Decision, with the Decisions blocking it by name. */
 type ShownDecision = {
@@ -265,6 +274,11 @@ function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
                     />
                 </Part>
             )}
+            {map.ended_at === null && map.state === 'handing_off' && (
+                <p className="text-sm text-muted-foreground">
+                    Every Decision is settled and the fog is clear. The closing Session is cutting the Map into Efforts.
+                </p>
+            )}
             {map.destination === null && map.state === 'charting' && (
                 <p className="text-sm text-muted-foreground">
                     The Charting Session grills you on the Destination first, then charts the Decisions on the way
@@ -324,32 +338,108 @@ function Drafted({ charted }: { charted: MapDraftPayload }) {
     );
 }
 
-/** The Map's side: its drafted chart while Charting has one in front of the user, the charted Map otherwise. */
-function Overview({ map, decisions, drafts }: Pick<ShowProps, 'map' | 'decisions' | 'drafts'>) {
-    const latest = drafts[0];
-    const drafted = latest === undefined || latest.status === 'approved' ? null : mapPayload(latest);
-
-    if (map.state !== 'charting' || drafted === null) {
+/** The Efforts the hand-off proposes, each with its Route, the Decisions it rests on and its blockers. */
+function DraftedEfforts({ drafted }: { drafted: EffortsDraftPayload }) {
+    if (drafted.efforts.length === 0) {
         return (
-            <PanelColumn>
-                <Charted map={map} decisions={decisions} />
-            </PanelColumn>
+            <p className="text-sm text-muted-foreground">
+                The Map hands off no Efforts: its Destination was a decision, not something to build.
+            </p>
         );
     }
 
     return (
-        <PanelColumn footer={latest?.status === 'pending' ? <DraftDecision draft={latest} /> : undefined}>
-            {latest !== undefined && <DraftStatusLine draft={latest} />}
-            {latest?.status === 'changes_requested' && (
+        <Part title="Efforts">
+            <ul className="-mx-2 flex flex-col">
+                {drafted.efforts.map((effort) => {
+                    const blockers = effort.blocked_by
+                        .map((position) => drafted.efforts[position - 1]?.title)
+                        .filter((title) => title !== undefined);
+
+                    return (
+                        <li key={effort.title}>
+                            <details className="group">
+                                <summary className="flex cursor-pointer list-none flex-col gap-0.5 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                                    <span className="text-sm font-medium">{effort.title}</span>
+                                    <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                                        <span>{routeLabels[effort.route]}</span>
+                                        {blockers.length > 0 && <span>Blocked by {blockers.join(', ')}</span>}
+                                    </span>
+                                </summary>
+                                <div className="flex flex-col gap-2 px-2 pt-1 pb-2">
+                                    <Markdown className="text-sm">{effort.idea}</Markdown>
+                                    {effort.decisions.length > 0 && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Rests on {effort.decisions.join(', ')}
+                                        </p>
+                                    )}
+                                </div>
+                            </details>
+                        </li>
+                    );
+                })}
+            </ul>
+        </Part>
+    );
+}
+
+/** A Draft in front of the user, or sent back and being reworked, with the Drafts before it. */
+function DraftPanel({ drafts, what, children }: { drafts: Draft[]; what: string; children: ReactNode }) {
+    const latest = drafts[0];
+
+    return (
+        <PanelColumn footer={latest.status === 'pending' ? <DraftDecision draft={latest} /> : undefined}>
+            <DraftStatusLine draft={latest} />
+            {latest.status === 'changes_requested' && (
                 <div className="flex flex-col gap-2">
                     <DraftFeedback draft={latest} />
                     <p className="text-xs text-muted-foreground">
-                        Claude Code is reworking the Map and will submit it again.
+                        Claude Code is reworking the {what} and will submit a new Draft.
                     </p>
                 </div>
             )}
-            <Drafted charted={drafted} />
+            {children}
             <EarlierDrafts drafts={drafts.slice(1)} />
+        </PanelColumn>
+    );
+}
+
+/** The latest of the Map's Drafts of this kind, unless it was approved. */
+function undecided(drafts: Draft[], kind: Draft['kind']): Draft | null {
+    const latest = drafts.find((draft) => draft.kind === kind);
+
+    return latest === undefined || latest.status === 'approved' ? null : latest;
+}
+
+/**
+ * The Map's side: its drafted chart while Charting has one in front of the user, the drafted Efforts
+ * while Handing off has them, and the charted Map otherwise.
+ */
+function Overview({ map, decisions, drafts }: Pick<ShowProps, 'map' | 'decisions' | 'drafts'>) {
+    const latest = undecided(drafts, map.state === 'handing_off' ? 'efforts' : 'map');
+    const ofKind = drafts.filter((draft) => draft.kind === latest?.kind);
+    const charted = map.state === 'charting' && latest !== null ? mapPayload(latest) : null;
+    const efforts = map.state === 'handing_off' && latest !== null ? effortsPayload(latest) : null;
+
+    if (charted !== null) {
+        return (
+            <DraftPanel drafts={ofKind} what="Map">
+                <Drafted charted={charted} />
+            </DraftPanel>
+        );
+    }
+
+    if (efforts !== null) {
+        return (
+            <DraftPanel drafts={ofKind} what="Efforts">
+                <DraftedEfforts drafted={efforts} />
+            </DraftPanel>
+        );
+    }
+
+    return (
+        <PanelColumn>
+            <Charted map={map} decisions={decisions} />
         </PanelColumn>
     );
 }
@@ -439,7 +529,7 @@ export default function Show({ map, project, claude, decisions, drafts, sessions
                     aside={<Overview map={map} decisions={decisions} drafts={drafts} />}
                     session={
                         <SessionPane
-                            sessions={sessionsOfKind(sessions, 'chart', 'decision')}
+                            sessions={sessionsOfKind(sessions, 'chart', 'decision', 'hand_off')}
                             claude={claude}
                             empty="The Charting Session, where you and Claude Code chart the Map, has not started yet."
                         />

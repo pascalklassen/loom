@@ -19,6 +19,8 @@ pub mod kind {
     pub const SPEC: &str = "spec";
     pub const TICKETS: &str = "tickets";
     pub const MAP: &str = "map";
+    /// The Efforts a Map hands off.
+    pub const EFFORTS: &str = "efforts";
 }
 
 pub mod status {

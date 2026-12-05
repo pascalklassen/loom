@@ -108,6 +108,8 @@ pub mod route {
     pub const QUICK: &str = "quick";
     pub const BUG: &str = "bug";
 
+    pub const ALL: [&str; 3] = [FULL, QUICK, BUG];
+
     /// The Stages an Effort on the Route travels, in order, ending in Done.
     pub fn stages(route: &str) -> &'static [&'static str] {
         match route {

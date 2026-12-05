@@ -14,6 +14,7 @@ export type SessionKind =
     | 'pr'
     | 'chart'
     | 'decision'
+    | 'hand_off'
     | 'diagnose';
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
@@ -339,9 +340,23 @@ export type MapDraftPayload = {
     decisions: DraftedDecision[];
 };
 
+/** An Effort a Map's hand-off proposes. */
+export type DraftedEffort = {
+    title: string;
+    idea: string;
+    /** The Route the hand-off suggests. */
+    route: Route;
+    /** The resolved Decisions it rests on, by title. */
+    decisions: string[];
+    /** 1-based positions of the Efforts that must merge before it can start. */
+    blocked_by: number[];
+};
+
+export type EffortsDraftPayload = { efforts: DraftedEffort[] };
+
 export type Draft = {
     id: number;
-    kind: 'spec' | 'tickets' | 'map';
+    kind: 'spec' | 'tickets' | 'map' | 'efforts';
     status: DraftStatus;
     feedback: string | null;
     payload: unknown;

@@ -87,6 +87,7 @@ pub mod kind {
     pub const PR: &str = "pr";
     pub const CHART: &str = "chart";
     pub const DECISION: &str = "decision";
+    pub const HAND_OFF: &str = "hand_off";
 }
 
 pub mod state {

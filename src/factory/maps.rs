@@ -2,7 +2,8 @@
 //! from the Base branch with the Effort module's helpers, where its Sessions chart it. Each of its
 //! Decisions is resolved on a branch and Worktree of its own, cut from the Map's, which joins the
 //! Map's branch again once the Decision is resolved, unless it is a Prototype: that one's code moves
-//! to a local branch of its own and never merges (ADR 0009).
+//! to a local branch of its own and never merges (ADR 0009). Once nothing is left to decide, the
+//! Map hands off: its closing Session proposes the Efforts that build its Destination.
 
 use std::future::Future;
 
@@ -14,7 +15,7 @@ use super::efforts::{self, cut, cut_from_base, map_lock, slugify, worktree_lock,
 use super::git;
 use super::project_config::{self, ProjectConfig, StageSetup};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
-use crate::models::draft::status as draft_status;
+use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::map::state;
 use crate::models::session::{kind, state as session_state};
 use crate::models::{Account, Decision, Draft, Map, Project, Session};
@@ -71,13 +72,30 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
     Ok(map)
 }
 
-/// Applies the user's decision on the Map's Draft: an approved one charts the Map and moves it on
-/// to Wayfinding, and a rejected one goes back to the Charting Session with the user's comment.
+/// Applies the user's decision on one of the Map's Drafts: an approved Map Draft charts the Map and
+/// moves it on to Wayfinding, and a rejected Draft goes back to its Session with the user's comment.
 pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<String>) -> laravel::Result<()> {
     let map_id = draft
         .map_id
         .ok_or_else(|| laravel::Error::msg("this Draft belongs to no Map"))?;
     let mut map = Map::find_or_fail(map_id).await?;
+
+    if draft.kind == draft_kind::EFFORTS {
+        if map.is_over() || map.state != state::HANDING_OFF {
+            laravel::abort!(409, "This Map is no longer handing off.");
+        }
+
+        if approve {
+            laravel::abort!(
+                409,
+                "Loom doesn't hand off Efforts yet. Send the Draft back, or leave it until it does."
+            );
+        }
+
+        efforts::settle_draft(&mut draft, "Efforts", approve, feedback).await?;
+
+        return Ok(());
+    }
 
     if map.is_over() || map.state != state::CHARTING {
         laravel::abort!(409, "This Map is no longer being charted.");
@@ -172,13 +190,21 @@ pub async fn schedule(map_id: i64) -> laravel::Result<()> {
 async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
     let map = Map::find_or_fail(map_id).await?;
 
-    if map.is_over() || map.state != state::WAYFINDING || efforts::work_is_held().await? {
+    if map.is_over() || map.state != state::WAYFINDING {
         return Ok(());
     }
 
     let project = Project::find_or_fail(map.project_id).await?;
     let config = project_config::load(&project).await;
     let decisions = decisions_of(map_id).await?;
+
+    if way_is_clear(&map, &decisions) {
+        return hand_off(map, &config, &decisions).await;
+    }
+
+    if efforts::work_is_held().await? {
+        return Ok(());
+    }
 
     // HITL Decisions are the user's to start, so only AFK ones count against the limit.
     let in_flight = decisions
@@ -206,6 +232,74 @@ async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
     hub().await?.changed("maps", map_id);
 
     Ok(())
+}
+
+/// Nothing on the Map is open or running, and no fog is left: there is nothing more to decide.
+fn way_is_clear(map: &Map, decisions: &[Decision]) -> bool {
+    decisions.iter().all(Decision::is_settled) && map.fog.as_array().is_none_or(Vec::is_empty)
+}
+
+/// Moves the Map on to Handing off and opens its closing Session, which cuts the Map into Efforts
+/// from the Map and every resolved Decision's answer. The caller holds the Map's lock.
+async fn hand_off(mut map: Map, config: &ProjectConfig, decisions: &[Decision]) -> laravel::Result<()> {
+    let setup = config.stage("hand_off");
+    let skill = setup.skill.clone();
+    // Opened first, so a Session that fails to open leaves the Map to try again on the next run.
+    let session = open_session(
+        &map,
+        setup,
+        kind::HAND_OFF,
+        format!("Hand off: {}", map.title),
+        &map.worktree_path,
+        None,
+    )
+    .await?;
+
+    update!(map {
+        state: state::HANDING_OFF
+    })
+    .await?;
+
+    let hub = hub().await?;
+    hub.changed("maps", map.id);
+    hub.changed("projects", map.project_id);
+
+    let resolved: Vec<String> = decisions
+        .iter()
+        .filter(|decision| decision.state == decision_state::RESOLVED)
+        .map(|decision| {
+            let prototype_branch = decision
+                .prototype_branch
+                .as_deref()
+                .map(|branch| format!(", its code on the local Prototype branch `{branch}`"))
+                .unwrap_or_default();
+
+            format!(
+                "### {title}\n\n\
+                 Kind: {kind}{prototype_branch}\n\n\
+                 {question}\n\n\
+                 **Answer**\n\n\
+                 {answer}",
+                title = decision.title,
+                kind = decision.kind,
+                question = decision.question,
+                answer = decision.answer.as_deref().unwrap_or_default(),
+            )
+        })
+        .collect();
+    let prompt = format!(
+        "/{skill} {title}\n\n\
+         Every Decision on this Map is settled and nothing is left in the fog: the way to its Destination is \
+         clear. Collapse the resolved Decisions into the Efforts that build it.\n\n\
+         {view}\n\n\
+         ## The resolved Decisions\n\n\
+         {resolved}",
+        title = map.title,
+        view = map_view(&map, decisions),
+        resolved = resolved.join("\n\n"),
+    );
+
+    hub.send(session.id, &prompt).await
 }
 
 /// Starts the AFK Decisions that waited for the Usage limit to reset or an Update to install.

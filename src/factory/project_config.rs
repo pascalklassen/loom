@@ -186,7 +186,7 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 10] = [
+const STAGES: [(&str, &str, &str); 11] = [
     ("diagnose", "loom:diagnosing-bugs", "auto"),
     ("grill", "loom:grill-with-docs", "default"),
     ("spec", "loom:to-spec", "default"),
@@ -197,6 +197,7 @@ const STAGES: [(&str, &str, &str); 10] = [
     ("pr", "loom:pr", "default"),
     ("chart", "loom:wayfinder", "default"),
     ("decision", "loom:wayfinder", "default"),
+    ("hand_off", "loom:to-efforts", "default"),
 ];
 
 impl ProjectConfig {
@@ -934,6 +935,30 @@ mod tests {
         );
         assert!(parse_config("stages:\n  diagnose:\n    reasoning_level: eleven\n").is_err());
         assert!(parse_config("stages:\n  diagnosis:\n    skill: x\n").is_err());
+    }
+
+    #[test]
+    fn a_maps_hand_off_session_runs_the_to_efforts_skill_by_default_and_can_be_overridden() {
+        let hand_off = config_from("").stage("hand_off");
+
+        assert_eq!(hand_off.skill, "loom:to-efforts");
+        assert_eq!(hand_off.permission_mode, "default");
+
+        let hand_off = config_from(
+            "stages:\n  hand_off:\n    skill: house:to-efforts\n    permission_mode: plan\n    model: opus\n    reasoning_level: high\n",
+        )
+        .stage("hand_off");
+
+        assert_eq!(
+            (
+                hand_off.skill.as_str(),
+                hand_off.permission_mode.as_str(),
+                hand_off.model.as_deref(),
+                hand_off.reasoning_level.as_deref()
+            ),
+            ("house:to-efforts", "plan", Some("opus"), Some("high"))
+        );
+        assert!(parse_config("stages:\n  handoff:\n    skill: x\n").is_err());
     }
 
     #[test]

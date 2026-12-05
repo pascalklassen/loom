@@ -3,10 +3,13 @@ import type {
     DecisionKind,
     Draft,
     DraftedDecision,
+    DraftedEffort,
     DraftTicket,
+    EffortsDraftPayload,
     EffortSession,
     GateRun,
     MapDraftPayload,
+    Route,
     SessionKind,
     SpecDraftPayload,
     TicketsDraftPayload,
@@ -93,6 +96,32 @@ export function mapPayload(draft: Draft): MapDraftPayload | null {
               out_of_scope: payload.out_of_scope,
               decisions: payload.decisions,
           }
+        : null;
+}
+
+function isRoute(value: unknown): value is Route {
+    return value === 'full' || value === 'quick' || value === 'bug';
+}
+
+function isDraftedEffort(value: unknown): value is DraftedEffort {
+    return (
+        isRecord(value) &&
+        typeof value.title === 'string' &&
+        typeof value.idea === 'string' &&
+        isRoute(value.route) &&
+        isStrings(value.decisions) &&
+        Array.isArray(value.blocked_by) &&
+        value.blocked_by.every((position) => typeof position === 'number')
+    );
+}
+
+export function effortsPayload(draft: Draft): EffortsDraftPayload | null {
+    const payload = draft.payload;
+    return draft.kind === 'efforts' &&
+        isRecord(payload) &&
+        Array.isArray(payload.efforts) &&
+        payload.efforts.every(isDraftedEffort)
+        ? { efforts: payload.efforts }
         : null;
 }
 

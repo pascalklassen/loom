@@ -31,6 +31,7 @@ export const sessionKindLabels: Record<SessionKind, string> = {
     pr: 'Pull request',
     chart: 'Charting',
     decision: 'Decision',
+    hand_off: 'Hand off',
     diagnose: 'Diagnose',
 };
 

@@ -586,16 +586,10 @@ export default function Show({ map, project, claude, decisions, drafts, efforts,
                 <StepFailedBanner
                     error={map.error}
                     dismissUrl={`/maps/${map.id}/error`}
-                    report={{
-                        projectId: project.id,
-                        title: `A step of a Map failed: ${map.error.split('\n')[0].slice(0, 120)}`,
-                        report: {
-                            broken: `A step Loom ran on the Map "${map.title}" failed.`,
-                            steps: `The Map is ${mapStateLabels[map.state]}, in the Project ${project.name}.`,
-                            expected: 'The step succeeds.',
-                            actual: map.error,
-                        },
-                    }}
+                    projectId={project.id}
+                    subject="Map"
+                    name={map.title}
+                    whereItIs={`The Map is ${mapStateLabels[map.state]}, in the Project ${project.name}.`}
                 />
             )}
 

@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { ExternalLink, RefreshCw, Tags } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { attentionText } from '@/components/SessionStateBadge';
@@ -97,8 +97,8 @@ function IssueLabelsDialog({
                     onSubmit={(event) => {
                         event.preventDefault();
                         router.put(
-                            `/projects/${projectId}/issue-labels`,
-                            { issue: issue.number, category, state, comment },
+                            `/projects/${projectId}/issues/${issue.number}/labels`,
+                            { category, state, comment },
                             {
                                 preserveScroll: true,
                                 onStart: () => setSaving(true),
@@ -227,35 +227,24 @@ function ReadyRow({
         <li className="flex items-center gap-3 px-4 py-2 text-sm">
             <IssueTitle issue={issue} />
             <IssueLabels issue={issue} />
-            {issue.effort === null ? (
-                <>
-                    <IssueLabelsDialog projectId={projectId} issue={issue} onDone={onDone} />
-                    <StartEffortDialog
-                        projectId={projectId}
-                        refused={refused}
-                        issue={issue}
-                        trigger={
-                            <Button size="xs" disabled={refused !== null} title={refused ?? undefined}>
-                                Start Effort
-                            </Button>
-                        }
-                    />
-                </>
-            ) : (
-                <Link
-                    href={`/efforts/${issue.effort.id}`}
-                    className="max-w-48 shrink-0 truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
-                >
-                    In an Effort: {issue.effort.title}
-                </Link>
-            )}
+            <IssueLabelsDialog projectId={projectId} issue={issue} onDone={onDone} />
+            <StartEffortDialog
+                projectId={projectId}
+                refused={refused}
+                issue={issue}
+                trigger={
+                    <Button size="xs" disabled={refused !== null} title={refused ?? undefined}>
+                        Start Effort
+                    </Button>
+                }
+            />
         </li>
     );
 }
 
 /**
  * The Project's Issues as Loom reads them from GitHub: those that need triage, oldest first, and those
- * ready for an Effort. Read when the page opens and on Refresh, since asking GitHub takes a moment.
+ * ready for an Effort that none has taken yet. Read when the page opens and on Refresh, since asking GitHub takes a moment.
  */
 export function TriageSection({ projectId, refused }: { projectId: number; refused: string | null }) {
     const [listing, setListing] = useState<TriageListing | null>(null);

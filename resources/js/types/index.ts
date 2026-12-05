@@ -568,8 +568,6 @@ export type IssueNeedingTriage = ListedIssue & {
 export type ReadyIssue = ListedIssue & {
     /** Its latest Agent Brief, or else its own text: what an Effort started from it builds. */
     brief: string;
-    /** The Effort already working on it, if one is. */
-    effort: { id: number; title: string } | null;
 };
 
 export type TriageListing = { needs_triage: IssueNeedingTriage[]; ready: ReadyIssue[] } | { error: string };

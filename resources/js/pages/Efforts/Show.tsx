@@ -392,16 +392,10 @@ export default function Show(props: EffortPageProps) {
                 <StepFailedBanner
                     error={effort.error}
                     dismissUrl={`/efforts/${effort.id}/error`}
-                    report={{
-                        projectId: project.id,
-                        title: `A step of an Effort failed: ${effort.error.split('\n')[0].slice(0, 120)}`,
-                        report: {
-                            broken: `A step Loom ran on the Effort "${effort.title}" failed.`,
-                            steps: `The Effort is on the ${routeLabels[effort.route]} Route, in its ${stageLabels[effort.stage]} Stage, in the Project ${project.name}.`,
-                            expected: 'The step succeeds.',
-                            actual: effort.error,
-                        },
-                    }}
+                    projectId={project.id}
+                    subject="Effort"
+                    name={effort.title}
+                    whereItIs={`The Effort is on the ${routeLabels[effort.route]} Route, in its ${stageLabels[effort.stage]} Stage, in the Project ${project.name}.`}
                 />
             )}
 

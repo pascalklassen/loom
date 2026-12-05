@@ -4,6 +4,8 @@ version = "0.3.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+# Where Loom reports bugs in itself, when this repository is one of its Projects.
+repository = "https://github.com/pascalklassen/loom"
 
 # The desktop app the installer ships wraps this package's server (ADR 0005).
 [workspace]

@@ -1,5 +1,6 @@
 pub mod account_logins;
 pub mod accounts;
+pub mod bug_report_projects;
 pub mod chats;
 pub mod current_accounts;
 pub mod decision_reopens;
@@ -18,7 +19,6 @@ pub mod folders;
 pub mod gate_runs;
 pub mod home;
 pub mod issue_labels;
-pub mod issue_trackers;
 pub mod issues;
 pub mod map_errors;
 pub mod maps;

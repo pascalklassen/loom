@@ -3078,3 +3078,19 @@ async fn a_folder_projects_merge_stops_for_a_retry_when_the_folder_changes_after
         "Raced.\n"
     );
 }
+
+#[laravel::test]
+async fn dismissing_an_efforts_error_clears_it_for_good(app: Application) {
+    let effort = start_effort(&app, "dismiss-error", &[]).await;
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { error: "Merging failed: conflict" })
+        .await
+        .unwrap();
+
+    app.delete(format!("/efforts/{}/error", effort.id))
+        .await
+        .assert_redirect();
+
+    let dismissed = Effort::find_or_fail(effort.id).await.unwrap();
+    assert_eq!(dismissed.error, None);
+    assert_eq!(dismissed.busy, None);
+}

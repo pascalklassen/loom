@@ -270,7 +270,11 @@ fn definition(tool: &str) -> Value {
             &["summary"],
         ),
         "submit_triage" => (
-            "Submit the outcome of this Triage as a Draft for the user to approve or send back. Loom applies it              to the Issue once approved: it sets the category and state labels, posts your comment under an AI              disclaimer, and for wontfix closes the Issue. For any state but needs-info, the documents you wrote              (`.out-of-scope/`, the glossary, ADRs) land on the Base branch and the Triage is done. After calling              this, end your turn.",
+            "Submit the outcome of this Triage as a Draft for the user to approve or send back. Loom applies it \
+             to the Issue once approved: it sets the category and state labels, posts your comment under an AI \
+             disclaimer, and for wontfix closes the Issue. For any state but needs-info, the documents you wrote \
+             (`.out-of-scope/`, the glossary, ADRs) land on the Base branch and the Triage is done. After calling \
+             this, end your turn.",
             json!({
                 "category": { "type": "string", "enum": triage::CATEGORIES },
                 "state": {
@@ -1086,13 +1090,15 @@ async fn submit_triage(session: &Session, arguments: &Value) -> laravel::Result<
 
     if !triage::CATEGORIES.contains(&category.as_str()) {
         return Ok(Outcome::refused(format!(
-            "`category` is `{category}`, but must be bug or enhancement."
+            "`category` is `{category}`, but must be one of: {}.",
+            triage::CATEGORIES.join(", ")
         )));
     }
 
     if !triage::OUTCOMES.contains(&state.as_str()) {
         return Ok(Outcome::refused(format!(
-            "`state` is `{state}`, but must be needs-info, ready-for-agent, ready-for-human or wontfix."
+            "`state` is `{state}`, but must be one of: {}.",
+            triage::OUTCOMES.join(", ")
         )));
     }
 
@@ -1110,7 +1116,8 @@ async fn submit_triage(session: &Session, arguments: &Value) -> laravel::Result<
     }
 
     Ok(Outcome::done(
-        "The outcome is a Draft in front of the user. End your turn now. If they request changes, their comment          arrives as the next message.",
+        "The outcome is a Draft in front of the user. End your turn now. If they request changes, their comment \
+         arrives as the next message.",
     ))
 }
 

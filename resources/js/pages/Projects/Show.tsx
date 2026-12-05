@@ -660,17 +660,15 @@ export default function Show({ project, config, chats, efforts, maps, releases }
                         New chat
                     </Link>
                 </Button>
-                {triaged && (
-                    <ReportBugDialog
-                        prefill={{ projectId: project.id }}
-                        trigger={
-                            <Button variant="outline" size="sm">
-                                <Bug data-icon="inline-start" />
-                                Report a bug
-                            </Button>
-                        }
-                    />
-                )}
+                <ReportBugDialog
+                    prefill={{ projectId: project.id }}
+                    trigger={
+                        <Button variant="outline" size="sm">
+                            <Bug data-icon="inline-start" />
+                            Report a bug
+                        </Button>
+                    }
+                />
                 <StartMapDialog projectId={project.id} refused={project.efforts_refused} />
                 <StartEffortDialog projectId={project.id} refused={project.efforts_refused} />
             </PageHeader>

@@ -2,7 +2,8 @@
 // a repository's GitHub in `fake-github.json` in the repository's git folder, which a test writes
 // to put a repository on GitHub: `{ "issues": [], "labels": [] }`. Without that file, or for a
 // command it doesn't know, it fails as `gh` does for a repository that isn't on GitHub. Each command
-// it ran is logged in the file's `log`.
+// that changes GitHub is logged in the file's `log`. One that only reads leaves the file alone, so
+// it can't undo a change that runs alongside it, as Loom's background read of the Issues might.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -119,5 +120,7 @@ switch (`${noun} ${verb}`) {
         fail(`fake gh: unsupported command: ${args.join(' ')}`);
 }
 
-github.log.push(logged);
-save();
+if (!['issue list', 'issue view', 'label list'].includes(`${noun} ${verb}`)) {
+    github.log.push(logged);
+    save();
+}

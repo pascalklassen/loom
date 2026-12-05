@@ -2,9 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account_logins, accounts, chats, current_accounts, decision_reopens, decision_starts, drafts, effort_advances,
-    effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_starts, efforts, events, folders,
-    gate_runs, home, issue_labels, issue_trackers, issues, map_errors, maps, project_commit_setups,
+    account_logins, accounts, bug_report_projects, chats, current_accounts, decision_reopens, decision_starts, drafts,
+    effort_advances, effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_starts, efforts,
+    events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, project_commit_setups,
     project_snapshot_paths, projects, release_approvals, release_retries, releases, session_changes,
     session_commit_messages, session_commits, session_events, session_interrupts, session_messages, session_models,
     session_modes, session_pulls, session_pushes, sessions, snapshot_folders, ticket_changes, triages,
@@ -57,9 +57,9 @@ pub fn routes(route: &mut Router) {
     route.post("/projects/{project}/releases", releases::store);
     route.get("/projects/{project}/issues", issues::index);
     route.post("/projects/{project}/issues", issues::store);
-    route.put("/projects/{project}/issue-labels", issue_labels::update);
+    route.put("/projects/{project}/issues/{issue}/labels", issue_labels::update);
     route.post("/projects/{project}/triages", triages::store);
-    route.get("/issue-trackers", issue_trackers::index);
+    route.get("/bug-report-projects", bug_report_projects::index);
 
     route.get("/releases/{release}", releases::show);
     route.put("/releases/{release}", releases::update);

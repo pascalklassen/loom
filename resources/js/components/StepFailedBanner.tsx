@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Bug, CircleAlert, X } from 'lucide-react';
-import { type ReportPrefill, ReportBugDialog } from '@/components/ReportBugDialog';
+import { ReportBugDialog } from '@/components/ReportBugDialog';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -10,12 +10,35 @@ import { Button } from '@/components/ui/button';
 export function StepFailedBanner({
     error,
     dismissUrl,
-    report,
+    projectId,
+    subject,
+    name,
+    whereItIs,
 }: {
     error: string;
     dismissUrl: string;
-    report: ReportPrefill;
+    /** The Project of the Effort or Map, where the report goes when Loom isn't a Project. */
+    projectId: number;
+    /** What a step failed on. */
+    subject: 'Effort' | 'Map';
+    /** The Effort's or Map's title. */
+    name: string;
+    /** Where the Effort or Map stood when the step failed, as the report's steps. */
+    whereItIs: string;
 }) {
+    const article = subject === 'Effort' ? 'an' : 'a';
+    const report = {
+        projectId,
+        preferLoom: true,
+        title: `A step of ${article} ${subject} failed: ${error.split('\n')[0].slice(0, 120)}`,
+        report: {
+            broken: `A step Loom ran on the ${subject} "${name}" failed.`,
+            steps: whereItIs,
+            expected: 'The step succeeds.',
+            actual: error,
+        },
+    };
+
     return (
         <div
             role="alert"
@@ -28,7 +51,7 @@ export function StepFailedBanner({
             </div>
             <div className="flex shrink-0 items-center gap-1">
                 <ReportBugDialog
-                    prefill={{ preferLoom: true, ...report }}
+                    prefill={report}
                     trigger={
                         <Button variant="ghost" size="xs" className="text-destructive hover:text-destructive">
                             <Bug data-icon="inline-start" />

@@ -19,27 +19,27 @@ import { type BugReport, bugReportText, emptyBugReport } from '@/lib/bug-report'
 import { requestJson } from '@/lib/http';
 
 /** A Project a Bug report can be filed in: one whose Tracker is GitHub. */
-type Tracker = { id: number; name: string; loom: boolean };
+type ReportProject = { id: number; name: string; loom: boolean };
 
 /** What the report starts with, and where it goes unless the user picks another Project. */
 export type ReportPrefill = {
     title?: string;
     report?: Partial<BugReport>;
-    /** The Project it goes to by default; Loom's own, when Loom is a Project, if this is absent or `preferLoom`. */
+    /** The Project it goes to by default. Loom's own, when Loom is a Project, if this is absent, isn't on GitHub, or `preferLoom`. */
     projectId?: number;
     /** A bug in Loom itself, such as a failed step, goes to Loom's own Tracker when Loom is a Project. */
     preferLoom?: boolean;
 };
 
-function defaultProject(trackers: Tracker[], prefill: ReportPrefill): number | null {
-    const loom = trackers.find((tracker) => tracker.loom);
-    const given = trackers.find((tracker) => tracker.id === prefill.projectId);
+function defaultProject(projects: ReportProject[], prefill: ReportPrefill): number | null {
+    const loom = projects.find((project) => project.loom);
+    const given = projects.find((project) => project.id === prefill.projectId);
 
     if (prefill.preferLoom && loom) {
         return loom.id;
     }
 
-    return (given ?? loom ?? trackers[0])?.id ?? null;
+    return (given ?? loom ?? projects[0])?.id ?? null;
 }
 
 /**
@@ -48,7 +48,7 @@ function defaultProject(trackers: Tracker[], prefill: ReportPrefill): number | n
  */
 export function ReportBugDialog({ trigger, prefill = {} }: { trigger: ReactNode; prefill?: ReportPrefill }) {
     const [open, setOpen] = useState(false);
-    const [trackers, setTrackers] = useState<Tracker[] | null>(null);
+    const [projects, setProjects] = useState<ReportProject[] | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [projectId, setProjectId] = useState<number | null>(null);
     const [title, setTitle] = useState('');
@@ -65,16 +65,16 @@ export function ReportBugDialog({ trigger, prefill = {} }: { trigger: ReactNode;
         setTitle(prefill.title ?? '');
         setReport({ ...emptyBugReport, ...prefill.report });
         setErrors({});
-        setTrackers(null);
+        setProjects(null);
         setLoadError(null);
 
         let current = true;
-        void requestJson<{ projects: Tracker[] }>('GET', '/issue-trackers').then((result) => {
+        void requestJson<{ projects: ReportProject[] }>('GET', '/bug-report-projects').then((result) => {
             if (!current) {
                 return;
             }
             if (result.ok) {
-                setTrackers(result.data.projects);
+                setProjects(result.data.projects);
                 setProjectId(defaultProject(result.data.projects, prefill));
             } else {
                 setLoadError(result.error);
@@ -120,7 +120,7 @@ export function ReportBugDialog({ trigger, prefill = {} }: { trigger: ReactNode;
                     </DialogHeader>
                     <div className="grid gap-1.5">
                         <Label htmlFor={`${id}-project`}>Project</Label>
-                        {trackers === null ? (
+                        {projects === null ? (
                             loadError === null ? (
                                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                                     <Spinner className="size-3.5" />
@@ -129,7 +129,7 @@ export function ReportBugDialog({ trigger, prefill = {} }: { trigger: ReactNode;
                             ) : (
                                 <p className="text-sm text-destructive">{loadError}</p>
                             )
-                        ) : trackers.length === 0 ? (
+                        ) : projects.length === 0 ? (
                             <p className="text-sm text-muted-foreground">
                                 No Project&apos;s Tracker is GitHub issues, so there is nowhere to file a Bug report.
                             </p>
@@ -142,10 +142,10 @@ export function ReportBugDialog({ trigger, prefill = {} }: { trigger: ReactNode;
                                     <SelectValue placeholder="Choose a Project" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {trackers.map((tracker) => (
-                                        <SelectItem key={tracker.id} value={String(tracker.id)}>
-                                            {tracker.name}
-                                            {tracker.loom ? ' (Loom itself)' : ''}
+                                    {projects.map((project) => (
+                                        <SelectItem key={project.id} value={String(project.id)}>
+                                            {project.name}
+                                            {project.loom ? ' (Loom itself)' : ''}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

@@ -7,19 +7,16 @@ use crate::models::Project;
 /// The Projects a Bug report can be filed in, those whose Tracker is GitHub, each with whether it
 /// is Loom itself.
 pub async fn index() -> laravel::Result<Json<Value>> {
-    let mut trackers = Vec::new();
+    let mut projects = Vec::new();
 
     for project in Project::query().order_by(Project::name.asc()).get().await? {
         let Ok(config) = triage::github_tracker(&project).await else {
             continue;
         };
-        let loom = config
-            .github_url
-            .as_deref()
-            .is_some_and(|url| url.eq_ignore_ascii_case(triage::LOOM_REPOSITORY));
+        let loom = triage::is_loom(config.github_url.as_deref());
 
-        trackers.push(json!({ "id": project.id, "name": project.name, "loom": loom }));
+        projects.push(json!({ "id": project.id, "name": project.name, "loom": loom }));
     }
 
-    Ok(Json(json!({ "projects": trackers })))
+    Ok(Json(json!({ "projects": projects })))
 }

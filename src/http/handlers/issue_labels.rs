@@ -1,14 +1,18 @@
 use laravel::prelude::*;
+use serde::Deserialize;
 
 use super::back;
 use crate::factory::triage;
 use crate::models::Project;
 
+#[derive(Deserialize)]
+pub struct IssueParams {
+    issue: i64,
+}
+
 #[laravel::input]
 #[validate(anyone)]
 pub struct Labels {
-    #[validate(required)]
-    issue: i64,
     #[validate(one_of("bug", "enhancement"))]
     category: Option<String>,
     #[validate(
@@ -20,11 +24,15 @@ pub struct Labels {
 }
 
 /// The user triages an Issue themselves: sets its category and state, with a comment of their own.
-pub async fn update(project: Project, Valid(input): Valid<Labels>) -> laravel::Result<Redirect> {
+pub async fn update(
+    project: Project,
+    Params(params): Params<IssueParams>,
+    Valid(input): Valid<Labels>,
+) -> laravel::Result<Redirect> {
     back(
         triage::relabel(
             &project,
-            input.issue,
+            params.issue,
             input.category.as_deref(),
             &input.state,
             input.comment.as_deref(),

@@ -16,7 +16,7 @@ One difference runs through every adapted skill: an agent working for Loom never
 | `to-spec` | Adapted | Ends in `submit_spec` instead of publishing. The spec template is unchanged. |
 | `to-tickets` | Adapted | Ends in `submit_tickets`, which replaces the quiz and the publishing. |
 | `implement` | Adapted | Covers review findings, failing Gates and merge conflicts, and a Quick Effort's design agreed in its Grill Session, which ends with a Bump, its reason and a summary. Leaves Review to Loom, and ends in `finish_work`. |
-| `code-review` | Adapted | Reviews an Effort's whole change against its Base branch and ends in `submit_review`. |
+| `code-review` | Adapted | Reviews an Effort's whole change against its Base branch and ends in `submit_review`. On an Effort without a Spec, the Spec axis reviews against the agreed design or the bug report Loom passes. |
 
 Matt's `implement-spec` and `setup-matt-pocock-skills` have no counterpart here: Loom is the orchestrator, and a Project's `.loom/` folder replaces the setup.
 

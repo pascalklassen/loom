@@ -546,6 +546,158 @@ async fn a_quick_effort_in_an_unversioned_project_finishes_without_a_bump(app: A
     assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().bump, None);
 }
 
+const AGREED: &str = "We agree on a greeting file.";
+const BUILT: &str = "We agreed on a greeting file, and it is there.";
+
+/// Grills a Quick Effort to an agreed design, which the Grill Session then builds and finishes.
+async fn built_in_grill(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
+    let effort = start_effort(app, name, loom_files).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    // The fake Claude Code echoes it, so the Grill closes on the design agreed.
+    app.post(format!("/sessions/{}/messages", grill.id))
+        .json(json!({ "text": AGREED }))
+        .await
+        .assert_redirect();
+    eventually("the Grill's closing message", async || {
+        transcript(grill.id)
+            .await
+            .iter()
+            .any(|event| event.kind == "assistant_text" && event.data["text"] == format!("echo: {AGREED}"))
+            .then_some(())
+    })
+    .await;
+
+    implementing_in_grill(app, &effort).await;
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello!\n");
+    let taken = call_tool(app, &grill, "finish_work", json!({ "summary": BUILT })).await;
+    assert_eq!(taken["isError"], false, "{taken}");
+    session_in_state(grill.id, state::IDLE).await;
+
+    Effort::find_or_fail(effort.id).await.unwrap()
+}
+
+#[laravel::test]
+async fn a_quick_efforts_review_carries_its_summary_and_the_design_agreed_in_grill(app: Application) {
+    let effort = built_in_grill(&app, "quick-review", &[]).await;
+
+    advance(&app, &effort, stage::REVIEW).await;
+    let reviewer = session_of(effort.id, kind::REVIEW).await;
+    let prompt = transcript(reviewer.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert!(prompt.starts_with("/loom:code-review "), "{prompt}");
+    assert!(prompt.contains(&format!("echo: {AGREED}")), "{prompt}");
+    assert!(prompt.contains(BUILT), "{prompt}");
+    assert!(!prompt.contains("# Spec"), "{prompt}");
+    assert!(!prompt.contains("# Tickets"), "{prompt}");
+}
+
+#[laravel::test]
+async fn a_quick_effort_is_fixed_gated_and_merged_like_a_full_one_and_writes_nothing_to_the_local_tracker(
+    app: Application,
+) {
+    let effort = built_in_grill(
+        &app,
+        "quick-merge",
+        &[
+            ("config.yaml", "base_branch: main\n"),
+            ("gates/final.yaml", "when: merge\nrun: git --version\n"),
+        ],
+    )
+    .await;
+
+    app.put(format!("/efforts/{}/bump", effort.id))
+        .json(json!({ "bump": "minor" }))
+        .await
+        .assert_redirect();
+
+    advance(&app, &effort, stage::REVIEW).await;
+    let reviewer = session_of(effort.id, kind::REVIEW).await;
+    session_in_state(reviewer.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &reviewer,
+        "submit_review",
+        json!({ "summary": "One thing.", "findings": [
+            { "axis": "spec", "severity": "important", "title": "No farewell", "detail": "The design has one." },
+        ] }),
+    )
+    .await;
+
+    app.post(format!("/efforts/{}/fixes", effort.id))
+        .json(json!({ "source": "review" }))
+        .await
+        .assert_redirect();
+    let fixer = session_of(effort.id, kind::FIX).await;
+    session_in_state(fixer.id, state::IDLE).await;
+    let fix_prompt = transcript(fixer.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(fix_prompt.contains("No farewell"), "{fix_prompt}");
+    assert!(fix_prompt.contains(BUILT), "{fix_prompt}");
+
+    commit_file(&effort.worktree_path, "farewell.txt", "Bye!\n");
+    call_tool(&app, &fixer, "finish_work", json!({ "summary": "Added the farewell." })).await;
+    assert!(Effort::find_or_fail(effort.id).await.unwrap().review_fixed);
+
+    advance(&app, &effort, stage::GATES).await;
+    eventually("the Merge Gate to pass", async || {
+        GateRun::first_where(GateRun::trigger.eq("merge") & GateRun::status.eq("passed"))
+            .await
+            .unwrap()
+    })
+    .await;
+    settled(effort.id).await;
+
+    advance(&app, &effort, stage::MERGE).await;
+    let writer = session_of(effort.id, kind::PR).await;
+    let prompt = transcript(writer.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(prompt.contains("merge commit message"), "{prompt}");
+    assert!(prompt.contains(BUILT), "{prompt}");
+    assert!(!prompt.contains("# Spec"), "{prompt}");
+    session_in_state(writer.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &writer,
+        "submit_pr_body",
+        json!({ "title": "Greet the user", "body": "Says hello, and bye." }),
+    )
+    .await;
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    let checkout = Path::new(&project.path);
+    assert!(checkout.join("greeting.txt").exists());
+    assert!(checkout.join("farewell.txt").exists());
+    assert_eq!(
+        git(checkout, &["log", "-1", "--format=%B"]),
+        "Greet the user\n\nSays hello, and bye."
+    );
+    assert_eq!(merged.bump.as_deref(), Some("minor"));
+    app.put(format!("/efforts/{}/bump", effort.id))
+        .json(json!({ "bump": "major" }))
+        .await;
+    assert_eq!(
+        Effort::find_or_fail(effort.id).await.unwrap().bump.as_deref(),
+        Some("minor"),
+        "a merged Effort's Bump is settled"
+    );
+    assert!(!checkout.join("docs").exists(), "the Local Tracker wrote nothing");
+    assert_eq!(
+        git(checkout, &["log", "--format=%s", "--", "docs"]),
+        "",
+        "no Tracker commit on the way"
+    );
+}
+
 #[laravel::test]
 async fn the_effort_page_shows_each_sessions_change(app: Application) {
     let effort = start_effort(&app, "session-change", &[]).await;

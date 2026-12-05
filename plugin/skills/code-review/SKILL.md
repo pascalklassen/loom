@@ -6,7 +6,7 @@ description: "Review the changes since a fixed point (an Effort's Base branch, o
 Two-axis review of the diff between `HEAD` and a fixed point:
 
 - **Standards**: does the code conform to this repo's documented coding standards?
-- **Spec**: does the code faithfully implement the Spec?
+- **Spec**: does the code faithfully implement the Spec, or on an Effort without one, the design or bug report Loom passes?
 
 Both axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings and hands them to Loom.
 
@@ -24,7 +24,12 @@ Before going further, confirm the fixed point resolves (`git rev-parse <fixed-po
 
 ### 2. Identify the spec source
 
-Loom puts the Effort's Spec, and its Tickets, in the prompt: that text is the spec source. When the prompt carries none, look in this order:
+Loom puts the Effort's Spec, and its Tickets, in the prompt: that text is the spec source. An Effort without a Spec carries something in its place, and that is the spec source instead:
+
+- **A Quick Effort**: the design agreed in its Grill and the summary of what was built. The Spec axis asks "does this do what we agreed?"
+- **A Bug Effort**: the bug report and the summary of the fix. The Spec axis asks "is this bug fixed, and is it locked in by a regression test?"
+
+When the prompt carries none of these, look in this order:
 
 1. A path the user passed as an argument.
 2. A spec file under `docs/` or `specs/` matching the branch name or feature.
@@ -68,7 +73,7 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 **Spec sub-agent prompt** should include:
 
 - The diff command and commit list.
-- The spec source: the Spec and Ticket text from the prompt pasted in full (the sub-agent has no other access to it), or the path of the spec file.
+- The spec source: the Spec and Ticket text, or the agreed design or bug report standing in for them, from the prompt pasted in full (the sub-agent has no other access to it), or the path of the spec file.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Read only: change no file. Under 400 words."
 - The **finding shape** below.
 

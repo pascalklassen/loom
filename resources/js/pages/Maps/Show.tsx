@@ -336,7 +336,7 @@ function Charted({ map, decisions, efforts }: Pick<ShowProps, 'map' | 'decisions
             )}
             {map.ended_at === null && map.state === 'handing_off' && (
                 <p className="text-sm text-muted-foreground">
-                    Every Decision is settled and the fog is clear. The closing Session is cutting the Map into Efforts.
+                    Every Decision is settled and no Fog is left. The hand-off Session is cutting the Map into Efforts.
                 </p>
             )}
             {map.destination === null && map.state === 'charting' && (

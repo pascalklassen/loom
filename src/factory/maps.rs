@@ -3,7 +3,7 @@
 //! Decisions is resolved on a branch and Worktree of its own, cut from the Map's, which joins the
 //! Map's branch again once the Decision is resolved, unless it is a Prototype: that one's code moves
 //! to a local branch of its own and never merges (ADR 0009). Once nothing is left to decide, the
-//! Map hands off: its closing Session proposes the Efforts that build its Destination.
+//! Map hands off: its hand-off Session proposes the Efforts that build its Destination.
 
 use std::future::Future;
 
@@ -442,7 +442,7 @@ fn way_is_clear(map: &Map, decisions: &[Decision]) -> bool {
     decisions.iter().all(Decision::is_settled) && map.fog.as_array().is_none_or(Vec::is_empty)
 }
 
-/// Moves the Map on to Handing off and opens its closing Session, which cuts the Map into Efforts
+/// Moves the Map on to Handing off and opens its hand-off Session, which cuts the Map into Efforts
 /// from the Map and every resolved Decision's answer. The caller holds the Map's lock.
 async fn hand_off(mut map: Map, config: &ProjectConfig, decisions: &[Decision]) -> laravel::Result<()> {
     let setup = config.stage("hand_off");

@@ -59,7 +59,7 @@ Loom's guess, as a range, at how much of the 5-hour window a Ticket will use, or
 _Avoid_: Cost, budget
 
 **Session**:
-One resumable Claude Code conversation. A Chat is one Session; an Effort owns several.
+One resumable Claude Code conversation. A Chat is one Session; an Effort or a Map owns several.
 _Avoid_: Run, thread
 
 **Chat**:
@@ -73,6 +73,42 @@ _Avoid_: Feature, task, workflow, pipeline
 **Stage**:
 One step of an Effort. Only the user moves an Effort from one Stage to the next.
 _Avoid_: Step, phase
+
+**Route**:
+The Stages an Effort travels: Full, Quick or Bug. The user chooses it when the Effort starts and may change it between Full and Quick when the Effort leaves Grill.
+_Avoid_: Workflow, flow, type, track
+
+**Map**:
+A piece of work in a Project too big and too unclear for one Effort, which resolves Decisions until the way to its Destination is clear and then hands off Efforts. A Map never builds code itself: it merges only its documents.
+_Avoid_: Epic, initiative, roadmap, wayfinder
+
+**Destination**:
+What reaching the end of a Map looks like: the Efforts, or the decision, that it is finding its way to.
+_Avoid_: Goal, outcome
+
+**Decision**:
+One open question of a Map, small enough for a single Session, resolved by research, a prototype, grilling, or a task that must be done before a decision can be made.
+_Avoid_: Ticket, decision ticket, waypoint
+
+**HITL**:
+A Decision that needs the user in the loop to resolve: a grilling, a Prototype, or a task only the user can do. It waits on the Frontier until the user starts it.
+_Avoid_: Interactive, manual
+
+**AFK**:
+A Decision Claude Code can resolve alone, such as research or a task it can do itself. Loom starts it once it is on the Frontier.
+_Avoid_: Autonomous, background, unattended
+
+**Frontier**:
+The open Decisions of a Map that nothing blocks any more: each Decision blocking them is resolved or out of scope.
+_Avoid_: Ready, takeable, queue
+
+**Fog**:
+What a Map knows is coming but can't yet phrase as a Decision, listed on the Map as Not yet specified. A Map hands off only once no Fog is left.
+_Avoid_: Unknowns, backlog
+
+**Prototype**:
+Throwaway code that answers one design question, kept on a local branch of its own and never merged. Only the verdict it reached carries on.
+_Avoid_: Spike, mockup, demo
 
 **Base branch**:
 The branch of a Project that its Efforts merge into. In a Folder Project, it is the folder itself.
@@ -105,7 +141,7 @@ One vertical slice of a Spec, small enough for a single Session, that names the 
 _Avoid_: Slice, issue, task
 
 **Draft**:
-Something that waits for the user's approval before Loom acts on it: a Spec or a set of Tickets that Claude Code has submitted, or a Release that Loom has prepared.
+Something that waits for the user's approval before Loom acts on it: a Spec, a set of Tickets, a charted Map or the Efforts a Map hands off that Claude Code has submitted, or a Release that Loom has prepared.
 _Avoid_: Proposal, submission
 
 **Release**:
@@ -117,7 +153,7 @@ The number a Release carries, following the Project's versioning scheme.
 _Avoid_: Tag
 
 **Bump**:
-How far an Effort moves the Version: major, minor, patch or none. Claude Code proposes it with the Spec and the user may change it until the Effort merges. A Release takes the largest Bump of its Efforts, unless the user overrides it.
+How far an Effort moves the Version: major, minor, patch or none. Claude Code proposes it with the Spec, or with the finished work on a Route without one, and the user may change it until the Effort merges. A Release takes the largest Bump of its Efforts, unless the user overrides it.
 _Avoid_: Increment, release type
 
 **Release branch**:
@@ -182,16 +218,35 @@ _Avoid_: Save, sync
 Loom brings a Chat's Project level with its remote when a Commit couldn't be published because the remote moved ahead: in git by rebasing onto it, in SVN by updating. Conflicts go to the Chat to resolve, or to a new Chat in the Project when it has ended.
 _Avoid_: Update, sync, catch up
 
+## Effort states
+
+**Blocked**:
+An Effort a Map handed off that waits for the Efforts blocking it to merge or End. It has no branch or Session yet, and the user starts it once nothing blocks it.
+
 ## Effort actions
 
 **End**:
 Gives up an Effort before it merges. Loom ends its Sessions, removes its Worktrees and branches, and closes its pull request and issues. The Effort can still be read but no longer moves.
 _Avoid_: Cancel, abandon, delete
 
+## Routes
+
+**Full**:
+The Route for work that takes several Sessions: Grill, Spec, Tickets, Implement, Review, Gates, Merge.
+
+**Quick**:
+The Route for work one Session can build without a Spec: Grill, Implement, Review, Gates, Merge.
+
+**Bug**:
+The Route for something broken, starting from a bug report instead of an idea: Diagnose, Review, Gates, Merge.
+
 ## Stages
 
 **Grill**:
 The user and Claude Code interview each other until the Effort's design is agreed.
+
+**Diagnose**:
+Claude Code builds a feedback loop that reproduces the bug, finds its cause and fixes it with a regression test.
 
 **Spec**:
 The agreed design is written up as a Spec.
@@ -200,7 +255,7 @@ The agreed design is written up as a Spec.
 The Spec is broken into Tickets.
 
 **Implement**:
-Claude Code builds the Tickets, several at a time, each in its own Worktree, and Loom merges each finished Ticket into the Effort's branch.
+Claude Code builds the Tickets, several at a time, each in its own Worktree, and Loom merges each finished Ticket into the Effort's branch. On the Quick Route, the Grill's Session builds the agreed design itself, in the Effort's Worktree.
 
 **Review**:
 Claude Code reviews the Effort's whole change, and its findings are fixed.
@@ -210,6 +265,28 @@ Loom runs the Project's Gates against the Effort's change.
 
 **Merge**:
 The Effort's change is merged into the Base branch, through a pull request or by Loom itself.
+
+## Map states
+
+**Charting**:
+In the Map's Charting Session, Claude Code and the user name the Map's Destination and its first Decisions, which wait as a Draft.
+
+**Wayfinding**:
+The Map's Decisions are resolved, each in its own Session, until none is open and nothing is left unspecified.
+
+**Handing off**:
+The Map's hand-off Session proposes the Efforts it hands off, which wait as a Draft, and its documents merge into the Base branch.
+
+**Done**:
+The Map has handed off its Efforts and merged its documents.
+
+## Map actions
+
+**End**:
+Gives up a Map. Loom ends its Sessions and removes its Worktrees and branches, and the Efforts it already handed off carry on.
+
+**Reopen**:
+Puts a resolved Decision back on the Map, to be resolved again.
 
 ## Release states
 

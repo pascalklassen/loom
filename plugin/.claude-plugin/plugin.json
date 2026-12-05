@@ -22,6 +22,7 @@
         "./skills/wayfinder",
         "./skills/diagnosing-bugs",
         "./skills/research",
+        "./skills/prototype",
         "./skills/to-efforts"
     ]
 }

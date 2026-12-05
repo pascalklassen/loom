@@ -4,7 +4,7 @@ use serde_json::json;
 
 use crate::factory::maps;
 use crate::models::decision::state as decision_state;
-use crate::models::{Account, Decision, Draft, Map, Project, Session};
+use crate::models::{Account, Decision, Draft, Effort, Map, Project, Session};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -52,11 +52,14 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
                 "notes": map.notes,
                 "fog": map.fog,
                 "out_of_scope": map.out_of_scope,
+                "pr_number": map.pr_number,
+                "pr_url": map.pr_url,
             }),
             project => json!({ "id": project.id, "name": project.name, "folder": project.is_folder() }),
             claude => hub.info(Account::current_id().await?),
             decisions => charted(&maps::decisions_of(map.id).await?),
             drafts,
+            efforts => handed_off(&map).await?,
             sessions => sessions_of(&map).await?,
         },
     ))
@@ -98,6 +101,27 @@ fn charted(decisions: &[Decision]) -> serde_json::Value {
         "blocked": group(&|decision| !decision.is_settled() && !decision.is_on_frontier(decisions)),
         "ruled_out": group(&|decision| decision.is_ruled_out()),
     })
+}
+
+/// The Efforts the Map handed off, in the order it proposed them.
+async fn handed_off(map: &Map) -> laravel::Result<Vec<serde_json::Value>> {
+    Ok(Effort::query()
+        .filter(Effort::map_id.eq(map.id))
+        .order_by(Effort::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|effort| {
+            json!({
+                "id": effort.id,
+                "title": effort.title,
+                "route": effort.route,
+                "stage": effort.stage,
+                "blocked": effort.blocked,
+                "ended": effort.ended_at.is_some(),
+            })
+        })
+        .collect())
 }
 
 /// The Map's Sessions, each with what its side panel shows.

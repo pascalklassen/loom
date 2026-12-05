@@ -26,8 +26,8 @@ import {
     mapStateLabels,
     releaseStateLabels,
     routeLabels,
+    effortStanding,
     sessionStateLabels,
-    stageLabels,
     timeAgo,
 } from '@/lib/labels';
 import { cn } from '@/lib/utils';
@@ -92,6 +92,7 @@ type ShowProps = {
         title: string;
         route: Route;
         stage: Stage;
+        blocked: boolean;
         ended: boolean;
         needs_you: boolean;
         updated_at: string;
@@ -846,7 +847,7 @@ export default function Show({ project, config, chats, efforts, maps, releases }
                                             {routeLabels[effort.route]}
                                         </span>
                                         <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
-                                            {effort.ended ? 'Ended' : stageLabels[effort.stage]}
+                                            {effortStanding(effort)}
                                         </span>
                                         <span className="hidden w-28 shrink-0 text-right text-xs text-muted-foreground sm:inline">
                                             {timeAgo(effort.updated_at)}

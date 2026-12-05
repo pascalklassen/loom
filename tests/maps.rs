@@ -5,7 +5,7 @@ use std::path::Path;
 use app::models::decision::{kind as decision_kind, state as decision_state};
 use app::models::map::state as map_state;
 use app::models::session::{kind, state};
-use app::models::{Decision, Draft, Map, Project, Session};
+use app::models::{Decision, Draft, Effort, Map, Project, Session};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, latest_session, plain_folder, repository, session_in_state, transcript};
@@ -1908,4 +1908,336 @@ async fn the_local_tracker_publishes_the_map_and_its_decisions_on_the_maps_branc
         git(worktree, &["log", "-1", "--format=%s"]),
         "docs: Plugin API shape is open again"
     );
+}
+
+/// A Map that resolved a grilling, a research and a prototype Decision and is handing off: the
+/// research Decision wrote its note, and the prototype's code moved to its Prototype branch.
+async fn handing_off_with_every_kind(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> (Map, Session) {
+    let map = wayfinding_with(
+        app,
+        name,
+        loom_files,
+        json!([
+            grilling("Plugin API shape", &[]),
+            research("Which sandbox", &[]),
+            prototype("Sandbox spike", &[]),
+        ]),
+    )
+    .await;
+
+    let sandbox = running(map.id, "Which sandbox").await;
+    commit_file(
+        sandbox.worktree_path.as_deref().unwrap(),
+        "docs/efforts/research/which-sandbox.md",
+        "# Which sandbox\n\nWasmtime [1].\n",
+    );
+    let sandbox_session = Session::find_or_fail(sandbox.session_id.unwrap()).await.unwrap();
+    resolve(app, &sandbox_session, "Wasmtime").await;
+    resolved(map.id, "Which sandbox").await;
+
+    let (spike, spike_session) = start_decision(app, map.id, "Sandbox spike").await;
+    commit_file(
+        spike.worktree_path.as_deref().unwrap(),
+        "prototype/sandbox.html",
+        "<p>PROTOTYPE</p>\n",
+    );
+    resolve(app, &spike_session, "Fast enough").await;
+    resolved(map.id, "Sandbox spike").await;
+
+    let (_, api_session) = start_decision(app, map.id, "Plugin API shape").await;
+    resolve_with(
+        app,
+        map.id,
+        &api_session,
+        "Plugin API shape",
+        json!({ "fog_graduated": ["How plugins are distributed"] }),
+    )
+    .await;
+
+    let session = handing_off(map.id).await;
+
+    (Map::find_or_fail(map.id).await.unwrap(), session)
+}
+
+async fn approve_efforts(app: &Application, map: &Map, session: &Session, efforts: Value) -> Map {
+    let submitted = call_tool(app, session, "submit_efforts", json!({ "efforts": efforts })).await;
+    assert_eq!(submitted["isError"], false, "{submitted}");
+    decide(app, &pending_efforts(map.id).await, json!({ "decision": "approve" })).await;
+
+    settled(map.id).await
+}
+
+async fn effort_titled(map_id: i64, title: &str) -> Effort {
+    Effort::first_where(Effort::map_id.eq(map_id) & Effort::title.eq(title))
+        .await
+        .unwrap()
+        .expect("the handed-off Effort")
+}
+
+async fn first_session_of(effort_id: i64) -> Session {
+    let session = eventually("the Effort's first Session", async || {
+        Session::first_where(Session::effort_id.eq(effort_id)).await.unwrap()
+    })
+    .await;
+    eventually("its first prompt", async || {
+        (!transcript(session.id).await.is_empty()).then_some(())
+    })
+    .await;
+
+    session
+}
+
+#[laravel::test]
+async fn approving_the_efforts_merges_the_maps_documents_into_the_base_branch_and_then_creates_them(app: Application) {
+    let (map, hand_off) = handing_off_with_every_kind(&app, "hand-over", &[]).await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let repository = Path::new(&project.path);
+    let map_file = format!("docs/efforts/{}/map.md", map.slug);
+    let prototype_branch = format!("prototype/{}-sandbox-spike", map.slug);
+    assert!(
+        git(repository, &["ls-tree", "-r", "--name-only", "main"])
+            .lines()
+            .all(|file| file != map_file)
+    );
+
+    let map = approve_efforts(
+        &app,
+        &map,
+        &hand_off,
+        json!([
+            proposed(
+                "Plugin loader",
+                "full",
+                &["Plugin API shape", "Which sandbox", "Sandbox spike"],
+                &[]
+            ),
+            proposed("Manifest checks", "quick", &["Plugin API shape"], &[1]),
+            proposed("Loader crash", "bug", &[], &[]),
+        ]),
+    )
+    .await;
+
+    assert_eq!(map.error, None);
+    assert_eq!(map.state, map_state::DONE);
+    for file in [map_file.as_str(), "docs/efforts/research/which-sandbox.md"] {
+        assert!(
+            git(repository, &["ls-tree", "-r", "--name-only", "main"])
+                .lines()
+                .any(|line| line == file),
+            "{file} merged into the Base branch"
+        );
+    }
+    assert!(
+        !git(repository, &["ls-tree", "-r", "--name-only", "main"]).contains("prototype/sandbox.html"),
+        "a Prototype never merges"
+    );
+
+    // An unblocked Effort starts at its Route's first Stage, forked from a Base with the documents.
+    let loader = effort_titled(map.id, "Plugin loader").await;
+    assert_eq!((loader.route.as_str(), loader.stage.as_str()), ("full", "grill"));
+    assert!(!loader.blocked);
+    assert!(Path::new(&loader.worktree_path).join(&map_file).exists());
+    let grill = first_session_of(loader.id).await;
+    assert_eq!(grill.kind, kind::GRILL);
+    let prompt = transcript(grill.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(
+        prompt.starts_with("/loom:grill-with-docs Plugin loader\n\nBuild Plugin loader.\n\n"),
+        "{prompt}"
+    );
+    for part in [
+        "## The Map's Decisions this Effort rests on",
+        "The Map \"Plugin system\" handed this Effort off",
+        "### Plugin API shape\n\nKind: grilling\n\nPlugin API shape?\n\n**Answer**\n\nWe decided: narrow.",
+        "### Which sandbox\n\nKind: research, its note at `docs/efforts/research/which-sandbox.md`\n\nWhich sandbox?\n\n**Answer**\n\nWe decided: Wasmtime.",
+        &format!(
+            "### Sandbox spike\n\nKind: prototype, its code on the local Prototype branch `{prototype_branch}`\n\nSandbox spike?\n\n**Answer**\n\nWe decided: Fast enough."
+        ),
+    ] {
+        assert!(prompt.contains(part), "the first prompt lacks {part:?}:\n{prompt}");
+    }
+
+    let crash = effort_titled(map.id, "Loader crash").await;
+    assert_eq!(crash.stage, "diagnose");
+    let diagnose = first_session_of(crash.id).await;
+    assert_eq!(diagnose.kind, kind::DIAGNOSE);
+    let prompt = transcript(diagnose.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        prompt.starts_with("/loom:diagnosing-bugs Loader crash\n\nBuild Loader crash."),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("## The Map's Decisions"), "{prompt}");
+
+    // A blocked Effort waits with no branch, Worktree or Session.
+    let checks = effort_titled(map.id, "Manifest checks").await;
+    assert!(checks.blocked);
+    assert_eq!((checks.route.as_str(), checks.stage.as_str()), ("quick", "grill"));
+    assert_eq!(checks.blockers(), vec![loader.id]);
+    assert_eq!(git(repository, &["branch", "--list", &checks.branch]), "");
+    assert!(!Path::new(&checks.worktree_path).exists());
+    assert_eq!(
+        Session::query()
+            .filter(Session::effort_id.eq(checks.id))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+
+    // The Map is done: its Sessions ended, its Worktree, branch and Prototype branches gone.
+    assert_eq!(session_in_state(hand_off.id, state::ENDED).await.state, state::ENDED);
+    assert_eq!(git(repository, &["branch", "--list", &map.branch]), "");
+    assert_eq!(git(repository, &["branch", "--list", "prototype/*"]), "");
+    assert!(!Path::new(&map.worktree_path).exists());
+    assert_eq!(
+        Draft::first_where(Draft::map_id.eq(map.id) & Draft::kind.eq("efforts"))
+            .await
+            .unwrap()
+            .unwrap()
+            .status,
+        "approved"
+    );
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("map.state", map_state::DONE)
+        .has_count("efforts", 3)
+        .equals("efforts.0.title", "Plugin loader")
+        .equals("efforts.0.stage", "grill")
+        .equals("efforts.1.title", "Manifest checks")
+        .equals("efforts.1.blocked", true);
+    app.get(format!("/efforts/{}", loader.id))
+        .await
+        .assert_inertia()
+        .equals("effort.map.id", map.id)
+        .equals("effort.map.title", "Plugin system")
+        .has_count("effort.map.decisions", 3)
+        .equals("effort.map.decisions.0.title", "Plugin API shape")
+        .equals("effort.map.decisions.0.gist", "Narrow")
+        .equals("effort.blocked", false);
+    app.get(format!("/efforts/{}", checks.id))
+        .await
+        .assert_inertia()
+        .equals("effort.blocked", true)
+        .equals("effort.blocked_by.0.title", "Plugin loader")
+        .equals("effort.next", Value::Null)
+        .equals("effort.map.decisions.0.title", "Plugin API shape");
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("efforts.1.title", "Manifest checks")
+        .equals("efforts.1.blocked", true);
+
+    // Ending the done Map is refused, and leaves the Efforts it handed off alone.
+    app.delete(format!("/maps/{}", map.id)).await;
+    assert_eq!(Effort::find_or_fail(loader.id).await.unwrap().ended_at, None);
+    assert_ne!(Session::find_or_fail(grill.id).await.unwrap().state, state::ENDED);
+    assert!(Path::new(&loader.worktree_path).exists());
+}
+
+#[laravel::test]
+async fn a_failing_merge_gate_merges_nothing_and_creates_no_efforts(app: Application) {
+    let (map, hand_off) = handing_off_with_every_kind(
+        &app,
+        "hand-over-gate",
+        &[(
+            "gates/final.yaml",
+            "when: merge\nrun: git rev-parse --verify no-such-ref\n",
+        )],
+    )
+    .await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let main_before = git(Path::new(&project.path), &["rev-parse", "main"]);
+
+    let map = approve_efforts(
+        &app,
+        &map,
+        &hand_off,
+        json!([proposed("Plugin loader", "quick", &["Plugin API shape"], &[])]),
+    )
+    .await;
+
+    let error = map.error.clone().expect("the failed merge");
+    assert!(error.contains("The Gate `final` did not pass"), "{error}");
+    assert_eq!(map.state, map_state::HANDING_OFF);
+    assert_eq!(git(Path::new(&project.path), &["rev-parse", "main"]), main_before);
+    assert_eq!(Effort::query().count().await.unwrap(), 0);
+    assert_eq!(
+        pending_efforts(map.id).await.payload["efforts"][0]["title"],
+        "Plugin loader"
+    );
+    assert!(Path::new(&map.worktree_path).exists());
+    assert_ne!(git(Path::new(&project.path), &["branch", "--list", "prototype/*"]), "");
+}
+
+#[laravel::test]
+async fn a_map_that_hands_off_no_efforts_is_done_with_its_documents_merged(app: Application) {
+    let (map, hand_off) = handed_off(&app, "hand-over-none").await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+
+    let map = approve_efforts(&app, &map, &hand_off, json!([])).await;
+
+    assert_eq!(map.error, None);
+    assert_eq!(map.state, map_state::DONE);
+    assert_eq!(Effort::query().count().await.unwrap(), 0);
+    assert!(
+        git(Path::new(&project.path), &["ls-tree", "-r", "--name-only", "main"])
+            .contains(&format!("docs/efforts/{}/map.md", map.slug))
+    );
+    assert!(!Path::new(&map.worktree_path).exists());
+}
+
+#[laravel::test]
+async fn a_folder_projects_map_hands_its_documents_off_into_the_folder(app: Application) {
+    let folder = plain_folder("hand-over-folder");
+    let project = register(&app, &folder).await;
+    eventually("the first Snapshot", async || {
+        Project::find_or_fail(project.id)
+            .await
+            .unwrap()
+            .snapshot_state
+            .filter(|state| state == "done")
+    })
+    .await;
+    let map = post_map(&app, &project).await;
+    let chart = chart_session(map.id).await;
+    session_in_state(chart.id, state::IDLE).await;
+    let mut chart_with = charted("Loom loads plugins.");
+    chart_with["fog"] = json!([]);
+    chart_with["decisions"] = json!([grilling("Plugin API shape", &[])]);
+    call_tool(&app, &chart, "submit_map", chart_with).await;
+    decide(&app, &pending_draft(map.id).await, json!({ "decision": "approve" })).await;
+
+    let (decision, session) = start_decision(&app, map.id, "Plugin API shape").await;
+    commit_file(
+        decision.worktree_path.as_deref().unwrap(),
+        "GLOSSARY.md",
+        "**Plugin**:\nCode a user adds to Loom.\n",
+    );
+    resolve(&app, &session, "Narrow").await;
+    let hand_off = handing_off(map.id).await;
+
+    let map = approve_efforts(
+        &app,
+        &map,
+        &hand_off,
+        json!([proposed("Plugin loader", "quick", &["Plugin API shape"], &[])]),
+    )
+    .await;
+
+    assert_eq!(map.error, None);
+    assert_eq!(map.state, map_state::DONE);
+    assert_eq!(
+        std::fs::read_to_string(folder.join("GLOSSARY.md")).unwrap(),
+        "**Plugin**:\nCode a user adds to Loom.\n",
+        "the Map's documents landed in the folder"
+    );
+    assert!(!folder.join(".git").exists());
+
+    let loader = effort_titled(map.id, "Plugin loader").await;
+    assert!(Path::new(&loader.worktree_path).join("GLOSSARY.md").exists());
+    first_session_of(loader.id).await;
 }

@@ -110,10 +110,7 @@ pub async fn start(
     }
 
     let config = project_config::load(project).await;
-    let first = route::stages(route)[0];
-    let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
-    let branch = format!("loom/{slug}");
-    let worktree = worktree_path(project, &slug)?;
+    let (slug, branch, worktree) = place(project, title)?;
 
     cut_from_base(project, &config, &branch, &worktree).await?;
 
@@ -125,45 +122,130 @@ pub async fn start(
         branch: branch,
         worktree_path: &worktree,
         route: route,
-        stage: first,
+        stage: route::stages(route)[0],
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.and_then(|choice| choice.reasoning_level),
     })
     .await?;
 
+    open_first_stage(&effort, &config).await?;
+
+    Ok(effort)
+}
+
+/// An Effort a Map hands off: what it builds, the ids of the Map's Decisions it rests on, and the
+/// ids of the Efforts that must merge before it starts.
+pub(super) struct HandedOff<'a> {
+    pub title: &'a str,
+    pub idea: &'a str,
+    pub route: &'a str,
+    pub map_id: i64,
+    pub decision_ids: Vec<i64>,
+    pub blocked_by: Vec<i64>,
+}
+
+/// Creates an Effort a Map hands off. With no blockers it starts at once, as any Effort does; with
+/// blockers it is Blocked, with no branch, Worktree or Session until it starts.
+pub(super) async fn hand_off(
+    project: &Project,
+    config: &ProjectConfig,
+    handed: HandedOff<'_>,
+) -> laravel::Result<Effort> {
+    let (slug, branch, worktree) = place(project, handed.title)?;
+    let blocked = !handed.blocked_by.is_empty();
+
+    if !blocked {
+        cut_from_base(project, config, &branch, &worktree).await?;
+    }
+
+    let effort = create!(Effort {
+        project_id: project.id,
+        title: handed.title,
+        idea: handed.idea,
+        slug: slug,
+        branch: branch,
+        worktree_path: &worktree,
+        route: handed.route,
+        stage: route::stages(handed.route)[0],
+        map_id: handed.map_id,
+        decision_ids: (Some(serde_json::json!(handed.decision_ids))),
+        blocked_by: (Some(serde_json::json!(handed.blocked_by))),
+        blocked: blocked,
+    })
+    .await?;
+
+    if !blocked {
+        open_first_stage(&effort, config).await?;
+    }
+
+    hub().await?.changed("efforts", effort.id);
+
+    Ok(effort)
+}
+
+/// A new Effort's slug, and the branch and Worktree it gets from it.
+fn place(project: &Project, title: &str) -> laravel::Result<(String, String, String)> {
+    let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
+    let branch = format!("loom/{slug}");
+    let worktree = worktree_path(project, &slug)?;
+
+    Ok((slug, branch, worktree))
+}
+
+/// Opens the Session of the Effort's first Stage in its Worktree, with its idea, and with the
+/// Decisions it rests on when a Map handed it off.
+async fn open_first_stage(effort: &Effort, config: &ProjectConfig) -> laravel::Result<()> {
+    let first = effort.stage.as_str();
     let (session_kind, label) = if first == stage::DIAGNOSE {
         (kind::DIAGNOSE, "Diagnose")
     } else {
         (kind::GRILL, "Grill")
     };
     let session = open_session(
-        &effort,
-        &config,
+        effort,
+        config,
         session_kind,
         first,
-        format!("{label}: {title}"),
-        &worktree,
+        format!("{label}: {}", effort.title),
+        &effort.worktree_path,
         None,
     )
     .await?;
-    let mut prompt = format!("/{} {title}\n\n{}", config.stage(first).skill, idea.trim());
+    let mut prompt = format!(
+        "/{} {}
+
+{}",
+        config.stage(first).skill,
+        effort.title,
+        effort.idea.trim()
+    );
+
+    if let Some(map_id) = effort.map_id {
+        prompt.push_str(
+            "
+
+",
+        );
+        prompt.push_str(&super::maps::briefing(map_id, &effort.rests_on()).await?);
+    }
 
     // Diagnose fixes the bug in the Worktree it starts in.
     if first == stage::DIAGNOSE {
         prompt.push_str(&format!(
-            "\n\nYou are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
+            "
+
+You are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
             effort.branch
         ));
     }
 
-    hub().await?.send(session.id, prompt.trim()).await?;
-
-    Ok(effort)
+    hub().await?.send(session.id, prompt.trim()).await
 }
 
 /// The button the Effort's page offers to move it on, if its Stage has one.
 pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Option<Next>> {
-    if effort.ended_at.is_some() {
+    // A Blocked Effort hasn't started its first Stage, so there is nothing to move on from.
+    if effort.ended_at.is_some() || effort.blocked {
         return Ok(None);
     }
 
@@ -1707,6 +1789,7 @@ async fn latest_merge_runs(checked: gates::Checked) -> laravel::Result<Vec<GateR
     let whose = match checked {
         gates::Checked::Effort { effort_id, .. } => GateRun::effort_id.eq(effort_id),
         gates::Checked::Release(release_id) => GateRun::release_id.eq(release_id),
+        gates::Checked::Map(map_id) => GateRun::map_id.eq(map_id),
     };
     let runs = GateRun::query()
         .filter(whose & GateRun::trigger.eq("merge"))

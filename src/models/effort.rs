@@ -43,6 +43,15 @@ pub struct Effort {
     pub bump_reason: Option<String>,
     /// The Release the Effort went out in, once one was cut after it merged.
     pub release_id: Option<i64>,
+    /// The Map that handed the Effort off, and the ids of its Decisions the Effort rests on.
+    pub map_id: Option<i64>,
+    pub decision_ids: Option<serde_json::Value>,
+    /// The ids of the Efforts that must merge before this one can start.
+    pub blocked_by: Option<serde_json::Value>,
+    /// Waiting on its blockers, beside its Stage: it has no branch, Worktree or Session yet, and
+    /// `branch` and `worktree_path` are where they will go once it starts.
+    #[default]
+    pub blocked: bool,
     /// The patch of its Change, kept once its branch is about to go. Served instead of git's.
     #[serde(skip)]
     pub frozen_patch: Option<String>,
@@ -54,6 +63,16 @@ impl Effort {
     /// An Effort that merged or was ended: nothing moves it on any more.
     pub fn is_over(&self) -> bool {
         self.ended_at.is_some() || self.stage == stage::DONE
+    }
+
+    /// The ids of the Decisions of its Map the Effort rests on.
+    pub fn rests_on(&self) -> Vec<i64> {
+        ids(self.decision_ids.as_ref())
+    }
+
+    /// The ids of the Efforts blocking this one.
+    pub fn blockers(&self) -> Vec<i64> {
+        ids(self.blocked_by.as_ref())
     }
 
     /// The title of the Merge write-up, the pull request's or the merge commit's, which falls back
@@ -87,6 +106,12 @@ impl Effort {
                 .to_owned(),
         )
     }
+}
+
+fn ids(value: Option<&serde_json::Value>) -> Vec<i64> {
+    value
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default()
 }
 
 pub mod stage {

@@ -129,6 +129,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
             "title": effort.title,
             "route": effort.route,
             "stage": effort.stage,
+            "blocked": effort.blocked,
             "ended": effort.ended_at.is_some(),
             "needs_you": efforts::needs_you(&effort).await?,
             "updated_at": effort.updated_at,

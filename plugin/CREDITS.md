@@ -12,7 +12,7 @@ One difference runs through every adapted skill: an agent working for Loom never
 | `tdd` | Near-verbatim | Skill cross-references only. `tests.md` and `mocking.md` are unchanged. |
 | `pr` | Near-verbatim | Finishes by calling `submit_pr_body`. Its own credits are in [`skills/pr/CREDITS.md`](skills/pr/CREDITS.md). |
 | `grilling` | Adapted | Each round is presented with `ask_questions`; Matt's markdown format is the fallback. |
-| `grill-with-docs` | Adapted | Calls the `loom:` skills, and stops once the design is agreed, recommending the Quick or Full Route with a one-line reason through `recommend_route`. May hand research to a background agent through `loom:research`. Never builds a prototype: when a question needs one, it says the work is foggier than an Effort and may want a Map. |
+| `grill-with-docs` | Adapted | Calls the `loom:` skills, and stops once the design is agreed, recommending the Quick or Full Route with a one-line reason through `recommend_route`. When a Map hands the Effort off, starts from the Decisions Loom's prompt carries instead of re-asking what they settled. May hand research to a background agent through `loom:research`. Never builds a prototype: when a question needs one, it says the work is foggier than an Effort and may want a Map. |
 | `to-spec` | Adapted | Ends in `submit_spec` instead of publishing. The spec template is unchanged. |
 | `to-tickets` | Adapted | Ends in `submit_tickets`, which replaces the quiz and the publishing. |
 | `implement` | Adapted | Covers review findings, failing Gates and merge conflicts, and a Quick Effort's design agreed in its Grill Session, which ends with a Bump, its reason and a summary. Leaves Review to Loom, and ends in `finish_work`. |

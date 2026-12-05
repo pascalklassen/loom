@@ -22,6 +22,9 @@ pub struct Map {
     pub out_of_scope: serde_json::Value,
     /// The Map's issue on the Tracker, once it is published.
     pub issue_number: Option<i64>,
+    /// The pull request the Map's documents merge by, once it is open.
+    pub pr_number: Option<i64>,
+    pub pr_url: Option<String>,
     pub busy: Option<String>,
     pub error: Option<String>,
     pub created_at: Timestamp,

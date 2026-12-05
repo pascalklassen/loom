@@ -54,6 +54,15 @@ export const stageLabels: Record<Stage, string> = {
     done: 'Done',
 };
 
+/** Where an Effort stands in a list: Ended, Blocked before its first Stage, or its Stage. */
+export function effortStanding(effort: { stage: Stage; ended: boolean; blocked: boolean }): string {
+    if (effort.ended) {
+        return 'Ended';
+    }
+
+    return effort.blocked ? 'Blocked' : stageLabels[effort.stage];
+}
+
 export const routeLabels: Record<Route, string> = {
     full: 'Full',
     quick: 'Quick',

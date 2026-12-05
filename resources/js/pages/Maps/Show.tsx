@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { CircleAlert, CircleSlash, Ellipsis, GitBranch } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { effortsPayload, mapPayload, sessionsOfKind } from '@/lib/effort';
-import { decisionKindLabels, mapStateLabels, routeLabels } from '@/lib/labels';
+import { decisionKindLabels, effortStanding, mapStateLabels, routeLabels } from '@/lib/labels';
 import type {
     ClaudeInfo,
     DecisionKind,
@@ -23,6 +23,7 @@ import type {
     Draft,
     EffortsDraftPayload,
     EffortSession,
+    ListedEffort,
     MapDraftPayload,
     MapState,
 } from '@/types';
@@ -63,6 +64,9 @@ type ShowProps = {
         /** What is not yet specified. */
         fog: string[];
         out_of_scope: string[];
+        /** The pull request the Map's documents merge by, once it is open. */
+        pr_number: number | null;
+        pr_url: string | null;
     };
     project: { id: number; name: string; folder: boolean };
     claude: ClaudeInfo;
@@ -77,6 +81,8 @@ type ShowProps = {
     };
     /** The Map's Drafts, newest first. */
     drafts: Draft[];
+    /** The Efforts the Map handed off, in the order it proposed them. */
+    efforts: ListedEffort[];
     sessions: EffortSession[];
 };
 
@@ -121,7 +127,7 @@ function DecisionItem({
     children?: ReactNode;
 }) {
     return (
-        <li className="flex items-start gap-2">
+        <li id={`decision-${decision.id}`} className="flex scroll-mt-4 items-start gap-2">
             <details className="group min-w-0 flex-1">
                 <summary className="flex cursor-pointer list-none flex-col gap-0.5 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
                     <span className="text-sm font-medium">{decision.title}</span>
@@ -203,12 +209,43 @@ function frontierLine(decision: ShownDecision): ReactNode {
     return decision.gist !== null ? `Reopened, was: ${decision.gist}` : null;
 }
 
+/** The Efforts the Map handed off, each linking to its page. */
+function HandedOff({ efforts }: { efforts: ListedEffort[] }) {
+    return (
+        <Part title="Efforts">
+            <ul className="-mx-2 flex flex-col">
+                {efforts.map((effort) => (
+                    <li key={effort.id}>
+                        <Link
+                            href={`/efforts/${effort.id}`}
+                            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+                        >
+                            <span className="min-w-0 flex-1 truncate font-medium">{effort.title}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{routeLabels[effort.route]}</span>
+                            <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
+                                {effortStanding(effort)}
+                            </span>
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+        </Part>
+    );
+}
+
 /** The Map at low resolution: where it leads, the Decisions on the way there, and the fog left. */
-function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
+function Charted({ map, decisions, efforts }: Pick<ShowProps, 'map' | 'decisions' | 'efforts'>) {
     const wayfinding = map.ended_at === null && map.state === 'wayfinding';
 
     return (
         <>
+            {efforts.length > 0 && <HandedOff efforts={efforts} />}
+            {map.state === 'done' && efforts.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                    The Map handed off no Efforts: its documents merged into the Base branch, and its Destination was a
+                    decision.
+                </p>
+            )}
             <Part title="Idea">
                 <Markdown className="text-sm">{map.idea}</Markdown>
             </Part>
@@ -415,11 +452,11 @@ function undecided(drafts: Draft[], kind: Draft['kind']): Draft | null {
  * The Map's side: its drafted chart while Charting has one in front of the user, the drafted Efforts
  * while Handing off has them, and the charted Map otherwise.
  */
-function Overview({ map, decisions, drafts }: Pick<ShowProps, 'map' | 'decisions' | 'drafts'>) {
+function Overview({ map, decisions, drafts, efforts }: Pick<ShowProps, 'map' | 'decisions' | 'drafts' | 'efforts'>) {
     const latest = undecided(drafts, map.state === 'handing_off' ? 'efforts' : 'map');
     const ofKind = drafts.filter((draft) => draft.kind === latest?.kind);
     const charted = map.state === 'charting' && latest !== null ? mapPayload(latest) : null;
-    const efforts = map.state === 'handing_off' && latest !== null ? effortsPayload(latest) : null;
+    const proposed = map.state === 'handing_off' && latest !== null ? effortsPayload(latest) : null;
 
     if (charted !== null) {
         return (
@@ -429,22 +466,22 @@ function Overview({ map, decisions, drafts }: Pick<ShowProps, 'map' | 'decisions
         );
     }
 
-    if (efforts !== null) {
+    if (proposed !== null) {
         return (
             <DraftPanel drafts={ofKind} what="Efforts">
-                <DraftedEfforts drafted={efforts} />
+                <DraftedEfforts drafted={proposed} />
             </DraftPanel>
         );
     }
 
     return (
         <PanelColumn>
-            <Charted map={map} decisions={decisions} />
+            <Charted map={map} decisions={decisions} efforts={efforts} />
         </PanelColumn>
     );
 }
 
-export default function Show({ map, project, claude, decisions, drafts, sessions }: ShowProps) {
+export default function Show({ map, project, claude, decisions, drafts, efforts, sessions }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const over = map.ended_at !== null || map.state === 'done';
@@ -488,6 +525,16 @@ export default function Show({ map, project, claude, decisions, drafts, sessions
                 <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
                     {map.ended_at !== null ? 'Ended' : mapStateLabels[map.state]}
                 </span>
+                {map.pr_url !== null && (
+                    <a
+                        href={map.pr_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-muted-foreground underline underline-offset-3 hover:text-foreground"
+                    >
+                        Pull request #{map.pr_number}
+                    </a>
+                )}
             </div>
 
             {map.ended_at !== null && (
@@ -526,7 +573,7 @@ export default function Show({ map, project, claude, decisions, drafts, sessions
             <div className="flex min-h-0 flex-1 flex-col">
                 <SplitPanel
                     asideLabel="Map"
-                    aside={<Overview map={map} decisions={decisions} drafts={drafts} />}
+                    aside={<Overview map={map} decisions={decisions} drafts={drafts} efforts={efforts} />}
                     session={
                         <SessionPane
                             sessions={sessionsOfKind(sessions, 'chart', 'decision', 'hand_off')}

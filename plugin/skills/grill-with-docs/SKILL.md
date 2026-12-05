@@ -6,6 +6,15 @@ disable-model-invocation: true
 
 Call the Skill tool twice, for "loom:grilling" and "loom:domain-modeling".
 
+## Starting from a Map's Decisions
+
+When the prompt carries "The Map's Decisions this Effort rests on", a Map handed this Effort off, and those Decisions are settled. Start from them instead of re-asking:
+
+- Read each Decision's answer, and the documents it points at, before your first question: a research Decision's note, and the glossary and ADRs the Map merged into the Base branch.
+- Grill only on what they leave open for this Effort. A question they already answer is not asked again; state the answer you are building on instead, by the Decision's name.
+- When something you find contradicts one of them, say so and name the Decision, rather than quietly deciding otherwise. The user decides whether it still holds.
+- A Prototype's branch is gone once its Map is done: its verdict is in its answer.
+
 ## Research
 
 When a question waits on a fact from outside the codebase (documentation, a third-party API, a spec), don't guess and don't stall the grilling: call the Skill tool with "loom:research", which hands the reading to a background agent. Its cited note lands in this Effort's Worktree. Keep grilling on other branches of the design while it reads, and come back to the question when its findings arrive.

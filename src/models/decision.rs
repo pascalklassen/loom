@@ -19,6 +19,8 @@ pub struct Decision {
     pub gist: Option<String>,
     /// The local branch a prototype Decision's throwaway code moved to.
     pub prototype_branch: Option<String>,
+    /// The research note a research Decision wrote, relative to the repository.
+    pub note_path: Option<String>,
     /// Why a resolution ruled it out of scope or invalidated it.
     pub reason: Option<String>,
     pub session_id: Option<i64>,

@@ -450,7 +450,15 @@ export type Effort = {
     change: ChangeTotals | null;
     /** What stops the Effort merging now, by its Project's route, while it is in its Merge Stage. */
     merge_blocked: string | null;
+    /** Waiting on the Efforts that block it, before its first Stage: it has no branch, Worktree or Session yet. */
+    blocked: boolean;
+    blocked_by: ListedEffort[];
+    /** The Map that handed the Effort off, and the Decisions of it the Effort rests on. */
+    map: { id: number; title: string; decisions: { id: number; title: string; gist: string | null }[] } | null;
 };
+
+/** An Effort as a list shows it: one a Map handed off, or one blocking another. */
+export type ListedEffort = { id: number; title: string; route: Route; stage: Stage; blocked: boolean; ended: boolean };
 
 export type EffortProject = {
     id: number;

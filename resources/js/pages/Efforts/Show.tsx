@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRight, CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { BumpSelect } from '@/components/BumpSelect';
@@ -24,9 +24,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
-import { routeLabels, stageLabels } from '@/lib/labels';
+import { effortStanding, routeLabels, stageLabels } from '@/lib/labels';
 import { levelFor } from '@/lib/reasoning';
-import type { EffortPageProps, EffortProject, Stage } from '@/types';
+import type { Effort, EffortPageProps, EffortProject, Stage } from '@/types';
 
 /** What ending an Effort cleans up, naming GitHub only where the Project's Tracker or merge route uses it. */
 function EndDescription({ project }: { project: EffortProject }) {
@@ -40,6 +40,60 @@ function EndDescription({ project }: { project: EffortProject }) {
             Its Sessions end, and its Worktrees and branches are removed, together with any uncommitted or unmerged work
             in them.{onGithub.length > 0 && ` On GitHub, ${onGithub.join(', and ')}.`} The Transcripts stay readable.
         </>
+    );
+}
+
+/** The Map that handed the Effort off, and the Decisions of it the Effort rests on, each linking to it. */
+function HandedOffBy({ map }: { map: NonNullable<Effort['map']> }) {
+    return (
+        <div className="flex shrink-0 flex-wrap items-baseline gap-x-1 border-b px-4 py-1.5 text-xs text-muted-foreground">
+            <span>Handed off by the Map</span>
+            <Link href={`/maps/${map.id}`} className="font-medium text-foreground underline underline-offset-3">
+                {map.title}
+            </Link>
+            {map.decisions.length > 0 && (
+                <>
+                    <span>, resting on</span>
+                    {map.decisions.map((decision, index) => (
+                        <span key={decision.id}>
+                            <Link
+                                href={`/maps/${map.id}#decision-${decision.id}`}
+                                title={decision.gist ?? undefined}
+                                className="text-foreground underline underline-offset-3"
+                            >
+                                {decision.title}
+                            </Link>
+                            {index < map.decisions.length - 1 ? ',' : '.'}
+                        </span>
+                    ))}
+                </>
+            )}
+        </div>
+    );
+}
+
+/** A Blocked Effort, which waits on its blockers before its first Stage. */
+function BlockedPanel({ effort }: { effort: Effort }) {
+    return (
+        <div className="flex max-w-2xl flex-col gap-3 p-4 text-sm">
+            <p>
+                This Effort is Blocked. It has no branch, Worktree or Session yet: once each Effort blocking it has
+                merged or been ended, it can start at its {stageLabels[effort.stages[0]]} Stage, from the Base branch as
+                it is then.
+            </p>
+            <ul className="flex flex-col gap-1">
+                {effort.blocked_by.map((blocker) => (
+                    <li key={blocker.id} className="flex items-center gap-2">
+                        <Link href={`/efforts/${blocker.id}`} className="min-w-0 truncate underline underline-offset-3">
+                            {blocker.title}
+                        </Link>
+                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
+                            {effortStanding(blocker)}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 }
 
@@ -96,6 +150,8 @@ export default function Show(props: EffortPageProps) {
     const openChanges = useCallback(() => setChangesOpen(true), []);
     const menuButton = useRef<HTMLButtonElement>(null);
     const over = effort.ended_at !== null || effort.stage === 'done';
+    // A Blocked Effort has no branch or Stage work yet, only the Efforts it waits on.
+    const waiting = effort.blocked && effort.ended_at === null;
     // Looking back lasts until the Effort moves on: then the new Stage is what matters.
     const [lookingBack, setLookingBack] = useState<{ from: Stage; at: Stage } | null>(null);
     const viewed = lookingBack !== null && lookingBack.from === effort.stage ? lookingBack.at : effort.stage;
@@ -139,12 +195,14 @@ export default function Show(props: EffortPageProps) {
                 title={effort.title}
                 crumbs={[{ label: project.name, href: `/projects/${project.id}` }]}
                 meta={
-                    <span
-                        className="hidden max-w-64 shrink-0 truncate font-mono text-xs text-muted-foreground md:inline"
-                        title={`Branch ${effort.branch}`}
-                    >
-                        {effort.branch}
-                    </span>
+                    !waiting && (
+                        <span
+                            className="hidden max-w-64 shrink-0 truncate font-mono text-xs text-muted-foreground md:inline"
+                            title={`Branch ${effort.branch}`}
+                        >
+                            {effort.branch}
+                        </span>
+                    )
                 }
             >
                 {effort.change !== null && <EffortChangeButton change={effort.change} />}
@@ -217,6 +275,9 @@ export default function Show(props: EffortPageProps) {
                 >
                     {routeLabels[effort.route]} Route
                 </span>
+                {waiting && (
+                    <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">Blocked</span>
+                )}
                 <StageRail
                     stages={effort.stages}
                     current={effort.stage}
@@ -248,6 +309,8 @@ export default function Show(props: EffortPageProps) {
                     {next?.blocked && <span id="advance-blocked">{next.blocked}</span>}
                 </div>
             </div>
+
+            {effort.map !== null && <HandedOffBy map={effort.map} />}
 
             {effort.ended_at !== null && (
                 <div
@@ -284,7 +347,7 @@ export default function Show(props: EffortPageProps) {
             )}
 
             <div className="flex min-h-0 flex-1 flex-col">
-                <StagePanel key={viewed} stage={viewed} props={props} />
+                {waiting ? <BlockedPanel effort={effort} /> : <StagePanel key={viewed} stage={viewed} props={props} />}
             </div>
 
             <ConfirmDialog

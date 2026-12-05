@@ -3,9 +3,9 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::project_config::{self, ProjectConfig};
-use crate::factory::{changes, efforts, estimates, tracker};
+use crate::factory::{changes, efforts, estimates, maps, tracker};
 use crate::models::effort::{route, stage};
-use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
+use crate::models::{Account, Draft, Effort, GateRun, Map, Project, Session};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -106,6 +106,9 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "summary": effort.summary,
                 "stages": route::stages(&effort.route),
                 "stage": effort.stage,
+                "blocked": effort.blocked,
+                "blocked_by": blockers_of(&effort).await?,
+                "map": handed_off_by(&effort).await?,
                 "branch": effort.branch,
                 "busy": effort.busy,
                 "error": effort.error,
@@ -137,6 +140,54 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             gate_runs,
         },
     ))
+}
+
+/// The Map that handed the Effort off, and the Decisions of it the Effort rests on.
+async fn handed_off_by(effort: &Effort) -> laravel::Result<Option<serde_json::Value>> {
+    let Some(map_id) = effort.map_id else {
+        return Ok(None);
+    };
+    let Some(map) = Map::find(map_id).await? else {
+        return Ok(None);
+    };
+    let rests_on = effort.rests_on();
+    let decisions: Vec<_> = maps::decisions_of(map.id)
+        .await?
+        .into_iter()
+        .filter(|decision| rests_on.contains(&decision.id))
+        .map(|decision| json!({ "id": decision.id, "title": decision.title, "gist": decision.gist }))
+        .collect();
+
+    Ok(Some(
+        json!({ "id": map.id, "title": map.title, "decisions": decisions }),
+    ))
+}
+
+/// The Efforts blocking this one, and how far each has come.
+async fn blockers_of(effort: &Effort) -> laravel::Result<Vec<serde_json::Value>> {
+    let blockers = effort.blockers();
+
+    if blockers.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Ok(Effort::query()
+        .filter(Effort::id.is_in(blockers))
+        .order_by(Effort::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|blocker| {
+            json!({
+                "id": blocker.id,
+                "title": blocker.title,
+                "route": blocker.route,
+                "stage": blocker.stage,
+                "blocked": blocker.blocked,
+                "ended": blocker.ended_at.is_some(),
+            })
+        })
+        .collect())
 }
 
 /// The Effort's Sessions, each with what its side panel shows.

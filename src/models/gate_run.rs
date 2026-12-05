@@ -7,6 +7,7 @@ pub struct GateRun {
     pub effort_id: Option<i64>,
     pub release_id: Option<i64>,
     pub ticket_id: Option<i64>,
+    pub map_id: Option<i64>,
     pub trigger: String,
     pub name: String,
     pub command: String,

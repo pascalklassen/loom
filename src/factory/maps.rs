@@ -11,11 +11,14 @@ use laravel::container::Inject;
 use laravel::model::{create, update};
 use serde_json::json;
 
-use super::efforts::{self, cut, cut_from_base, map_lock, slugify, worktree_lock, worktree_path};
-use super::project_config::{self, ProjectConfig, StageSetup};
-use super::{git, tracker};
+use super::efforts::{
+    self, HandedOff, InFolder, Landing, cut, cut_from_base, map_lock, slugify, worktree_lock, worktree_path,
+};
+use super::project_config::{self, MergeVia, ProjectConfig, StageSetup};
+use super::{gates, git, releases, tracker};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
+use crate::models::effort::route;
 use crate::models::map::state;
 use crate::models::session::{kind, state as session_state};
 use crate::models::{Account, Decision, Draft, Map, Project, Session};
@@ -85,11 +88,12 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
             laravel::abort!(409, "This Map is no longer handing off.");
         }
 
+        if map.busy.is_some() {
+            laravel::abort!(409, "Loom is still merging the Map's documents.");
+        }
+
         if approve {
-            laravel::abort!(
-                409,
-                "Loom doesn't hand off Efforts yet. Send the Draft back, or leave it until it does."
-            );
+            return hand_over(map, draft).await;
         }
 
         efforts::settle_draft(&mut draft, "Efforts", approve, feedback).await?;
@@ -137,6 +141,202 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
     hub().await?.changed("maps", map.id);
 
     schedule(map.id).await
+}
+
+/// The user approved the Efforts Draft. The Map's documents merge into the Base branch by the
+/// Project's usual Merge path, its Merge Gates first, and only once they have landed does Loom
+/// create the Efforts, so each forks from a Base that has them. Whatever stops the merge leaves the
+/// Draft pending and creates none.
+async fn hand_over(map: Map, draft: Draft) -> laravel::Result<()> {
+    if draft.status != draft_status::PENDING {
+        laravel::abort!(409, "This Draft has already been decided.");
+    }
+
+    let project = Project::find_or_fail(map.project_id).await?;
+    let config = project_config::load(&project).await;
+
+    if config.merge_via == MergeVia::Local
+        && let Some(blocker) = efforts::checkout_blocker(&map.branch, &project, &config).await?
+    {
+        laravel::abort!(409, "{blocker}");
+    }
+
+    if let Some(release) = releases::open_release(project.id).await? {
+        laravel::abort!(
+            409,
+            "Release {} of this Project is under way. Approve the Efforts once it is published or ended.",
+            release.version
+        );
+    }
+
+    let map_id = map.id;
+
+    step(map_id, "Merging the Map's documents", async move {
+        let _guard = map_lock(map_id).await?;
+        let map = Map::find_or_fail(map_id).await?;
+        let mut draft = Draft::find_or_fail(draft.id).await?;
+
+        if map.is_over() || draft.status != draft_status::PENDING {
+            return Ok(());
+        }
+
+        // Boxed, so the step stays small enough for a debug build's stack.
+        Box::pin(land_documents(&map, &project, &config)).await?;
+        efforts::settle_draft(&mut draft, "Efforts", true, None).await?;
+        create_efforts(&map, &project, &config, &draft.payload).await?;
+
+        done(map, &project).await
+    })
+    .await
+}
+
+/// Lands the Map's branch in the Base branch once its Merge Gates pass: by pull request, by a
+/// local Merge, or into a Folder Project's folder.
+async fn land_documents(map: &Map, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let mut landing = Landing {
+        branch: &map.branch,
+        worktree: &map.worktree_path,
+        checked: gates::Checked::Map(map.id),
+        bump: None,
+        pr_number: map.pr_number,
+        message: format!("docs: the Map of {}", map.title),
+    };
+    let runs = efforts::run_merge_gates_on(&landing, config).await?;
+
+    if !gates::all_passed(&runs, &config.gates_for("merge")) {
+        return Err(laravel::Error::msg(format!(
+            "The Merge Gates didn't pass on the Map's branch, so its documents didn't merge and no Effort was \
+             created.\n\n{}",
+            gates::failure_report(&runs)
+        )));
+    }
+
+    if project.is_folder() {
+        return match efforts::land_in_folder(project, config, &landing, async { Ok(()) }).await? {
+            InFolder::Landed => Ok(()),
+            InFolder::Conflicted => {
+                resolve_folder_conflict(map, config).await?;
+
+                Err(laravel::Error::msg(
+                    "The folder's changes since the Map started conflict with the Map's documents, so Loom left the \
+                     folder untouched and asked the hand-off Session to resolve the conflict on the Map's branch. \
+                     Approve the Efforts again once it is done.",
+                ))
+            }
+        };
+    }
+
+    if config.merge_via == MergeVia::PullRequest && landing.pr_number.is_none() {
+        let body = format!(
+            "The documents of the Map \"{}\": the glossary, ADRs, research notes and Tracker files its Decisions \
+             wrote, which the Efforts it hands off fork from.\n\n## Destination\n\n{}",
+            map.title,
+            map.destination.as_deref().unwrap_or(&map.idea)
+        );
+        let (number, url) = efforts::open_pull_request(&landing, config, &landing.message, &body).await?;
+
+        update!(Map::query().filter(Map::id.eq(map.id)) { pr_number: number, pr_url: url }).await?;
+        landing.pr_number = Some(number);
+    }
+
+    efforts::land(&landing, project, config).await
+}
+
+/// Asks the hand-off Session, in the Map's Worktree, to merge the folder's latest Snapshot into
+/// the Map's branch and resolve the conflicts.
+async fn resolve_folder_conflict(map: &Map, config: &ProjectConfig) -> laravel::Result<()> {
+    let Some(session) = Session::first_where(Session::map_id.eq(map.id) & Session::kind.eq(kind::HAND_OFF)).await?
+    else {
+        return Ok(());
+    };
+    let base = &config.base_branch;
+    let message = format!(
+        "The folder of this Map's Project changed while the Map ran, and those changes conflict with the Map's \
+         documents. Loom took a Snapshot of the folder onto `{base}`. Run `git merge {base}` in this Worktree, \
+         resolve the conflicts so that both sides survive, commit the merge, then tell the user to approve the \
+         Efforts again. Submit nothing."
+    );
+
+    hub().await?.send(session.id, &message).await
+}
+
+/// Creates the Efforts the approved Draft proposes, in order, each linked to its Map and the
+/// Decisions it rests on, and to the Efforts blocking it, which come earlier in the list.
+async fn create_efforts(
+    map: &Map,
+    project: &Project,
+    config: &ProjectConfig,
+    payload: &serde_json::Value,
+) -> laravel::Result<()> {
+    let decisions = decisions_of(map.id).await?;
+    let mut created: Vec<i64> = Vec::new();
+
+    for proposed in payload["efforts"].as_array().into_iter().flatten() {
+        let decision_ids = proposed["decisions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|title| {
+                decisions
+                    .iter()
+                    .find(|decision| title.as_str() == Some(&decision.title))
+            })
+            .map(|decision| decision.id)
+            .collect();
+        let blocked_by = proposed["blocked_by"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|position| created.get(usize::try_from(position.as_i64()? - 1).ok()?).copied())
+            .collect();
+
+        let effort = efforts::hand_off(
+            project,
+            config,
+            HandedOff {
+                title: proposed["title"].as_str().unwrap_or_default(),
+                idea: proposed["idea"].as_str().unwrap_or_default(),
+                route: proposed["route"].as_str().unwrap_or(route::QUICK),
+                map_id: map.id,
+                decision_ids,
+                blocked_by,
+            },
+        )
+        .await?;
+
+        created.push(effort.id);
+    }
+
+    Ok(())
+}
+
+/// The Map handed off: it is Done, its Sessions end, and its Prototype branches, Worktree and
+/// branch go. The Efforts it handed off carry on without it.
+async fn done(mut map: Map, project: &Project) -> laravel::Result<()> {
+    update!(map { state: state::DONE }).await?;
+
+    let hub = hub().await?;
+
+    for session in Session::query().filter(Session::map_id.eq(map.id)).get().await? {
+        if session.state != session_state::ENDED {
+            hub.notice(session.id, "Loom handed the Map off, so it is done.", "info")
+                .await?;
+            hub.end(session.id).await?;
+        }
+    }
+
+    for decision in decisions_of(map.id).await? {
+        if let Some(prototype_branch) = &decision.prototype_branch {
+            let _ = git::run(project.repository(), &["branch", "-D", prototype_branch]).await;
+        }
+    }
+
+    git::remove_worktree(project.repository(), &map.worktree_path, &map.branch).await;
+
+    hub.changed("maps", map.id);
+    hub.changed("projects", map.project_id);
+
+    Ok(())
 }
 
 /// The Map's Decisions, in the order they were charted.
@@ -270,25 +470,7 @@ async fn hand_off(mut map: Map, config: &ProjectConfig, decisions: &[Decision]) 
     let resolved: Vec<String> = decisions
         .iter()
         .filter(|decision| decision.state == decision_state::RESOLVED)
-        .map(|decision| {
-            let prototype_branch = decision
-                .prototype_branch
-                .as_deref()
-                .map(|branch| format!(", its code on the local Prototype branch `{branch}`"))
-                .unwrap_or_default();
-
-            format!(
-                "### {title}\n\n\
-                 Kind: {kind}{prototype_branch}\n\n\
-                 {question}\n\n\
-                 **Answer**\n\n\
-                 {answer}",
-                title = decision.title,
-                kind = decision.kind,
-                question = decision.question,
-                answer = decision.answer.as_deref().unwrap_or_default(),
-            )
-        })
+        .map(resolved_text)
         .collect();
     let prompt = format!(
         "/{skill} {title}\n\n\
@@ -303,6 +485,57 @@ async fn hand_off(mut map: Map, config: &ProjectConfig, decisions: &[Decision]) 
     );
 
     hub.send(session.id, &prompt).await
+}
+
+/// A resolved Decision in full, by its name: its kind, with the research note it wrote or the
+/// Prototype branch its code moved to, its question and its answer.
+fn resolved_text(decision: &Decision) -> String {
+    let wrote = match (&decision.note_path, &decision.prototype_branch) {
+        (Some(note), _) => format!(", its note at `{note}`"),
+        (None, Some(branch)) => format!(", its code on the local Prototype branch `{branch}`"),
+        (None, None) => String::new(),
+    };
+
+    format!(
+        "### {title}\n\n\
+         Kind: {kind}{wrote}\n\n\
+         {question}\n\n\
+         **Answer**\n\n\
+         {answer}",
+        title = decision.title,
+        kind = decision.kind,
+        question = decision.question,
+        answer = decision.answer.as_deref().unwrap_or_default(),
+    )
+}
+
+/// What a handed-off Effort's first prompt carries from its Map: each Decision it rests on, by
+/// name, in full, so its first Stage starts from what the Map settled instead of re-asking it.
+pub(super) async fn briefing(map_id: i64, decision_ids: &[i64]) -> laravel::Result<String> {
+    let map = Map::find_or_fail(map_id).await?;
+    let rests_on: Vec<String> = decisions_of(map_id)
+        .await?
+        .iter()
+        .filter(|decision| decision_ids.contains(&decision.id))
+        .map(resolved_text)
+        .collect();
+    let handed_off = format!(
+        "The Map \"{}\" handed this Effort off, and its documents (glossary, ADRs, research notes) are on the Base \
+         branch.",
+        map.title
+    );
+
+    if rests_on.is_empty() {
+        return Ok(handed_off);
+    }
+
+    Ok(format!(
+        "## The Map's Decisions this Effort rests on\n\n\
+         {handed_off} Start from these Decisions: don't re-ask what they settled. A Prototype's branch is deleted \
+         once the Map is done, so its verdict lives in its answer.\n\n\
+         {rests_on}",
+        rests_on = rests_on.join("\n\n"),
+    ))
 }
 
 /// Starts the AFK Decisions that waited for the Usage limit to reset or an Update to install.
@@ -561,6 +794,7 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
 
     let project = Project::find_or_fail(map.project_id).await?;
     let hub = hub().await?;
+    let mut note_path = None;
 
     let prototype = decision.kind == decision_kind::PROTOTYPE;
     let message = if prototype {
@@ -607,6 +841,10 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
             return hub.send(session_id, &message).await;
         }
 
+        if decision.kind == decision_kind::RESEARCH {
+            note_path = research_note(&project, &worktree, &map.branch).await?;
+        }
+
         let _writing = worktree_lock(&map.worktree_path).await?;
 
         git::output(
@@ -632,6 +870,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
         answer: &resolution.answer,
         gist: &resolution.gist,
         prototype_branch: prototype_branch,
+        // A research Decision Reopened and resolved anew may have only edited its note.
+        note_path: note_path.or_else(|| decision.note_path.clone()),
     })
     .await?;
     tracker::map_changed(decision.map_id, &format!("docs: {} is resolved", decision.title)).await;
@@ -644,6 +884,28 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
     hub.changed("maps", decision.map_id);
 
     schedule_locked(decision.map_id).await
+}
+
+/// The research note a research Decision's branch added under the Project's docs folder, which
+/// the `research` Skill writes as `<docs folder>/research/<slug>.md`.
+async fn research_note(project: &Project, worktree: &str, map_branch: &str) -> laravel::Result<Option<String>> {
+    let config = project_config::load(project).await;
+    let folder = format!("{}/research/", config.docs_folder.trim_end_matches('/'));
+    let added = git::output(
+        worktree,
+        &[
+            "diff",
+            "--name-only",
+            "--diff-filter=A",
+            &format!("{map_branch}...HEAD"),
+        ],
+    )
+    .await?;
+
+    Ok(added
+        .lines()
+        .find(|path| path.starts_with(&folder) && path.ends_with(".md"))
+        .map(str::to_owned))
 }
 
 /// Applies the rest of a resolution to the Map: the Decisions it charts, with their blockers by

@@ -47,8 +47,8 @@ pub fn new_git_dir(loom: &Loom, folder: &str) -> laravel::Result<String> {
     Ok(std::path::absolute(git_dir)?.display().to_string())
 }
 
-/// Takes a Folder Project's first Snapshot in the background, telling its page how it goes.
-pub fn take_first(mut project: Project) {
+/// Takes a Snapshot of a Folder Project in the background, telling its page how it goes.
+pub fn take_in_background(mut project: Project) {
     laravel::task::spawn(async move {
         let outcome = take(&project).await;
         let (state, error) = match outcome {
@@ -119,7 +119,9 @@ pub async fn left_out(folder: &str, ignore: &[String], paths: &[String]) -> lara
     let answer = async {
         repository.output(&["init", "-q"]).await?;
         write_exclude(&scratch, ignore).await?;
-        let checked = repository.run(&with(&["check-ignore", "--no-index", "--"], paths)).await?;
+        let checked = repository
+            .run(&with(&["check-ignore", "--no-index", "--"], paths))
+            .await?;
 
         // check-ignore exits with 1 when it leaves nothing out.
         if !matches!(checked.exit_code(), Some(0 | 1)) {
@@ -141,9 +143,15 @@ async fn write_exclude(git_dir: &Path, ignore: &[String]) -> std::io::Result<()>
         .chain(ignore.iter().map(String::as_str))
         .collect();
     tokio::fs::create_dir_all(git_dir.join("info")).await?;
-    tokio::fs::write(git_dir.join("info").join("exclude"), exclude.join("
-") + "
-").await
+    tokio::fs::write(
+        git_dir.join("info").join("exclude"),
+        exclude.join(
+            "
+",
+        ) + "
+",
+    )
+    .await
 }
 
 async fn lock(project_id: i64) -> laravel::Result<tokio::sync::OwnedMutexGuard<()>> {

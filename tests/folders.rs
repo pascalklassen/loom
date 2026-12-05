@@ -225,7 +225,14 @@ async fn project_mode_hides_version_control_loom_and_ignored_folders(app: Applic
     for kept in ["src/lib", "src/vendor", "docs"] {
         std::fs::create_dir_all(root.join(kept)).unwrap();
     }
-    for hidden in [".svn", ".git", ".loom/worktrees", "build", "src/node_modules", "src/obj"] {
+    for hidden in [
+        ".svn",
+        ".git",
+        ".loom/worktrees",
+        "build",
+        "src/node_modules",
+        "src/obj",
+    ] {
         std::fs::create_dir_all(root.join(hidden)).unwrap();
     }
     write(&root, ".gitignore", "build/\n");

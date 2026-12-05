@@ -85,7 +85,11 @@ async fn snapshot_folders_in(root: &str, path: &str, timeout: Duration) -> Resul
 
     let folder = Path::new(root).join(&relative);
     let folders = folders_in(&folder.to_string_lossy(), timeout).await?;
-    let prefix = if relative.is_empty() { String::new() } else { format!("{relative}/") };
+    let prefix = if relative.is_empty() {
+        String::new()
+    } else {
+        format!("{relative}/")
+    };
     let mut asked: Vec<String> = folders
         .iter()
         .filter(|name| !HIDDEN.contains(&name.as_str()))

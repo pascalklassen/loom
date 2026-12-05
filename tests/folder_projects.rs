@@ -247,3 +247,123 @@ async fn removing_a_folder_project_leaves_its_folder_alone(app: Application) {
     );
     assert!(folder.join(".svn/wc.db").exists());
 }
+
+fn config_text(folder: &Path) -> String {
+    std::fs::read_to_string(folder.join(".loom/config.yaml")).unwrap()
+}
+
+#[laravel::test]
+async fn registering_a_folder_project_with_chosen_paths_writes_them_into_its_config(app: Application) {
+    let folder = plain_folder("chosen");
+    write(&folder, "docs/readme.txt", "docs\n");
+    write(&folder, "tools/build/run.cmd", "run\n");
+
+    app.post("/projects")
+        .json(json!({ "path": folder.display().to_string(), "snapshot_paths": ["src", "tools/build"] }))
+        .await
+        .assert_redirect();
+    let project = snapshot_done(&Project::query().first().await.unwrap().unwrap()).await;
+
+    assert_eq!(
+        config_text(&folder),
+        "snapshot:\n  paths:\n    - 'src'\n    - 'tools/build'\n"
+    );
+    assert_eq!(snapshot_files(&project), vec!["src/main.c", "tools/build/run.cmd"]);
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("config.snapshot_paths", json!(["src", "tools/build"]));
+}
+
+#[laravel::test]
+async fn registering_a_folder_project_with_everything_writes_no_paths_into_its_config(app: Application) {
+    let folder = plain_folder("everything");
+    write(&folder, "docs/readme.txt", "docs\n");
+
+    app.post("/projects")
+        .json(json!({ "path": folder.display().to_string(), "snapshot_paths": [] }))
+        .await
+        .assert_redirect();
+    let project = snapshot_done(&Project::query().first().await.unwrap().unwrap()).await;
+
+    assert_eq!(config_text(&folder), "snapshot:\n  paths: []\n");
+    assert_eq!(
+        snapshot_files(&project),
+        vec![".loom/config.yaml", "docs/readme.txt", "src/main.c"]
+    );
+}
+
+#[laravel::test]
+async fn snapshot_paths_outside_the_folder_are_refused_at_registration(app: Application) {
+    let folder = plain_folder("outside");
+
+    app.post("/projects")
+        .json(json!({ "path": folder.display().to_string(), "snapshot_paths": ["../elsewhere"] }))
+        .await
+        .assert_invalid(&["snapshot_paths"]);
+
+    assert_eq!(Project::query().count().await.unwrap(), 0);
+    assert!(!folder.join(".loom").exists());
+}
+
+#[laravel::test]
+async fn changing_the_snapshot_paths_rewrites_them_keeps_the_rest_and_takes_a_snapshot(app: Application) {
+    let folder = plain_folder("changed");
+    write(&folder, "docs/readme.txt", "docs\n");
+    write(&folder, "vendor/lib.c", "int lib;\n");
+    write(
+        &folder,
+        ".loom/config.yaml",
+        "# Loom's settings for this folder\nbase_branch: main\nsnapshot:\n  paths: [src]\n\n# Build output\nignore:\n  - '*.o'\n",
+    );
+    let project = snapshot_done(&register(&app, &folder).await).await;
+    assert_eq!(snapshot_files(&project), vec!["src/main.c"]);
+
+    app.put(format!("/projects/{}/snapshot-paths", project.id))
+        .json(json!({ "paths": ["docs", "vendor"] }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(
+        config_text(&folder),
+        "# Loom's settings for this folder\nbase_branch: main\nsnapshot:\n  paths:\n    - 'docs'\n    - 'vendor'\n# Build output\nignore:\n  - '*.o'\n"
+    );
+    eventually("a new Snapshot", async || {
+        (snapshot_files(&project) == ["docs/readme.txt", "vendor/lib.c"]).then_some(())
+    })
+    .await;
+
+    app.put(format!("/projects/{}/snapshot-paths", project.id))
+        .json(json!({ "paths": [] }))
+        .await
+        .assert_redirect();
+
+    assert!(config_text(&folder).contains("snapshot:\n  paths: []\n# Build output\n"));
+    eventually("a Snapshot of everything", async || {
+        snapshot_files(&project)
+            .contains(&"src/main.c".to_owned())
+            .then_some(())
+    })
+    .await;
+}
+
+#[laravel::test]
+async fn snapshot_paths_outside_the_folder_are_refused_from_the_project_page(app: Application) {
+    let folder = plain_folder("refused-paths");
+    let project = snapshot_done(&register(&app, &folder).await).await;
+
+    for outside in [
+        "..",
+        "../elsewhere",
+        "src/../../elsewhere",
+        r"C:\elsewhere",
+        "/elsewhere",
+    ] {
+        app.put(format!("/projects/{}/snapshot-paths", project.id))
+            .json(json!({ "paths": [outside] }))
+            .await
+            .assert_invalid(&["paths"]);
+    }
+
+    assert!(!folder.join(".loom").exists());
+}

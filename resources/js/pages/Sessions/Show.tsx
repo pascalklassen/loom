@@ -7,6 +7,7 @@ import { CommitButton, UnpublishedAlert } from '@/components/session/CommitDialo
 import { PageHeader, type Crumb } from '@/components/PageHeader';
 import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
+import { TriageOutcome } from '@/components/session/TriageOutcome';
 import { SessionStateBadge } from '@/components/SessionStateBadge';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,13 +19,15 @@ import {
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePreference } from '@/hooks/use-stored-state';
 import { sessionKindLabels } from '@/lib/labels';
-import type { ClaudeInfo, CommitSummary, SessionChanges, SessionDetails, SessionSummary } from '@/types';
+import type { ClaudeInfo, CommitSummary, SessionChanges, SessionDetails, SessionSummary, SessionTriage } from '@/types';
 
 type ShowProps = {
     session: SessionSummary;
     project: { id: number; name: string } | null;
     effort: { id: number; title: string } | null;
     map: { id: number; title: string } | null;
+    /** The Triage a Triage Session works on. */
+    triage: SessionTriage | null;
     details: SessionDetails;
     changes: SessionChanges;
     /** Where the Chat's Project stands for a Commit; null for a Chat with nothing to commit to. */
@@ -32,7 +35,7 @@ type ShowProps = {
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, map, details, changes, commit, claude }: ShowProps) {
+export default function Show({ session, project, effort, map, triage, details, changes, commit, claude }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const wide = useMediaQuery('(min-width: 1024px)', true);
@@ -108,6 +111,7 @@ export default function Show({ session, project, effort, map, details, changes, 
             <div className="flex min-h-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     {commit !== null && <UnpublishedAlert sessionId={session.id} commit={commit} />}
+                    {triage !== null && <TriageOutcome triage={triage} />}
                     <SessionView session={session} claude={claude} />
                 </div>
                 {wide && panel === 'open' && (

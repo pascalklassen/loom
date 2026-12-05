@@ -1,5 +1,7 @@
 import type {
     Bump,
+    IssueCategory,
+    IssueState,
     DecisionKind,
     DraftStatus,
     MapState,
@@ -33,6 +35,7 @@ export const sessionKindLabels: Record<SessionKind, string> = {
     decision: 'Decision',
     hand_off: 'Hand off',
     diagnose: 'Diagnose',
+    triage: 'Triage',
 };
 
 export const permissionModes: { value: PermissionMode; label: string; hint: string }[] = [
@@ -172,4 +175,14 @@ export const releaseStateLabels: Record<ReleaseState, string> = {
     published: 'Published',
     failed: 'Failed',
     ended: 'Ended',
+};
+
+export const issueCategoryLabels: Record<IssueCategory, string> = { bug: 'Bug', enhancement: 'Enhancement' };
+
+export const issueStateLabels: Record<IssueState, string> = {
+    'needs-triage': 'Needs triage',
+    'needs-info': 'Needs info',
+    'ready-for-agent': 'Ready for an Effort',
+    'ready-for-human': 'Ready for you',
+    wontfix: "Won't fix",
 };

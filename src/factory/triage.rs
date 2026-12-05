@@ -435,7 +435,7 @@ pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
 
     hub.send(session.id, &prompt).await?;
 
-    Ok(Session::find_or_fail(session.id).await?)
+    Session::find_or_fail(session.id).await
 }
 
 /// The Issue in full, as a Triage Session reads it.

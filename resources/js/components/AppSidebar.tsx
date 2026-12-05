@@ -62,6 +62,14 @@ function ProjectItem({ project, path }: { project: SidebarProject; path: string 
                 <Link href={projectPath} aria-current={path === projectPath ? 'page' : undefined}>
                     <FolderGit2 />
                     <span className="truncate">{project.name}</span>
+                    {project.needs_triage > 0 && (
+                        <span
+                            className="ml-auto shrink-0 rounded-full border px-1.5 text-[0.6875rem] text-muted-foreground"
+                            title={plural(project.needs_triage, 'Issue needs', 'Issues need') + ' triage'}
+                        >
+                            {project.needs_triage}
+                        </span>
+                    )}
                 </Link>
             </SidebarMenuButton>
             {project.efforts.length > 0 && (

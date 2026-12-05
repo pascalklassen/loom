@@ -4,9 +4,28 @@
  */
 
 export type SessionState = 'working' | 'needs_you' | 'idle' | 'interrupted' | 'ended';
-export type SessionKind = 'chat' | 'grill' | 'tickets' | 'implement' | 'review' | 'fix' | 'pr';
+export type SessionKind =
+    | 'chat'
+    | 'grill'
+    | 'tickets'
+    | 'implement'
+    | 'review'
+    | 'fix'
+    | 'pr'
+    | 'chart'
+    | 'decision'
+    | 'hand_off'
+    | 'diagnose';
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
-export type Stage = 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
+export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
+
+/** The way an Effort travels, which decides its Stages. */
+export type Route = 'full' | 'quick' | 'bug';
+/** Where a Map stands: charting its Decisions, resolving them, handing off its Efforts, or done. */
+export type MapState = 'charting' | 'wayfinding' | 'handing_off' | 'done';
+/** What resolving a Decision takes. */
+export type DecisionKind = 'research' | 'prototype' | 'grilling' | 'task';
+export type DecisionState = 'open' | 'running' | 'resolved' | 'out_of_scope' | 'invalidated';
 export type TicketState = 'pending' | 'running' | 'checking' | 'done' | 'stuck';
 export type DraftStatus = 'pending' | 'approved' | 'changes_requested' | 'superseded';
 export type GateStatus = 'running' | 'passed' | 'failed' | 'errored';
@@ -101,7 +120,8 @@ export type SessionSummary = {
     last_seq: number;
 };
 
-export type EffortSession = SessionSummary & {
+/** A Session of an Effort or a Map, with what its side panel shows. */
+export type PaneSession = SessionSummary & {
     ticket_id: number | null;
     details: SessionDetails;
     changes: SessionChanges;
@@ -265,7 +285,7 @@ export type StreamItem =
 export type StreamItemKind = StreamItem['kind'];
 
 /** One `update` event of `GET /events`. */
-export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects' | 'releases' | 'loom'; id: number };
+export type AppEvent = { topic: 'sessions' | 'efforts' | 'maps' | 'projects' | 'releases' | 'loom'; id: number };
 
 /* Projects and Efforts */
 
@@ -303,9 +323,41 @@ export type DraftTicket = {
 
 export type TicketsDraftPayload = { tickets: DraftTicket[] };
 
+export type DraftedDecision = {
+    title: string;
+    question: string;
+    kind: DecisionKind;
+    /** Whether it needs the user in the loop, rather than Claude Code alone. */
+    hitl: boolean;
+    /** 1-based positions of the Decisions blocking this one. */
+    blocked_by: number[];
+};
+
+export type MapDraftPayload = {
+    destination: string;
+    notes: string | null;
+    fog: string[];
+    out_of_scope: string[];
+    decisions: DraftedDecision[];
+};
+
+/** An Effort a Map's hand-off proposes. */
+export type DraftedEffort = {
+    title: string;
+    idea: string;
+    /** The Route the hand-off suggests. */
+    route: Route;
+    /** The resolved Decisions it rests on, by title. */
+    decisions: string[];
+    /** 1-based positions of the Efforts that must merge before it can start. */
+    blocked_by: number[];
+};
+
+export type EffortsDraftPayload = { efforts: DraftedEffort[] };
+
 export type Draft = {
     id: number;
-    kind: 'spec' | 'tickets';
+    kind: 'spec' | 'tickets' | 'map' | 'efforts';
     status: DraftStatus;
     feedback: string | null;
     payload: unknown;
@@ -352,6 +404,14 @@ export type Effort = {
     id: number;
     title: string;
     idea: string;
+    route: Route;
+    /** The Route the Grill Session recommends for leaving Grill, and why in one line. */
+    recommended_route: Route | null;
+    route_reason: string | null;
+    /** What was agreed and built, when the Effort was built without a Spec. */
+    summary: string | null;
+    /** The Stages of the Effort's Route, in order, ending in Done. */
+    stages: Stage[];
     stage: Stage;
     branch: string;
     busy: string | null;
@@ -379,6 +439,8 @@ export type Effort = {
         blocked: string | null;
         /** The model the Stage's new Sessions start at, when moving into it starts any. */
         model: { model: string | null; reasoning_level: string | null } | null;
+        /** The other way out of Grill, which switches the Effort's Route. */
+        alternative: { stage: Stage; label: string } | null;
     } | null;
     ended_at: string | null;
     /** How far the Effort moves the Version, once its Spec proposed one or the user set it. */
@@ -389,7 +451,19 @@ export type Effort = {
     change: ChangeTotals | null;
     /** What stops the Effort merging now, by its Project's route, while it is in its Merge Stage. */
     merge_blocked: string | null;
+    /** Waiting on the Efforts that block it, before its first Stage: it has no branch, Worktree or Session yet. */
+    blocked: boolean;
+    blocked_by: ListedEffort[];
+    /** Blocked, with each Effort blocking it merged or ended: the user may start it now. */
+    startable: boolean;
+    /** A line for each Effort that blocked it and was ended without merging. */
+    notices: string[];
+    /** The Map that handed the Effort off, and the Decisions of it the Effort rests on. */
+    map: { id: number; title: string; decisions: { id: number; title: string; gist: string | null }[] } | null;
 };
+
+/** An Effort as a list shows it: one a Map handed off, or one blocking another. */
+export type ListedEffort = { id: number; title: string; route: Route; stage: Stage; blocked: boolean; ended: boolean };
 
 export type EffortProject = {
     id: number;
@@ -447,7 +521,7 @@ export type EffortPageProps = {
     effort: Effort;
     project: EffortProject;
     claude: ClaudeInfo;
-    sessions: EffortSession[];
+    sessions: PaneSession[];
     /** Newest first. */
     drafts: Draft[];
     tickets: Ticket[];

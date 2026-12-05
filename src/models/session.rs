@@ -2,7 +2,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use super::{Account, ChangedFile, Effort, Ticket};
+use super::{Account, ChangedFile, Decision, Effort, Map, Ticket};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort.
 #[model(table = "loom_sessions")]
@@ -11,6 +11,9 @@ pub struct Session {
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
+    pub map_id: Option<i64>,
+    /// The Decision the Session resolves, for a Map's Decision Session.
+    pub decision_id: Option<i64>,
     /// The Account the Session started under, which it keeps for good.
     pub account_id: Option<i64>,
     pub kind: String,
@@ -46,7 +49,7 @@ impl Session {
     }
 
     /// What the Session's side panel tells about it beyond the Session itself: the Account it runs
-    /// under, and the branch of the Worktree an Effort Session works in.
+    /// under, and the branch of the Worktree an Effort's or a Map's Session works in.
     pub async fn details(&self, effort: Option<&Effort>) -> laravel::Result<Value> {
         let account = match self.account_id {
             Some(account_id) => Account::find(account_id).await?.map(|account| account.name),
@@ -56,7 +59,18 @@ impl Session {
             Some(ticket_id) => Ticket::find(ticket_id).await?.and_then(|ticket| ticket.branch),
             None => None,
         };
-        let branch = ticket_branch.or_else(|| effort.map(|effort| effort.branch.clone()));
+        let decision_branch = match self.decision_id {
+            Some(decision_id) => Decision::find(decision_id).await?.and_then(|decision| decision.branch),
+            None => None,
+        };
+        let map_branch = match self.map_id {
+            Some(map_id) => Map::find(map_id).await?.map(|map| map.branch),
+            None => None,
+        };
+        let branch = ticket_branch
+            .or_else(|| effort.map(|effort| effort.branch.clone()))
+            .or(decision_branch)
+            .or(map_branch);
 
         Ok(json!({ "account": account, "branch": branch }))
     }
@@ -65,11 +79,15 @@ impl Session {
 pub mod kind {
     pub const CHAT: &str = "chat";
     pub const GRILL: &str = "grill";
+    pub const DIAGNOSE: &str = "diagnose";
     pub const TICKETS: &str = "tickets";
     pub const IMPLEMENT: &str = "implement";
     pub const REVIEW: &str = "review";
     pub const FIX: &str = "fix";
     pub const PR: &str = "pr";
+    pub const CHART: &str = "chart";
+    pub const DECISION: &str = "decision";
+    pub const HAND_OFF: &str = "hand_off";
 }
 
 pub mod state {

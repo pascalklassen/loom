@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowRight, CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { BumpSelect } from '@/components/BumpSelect';
@@ -24,9 +24,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
-import { stageLabels } from '@/lib/labels';
+import { effortStanding, routeLabels, stageLabels } from '@/lib/labels';
 import { levelFor } from '@/lib/reasoning';
-import type { EffortPageProps, EffortProject, Stage } from '@/types';
+import type { Effort, EffortPageProps, EffortProject, Stage } from '@/types';
 
 /** What ending an Effort cleans up, naming GitHub only where the Project's Tracker or merge route uses it. */
 function EndDescription({ project }: { project: EffortProject }) {
@@ -43,8 +43,78 @@ function EndDescription({ project }: { project: EffortProject }) {
     );
 }
 
+/** The Map that handed the Effort off, and the Decisions of it the Effort rests on, each linking to it. */
+function HandedOffBy({ map }: { map: NonNullable<Effort['map']> }) {
+    return (
+        <div className="flex shrink-0 flex-wrap items-baseline gap-x-1 border-b px-4 py-1.5 text-xs text-muted-foreground">
+            <span>Handed off by the Map</span>
+            <Link href={`/maps/${map.id}`} className="font-medium text-foreground underline underline-offset-3">
+                {map.title}
+            </Link>
+            {map.decisions.length > 0 && (
+                <>
+                    <span>, resting on</span>
+                    {map.decisions.map((decision, index) => (
+                        <span key={decision.id}>
+                            <Link
+                                href={`/maps/${map.id}#decision-${decision.id}`}
+                                title={decision.gist ?? undefined}
+                                className="text-foreground underline underline-offset-3"
+                            >
+                                {decision.title}
+                            </Link>
+                            {index < map.decisions.length - 1 ? ',' : '.'}
+                        </span>
+                    ))}
+                </>
+            )}
+        </div>
+    );
+}
+
+/** A Blocked Effort, which waits on its blockers before its first Stage. */
+function BlockedPanel({ effort }: { effort: Effort }) {
+    return (
+        <div className="flex max-w-2xl flex-col gap-3 p-4 text-sm">
+            {effort.startable ? (
+                <p>
+                    Each Effort blocking this one has merged or been ended. Start it when you are ready: Loom cuts its
+                    branch and Worktree from the Base branch as it is then, and opens its{' '}
+                    {stageLabels[effort.stages[0]]} Stage.
+                </p>
+            ) : (
+                <p>
+                    This Effort is Blocked. It has no branch, Worktree or Session yet: once each Effort blocking it has
+                    merged or been ended, you can start it at its {stageLabels[effort.stages[0]]} Stage, from the Base
+                    branch as it is then.
+                </p>
+            )}
+            <ul className="flex flex-col gap-1">
+                {effort.blocked_by.map((blocker) => (
+                    <li key={blocker.id} className="flex items-center gap-2">
+                        <Link href={`/efforts/${blocker.id}`} className="min-w-0 truncate underline underline-offset-3">
+                            {blocker.title}
+                        </Link>
+                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
+                            {effortStanding(blocker)}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
 function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) {
     switch (stage) {
+        case 'diagnose':
+            return (
+                <SessionPane
+                    sessions={sessionsOfKind(props.sessions, 'diagnose')}
+                    claude={props.claude}
+                    empty="The Diagnose Session, where Claude Code finds the bug's cause and fixes it, has not started yet."
+                />
+            );
         case 'grill':
             return (
                 <SessionPane
@@ -58,6 +128,16 @@ function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) 
         case 'tickets':
             return <TicketsPanel {...props} />;
         case 'implement':
+            // A Quick Effort has no Tickets: its Grill Session builds the design it agreed.
+            if (props.effort.route === 'quick') {
+                return (
+                    <SessionPane
+                        sessions={sessionsOfKind(props.sessions, 'grill')}
+                        claude={props.claude}
+                        empty="The Grill Session, which builds the design it agreed, has not started yet."
+                    />
+                );
+            }
             return <ImplementPanel {...props} />;
         case 'review':
             return <ReviewPanel {...props} />;
@@ -78,10 +158,13 @@ export default function Show(props: EffortPageProps) {
     const openChanges = useCallback(() => setChangesOpen(true), []);
     const menuButton = useRef<HTMLButtonElement>(null);
     const over = effort.ended_at !== null || effort.stage === 'done';
+    // A Blocked Effort has no branch or Stage work yet, only the Efforts it waits on.
+    const waiting = effort.blocked && effort.ended_at === null;
     // Looking back lasts until the Effort moves on: then the new Stage is what matters.
     const [lookingBack, setLookingBack] = useState<{ from: Stage; at: Stage } | null>(null);
     const viewed = lookingBack !== null && lookingBack.from === effort.stage ? lookingBack.at : effort.stage;
     const next = effort.next;
+    const alternative = next?.alternative ?? null;
     // A model picked for one move doesn't carry over to the next.
     const [picked, setPicked] = useState<{ stage: Stage; choice: ModelChoice } | null>(null);
     const stageDefault = (): ModelChoice | null => {
@@ -99,14 +182,29 @@ export default function Show(props: EffortPageProps) {
     const pickedHere = picked !== null && picked.stage === next?.stage ? picked.choice : null;
     const choice = pickedHere ?? stageDefault();
 
-    const advance = () => {
+    const start = () =>
+        router.post(
+            `/efforts/${effort.id}/start`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setAdvancing(true),
+                onFinish: () => setAdvancing(false),
+            },
+        );
+
+    const advance = (stage: Stage) => {
         const chosen = pickedHere ? { model: pickedHere.model, reasoning_level: pickedHere.reasoningLevel } : {};
 
-        router.post(`/efforts/${effort.id}/advance`, chosen, {
-            preserveScroll: true,
-            onStart: () => setAdvancing(true),
-            onFinish: () => setAdvancing(false),
-        });
+        router.post(
+            `/efforts/${effort.id}/advance`,
+            { stage, ...chosen },
+            {
+                preserveScroll: true,
+                onStart: () => setAdvancing(true),
+                onFinish: () => setAdvancing(false),
+            },
+        );
     };
 
     return (
@@ -116,12 +214,14 @@ export default function Show(props: EffortPageProps) {
                 title={effort.title}
                 crumbs={[{ label: project.name, href: `/projects/${project.id}` }]}
                 meta={
-                    <span
-                        className="hidden max-w-64 shrink-0 truncate font-mono text-xs text-muted-foreground md:inline"
-                        title={`Branch ${effort.branch}`}
-                    >
-                        {effort.branch}
-                    </span>
+                    !waiting && (
+                        <span
+                            className="hidden max-w-64 shrink-0 truncate font-mono text-xs text-muted-foreground md:inline"
+                            title={`Branch ${effort.branch}`}
+                        >
+                            {effort.branch}
+                        </span>
+                    )
                 }
             >
                 {effort.change !== null && <EffortChangeButton change={effort.change} />}
@@ -145,14 +245,38 @@ export default function Show(props: EffortPageProps) {
                         disabled={next.blocked !== null || advancing || effort.busy !== null}
                     />
                 )}
+                {next !== null && alternative !== null && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={next.blocked !== null || advancing || effort.busy !== null}
+                        aria-describedby={next.blocked !== null ? 'advance-blocked' : undefined}
+                        onClick={() => advance(alternative.stage)}
+                    >
+                        {alternative.label}
+                    </Button>
+                )}
                 {next !== null && (
                     <Button
                         size="sm"
                         disabled={next.blocked !== null || advancing || effort.busy !== null}
                         aria-describedby={next.blocked !== null ? 'advance-blocked' : undefined}
-                        onClick={advance}
+                        onClick={() => advance(next.stage)}
                     >
                         {next.label}
+                        <ArrowRight data-icon="inline-end" />
+                    </Button>
+                )}
+                {waiting && (
+                    <Button
+                        size="sm"
+                        disabled={!effort.startable || advancing || effort.busy !== null}
+                        title={
+                            effort.startable ? undefined : 'Each Effort blocking this one must merge or be ended first'
+                        }
+                        onClick={start}
+                    >
+                        Start Effort
                         <ArrowRight data-icon="inline-end" />
                     </Button>
                 )}
@@ -177,7 +301,17 @@ export default function Show(props: EffortPageProps) {
             </PageHeader>
 
             <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-1.5">
+                <span
+                    className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium"
+                    title="The Route decides which Stages the Effort travels"
+                >
+                    {routeLabels[effort.route]} Route
+                </span>
+                {waiting && (
+                    <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">Blocked</span>
+                )}
                 <StageRail
+                    stages={effort.stages}
                     current={effort.stage}
                     viewed={viewed}
                     onView={(stage) =>
@@ -197,9 +331,29 @@ export default function Show(props: EffortPageProps) {
                             </button>
                         </span>
                     )}
+                    {alternative !== null && effort.recommended_route !== null && (
+                        <span>
+                            Claude Code recommends{' '}
+                            <span className="font-medium text-foreground">{routeLabels[effort.recommended_route]}</span>
+                            {effort.route_reason !== null && `: ${effort.route_reason}`}
+                        </span>
+                    )}
                     {next?.blocked && <span id="advance-blocked">{next.blocked}</span>}
                 </div>
             </div>
+
+            {effort.map !== null && <HandedOffBy map={effort.map} />}
+
+            {effort.notices.map((notice) => (
+                <div
+                    key={notice}
+                    role="status"
+                    className="flex min-h-8 shrink-0 items-center gap-2 border-b bg-muted/40 px-4 py-1.5 text-xs"
+                >
+                    <CircleSlash aria-hidden="true" className="size-3.5 shrink-0" />
+                    {notice}
+                </div>
+            ))}
 
             {effort.ended_at !== null && (
                 <div
@@ -236,7 +390,7 @@ export default function Show(props: EffortPageProps) {
             )}
 
             <div className="flex min-h-0 flex-1 flex-col">
-                <StagePanel key={viewed} stage={viewed} props={props} />
+                {waiting ? <BlockedPanel effort={effort} /> : <StagePanel key={viewed} stage={viewed} props={props} />}
             </div>
 
             <ConfirmDialog

@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::hash::Hash;
 use std::sync::{Arc, Mutex};
 
 use laravel::container::{Inject, singleton};
@@ -12,10 +13,10 @@ use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
 use super::{gates, git, github, links, snapshots, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
-use crate::models::effort::stage;
+use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket};
+use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket, TranscriptEvent};
 use crate::sessions::{NewSession, SessionHub};
 use crate::updates::Updates;
 
@@ -28,6 +29,14 @@ pub struct Next {
     /// The model the Stage's new Sessions start at unless the user picks another, when moving
     /// into the Stage starts any.
     pub model: Option<StageModel>,
+    /// The other way out of Grill, which switches the Effort's Route.
+    pub alternative: Option<Move>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Move {
+    pub stage: &'static str,
+    pub label: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -36,14 +45,14 @@ pub struct StageModel {
     pub reasoning_level: Option<String>,
 }
 
-type Locks = Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>;
+pub(super) type Locks<K> = Mutex<HashMap<K, Arc<tokio::sync::Mutex<()>>>>;
 
 /// One lock per Effort: Tickets finish in parallel, but their branches join the Effort's branch
-/// one at a time. And one per Effort's Worktree, held only while Loom writes there itself, so its
-/// Tracker commits and a Ticket joining never trip over git's index.
+/// one at a time. And one per Worktree, held only while Loom writes there itself, so its Tracker
+/// commits and a branch joining never trip over git's index.
 pub struct EffortLocks {
-    locks: Locks,
-    worktrees: Locks,
+    locks: Locks<i64>,
+    worktrees: Locks<String>,
 }
 
 #[singleton]
@@ -60,15 +69,15 @@ async fn lock(effort_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
     acquire(&locks.locks, effort_id).await
 }
 
-/// Held while Loom itself writes in the Effort's Worktree.
-pub(super) async fn worktree_lock(effort_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
+/// Held while Loom itself writes in a Worktree, an Effort's or a Map's.
+pub(super) async fn worktree_lock(worktree: &str) -> laravel::Result<OwnedMutexGuard<()>> {
     let locks = laravel::resolve::<EffortLocks>().await?;
 
-    acquire(&locks.worktrees, effort_id).await
+    acquire(&locks.worktrees, worktree.to_owned()).await
 }
 
-async fn acquire(locks: &Locks, effort_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
-    let lock = Arc::clone(locks.lock().expect("effort locks").entry(effort_id).or_default());
+pub(super) async fn acquire<K: Eq + Hash>(locks: &Locks<K>, key: K) -> laravel::Result<OwnedMutexGuard<()>> {
+    let lock = Arc::clone(locks.lock().expect("factory locks").entry(key).or_default());
 
     Ok(lock.lock_owned().await)
 }
@@ -77,142 +86,340 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
     laravel::resolve::<SessionHub>().await
 }
 
-/// Starts an Effort: cuts its branch and Worktree from the Base branch and opens the Grill. A
-/// Folder Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home.
-pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<ModelChoice>) -> laravel::Result<Effort> {
+/// Starts an Effort on its Route: cuts its branch and Worktree from the Base branch and opens the
+/// Route's first Stage, Grill, or Diagnose on a Bug Effort, whose idea is its bug report. A Folder
+/// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home.
+pub async fn start(
+    project: &Project,
+    title: &str,
+    idea: &str,
+    route: &str,
+    choice: Option<ModelChoice>,
+) -> laravel::Result<Effort> {
     if let Some(reason) = project.efforts_refused() {
         return Err(laravel::Error::msg(reason));
     }
 
     let config = project_config::load(project).await;
-    let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
-    let branch = format!("loom/{slug}");
-    let worktree = worktree_path(project, &slug)?;
+    let place = place(project, title, "")?;
 
-    if project.is_folder() {
-        snapshots::take(project).await?;
-    } else if config.merge_via == MergeVia::PullRequest {
-        let _ = git::run(&project.path, &["fetch", "origin", &config.base_branch]).await;
-    }
-
-    let base = base_ref(project, &config).await;
-    git::add_worktree(project.repository(), &worktree, &branch, &base).await?;
-
-    if let Err(error) = links::create(project, &config, &worktree).await {
-        git::remove_worktree(project.repository(), &worktree, &branch).await;
-
-        return Err(error);
-    }
+    cut_from_base(project, &config, &place.branch, &place.worktree).await?;
 
     let effort = create!(Effort {
         project_id: project.id,
         title: title,
         idea: idea,
-        slug: slug,
-        branch: branch,
-        worktree_path: &worktree,
-        stage: stage::GRILL,
+        slug: place.slug,
+        branch: place.branch,
+        worktree_path: place.worktree,
+        route: route,
+        stage: route::stages(route)[0],
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.and_then(|choice| choice.reasoning_level),
     })
     .await?;
 
-    let setup = config.stage("grill");
-    let session = open_session(
-        &effort,
-        &config,
-        kind::GRILL,
-        "grill",
-        format!("Grill: {title}"),
-        &worktree,
-        None,
-    )
-    .await?;
-    let prompt = format!("/{} {title}\n\n{idea}", setup.skill);
-
-    hub().await?.send(session.id, prompt.trim()).await?;
+    open_first_stage(&effort, &config).await?;
 
     Ok(effort)
 }
 
+/// An Effort a Map hands off: what it builds, the ids of the Map's Decisions it rests on, and the
+/// ids of the Efforts that must merge before it starts.
+pub(super) struct HandedOff<'a> {
+    pub title: &'a str,
+    pub idea: &'a str,
+    pub route: &'a str,
+    pub map_id: i64,
+    pub decision_ids: Vec<i64>,
+    pub blocked_by: Vec<i64>,
+}
+
+/// Creates an Effort a Map hands off. With no blockers it starts at once, as any Effort does; with
+/// blockers it is Blocked, with no branch, Worktree or Session until it starts.
+pub(super) async fn hand_off(
+    project: &Project,
+    config: &ProjectConfig,
+    handed: HandedOff<'_>,
+) -> laravel::Result<Effort> {
+    let place = place(project, handed.title, "")?;
+    let blocked = !handed.blocked_by.is_empty();
+
+    if !blocked {
+        cut_from_base(project, config, &place.branch, &place.worktree).await?;
+    }
+
+    let effort = create!(Effort {
+        project_id: project.id,
+        title: handed.title,
+        idea: handed.idea,
+        slug: place.slug,
+        branch: place.branch,
+        worktree_path: place.worktree,
+        route: handed.route,
+        stage: route::stages(handed.route)[0],
+        map_id: handed.map_id,
+        decision_ids: (Some(serde_json::json!(handed.decision_ids))),
+        blocked_by: (Some(serde_json::json!(handed.blocked_by))),
+        blocked: blocked,
+    })
+    .await?;
+
+    if !blocked {
+        open_first_stage(&effort, config).await?;
+    }
+
+    hub().await?.changed("efforts", effort.id);
+
+    Ok(effort)
+}
+
+/// The Efforts blocking this one, each with whether it is over: merged or Ended.
+pub async fn blockers_of(effort: &Effort) -> laravel::Result<Vec<Effort>> {
+    let blockers = effort.blockers();
+
+    if blockers.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Effort::query()
+        .filter(Effort::id.is_in(blockers))
+        .order_by(Effort::id.asc())
+        .get()
+        .await
+}
+
+/// A Blocked Effort the user may start: each Effort blocking it has merged or been Ended.
+pub async fn is_startable(effort: &Effort) -> laravel::Result<bool> {
+    if !effort.blocked || effort.is_over() {
+        return Ok(false);
+    }
+
+    Ok(blockers_of(effort).await?.iter().all(Effort::is_over))
+}
+
+/// The lines a Blocked Effort carries for blockers that were Ended rather than merged, so the user
+/// can decide whether it still makes sense.
+pub async fn ended_blocker_notices(effort: &Effort) -> laravel::Result<Vec<String>> {
+    Ok(blockers_of(effort)
+        .await?
+        .into_iter()
+        .filter(|blocker| blocker.ended_at.is_some())
+        .map(|blocker| {
+            format!(
+                "\"{}\", which this Effort waited on, was ended without merging.",
+                blocker.title
+            )
+        })
+        .collect())
+}
+
+/// Starts a Blocked Effort whose blockers have all merged or been Ended: cuts its branch and
+/// Worktree from the Base branch as it is now and opens its Route's first Stage. Only ever the
+/// user's move.
+pub async fn start_blocked(effort_id: i64) -> laravel::Result<()> {
+    let effort = Effort::find_or_fail(effort_id).await?;
+
+    if !effort.blocked || effort.is_over() {
+        laravel::abort!(409, "This Effort isn't waiting to start.");
+    }
+
+    let open: Vec<String> = blockers_of(&effort)
+        .await?
+        .into_iter()
+        .filter(|blocker| !blocker.is_over())
+        .map(|blocker| format!("\"{}\"", blocker.title))
+        .collect();
+
+    if !open.is_empty() {
+        laravel::abort!(
+            409,
+            "This Effort can start once {} has merged or been ended.",
+            open.join(", ")
+        );
+    }
+
+    let project = Project::find_or_fail(effort.project_id).await?;
+
+    if let Some(reason) = project.efforts_refused() {
+        laravel::abort!(409, "{reason}");
+    }
+
+    let config = project_config::load(&project).await;
+
+    step(effort_id, "Starting the Effort", async move {
+        let _guard = lock(effort.id).await?;
+
+        cut_from_base(&project, &config, &effort.branch, &effort.worktree_path).await?;
+        update!(Effort::query().filter(Effort::id.eq(effort.id)) { blocked: false }).await?;
+
+        open_first_stage(&Effort::find_or_fail(effort.id).await?, &config).await
+    })
+    .await
+}
+
+/// Tells the pages of the Blocked Efforts `over` blocks that it merged or was Ended, which may
+/// leave them startable. Loom never starts them itself.
+async fn unblock_dependents(over: &Effort) -> laravel::Result<()> {
+    let hub = hub().await?;
+
+    for dependent in Effort::query()
+        .filter(Effort::project_id.eq(over.project_id) & Effort::blocked.eq(true) & Effort::ended_at.is_null())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|dependent| dependent.blockers().contains(&over.id))
+    {
+        hub.changed("efforts", dependent.id);
+    }
+
+    Ok(())
+}
+
+/// Where new work in a Project lives: its slug, and the branch and Worktree it gets from it.
+pub(super) struct Place {
+    pub slug: String,
+    pub branch: String,
+    pub worktree: String,
+}
+
+/// A new place for work titled `title`, its branch and Worktree named with `prefix` before the slug.
+pub(super) fn place(project: &Project, title: &str, prefix: &str) -> laravel::Result<Place> {
+    let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
+
+    Ok(Place {
+        branch: format!("loom/{prefix}{slug}"),
+        worktree: worktree_path(project, &format!("{prefix}{slug}"))?,
+        slug,
+    })
+}
+
+/// Opens the Session of the Effort's first Stage in its Worktree, with its idea, and with the
+/// Decisions it rests on when a Map handed it off.
+async fn open_first_stage(effort: &Effort, config: &ProjectConfig) -> laravel::Result<()> {
+    let first = effort.stage.as_str();
+    let (session_kind, label) = if first == stage::DIAGNOSE {
+        (kind::DIAGNOSE, "Diagnose")
+    } else {
+        (kind::GRILL, "Grill")
+    };
+    let session = open_session(
+        effort,
+        config,
+        session_kind,
+        first,
+        format!("{label}: {}", effort.title),
+        &effort.worktree_path,
+        None,
+    )
+    .await?;
+    let mut prompt = format!(
+        "/{} {}\n\n{}",
+        config.stage(first).skill,
+        effort.title,
+        effort.idea.trim()
+    );
+
+    if let Some(map_id) = effort.map_id {
+        prompt.push_str("\n\n");
+        prompt.push_str(&super::maps::briefing(map_id, &effort.rests_on()).await?);
+    }
+
+    // Diagnose fixes the bug in the Worktree it starts in.
+    if first == stage::DIAGNOSE {
+        prompt.push_str(&format!(
+            "\n\nYou are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
+            effort.branch
+        ));
+    }
+
+    hub().await?.send(session.id, prompt.trim()).await
+}
+
 /// The button the Effort's page offers to move it on, if its Stage has one.
 pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Option<Next>> {
-    if effort.ended_at.is_some() {
+    // A Blocked Effort hasn't started its first Stage, so there is nothing to move on from.
+    if effort.ended_at.is_some() || effort.blocked {
         return Ok(None);
     }
 
     let blocked_by_work = effort.busy.clone().map(|busy| format!("Loom is busy: {busy}."));
 
-    let next = match effort.stage.as_str() {
-        stage::GRILL => {
-            let working = session_of(effort.id, kind::GRILL)
-                .await?
-                .is_some_and(|session| session.state == session_state::WORKING);
+    // Grill has two ways out, and the Route the Effort is on decides which is the usual one.
+    let (to, alternative) = if effort.stage == stage::GRILL {
+        let spec = Move {
+            stage: stage::SPEC,
+            label: "Write the Spec",
+        };
+        let implement = Move {
+            stage: stage::IMPLEMENT,
+            label: "Implement now",
+        };
 
-            Next {
-                stage: stage::SPEC,
-                label: "Write the Spec",
-                model: None,
-                blocked: working.then(|| "Claude Code is still working.".to_owned()),
-            }
+        if effort.route == route::QUICK {
+            (implement, Some(spec))
+        } else {
+            (spec, Some(implement))
         }
-        stage::SPEC => Next {
-            stage: stage::TICKETS,
-            label: "Break into Tickets",
-            model: None,
-            blocked: effort.spec_body.is_none().then(|| "Approve the Spec first.".to_owned()),
-        },
+    } else {
+        let Some(to) = route::after(&effort.route, &effort.stage) else {
+            return Ok(None);
+        };
+        let label = match to {
+            stage::TICKETS => "Break into Tickets",
+            stage::IMPLEMENT => "Start implementing",
+            stage::REVIEW => "Start the Review",
+            stage::GATES => "Run the Gates",
+            stage::MERGE => "Prepare the merge",
+            // Merging is its own action, not a Stage move.
+            _ => return Ok(None),
+        };
+
+        (Move { stage: to, label }, None)
+    };
+
+    let blocked = match effort.stage.as_str() {
+        stage::GRILL => session_of(effort.id, kind::GRILL)
+            .await?
+            .is_some_and(|session| session.state == session_state::WORKING)
+            .then(|| "Claude Code is still working.".to_owned()),
+        stage::SPEC => effort.spec_body.is_none().then(|| "Approve the Spec first.".to_owned()),
         stage::TICKETS => {
             let approved = Ticket::query().filter(Ticket::effort_id.eq(effort.id)).count().await? > 0;
 
-            Next {
-                stage: stage::IMPLEMENT,
-                label: "Start implementing",
-                model: None,
-                blocked: (!approved).then(|| "Approve the Tickets first.".to_owned()),
-            }
+            (!approved).then(|| "Approve the Tickets first.".to_owned())
         }
+        stage::IMPLEMENT if effort.route == route::QUICK => {
+            unfinished(effort, kind::GRILL, "Claude Code hasn't finished the work yet.").await?
+        }
+        stage::DIAGNOSE => unfinished(effort, kind::DIAGNOSE, "Claude Code hasn't finished the diagnosis yet.").await?,
         stage::IMPLEMENT => {
             let open = Ticket::query()
                 .filter(Ticket::effort_id.eq(effort.id) & Ticket::state.ne(ticket_state::DONE))
                 .count()
                 .await?;
 
-            Next {
-                stage: stage::REVIEW,
-                label: "Start the Review",
-                model: None,
-                blocked: (open > 0).then(|| format!("{open} of the Tickets are not done yet.")),
-            }
+            (open > 0).then(|| format!("{open} of the Tickets are not done yet."))
         }
         stage::REVIEW => {
             let fixing = session_of(effort.id, kind::FIX)
                 .await?
                 .is_some_and(|session| session.state == session_state::WORKING);
 
-            Next {
-                stage: stage::GATES,
-                label: "Run the Gates",
-                model: None,
-                blocked: if effort.review.is_none() {
-                    Some("The review isn't in yet.".to_owned())
-                } else if fixing {
-                    Some("Claude Code is still fixing the findings.".to_owned())
-                } else {
-                    None
-                },
+            if effort.review.is_none() {
+                Some("The review isn't in yet.".to_owned())
+            } else if fixing {
+                Some("Claude Code is still fixing the findings.".to_owned())
+            } else {
+                None
             }
         }
-        stage::GATES => Next {
-            stage: stage::MERGE,
-            label: "Prepare the merge",
-            model: None,
-            blocked: merge_gates_blocker(effort, config).await?,
-        },
-        _ => return Ok(None),
+        stage::GATES => merge_gates_blocker(&landing(effort), config).await?,
+        _ => None,
     };
-
-    let opens = match next.stage {
+    // Leaving Grill starts no Session: the Grill Session writes the Spec or builds the work itself.
+    let opens = match to.stage {
+        _ if effort.stage == stage::GRILL => None,
         stage::TICKETS => Some("tickets"),
         stage::IMPLEMENT => Some("implement"),
         stage::REVIEW => Some("review"),
@@ -221,7 +428,10 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
     };
 
     Ok(Some(Next {
-        blocked: blocked_by_work.or(next.blocked),
+        stage: to.stage,
+        label: to.label,
+        blocked: blocked_by_work.or(blocked),
+        alternative,
         model: opens.map(|stage_name| {
             let setup = config.stage(stage_name);
 
@@ -230,8 +440,23 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
                 reasoning_level: setup.reasoning_level,
             }
         }),
-        ..next
     }))
+}
+
+/// What stops an Effort built in its own Session, without Tickets, from moving on: that Session
+/// still working, or no summary from it yet.
+async fn unfinished(effort: &Effort, session_kind: &str, not_finished: &str) -> laravel::Result<Option<String>> {
+    let working = session_of(effort.id, session_kind)
+        .await?
+        .is_some_and(|session| session.state == session_state::WORKING);
+
+    Ok(if working {
+        Some("Claude Code is still working.".to_owned())
+    } else if effort.summary.is_none() {
+        Some(not_finished.to_owned())
+    } else {
+        None
+    })
 }
 
 /// The model and Reasoning level the user picked for a Stage, over the Project's default.
@@ -241,11 +466,18 @@ pub struct ModelChoice {
     pub reasoning_level: Option<String>,
 }
 
-/// Moves the Effort to its next Stage, as the user asked, and starts that Stage's work.
-pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Result<()> {
+/// Moves the Effort to its next Stage, or to `to` where it has two ways on, as the user asked, and
+/// starts that Stage's work.
+pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoice>) -> laravel::Result<()> {
     let mut effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
+
+    if effort.route == route::BUG
+        && let Some(to) = to.filter(|to| !route::stages(route::BUG).contains(to))
+    {
+        laravel::abort!(409, "A Bug Effort never changes its Route, and {to} isn't on it.");
+    }
 
     let Some(next) = next(&effort, &config).await? else {
         laravel::abort!(409, "This Effort has no next Stage to move to.");
@@ -255,8 +487,25 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
         laravel::abort!(409, "{blocked}");
     }
 
+    let moving_to = match (to, &next.alternative) {
+        (None, _) => next.stage,
+        (Some(to), _) if to == next.stage => next.stage,
+        (Some(to), Some(alternative)) if to == alternative.stage => alternative.stage,
+        (Some(to), _) => laravel::abort!(409, "This Effort can't move to {to} from here."),
+    };
+
+    // Leaving Grill sets the Route: by the Spec it is Full, by implementing at once it is Quick.
+    let travelling = match (effort.stage.as_str(), moving_to) {
+        (stage::GRILL, stage::SPEC) => route::FULL,
+        (stage::GRILL, _) => route::QUICK,
+        _ => effort.route.as_str(),
+    }
+    .to_owned();
+    let quick = travelling == route::QUICK;
+
     update!(effort {
-        stage: next.stage,
+        stage: moving_to,
+        route: travelling,
         error: None::<String>,
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.as_ref().and_then(|choice| choice.reasoning_level.clone())
@@ -266,7 +515,7 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
     let hub = hub().await?;
     let base = base_ref(&project, &config).await;
 
-    match next.stage {
+    match moving_to {
         stage::SPEC => {
             if let Some(session) = session_of(effort.id, kind::GRILL).await? {
                 hub.send(session.id, &format!("/{}", config.stage("spec").skill))
@@ -288,6 +537,25 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
 
             hub.send(session.id, &prompt).await?;
         }
+        stage::IMPLEMENT if quick => {
+            if let Some(session) = session_of(effort.id, kind::GRILL).await? {
+                let setup = config.stage("implement");
+                let prompt = format!(
+                    "/{} The work is the design we agreed above in this Session: build it. There are no \
+                     Tickets.\n\n\
+                     You are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
+                    setup.skill, effort.branch
+                );
+
+                update!(effort {
+                    agreement: closing_message(session.id).await?
+                })
+                .await?;
+                // Switched first: the Session may finish its turn as soon as it hears the work.
+                hub.set_mode(session.id, &setup.permission_mode).await?;
+                hub.send(session.id, &prompt).await?;
+            }
+        }
         stage::IMPLEMENT => schedule(effort.id).await?,
         stage::REVIEW => {
             let session = open_session(
@@ -301,10 +569,9 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
             )
             .await?;
             let prompt = format!(
-                "/{} {base}\n\nReview this Effort's whole change against its Base branch: `git diff {base}...HEAD`.\n\n{}\n\n{}",
+                "/{} {base}\n\nReview this Effort's whole change against its Base branch: `git diff {base}...HEAD`.\n\n{}",
                 config.stage("review").skill,
-                spec_text(&effort),
-                tickets_text(effort.id).await?,
+                brief(&effort).await?,
             );
 
             hub.send(session.id, &prompt).await?;
@@ -327,9 +594,8 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
             let session = open_session(&effort, &config, kind::PR, "pr", title, &effort.worktree_path, None).await?;
             let prompt = format!(
                 "{instructions} for this Effort's change against `{base}` (`git log {base}..HEAD`, \
-                 `git diff {base}...HEAD`).\n\n{}\n\n{}",
-                spec_text(&effort),
-                tickets_text(effort.id).await?,
+                 `git diff {base}...HEAD`).\n\n{}",
+                brief(&effort).await?,
             );
 
             hub.send(session.id, &prompt).await?;
@@ -345,45 +611,21 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
 /// Applies the user's decision on a Draft: an approved one becomes the Effort's Spec or Tickets and
 /// is published, and a rejected one goes back to its Session with the user's comment.
 pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<String>) -> laravel::Result<()> {
-    if draft.status != draft_status::PENDING {
-        laravel::abort!(409, "This Draft has already been decided.");
-    }
-
-    let hub = hub().await?;
     let what = if draft.kind == draft_kind::SPEC {
         "Spec"
     } else {
         "Tickets"
     };
 
-    if !approve {
-        let feedback = feedback.unwrap_or_default();
-
-        update!(draft {
-            status: draft_status::CHANGES_REQUESTED,
-            feedback: &feedback
-        })
-        .await?;
-        hub.send(
-            draft.session_id,
-            &format!(
-                "Changes requested on the {what} Draft:\n\n{feedback}\n\nRevise it and submit the whole of it again."
-            ),
-        )
-        .await?;
-        hub.changed("efforts", draft.effort_id);
-
+    if !settle_draft(&mut draft, what, approve, feedback).await? {
         return Ok(());
     }
 
-    update!(draft {
-        status: draft_status::APPROVED
-    })
-    .await?;
-    hub.notice(draft.session_id, &format!("You approved the {what}."), "info")
-        .await?;
-
-    let mut effort = Effort::find_or_fail(draft.effort_id).await?;
+    let hub = hub().await?;
+    let effort_id = draft
+        .effort_id
+        .ok_or_else(|| laravel::Error::msg("this Draft belongs to no Effort"))?;
+    let mut effort = Effort::find_or_fail(effort_id).await?;
 
     if draft.kind == draft_kind::SPEC {
         let title = draft.payload["title"].as_str().unwrap_or(&effort.title).to_owned();
@@ -430,6 +672,54 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
     Ok(())
 }
 
+/// Marks a pending Draft as the user decided it, and says whether they approved it. One sent back
+/// goes to its Session with their comment, to be reworked and submitted again.
+pub(super) async fn settle_draft(
+    draft: &mut Draft,
+    what: &str,
+    approve: bool,
+    feedback: Option<String>,
+) -> laravel::Result<bool> {
+    if draft.status != draft_status::PENDING {
+        laravel::abort!(409, "This Draft has already been decided.");
+    }
+
+    let hub = hub().await?;
+
+    if approve {
+        update!(draft {
+            status: draft_status::APPROVED
+        })
+        .await?;
+        hub.notice(draft.session_id, &format!("You approved the {what}."), "info")
+            .await?;
+
+        return Ok(true);
+    }
+
+    let feedback = feedback.unwrap_or_default();
+
+    update!(draft {
+        status: draft_status::CHANGES_REQUESTED,
+        feedback: &feedback
+    })
+    .await?;
+    hub.send(
+        draft.session_id,
+        &format!("Changes requested on the {what} Draft:\n\n{feedback}\n\nRevise it and submit the whole of it again."),
+    )
+    .await?;
+
+    if let Some(effort_id) = draft.effort_id {
+        hub.changed("efforts", effort_id);
+    }
+    if let Some(map_id) = draft.map_id {
+        hub.changed("maps", map_id);
+    }
+
+    Ok(false)
+}
+
 /// Starts every Ticket whose blockers are done, up to the Project's parallel limit.
 pub async fn schedule(effort_id: i64) -> laravel::Result<()> {
     let _guard = lock(effort_id).await?;
@@ -444,16 +734,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         return Ok(());
     }
 
-    // A Ticket started now would only stop at the Current Account's limit, so it waits for the
-    // reset, or for a switch to another Account.
-    let account_id = Account::current_id().await?;
-
-    if hub().await?.usage_resets_at(account_id).is_some() {
-        return Ok(());
-    }
-
-    // The user is waiting for Loom to go quiet so it can replace itself.
-    if laravel::resolve::<Updates>().await?.is_waiting() {
+    if work_is_held().await? {
         return Ok(());
     }
 
@@ -505,6 +786,20 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Whether work Loom would start by itself, a Ticket or an AFK Decision, has to wait for now.
+pub(super) async fn work_is_held() -> laravel::Result<bool> {
+    // Work started now would only stop at the Current Account's limit, so it waits for the
+    // reset, or for a switch to another Account.
+    let account_id = Account::current_id().await?;
+
+    if hub().await?.usage_resets_at(account_id).is_some() {
+        return Ok(true);
+    }
+
+    // The user is waiting for Loom to go quiet so it can replace itself.
+    Ok(laravel::resolve::<Updates>().await?.is_waiting())
+}
+
 /// Starts the Tickets that waited for the Usage limit to reset.
 pub async fn start_held_tickets() -> laravel::Result<()> {
     let implementing = Effort::query()
@@ -537,8 +832,7 @@ async fn start_ticket(
         let worktree = format!("{}-t{}", effort.worktree_path, ticket.position);
 
         git::remove_worktree(project.repository(), &worktree, &branch).await;
-        git::add_worktree(project.repository(), &worktree, &branch, &effort.branch).await?;
-        links::create(project, config, &worktree).await?;
+        cut(project, config, &branch, &worktree, &effort.branch).await?;
 
         (Some(branch), worktree, None)
     };
@@ -696,7 +990,14 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
         effort_id: effort.id,
         ticket_id: Some(ticket.id),
     };
-    let runs = gates::run(checked, "ticket", &worktree, &ticket_gates, &bump_env(&effort)).await?;
+    let runs = gates::run(
+        checked,
+        "ticket",
+        &worktree,
+        &ticket_gates,
+        &bump_env(effort.bump.as_deref()),
+    )
+    .await?;
 
     if !gates::all_passed(&runs, &ticket_gates) {
         let message = format!(
@@ -712,7 +1013,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     // The Effort's branch may have moved on by Loom's Tracker commits alone, which touch only its
     // docs folder, so this merge never conflicts.
     if let Some(branch) = &ticket.branch {
-        let _writing = worktree_lock(effort.id).await?;
+        let _writing = worktree_lock(&effort.worktree_path).await?;
 
         git::output(
             &effort.worktree_path,
@@ -754,7 +1055,7 @@ pub async fn start_fix(effort_id: i64, source: &str) -> laravel::Result<()> {
     let config = project_config::load(&project).await;
 
     let work = if source == "gates" {
-        let runs = latest_merge_runs(effort.id).await?;
+        let runs = merge_gates_of(effort.id).latest_runs("merge").await?;
         let report = gates::failure_report(&runs);
 
         if report.is_empty() {
@@ -779,7 +1080,7 @@ pub async fn start_fix(effort_id: i64, source: &str) -> laravel::Result<()> {
         "/{} {work}\n\nYou are in the Effort's Worktree, on its branch `{}`. Stay on this branch.\n\n{}",
         config.stage("fix").skill,
         effort.branch,
-        spec_text(&effort),
+        design_text(&effort),
     );
 
     hub().await?.send(session.id, &prompt).await
@@ -821,6 +1122,38 @@ pub async fn fix_finished(session: &Session, _summary: &str) -> laravel::Result<
     Ok(())
 }
 
+/// The Session building an Effort without Tickets says the work is finished. Loom keeps its
+/// summary in place of a Spec, and the Bump it proposes unless one is set already, and the user
+/// may move the Effort on to its Review. No Ticket Gates run: there are no Tickets.
+pub async fn work_finished(
+    mut effort: Effort,
+    session_id: i64,
+    summary: &str,
+    bump: Option<Bump>,
+    bump_reason: Option<String>,
+) -> laravel::Result<()> {
+    update!(effort {
+        summary: summary,
+        bump: effort
+            .bump
+            .clone()
+            .or_else(|| bump.map(|bump| bump.as_str().to_owned())),
+        bump_reason: effort.bump_reason.clone().or(bump_reason)
+    })
+    .await?;
+
+    let hub = hub().await?;
+    hub.notice(
+        session_id,
+        "Loom took the work. Move the Effort on to its Review when you are ready.",
+        "info",
+    )
+    .await?;
+    hub.changed("efforts", effort.id);
+
+    Ok(())
+}
+
 /// Runs the Effort's Merge Gates in the background.
 pub async fn run_merge_gates(effort_id: i64) -> laravel::Result<()> {
     step(effort_id, "Running the Gates", async move {
@@ -828,28 +1161,28 @@ pub async fn run_merge_gates(effort_id: i64) -> laravel::Result<()> {
         let project = Project::find_or_fail(effort.project_id).await?;
         let config = project_config::load(&project).await;
 
-        let checked = gates::Checked::Effort {
-            effort_id: effort.id,
-            ticket_id: None,
-        };
-
-        gates::run(
-            checked,
-            "merge",
-            &effort.worktree_path,
-            &config.gates_for("merge"),
-            &bump_env(&effort),
-        )
-        .await?;
+        run_merge_gates_on(&landing(&effort), &config).await?;
 
         Ok(())
     })
     .await
 }
 
-/// What a Gate of the Effort is told about its Bump. An Effort without one counts as a patch.
-fn bump_env(effort: &Effort) -> Vec<(&'static str, String)> {
-    vec![("LOOM_BUMP", effort.bump.clone().unwrap_or_else(|| "patch".to_owned()))]
+/// Runs the Project's Merge Gates in the Worktree of a branch on its way to the Base branch.
+pub(super) async fn run_merge_gates_on(landing: &Landing<'_>, config: &ProjectConfig) -> laravel::Result<Vec<GateRun>> {
+    gates::run(
+        landing.checked,
+        "merge",
+        landing.worktree,
+        &config.gates_for("merge"),
+        &bump_env(landing.bump),
+    )
+    .await
+}
+
+/// What a Gate is told about the Bump of the work it checks. Work without one counts as a patch.
+fn bump_env(bump: Option<&str>) -> Vec<(&'static str, String)> {
+    vec![("LOOM_BUMP", bump.unwrap_or("patch").to_owned())]
 }
 
 /// The user changes how far the Effort moves the Version, which they may until it merges.
@@ -866,6 +1199,39 @@ pub async fn change_bump(mut effort: Effort, bump: Bump) -> laravel::Result<()> 
     hub().await?.changed("efforts", effort.id);
 
     Ok(())
+}
+
+/// A branch on its way to the Base branch, and the Worktree it is checked out in: an Effort's, or
+/// any other branch Loom cut from the Base branch.
+pub(super) struct Landing<'a> {
+    pub branch: &'a str,
+    pub worktree: &'a str,
+    /// Whose runs of the Merge Gates these are.
+    pub checked: gates::Checked,
+    /// What the Merge Gates are told about the Version's Bump.
+    pub bump: Option<&'a str>,
+    /// The pull request the branch lands by, once it is open.
+    pub pr_number: Option<i64>,
+    /// The merge or squash commit's message when the branch is merged locally.
+    pub message: String,
+}
+
+fn landing(effort: &Effort) -> Landing<'_> {
+    Landing {
+        branch: &effort.branch,
+        worktree: &effort.worktree_path,
+        checked: merge_gates_of(effort.id),
+        bump: effort.bump.as_deref(),
+        pr_number: effort.pr_number,
+        message: effort.write_up_message().unwrap_or_else(|| effort.title.clone()),
+    }
+}
+
+fn merge_gates_of(effort_id: i64) -> gates::Checked {
+    gates::Checked::Effort {
+        effort_id,
+        ticket_id: None,
+    }
 }
 
 /// The PR Session handed over the title and body, so Loom pushes the branch and opens the PR.
@@ -889,12 +1255,6 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
         let project = Project::find_or_fail(effort.project_id).await?;
         let config = project_config::load(&project).await;
 
-        git::output(
-            &effort.worktree_path,
-            &["push", "--set-upstream", "origin", &effort.branch],
-        )
-        .await?;
-
         let mut closes: Vec<String> = effort
             .spec_issue
             .iter()
@@ -912,20 +1272,26 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
             effort.pr_body.clone().unwrap_or_default(),
             closes.join("\n")
         );
-        let (number, url) = github::create_pull_request(
-            &effort.worktree_path,
-            &config.base_branch,
-            &effort.branch,
-            &effort.write_up_title(),
-            body.trim(),
-        )
-        .await?;
+        let (number, url) =
+            open_pull_request(&landing(&effort), &config, &effort.write_up_title(), body.trim()).await?;
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { pr_number: number, pr_url: url }).await?;
 
         Ok(())
     })
     .await
+}
+
+/// Pushes the branch and opens its pull request against the Base branch. Its number and URL.
+pub(super) async fn open_pull_request(
+    landing: &Landing<'_>,
+    config: &ProjectConfig,
+    title: &str,
+    body: &str,
+) -> laravel::Result<(i64, String)> {
+    git::output(landing.worktree, &["push", "--set-upstream", "origin", landing.branch]).await?;
+
+    github::create_pull_request(landing.worktree, &config.base_branch, landing.branch, title, body).await
 }
 
 /// What stands in the way of merging an Effort in its Merge Stage: what its route needs, an open
@@ -941,35 +1307,35 @@ pub async fn merge_blocker(
             .is_none()
             .then(|| "The pull request isn't open yet.".to_owned()),
         MergeVia::Local if effort.pr_body.is_none() => Some("The merge commit message isn't written yet.".to_owned()),
-        MergeVia::Local => checkout_blocker(effort, project, config).await?,
+        MergeVia::Local => checkout_blocker(&effort.branch, project, config).await?,
     };
 
     match route {
         Some(blocker) => Ok(Some(blocker)),
-        None => merge_gates_blocker(effort, config).await,
+        None => merge_gates_blocker(&landing(effort), config).await,
     }
 }
 
-/// Why the Project's own checkout can't take a local merge: it must be on the Base branch, with
-/// nothing uncommitted, and no untracked file where the Effort adds one.
-async fn checkout_blocker(
-    effort: &Effort,
+/// Why the Project's own checkout can't take a local merge of `branch`: it must be on the Base
+/// branch, with nothing uncommitted, and no untracked file where the branch adds one.
+pub(super) async fn checkout_blocker(
+    branch: &str,
     project: &Project,
     config: &ProjectConfig,
 ) -> laravel::Result<Option<String>> {
-    // A Folder Project's folder is only written where the Effort changed it, whatever else is in it.
+    // A Folder Project's folder is only written where the branch changed it, whatever else is in it.
     if project.is_folder() {
         return Ok(None);
     }
 
-    let branch = git::output(&project.path, &["branch", "--show-current"]).await?;
+    let current = git::output(&project.path, &["branch", "--show-current"]).await?;
     let base = &config.base_branch;
 
-    if branch != *base {
-        let on = if branch.is_empty() {
+    if current != *base {
+        let on = if current.is_empty() {
             "a detached HEAD".to_owned()
         } else {
-            format!("`{branch}`")
+            format!("`{current}`")
         };
 
         return Ok(Some(format!(
@@ -996,7 +1362,7 @@ async fn checkout_blocker(
             "-z",
             "--name-only",
             "--diff-filter=A",
-            &format!("HEAD...{}", effort.branch),
+            &format!("HEAD...{branch}"),
         ],
     )
     .await?;
@@ -1009,7 +1375,7 @@ async fn checkout_blocker(
 
     Ok((!in_the_way.is_empty()).then(|| {
         format!(
-            "The checkout at {} has untracked files where the Effort adds its own: {}. Move them away to merge.",
+            "The checkout at {} has untracked files where `{branch}` adds its own: {}. Move them away to merge.",
             project.path,
             in_the_way.join(", ")
         )
@@ -1046,7 +1412,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         } else {
             tracker::merging(&effort, &config).await?;
 
-            if let Err(error) = land(&effort, &project, &config).await {
+            if let Err(error) = land_effort(&effort, &project, &config).await {
                 tracker::not_merged(&effort, &config).await;
 
                 return Err(error);
@@ -1067,69 +1433,75 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::DONE }).await?;
 
-        Ok(())
+        unblock_dependents(&effort).await
     })
     .await
 }
 
 /// Lands a git Project's Effort in the Base branch by the Project's route, and keeps its Change.
-async fn land(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+async fn land_effort(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     // Taken before the merge, while the Base branch is still where the branch forked from, and
     // kept only once it merged: until then the branch lives on and its Change stays live.
     let change = live_change(effort).await?;
 
-    match config.merge_via {
-        MergeVia::PullRequest => merge_pull_request(effort, project, config).await?,
-        MergeVia::Local => merge_locally(effort, project, config).await?,
-    }
+    land(&landing(effort), project, config).await?;
 
     freeze(effort.id, change).await
 }
 
+/// Lands a branch in a git Project's Base branch by the Project's route: its pull request, or a
+/// local Merge in the Project's own checkout.
+pub(super) async fn land(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    match config.merge_via {
+        MergeVia::PullRequest => merge_pull_request(landing, project, config).await,
+        MergeVia::Local => merge_locally(landing, project, config).await,
+    }
+}
+
 /// Pushes the branch's last commits, Loom's Tracker commits among them, merges its pull request
 /// and deletes the branch from the remote.
-async fn merge_pull_request(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
-    let Some(pr_number) = effort.pr_number else {
+async fn merge_pull_request(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let Some(pr_number) = landing.pr_number else {
         return Err(laravel::Error::msg("The pull request isn't open yet."));
     };
 
-    git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
-    github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
-    let _ = git::run(&project.path, &["push", "origin", "--delete", &effort.branch]).await;
+    git::output(landing.worktree, &["push", "origin", landing.branch]).await?;
+    github::merge_pull_request(landing.worktree, pr_number, &config.merge_method).await?;
+    let _ = git::run(&project.path, &["push", "origin", "--delete", landing.branch]).await;
     // The user's own checkout is theirs: Loom only brings the remote's state in.
     let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
 
     Ok(())
 }
 
-/// Merges the Effort's branch into the Base branch in the Project's own checkout, by the Project's
-/// merge method, with the write-up as the merge or squash commit's message. A merge that conflicts
-/// is undone, leaving the checkout as it was.
-async fn merge_locally(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
-    let written = effort.write_up_message().unwrap_or_else(|| effort.title.clone());
-    let message = ["-m", written.as_str()];
+/// Merges the branch into the Base branch in the Project's own checkout, by the Project's merge
+/// method, with the landing's message as the merge or squash commit's message. A merge that
+/// conflicts is undone, leaving the checkout as it was.
+async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let message = ["-m", landing.message.as_str()];
+    let branch = landing.branch;
 
     let merged = match config.merge_method.as_str() {
         "squash" => {
             async {
-                git::output(&project.path, &["merge", "--squash", &effort.branch]).await?;
+                git::output(&project.path, &["merge", "--squash", branch]).await?;
                 git::output(&project.path, &[&["commit"], message.as_slice()].concat()).await
             }
             .await
         }
         "rebase" => {
-            if let Err(error) = git::output(&effort.worktree_path, &["rebase", &config.base_branch]).await {
-                let _ = git::run(&effort.worktree_path, &["rebase", "--abort"]).await;
+            if let Err(error) = git::output(landing.worktree, &["rebase", &config.base_branch]).await {
+                let _ = git::run(landing.worktree, &["rebase", "--abort"]).await;
 
-                return Err(conflict(&config.base_branch, error));
+                return Err(conflict(branch, &config.base_branch, error));
             }
 
-            git::output(&project.path, &["merge", "--ff-only", &effort.branch]).await
+            git::output(&project.path, &["merge", "--ff-only", branch]).await
         }
         _ => {
             git::output(
                 &project.path,
-                &[&["merge", "--no-ff"], message.as_slice(), &[&effort.branch]].concat(),
+                &[&["merge", "--no-ff"], message.as_slice(), &[branch]].concat(),
             )
             .await
         }
@@ -1138,23 +1510,72 @@ async fn merge_locally(effort: &Effort, project: &Project, config: &ProjectConfi
     if let Err(error) = merged {
         let _ = git::run(&project.path, &["reset", "--merge"]).await;
 
-        return Err(conflict(&config.base_branch, error));
+        return Err(conflict(branch, &config.base_branch, error));
     }
 
     Ok(())
 }
 
-/// Merges a Folder Project's Effort into its folder (ADR 0007). A fresh Snapshot is merged into the
-/// Effort's branch first, so what the user changed meanwhile is brought in rather than overwritten,
-/// and the Merge Gates run on the result. Only then is the Effort's Change written into the folder.
-/// Whatever stops the Merge before that leaves the folder untouched.
+/// Merges a Folder Project's Effort into its folder. Whatever stops the Merge before its Change is
+/// written leaves the folder untouched, and a conflict with the folder's own changes starts a
+/// Session that resolves it on the Effort's branch.
 async fn merge_into_folder(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let mut marked_merged = false;
+    let mut change = None;
+    let landed = land_in_folder(project, config, &landing(effort), async {
+        tracker::merging(effort, config).await?;
+        marked_merged = true;
+        change = live_change(effort).await?;
+
+        Ok(())
+    })
+    .await;
+
+    match landed {
+        Ok(InFolder::Landed) => freeze(effort.id, change).await,
+        Ok(InFolder::Conflicted) => {
+            resolve_folder_conflict(effort, config).await?;
+
+            Err(laravel::Error::msg(
+                "The folder's changes since the Effort started conflict with the Effort's, so Loom left the folder \
+                 untouched and started a Session to resolve the conflict on the Effort's branch. Merge again once it \
+                 is done and the Gates pass.",
+            ))
+        }
+        Err(error) => {
+            if marked_merged {
+                tracker::not_merged(effort, config).await;
+            }
+
+            Err(error)
+        }
+    }
+}
+
+/// How landing a branch in a Folder Project's folder went, when nothing failed.
+pub(super) enum InFolder {
+    Landed,
+    /// The folder changed since the branch was cut, in ways that conflict with it. The branch and
+    /// the folder are as they were, and the conflict is the caller's to have resolved.
+    Conflicted,
+}
+
+/// Lands a branch in a Folder Project's folder (ADR 0007). A fresh Snapshot is merged into the
+/// branch first, so what the user changed meanwhile is brought in rather than overwritten, and the
+/// Merge Gates run on the result. Only then does `before_writing` run and the branch's Change get
+/// written into the folder. Whatever stops it before that leaves the folder untouched.
+pub(super) async fn land_in_folder(
+    project: &Project,
+    config: &ProjectConfig,
+    landing: &Landing<'_>,
+    before_writing: impl Future<Output = laravel::Result<()>>,
+) -> laravel::Result<InFolder> {
     let snapshot = snapshots::take(project).await?;
-    let worktree = &effort.worktree_path;
+    let worktree = landing.worktree;
     let before = git::head(worktree).await?;
 
     let merged = {
-        let _writing = worktree_lock(effort.id).await?;
+        let _writing = worktree_lock(worktree).await?;
         let message = "Merge the folder's latest Snapshot";
         let merged = git::run(
             worktree,
@@ -1174,57 +1595,28 @@ async fn merge_into_folder(effort: &Effort, project: &Project, config: &ProjectC
     };
 
     if !merged {
-        resolve_folder_conflict(effort, config).await?;
-
-        return Err(laravel::Error::msg(
-            "The folder's changes since the Effort started conflict with the Effort's, so Loom left the folder \
-             untouched and started a Session to resolve the conflict on the Effort's branch. Merge again once it \
-             is done and the Gates pass.",
-        ));
+        return Ok(InFolder::Conflicted);
     }
 
     if git::head(worktree).await? != before {
-        let checked = gates::Checked::Effort {
-            effort_id: effort.id,
-            ticket_id: None,
-        };
-
-        gates::run(
-            checked,
-            "merge",
-            worktree,
-            &config.gates_for("merge"),
-            &bump_env(effort),
-        )
-        .await?;
+        run_merge_gates_on(landing, config).await?;
     }
 
-    if let Some(blocker) = merge_gates_blocker(effort, config).await? {
+    if let Some(blocker) = merge_gates_blocker(landing, config).await? {
         return Err(laravel::Error::msg(format!(
-            "{blocker} Loom brought the folder's changes into the Effort's branch and left the folder untouched."
+            "{blocker} Loom brought the folder's changes into `{}` and left the folder untouched.",
+            landing.branch
         )));
     }
 
-    let mut marked_merged = false;
-    let mut change = None;
-    let written = snapshots::write_change(project, &snapshot, async {
-        tracker::merging(effort, config).await?;
-        marked_merged = true;
-        change = live_change(effort).await?;
+    snapshots::write_change(project, &snapshot, async {
+        before_writing.await?;
 
         git::head(worktree).await
     })
-    .await;
+    .await?;
 
-    if let Err(error) = written {
-        if marked_merged {
-            tracker::not_merged(effort, config).await;
-        }
-
-        return Err(error);
-    }
-
-    freeze(effort.id, change).await
+    Ok(InFolder::Landed)
 }
 
 /// Starts a Session that merges the folder's latest Snapshot into the Effort's branch and resolves
@@ -1240,15 +1632,15 @@ async fn resolve_folder_conflict(effort: &Effort, config: &ProjectConfig) -> lar
          `finish_work`.\n\nYou are in the Effort's Worktree, on its branch `{branch}`. Stay on this branch.\n\n{spec}",
         skill = config.stage("fix").skill,
         branch = effort.branch,
-        spec = spec_text(effort),
+        spec = design_text(effort),
     );
 
     hub().await?.send(session.id, &prompt).await
 }
 
-fn conflict(base_branch: &str, error: laravel::Error) -> laravel::Error {
+fn conflict(branch: &str, base_branch: &str, error: laravel::Error) -> laravel::Error {
     laravel::Error::msg(format!(
-        "The Effort's branch doesn't merge cleanly into `{base_branch}`, so Loom left the checkout as it was: {error}"
+        "`{branch}` doesn't merge cleanly into `{base_branch}`, so Loom left the checkout as it was: {error}"
     ))
 }
 
@@ -1312,22 +1704,28 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         }
 
         git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
-
-        if config.merge_via == MergeVia::PullRequest {
-            if let Some(pr_number) = effort.pr_number
-                && let Err(error) = github::close_pull_request(&project.path, pr_number).await
-            {
-                laravel::report(error);
-            }
-
-            let _ = git::run(&project.path, &["push", "origin", "--delete", &effort.branch]).await;
-        }
-
+        withdraw(&project, &config, &effort.branch, effort.pr_number).await;
         tracker::ended(&effort, &project, &config).await;
 
-        Ok(())
+        unblock_dependents(&effort).await
     })
     .await
+}
+
+/// Takes work that won't merge off the remote, when the Project merges through pull requests: its
+/// pull request closes and its branch there goes.
+pub(super) async fn withdraw(project: &Project, config: &ProjectConfig, branch: &str, pr_number: Option<i64>) {
+    if config.merge_via != MergeVia::PullRequest {
+        return;
+    }
+
+    if let Some(pr_number) = pr_number
+        && let Err(error) = github::close_pull_request(&project.path, pr_number).await
+    {
+        laravel::report(error);
+    }
+
+    let _ = git::run(&project.path, &["push", "origin", "--delete", branch]).await;
 }
 
 /// The patch of the Effort's Change: the copy Loom froze before its branch went, or else what
@@ -1355,7 +1753,7 @@ async fn live_change(effort: &Effort) -> laravel::Result<Option<String>> {
 /// The ref the Project's Efforts are cut from and compared against. One that merges through pull
 /// requests lands on the remote, so the remote's Base branch counts and a stale local one doesn't.
 /// One that merges locally lands in the local Base branch, which the remote never sees.
-async fn base_ref(project: &Project, config: &ProjectConfig) -> String {
+pub(super) async fn base_ref(project: &Project, config: &ProjectConfig) -> String {
     match config.merge_via {
         MergeVia::PullRequest => git::base_ref(project.repository(), &config.base_branch).await,
         MergeVia::Local => config.base_branch.clone(),
@@ -1452,16 +1850,19 @@ pub async fn message_sent(session: &Session) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Why the Effort may not merge yet, if its Merge Gates haven't all passed on its current commit.
-pub async fn merge_gates_blocker(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Option<String>> {
+/// Why the branch may not merge yet, if the Merge Gates haven't all passed on its current commit.
+pub(super) async fn merge_gates_blocker(
+    landing: &Landing<'_>,
+    config: &ProjectConfig,
+) -> laravel::Result<Option<String>> {
     let declared = config.gates_for("merge");
 
     if declared.is_empty() {
         return Ok(None);
     }
 
-    let head = git::head(&effort.worktree_path).await?;
-    let runs = latest_merge_runs(effort.id).await?;
+    let head = git::head(landing.worktree).await?;
+    let runs = landing.checked.latest_runs("merge").await?;
 
     for gate in &declared {
         match runs.iter().find(|run| run.name == gate.name) {
@@ -1480,19 +1881,6 @@ pub async fn merge_gates_blocker(effort: &Effort, config: &ProjectConfig) -> lar
     }
 
     Ok(None)
-}
-
-/// The most recent run of each Merge Gate.
-async fn latest_merge_runs(effort_id: i64) -> laravel::Result<Vec<GateRun>> {
-    let runs = GateRun::query()
-        .filter(GateRun::effort_id.eq(effort_id) & GateRun::trigger.eq("merge"))
-        .order_by(GateRun::id.desc())
-        .get()
-        .await?;
-
-    let mut seen = HashSet::new();
-
-    Ok(runs.into_iter().filter(|run| seen.insert(run.name.clone())).collect())
 }
 
 /// Runs one of Loom's own steps on an Effort in the background, showing it as the Effort's `busy`
@@ -1536,20 +1924,36 @@ async fn open_session(
         Some(model) => (Some(model.clone()), effort.stage_reasoning_level.clone()),
         None => (setup.model, setup.reasoning_level),
     };
-    let hub = hub().await?;
-    let account_id = Account::current_id().await?;
-    let reasoning_level = reasoning_level.or_else(|| hub.default_reasoning_level(account_id, model.as_deref()));
 
-    hub.create(NewSession {
+    create_session(NewSession {
         project_id: Some(effort.project_id),
         effort_id: Some(effort.id),
         ticket_id,
+        map_id: None,
+        decision_id: None,
         kind: session_kind,
         title,
         cwd: cwd.to_owned(),
         permission_mode: setup.permission_mode,
         model,
         reasoning_level,
+    })
+    .await
+}
+
+/// Creates one of the factory's Sessions, an Effort's or a Map's, at the Account's default
+/// Reasoning level for its model unless it names one.
+pub(super) async fn create_session(session: NewSession) -> laravel::Result<Session> {
+    let hub = hub().await?;
+    let account_id = Account::current_id().await?;
+    let reasoning_level = session
+        .reasoning_level
+        .clone()
+        .or_else(|| hub.default_reasoning_level(account_id, session.model.as_deref()));
+
+    hub.create(NewSession {
+        reasoning_level,
+        ..session
     })
     .await
 }
@@ -1587,6 +1991,63 @@ fn spec_text(effort: &Effort) -> String {
     )
 }
 
+/// What the Effort set out to do: its Spec, on a Quick Effort the design agreed in its Grill
+/// Session and the summary of what was built, or on a Bug Effort its bug report and the summary of
+/// the diagnosis and fix.
+fn design_text(effort: &Effort) -> String {
+    if effort.route == route::BUG {
+        return format!(
+            "# The bug report\n\n{}\n\n# Summary of the diagnosis and fix\n\n{}",
+            effort.idea.trim(),
+            effort
+                .summary
+                .as_deref()
+                .unwrap_or("(The diagnosis has no summary yet.)"),
+        );
+    }
+
+    if effort.route != route::QUICK {
+        return spec_text(effort);
+    }
+
+    format!(
+        "# The design agreed in the Grill\n\n{}\n\n# Summary of what was built\n\n{}",
+        effort
+            .agreement
+            .as_deref()
+            .unwrap_or("(Loom kept no closing message from the Grill.)"),
+        effort.summary.as_deref().unwrap_or("(The work has no summary yet.)"),
+    )
+}
+
+/// What Review checks the Effort's whole change against and its Merge write-up tells of: its
+/// design, and its Tickets on an Effort that has them.
+async fn brief(effort: &Effort) -> laravel::Result<String> {
+    if effort.route != route::FULL {
+        return Ok(design_text(effort));
+    }
+
+    Ok(format!("{}\n\n{}", spec_text(effort), tickets_text(effort.id).await?))
+}
+
+/// What Claude Code said in the Session's last turn, its sub-agents' words left out.
+async fn closing_message(session_id: i64) -> laravel::Result<Option<String>> {
+    let events = TranscriptEvent::query()
+        .filter(TranscriptEvent::session_id.eq(session_id) & TranscriptEvent::kind.is_in(["user", "assistant_text"]))
+        .order_by(TranscriptEvent::seq.desc())
+        .get()
+        .await?;
+    let mut said: Vec<&str> = events
+        .iter()
+        .take_while(|event| event.kind != "user")
+        .filter(|event| event.data["parent_tool_use_id"].is_null())
+        .filter_map(|event| event.data["text"].as_str())
+        .collect();
+    said.reverse();
+
+    Ok((!said.is_empty()).then(|| said.join("\n\n")))
+}
+
 async fn tickets_text(effort_id: i64) -> laravel::Result<String> {
     let tickets: Vec<String> = tickets_of(effort_id)
         .await?
@@ -1613,9 +2074,48 @@ pub(super) fn checklist(criteria: &[String]) -> String {
         .join("\n")
 }
 
-/// Where an Effort's Worktree goes: under the Project's `.loom` folder, or for a Folder Project in
-/// Loom's home, so nothing appears in the folder.
-fn worktree_path(project: &Project, slug: &str) -> laravel::Result<String> {
+/// Cuts `branch` and its Worktree from the Base branch as it is now: from the remote's, when the
+/// Project merges through pull requests, and in a Folder Project from a fresh Snapshot of the folder.
+pub(super) async fn cut_from_base(
+    project: &Project,
+    config: &ProjectConfig,
+    branch: &str,
+    worktree: &str,
+) -> laravel::Result<()> {
+    if project.is_folder() {
+        snapshots::take(project).await?;
+    } else if config.merge_via == MergeVia::PullRequest {
+        let _ = git::run(&project.path, &["fetch", "origin", &config.base_branch]).await;
+    }
+
+    let base = base_ref(project, config).await;
+
+    cut(project, config, branch, worktree, &base).await
+}
+
+/// Cuts `branch` and its Worktree from `from`, in the Project's repository (Loom's own, in a
+/// Folder Project), with the Project's links in place. Nothing is left behind when that fails.
+pub(super) async fn cut(
+    project: &Project,
+    config: &ProjectConfig,
+    branch: &str,
+    worktree: &str,
+    from: &str,
+) -> laravel::Result<()> {
+    git::add_worktree(project.repository(), worktree, branch, from).await?;
+
+    if let Err(error) = links::create(project, config, worktree).await {
+        git::remove_worktree(project.repository(), worktree, branch).await;
+
+        return Err(error);
+    }
+
+    Ok(())
+}
+
+/// Where the Worktree named `slug` goes: under the Project's `.loom` folder, or for a Folder Project
+/// in Loom's home, so nothing appears in the folder.
+pub(super) fn worktree_path(project: &Project, slug: &str) -> laravel::Result<String> {
     let path = if project.is_folder() {
         let home = laravel::config().section::<crate::config::loom::Loom>().home_path();
 
@@ -1654,10 +2154,15 @@ pub(super) fn slugify(title: &str) -> String {
     }
 }
 
-/// How the Effort's pending Draft or stuck Ticket shows in lists: it waits on the user.
+/// How the Effort's pending Draft or stuck Ticket shows in lists: it waits on the user. So does a
+/// Blocked Effort that only the user's start holds back.
 pub async fn needs_you(effort: &Effort) -> laravel::Result<bool> {
     if effort.ended_at.is_some() {
         return Ok(false);
+    }
+
+    if is_startable(effort).await? {
+        return Ok(true);
     }
 
     let pending_drafts = Draft::query()

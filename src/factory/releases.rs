@@ -708,7 +708,8 @@ fn wildcard(pattern: &str, name: &str) -> bool {
     rest.is_empty()
 }
 
-/// The Release notes Loom drafts from the Efforts, grouped by how far each moves the Version.
+/// The Release notes Loom drafts from the Efforts, grouped by how far each moves the Version. An
+/// Effort without a Spec is told by its summary.
 fn notes(efforts: &[Effort]) -> String {
     let groups = [
         (Bump::Major, "Breaking changes"),
@@ -723,7 +724,7 @@ fn notes(efforts: &[Effort]) -> String {
             .iter()
             .filter(|effort| effective_bump(effort) == bump)
             .map(|effort| {
-                let title = effort.spec_title.as_deref().unwrap_or(&effort.title);
+                let title = effort.release_note();
 
                 match (effort.pr_number, &effort.pr_url) {
                     (Some(number), Some(url)) => format!("- {title} ([#{number}]({url}))"),

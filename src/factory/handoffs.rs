@@ -4,14 +4,16 @@
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
-use super::efforts;
 use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
+use super::{efforts, git, maps};
+use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
-use crate::models::effort::stage;
+use crate::models::effort::{route, stage};
+use crate::models::map::state as map_state;
 use crate::models::session::kind;
 use crate::models::waiting_point::{kind as waiting_kind, status as waiting_status};
-use crate::models::{Draft, Effort, Project, Session, WaitingPoint};
+use crate::models::{Decision, Draft, Effort, Map, Project, Session, WaitingPoint};
 use crate::sessions::SessionHub;
 
 pub struct Outcome {
@@ -35,14 +37,19 @@ impl Outcome {
     }
 }
 
-/// The tools a Session of this kind is offered.
+/// The tools a Session of this kind is offered. Claude Code learns them once, when the Session
+/// starts, so a Grill Session has `finish_work` before it knows whether it will build the work.
 pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
     match session_kind {
-        kind::GRILL => &["ask_questions", "submit_spec"],
+        kind::GRILL => &["ask_questions", "recommend_route", "submit_spec", "finish_work"],
+        kind::DIAGNOSE => &["ask_questions", "finish_work"],
         kind::TICKETS => &["ask_questions", "submit_tickets"],
         kind::IMPLEMENT | kind::FIX => &["finish_work"],
         kind::REVIEW => &["submit_review"],
         kind::PR => &["submit_pr_body"],
+        kind::CHART => &["ask_questions", "submit_map"],
+        kind::DECISION => &["ask_questions", "resolve_decision"],
+        kind::HAND_OFF => &["ask_questions", "submit_efforts"],
         _ => &["ask_questions"],
     }
 }
@@ -88,6 +95,16 @@ fn definition(tool: &str) -> Value {
             }),
             &["title", "body"],
         ),
+        "recommend_route" => (
+            "Once the user confirms the design, recommend how the Effort leaves Grill: quick, when this Session \
+             can build it right away, or full, when it needs a Spec and Tickets. Loom shows your recommendation \
+             next to the user's two moves. After calling this, end your turn.",
+            json!({
+                "route": { "type": "string", "enum": [route::QUICK, route::FULL] },
+                "reason": { "type": "string", "description": "Why that Route, in one line." },
+            }),
+            &["route", "reason"],
+        ),
         "submit_tickets" => (
             "Submit the Tickets as a Draft for the user to approve or send back. List blockers first. After \
              calling this, end your turn.",
@@ -118,10 +135,137 @@ fn definition(tool: &str) -> Value {
             }),
             &["tickets"],
         ),
+        "submit_map" => (
+            "Submit the charted Map as a Draft for the user to approve or send back. Refer to every Decision by \
+             its title, never by a number. List blockers first. After calling this, end your turn.",
+            json!({
+                "destination": { "type": "string", "description": "Where the Map leads: what is true once it is done, in markdown." },
+                "notes": { "type": "string", "description": "What the charting settled that every Decision should know, in markdown." },
+                "fog": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "What is not yet specified well enough to be a Decision, one line each.",
+                },
+                "out_of_scope": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "What the Map deliberately leaves out, one line each.",
+                },
+                "decisions": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": charted_decision_schema(
+                        "A short, unique name the Decision is referred to by.",
+                        json!({
+                            "type": "array",
+                            "items": { "type": "integer" },
+                            "description": "1-based positions, in this list, of the Decisions that block this one.",
+                        }),
+                    ),
+                },
+            }),
+            &["destination", "fog", "out_of_scope", "decisions"],
+        ),
+        "resolve_decision" => (
+            "Resolve the Decision Loom started this Session for. Loom commits anything left uncommitted in \
+             this Worktree and merges it into the Map's branch, or for a prototype Decision moves it to a local \
+             Prototype branch that never merges. It records the answer and reshapes the Map as the resolution \
+             says; no Draft is needed. Refer to every Decision by its title. After calling this, end your turn: \
+             if the merge conflicts, a message tells you what to do.",
+            json!({
+                "answer": {
+                    "type": "string",
+                    "description": "The decision made, or what was found or done, in markdown; for a prototype, its verdict and the question it settled. Refer to other Decisions by name.",
+                },
+                "gist": { "type": "string", "description": "The answer in one line, as the Map lists it." },
+                "decisions": {
+                    "type": "array",
+                    "description": "Decisions this resolution charts: fog it made specifiable, or questions it raised.",
+                    "items": charted_decision_schema(
+                        "A short name, unique on the Map, the Decision is referred to by.",
+                        json!({
+                            "type": "array",
+                            "items": { "type": ["string", "integer"] },
+                            "description": "The Decisions that block this one: a Decision already on the Map by its title, or one earlier in this list by its 1-based position.",
+                        }),
+                    ),
+                },
+                "fog_graduated": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Lines of the Map's Not yet specified list this resolution cleared, exactly as the Map lists them.",
+                },
+                "fog_added": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Fog this resolution revealed: what is coming but can't be phrased as a Decision yet, one line each.",
+                },
+                "out_of_scope": {
+                    "type": "array",
+                    "description": "Open Decisions this resolution places beyond the Destination.",
+                    "items": ruling_out(),
+                },
+                "invalidated": {
+                    "type": "array",
+                    "description": "Open Decisions this resolution made moot.",
+                    "items": ruling_out(),
+                },
+            }),
+            &["answer", "gist"],
+        ),
+        "submit_efforts" => (
+            "Submit the Efforts the Map hands off as a Draft for the user to approve or send back. An empty list \
+             hands off no Efforts, for a Map whose Destination was a decision rather than something to build. \
+             List blockers first, and refer to every Decision by its title. After calling this, end your turn.",
+            json!({
+                "efforts": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string" },
+                            "idea": {
+                                "type": "string",
+                                "description": "What the Effort builds and why, in markdown, as the user would start it; for a bug Route, the bug report.",
+                            },
+                            "route": {
+                                "type": "string",
+                                "enum": route::ALL,
+                                "description": "The Route you suggest: quick when one Session can build it right after grilling, full when it needs a Spec and Tickets, bug when it fixes something broken.",
+                            },
+                            "decisions": {
+                                "type": "array",
+                                "items": { "type": "string" },
+                                "description": "The resolved Decisions the Effort rests on, by title. Loom loads each one's answer into its first prompt.",
+                            },
+                            "blocked_by": {
+                                "type": "array",
+                                "items": { "type": "integer" },
+                                "description": "1-based positions, in this list, of the Efforts that must merge before this one can start.",
+                            },
+                        },
+                        "required": ["title", "idea", "route", "decisions", "blocked_by"],
+                    },
+                },
+            }),
+            &["efforts"],
+        ),
         "finish_work" => (
             "Tell Loom the work is complete: tests pass and everything is committed on the current branch. Loom \
-             then runs the Project's Gates and merges. After calling this, end your turn.",
-            json!({ "summary": { "type": "string", "description": "What was built, in a few lines." } }),
+             then runs the Project's Gates and merges. When you built a Quick Effort in its Grill Session or fixed \
+             a Bug Effort in its Diagnose Session, also propose its Bump, as a Spec would. After calling this, end your turn.",
+            json!({
+                "summary": {
+                    "type": "string",
+                    "description": "What was built, in a few lines. For a Quick Effort: what was agreed and built, which stands in for its Spec. For a Bug Effort: the cause the diagnosis proved, and the fix.",
+                },
+                "bump": {
+                    "type": "string",
+                    "enum": Bump::NAMES,
+                    "description": "Only for a Quick or Bug Effort, when the Project versions its Releases: how far this change moves the Project's Version.",
+                },
+                "bump_reason": { "type": "string", "description": "Why that Bump, in one line." },
+            }),
             &["summary"],
         ),
         "submit_review" => (
@@ -162,6 +306,37 @@ fn definition(tool: &str) -> Value {
     })
 }
 
+/// An open Decision a resolution rules out, and why.
+/// A Decision a Session charts, with what its title must be unique among and how it names its
+/// blockers.
+fn charted_decision_schema(title: &str, blocked_by: Value) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "title": { "type": "string", "description": title },
+            "question": { "type": "string", "description": "What resolving it answers, in markdown." },
+            "kind": { "type": "string", "enum": decision_kind::ALL },
+            "hitl": {
+                "type": "boolean",
+                "description": "True when resolving it needs the user in the loop (HITL: grilling, prototypes, tasks only they can do); false when Claude Code can resolve it alone (AFK).",
+            },
+            "blocked_by": blocked_by,
+        },
+        "required": ["title", "question", "kind", "hitl", "blocked_by"],
+    })
+}
+
+fn ruling_out() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "decision": { "type": "string", "description": "The Decision's title." },
+            "reason": { "type": "string", "description": "Why, in one line, as the Map shows it." },
+        },
+        "required": ["decision", "reason"],
+    })
+}
+
 pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
     if !tools_for(&session.kind).contains(&tool) {
         return Outcome::refused(format!("`{tool}` is not a tool this Session has."));
@@ -169,10 +344,14 @@ pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
 
     let handled = match tool {
         "ask_questions" => ask_questions(session, arguments).await,
+        "recommend_route" => recommend_route(session, arguments).await,
         "submit_spec" => submit_spec(session, arguments).await,
         "submit_tickets" => submit_tickets(session, arguments).await,
         "finish_work" => finish_work(session, arguments).await,
         "submit_review" => submit_review(session, arguments).await,
+        "submit_map" => submit_map(session, arguments).await,
+        "resolve_decision" => resolve_decision(session, arguments).await,
+        "submit_efforts" => submit_efforts(session, arguments).await,
         _ => submit_pr_body(session, arguments).await,
     };
 
@@ -236,6 +415,37 @@ async fn ask_questions(session: &Session, arguments: &Value) -> laravel::Result<
     ))
 }
 
+async fn recommend_route(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let (Some(recommended), Some(reason)) = (text(arguments, "route"), text(arguments, "reason")) else {
+        return Ok(Outcome::refused(
+            "A recommendation needs a `route` and a one-line `reason`.",
+        ));
+    };
+
+    if recommended != route::QUICK && recommended != route::FULL {
+        return Ok(Outcome::refused(format!(
+            "`route` is `{recommended}`, but must be quick or full."
+        )));
+    }
+
+    let mut effort = effort_of(session).await?;
+
+    if effort.stage != stage::GRILL {
+        return Ok(Outcome::refused("The Effort has left Grill, so its Route is settled."));
+    }
+
+    update!(effort {
+        recommended_route: &recommended,
+        route_reason: &reason
+    })
+    .await?;
+    laravel::resolve::<SessionHub>().await?.changed("efforts", effort.id);
+
+    Ok(Outcome::done(
+        "Loom shows your recommendation next to the user's moves. End your turn now.",
+    ))
+}
+
 async fn submit_spec(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
     let (Some(title), Some(body)) = (text(arguments, "title"), text(arguments, "body")) else {
         return Ok(Outcome::refused("A Spec needs a `title` and a `body`."));
@@ -267,7 +477,6 @@ async fn submit_spec(session: &Session, arguments: &Value) -> laravel::Result<Ou
 
     submit_draft(
         session,
-        &effort,
         draft_kind::SPEC,
         json!({ "title": title, "body": body, "bump": bump, "bump_reason": text(arguments, "bump_reason") }),
     )
@@ -302,18 +511,15 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
             )));
         };
 
-        let blocked_by: Vec<i64> = ticket["blocked_by"]
-            .as_array()
-            .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
-            .unwrap_or_default();
-
-        // Blockers come first in the list, which also rules out a cycle.
-        if let Some(blocker) = blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
-            return Ok(Outcome::refused(format!(
-                "Ticket {position} is blocked by position {blocker}, but a blocker must come earlier in the list. \
-                 Reorder the Tickets so blockers come first and submit again."
-            )));
-        }
+        let blocked_by = match earlier_blockers(ticket, position) {
+            Ok(blocked_by) => blocked_by,
+            Err(blocker) => {
+                return Ok(Outcome::refused(format!(
+                    "Ticket {position} is blocked by position {blocker}, but a blocker must come earlier in the \
+                     list. Reorder the Tickets so blockers come first and submit again."
+                )));
+            }
+        };
 
         drafted.push(json!({
             "title": title,
@@ -330,7 +536,7 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
         return Ok(Outcome::refused("The Effort is not in its Tickets Stage."));
     }
 
-    submit_draft(session, &effort, draft_kind::TICKETS, json!({ "tickets": drafted })).await?;
+    submit_draft(session, draft_kind::TICKETS, json!({ "tickets": drafted })).await?;
 
     Ok(Outcome::done(
         "The Tickets are a Draft in front of the user. End your turn now. If they request changes, their comment \
@@ -338,16 +544,22 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
     ))
 }
 
-async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payload: Value) -> laravel::Result<()> {
-    update!(Draft::query().filter(
-        Draft::effort_id.eq(effort.id) & Draft::kind.eq(draft_kind) & Draft::status.ne(draft_status::APPROVED)
-    ) {
+/// Puts a Draft in front of the user for the Session's Effort or Map, superseding any earlier one
+/// of its kind that wasn't approved.
+async fn submit_draft(session: &Session, draft_kind: &str, payload: Value) -> laravel::Result<()> {
+    let earlier = match session.map_id {
+        Some(map_id) => Draft::map_id.eq(map_id),
+        None => Draft::effort_id.eq(session.effort_id),
+    };
+
+    update!(Draft::query().filter(earlier & Draft::kind.eq(draft_kind) & Draft::status.ne(draft_status::APPROVED)) {
         status: draft_status::SUPERSEDED,
     })
     .await?;
 
     create!(Draft {
-        effort_id: effort.id,
+        effort_id: session.effort_id,
+        map_id: session.map_id,
         session_id: session.id,
         kind: draft_kind,
         status: draft_status::PENDING,
@@ -356,10 +568,11 @@ async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payl
     .await?;
 
     let hub = laravel::resolve::<SessionHub>().await?;
-    let what = if draft_kind == draft_kind::SPEC {
-        "the Spec"
-    } else {
-        "the Tickets"
+    let what = match draft_kind {
+        draft_kind::SPEC => "the Spec",
+        draft_kind::TICKETS => "the Tickets",
+        draft_kind::EFFORTS => "the Efforts",
+        _ => "the Map",
     };
 
     hub.notice(
@@ -368,13 +581,364 @@ async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payl
         "info",
     )
     .await?;
-    hub.changed("efforts", effort.id);
+
+    if let Some(effort_id) = session.effort_id {
+        hub.changed("efforts", effort_id);
+    }
+    if let Some(map_id) = session.map_id {
+        hub.changed("maps", map_id);
+    }
 
     Ok(())
 }
 
+async fn submit_map(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(destination) = text(arguments, "destination") else {
+        return Ok(Outcome::refused("A Map needs a `destination`."));
+    };
+    let Some(decisions) = arguments["decisions"]
+        .as_array()
+        .filter(|decisions| !decisions.is_empty())
+    else {
+        return Ok(Outcome::refused(
+            "`decisions` must hold at least one Decision. When nothing is foggy and the work fits one Effort, \
+             tell the user so instead and end your turn.",
+        ));
+    };
+
+    let mut drafted: Vec<Value> = Vec::new();
+
+    for (index, decision) in decisions.iter().enumerate() {
+        let position = index as i64 + 1;
+        let taken = |title: &str| drafted.iter().any(|earlier| earlier["title"] == title);
+        let charted = match charted_decision(decision, position, taken) {
+            Ok(charted) => charted,
+            Err(refusal) => return Ok(Outcome::refused(refusal)),
+        };
+
+        let blocked_by = match earlier_blockers(decision, position) {
+            Ok(blocked_by) => blocked_by,
+            Err(blocker) => {
+                return Ok(Outcome::refused(format!(
+                    "\"{}\" is blocked by position {blocker}, but a blocker must come earlier in the list. \
+                     Reorder the Decisions so blockers come first and submit again.",
+                    charted.title
+                )));
+            }
+        };
+
+        drafted.push(json!({
+            "title": charted.title,
+            "question": charted.question,
+            "kind": charted.kind,
+            "hitl": charted.hitl,
+            "blocked_by": blocked_by,
+        }));
+    }
+
+    let map = map_of(session).await?;
+
+    if map.is_over() || map.state != map_state::CHARTING {
+        return Ok(Outcome::refused("The Map is no longer being charted."));
+    }
+
+    submit_draft(
+        session,
+        draft_kind::MAP,
+        json!({
+            "destination": destination,
+            "notes": text(arguments, "notes"),
+            "fog": lines(&arguments["fog"]),
+            "out_of_scope": lines(&arguments["out_of_scope"]),
+            "decisions": drafted,
+        }),
+    )
+    .await?;
+
+    Ok(Outcome::done(
+        "The Map is a Draft in front of the user. End your turn now. If they request changes, their comment \
+         arrives as the next message.",
+    ))
+}
+
+async fn resolve_decision(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let (Some(answer), Some(gist)) = (text(arguments, "answer"), text(arguments, "gist")) else {
+        return Ok(Outcome::refused(
+            "A resolution needs an `answer` and a one-line `gist`.",
+        ));
+    };
+
+    if gist.contains('\n') {
+        return Ok(Outcome::refused("The `gist` is the answer in one line."));
+    }
+
+    let map = map_of(session).await?;
+    let decision = match session.decision_id {
+        Some(decision_id) => Decision::find_or_fail(decision_id).await?,
+        None => return Err(laravel::Error::msg("this Session resolves no Decision")),
+    };
+
+    if map.is_over() {
+        return Ok(Outcome::refused("The Map is over, so its Decisions no longer resolve."));
+    }
+
+    if decision.state != decision_state::RUNNING || decision.session_id != Some(session.id) {
+        return Ok(Outcome::refused(format!(
+            "\"{}\" isn't running in this Session, so there is nothing to resolve. End your turn.",
+            decision.title
+        )));
+    }
+
+    let decisions = maps::decisions_of(map.id).await?;
+    let resolution = match reshaping(arguments, &map, &decision, &decisions) {
+        Ok(reshaping) => maps::Resolution {
+            answer,
+            gist,
+            ..reshaping
+        },
+        Err(refusal) => return Ok(Outcome::refused(refusal)),
+    };
+
+    maps::decision_resolved(&decision, resolution).await?;
+
+    Ok(Outcome::done(
+        "Loom is taking your work, into the Map's branch or for a prototype onto a Prototype branch, and \
+         resolving the Decision. End your turn now. If the merge conflicts, a message will tell you what to do.",
+    ))
+}
+
+async fn submit_efforts(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(efforts) = arguments["efforts"].as_array() else {
+        return Ok(Outcome::refused(
+            "`efforts` must be a list. An empty one hands off no Efforts, when the Destination was a decision.",
+        ));
+    };
+
+    let map = map_of(session).await?;
+
+    if map.is_over() || map.state != map_state::HANDING_OFF {
+        return Ok(Outcome::refused("The Map isn't handing off its Efforts."));
+    }
+
+    let decisions = maps::decisions_of(map.id).await?;
+    let mut drafted = Vec::new();
+
+    for (index, effort) in efforts.iter().enumerate() {
+        match drafted_effort(effort, index as i64 + 1, &decisions) {
+            Ok(effort) => drafted.push(effort),
+            Err(refusal) => return Ok(Outcome::refused(refusal)),
+        }
+    }
+
+    submit_draft(session, draft_kind::EFFORTS, json!({ "efforts": drafted })).await?;
+
+    Ok(Outcome::done(
+        "The Efforts are a Draft in front of the user. End your turn now. If they request changes, their comment \
+         arrives as the next message.",
+    ))
+}
+
+/// An Effort a hand-off proposes, checked for a title, an idea and a Route, Decisions it rests on
+/// that the Map resolved, and blockers earlier in the list.
+fn drafted_effort(effort: &Value, position: i64, decisions: &[Decision]) -> Result<Value, String> {
+    let (Some(title), Some(idea)) = (text(effort, "title"), text(effort, "idea")) else {
+        return Err(format!("Effort {position} needs a `title` and an `idea`."));
+    };
+
+    let Some(effort_route) = text(effort, "route").filter(|found| route::ALL.contains(&found.as_str())) else {
+        return Err(format!("\"{title}\" needs a `route`: full, quick or bug."));
+    };
+
+    let mut rests_on: Vec<String> = Vec::new();
+
+    for name in effort["decisions"].as_array().into_iter().flatten() {
+        let name = name.as_str().map(str::trim).unwrap_or_default();
+        let Some(found) = decisions
+            .iter()
+            .find(|decision| decision.title == name && decision.state == decision_state::RESOLVED)
+        else {
+            let resolved: Vec<String> = decisions
+                .iter()
+                .filter(|decision| decision.state == decision_state::RESOLVED)
+                .map(|decision| format!("\"{}\"", decision.title))
+                .collect();
+
+            return Err(format!(
+                "\"{title}\" rests on \"{name}\", but the Map has no resolved Decision called that. Name resolved \
+                 Decisions by their exact title: {}.",
+                resolved.join(", ")
+            ));
+        };
+
+        if !rests_on.contains(&found.title) {
+            rests_on.push(found.title.clone());
+        }
+    }
+
+    let blocked_by = earlier_blockers(effort, position).map_err(|blocker| {
+        format!(
+            "\"{title}\" is blocked by position {blocker}, but a blocker must come earlier in the list. Reorder \
+             the Efforts so blockers come first and submit again."
+        )
+    })?;
+
+    Ok(json!({
+        "title": title,
+        "idea": idea,
+        "route": effort_route,
+        "decisions": rests_on,
+        "blocked_by": blocked_by,
+    }))
+}
+
+/// How a resolution reshapes the Map, checked against the Map's Decisions and fog as they are: new
+/// Decisions with their blockers, fog graduated and added, and open Decisions ruled out.
+fn reshaping(
+    arguments: &Value,
+    map: &Map,
+    resolving: &Decision,
+    decisions: &[Decision],
+) -> Result<maps::Resolution, String> {
+    let on_map = |title: &str| decisions.iter().find(|decision| decision.title == title);
+    let mut charted: Vec<maps::NewDecision> = Vec::new();
+
+    for (index, decision) in arguments["decisions"].as_array().into_iter().flatten().enumerate() {
+        let position = index as i64 + 1;
+        let taken = |title: &str| on_map(title).is_some() || charted.iter().any(|earlier| earlier.title == title);
+        let mut new = charted_decision(decision, position, taken)?;
+
+        for blocker in decision["blocked_by"].as_array().into_iter().flatten() {
+            let blocker = match blocker {
+                Value::String(title) => match on_map(title.trim()) {
+                    Some(found) => maps::Blocker::Named(found.title.clone()),
+                    None => {
+                        return Err(format!(
+                            "\"{}\" is blocked by \"{title}\", but the Map has no Decision called that. Name a \
+                             Decision on the Map by its exact title, or one earlier in `decisions` by its position.",
+                            new.title
+                        ));
+                    }
+                },
+                _ => match blocker.as_i64() {
+                    Some(earlier) if (1..position).contains(&earlier) => maps::Blocker::New(earlier),
+                    _ => {
+                        return Err(format!(
+                            "\"{}\" is blocked by position {blocker}, but a position must point to a Decision \
+                             earlier in `decisions`. Reorder them so blockers come first and resolve again.",
+                            new.title
+                        ));
+                    }
+                },
+            };
+
+            new.blocked_by.push(blocker);
+        }
+
+        charted.push(new);
+    }
+
+    let fog = lines(&map.fog);
+    let fog_graduated = lines(&arguments["fog_graduated"]);
+
+    if let Some(unknown) = fog_graduated.iter().find(|line| !fog.contains(line)) {
+        return Err(format!(
+            "\"{unknown}\" isn't on the Map's Not yet specified list. Graduate fog by its exact line: {}.",
+            fog.iter()
+                .map(|line| format!("\"{line}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+
+    let mut ruled_out: Vec<maps::RuledOut> = Vec::new();
+
+    for (key, state) in [
+        ("out_of_scope", decision_state::OUT_OF_SCOPE),
+        ("invalidated", decision_state::INVALIDATED),
+    ] {
+        for ruling in arguments[key].as_array().into_iter().flatten() {
+            let (Some(title), Some(reason)) = (text(ruling, "decision"), text(ruling, "reason")) else {
+                return Err(format!(
+                    "Each entry in `{key}` needs the `decision` it rules out, by title, and the `reason`."
+                ));
+            };
+            let Some(found) = on_map(&title) else {
+                return Err(format!("The Map has no Decision called \"{title}\" to rule out."));
+            };
+
+            if found.id == resolving.id {
+                return Err(format!(
+                    "\"{title}\" is the Decision you are resolving: resolve it with its answer instead."
+                ));
+            }
+
+            if found.state != decision_state::OPEN {
+                return Err(format!(
+                    "\"{title}\" isn't open, so it can't be ruled out: only a Decision nobody is resolving can be."
+                ));
+            }
+
+            if ruled_out.iter().any(|earlier| earlier.title == title) {
+                return Err(format!("\"{title}\" is ruled out twice."));
+            }
+
+            ruled_out.push(maps::RuledOut { title, state, reason });
+        }
+    }
+
+    Ok(maps::Resolution {
+        decisions: charted,
+        fog_graduated,
+        fog_added: lines(&arguments["fog_added"]),
+        ruled_out,
+        ..Default::default()
+    })
+}
+
+/// A Decision a Session charts, checked for what every Decision needs: a title not `taken` yet, a
+/// question, a kind and whether it is HITL. Its blockers are the caller's to read.
+fn charted_decision(
+    decision: &Value,
+    position: i64,
+    taken: impl Fn(&str) -> bool,
+) -> Result<maps::NewDecision, String> {
+    let (Some(title), Some(question)) = (text(decision, "title"), text(decision, "question")) else {
+        return Err(format!("Decision {position} needs a `title` and a `question`."));
+    };
+
+    if taken(&title) {
+        return Err(format!(
+            "Two Decisions are called \"{title}\". Decisions are referred to by name, so give each its own."
+        ));
+    }
+
+    let Some(kind) = text(decision, "kind").filter(|found| decision_kind::ALL.contains(&found.as_str())) else {
+        return Err(format!(
+            "\"{title}\" needs a `kind`: research, prototype, grilling or task."
+        ));
+    };
+
+    let Some(hitl) = decision["hitl"].as_bool() else {
+        return Err(format!(
+            "\"{title}\" needs `hitl`: true when it needs the user in the loop, false when it doesn't."
+        ));
+    };
+
+    Ok(maps::NewDecision {
+        title,
+        question,
+        kind,
+        hitl,
+        blocked_by: Vec::new(),
+    })
+}
+
 async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
     let summary = text(arguments, "summary").unwrap_or_default();
+
+    if session.kind == kind::GRILL || session.kind == kind::DIAGNOSE {
+        return finish_effort(session, &summary, arguments).await;
+    }
 
     if session.kind == kind::IMPLEMENT {
         efforts::ticket_finished(session, &summary).await?;
@@ -385,6 +949,61 @@ async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Ou
     Ok(Outcome::done(
         "Loom is checking the work now. End your turn. If a Gate fails or the merge conflicts, a message will \
          tell you what to fix.",
+    ))
+}
+
+/// The Effort's own Session finished building it, with no Tickets: a Quick Effort's Grill Session,
+/// or a Bug Effort's Diagnose Session.
+async fn finish_effort(session: &Session, summary: &str, arguments: &Value) -> laravel::Result<Outcome> {
+    let effort = effort_of(session).await?;
+    let building = match session.kind.as_str() {
+        kind::DIAGNOSE => effort.route == route::BUG && effort.stage == stage::DIAGNOSE,
+        _ => effort.route == route::QUICK && effort.stage == stage::IMPLEMENT,
+    };
+
+    if !building {
+        return Ok(Outcome::refused(
+            "This Session isn't building the Effort. Only the user moves an Effort between Stages: tell them the \
+             design is agreed and end your turn.",
+        ));
+    }
+
+    if summary.is_empty() {
+        return Ok(Outcome::refused(
+            "The `summary` stands in for the Spec: say what was agreed and built, or for a bug, the cause you \
+             proved and how you fixed it.",
+        ));
+    }
+
+    let bump = text(arguments, "bump");
+    let bump_reason = text(arguments, "bump_reason");
+    let parsed = bump.as_deref().map(Bump::parse);
+
+    if let (Some(bump), Some(None)) = (&bump, parsed) {
+        return Ok(Outcome::refused(format!(
+            "`bump` is `{bump}`, but must be major, minor, patch or none."
+        )));
+    }
+
+    if (bump.is_none() || bump_reason.is_none()) && versions_its_releases(&effort).await? {
+        return Ok(Outcome::refused(
+            "This Project versions its Releases, so finishing the work needs a `bump` (major, minor, patch or none) and a one-line `bump_reason`.",
+        ));
+    }
+
+    let uncommitted = git::uncommitted(&effort.worktree_path).await?;
+
+    if !uncommitted.is_empty() {
+        return Ok(Outcome::refused(format!(
+            "The Worktree has uncommitted changes:\n\n```\n{uncommitted}\n```\n\nCommit what belongs to the work \
+             (or remove what doesn't), then call `finish_work` again."
+        )));
+    }
+
+    efforts::work_finished(effort, session.id, summary, parsed.flatten(), bump_reason).await?;
+
+    Ok(Outcome::done(
+        "Loom has the work. End your turn now: the user moves the Effort on to its Review.",
     ))
 }
 
@@ -447,6 +1066,44 @@ async fn effort_of(session: &Session) -> laravel::Result<Effort> {
         Some(effort_id) => Effort::find_or_fail(effort_id).await,
         None => Err(laravel::Error::msg("this Session belongs to no Effort")),
     }
+}
+
+async fn map_of(session: &Session) -> laravel::Result<Map> {
+    match session.map_id {
+        Some(map_id) => Map::find_or_fail(map_id).await,
+        None => Err(laravel::Error::msg("this Session belongs to no Map")),
+    }
+}
+
+/// The 1-based positions the entry at `position` of a submitted list names in its `blocked_by`, or
+/// the first that doesn't come earlier in the list. Blockers come first, which also rules out a
+/// cycle.
+fn earlier_blockers(entry: &Value, position: i64) -> Result<Vec<i64>, i64> {
+    let blocked_by: Vec<i64> = entry["blocked_by"]
+        .as_array()
+        .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
+        .unwrap_or_default();
+
+    match blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
+        Some(blocker) => Err(*blocker),
+        None => Ok(blocked_by),
+    }
+}
+
+/// The non-empty lines of a list of strings.
+fn lines(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {

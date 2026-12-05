@@ -10,12 +10,23 @@ pub struct Effort {
     pub slug: String,
     pub branch: String,
     pub worktree_path: String,
+    /// The Stages the Effort travels: see `route`.
+    #[default]
+    pub route: String,
+    /// The Route the Grill Session recommends for leaving Grill, and why in one line.
+    pub recommended_route: Option<String>,
+    pub route_reason: Option<String>,
     pub stage: String,
     pub busy: Option<String>,
     pub error: Option<String>,
     pub spec_title: Option<String>,
     pub spec_body: Option<String>,
     pub spec_issue: Option<i64>,
+    /// What was agreed and built, as the Session that built an Effort without a Spec put it.
+    pub summary: Option<String>,
+    /// The Grill Session's closing message when it was asked to build the Effort without a Spec:
+    /// the design agreed.
+    pub agreement: Option<String>,
     pub review: Option<serde_json::Value>,
     #[default]
     pub review_fixed: bool,
@@ -32,6 +43,15 @@ pub struct Effort {
     pub bump_reason: Option<String>,
     /// The Release the Effort went out in, once one was cut after it merged.
     pub release_id: Option<i64>,
+    /// The Map that handed the Effort off, and the ids of its Decisions the Effort rests on.
+    pub map_id: Option<i64>,
+    pub decision_ids: Option<serde_json::Value>,
+    /// The ids of the Efforts that must merge before this one can start.
+    pub blocked_by: Option<serde_json::Value>,
+    /// Waiting on its blockers, beside its Stage: it has no branch, Worktree or Session yet, and
+    /// `branch` and `worktree_path` are where they will go once it starts.
+    #[default]
+    pub blocked: bool,
     /// The patch of its Change, kept once its branch is about to go. Served instead of git's.
     #[serde(skip)]
     pub frozen_patch: Option<String>,
@@ -45,10 +65,35 @@ impl Effort {
         self.ended_at.is_some() || self.stage == stage::DONE
     }
 
+    /// The ids of the Decisions of its Map the Effort rests on.
+    pub fn rests_on(&self) -> Vec<i64> {
+        ids(self.decision_ids.as_ref())
+    }
+
+    /// The ids of the Efforts blocking this one.
+    pub fn blockers(&self) -> Vec<i64> {
+        ids(self.blocked_by.as_ref())
+    }
+
     /// The title of the Merge write-up, the pull request's or the merge commit's, which falls back
     /// to the Effort's own. The write-up is kept in the `pr_` columns whatever the merge route.
     pub fn write_up_title(&self) -> String {
         self.pr_title.clone().unwrap_or_else(|| self.title.clone())
+    }
+
+    /// How the Effort is named in Release notes: its Spec's title, or on an Effort without a Spec
+    /// the first paragraph of its summary, on one line.
+    pub fn release_note(&self) -> String {
+        if let Some(title) = &self.spec_title {
+            return title.clone();
+        }
+
+        self.summary
+            .as_deref()
+            .and_then(|summary| summary.trim().split("\n\n").next())
+            .map(|paragraph| paragraph.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|line| !line.is_empty())
+            .unwrap_or_else(|| self.title.clone())
     }
 
     /// The Merge write-up as one commit message, once it is written.
@@ -63,7 +108,14 @@ impl Effort {
     }
 }
 
+fn ids(value: Option<&serde_json::Value>) -> Vec<i64> {
+    value
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .unwrap_or_default()
+}
+
 pub mod stage {
+    pub const DIAGNOSE: &str = "diagnose";
     pub const GRILL: &str = "grill";
     pub const SPEC: &str = "spec";
     pub const TICKETS: &str = "tickets";
@@ -72,11 +124,31 @@ pub mod stage {
     pub const GATES: &str = "gates";
     pub const MERGE: &str = "merge";
     pub const DONE: &str = "done";
+}
 
-    pub const ORDER: [&str; 8] = [GRILL, SPEC, TICKETS, IMPLEMENT, REVIEW, GATES, MERGE, DONE];
+pub mod route {
+    use super::stage::*;
 
-    pub fn after(stage: &str) -> Option<&'static str> {
-        let index = ORDER.iter().position(|candidate| *candidate == stage)?;
-        ORDER.get(index + 1).copied()
+    pub const FULL: &str = "full";
+    pub const QUICK: &str = "quick";
+    pub const BUG: &str = "bug";
+
+    pub const ALL: [&str; 3] = [FULL, QUICK, BUG];
+
+    /// The Stages an Effort on the Route travels, in order, ending in Done.
+    pub fn stages(route: &str) -> &'static [&'static str] {
+        match route {
+            QUICK => &[GRILL, IMPLEMENT, REVIEW, GATES, MERGE, DONE],
+            BUG => &[DIAGNOSE, REVIEW, GATES, MERGE, DONE],
+            _ => &[GRILL, SPEC, TICKETS, IMPLEMENT, REVIEW, GATES, MERGE, DONE],
+        }
+    }
+
+    /// The Stage that comes after `stage` on the Route.
+    pub fn after(route: &str, stage: &str) -> Option<&'static str> {
+        let stages = stages(route);
+        let index = stages.iter().position(|candidate| *candidate == stage)?;
+
+        stages.get(index + 1).copied()
     }
 }

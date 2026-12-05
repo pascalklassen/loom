@@ -1,5 +1,5 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { CircleAlert, MessageSquarePlus, Plus, Tag } from 'lucide-react';
+import { CircleAlert, Map as MapIcon, MessageSquarePlus, Plus, Tag } from 'lucide-react';
 import { useId, useState } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { BumpSelect } from '@/components/BumpSelect';
@@ -21,15 +21,25 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { bumpLabels, releaseStateLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
+import {
+    bumpLabels,
+    mapStateLabels,
+    releaseStateLabels,
+    routeLabels,
+    effortStanding,
+    sessionStateLabels,
+    timeAgo,
+} from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type {
     Bump,
     ClaudeInfo,
     Gate,
+    MapState,
     MergeVia,
     Release,
     ReleasePreview,
+    Route,
     SessionState,
     Stage,
     Tracker,
@@ -77,7 +87,17 @@ type ShowProps = {
         commit: CommitSetup;
     };
     chats: { id: number; title: string; state: SessionState; updated_at: string }[];
-    efforts: { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean; updated_at: string }[];
+    efforts: {
+        id: number;
+        title: string;
+        route: Route;
+        stage: Stage;
+        blocked: boolean;
+        ended: boolean;
+        needs_you: boolean;
+        updated_at: string;
+    }[];
+    maps: { id: number; title: string; state: MapState; ended: boolean; updated_at: string }[];
     claude: ClaudeInfo;
     releases: {
         /** The Release the Project would cut now; null while one is under way or it doesn't version. */
@@ -99,8 +119,56 @@ const gateTriggers: Record<Gate['when'], string> = {
 const rowLink =
     'flex items-center gap-3 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset';
 
+/** The Routes an Effort can start on, Quick first as the usual one. */
+const startRoutes: { value: Route; hint: string }[] = [
+    { value: 'quick', hint: 'Grill, then build it in the same Session: no Spec, no Tickets.' },
+    { value: 'full', hint: 'Grill, Spec and Tickets, then the Tickets are built several at a time.' },
+    { value: 'bug', hint: 'Diagnose something broken and fix it with a regression test.' },
+];
+
+/** The parts of a bug report, joined into a Bug Effort's idea under these headings. */
+const bugReportParts = [
+    { key: 'broken', heading: "What's broken", placeholder: 'Exporting a Release to CSV fails.' },
+    { key: 'steps', heading: 'Steps to reproduce', placeholder: '1. Open a Release.\n2. Click Export.' },
+    { key: 'expected', heading: 'Expected', placeholder: 'A CSV file downloads.' },
+    { key: 'actual', heading: 'Actual', placeholder: 'An error toast, and nothing downloads.' },
+] as const;
+
+type BugReport = Record<(typeof bugReportParts)[number]['key'], string>;
+
+function bugReportIdea(report: BugReport): string {
+    return bugReportParts.map((part) => `## ${part.heading}\n\n${report[part.key].trim()}`).join('\n\n');
+}
+
+/** The bug report's four fields, sent as the Effort's idea. */
+function BugReportFields({ error }: { error?: string }) {
+    const [report, setReport] = useState<BugReport>({ broken: '', steps: '', expected: '', actual: '' });
+
+    return (
+        <fieldset className="grid gap-3">
+            <legend className="mb-1.5 text-sm font-medium">Bug report</legend>
+            <input type="hidden" name="idea" value={bugReportIdea(report)} />
+            {bugReportParts.map((part) => (
+                <div key={part.key} className="grid gap-1.5">
+                    <Label htmlFor={`effort-bug-${part.key}`}>{part.heading}</Label>
+                    <Textarea
+                        id={`effort-bug-${part.key}`}
+                        required
+                        value={report[part.key]}
+                        onChange={(event) => setReport({ ...report, [part.key]: event.target.value })}
+                        placeholder={part.placeholder}
+                        className="max-h-48 min-h-16"
+                    />
+                </div>
+            ))}
+            {error && <p className="text-sm text-destructive">{error}</p>}
+        </fieldset>
+    );
+}
+
 function StartEffortDialog({ projectId, refused }: { projectId: number; refused: string | null }) {
     const [open, setOpen] = useState(false);
+    const [route, setRoute] = useState<Route>('quick');
 
     if (refused !== null) {
         return (
@@ -133,9 +201,42 @@ function StartEffortDialog({ projectId, refused }: { projectId: number; refused:
                                 <DialogDescription>
                                     An Effort takes one piece of work from an idea to a change merged into the Base
                                     branch. It begins with the Grill Stage, where you and Claude Code agree on the
-                                    design.
+                                    design, or for a bug with the Diagnose Stage, where Claude Code finds its cause and
+                                    fixes it.
                                 </DialogDescription>
                             </DialogHeader>
+                            <fieldset className="grid gap-1.5">
+                                <legend className="mb-1.5 text-sm font-medium">Route</legend>
+                                <RadioGroup
+                                    name="route"
+                                    value={route}
+                                    onValueChange={(value) => setRoute(value as Route)}
+                                    className="gap-2"
+                                >
+                                    {startRoutes.map((route) => (
+                                        <div key={route.value} className="flex items-start gap-2">
+                                            <RadioGroupItem
+                                                id={`effort-route-${route.value}`}
+                                                value={route.value}
+                                                aria-describedby={`effort-route-${route.value}-hint`}
+                                                className="mt-0.5"
+                                            />
+                                            <div className="grid gap-0.5">
+                                                <Label htmlFor={`effort-route-${route.value}`}>
+                                                    {routeLabels[route.value]}
+                                                </Label>
+                                                <p
+                                                    id={`effort-route-${route.value}-hint`}
+                                                    className="text-xs text-muted-foreground"
+                                                >
+                                                    {route.hint}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </RadioGroup>
+                                {errors.route && <p className="text-sm text-destructive">{errors.route}</p>}
+                            </fieldset>
                             <div className="grid gap-1.5">
                                 <Label htmlFor="effort-title">Title</Label>
                                 <Input
@@ -149,13 +250,94 @@ function StartEffortDialog({ projectId, refused }: { projectId: number; refused:
                                 />
                                 {errors.title && <p className="text-sm text-destructive">{errors.title}</p>}
                             </div>
+                            {route === 'bug' ? (
+                                <BugReportFields error={errors.idea} />
+                            ) : (
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="effort-idea">Idea</Label>
+                                    <Textarea
+                                        id="effort-idea"
+                                        name="idea"
+                                        required
+                                        placeholder="What should change, and why. A few sentences are enough: the Grill Stage fills in the rest."
+                                        aria-invalid={errors.idea ? true : undefined}
+                                        className="max-h-80 min-h-32"
+                                    />
+                                    {errors.idea && <p className="text-sm text-destructive">{errors.idea}</p>}
+                                </div>
+                            )}
+                            <DialogFooter>
+                                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={processing}>
+                                    Start Effort
+                                </Button>
+                            </DialogFooter>
+                        </>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function StartMapDialog({ projectId, refused }: { projectId: number; refused: string | null }) {
+    const [open, setOpen] = useState(false);
+
+    if (refused !== null) {
+        return (
+            <Button variant="outline" size="sm" disabled title={refused}>
+                <MapIcon data-icon="inline-start" />
+                Start Map
+            </Button>
+        );
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                    <MapIcon data-icon="inline-start" />
+                    Start Map
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <Form
+                    action={`/projects/${projectId}/maps`}
+                    method="post"
+                    onSuccess={() => setOpen(false)}
+                    className="grid gap-4"
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle>Start a Map</DialogTitle>
+                                <DialogDescription>
+                                    A Map is for work too big and foggy for one Effort. It begins with Charting, where
+                                    you and Claude Code name its Destination and the Decisions on the way there.
+                                </DialogDescription>
+                            </DialogHeader>
                             <div className="grid gap-1.5">
-                                <Label htmlFor="effort-idea">Idea</Label>
+                                <Label htmlFor="map-title">Title</Label>
+                                <Input
+                                    id="map-title"
+                                    name="title"
+                                    required
+                                    autoFocus
+                                    autoComplete="off"
+                                    placeholder="Plugins for Loom"
+                                    aria-invalid={errors.title ? true : undefined}
+                                />
+                                {errors.title && <p className="text-sm text-destructive">{errors.title}</p>}
+                            </div>
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="map-idea">Idea</Label>
                                 <Textarea
-                                    id="effort-idea"
+                                    id="map-idea"
                                     name="idea"
                                     required
-                                    placeholder="What should change, and why. A few sentences are enough: the Grill Stage fills in the rest."
+                                    placeholder="Where you want to end up, and what you don't know yet. Loose is fine: Charting fills in the rest."
                                     aria-invalid={errors.idea ? true : undefined}
                                     className="max-h-80 min-h-32"
                                 />
@@ -166,7 +348,7 @@ function StartEffortDialog({ projectId, refused }: { projectId: number; refused:
                                     Cancel
                                 </Button>
                                 <Button type="submit" disabled={processing}>
-                                    Start Effort
+                                    Start Map
                                 </Button>
                             </DialogFooter>
                         </>
@@ -625,7 +807,7 @@ function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'
     );
 }
 
-export default function Show({ project, config, chats, efforts, releases }: ShowProps) {
+export default function Show({ project, config, chats, efforts, maps, releases }: ShowProps) {
     return (
         <>
             <Head title={project.name} />
@@ -636,6 +818,7 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                         New chat
                     </Link>
                 </Button>
+                <StartMapDialog projectId={project.id} refused={project.efforts_refused} />
                 <StartEffortDialog projectId={project.id} refused={project.efforts_refused} />
             </PageHeader>
             <PageBody>
@@ -660,11 +843,39 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                                                 Needs you
                                             </span>
                                         )}
+                                        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                                            {routeLabels[effort.route]}
+                                        </span>
                                         <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
-                                            {effort.ended ? 'Ended' : stageLabels[effort.stage]}
+                                            {effortStanding(effort)}
                                         </span>
                                         <span className="hidden w-28 shrink-0 text-right text-xs text-muted-foreground sm:inline">
                                             {timeAgo(effort.updated_at)}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Section>
+
+                <Section
+                    title="Maps"
+                    description="Work too big for one Effort, charted as Decisions and handed off as Efforts."
+                >
+                    {maps.length === 0 ? (
+                        <EmptyRow>No Maps yet. Start one when the work is too foggy for one Effort.</EmptyRow>
+                    ) : (
+                        <ul className="divide-y overflow-hidden rounded-xl border">
+                            {maps.map((map) => (
+                                <li key={map.id}>
+                                    <Link href={`/maps/${map.id}`} className={rowLink}>
+                                        <span className="min-w-0 flex-1 truncate font-medium">{map.title}</span>
+                                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
+                                            {map.ended ? 'Ended' : mapStateLabels[map.state]}
+                                        </span>
+                                        <span className="hidden w-28 shrink-0 text-right text-xs text-muted-foreground sm:inline">
+                                            {timeAgo(map.updated_at)}
                                         </span>
                                     </Link>
                                 </li>

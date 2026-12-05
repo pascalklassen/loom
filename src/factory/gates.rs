@@ -1,5 +1,7 @@
 //! Runs a Project's Gates. A Gate is run by Loom, never by Claude Code, so a pass is a fact.
 
+use std::collections::HashSet;
+
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::process::{Process, ProcessTimedOut};
@@ -21,11 +23,13 @@ const FORCED_COLOUR: [(&str, &str); 3] = [
 /// The end of a Gate's output is where the failure is, so that is what Loom keeps.
 const OUTPUT_LIMIT: usize = 60_000;
 
-/// What a run of Gates checks: an Effort's change, one Ticket of it, or a Release.
+/// What a run of Gates checks: an Effort's change, one Ticket of it, a Release, or a Map's
+/// documents on their way to the Base branch.
 #[derive(Debug, Clone, Copy)]
 pub enum Checked {
     Effort { effort_id: i64, ticket_id: Option<i64> },
     Release(i64),
+    Map(i64),
 }
 
 impl Checked {
@@ -33,7 +37,25 @@ impl Checked {
         match self {
             Self::Effort { effort_id, .. } => hub.changed("efforts", effort_id),
             Self::Release(release_id) => hub.changed("releases", release_id),
+            Self::Map(map_id) => hub.changed("maps", map_id),
         }
+    }
+
+    /// The most recent run of each of the trigger's Gates on what this names.
+    pub async fn latest_runs(self, trigger: &str) -> laravel::Result<Vec<GateRun>> {
+        let whose = match self {
+            Self::Effort { effort_id, .. } => GateRun::effort_id.eq(effort_id),
+            Self::Release(release_id) => GateRun::release_id.eq(release_id),
+            Self::Map(map_id) => GateRun::map_id.eq(map_id),
+        };
+        let runs = GateRun::query()
+            .filter(whose & GateRun::trigger.eq(trigger))
+            .order_by(GateRun::id.desc())
+            .get()
+            .await?;
+        let mut seen = HashSet::new();
+
+        Ok(runs.into_iter().filter(|run| seen.insert(run.name.clone())).collect())
     }
 }
 
@@ -51,9 +73,10 @@ pub async fn run(
     let head_sha = git::head(cwd).await.ok();
     let mut runs = Vec::new();
 
-    let (effort_id, ticket_id, release_id) = match checked {
-        Checked::Effort { effort_id, ticket_id } => (Some(effort_id), ticket_id, None),
-        Checked::Release(release_id) => (None, None, Some(release_id)),
+    let (effort_id, ticket_id, release_id, map_id) = match checked {
+        Checked::Effort { effort_id, ticket_id } => (Some(effort_id), ticket_id, None, None),
+        Checked::Release(release_id) => (None, None, Some(release_id), None),
+        Checked::Map(map_id) => (None, None, None, Some(map_id)),
     };
 
     for gate in gates {
@@ -61,6 +84,7 @@ pub async fn run(
             effort_id,
             ticket_id,
             release_id,
+            map_id,
             trigger,
             name: &gate.name,
             command: &gate.run,

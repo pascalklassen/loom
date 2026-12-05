@@ -186,7 +186,8 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 7] = [
+const STAGES: [(&str, &str, &str); 11] = [
+    ("diagnose", "loom:diagnosing-bugs", "auto"),
     ("grill", "loom:grill-with-docs", "default"),
     ("spec", "loom:to-spec", "default"),
     ("tickets", "loom:to-tickets", "default"),
@@ -194,6 +195,9 @@ const STAGES: [(&str, &str, &str); 7] = [
     ("review", "loom:code-review", "default"),
     ("fix", "loom:implement", "auto"),
     ("pr", "loom:pr", "default"),
+    ("chart", "loom:wayfinder", "default"),
+    ("decision", "loom:wayfinder", "default"),
+    ("hand_off", "loom:to-efforts", "default"),
 ];
 
 impl ProjectConfig {
@@ -210,6 +214,22 @@ impl ProjectConfig {
             model: declared.model,
             reasoning_level: declared.reasoning_level,
         }
+    }
+
+    /// A Decision's Session: an AFK one runs in auto mode, since nobody is there to approve its
+    /// edits, unless the Project declares the Decision Stage's permission mode itself.
+    pub fn decision_stage(&self, hitl: bool) -> StageSetup {
+        let mut setup = self.stage("decision");
+        let declares_mode = self
+            .stages
+            .get("decision")
+            .is_some_and(|declared| declared.permission_mode.is_some());
+
+        if !hitl && !declares_mode {
+            setup.permission_mode = "auto".to_owned();
+        }
+
+        setup
     }
 
     pub fn gates_for(&self, when: &str) -> Vec<Gate> {
@@ -824,6 +844,121 @@ mod tests {
 
         assert_eq!(file.base_branch.as_deref(), Some("dev"));
         assert_eq!(file.stages["implement"].permission_mode.as_deref(), Some("acceptEdits"));
+    }
+
+    #[test]
+    fn a_maps_charting_session_runs_the_wayfinder_skill_by_default_and_can_be_overridden() {
+        let chart = config_from("").stage("chart");
+
+        assert_eq!(chart.skill, "loom:wayfinder");
+        assert_eq!(chart.permission_mode, "default");
+
+        let chart = config_from(
+            "stages:\n  chart:\n    skill: house:wayfinder\n    permission_mode: plan\n    model: sonnet\n    reasoning_level: max\n",
+        )
+        .stage("chart");
+
+        assert_eq!(
+            (
+                chart.skill.as_str(),
+                chart.permission_mode.as_str(),
+                chart.model.as_deref(),
+                chart.reasoning_level.as_deref()
+            ),
+            ("house:wayfinder", "plan", Some("sonnet"), Some("max"))
+        );
+        assert!(parse_config("stages:\n  chart:\n    permission_mode: yolo\n").is_err());
+    }
+
+    #[test]
+    fn a_decisions_session_runs_the_wayfinder_skill_by_default_and_can_be_overridden() {
+        let decision = config_from("").stage("decision");
+
+        assert_eq!(decision.skill, "loom:wayfinder");
+        assert_eq!(decision.permission_mode, "default");
+
+        let decision = config_from(
+            "stages:\n  decision:\n    skill: house:wayfinder\n    permission_mode: acceptEdits\n    model: opus\n    reasoning_level: high\n",
+        )
+        .stage("decision");
+
+        assert_eq!(
+            (
+                decision.skill.as_str(),
+                decision.permission_mode.as_str(),
+                decision.model.as_deref(),
+                decision.reasoning_level.as_deref()
+            ),
+            ("house:wayfinder", "acceptEdits", Some("opus"), Some("high"))
+        );
+        assert!(parse_config("stages:\n  decisions:\n    skill: x\n").is_err());
+    }
+
+    #[test]
+    fn an_afk_decision_runs_in_auto_mode_unless_the_decision_stage_says_otherwise() {
+        let config = config_from("");
+
+        assert_eq!(config.decision_stage(false).permission_mode, "auto");
+        assert_eq!(config.decision_stage(true).permission_mode, "default");
+
+        let config = config_from("stages:\n  decision:\n    skill: house:wayfinder\n");
+
+        assert_eq!(config.decision_stage(false).permission_mode, "auto");
+        assert_eq!(config.decision_stage(false).skill, "house:wayfinder");
+
+        let config = config_from("stages:\n  decision:\n    permission_mode: acceptEdits\n");
+
+        assert_eq!(config.decision_stage(false).permission_mode, "acceptEdits");
+        assert_eq!(config.decision_stage(true).permission_mode, "acceptEdits");
+    }
+
+    #[test]
+    fn the_diagnose_stage_runs_the_diagnosing_bugs_skill_in_auto_by_default_and_can_be_overridden() {
+        let diagnose = config_from("").stage("diagnose");
+
+        assert_eq!(diagnose.skill, "loom:diagnosing-bugs");
+        assert_eq!(diagnose.permission_mode, "auto");
+
+        let diagnose = config_from(
+            "stages:\n  diagnose:\n    skill: house:debugging\n    permission_mode: acceptEdits\n    model: opus\n    reasoning_level: high\n",
+        )
+        .stage("diagnose");
+
+        assert_eq!(
+            (
+                diagnose.skill.as_str(),
+                diagnose.permission_mode.as_str(),
+                diagnose.model.as_deref(),
+                diagnose.reasoning_level.as_deref()
+            ),
+            ("house:debugging", "acceptEdits", Some("opus"), Some("high"))
+        );
+        assert!(parse_config("stages:\n  diagnose:\n    reasoning_level: eleven\n").is_err());
+        assert!(parse_config("stages:\n  diagnosis:\n    skill: x\n").is_err());
+    }
+
+    #[test]
+    fn a_maps_hand_off_session_runs_the_to_efforts_skill_by_default_and_can_be_overridden() {
+        let hand_off = config_from("").stage("hand_off");
+
+        assert_eq!(hand_off.skill, "loom:to-efforts");
+        assert_eq!(hand_off.permission_mode, "default");
+
+        let hand_off = config_from(
+            "stages:\n  hand_off:\n    skill: house:to-efforts\n    permission_mode: plan\n    model: opus\n    reasoning_level: high\n",
+        )
+        .stage("hand_off");
+
+        assert_eq!(
+            (
+                hand_off.skill.as_str(),
+                hand_off.permission_mode.as_str(),
+                hand_off.model.as_deref(),
+                hand_off.reasoning_level.as_deref()
+            ),
+            ("house:to-efforts", "plan", Some("opus"), Some("high"))
+        );
+        assert!(parse_config("stages:\n  handoff:\n    skill: x\n").is_err());
     }
 
     #[test]

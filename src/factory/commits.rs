@@ -356,6 +356,8 @@ async fn hand_to_a_chat(
             project_id: Some(project.id),
             effort_id: None,
             ticket_id: None,
+            map_id: None,
+            decision_id: None,
             kind: kind::CHAT,
             title: format!("Resolve the conflicts in {listed}").chars().take(80).collect(),
             cwd: project.path.clone(),

@@ -1,9 +1,15 @@
 import type {
     Bump,
+    DecisionKind,
     Draft,
+    DraftedDecision,
+    DraftedEffort,
     DraftTicket,
-    EffortSession,
+    EffortsDraftPayload,
+    PaneSession,
     GateRun,
+    MapDraftPayload,
+    Route,
     SessionKind,
     SpecDraftPayload,
     TicketsDraftPayload,
@@ -58,8 +64,69 @@ export function ticketsPayload(draft: Draft): TicketsDraftPayload | null {
         : null;
 }
 
+function isDecisionKind(value: unknown): value is DecisionKind {
+    return value === 'research' || value === 'prototype' || value === 'grilling' || value === 'task';
+}
+
+function isDraftedDecision(value: unknown): value is DraftedDecision {
+    return (
+        isRecord(value) &&
+        typeof value.title === 'string' &&
+        typeof value.question === 'string' &&
+        isDecisionKind(value.kind) &&
+        typeof value.hitl === 'boolean' &&
+        Array.isArray(value.blocked_by) &&
+        value.blocked_by.every((position) => typeof position === 'number')
+    );
+}
+
+export function mapPayload(draft: Draft): MapDraftPayload | null {
+    const payload = draft.payload;
+    return draft.kind === 'map' &&
+        isRecord(payload) &&
+        typeof payload.destination === 'string' &&
+        isStrings(payload.fog) &&
+        isStrings(payload.out_of_scope) &&
+        Array.isArray(payload.decisions) &&
+        payload.decisions.every(isDraftedDecision)
+        ? {
+              destination: payload.destination,
+              notes: typeof payload.notes === 'string' ? payload.notes : null,
+              fog: payload.fog,
+              out_of_scope: payload.out_of_scope,
+              decisions: payload.decisions,
+          }
+        : null;
+}
+
+function isRoute(value: unknown): value is Route {
+    return value === 'full' || value === 'quick' || value === 'bug';
+}
+
+function isDraftedEffort(value: unknown): value is DraftedEffort {
+    return (
+        isRecord(value) &&
+        typeof value.title === 'string' &&
+        typeof value.idea === 'string' &&
+        isRoute(value.route) &&
+        isStrings(value.decisions) &&
+        Array.isArray(value.blocked_by) &&
+        value.blocked_by.every((position) => typeof position === 'number')
+    );
+}
+
+export function effortsPayload(draft: Draft): EffortsDraftPayload | null {
+    const payload = draft.payload;
+    return draft.kind === 'efforts' &&
+        isRecord(payload) &&
+        Array.isArray(payload.efforts) &&
+        payload.efforts.every(isDraftedEffort)
+        ? { efforts: payload.efforts }
+        : null;
+}
+
 /** The Sessions of the given kinds, most recently started first. */
-export function sessionsOfKind(sessions: EffortSession[], ...kinds: SessionKind[]): EffortSession[] {
+export function sessionsOfKind(sessions: PaneSession[], ...kinds: SessionKind[]): PaneSession[] {
     return sessions.filter((session) => kinds.includes(session.kind)).sort((a, b) => b.id - a.id);
 }
 

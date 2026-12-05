@@ -387,6 +387,11 @@ conversation?.on('line', (line) => {
         return result();
     }
 
+    if (text.includes('which permission mode')) {
+        assistant({ type: 'text', text: `in ${permissionMode} mode` });
+        return result();
+    }
+
     if (text.includes('needs permission') || text.includes('ask me')) {
         const toolUseId = `toolu_${++calls}`;
         const question = text.includes('ask me');

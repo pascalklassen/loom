@@ -119,6 +119,8 @@ pub struct NewSession {
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
+    pub map_id: Option<i64>,
+    pub decision_id: Option<i64>,
     pub kind: &'static str,
     pub title: String,
     pub cwd: String,
@@ -205,6 +207,8 @@ impl SessionHub {
             project_id: new.project_id,
             effort_id: new.effort_id,
             ticket_id: new.ticket_id,
+            map_id: new.map_id,
+            decision_id: new.decision_id,
             kind: new.kind,
             title: new.title,
             cwd: new.cwd,
@@ -838,6 +842,10 @@ impl SessionHub {
 
         if let Some(effort_id) = session.effort_id {
             self.changed("efforts", effort_id);
+        }
+
+        if let Some(map_id) = session.map_id {
+            self.changed("maps", map_id);
         }
 
         Ok(())

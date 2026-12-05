@@ -2,19 +2,24 @@ mod support;
 
 use std::path::Path;
 
-use app::models::effort::stage;
+use app::models::effort::{route, stage};
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
 use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
 use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, plain_folder, repository, session_in_state, transcript};
 
 /// Registers a repository with the given `.loom` files as a Project and starts an Effort in it.
 async fn start_effort(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
+    start_effort_with(app, name, loom_files, json!({})).await
+}
+
+/// Starts an Effort as `start_effort` does, with `extra` added to what the Start dialog posts.
+async fn start_effort_with(app: &Application, name: &str, loom_files: &[(&str, &str)], extra: Value) -> Effort {
     let repository = repository(name);
 
     for (file, contents) in loom_files {
@@ -34,8 +39,13 @@ async fn start_effort(app: &Application, name: &str, loom_files: &[(&str, &str)]
         .unwrap()
         .unwrap();
 
+    let mut body = json!({ "title": "Add a greeting", "idea": "Say hello to the user." });
+    for (key, value) in extra.as_object().into_iter().flatten() {
+        body[key] = value.clone();
+    }
+
     app.post(format!("/projects/{}/efforts", project.id))
-        .json(json!({ "title": "Add a greeting", "idea": "Say hello to the user." }))
+        .json(body)
         .await
         .assert_redirect();
 
@@ -61,6 +71,7 @@ async fn session_of(effort_id: i64, session_kind: &str) -> Session {
 
 async fn advance(app: &Application, effort: &Effort, to: &str) {
     app.post(format!("/efforts/{}/advance", effort.id))
+        .json(json!({ "stage": to }))
         .await
         .assert_redirect();
 
@@ -203,6 +214,681 @@ async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Applicati
         "",
         "the Worktree shows in git status"
     );
+}
+
+#[laravel::test]
+async fn an_effort_started_without_a_route_is_quick(app: Application) {
+    let effort = start_effort(&app, "quick-route", &[]).await;
+
+    assert_eq!(effort.route, route::QUICK);
+    assert_eq!(effort.stage, stage::GRILL);
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::QUICK)
+        .equals(
+            "effort.stages",
+            json!(["grill", "implement", "review", "gates", "merge", "done"]),
+        );
+    app.get(format!("/projects/{}", effort.project_id))
+        .await
+        .assert_inertia()
+        .equals("efforts.0.route", route::QUICK);
+}
+
+#[laravel::test]
+async fn an_effort_started_on_the_full_route_is_full(app: Application) {
+    let effort = start_effort_with(&app, "full-route", &[], json!({ "route": "full" })).await;
+
+    assert_eq!(effort.route, route::FULL);
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::FULL)
+        .equals(
+            "effort.stages",
+            json!([
+                "grill",
+                "spec",
+                "tickets",
+                "implement",
+                "review",
+                "gates",
+                "merge",
+                "done"
+            ]),
+        );
+}
+
+#[laravel::test]
+async fn an_effort_cannot_be_started_on_an_unknown_route(app: Application) {
+    let repository = repository("unknown-route");
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().unwrap();
+
+    app.post(format!("/projects/{}/efforts", project.id))
+        .json(json!({ "title": "Add a greeting", "idea": "Say hello.", "route": "scenic" }))
+        .await
+        .assert_status(422);
+
+    assert_eq!(Effort::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn efforts_from_before_routes_are_full(app: Application) {
+    let repository = repository("before-routes");
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().unwrap();
+
+    // Written as Loom wrote Efforts before they had a Route: the column's default fills it in.
+    let effort = create!(Effort {
+        project_id: project.id,
+        title: "Old work",
+        idea: "",
+        slug: "old-work",
+        branch: "loom/old-work",
+        worktree_path: "",
+        stage: stage::TICKETS,
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(effort.route, route::FULL);
+}
+
+#[laravel::test]
+async fn leaving_grill_by_writing_the_spec_makes_a_quick_effort_full(app: Application) {
+    let effort = start_effort(&app, "quick-to-full", &[]).await;
+    assert_eq!(effort.route, route::QUICK);
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.alternative.stage", stage::SPEC);
+
+    advance(&app, &effort, stage::SPEC).await;
+
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().route, route::FULL);
+    session_in_state(grill.id, state::IDLE).await;
+    assert_eq!(last_message_to(grill.id).await, "/loom:to-spec");
+}
+
+#[laravel::test]
+async fn in_grill_both_moves_are_offered_and_the_route_decides_which_is_primary(app: Application) {
+    let quick = start_effort(&app, "moves-quick", &[]).await;
+    let full = start_effort_with(&app, "moves-full", &[], json!({ "route": "full" })).await;
+
+    for effort in [&quick, &full] {
+        session_in_state(session_of(effort.id, kind::GRILL).await.id, state::IDLE).await;
+    }
+
+    app.get(format!("/efforts/{}", quick.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.stage", stage::IMPLEMENT)
+        .equals("effort.next.label", "Implement now")
+        .equals("effort.next.alternative.stage", stage::SPEC)
+        .equals("effort.next.model", Value::Null);
+    app.get(format!("/efforts/{}", full.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.stage", stage::SPEC)
+        .equals("effort.next.alternative.stage", stage::IMPLEMENT)
+        .equals("effort.next.alternative.label", "Implement now");
+}
+
+#[laravel::test]
+async fn the_grill_sessions_recommended_route_is_shown_next_to_the_moves(app: Application) {
+    let effort = start_effort(&app, "recommend", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    let refused = call_tool(
+        &app,
+        &grill,
+        "recommend_route",
+        json!({ "route": "scenic", "reason": "Why not." }),
+    )
+    .await;
+    assert_eq!(refused["isError"], true, "{refused}");
+
+    let taken = call_tool(
+        &app,
+        &grill,
+        "recommend_route",
+        json!({ "route": "full", "reason": "It touches three subsystems." }),
+    )
+    .await;
+    assert_eq!(taken["isError"], false, "{taken}");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.recommended_route", route::FULL)
+        .equals("effort.route_reason", "It touches three subsystems.");
+}
+
+/// Leaves Grill by implementing at once, and waits for the Grill Session to take the work.
+async fn implementing_in_grill(app: &Application, effort: &Effort) -> Session {
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    advance(app, effort, stage::IMPLEMENT).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    grill
+}
+
+#[laravel::test]
+async fn implementing_a_full_effort_from_grill_makes_it_quick_and_builds_it_in_the_grill_session(app: Application) {
+    let effort = start_effort_with(&app, "implement-now", &[], json!({ "route": "full" })).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    assert_eq!(grill.permission_mode, "default");
+
+    implementing_in_grill(&app, &effort).await;
+
+    let effort = Effort::find_or_fail(effort.id).await.unwrap();
+    assert_eq!(effort.route, route::QUICK);
+    assert_eq!(effort.stage, stage::IMPLEMENT);
+
+    let prompt = last_message_to(grill.id).await;
+    assert!(prompt.starts_with("/loom:implement "), "{prompt}");
+    assert!(prompt.contains("the design we agreed above"), "{prompt}");
+    assert!(prompt.contains(&effort.branch), "{prompt}");
+
+    assert_eq!(
+        Session::find_or_fail(grill.id).await.unwrap().permission_mode,
+        "auto",
+        "the Grill Session runs at the Implement Stage's permission mode"
+    );
+    app.post(format!("/sessions/{}/messages", grill.id))
+        .json(json!({ "text": "which permission mode" }))
+        .await
+        .assert_redirect();
+    eventually("Claude Code to say its permission mode", async || {
+        transcript(grill.id)
+            .await
+            .iter()
+            .any(|event| event.data["text"] == "in auto mode")
+            .then_some(())
+    })
+    .await;
+
+    assert_eq!(
+        Session::query()
+            .filter(Session::effort_id.eq(effort.id))
+            .count()
+            .await
+            .unwrap(),
+        1,
+        "the Grill Session builds the work: no other Session starts"
+    );
+    assert_eq!(
+        Ticket::query()
+            .filter(Ticket::effort_id.eq(effort.id))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        Draft::query()
+            .filter(Draft::effort_id.eq(effort.id))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[laravel::test]
+async fn a_grill_session_may_not_finish_work_it_was_not_asked_to_build(app: Application) {
+    let effort = start_effort(&app, "finish-in-grill", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    let refused = call_tool(&app, &grill, "finish_work", json!({ "summary": "Done." })).await;
+
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().summary, None);
+}
+
+#[laravel::test]
+async fn a_quick_effort_finishes_with_its_bump_and_summary_and_moves_on_to_review(app: Application) {
+    let effort = start_effort(&app, "quick-finish", &[VERSIONED]).await;
+    let grill = implementing_in_grill(&app, &effort).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.stage", stage::REVIEW)
+        .equals("effort.next.blocked", "Claude Code hasn't finished the work yet.");
+
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello!");
+
+    let unbumped = call_tool(&app, &grill, "finish_work", json!({ "summary": "A greeting." })).await;
+    assert_eq!(unbumped["isError"], true, "a versioned Project needs a Bump");
+    assert!(unbumped.to_string().contains("bump"), "{unbumped}");
+
+    let unreasoned = call_tool(
+        &app,
+        &grill,
+        "finish_work",
+        json!({ "summary": "A greeting.", "bump": "minor" }),
+    )
+    .await;
+    assert_eq!(unreasoned["isError"], true, "a Bump needs its reason");
+
+    std::fs::write(Path::new(&effort.worktree_path).join("stray.txt"), "left over").unwrap();
+    let dirty = call_tool(
+        &app,
+        &grill,
+        "finish_work",
+        json!({ "summary": "A greeting.", "bump": "minor", "bump_reason": "A new feature." }),
+    )
+    .await;
+    assert_eq!(dirty["isError"], true, "uncommitted work is refused");
+    assert!(dirty.to_string().contains("stray.txt"), "{dirty}");
+    std::fs::remove_file(Path::new(&effort.worktree_path).join("stray.txt")).unwrap();
+
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().summary, None);
+
+    let taken = call_tool(
+        &app,
+        &grill,
+        "finish_work",
+        json!({
+            "summary": "We agreed on a greeting file, and it is there.",
+            "bump": "minor",
+            "bump_reason": "A new feature.",
+        }),
+    )
+    .await;
+    assert_eq!(taken["isError"], false, "{taken}");
+
+    let finished = Effort::find_or_fail(effort.id).await.unwrap();
+    assert_eq!(
+        finished.summary.as_deref(),
+        Some("We agreed on a greeting file, and it is there.")
+    );
+    assert_eq!(finished.bump.as_deref(), Some("minor"));
+    assert_eq!(finished.bump_reason.as_deref(), Some("A new feature."));
+    assert_eq!(GateRun::query().count().await.unwrap(), 0, "no Ticket Gates run");
+
+    session_in_state(grill.id, state::IDLE).await;
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.stage", stage::REVIEW)
+        .equals("effort.next.blocked", Value::Null)
+        .equals("effort.summary", "We agreed on a greeting file, and it is there.");
+
+    advance(&app, &effort, stage::REVIEW).await;
+    session_of(effort.id, kind::REVIEW).await;
+}
+
+#[laravel::test]
+async fn a_quick_effort_in_an_unversioned_project_finishes_without_a_bump(app: Application) {
+    let effort = start_effort(&app, "quick-unversioned", &[]).await;
+    let grill = implementing_in_grill(&app, &effort).await;
+
+    let taken = call_tool(&app, &grill, "finish_work", json!({ "summary": "Nothing to build." })).await;
+
+    assert_eq!(taken["isError"], false, "{taken}");
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().bump, None);
+}
+
+const AGREED: &str = "We agree on a greeting file.";
+const BUILT: &str = "We agreed on a greeting file, and it is there.";
+
+/// Grills a Quick Effort to an agreed design, which the Grill Session then builds and finishes.
+async fn built_in_grill(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
+    let effort = start_effort(app, name, loom_files).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    // The fake Claude Code echoes it, so the Grill closes on the design agreed.
+    app.post(format!("/sessions/{}/messages", grill.id))
+        .json(json!({ "text": AGREED }))
+        .await
+        .assert_redirect();
+    eventually("the Grill's closing message", async || {
+        transcript(grill.id)
+            .await
+            .iter()
+            .any(|event| event.kind == "assistant_text" && event.data["text"] == format!("echo: {AGREED}"))
+            .then_some(())
+    })
+    .await;
+
+    implementing_in_grill(app, &effort).await;
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello!\n");
+    let taken = call_tool(app, &grill, "finish_work", json!({ "summary": BUILT })).await;
+    assert_eq!(taken["isError"], false, "{taken}");
+    session_in_state(grill.id, state::IDLE).await;
+
+    Effort::find_or_fail(effort.id).await.unwrap()
+}
+
+#[laravel::test]
+async fn a_quick_efforts_review_carries_its_summary_and_the_design_agreed_in_grill(app: Application) {
+    let effort = built_in_grill(&app, "quick-review", &[]).await;
+
+    advance(&app, &effort, stage::REVIEW).await;
+    let reviewer = session_of(effort.id, kind::REVIEW).await;
+    let prompt = transcript(reviewer.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert!(prompt.starts_with("/loom:code-review "), "{prompt}");
+    assert!(prompt.contains(&format!("echo: {AGREED}")), "{prompt}");
+    assert!(prompt.contains(BUILT), "{prompt}");
+    assert!(!prompt.contains("# Spec"), "{prompt}");
+    assert!(!prompt.contains("# Tickets"), "{prompt}");
+}
+
+#[laravel::test]
+async fn a_quick_effort_is_fixed_gated_and_merged_like_a_full_one_and_writes_nothing_to_the_local_tracker(
+    app: Application,
+) {
+    let effort = built_in_grill(
+        &app,
+        "quick-merge",
+        &[
+            ("config.yaml", "base_branch: main\n"),
+            ("gates/final.yaml", "when: merge\nrun: git --version\n"),
+        ],
+    )
+    .await;
+
+    app.put(format!("/efforts/{}/bump", effort.id))
+        .json(json!({ "bump": "minor" }))
+        .await
+        .assert_redirect();
+
+    advance(&app, &effort, stage::REVIEW).await;
+    let reviewer = session_of(effort.id, kind::REVIEW).await;
+    session_in_state(reviewer.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &reviewer,
+        "submit_review",
+        json!({ "summary": "One thing.", "findings": [
+            { "axis": "spec", "severity": "important", "title": "No farewell", "detail": "The design has one." },
+        ] }),
+    )
+    .await;
+
+    app.post(format!("/efforts/{}/fixes", effort.id))
+        .json(json!({ "source": "review" }))
+        .await
+        .assert_redirect();
+    let fixer = session_of(effort.id, kind::FIX).await;
+    session_in_state(fixer.id, state::IDLE).await;
+    let fix_prompt = transcript(fixer.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(fix_prompt.contains("No farewell"), "{fix_prompt}");
+    assert!(fix_prompt.contains(BUILT), "{fix_prompt}");
+
+    commit_file(&effort.worktree_path, "farewell.txt", "Bye!\n");
+    call_tool(&app, &fixer, "finish_work", json!({ "summary": "Added the farewell." })).await;
+    assert!(Effort::find_or_fail(effort.id).await.unwrap().review_fixed);
+
+    advance(&app, &effort, stage::GATES).await;
+    eventually("the Merge Gate to pass", async || {
+        GateRun::first_where(GateRun::trigger.eq("merge") & GateRun::status.eq("passed"))
+            .await
+            .unwrap()
+    })
+    .await;
+    settled(effort.id).await;
+
+    advance(&app, &effort, stage::MERGE).await;
+    let writer = session_of(effort.id, kind::PR).await;
+    let prompt = transcript(writer.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(prompt.contains("merge commit message"), "{prompt}");
+    assert!(prompt.contains(BUILT), "{prompt}");
+    assert!(!prompt.contains("# Spec"), "{prompt}");
+    session_in_state(writer.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &writer,
+        "submit_pr_body",
+        json!({ "title": "Greet the user", "body": "Says hello, and bye." }),
+    )
+    .await;
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    let checkout = Path::new(&project.path);
+    assert!(checkout.join("greeting.txt").exists());
+    assert!(checkout.join("farewell.txt").exists());
+    assert_eq!(
+        git(checkout, &["log", "-1", "--format=%B"]),
+        "Greet the user\n\nSays hello, and bye."
+    );
+    assert_eq!(merged.bump.as_deref(), Some("minor"));
+    app.put(format!("/efforts/{}/bump", effort.id))
+        .json(json!({ "bump": "major" }))
+        .await;
+    assert_eq!(
+        Effort::find_or_fail(effort.id).await.unwrap().bump.as_deref(),
+        Some("minor"),
+        "a merged Effort's Bump is settled"
+    );
+    assert!(!checkout.join("docs").exists(), "the Local Tracker wrote nothing");
+    assert_eq!(
+        git(checkout, &["log", "--format=%s", "--", "docs"]),
+        "",
+        "no Tracker commit on the way"
+    );
+}
+
+const BUG_REPORT: &str = "## What's broken\n\nThe greeting is empty.\n\n## Steps to reproduce\n\n1. Open the app.\n\n## Expected\n\nHello!\n\n## Actual\n\nNothing.";
+const DIAGNOSED: &str = "The greeting file was never written. Proven by the regression test, which now passes.";
+
+async fn start_bug(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
+    start_effort_with(app, name, loom_files, json!({ "route": "bug", "idea": BUG_REPORT })).await
+}
+
+#[laravel::test]
+async fn a_bug_effort_starts_in_diagnose_with_a_diagnose_session_on_its_bug_report(app: Application) {
+    let effort = start_bug(&app, "bug-start", &[]).await;
+
+    assert_eq!(effort.route, route::BUG);
+    assert_eq!(effort.stage, stage::DIAGNOSE);
+    assert_eq!(effort.idea, BUG_REPORT);
+
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    assert_eq!(diagnose.cwd, effort.worktree_path);
+    assert_eq!(diagnose.permission_mode, "auto", "the Diagnose Stage's permission mode");
+    let prompt = transcript(diagnose.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        prompt.starts_with(&format!("/loom:diagnosing-bugs Add a greeting\n\n{BUG_REPORT}")),
+        "{prompt}"
+    );
+    assert!(prompt.contains(&effort.branch), "{prompt}");
+    assert_eq!(
+        Session::query()
+            .filter(Session::effort_id.eq(effort.id) & Session::kind.eq(kind::GRILL))
+            .count()
+            .await
+            .unwrap(),
+        0,
+        "a Bug Effort is never grilled"
+    );
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::BUG)
+        .equals("effort.stages", json!(["diagnose", "review", "gates", "merge", "done"]))
+        .equals("effort.next.stage", stage::REVIEW)
+        .equals("effort.next.alternative", Value::Null)
+        .equals("effort.next.blocked", "Claude Code hasn't finished the diagnosis yet.");
+}
+
+#[laravel::test]
+async fn the_diagnose_stage_follows_the_project_configs_stages_diagnose(app: Application) {
+    let effort = start_bug(
+        &app,
+        "bug-config",
+        &[(
+            "config.yaml",
+            "stages:\n  diagnose:\n    skill: house:debugging\n    permission_mode: acceptEdits\n",
+        )],
+    )
+    .await;
+
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    assert_eq!(diagnose.permission_mode, "acceptEdits");
+    let prompt = transcript(diagnose.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(prompt.starts_with("/house:debugging "), "{prompt}");
+}
+
+#[laravel::test]
+async fn a_diagnose_session_asks_questions_and_finishes_with_its_bump_and_summary(app: Application) {
+    let effort = start_bug(&app, "bug-finish", &[VERSIONED]).await;
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    let asked = call_tool(
+        &app,
+        &diagnose,
+        "ask_questions",
+        json!({ "questions": [
+            { "title": "Hypotheses", "body": "1. The file is never written.\n2. The file is empty.", "recommendation": "Test 1 first." },
+        ] }),
+    )
+    .await;
+    assert_eq!(asked["isError"], false, "{asked}");
+
+    let spec = call_tool(&app, &diagnose, "submit_spec", json!({ "title": "x", "body": "y" })).await;
+    assert_eq!(spec["isError"], true, "a Diagnose Session writes no Spec");
+
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello!\n");
+
+    let unbumped = call_tool(&app, &diagnose, "finish_work", json!({ "summary": DIAGNOSED })).await;
+    assert_eq!(unbumped["isError"], true, "a versioned Project needs a Bump");
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().summary, None);
+
+    let taken = call_tool(
+        &app,
+        &diagnose,
+        "finish_work",
+        json!({ "summary": DIAGNOSED, "bump": "patch", "bump_reason": "A fix." }),
+    )
+    .await;
+    assert_eq!(taken["isError"], false, "{taken}");
+
+    let finished = Effort::find_or_fail(effort.id).await.unwrap();
+    assert_eq!(finished.summary.as_deref(), Some(DIAGNOSED));
+    assert_eq!(finished.bump.as_deref(), Some("patch"));
+    assert_eq!(finished.bump_reason.as_deref(), Some("A fix."));
+    assert_eq!(finished.stage, stage::DIAGNOSE, "only the user moves the Effort on");
+    assert_eq!(GateRun::query().count().await.unwrap(), 0, "no Ticket Gates run");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.stage", stage::REVIEW)
+        .equals("effort.next.blocked", Value::Null);
+}
+
+/// Diagnoses a Bug Effort and fixes it with a commit, as its Diagnose Session would.
+async fn diagnosed(app: &Application, name: &str) -> Effort {
+    let effort = start_bug(app, name, &[]).await;
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello!\n");
+    let taken = call_tool(app, &diagnose, "finish_work", json!({ "summary": DIAGNOSED })).await;
+    assert_eq!(taken["isError"], false, "{taken}");
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    Effort::find_or_fail(effort.id).await.unwrap()
+}
+
+#[laravel::test]
+async fn a_bug_efforts_review_carries_its_bug_report_and_the_diagnose_summary(app: Application) {
+    let effort = diagnosed(&app, "bug-review").await;
+
+    advance(&app, &effort, stage::REVIEW).await;
+    let reviewer = session_of(effort.id, kind::REVIEW).await;
+    let prompt = transcript(reviewer.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert!(prompt.starts_with("/loom:code-review "), "{prompt}");
+    assert!(prompt.contains(BUG_REPORT), "{prompt}");
+    assert!(prompt.contains(DIAGNOSED), "{prompt}");
+    assert!(!prompt.contains("# Spec"), "{prompt}");
+    assert!(!prompt.contains("# Tickets"), "{prompt}");
+}
+
+/// Asks to move the Effort to `to`, and returns the error Loom flashed.
+async fn refused_move(app: &Application, effort: &Effort, to: &str) -> String {
+    let response = app
+        .post(format!("/efforts/{}/advance", effort.id))
+        .header("Referer", format!("/efforts/{}", effort.id))
+        .json(json!({ "stage": to }))
+        .follow_redirects()
+        .await;
+    response.assert_ok();
+
+    response.assert_inertia().page().flash["error"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[laravel::test]
+async fn a_bug_effort_is_refused_every_move_off_its_route(app: Application) {
+    let effort = diagnosed(&app, "bug-off-route").await;
+
+    for off_route in [stage::GRILL, stage::SPEC, stage::TICKETS, stage::IMPLEMENT] {
+        let error = refused_move(&app, &effort, off_route).await;
+        assert!(
+            error.contains("Bug Effort never changes its Route"),
+            "{off_route}: {error}"
+        );
+
+        let unmoved = Effort::find_or_fail(effort.id).await.unwrap();
+        assert_eq!(
+            (unmoved.stage.as_str(), unmoved.route.as_str()),
+            (stage::DIAGNOSE, route::BUG)
+        );
+    }
+
+    advance(&app, &effort, stage::REVIEW).await;
+
+    let error = refused_move(&app, &effort, stage::IMPLEMENT).await;
+    assert!(error.contains("Bug Effort never changes its Route"), "{error}");
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().route, route::BUG);
 }
 
 #[laravel::test]

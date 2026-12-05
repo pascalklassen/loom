@@ -9,7 +9,7 @@ use crate::factory::{commits, efforts, git, project_config, releases, snapshots}
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
-use crate::models::{Account, Effort, Project, Release, Session};
+use crate::models::{Account, Effort, Map, Project, Release, Session};
 use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
@@ -127,12 +127,31 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
         listed.push(json!({
             "id": effort.id,
             "title": effort.title,
+            "route": effort.route,
             "stage": effort.stage,
+            "blocked": effort.blocked,
             "ended": effort.ended_at.is_some(),
             "needs_you": efforts::needs_you(&effort).await?,
             "updated_at": effort.updated_at,
         }));
     }
+
+    let maps: Vec<_> = Map::query()
+        .filter(Map::project_id.eq(project.id))
+        .order_by(Map::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|map| {
+            json!({
+                "id": map.id,
+                "title": map.title,
+                "state": map.state,
+                "ended": map.ended_at.is_some(),
+                "updated_at": map.updated_at,
+            })
+        })
+        .collect();
 
     let unavailable = releases::unavailable(&config);
     let next = match (&config.versioning, releases::open_release(project.id).await?) {
@@ -173,6 +192,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
             config,
             chats,
             efforts => listed,
+            maps,
             releases => json!({
                 "next": next.as_ref().and_then(|next| next.as_ref().ok()),
                 "next_error": next.and_then(Result::err),
@@ -207,6 +227,7 @@ pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Resu
         .filter(Effort::project_id.eq(project_id))
         .delete()
         .await?;
+    Map::query().filter(Map::project_id.eq(project_id)).delete().await?;
     snapshots::forget(&project).await;
     project.delete().await?;
     hub.changed("projects", project_id);

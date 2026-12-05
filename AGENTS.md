@@ -14,6 +14,7 @@ Read `GLOSSARY.md` before naming anything, and use its terms in code, tests and 
 - `src/claude/` — The only code that knows Claude Code's stream-json protocol (ADR 0001): `protocol.rs` reads and writes messages, `process.rs` owns the child process.
 - `src/sessions/` — `SessionHub`: starts, resumes and ends Sessions, records the Transcript, relays Waiting points, and feeds the pages' event streams.
 - `src/factory/` — Efforts: Stage moves, Drafts, the parallel Ticket scheduler, Gates, and every git and `gh` command Loom runs itself (ADR 0002). `handoffs.rs` holds the MCP tools agents hand work over with.
+- `src/factory/maps.rs` — Maps: work too big for one Effort, on a branch and Worktree of their own. Starting, charting, handing off and Ending a Map, with the Effort module's git, Worktree, Gate and Merge helpers.
 - `src/updates.rs` — Updates of Loom itself: what the desktop app offers, and when one installs.
 - `src/installation.rs` — An installed Loom's folder, home and environment, shared by the desktop app and the installed `loom`.
 - `desktop/` — The Tauri app the installer ships, which runs Loom's server in-process (ADR 0005), and the script that builds its installer.

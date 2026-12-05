@@ -1,11 +1,14 @@
 import type {
     Bump,
+    DecisionKind,
     DraftStatus,
+    MapState,
     GateStatus,
     PermissionMode,
     SessionKind,
     SessionState,
     ReleaseState,
+    Route,
     Stage,
     TicketState,
 } from '@/types';
@@ -26,6 +29,10 @@ export const sessionKindLabels: Record<SessionKind, string> = {
     review: 'Review',
     fix: 'Fix',
     pr: 'Pull request',
+    chart: 'Charting',
+    decision: 'Decision',
+    hand_off: 'Hand off',
+    diagnose: 'Diagnose',
 };
 
 export const permissionModes: { value: PermissionMode; label: string; hint: string }[] = [
@@ -35,9 +42,8 @@ export const permissionModes: { value: PermissionMode; label: string; hint: stri
     { value: 'auto', label: 'Auto', hint: 'Claude Code decides what is safe to run without asking' },
 ];
 
-export const stages: Stage[] = ['grill', 'spec', 'tickets', 'implement', 'review', 'gates', 'merge', 'done'];
-
 export const stageLabels: Record<Stage, string> = {
+    diagnose: 'Diagnose',
     grill: 'Grill',
     spec: 'Spec',
     tickets: 'Tickets',
@@ -46,6 +52,35 @@ export const stageLabels: Record<Stage, string> = {
     gates: 'Gates',
     merge: 'Merge',
     done: 'Done',
+};
+
+/** Where an Effort stands in a list: Ended, Blocked before its first Stage, or its Stage. */
+export function effortStanding(effort: { stage: Stage; ended: boolean; blocked: boolean }): string {
+    if (effort.ended) {
+        return 'Ended';
+    }
+
+    return effort.blocked ? 'Blocked' : stageLabels[effort.stage];
+}
+
+export const routeLabels: Record<Route, string> = {
+    full: 'Full',
+    quick: 'Quick',
+    bug: 'Bug',
+};
+
+export const mapStateLabels: Record<MapState, string> = {
+    charting: 'Charting',
+    wayfinding: 'Wayfinding',
+    handing_off: 'Handing off',
+    done: 'Done',
+};
+
+export const decisionKindLabels: Record<DecisionKind, string> = {
+    research: 'Research',
+    prototype: 'Prototype',
+    grilling: 'Grilling',
+    task: 'Task',
 };
 
 export const ticketStateLabels: Record<TicketState, string> = {

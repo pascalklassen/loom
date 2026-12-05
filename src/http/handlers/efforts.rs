@@ -3,9 +3,9 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::project_config::{self, ProjectConfig};
-use crate::factory::{changes, efforts, estimates, tracker};
-use crate::models::effort::stage;
-use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
+use crate::factory::{changes, efforts, estimates, maps, tracker};
+use crate::models::effort::{route, stage};
+use crate::models::{Account, Draft, Effort, GateRun, Map, Project, Session};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -14,12 +14,14 @@ pub struct NewEffort {
     #[validate(required, max_length(120))]
     title: String,
     idea: Option<String>,
+    #[validate(one_of("full", "quick", "bug"))]
+    route: Option<String>,
     model: Option<String>,
     #[validate(one_of("low", "medium", "high", "xhigh", "max"))]
     reasoning_level: Option<String>,
 }
 
-/// Starts an Effort in the Project and opens its Grill.
+/// Starts an Effort in the Project and opens its first Stage: Grill, or Diagnose for a bug.
 pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel::Result<Redirect> {
     let choice = input.model.map(|model| efforts::ModelChoice {
         model,
@@ -30,6 +32,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
         &project,
         input.title.trim(),
         input.idea.unwrap_or_default().trim(),
+        input.route.as_deref().unwrap_or(route::QUICK),
         choice,
     )
     .await
@@ -97,7 +100,17 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "id": effort.id,
                 "title": effort.title,
                 "idea": effort.idea,
+                "route": effort.route,
+                "recommended_route": effort.recommended_route,
+                "route_reason": effort.route_reason,
+                "summary": effort.summary,
+                "stages": route::stages(&effort.route),
                 "stage": effort.stage,
+                "blocked": effort.blocked,
+                "blocked_by": blockers_of(&effort).await?,
+                "startable": efforts::is_startable(&effort).await?,
+                "notices": efforts::ended_blocker_notices(&effort).await?,
+                "map": handed_off_by(&effort).await?,
                 "branch": effort.branch,
                 "busy": effort.busy,
                 "error": effort.error,
@@ -129,6 +142,45 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             gate_runs,
         },
     ))
+}
+
+/// The Map that handed the Effort off, and the Decisions of it the Effort rests on.
+async fn handed_off_by(effort: &Effort) -> laravel::Result<Option<serde_json::Value>> {
+    let Some(map_id) = effort.map_id else {
+        return Ok(None);
+    };
+    let Some(map) = Map::find(map_id).await? else {
+        return Ok(None);
+    };
+    let rests_on = effort.rests_on();
+    let decisions: Vec<_> = maps::decisions_of(map.id)
+        .await?
+        .into_iter()
+        .filter(|decision| rests_on.contains(&decision.id))
+        .map(|decision| json!({ "id": decision.id, "title": decision.title, "gist": decision.gist }))
+        .collect();
+
+    Ok(Some(
+        json!({ "id": map.id, "title": map.title, "decisions": decisions }),
+    ))
+}
+
+/// The Efforts blocking this one, and how far each has come.
+async fn blockers_of(effort: &Effort) -> laravel::Result<Vec<serde_json::Value>> {
+    Ok(efforts::blockers_of(effort)
+        .await?
+        .into_iter()
+        .map(|blocker| {
+            json!({
+                "id": blocker.id,
+                "title": blocker.title,
+                "route": blocker.route,
+                "stage": blocker.stage,
+                "blocked": blocker.blocked,
+                "ended": blocker.ended_at.is_some(),
+            })
+        })
+        .collect())
 }
 
 /// The Effort's Sessions, each with what its side panel shows.

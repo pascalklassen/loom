@@ -1,8 +1,10 @@
 pub mod account;
 pub mod changed_file;
+pub mod decision;
 pub mod draft;
 pub mod effort;
 pub mod gate_run;
+pub mod map;
 pub mod project;
 pub mod release;
 pub mod session;
@@ -13,9 +15,11 @@ pub mod waiting_point;
 
 pub use account::Account;
 pub use changed_file::ChangedFile;
+pub use decision::Decision;
 pub use draft::Draft;
 pub use effort::Effort;
 pub use gate_run::GateRun;
+pub use map::Map;
 pub use project::Project;
 pub use release::Release;
 pub use session::Session;

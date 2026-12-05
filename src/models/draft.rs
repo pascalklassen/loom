@@ -4,7 +4,8 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Draft {
     pub id: i64,
-    pub effort_id: i64,
+    pub effort_id: Option<i64>,
+    pub map_id: Option<i64>,
     pub session_id: i64,
     pub kind: String,
     pub status: String,
@@ -17,6 +18,9 @@ pub struct Draft {
 pub mod kind {
     pub const SPEC: &str = "spec";
     pub const TICKETS: &str = "tickets";
+    pub const MAP: &str = "map";
+    /// The Efforts a Map hands off.
+    pub const EFFORTS: &str = "efforts";
 }
 
 pub mod status {

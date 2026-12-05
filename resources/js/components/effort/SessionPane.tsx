@@ -9,7 +9,7 @@ import { SessionView } from '@/components/session/SessionView';
 import { SessionStateBadge, SessionStateIcon } from '@/components/SessionStateBadge';
 import { sessionKindLabels, sessionStateLabels } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import type { ClaudeInfo, EffortSession } from '@/types';
+import type { ClaudeInfo, PaneSession } from '@/types';
 
 const quietLink =
     'rounded-sm text-muted-foreground underline-offset-3 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50';
@@ -25,7 +25,7 @@ export function EmptyPane({ title, children }: { title: string; children?: React
 
 type SessionPaneProps = {
     /** The Sessions that belong in this pane, most recent first. The first one is shown until another is picked. */
-    sessions: EffortSession[];
+    sessions: PaneSession[];
     claude: ClaudeInfo;
     /** Shown when there is no Session yet. */
     empty: ReactNode;
@@ -129,7 +129,7 @@ export function SessionPane({ sessions, claude, empty }: SessionPaneProps) {
 }
 
 /** Links to Sessions, for panels that mention a Session without embedding it. */
-export function SessionLinks({ sessions }: { sessions: EffortSession[] }) {
+export function SessionLinks({ sessions }: { sessions: PaneSession[] }) {
     if (sessions.length === 0) {
         return null;
     }

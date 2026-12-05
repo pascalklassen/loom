@@ -698,6 +698,199 @@ async fn a_quick_effort_is_fixed_gated_and_merged_like_a_full_one_and_writes_not
     );
 }
 
+const BUG_REPORT: &str = "## What's broken\n\nThe greeting is empty.\n\n## Steps to reproduce\n\n1. Open the app.\n\n## Expected\n\nHello!\n\n## Actual\n\nNothing.";
+const DIAGNOSED: &str = "The greeting file was never written. Proven by the regression test, which now passes.";
+
+async fn start_bug(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
+    start_effort_with(app, name, loom_files, json!({ "route": "bug", "idea": BUG_REPORT })).await
+}
+
+#[laravel::test]
+async fn a_bug_effort_starts_in_diagnose_with_a_diagnose_session_on_its_bug_report(app: Application) {
+    let effort = start_bug(&app, "bug-start", &[]).await;
+
+    assert_eq!(effort.route, route::BUG);
+    assert_eq!(effort.stage, stage::DIAGNOSE);
+    assert_eq!(effort.idea, BUG_REPORT);
+
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    assert_eq!(diagnose.cwd, effort.worktree_path);
+    assert_eq!(diagnose.permission_mode, "auto", "the Diagnose Stage's permission mode");
+    let prompt = transcript(diagnose.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        prompt.starts_with(&format!("/loom:diagnosing-bugs Add a greeting\n\n{BUG_REPORT}")),
+        "{prompt}"
+    );
+    assert!(prompt.contains(&effort.branch), "{prompt}");
+    assert_eq!(
+        Session::query()
+            .filter(Session::effort_id.eq(effort.id) & Session::kind.eq(kind::GRILL))
+            .count()
+            .await
+            .unwrap(),
+        0,
+        "a Bug Effort is never grilled"
+    );
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::BUG)
+        .equals("effort.stages", json!(["diagnose", "review", "gates", "merge", "done"]))
+        .equals("effort.next.stage", stage::REVIEW)
+        .equals("effort.next.alternative", Value::Null)
+        .equals("effort.next.blocked", "Claude Code hasn't finished the diagnosis yet.");
+}
+
+#[laravel::test]
+async fn the_diagnose_stage_follows_the_project_configs_stages_diagnose(app: Application) {
+    let effort = start_bug(
+        &app,
+        "bug-config",
+        &[(
+            "config.yaml",
+            "stages:\n  diagnose:\n    skill: house:debugging\n    permission_mode: acceptEdits\n",
+        )],
+    )
+    .await;
+
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    assert_eq!(diagnose.permission_mode, "acceptEdits");
+    let prompt = transcript(diagnose.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(prompt.starts_with("/house:debugging "), "{prompt}");
+}
+
+#[laravel::test]
+async fn a_diagnose_session_asks_questions_and_finishes_with_its_bump_and_summary(app: Application) {
+    let effort = start_bug(&app, "bug-finish", &[VERSIONED]).await;
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    let asked = call_tool(
+        &app,
+        &diagnose,
+        "ask_questions",
+        json!({ "questions": [
+            { "title": "Hypotheses", "body": "1. The file is never written.\n2. The file is empty.", "recommendation": "Test 1 first." },
+        ] }),
+    )
+    .await;
+    assert_eq!(asked["isError"], false, "{asked}");
+
+    let spec = call_tool(&app, &diagnose, "submit_spec", json!({ "title": "x", "body": "y" })).await;
+    assert_eq!(spec["isError"], true, "a Diagnose Session writes no Spec");
+
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello!\n");
+
+    let unbumped = call_tool(&app, &diagnose, "finish_work", json!({ "summary": DIAGNOSED })).await;
+    assert_eq!(unbumped["isError"], true, "a versioned Project needs a Bump");
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().summary, None);
+
+    let taken = call_tool(
+        &app,
+        &diagnose,
+        "finish_work",
+        json!({ "summary": DIAGNOSED, "bump": "patch", "bump_reason": "A fix." }),
+    )
+    .await;
+    assert_eq!(taken["isError"], false, "{taken}");
+
+    let finished = Effort::find_or_fail(effort.id).await.unwrap();
+    assert_eq!(finished.summary.as_deref(), Some(DIAGNOSED));
+    assert_eq!(finished.bump.as_deref(), Some("patch"));
+    assert_eq!(finished.bump_reason.as_deref(), Some("A fix."));
+    assert_eq!(finished.stage, stage::DIAGNOSE, "only the user moves the Effort on");
+    assert_eq!(GateRun::query().count().await.unwrap(), 0, "no Ticket Gates run");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.stage", stage::REVIEW)
+        .equals("effort.next.blocked", Value::Null);
+}
+
+/// Diagnoses a Bug Effort and fixes it with a commit, as its Diagnose Session would.
+async fn diagnosed(app: &Application, name: &str) -> Effort {
+    let effort = start_bug(app, name, &[]).await;
+    let diagnose = session_of(effort.id, kind::DIAGNOSE).await;
+    session_in_state(diagnose.id, state::IDLE).await;
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello!\n");
+    let taken = call_tool(app, &diagnose, "finish_work", json!({ "summary": DIAGNOSED })).await;
+    assert_eq!(taken["isError"], false, "{taken}");
+    session_in_state(diagnose.id, state::IDLE).await;
+
+    Effort::find_or_fail(effort.id).await.unwrap()
+}
+
+#[laravel::test]
+async fn a_bug_efforts_review_carries_its_bug_report_and_the_diagnose_summary(app: Application) {
+    let effort = diagnosed(&app, "bug-review").await;
+
+    advance(&app, &effort, stage::REVIEW).await;
+    let reviewer = session_of(effort.id, kind::REVIEW).await;
+    let prompt = transcript(reviewer.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    assert!(prompt.starts_with("/loom:code-review "), "{prompt}");
+    assert!(prompt.contains(BUG_REPORT), "{prompt}");
+    assert!(prompt.contains(DIAGNOSED), "{prompt}");
+    assert!(!prompt.contains("# Spec"), "{prompt}");
+    assert!(!prompt.contains("# Tickets"), "{prompt}");
+}
+
+/// Asks to move the Effort to `to`, and returns the error Loom flashed.
+async fn refused_move(app: &Application, effort: &Effort, to: &str) -> String {
+    let response = app
+        .post(format!("/efforts/{}/advance", effort.id))
+        .header("Referer", format!("/efforts/{}", effort.id))
+        .json(json!({ "stage": to }))
+        .follow_redirects()
+        .await;
+    response.assert_ok();
+
+    response.assert_inertia().page().flash["error"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[laravel::test]
+async fn a_bug_effort_is_refused_every_move_off_its_route(app: Application) {
+    let effort = diagnosed(&app, "bug-off-route").await;
+
+    for off_route in [stage::GRILL, stage::SPEC, stage::TICKETS, stage::IMPLEMENT] {
+        let error = refused_move(&app, &effort, off_route).await;
+        assert!(
+            error.contains("Bug Effort never changes its Route"),
+            "{off_route}: {error}"
+        );
+
+        let unmoved = Effort::find_or_fail(effort.id).await.unwrap();
+        assert_eq!(
+            (unmoved.stage.as_str(), unmoved.route.as_str()),
+            (stage::DIAGNOSE, route::BUG)
+        );
+    }
+
+    advance(&app, &effort, stage::REVIEW).await;
+
+    let error = refused_move(&app, &effort, stage::IMPLEMENT).await;
+    assert!(error.contains("Bug Effort never changes its Route"), "{error}");
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().route, route::BUG);
+}
+
 #[laravel::test]
 async fn the_effort_page_shows_each_sessions_change(app: Application) {
     let effort = start_effort(&app, "session-change", &[]).await;

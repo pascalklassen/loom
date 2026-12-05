@@ -6,6 +6,16 @@ disable-model-invocation: true
 
 Call the Skill tool twice, for "loom:grilling" and "loom:domain-modeling".
 
+## Research
+
+When a question waits on a fact from outside the codebase (documentation, a third-party API, a spec), don't guess and don't stall the grilling: call the Skill tool with "loom:research", which hands the reading to a background agent. Its cited note lands in this Effort's Worktree. Keep grilling on other branches of the design while it reads, and come back to the question when its findings arrive.
+
+## Prototypes
+
+Never build a prototype here. When a question can only be settled by building something to react to ("how should it look", "how should it behave"), say so: the work is foggier than an Effort, and the user may want a Map, whose prototype Decisions are where such questions are settled. Tell the user which question needs the prototype and why talking or research can't settle it, then let them decide whether to carry on grilling around it or End this Effort and start a Map.
+
+## Leaving Grill
+
 When the user confirms the shared understanding, stop there and recommend how the Effort leaves Grill:
 
 - **Quick**: this Session can build the agreed design right away, in one sitting, with no Spec and no Tickets.

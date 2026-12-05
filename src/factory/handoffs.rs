@@ -42,6 +42,7 @@ impl Outcome {
 pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
     match session_kind {
         kind::GRILL => &["ask_questions", "recommend_route", "submit_spec", "finish_work"],
+        kind::DIAGNOSE => &["ask_questions", "finish_work"],
         kind::TICKETS => &["ask_questions", "submit_tickets"],
         kind::IMPLEMENT | kind::FIX => &["finish_work"],
         kind::REVIEW => &["submit_review"],
@@ -187,17 +188,17 @@ fn definition(tool: &str) -> Value {
         ),
         "finish_work" => (
             "Tell Loom the work is complete: tests pass and everything is committed on the current branch. Loom \
-             then runs the Project's Gates and merges. When you built a Quick Effort in its Grill Session, also \
-             propose its Bump, as a Spec would. After calling this, end your turn.",
+             then runs the Project's Gates and merges. When you built a Quick Effort in its Grill Session or fixed \
+             a Bug Effort in its Diagnose Session, also propose its Bump, as a Spec would. After calling this, end your turn.",
             json!({
                 "summary": {
                     "type": "string",
-                    "description": "What was built, in a few lines. For a Quick Effort: what was agreed and built, which stands in for its Spec.",
+                    "description": "What was built, in a few lines. For a Quick Effort: what was agreed and built, which stands in for its Spec. For a Bug Effort: the cause the diagnosis proved, and the fix.",
                 },
                 "bump": {
                     "type": "string",
                     "enum": Bump::NAMES,
-                    "description": "Only for a Quick Effort, when the Project versions its Releases: how far this change moves the Project's Version.",
+                    "description": "Only for a Quick or Bug Effort, when the Project versions its Releases: how far this change moves the Project's Version.",
                 },
                 "bump_reason": { "type": "string", "description": "Why that Bump, in one line." },
             }),
@@ -626,7 +627,7 @@ async fn resolve_decision(session: &Session, arguments: &Value) -> laravel::Resu
 async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
     let summary = text(arguments, "summary").unwrap_or_default();
 
-    if session.kind == kind::GRILL {
+    if session.kind == kind::GRILL || session.kind == kind::DIAGNOSE {
         return finish_effort(session, &summary, arguments).await;
     }
 
@@ -642,11 +643,16 @@ async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Ou
     ))
 }
 
-/// The Effort's own Session finished building it, with no Tickets: a Quick Effort's Grill Session.
+/// The Effort's own Session finished building it, with no Tickets: a Quick Effort's Grill Session,
+/// or a Bug Effort's Diagnose Session.
 async fn finish_effort(session: &Session, summary: &str, arguments: &Value) -> laravel::Result<Outcome> {
     let effort = effort_of(session).await?;
+    let building = match session.kind.as_str() {
+        kind::DIAGNOSE => effort.route == route::BUG && effort.stage == stage::DIAGNOSE,
+        _ => effort.route == route::QUICK && effort.stage == stage::IMPLEMENT,
+    };
 
-    if effort.route != route::QUICK || effort.stage != stage::IMPLEMENT {
+    if !building {
         return Ok(Outcome::refused(
             "This Session isn't building the Effort. Only the user moves an Effort between Stages: tell them the \
              design is agreed and end your turn.",
@@ -655,7 +661,8 @@ async fn finish_effort(session: &Session, summary: &str, arguments: &Value) -> l
 
     if summary.is_empty() {
         return Ok(Outcome::refused(
-            "The `summary` stands in for the Spec: say what was agreed and built.",
+            "The `summary` stands in for the Spec: say what was agreed and built, or for a bug, the cause you \
+             proved and how you fixed it.",
         ));
     }
 

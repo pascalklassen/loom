@@ -4,7 +4,17 @@
  */
 
 export type SessionState = 'working' | 'needs_you' | 'idle' | 'interrupted' | 'ended';
-export type SessionKind = 'chat' | 'grill' | 'tickets' | 'implement' | 'review' | 'fix' | 'pr' | 'chart' | 'decision';
+export type SessionKind =
+    | 'chat'
+    | 'grill'
+    | 'tickets'
+    | 'implement'
+    | 'review'
+    | 'fix'
+    | 'pr'
+    | 'chart'
+    | 'decision'
+    | 'diagnose';
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
 

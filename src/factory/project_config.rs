@@ -186,7 +186,8 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 9] = [
+const STAGES: [(&str, &str, &str); 10] = [
+    ("diagnose", "loom:diagnosing-bugs", "auto"),
     ("grill", "loom:grill-with-docs", "default"),
     ("spec", "loom:to-spec", "default"),
     ("tickets", "loom:to-tickets", "default"),
@@ -860,13 +861,7 @@ mod tests {
         assert_eq!(decision.permission_mode, "default");
 
         let decision = config_from(
-            "stages:
-  decision:
-    skill: house:wayfinder
-    permission_mode: acceptEdits
-    model: opus
-    reasoning_level: high
-",
+            "stages:\n  decision:\n    skill: house:wayfinder\n    permission_mode: acceptEdits\n    model: opus\n    reasoning_level: high\n",
         )
         .stage("decision");
 
@@ -879,15 +874,32 @@ mod tests {
             ),
             ("house:wayfinder", "acceptEdits", Some("opus"), Some("high"))
         );
-        assert!(
-            parse_config(
-                "stages:
-  decisions:
-    skill: x
-"
-            )
-            .is_err()
+        assert!(parse_config("stages:\n  decisions:\n    skill: x\n").is_err());
+    }
+
+    #[test]
+    fn the_diagnose_stage_runs_the_diagnosing_bugs_skill_in_auto_by_default_and_can_be_overridden() {
+        let diagnose = config_from("").stage("diagnose");
+
+        assert_eq!(diagnose.skill, "loom:diagnosing-bugs");
+        assert_eq!(diagnose.permission_mode, "auto");
+
+        let diagnose = config_from(
+            "stages:\n  diagnose:\n    skill: house:debugging\n    permission_mode: acceptEdits\n    model: opus\n    reasoning_level: high\n",
+        )
+        .stage("diagnose");
+
+        assert_eq!(
+            (
+                diagnose.skill.as_str(),
+                diagnose.permission_mode.as_str(),
+                diagnose.model.as_deref(),
+                diagnose.reasoning_level.as_deref()
+            ),
+            ("house:debugging", "acceptEdits", Some("opus"), Some("high"))
         );
+        assert!(parse_config("stages:\n  diagnose:\n    reasoning_level: eleven\n").is_err());
+        assert!(parse_config("stages:\n  diagnosis:\n    skill: x\n").is_err());
     }
 
     #[test]

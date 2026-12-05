@@ -45,6 +45,14 @@ function EndDescription({ project }: { project: EffortProject }) {
 
 function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) {
     switch (stage) {
+        case 'diagnose':
+            return (
+                <SessionPane
+                    sessions={sessionsOfKind(props.sessions, 'diagnose')}
+                    claude={props.claude}
+                    empty="The Diagnose Session, where Claude Code finds the bug's cause and fixes it, has not started yet."
+                />
+            );
         case 'grill':
             return (
                 <SessionPane

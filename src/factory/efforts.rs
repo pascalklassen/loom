@@ -36,22 +36,39 @@ pub struct StageModel {
     pub reasoning_level: Option<String>,
 }
 
+type Locks = Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>;
+
 /// One lock per Effort: Tickets finish in parallel, but their branches join the Effort's branch
-/// one at a time.
+/// one at a time. And one per Effort's Worktree, held only while Loom writes there itself, so its
+/// Tracker commits and a Ticket joining never trip over git's index.
 pub struct EffortLocks {
-    locks: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+    locks: Locks,
+    worktrees: Locks,
 }
 
 #[singleton]
 async fn effort_locks() -> laravel::Result<EffortLocks> {
     Ok(EffortLocks {
         locks: Mutex::default(),
+        worktrees: Mutex::default(),
     })
 }
 
 async fn lock(effort_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
     let locks = laravel::resolve::<EffortLocks>().await?;
-    let lock = Arc::clone(locks.locks.lock().expect("effort locks").entry(effort_id).or_default());
+
+    acquire(&locks.locks, effort_id).await
+}
+
+/// Held while Loom itself writes in the Effort's Worktree.
+pub(super) async fn worktree_lock(effort_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
+    let locks = laravel::resolve::<EffortLocks>().await?;
+
+    acquire(&locks.worktrees, effort_id).await
+}
+
+async fn acquire(locks: &Locks, effort_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
+    let lock = Arc::clone(locks.lock().expect("effort locks").entry(effort_id).or_default());
 
     Ok(lock.lock_owned().await)
 }
@@ -480,6 +497,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
 
                 update!(Ticket::query().filter(Ticket::id.eq(ticket.id)) { state: ticket_state::STUCK }).await?;
                 update!(Effort::query().filter(Effort::id.eq(effort.id)) { error: message }).await?;
+                tracker::ticket_changed(ticket.id).await;
                 laravel::report(error);
             }
         }
@@ -548,6 +566,7 @@ async fn start_ticket(
         session_id: session.id
     })
     .await?;
+    tracker::ticket_changed(ticket.id).await;
 
     let blockers: Vec<String> = tickets
         .iter()
@@ -606,6 +625,7 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
         summary: summary
     })
     .await?;
+    tracker::ticket_changed(ticket_id).await;
     hub().await?.changed("efforts", ticket.effort_id);
 
     laravel::task::background(async move {
@@ -616,6 +636,7 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
 
             update!(Ticket::query().filter(Ticket::id.eq(ticket_id)) { state: ticket_state::STUCK }).await?;
             update!(Effort::query().filter(Effort::id.eq(ticket.effort_id)) { error: message }).await?;
+            tracker::ticket_changed(ticket_id).await;
             hub().await?.changed("efforts", ticket.effort_id);
         }
 
@@ -646,6 +667,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
             state: ticket_state::RUNNING
         })
         .await?;
+        tracker::ticket_changed(ticket.id).await;
         hub.send(session_id, &message).await?;
         hub.changed("efforts", ticket.effort_id);
 
@@ -700,8 +722,16 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
 
     let change = live_ticket_change(&ticket).await?;
 
+    // The Effort's branch may have moved on by Loom's Tracker commits alone, which touch only its
+    // docs folder, so this merge never conflicts.
     if let Some(branch) = &ticket.branch {
-        git::output(&effort.worktree_path, &["merge", "--ff-only", branch]).await?;
+        let _writing = worktree_lock(effort.id).await?;
+
+        git::output(
+            &effort.worktree_path,
+            &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", branch]].concat(),
+        )
+        .await?;
     }
 
     freeze_ticket(ticket.id, change).await?;
@@ -711,6 +741,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
         cost_usd: estimates::session_cost(session_id).await?
     })
     .await?;
+    tracker::ticket_changed(ticket.id).await;
     let taken = if ticket.branch.is_some() {
         "Loom merged this Ticket into the Effort's branch."
     } else {
@@ -996,20 +1027,13 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     step(effort_id, "Merging", async move {
         let via_pull_request = config.merge_via == MergeVia::PullRequest;
 
-        if via_pull_request {
-            git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
-        }
-        // Taken before the merge, while the Base branch is still where the branch forked from, and
-        // kept only once it merged: until then the branch lives on and its Change stays live.
-        let change = live_change(&effort).await?;
+        tracker::merging(&effort, &config).await?;
 
-        match effort.pr_number.filter(|_| via_pull_request) {
-            Some(pr_number) => {
-                github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
-            }
-            None => merge_locally(&effort, &project, &config).await?,
+        if let Err(error) = land(&effort, &project, &config, via_pull_request).await {
+            tracker::not_merged(&effort, &config).await;
+
+            return Err(error);
         }
-        freeze(effort.id, change).await?;
 
         tracker::merged(&effort, &project, &config).await;
 
@@ -1035,6 +1059,31 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+/// Lands the Effort's branch in the Base branch, through its pull request or locally, and keeps its
+/// Change.
+async fn land(
+    effort: &Effort,
+    project: &Project,
+    config: &ProjectConfig,
+    via_pull_request: bool,
+) -> laravel::Result<()> {
+    if via_pull_request {
+        git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
+    }
+    // Taken before the merge, while the Base branch is still where the branch forked from, and
+    // kept only once it merged: until then the branch lives on and its Change stays live.
+    let change = live_change(effort).await?;
+
+    match effort.pr_number.filter(|_| via_pull_request) {
+        Some(pr_number) => {
+            github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+        }
+        None => merge_locally(effort, project, config).await?,
+    }
+
+    freeze(effort.id, change).await
 }
 
 /// Merges the Effort's branch into the Base branch in the Project's own checkout, by the Project's
@@ -1186,7 +1235,7 @@ async fn live_change(effort: &Effort) -> laravel::Result<Option<String>> {
     let config = project_config::load(&project).await;
     let base = git::base_ref(project.repository(), &config.base_branch).await;
 
-    git::change(&effort.worktree_path, &base).await.map(Some)
+    git::change(&effort.worktree_path, &base, None).await.map(Some)
 }
 
 /// The patch of the Ticket's Change: the copy Loom froze before its branch went, or else its
@@ -1208,13 +1257,14 @@ async fn live_ticket_change(ticket: &Ticket) -> laravel::Result<Option<String>> 
     else {
         return Ok(None);
     };
-    if let Some(started_from) = &ticket.started_from {
-        return git::change(worktree, started_from).await.map(Some);
-    }
-
     let effort = Effort::find_or_fail(ticket.effort_id).await?;
+    let project = Project::find_or_fail(effort.project_id).await?;
+    let config = project_config::load(&project.path).await;
+    // Loom's own Tracker commits are no part of what the Ticket did.
+    let tracker_files = tracker::files_folder(&effort, &config);
+    let against = ticket.started_from.as_deref().unwrap_or(&effort.branch);
 
-    git::change(worktree, &effort.branch).await.map(Some)
+    git::change(worktree, against, tracker_files.as_deref()).await.map(Some)
 }
 
 /// Keeps the Effort's Change for good, for when its branch and Worktree are gone.
@@ -1246,6 +1296,10 @@ pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
             })
             .await?;
 
+        if changed > 0 {
+            tracker::ticket_changed(ticket_id).await;
+        }
+
         if changed > 0
             && let Some(effort_id) = session.effort_id
         {
@@ -1259,10 +1313,15 @@ pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
 /// The user wrote to this Session. A stuck Ticket is being worked on again.
 pub async fn message_sent(session: &Session) -> laravel::Result<()> {
     if let Some(ticket_id) = session.ticket_id {
-        update!(Ticket::query().filter(Ticket::id.eq(ticket_id) & Ticket::state.eq(ticket_state::STUCK)) {
-            state: ticket_state::RUNNING,
-        })
-        .await?;
+        let changed =
+            update!(Ticket::query().filter(Ticket::id.eq(ticket_id) & Ticket::state.eq(ticket_state::STUCK)) {
+                state: ticket_state::RUNNING,
+            })
+            .await?;
+
+        if changed > 0 {
+            tracker::ticket_changed(ticket_id).await;
+        }
     }
 
     Ok(())

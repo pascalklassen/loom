@@ -29,15 +29,9 @@ pub async fn publish_spec(effort_id: i64) -> laravel::Result<()> {
             Ok(())
         }
         Tracker::Local => {
-            let tickets = tickets_of(effort.id).await?;
+            let message = format!("docs: publish the Spec of {}", spec_title(&effort));
 
-            write_spec(&effort, &config, &tickets).await?;
-            commit(
-                &effort,
-                &config,
-                &format!("docs: publish the Spec of {}", spec_title(&effort)),
-            )
-            .await
+            publish_files(&effort, &config, SpecStatus::Open, &message).await
         }
     }
 }
@@ -50,18 +44,62 @@ pub async fn publish_tickets(effort_id: i64) -> laravel::Result<()> {
     match config.tracker {
         Tracker::Github => publish_issues(&effort, &project.path, tickets).await,
         Tracker::Local => {
-            for ticket in &tickets {
-                write_ticket(&effort, &config, ticket).await?;
-            }
+            let message = format!("docs: publish the Tickets of {}", spec_title(&effort));
 
-            write_spec(&effort, &config, &tickets).await?;
-            commit(
-                &effort,
-                &config,
-                &format!("docs: publish the Tickets of {}", spec_title(&effort)),
-            )
-            .await
+            publish_files(&effort, &config, SpecStatus::Open, &message).await
         }
+    }
+}
+
+/// Publishes the Ticket's new state. The Local Tracker commits it on the Effort's branch, where it
+/// never conflicts with a Ticket joining, as only Loom writes under the docs folder. A failure is
+/// reported, never in the way of the Ticket: the next change publishes every file again.
+pub async fn ticket_changed(ticket_id: i64) {
+    let published = async {
+        let ticket = Ticket::find_or_fail(ticket_id).await?;
+        let (effort, _, config) = load(ticket.effort_id).await?;
+
+        if !publishes_files(&effort, &config) || effort.is_over() || !Path::new(&effort.worktree_path).is_dir() {
+            return Ok(());
+        }
+
+        let message = format!(
+            "docs: Ticket {} of {} is {}",
+            ticket.position,
+            spec_title(&effort),
+            ticket.state
+        );
+
+        publish_files(&effort, &config, SpecStatus::Open, &message).await
+    };
+
+    if let Err(error) = published.await {
+        laravel::report(error);
+    }
+}
+
+/// Marks the Effort's Spec merged on its branch, about to land, so the Base branch receives it
+/// that way.
+pub async fn merging(effort: &Effort, config: &ProjectConfig) -> laravel::Result<()> {
+    if !publishes_files(effort, config) {
+        return Ok(());
+    }
+
+    let message = format!("docs: {} is merged", spec_title(effort));
+
+    publish_files(effort, config, SpecStatus::Merged, &message).await
+}
+
+/// Takes back [`merging`] when the Effort didn't land after all.
+pub async fn not_merged(effort: &Effort, config: &ProjectConfig) {
+    if !publishes_files(effort, config) {
+        return;
+    }
+
+    let message = format!("docs: {} is open again", spec_title(effort));
+
+    if let Err(error) = publish_files(effort, config, SpecStatus::Open, &message).await {
+        laravel::report(error);
     }
 }
 
@@ -92,6 +130,11 @@ pub async fn ended(effort: &Effort, project: &Project, config: &ProjectConfig) {
             laravel::report(error);
         }
     }
+}
+
+/// The folder the Local Tracker publishes the Effort's files in, relative to the repository.
+pub fn files_folder(effort: &Effort, config: &ProjectConfig) -> Option<String> {
+    (config.tracker == Tracker::Local).then(|| folder(effort, config))
 }
 
 /// Where the Local Tracker publishes the Effort's Spec, relative to the repository.
@@ -189,6 +232,35 @@ fn issue_body(effort: &Effort, ticket: &Ticket, blockers: &[i64]) -> String {
     )
 }
 
+/// Whether the Effort has Local Tracker files, which it has from the approval of its Spec on.
+fn publishes_files(effort: &Effort, config: &ProjectConfig) -> bool {
+    config.tracker == Tracker::Local && effort.spec_body.is_some()
+}
+
+#[derive(Clone, Copy)]
+enum SpecStatus {
+    Open,
+    Merged,
+}
+
+/// Renders every file of the Effort from the database and commits them on its branch.
+async fn publish_files(
+    effort: &Effort,
+    config: &ProjectConfig,
+    status: SpecStatus,
+    message: &str,
+) -> laravel::Result<()> {
+    let _guard = super::efforts::worktree_lock(effort.id).await?;
+    let tickets = tickets_of(effort.id).await?;
+
+    for ticket in &tickets {
+        write_ticket(effort, config, ticket).await?;
+    }
+
+    write_spec(effort, config, &tickets, status).await?;
+    commit(effort, config, message).await
+}
+
 #[derive(Serialize)]
 struct SpecFront<'a> {
     title: &'a str,
@@ -206,11 +278,19 @@ struct TicketFront<'a> {
     blocked_by: Vec<i64>,
 }
 
-async fn write_spec(effort: &Effort, config: &ProjectConfig, tickets: &[Ticket]) -> laravel::Result<()> {
+async fn write_spec(
+    effort: &Effort,
+    config: &ProjectConfig,
+    tickets: &[Ticket],
+    status: SpecStatus,
+) -> laravel::Result<()> {
     let front = SpecFront {
         title: spec_title(effort),
         bump: effort.bump.as_deref(),
-        status: "open",
+        status: match status {
+            SpecStatus::Open => "open",
+            SpecStatus::Merged => "merged",
+        },
         tickets: tickets.iter().map(file_name).collect(),
     };
     let body = effort.spec_body.as_deref().unwrap_or_default();
@@ -266,8 +346,23 @@ async fn write(effort: &Effort, config: &ProjectConfig, file: &str, contents: &s
 }
 
 /// Commits the Effort's Tracker files on its branch as Loom's own commit, leaving anything else in
-/// its Worktree alone. Nothing changed needs no commit.
+/// its Worktree alone, staged or not: a Ticket's agent may be working there. Nothing changed needs
+/// no commit. Git refuses while the agent's own git command holds the index, so Loom tries again.
 async fn commit(effort: &Effort, config: &ProjectConfig, message: &str) -> laravel::Result<()> {
+    let mut attempts = 0;
+
+    loop {
+        match commit_once(effort, config, message).await {
+            Err(error) if attempts < 10 && error.to_string().contains("index.lock") => {
+                attempts += 1;
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+            committed => return committed,
+        }
+    }
+}
+
+async fn commit_once(effort: &Effort, config: &ProjectConfig, message: &str) -> laravel::Result<()> {
     let folder = folder(effort, config);
     let worktree = effort.worktree_path.as_str();
 
@@ -283,18 +378,19 @@ async fn commit(effort: &Effort, config: &ProjectConfig, message: &str) -> larav
     git::output(
         worktree,
         &[
-            "-c",
-            "user.name=Loom",
-            "-c",
-            "user.email=loom@localhost",
-            "commit",
-            "--quiet",
-            "--no-verify",
-            "--message",
-            message,
-            "--",
-            &folder,
-        ],
+            git::AS_LOOM.as_slice(),
+            &[
+                "commit",
+                "--quiet",
+                "--no-verify",
+                "--message",
+                message,
+                "--only",
+                "--",
+                &folder,
+            ],
+        ]
+        .concat(),
     )
     .await?;
 

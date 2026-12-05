@@ -36,6 +36,7 @@ export const sessionKindLabels: Record<SessionKind, string> = {
     hand_off: 'Hand off',
     diagnose: 'Diagnose',
     triage: 'Triage',
+    retro: 'Retro',
 };
 
 export const permissionModes: { value: PermissionMode; label: string; hint: string }[] = [

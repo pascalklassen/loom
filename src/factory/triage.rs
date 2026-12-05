@@ -210,7 +210,7 @@ pub async fn listing(project: &Project) -> laravel::Result<Value> {
 }
 
 /// The open Issues of the Project's GitHub Tracker, without those Loom published itself.
-async fn listed_issues(project: &Project) -> laravel::Result<Vec<Issue>> {
+pub(super) async fn listed_issues(project: &Project) -> laravel::Result<Vec<Issue>> {
     github_tracker(project).await?;
 
     let published = published_issues(project).await?;

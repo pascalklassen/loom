@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowRight, CircleSlash, Ellipsis } from 'lucide-react';
+import { ArrowRight, CircleSlash, Ellipsis, History } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { BumpSelect } from '@/components/BumpSelect';
 import { ChangesSheet } from '@/components/changes/ChangesSheet';
@@ -26,9 +26,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
-import { effortStanding, routeLabels, stageLabels } from '@/lib/labels';
+import { effortStanding, plural, routeLabels, stageLabels, timeAgo } from '@/lib/labels';
 import { levelFor } from '@/lib/reasoning';
-import type { Effort, EffortPageProps, EffortProject, Stage } from '@/types';
+import type { Effort, EffortPageProps, EffortProject, Retro, Stage } from '@/types';
 
 /** What ending an Effort cleans up, naming GitHub only where the Project's Tracker or merge route uses it. */
 function EndDescription({ project }: { project: EffortProject }) {
@@ -70,6 +70,28 @@ function HandedOffBy({ map }: { map: NonNullable<Effort['map']> }) {
                     ))}
                 </>
             )}
+        </div>
+    );
+}
+
+/** The Retros that looked back on the Effort, newest first, each linking to its Session. */
+function Retros({ retros }: { retros: Retro[] }) {
+    return (
+        <div className="flex shrink-0 flex-wrap items-baseline gap-x-1 border-b px-4 py-1.5 text-xs text-muted-foreground">
+            <span>Retros:</span>
+            {retros.map((retro, index) => (
+                <span key={retro.id}>
+                    <Link
+                        href={`/sessions/${retro.session_id}`}
+                        title={new Date(retro.created_at).toLocaleString()}
+                        className="text-foreground underline underline-offset-3"
+                    >
+                        {timeAgo(retro.created_at)}
+                    </Link>{' '}
+                    ({retro.filed === 0 ? 'nothing filed' : `${plural(retro.filed, 'Issue')} filed`})
+                    {index < retros.length - 1 ? ',' : ''}
+                </span>
+            ))}
         </div>
     );
 }
@@ -155,6 +177,7 @@ function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) 
 export default function Show(props: EffortPageProps) {
     const { effort, project } = props;
     const [advancing, setAdvancing] = useState(false);
+    const [startingRetro, setStartingRetro] = useState(false);
     const [ending, setEnding] = useState(false);
     const [changesOpen, setChangesOpen] = useState(false);
     const openChanges = useCallback(() => setChangesOpen(true), []);
@@ -193,6 +216,13 @@ export default function Show(props: EffortPageProps) {
                 onStart: () => setAdvancing(true),
                 onFinish: () => setAdvancing(false),
             },
+        );
+
+    const startRetro = () =>
+        router.post(
+            `/efforts/${effort.id}/retros`,
+            {},
+            { onStart: () => setStartingRetro(true), onFinish: () => setStartingRetro(false) },
         );
 
     const advance = (stage: Stage) => {
@@ -282,6 +312,18 @@ export default function Show(props: EffortPageProps) {
                         <ArrowRight data-icon="inline-end" />
                     </Button>
                 )}
+                {props.can_retro && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={startingRetro}
+                        title="Look back on this Effort's Sessions for what made the work harder than it should have been"
+                        onClick={startRetro}
+                    >
+                        <History data-icon="inline-start" />
+                        Retro
+                    </Button>
+                )}
                 {!over && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -356,6 +398,8 @@ export default function Show(props: EffortPageProps) {
             </div>
 
             {effort.map !== null && <HandedOffBy map={effort.map} />}
+
+            {props.retros.length > 0 && <Retros retros={props.retros} />}
 
             {effort.notices.map((notice) => (
                 <div

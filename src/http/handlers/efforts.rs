@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::project_config::{self, ProjectConfig};
-use crate::factory::{changes, efforts, estimates, maps, tracker};
+use crate::factory::{changes, efforts, estimates, maps, retros, tracker};
 use crate::models::effort::{route, stage};
 use crate::models::{Account, Draft, Effort, GateRun, Map, Project, Session};
 use crate::sessions::SessionHub;
@@ -146,6 +146,8 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             tickets => tickets_of(&effort, &config, &hub).await?,
             gates => config.gates,
             gate_runs,
+            retros => retros::of_effort(effort.id).await?,
+            can_retro => retros::can_file(&project).await?,
         },
     ))
 }

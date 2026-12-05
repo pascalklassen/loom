@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use serde::Serialize;
 
-use super::project_config::{self, Artifact, ProjectConfig, Versioning, timeout_seconds};
+use super::project_config::{self, Artifact, MergeVia, ProjectConfig, Versioning, timeout_seconds};
 use super::versioning::{self, Bump, FileKind, Version};
 use super::{gates, git, github};
 use crate::models::effort::stage;
@@ -45,6 +45,22 @@ pub struct PreviewEffort {
 pub struct Override {
     pub bump: Option<Bump>,
     pub version: Option<Version>,
+}
+
+/// Why the Project can't cut Releases at all, if it can't: they are published on GitHub, so only
+/// a Project whose Efforts reach it through GitHub pull requests has them.
+pub fn unavailable(config: &ProjectConfig) -> Option<&'static str> {
+    (config.merge_via != MergeVia::PullRequest).then_some(
+        "Releases are published on GitHub, so only a Project whose Efforts merge through GitHub pull requests can cut them.",
+    )
+}
+
+fn refuse_unless_available(config: &ProjectConfig) -> laravel::Result<()> {
+    if let Some(reason) = unavailable(config) {
+        laravel::abort!(409, "{reason}");
+    }
+
+    Ok(())
 }
 
 /// The Project's Release that is still under way, if there is one.
@@ -187,6 +203,7 @@ pub fn refuse_version(preview: &Preview, version: Version) -> Option<String> {
 /// Prepares the next Release as a Draft for the user to approve.
 pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release> {
     let config = project_config::load(&project.path).await;
+    refuse_unless_available(&config)?;
     let Some(versioning) = config.versioning.clone() else {
         laravel::abort!(
             409,
@@ -303,6 +320,9 @@ pub async fn approve(release: Release) -> laravel::Result<()> {
     if release.state != state::DRAFT {
         laravel::abort!(409, "This Release has already been approved.");
     }
+
+    let project = Project::find_or_fail(release.project_id).await?;
+    refuse_unless_available(&project_config::load(&project.path).await)?;
 
     publish(release.id, state::GATING).await
 }

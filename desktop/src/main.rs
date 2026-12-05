@@ -13,6 +13,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use app::http::middleware::DESKTOP_MARKER;
 use app::installation::Installation;
 use app::models::Session;
 use app::models::session::state;
@@ -191,11 +192,21 @@ pub fn shut_down(app: &AppHandle) {
     }
 }
 
+/// The window's user agent, marked so Loom's server can tell its pages they're in the desktop app.
+/// Tauri can only replace WebView2's agent, so this keeps the shape of the one it replaces.
+fn user_agent() -> String {
+    format!(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0 {DESKTOP_MARKER}/{}",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
 fn open_window(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
         .title("Loom")
         .inner_size(1280.0, 840.0)
         .min_inner_size(720.0, 480.0)
+        .user_agent(&user_agent())
         // Tauri's own handler would take drag and drop away from the page.
         .disable_drag_drop_handler()
         .on_navigation(|url| {

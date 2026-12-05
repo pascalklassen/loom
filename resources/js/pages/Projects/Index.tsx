@@ -2,6 +2,7 @@ import { Form, Head, Link, router } from '@inertiajs/react';
 import { FolderGit2, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { BrowseFolderButton } from '@/components/FolderBrowser';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -14,11 +15,14 @@ type Project = { id: number; name: string; path: string; efforts_count: number; 
 type IndexProps = { projects: Project[] };
 
 function RegisterForm() {
+    const [path, setPath] = useState('');
+
     return (
         <Form
             action="/projects"
             method="post"
             resetOnSuccess
+            onSuccess={() => setPath('')}
             options={{ preserveScroll: true }}
             transform={(data) => ({ ...data, name: data.name === '' ? null : data.name })}
             className="grid gap-3 rounded-xl border p-4 sm:grid-cols-[2fr_1fr_auto] sm:items-start"
@@ -27,17 +31,22 @@ function RegisterForm() {
                 <>
                     <div className="grid gap-1.5">
                         <Label htmlFor="project-path">Path</Label>
-                        <Input
-                            id="project-path"
-                            name="path"
-                            required
-                            autoComplete="off"
-                            spellCheck={false}
-                            placeholder="C:\code\my-repo"
-                            aria-invalid={errors.path ? true : undefined}
-                            aria-describedby={errors.path ? 'project-path-error' : undefined}
-                            className="font-mono"
-                        />
+                        <div className="flex gap-2">
+                            <Input
+                                id="project-path"
+                                name="path"
+                                required
+                                value={path}
+                                onChange={(event) => setPath(event.target.value)}
+                                autoComplete="off"
+                                spellCheck={false}
+                                placeholder="C:\code\my-repo"
+                                aria-invalid={errors.path ? true : undefined}
+                                aria-describedby={errors.path ? 'project-path-error' : undefined}
+                                className="font-mono"
+                            />
+                            <BrowseFolderButton value={path} onChoose={setPath} />
+                        </div>
                         {errors.path && (
                             <p id="project-path-error" className="text-sm text-destructive">
                                 {errors.path}

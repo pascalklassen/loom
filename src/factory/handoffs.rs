@@ -154,24 +154,14 @@ fn definition(tool: &str) -> Value {
                 "decisions": {
                     "type": "array",
                     "minItems": 1,
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "title": { "type": "string", "description": "A short, unique name the Decision is referred to by." },
-                            "question": { "type": "string", "description": "What resolving it answers, in markdown." },
-                            "kind": { "type": "string", "enum": decision_kind::ALL },
-                            "hitl": {
-                                "type": "boolean",
-                                "description": "True when resolving it needs the user in the loop (grilling, prototypes, tasks only they can do); false when Claude Code can resolve it alone (AFK).",
-                            },
-                            "blocked_by": {
-                                "type": "array",
-                                "items": { "type": "integer" },
-                                "description": "1-based positions, in this list, of the Decisions that block this one.",
-                            },
-                        },
-                        "required": ["title", "question", "kind", "hitl", "blocked_by"],
-                    },
+                    "items": charted_decision_schema(
+                        "A short, unique name the Decision is referred to by.",
+                        json!({
+                            "type": "array",
+                            "items": { "type": "integer" },
+                            "description": "1-based positions, in this list, of the Decisions that block this one.",
+                        }),
+                    ),
                 },
             }),
             &["destination", "fog", "out_of_scope", "decisions"],
@@ -191,24 +181,14 @@ fn definition(tool: &str) -> Value {
                 "decisions": {
                     "type": "array",
                     "description": "Decisions this resolution charts: fog it made specifiable, or questions it raised.",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "title": { "type": "string", "description": "A short name, unique on the Map, the Decision is referred to by." },
-                            "question": { "type": "string", "description": "What resolving it answers, in markdown." },
-                            "kind": { "type": "string", "enum": decision_kind::ALL },
-                            "hitl": {
-                                "type": "boolean",
-                                "description": "True when resolving it needs the user in the loop (grilling, prototypes, tasks only they can do); false when Claude Code can resolve it alone (AFK).",
-                            },
-                            "blocked_by": {
-                                "type": "array",
-                                "items": { "type": ["string", "integer"] },
-                                "description": "The Decisions that block this one: a Decision already on the Map by its title, or one earlier in this list by its 1-based position.",
-                            },
-                        },
-                        "required": ["title", "question", "kind", "hitl", "blocked_by"],
-                    },
+                    "items": charted_decision_schema(
+                        "A short name, unique on the Map, the Decision is referred to by.",
+                        json!({
+                            "type": "array",
+                            "items": { "type": ["string", "integer"] },
+                            "description": "The Decisions that block this one: a Decision already on the Map by its title, or one earlier in this list by its 1-based position.",
+                        }),
+                    ),
                 },
                 "fog_graduated": {
                     "type": "array",
@@ -327,6 +307,25 @@ fn definition(tool: &str) -> Value {
 }
 
 /// An open Decision a resolution rules out, and why.
+/// A Decision a Session charts, with what its title must be unique among and how it names its
+/// blockers.
+fn charted_decision_schema(title: &str, blocked_by: Value) -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "title": { "type": "string", "description": title },
+            "question": { "type": "string", "description": "What resolving it answers, in markdown." },
+            "kind": { "type": "string", "enum": decision_kind::ALL },
+            "hitl": {
+                "type": "boolean",
+                "description": "True when resolving it needs the user in the loop (HITL: grilling, prototypes, tasks only they can do); false when Claude Code can resolve it alone (AFK).",
+            },
+            "blocked_by": blocked_by,
+        },
+        "required": ["title", "question", "kind", "hitl", "blocked_by"],
+    })
+}
+
 fn ruling_out() -> Value {
     json!({
         "type": "object",
@@ -512,18 +511,15 @@ async fn submit_tickets(session: &Session, arguments: &Value) -> laravel::Result
             )));
         };
 
-        let blocked_by: Vec<i64> = ticket["blocked_by"]
-            .as_array()
-            .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
-            .unwrap_or_default();
-
-        // Blockers come first in the list, which also rules out a cycle.
-        if let Some(blocker) = blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
-            return Ok(Outcome::refused(format!(
-                "Ticket {position} is blocked by position {blocker}, but a blocker must come earlier in the list. \
-                 Reorder the Tickets so blockers come first and submit again."
-            )));
-        }
+        let blocked_by = match earlier_blockers(ticket, position) {
+            Ok(blocked_by) => blocked_by,
+            Err(blocker) => {
+                return Ok(Outcome::refused(format!(
+                    "Ticket {position} is blocked by position {blocker}, but a blocker must come earlier in the \
+                     list. Reorder the Tickets so blockers come first and submit again."
+                )));
+            }
+        };
 
         drafted.push(json!({
             "title": title,
@@ -620,19 +616,16 @@ async fn submit_map(session: &Session, arguments: &Value) -> laravel::Result<Out
             Err(refusal) => return Ok(Outcome::refused(refusal)),
         };
 
-        let blocked_by: Vec<i64> = decision["blocked_by"]
-            .as_array()
-            .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
-            .unwrap_or_default();
-
-        // Blockers come first in the list, which also rules out a cycle.
-        if let Some(blocker) = blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
-            return Ok(Outcome::refused(format!(
-                "\"{}\" is blocked by position {blocker}, but a blocker must come earlier in the list. \
-                 Reorder the Decisions so blockers come first and submit again.",
-                charted.title
-            )));
-        }
+        let blocked_by = match earlier_blockers(decision, position) {
+            Ok(blocked_by) => blocked_by,
+            Err(blocker) => {
+                return Ok(Outcome::refused(format!(
+                    "\"{}\" is blocked by position {blocker}, but a blocker must come earlier in the list. \
+                     Reorder the Decisions so blockers come first and submit again.",
+                    charted.title
+                )));
+            }
+        };
 
         drafted.push(json!({
             "title": charted.title,
@@ -782,18 +775,12 @@ fn drafted_effort(effort: &Value, position: i64, decisions: &[Decision]) -> Resu
         }
     }
 
-    let blocked_by: Vec<i64> = effort["blocked_by"]
-        .as_array()
-        .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
-        .unwrap_or_default();
-
-    // Blockers come first in the list, which also rules out a cycle.
-    if let Some(blocker) = blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
-        return Err(format!(
+    let blocked_by = earlier_blockers(effort, position).map_err(|blocker| {
+        format!(
             "\"{title}\" is blocked by position {blocker}, but a blocker must come earlier in the list. Reorder \
              the Efforts so blockers come first and submit again."
-        ));
-    }
+        )
+    })?;
 
     Ok(json!({
         "title": title,
@@ -1085,6 +1072,21 @@ async fn map_of(session: &Session) -> laravel::Result<Map> {
     match session.map_id {
         Some(map_id) => Map::find_or_fail(map_id).await,
         None => Err(laravel::Error::msg("this Session belongs to no Map")),
+    }
+}
+
+/// The 1-based positions the entry at `position` of a submitted list names in its `blocked_by`, or
+/// the first that doesn't come earlier in the list. Blockers come first, which also rules out a
+/// cycle.
+fn earlier_blockers(entry: &Value, position: i64) -> Result<Vec<i64>, i64> {
+    let blocked_by: Vec<i64> = entry["blocked_by"]
+        .as_array()
+        .map(|blockers| blockers.iter().filter_map(Value::as_i64).collect())
+        .unwrap_or_default();
+
+    match blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
+        Some(blocker) => Err(*blocker),
+        None => Ok(blocked_by),
     }
 }
 

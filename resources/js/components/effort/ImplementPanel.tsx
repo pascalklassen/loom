@@ -12,7 +12,7 @@ import { latestRuns } from '@/lib/effort';
 import { sessionStateLabels, ticketStateLabels } from '@/lib/labels';
 import { resetTime, windowLabel } from '@/lib/usage';
 import { cn } from '@/lib/utils';
-import type { EffortPageProps, EffortSession, GateRun, SharedProps, Ticket, TicketState } from '@/types';
+import type { EffortPageProps, PaneSession, GateRun, SharedProps, Ticket, TicketState } from '@/types';
 
 const columns: { state: TicketState; hint: string }[] = [
     { state: 'pending', hint: 'Waiting for a free Session or for the Tickets that block them' },
@@ -32,7 +32,7 @@ function TicketCard({
     onShowChange,
 }: {
     ticket: Ticket;
-    session: EffortSession | undefined;
+    session: PaneSession | undefined;
     runs: GateRun[];
     onShowChange: () => void;
 }) {

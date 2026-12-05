@@ -6,13 +6,15 @@
 //! Map hands off: its hand-off Session proposes the Efforts that build its Destination.
 
 use std::future::Future;
+use std::sync::Mutex;
 
-use laravel::container::Inject;
+use laravel::container::{Inject, singleton};
 use laravel::model::{create, update};
 use serde_json::json;
+use tokio::sync::OwnedMutexGuard;
 
 use super::efforts::{
-    self, HandedOff, InFolder, Landing, cut, cut_from_base, map_lock, slugify, worktree_lock, worktree_path,
+    self, HandedOff, InFolder, Landing, Locks, acquire, cut, cut_from_base, place, slugify, worktree_lock,
 };
 use super::project_config::{self, MergeVia, ProjectConfig, StageSetup};
 use super::{gates, git, releases, tracker};
@@ -21,11 +23,39 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::route;
 use crate::models::map::state;
 use crate::models::session::{kind, state as session_state};
-use crate::models::{Account, Decision, Draft, Map, Project, Session};
+use crate::models::{Decision, Draft, Map, Project, Session};
 use crate::sessions::{NewSession, SessionHub};
 
 async fn hub() -> laravel::Result<Inject<SessionHub>> {
     laravel::resolve::<SessionHub>().await
+}
+
+/// One lock per Map, held while its Decisions start or join its branch, and another for its
+/// GitHub issues, so each change reaches them whole and in turn.
+pub struct MapLocks {
+    maps: Locks<i64>,
+    issues: Locks<i64>,
+}
+
+#[singleton]
+async fn map_locks() -> laravel::Result<MapLocks> {
+    Ok(MapLocks {
+        maps: Mutex::default(),
+        issues: Mutex::default(),
+    })
+}
+
+async fn map_lock(map_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
+    let locks = laravel::resolve::<MapLocks>().await?;
+
+    acquire(&locks.maps, map_id).await
+}
+
+/// Held while Loom brings a Map's GitHub issues up to date.
+pub(super) async fn issues_lock(map_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
+    let locks = laravel::resolve::<MapLocks>().await?;
+
+    acquire(&locks.issues, map_id).await
 }
 
 /// Starts a Map in the Project: forks its branch and Worktree from the Base branch, as an Effort's
@@ -36,19 +66,17 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
     }
 
     let config = project_config::load(project).await;
-    let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
-    let branch = format!("loom/map-{slug}");
-    let worktree = worktree_path(project, &format!("map-{slug}"))?;
+    let place = place(project, title, "map-")?;
 
-    cut_from_base(project, &config, &branch, &worktree).await?;
+    cut_from_base(project, &config, &place.branch, &place.worktree).await?;
 
     let map = create!(Map {
         project_id: project.id,
         title: title,
         idea: idea,
-        slug: slug,
-        branch: branch,
-        worktree_path: &worktree,
+        slug: place.slug,
+        branch: place.branch,
+        worktree_path: place.worktree,
         state: state::CHARTING,
         fog: (json!([])),
         out_of_scope: (json!([])),
@@ -180,8 +208,15 @@ async fn hand_over(map: Map, draft: Draft) -> laravel::Result<()> {
             return Ok(());
         }
 
+        tracker::map_landing(&map, &format!("docs: the Map of {} is done", map.title)).await;
+
         // Boxed, so the step stays small enough for a debug build's stack.
-        Box::pin(land_documents(&map, &project, &config)).await?;
+        if let Err(error) = Box::pin(land_documents(&map, &project, &config)).await {
+            tracker::map_changed(map.id, &format!("docs: the Map of {} still hands off", map.title)).await;
+
+            return Err(error);
+        }
+
         efforts::settle_draft(&mut draft, "Efforts", true, None).await?;
         create_efforts(&map, &project, &config, &draft.payload).await?;
 
@@ -315,17 +350,32 @@ async fn create_efforts(
 async fn done(mut map: Map, project: &Project) -> laravel::Result<()> {
     update!(map { state: state::DONE }).await?;
 
+    wind_down(&map, project, "Loom handed the Map off, so it is done.").await?;
+
+    let hub = hub().await?;
+    hub.changed("maps", map.id);
+    hub.changed("projects", map.project_id);
+
+    Ok(())
+}
+
+/// Clears away a Map that is over, Done or Ended: its Sessions end with `notice`, its Worktrees
+/// and branches go, its Decisions' and its Prototype branches included, and its issues close.
+async fn wind_down(map: &Map, project: &Project, notice: &str) -> laravel::Result<()> {
     let hub = hub().await?;
 
     for session in Session::query().filter(Session::map_id.eq(map.id)).get().await? {
         if session.state != session_state::ENDED {
-            hub.notice(session.id, "Loom handed the Map off, so it is done.", "info")
-                .await?;
+            hub.notice(session.id, notice, "info").await?;
             hub.end(session.id).await?;
         }
     }
 
     for decision in decisions_of(map.id).await? {
+        if let (Some(worktree), Some(branch)) = (&decision.worktree_path, &decision.branch) {
+            git::remove_worktree(project.repository(), worktree, branch).await;
+        }
+
         if let Some(prototype_branch) = &decision.prototype_branch {
             let _ = git::run(project.repository(), &["branch", "-D", prototype_branch]).await;
         }
@@ -333,9 +383,6 @@ async fn done(mut map: Map, project: &Project) -> laravel::Result<()> {
 
     git::remove_worktree(project.repository(), &map.worktree_path, &map.branch).await;
     tracker::map_over(map.id).await;
-
-    hub.changed("maps", map.id);
-    hub.changed("projects", map.project_id);
 
     Ok(())
 }
@@ -618,43 +665,10 @@ async fn begin(
     hub.send(session.id, &prompt).await
 }
 
-/// The Map at low resolution, as every Decision Session orients to it: where it leads, the
-/// Decisions so far by their gist, those still open, the fog, and what is out of scope.
+/// The Map at low resolution, as every Decision Session orients to it: the Map's own sections,
+/// as the Tracker shows them, with the Decisions still open beside those settled so far.
 fn map_view(map: &Map, decisions: &[Decision]) -> String {
-    let bullets = |items: Vec<String>| {
-        if items.is_empty() {
-            "None.".to_owned()
-        } else {
-            items
-                .iter()
-                .map(|item| format!("- {item}"))
-                .collect::<Vec<_>>()
-                .join("\n")
-        }
-    };
-    let strings = |value: &serde_json::Value| {
-        value
-            .as_array()
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(|item| item.as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let so_far = decisions
-        .iter()
-        .filter(|decision| decision.state == decision_state::RESOLVED)
-        .map(|decision| {
-            format!(
-                "**{}**: {}",
-                decision.title,
-                decision.gist.as_deref().unwrap_or_default()
-            )
-        })
-        .collect();
-    let open = decisions
+    let open: Vec<String> = decisions
         .iter()
         .filter(|decision| !decision.is_settled())
         .map(|decision| {
@@ -675,41 +689,34 @@ fn map_view(map: &Map, decisions: &[Decision]) -> String {
             )
         })
         .collect();
-    let mut out_of_scope: Vec<String> = strings(&map.out_of_scope);
-    out_of_scope.extend(
-        decisions
-            .iter()
-            .filter(|decision| decision.is_ruled_out())
-            .map(|decision| {
-                let invalidated = if decision.state == decision_state::INVALIDATED {
-                    " (invalidated)"
-                } else {
-                    ""
-                };
+    let mut sections = tracker::map_sections(map, decisions, |decision| format!("**{}**", decision.title));
+    let after_so_far = sections
+        .iter()
+        .position(|(heading, _)| *heading == "Decisions so far")
+        .map_or(sections.len(), |index| index + 1);
+    sections.insert(after_so_far, ("Open Decisions", tracker::bullets(&open)));
 
-                format!(
-                    "**{}**{invalidated}: {}",
-                    decision.title,
-                    decision.reason.as_deref().unwrap_or_default()
-                )
-            }),
-    );
+    let sections: Vec<String> = sections
+        .iter()
+        .map(|(heading, section)| {
+            format!(
+                "### {heading}
+
+{section}"
+            )
+        })
+        .collect();
 
     format!(
-        "## The Map: {title}\n\n\
-         ### Destination\n\n{destination}\n\n\
-         ### Notes\n\n{notes}\n\n\
-         ### Decisions so far\n\n{so_far}\n\n\
-         ### Open Decisions\n\n{open}\n\n\
-         ### Not yet specified\n\n{fog}\n\n\
-         ### Out of scope\n\n{out_of_scope}",
-        title = map.title,
-        destination = map.destination.as_deref().unwrap_or(&map.idea),
-        notes = map.notes.as_deref().unwrap_or("None."),
-        so_far = bullets(so_far),
-        open = bullets(open),
-        fog = bullets(strings(&map.fog)),
-        out_of_scope = bullets(out_of_scope),
+        "## The Map: {}
+
+{}",
+        map.title,
+        sections.join(
+            "
+
+"
+        )
     )
 }
 
@@ -748,7 +755,7 @@ pub enum Blocker {
 #[derive(Debug)]
 pub struct RuledOut {
     pub title: String,
-    /// `out_of_scope` or `invalidated`.
+    /// The state it moves to: `decision_state::OUT_OF_SCOPE` or `decision_state::INVALIDATED`.
     pub state: &'static str,
     pub reason: String,
 }
@@ -1021,33 +1028,18 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
         // Ended first, so no Decision being resolved joins the Map's branch any more.
         update!(Map::query().filter(Map::id.eq(map.id)) { ended_at: laravel::now() }).await?;
         let _guard = map_lock(map.id).await?;
-        let hub = hub().await?;
-
-        for session in Session::query().filter(Session::map_id.eq(map.id)).get().await? {
-            if session.state != session_state::ENDED {
-                hub.notice(session.id, "Loom ended this Session because its Map was ended.", "info")
-                    .await?;
-                hub.end(session.id).await?;
-            }
-        }
+        // Read again: a hand-over may have opened the pull request since.
+        let map = Map::find_or_fail(map.id).await?;
 
         update!(Draft::query().filter(Draft::map_id.eq(map.id) & Draft::status.eq(draft_status::PENDING)) {
             status: draft_status::SUPERSEDED,
         })
         .await?;
 
-        for decision in decisions_of(map.id).await? {
-            if let (Some(worktree), Some(branch)) = (&decision.worktree_path, &decision.branch) {
-                git::remove_worktree(project.repository(), worktree, branch).await;
-            }
+        wind_down(&map, &project, "Loom ended this Session because its Map was ended.").await?;
 
-            if let Some(prototype_branch) = &decision.prototype_branch {
-                let _ = git::run(project.repository(), &["branch", "-D", prototype_branch]).await;
-            }
-        }
-
-        git::remove_worktree(project.repository(), &map.worktree_path, &map.branch).await;
-        tracker::map_over(map.id).await;
+        let config = project_config::load(&project).await;
+        efforts::withdraw(&project, &config, &map.branch, map.pr_number).await;
 
         Ok(())
     })
@@ -1084,13 +1076,7 @@ async fn open_session(
     cwd: &str,
     decision_id: Option<i64>,
 ) -> laravel::Result<Session> {
-    let hub = hub().await?;
-    let account_id = Account::current_id().await?;
-    let reasoning_level = setup
-        .reasoning_level
-        .or_else(|| hub.default_reasoning_level(account_id, setup.model.as_deref()));
-
-    hub.create(NewSession {
+    efforts::create_session(NewSession {
         project_id: Some(map.project_id),
         effort_id: None,
         ticket_id: None,
@@ -1101,7 +1087,7 @@ async fn open_session(
         cwd: cwd.to_owned(),
         permission_mode: setup.permission_mode,
         model: setup.model,
-        reasoning_level,
+        reasoning_level: setup.reasoning_level,
     })
     .await
 }

@@ -1,5 +1,7 @@
 //! Runs a Project's Gates. A Gate is run by Loom, never by Claude Code, so a pass is a fact.
 
+use std::collections::HashSet;
+
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::process::{Process, ProcessTimedOut};
@@ -37,6 +39,23 @@ impl Checked {
             Self::Release(release_id) => hub.changed("releases", release_id),
             Self::Map(map_id) => hub.changed("maps", map_id),
         }
+    }
+
+    /// The most recent run of each of the trigger's Gates on what this names.
+    pub async fn latest_runs(self, trigger: &str) -> laravel::Result<Vec<GateRun>> {
+        let whose = match self {
+            Self::Effort { effort_id, .. } => GateRun::effort_id.eq(effort_id),
+            Self::Release(release_id) => GateRun::release_id.eq(release_id),
+            Self::Map(map_id) => GateRun::map_id.eq(map_id),
+        };
+        let runs = GateRun::query()
+            .filter(whose & GateRun::trigger.eq(trigger))
+            .order_by(GateRun::id.desc())
+            .get()
+            .await?;
+        let mut seen = HashSet::new();
+
+        Ok(runs.into_iter().filter(|run| seen.insert(run.name.clone())).collect())
     }
 }
 

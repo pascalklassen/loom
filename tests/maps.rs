@@ -282,6 +282,39 @@ async fn ending_a_map_ends_its_sessions_and_removes_its_worktree_and_branch(app:
 }
 
 #[laravel::test]
+async fn ending_a_map_whose_documents_went_out_for_a_pull_request_deletes_its_remote_branch(app: Application) {
+    let map = start_map(&app, "map-end-remote", &[]).await;
+    let chart = chart_session(map.id).await;
+    session_in_state(chart.id, state::IDLE).await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let checkout = Path::new(&project.path);
+    let origin = checkout.with_extension("origin.git");
+    git(
+        checkout,
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    // A GitHub origin, so the Map's documents merge through a pull request, whose pushes land beside it.
+    let github = "https://github.com/acme/widgets.git";
+    git(checkout, &["remote", "add", "origin", github]);
+    git(
+        checkout,
+        &["config", &format!("url.{}.pushInsteadOf", origin.display()), github],
+    );
+    // As a hand-over whose merge then failed leaves it.
+    git(checkout, &["push", "-q", "origin", "main", &map.branch]);
+
+    app.delete(format!("/maps/{}", map.id)).await.assert_redirect();
+    let ended = settled(map.id).await;
+
+    assert_eq!(ended.error, None);
+    assert_eq!(
+        git(&origin, &["branch", "--list", &map.branch]),
+        "",
+        "the Map's branch is left on the remote"
+    );
+}
+
+#[laravel::test]
 async fn a_map_is_charted_sent_back_and_approved(app: Application) {
     let map = start_map(&app, "map-chart", &[]).await;
     let chart = chart_session(map.id).await;
@@ -2020,6 +2053,10 @@ async fn approving_the_efforts_merges_the_maps_documents_into_the_base_branch_an
 
     assert_eq!(map.error, None);
     assert_eq!(map.state, map_state::DONE);
+    assert!(
+        git(repository, &["show", &format!("main:{map_file}")]).contains("\nstatus: done\n"),
+        "the Local Tracker's Map merged reading Done"
+    );
     for file in [map_file.as_str(), "docs/efforts/research/which-sandbox.md"] {
         assert!(
             git(repository, &["ls-tree", "-r", "--name-only", "main"])
@@ -2164,6 +2201,10 @@ async fn a_failing_merge_gate_merges_nothing_and_creates_no_efforts(app: Applica
     let error = map.error.clone().expect("the failed merge");
     assert!(error.contains("The Gate `final` did not pass"), "{error}");
     assert_eq!(map.state, map_state::HANDING_OFF);
+    assert!(
+        on_map_branch(&map, &format!("docs/efforts/{}/map.md", map.slug)).contains("\nstatus: handing_off\n"),
+        "the Local Tracker's Map still says it hands off"
+    );
     assert_eq!(git(Path::new(&project.path), &["rev-parse", "main"]), main_before);
     assert_eq!(Effort::query().count().await.unwrap(), 0);
     assert_eq!(

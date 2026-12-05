@@ -178,7 +178,7 @@ pub async fn map_over(map_id: i64) {
         }
 
         laravel::task::background(async move {
-            let _guard = super::efforts::map_issues_lock(map_id).await?;
+            let _guard = super::maps::issues_lock(map_id).await?;
             // Read again, as it stands once the changes before it reached GitHub.
             let map = Map::find_or_fail(map_id).await?;
             let done = map.ended_at.is_none() && map.state == map_state::DONE;
@@ -209,6 +209,29 @@ pub async fn map_over(map_id: i64) {
     }
 }
 
+/// Commits the Local Tracker's files on the Map's branch as they read once its documents have
+/// landed and it is Done, so the copy that merges into the Base branch says so. GitHub hears of it
+/// once the Map is Done.
+pub async fn map_landing(map: &Map, message: &str) {
+    let published = async {
+        let project = Project::find_or_fail(map.project_id).await?;
+        let config = super::project_config::load(&project).await;
+
+        if config.tracker != Tracker::Local || !Path::new(&map.worktree_path).is_dir() {
+            return Ok(());
+        }
+
+        let mut landed = map.clone();
+        landed.state = map_state::DONE.to_owned();
+
+        publish_map_files(&landed, &config, message).await
+    };
+
+    if let Err(error) = published.await {
+        laravel::report(error);
+    }
+}
+
 /// What happened to a Map, which GitHub hears of on the issues concerned.
 enum MapEvent {
     Changed,
@@ -231,7 +254,7 @@ async fn publish_map(map_id: i64, message: &str, event: MapEvent) {
             Tracker::Local => Ok(()),
             // Many `gh` calls, so they run apart from the Map's own work, one change at a time.
             Tracker::Github => laravel::task::background(async move {
-                let _guard = super::efforts::map_issues_lock(map_id).await?;
+                let _guard = super::maps::issues_lock(map_id).await?;
 
                 publish_map_issues(map_id, &project.path, &config, event).await
             }),
@@ -674,6 +697,30 @@ fn map_document(map: &Map, decisions: &[Decision]) -> laravel::Result<String> {
 /// The Map in wayfinder's layout: an index that names each Decision and links it, never restating
 /// what the Decision holds.
 fn map_body(map: &Map, decisions: &[Decision], link: impl Fn(&Decision) -> String) -> String {
+    map_sections(map, decisions, link)
+        .iter()
+        .map(|(heading, section)| {
+            format!(
+                "## {heading}
+
+{section}"
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(
+            "
+
+",
+        )
+}
+
+/// The Map's sections, in order, each under its heading: where it leads, the Decisions so far by
+/// their gist, the Fog, and what is out of scope. `link` names a Decision.
+pub(super) fn map_sections(
+    map: &Map,
+    decisions: &[Decision],
+    link: impl Fn(&Decision) -> String,
+) -> Vec<(&'static str, String)> {
     let so_far: Vec<String> = decisions
         .iter()
         .filter(|decision| decision.state == decision_state::RESOLVED)
@@ -698,24 +745,23 @@ fn map_body(map: &Map, decisions: &[Decision], link: impl Fn(&Decision) -> Strin
                 )
             }),
     );
+    let notes = map
+        .notes
+        .as_deref()
+        .map(str::trim)
+        .filter(|notes| !notes.is_empty())
+        .unwrap_or("None.");
 
-    format!(
-        "## Destination\n\n{destination}\n\n\
-         ## Notes\n\n{notes}\n\n\
-         ## Decisions so far\n\n{so_far}\n\n\
-         ## Not yet specified\n\n{fog}\n\n\
-         ## Out of scope\n\n{out_of_scope}",
-        destination = map.destination.as_deref().unwrap_or(&map.idea).trim(),
-        notes = map
-            .notes
-            .as_deref()
-            .map(str::trim)
-            .filter(|notes| !notes.is_empty())
-            .unwrap_or("None."),
-        so_far = bullets(&so_far),
-        fog = bullets(&lines(&map.fog)),
-        out_of_scope = bullets(&out_of_scope),
-    )
+    vec![
+        (
+            "Destination",
+            map.destination.as_deref().unwrap_or(&map.idea).trim().to_owned(),
+        ),
+        ("Notes", notes.to_owned()),
+        ("Decisions so far", bullets(&so_far)),
+        ("Not yet specified", bullets(&lines(&map.fog))),
+        ("Out of scope", bullets(&out_of_scope)),
+    ]
 }
 
 /// A Decision's question, and its answer once it has one. A Reopened Decision keeps its earlier
@@ -759,7 +805,7 @@ fn lines(value: &serde_json::Value) -> Vec<String> {
     serde_json::from_value(value.clone()).unwrap_or_default()
 }
 
-fn bullets(items: &[String]) -> String {
+pub(super) fn bullets(items: &[String]) -> String {
     if items.is_empty() {
         return "None.".to_owned();
     }

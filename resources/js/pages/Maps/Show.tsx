@@ -22,7 +22,7 @@ import type {
     DecisionState,
     Draft,
     EffortsDraftPayload,
-    EffortSession,
+    PaneSession,
     ListedEffort,
     MapDraftPayload,
     MapState,
@@ -90,7 +90,7 @@ type ShowProps = {
     drafts: Draft[];
     /** The Efforts the Map handed off, in the order it proposed them. */
     efforts: ListedEffort[];
-    sessions: EffortSession[];
+    sessions: PaneSession[];
 };
 
 function Part({ title, children }: { title: string; children: ReactNode }) {

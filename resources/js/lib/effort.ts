@@ -6,7 +6,7 @@ import type {
     DraftedEffort,
     DraftTicket,
     EffortsDraftPayload,
-    EffortSession,
+    PaneSession,
     GateRun,
     MapDraftPayload,
     Route,
@@ -126,7 +126,7 @@ export function effortsPayload(draft: Draft): EffortsDraftPayload | null {
 }
 
 /** The Sessions of the given kinds, most recently started first. */
-export function sessionsOfKind(sessions: EffortSession[], ...kinds: SessionKind[]): EffortSession[] {
+export function sessionsOfKind(sessions: PaneSession[], ...kinds: SessionKind[]): PaneSession[] {
     return sessions.filter((session) => kinds.includes(session.kind)).sort((a, b) => b.id - a.id);
 }
 

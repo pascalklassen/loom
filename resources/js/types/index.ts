@@ -120,7 +120,8 @@ export type SessionSummary = {
     last_seq: number;
 };
 
-export type EffortSession = SessionSummary & {
+/** A Session of an Effort or a Map, with what its side panel shows. */
+export type PaneSession = SessionSummary & {
     ticket_id: number | null;
     details: SessionDetails;
     changes: SessionChanges;
@@ -520,7 +521,7 @@ export type EffortPageProps = {
     effort: Effort;
     project: EffortProject;
     claude: ClaudeInfo;
-    sessions: EffortSession[];
+    sessions: PaneSession[];
     /** Newest first. */
     drafts: Draft[];
     tickets: Ticket[];

@@ -7,7 +7,9 @@ use crate::models::Effort;
 #[laravel::input]
 #[validate(anyone)]
 pub struct Advance {
-    /// Where to move, when the Effort has two ways on: out of Grill by the Spec or by implementing.
+    /// Where to move, which matters when the Effort has two ways on: out of Grill by the Spec or by
+    /// implementing.
+    #[validate(one_of("grill", "diagnose", "spec", "tickets", "implement", "review", "gates", "merge"))]
     stage: Option<String>,
     model: Option<String>,
     #[validate(one_of("low", "medium", "high", "xhigh", "max"))]

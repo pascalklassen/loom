@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::back;
 use crate::models::WaitingPoint;
+use crate::models::waiting_point::kind;
 use crate::sessions::{Answer, RoundAnswer, SessionHub};
 
 #[laravel::input]
@@ -57,6 +58,12 @@ pub async fn update(
             ),
             _ => laravel::validation::invalid!(decision => "An answer needs its answers."),
         },
+        "none" if waiting_point.kind == kind::SCAN => {
+            Answer::NoneOfThese(input.message.unwrap_or_default().trim().to_owned())
+        }
+        "none" => {
+            laravel::validation::invalid!(decision => "Only an Architecture scan can be answered with none of these.")
+        }
         _ => laravel::validation::invalid!(decision => "Loom doesn't know this decision."),
     };
 

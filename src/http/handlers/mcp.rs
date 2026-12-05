@@ -29,7 +29,7 @@ pub async fn store(Params(token): Params<String>, request: Request) -> laravel::
                 decision goes through these; after calling one, end your turn.",
         }),
         "ping" => json!({}),
-        "tools/list" => json!({ "tools": handoffs::definitions(&session.kind) }),
+        "tools/list" => json!({ "tools": handoffs::definitions(&session).await? }),
         "tools/call" => {
             let name = message["params"]["name"].as_str().unwrap_or_default();
             let outcome = handoffs::call(&session, name, &message["params"]["arguments"]).await;

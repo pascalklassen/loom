@@ -14,11 +14,14 @@ use crate::updates::Updates;
 
 pub struct HandleInertiaRequests;
 
+/// What the desktop app adds to its window's user agent.
+pub const DESKTOP_MARKER: &str = "Loom-Desktop";
+
 /// Whether this process has already marked the Sessions a restart cut off.
 static RECOVERED: AtomicBool = AtomicBool::new(false);
 
 impl inertia::Middleware for HandleInertiaRequests {
-    async fn share(&self, _request: &Request) -> laravel::Result<Props> {
+    async fn share(&self, request: &Request) -> laravel::Result<Props> {
         if !RECOVERED.swap(true, Ordering::SeqCst) {
             laravel::resolve::<SessionHub>()
                 .await?
@@ -44,6 +47,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            shell => shell(request),
             sidebar => sidebar().await?,
             usage => hub.usage(current.map(|account| account.id)),
             login => logins.login(current.map(|account| account.id)),
@@ -57,6 +61,14 @@ impl inertia::Middleware for HandleInertiaRequests {
 
     fn error_page(&self) -> Option<&str> {
         Some("Error")
+    }
+}
+
+/// The desktop app's window marks its user agent, since any browser can open the same server.
+fn shell(request: &Request) -> &'static str {
+    match request.header("user-agent") {
+        Some(agent) if agent.contains(DESKTOP_MARKER) => "desktop",
+        _ => "browser",
     }
 }
 

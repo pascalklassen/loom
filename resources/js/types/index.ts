@@ -63,6 +63,8 @@ export type LoomUpdate = {
 
 export type SharedProps = {
     name: string;
+    /** Whether the page is shown in the desktop app's window or in a browser. */
+    shell: 'desktop' | 'browser';
     /** The running Loom's Version, and the Update it can install. */
     loom: { version: string; update: LoomUpdate | null };
     sidebar: SidebarData;

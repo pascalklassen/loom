@@ -38,6 +38,11 @@ function SpecAside({ effort, drafts }: Pick<EffortPageProps, 'effort' | 'drafts'
                         <ExternalLink aria-hidden="true" className="size-3" />
                     </a>
                 )}
+                {effort.spec?.path && (
+                    <p className="text-xs text-muted-foreground">
+                        Published as <code className="font-mono wrap-break-word">{effort.spec.path}</code>
+                    </p>
+                )}
             </div>
             {latest?.status === 'changes_requested' && (
                 <div className="flex flex-col gap-2">

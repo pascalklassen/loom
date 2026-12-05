@@ -19,6 +19,13 @@ pub struct Loom {
     /// Set on the Loom the desktop app runs, and on the `loom` installed beside it.
     #[env("LOOM_INSTALLED", default = false)]
     pub installed: bool,
+    /// How long the folder browser waits on one folder, such as a slow network drive, before giving up.
+    #[env("LOOM_FOLDER_TIMEOUT_MS", default = 5000)]
+    pub folder_timeout_ms: u64,
+    /// Whether Folder Projects' repositories run git's file-system monitor, which keeps a daemon
+    /// per folder so a Snapshot only reads files that changed.
+    #[env("LOOM_FSMONITOR", default = true)]
+    pub fsmonitor: bool,
 }
 
 impl Loom {
@@ -40,7 +47,12 @@ impl Loom {
 
 /// `.loom` in the user's home folder.
 pub fn default_home() -> PathBuf {
-    let user_home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    user_home().map_or_else(|| PathBuf::from(".loom"), |home| home.join(".loom"))
+}
 
-    user_home.map_or_else(|| PathBuf::from(".loom"), |home| PathBuf::from(home).join(".loom"))
+/// The user's own home folder.
+pub fn user_home() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
 }

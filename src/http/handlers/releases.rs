@@ -3,9 +3,9 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use super::back;
+use crate::factory::project_config;
 use crate::factory::releases::{self, Override};
 use crate::factory::versioning::{Bump, Version};
-use crate::factory::{github, project_config};
 use crate::models::release::state;
 use crate::models::{GateRun, Project, Release};
 
@@ -31,7 +31,7 @@ async fn wanted(project: &Project, input: &Wanted) -> laravel::Result<Override> 
             let Some(version) = Version::parse(text) else {
                 laravel::validation::invalid!(version => "Write the Version as three numbers, such as 1.4.0.");
             };
-            let config = project_config::load(&project.path).await;
+            let config = project_config::load(project).await;
 
             if let Some(versioning) = &config.versioning {
                 let preview = releases::preview(project, &config, versioning).await?;
@@ -64,8 +64,7 @@ pub async fn store(project: Project, Valid(input): Valid<Wanted>) -> laravel::Re
 
 pub async fn show(release: Release) -> laravel::Result<Page> {
     let project = Project::find_or_fail(release.project_id).await?;
-    let config = project_config::load(&project.path).await;
-    let repository = github::repository_url(&project.path).await;
+    let config = project_config::load(&project).await;
     let efforts: Vec<_> = releases::efforts_of(release.id)
         .await?
         .into_iter()
@@ -92,7 +91,7 @@ pub async fn show(release: Release) -> laravel::Result<Page> {
         _ => None,
     };
     // Artifacts a workflow builds on the tag are only linked, from the tag's Actions runs.
-    let actions_url = match (&repository, &release.tag) {
+    let actions_url = match (&config.github_url, &release.tag) {
         (Some(repository), Some(tag)) if release.tagged => Some(format!("{repository}/actions?query=branch%3A{tag}")),
         _ => None,
     };
@@ -110,7 +109,6 @@ pub async fn show(release: Release) -> laravel::Result<Page> {
                 "id": project.id,
                 "name": project.name,
                 "base_branch": config.base_branch,
-                "has_remote": repository.is_some(),
             }),
             versioning => config.versioning,
             current,

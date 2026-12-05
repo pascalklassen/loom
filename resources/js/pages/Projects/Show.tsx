@@ -1,8 +1,9 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Form, Head, Link, router } from '@inertiajs/react';
 import { CircleAlert, MessageSquarePlus, Plus, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { BumpSelect } from '@/components/BumpSelect';
+import { SnapshotPathsDialog, snapshotPaths } from '@/components/FolderBrowser';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -17,19 +18,50 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { bumpLabels, releaseStateLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import type { Bump, ClaudeInfo, Gate, Release, ReleasePreview, SessionState, Stage, Versioning } from '@/types';
+import type {
+    Bump,
+    ClaudeInfo,
+    Gate,
+    MergeVia,
+    Release,
+    ReleasePreview,
+    SessionState,
+    Stage,
+    Tracker,
+    Versioning,
+} from '@/types';
 
 type ShowProps = {
-    project: { id: number; name: string; path: string; has_remote: boolean };
+    project: {
+        id: number;
+        name: string;
+        path: string;
+        /** Whether the Project is a folder that isn't a git repository, which Loom takes Snapshots of. */
+        folder: boolean;
+        /** How a Folder Project's first Snapshot is going; null for a git Project. */
+        snapshot: { state: 'taking' | 'done' | 'failed'; error: string | null } | null;
+        /** Why Efforts can't start in the Project yet, if they can't. */
+        efforts_refused: string | null;
+    };
     config: {
         present: boolean;
         error: string | null;
         base_branch: string;
         parallel_tickets: number;
         merge_method: string;
+        tracker: Tracker;
+        merge_via: MergeVia;
+        docs_folder: string;
+        /** The Project's repository page on GitHub, when its origin is there. */
+        github_url: string | null;
+        /** What a Folder Project's Snapshots hold; empty means everything. */
+        snapshot_paths: string[];
+        /** Gitignore-style patterns a Folder Project's Snapshots leave out. */
+        ignore: string[];
         gates: Gate[];
         versioning: Versioning | null;
     };
@@ -40,6 +72,8 @@ type ShowProps = {
         /** The Release the Project would cut now; null while one is under way or it doesn't version. */
         next: ReleasePreview | null;
         next_error: string | null;
+        /** Why the Project can't cut Releases at all, when it doesn't merge through GitHub pull requests. */
+        unavailable: string | null;
         /** Newest first. */
         history: Release[];
     };
@@ -54,8 +88,17 @@ const gateTriggers: Record<Gate['when'], string> = {
 const rowLink =
     'flex items-center gap-3 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset';
 
-function StartEffortDialog({ projectId }: { projectId: number }) {
+function StartEffortDialog({ projectId, refused }: { projectId: number; refused: string | null }) {
     const [open, setOpen] = useState(false);
+
+    if (refused !== null) {
+        return (
+            <Button size="sm" disabled title={refused}>
+                <Plus data-icon="inline-start" />
+                Start an Effort
+            </Button>
+        );
+    }
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
@@ -282,7 +325,59 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
-function Configuration({ config, hasRemote }: Pick<ShowProps, 'config'> & { hasRemote: boolean }) {
+function FirstSnapshot({ snapshot }: { snapshot: NonNullable<ShowProps['project']['snapshot']> }) {
+    if (snapshot.state === 'taking') {
+        return (
+            <Alert>
+                <Spinner />
+                <AlertTitle>Taking the first Snapshot</AlertTitle>
+                <AlertDescription>
+                    Loom is copying this folder into its own repository. Efforts can start once it is done; a large
+                    folder takes a while.
+                </AlertDescription>
+            </Alert>
+        );
+    }
+
+    if (snapshot.state === 'failed') {
+        return (
+            <Alert variant="destructive">
+                <CircleAlert />
+                <AlertTitle>The first Snapshot failed, so Efforts can't start</AlertTitle>
+                <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{snapshot.error}</AlertDescription>
+            </Alert>
+        );
+    }
+
+    return null;
+}
+
+function ChangeSnapshotPaths({ project, paths }: { project: ShowProps['project']; paths: string[] }) {
+    return (
+        <SnapshotPathsDialog
+            root={project.path}
+            initial={{ everything: paths.length === 0, paths }}
+            title="Change what Loom snapshots"
+            saveLabel="Save and take a Snapshot"
+            onSave={(choice, close) =>
+                router.put(
+                    `/projects/${project.id}/snapshot-paths`,
+                    { paths: snapshotPaths(choice) },
+                    { preserveScroll: true, onSuccess: close },
+                )
+            }
+            trigger={
+                <Button type="button" variant="outline" size="xs" className="w-fit">
+                    Change…
+                </Button>
+            }
+        />
+    );
+}
+
+function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'>) {
+    const folder = project.folder;
+
     return (
         <div className="flex flex-col gap-3">
             {config.error !== null && (
@@ -305,14 +400,35 @@ function Configuration({ config, hasRemote }: Pick<ShowProps, 'config'> & { hasR
                     </AlertDescription>
                 </Alert>
             )}
-            <dl className="grid grid-cols-2 gap-4 rounded-xl border p-4 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-4 rounded-xl border p-4 sm:grid-cols-3">
                 <Fact label="Base branch">
                     <span className="font-mono text-xs">{config.base_branch}</span>
                 </Fact>
                 <Fact label="Tickets in parallel">{config.parallel_tickets}</Fact>
                 <Fact label="Merge method">{config.merge_method}</Fact>
-                <Fact label="Remote">
-                    {hasRemote ? 'Connected' : <span className={attentionText}>None: Efforts cannot merge</span>}
+                <Fact label="Tracker">
+                    {config.tracker === 'github' ? (
+                        'GitHub issues'
+                    ) : (
+                        <>
+                            Local Tracker, in <span className="font-mono text-xs">{config.docs_folder}</span>
+                        </>
+                    )}
+                </Fact>
+                {folder && (
+                    <Fact label="Snapshot">
+                        <span className="flex flex-col items-start gap-1">
+                            {config.snapshot_paths.length === 0 ? (
+                                'Everything'
+                            ) : (
+                                <span className="font-mono text-xs">{config.snapshot_paths.join(', ')}</span>
+                            )}
+                            <ChangeSnapshotPaths project={project} paths={config.snapshot_paths} />
+                        </span>
+                    </Fact>
+                )}
+                <Fact label="Merges via">
+                    {config.merge_via === 'pull_request' ? 'GitHub pull requests' : 'Local merge into your checkout'}
                 </Fact>
             </dl>
             {config.gates.length === 0 ? (
@@ -370,10 +486,12 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                         New chat
                     </Link>
                 </Button>
-                <StartEffortDialog projectId={project.id} />
+                <StartEffortDialog projectId={project.id} refused={project.efforts_refused} />
             </PageHeader>
             <PageBody>
                 <p className="-mb-4 font-mono text-xs break-all text-muted-foreground">{project.path}</p>
+
+                {project.snapshot !== null && <FirstSnapshot snapshot={project.snapshot} />}
 
                 <Section
                     title="Efforts"
@@ -413,7 +531,9 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                             : `Numbered versions cut from ${config.versioning.release_branch}, with what merged since the last.`
                     }
                 >
-                    {config.versioning === null ? (
+                    {releases.unavailable !== null ? (
+                        <EmptyRow>{releases.unavailable}</EmptyRow>
+                    ) : config.versioning === null ? (
                         <EmptyRow>
                             This Project doesn't version its Releases, so its Efforts carry no Bump. Add a{' '}
                             <code className="font-mono text-xs">versioning</code> block to{' '}
@@ -456,7 +576,7 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                 </Section>
 
                 <Section title="Configuration" description="What this Project declares in its .loom folder.">
-                    <Configuration config={config} hasRemote={project.has_remote} />
+                    <Configuration config={config} project={project} />
                 </Section>
             </PageBody>
         </>

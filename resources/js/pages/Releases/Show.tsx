@@ -17,7 +17,7 @@ import type { Artifact, Bump, Gate, GateRun, Release, Versioning } from '@/types
 
 type ShowProps = {
     release: Release;
-    project: { id: number; name: string; base_branch: string; has_remote: boolean };
+    project: { id: number; name: string; base_branch: string };
     versioning: Versioning | null;
     /** The Version the Project is at, while the Release is a Draft. */
     current: string | null;

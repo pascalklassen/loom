@@ -17,6 +17,8 @@ type TicketOutlineProps = {
     blocks: number[];
     /** Shown at the end of the title line: an issue number, a state. */
     trailing?: ReactNode;
+    /** Where the Ticket was published: its issue or its file. */
+    published?: ReactNode;
     defaultOpen?: boolean;
 };
 
@@ -29,6 +31,7 @@ export function TicketOutline({
     blockedBy,
     blocks,
     trailing,
+    published,
     defaultOpen = false,
 }: TicketOutlineProps) {
     return (
@@ -49,6 +52,7 @@ export function TicketOutline({
                 )}
             </summary>
             <div className={cn('flex flex-col gap-3 pr-4 pb-4 pl-12.5')}>
+                {published}
                 <Markdown>{whatToBuild}</Markdown>
                 {acceptanceCriteria.length > 0 && (
                     <div className="flex flex-col gap-1.5">

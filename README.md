@@ -6,7 +6,7 @@ Loom is built on [Laravel for Rust](https://laravel.com/rust) with Inertia, Reac
 
 ## Installing it
 
-Loom installs as a desktop app on Windows: download `Loom_<version>_x64-setup.exe` from the newest [Release](https://github.com/pascalklassen/loom/releases/latest) and run it. It installs for you alone, with no admin rights, into `%LOCALAPPDATA%\Loom`, and puts `loom` on your PATH. It still needs git, the `gh` CLI (logged in) and Claude Code (logged in).
+Loom installs as a desktop app on Windows: download `Loom_<version>_x64-setup.exe` from the newest [Release](https://github.com/pascalklassen/loom/releases/latest) and run it. It installs for you alone, with no admin rights, into `%LOCALAPPDATA%\Loom`, and puts `loom` on your PATH. It still needs git and Claude Code (logged in), and for Projects on GitHub, the `gh` CLI (logged in).
 
 The app runs Loom's server inside itself on port 7420 and shows it in a window of its own. Closing the window keeps Loom and its Sessions running in the tray; **Quit** there stops it, and asks first when a Session is Working or Needs you. The tray also turns **Start with Windows** on and off. Everything it keeps is in `~/.loom` (`LOOM_HOME`): its database, key, log, backups and Accounts. The install folder holds only what an Update replaces.
 
@@ -28,7 +28,7 @@ A Loom you ran from a checkout kept its database in `storage/app/database.sqlite
 
 ## Running it from a checkout
 
-To work on Loom itself, run it from a checkout. It needs Rust 1.99 or later, Node 22.18 or later, git, the `gh` CLI (logged in), and Claude Code (logged in).
+To work on Loom itself, run it from a checkout. It needs Rust 1.99 or later, Node 22.18 or later, git, and Claude Code (logged in). The `gh` CLI (logged in) is only needed for Projects on GitHub, Loom's own included.
 
 ```sh
 cp .env.example .env

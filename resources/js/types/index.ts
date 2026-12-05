@@ -63,6 +63,8 @@ export type LoomUpdate = {
 
 export type SharedProps = {
     name: string;
+    /** Whether the page is shown in the desktop app's window or in a browser. */
+    shell: 'desktop' | 'browser';
     /** The running Loom's Version, and the Update it can install. */
     loom: { version: string; update: LoomUpdate | null };
     sidebar: SidebarData;
@@ -253,6 +255,12 @@ export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects' | 'releases'
 
 /* Projects and Efforts */
 
+/** Where Loom publishes a Project's Specs and Tickets. */
+export type Tracker = 'github' | 'local';
+
+/** How a Project's Efforts reach its Base branch. */
+export type MergeVia = 'pull_request' | 'local';
+
 export type Gate = { name: string; kind: string; when: 'ticket' | 'merge' | 'release'; run: string; timeout: string };
 
 export type GateRun = {
@@ -299,6 +307,10 @@ export type Ticket = {
     /** Positions of the Tickets blocking this one. */
     blocked_by: number[];
     issue_number: number | null;
+    /** The issue the GitHub Tracker opened for it. */
+    issue_url: string | null;
+    /** Where the Local Tracker publishes it, relative to the repository. */
+    path: string | null;
     state: TicketState;
     session_id: number | null;
     summary: string | null;
@@ -330,9 +342,23 @@ export type Effort = {
     branch: string;
     busy: string | null;
     error: string | null;
-    spec: { title: string; body: string; issue_number: number | null; issue_url: string | null } | null;
+    spec: {
+        title: string;
+        body: string;
+        issue_number: number | null;
+        issue_url: string | null;
+        /** Where the Local Tracker publishes it, relative to the repository. */
+        path: string | null;
+    } | null;
     review: { summary: string; findings: ReviewFinding[]; fixed: boolean } | null;
-    pr: { title: string; body: string; number: number | null; url: string | null } | null;
+    pr: {
+        title: string;
+        body: string;
+        /** The title and body as one commit message, ready to copy. */
+        message: string;
+        number: number | null;
+        url: string | null;
+    } | null;
     next: {
         stage: Stage;
         label: string;
@@ -347,13 +373,18 @@ export type Effort = {
     release_id: number | null;
     /** The size of the Effort's Change, once its branch or Worktree differs from the Base branch. */
     change: ChangeTotals | null;
+    /** What stops the Effort merging now, by its Project's route, while it is in its Merge Stage. */
+    merge_blocked: string | null;
 };
 
 export type EffortProject = {
     id: number;
     name: string;
     base_branch: string;
-    has_remote: boolean;
+    tracker: Tracker;
+    merge_via: MergeVia;
+    /** A Folder Project, whose Efforts merge into its folder for the user to commit themselves. */
+    folder: boolean;
     /** Whether the Project cuts versioned Releases, so its Efforts carry a Bump. */
     versioned: boolean;
 };

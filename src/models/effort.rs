@@ -44,6 +44,23 @@ impl Effort {
     pub fn is_over(&self) -> bool {
         self.ended_at.is_some() || self.stage == stage::DONE
     }
+
+    /// The title of the Merge write-up, the pull request's or the merge commit's, which falls back
+    /// to the Effort's own. The write-up is kept in the `pr_` columns whatever the merge route.
+    pub fn write_up_title(&self) -> String {
+        self.pr_title.clone().unwrap_or_else(|| self.title.clone())
+    }
+
+    /// The Merge write-up as one commit message, once it is written.
+    pub fn write_up_message(&self) -> Option<String> {
+        let body = self.pr_body.as_deref()?;
+
+        Some(
+            format!("{}\n\n{}", self.write_up_title(), body.trim())
+                .trim()
+                .to_owned(),
+        )
+    }
 }
 
 pub mod stage {

@@ -2,7 +2,9 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::{changes, efforts, estimates, github, project_config};
+use crate::factory::project_config::{self, ProjectConfig};
+use crate::factory::{changes, efforts, estimates, tracker};
+use crate::models::effort::stage;
 use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
 use crate::sessions::SessionHub;
 
@@ -43,9 +45,8 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
 
 pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Page> {
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
-    let repository = github::repository_url(&project.path).await;
-    let next = efforts::next(&effort, &config, repository.is_some()).await?;
+    let config = project_config::load(&project).await;
+    let next = efforts::next(&effort, &config).await?;
 
     let drafts = Draft::query()
         .filter(Draft::effort_id.eq(effort.id))
@@ -60,11 +61,10 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
         .await?;
 
     let change = totals(efforts::change(&effort).await);
-
-    let issue_url = |issue: i64| {
-        repository
-            .as_ref()
-            .map(|repository| format!("{repository}/issues/{issue}"))
+    let merge_blocked = if effort.stage == stage::MERGE && !effort.is_over() {
+        efforts::merge_blocker(&effort, &project, &config).await?
+    } else {
+        None
     };
 
     let spec = effort.spec_body.as_ref().map(|body| {
@@ -72,7 +72,8 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             "title": effort.spec_title.clone().unwrap_or_else(|| effort.title.clone()),
             "body": body,
             "issue_number": effort.spec_issue,
-            "issue_url": effort.spec_issue.and_then(issue_url),
+            "issue_url": tracker::issue_url(&config, effort.spec_issue),
+            "path": tracker::spec_path(&effort, &config),
         })
     });
     let review = effort.review.as_ref().map(
@@ -80,8 +81,10 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
     );
     let pr = effort.pr_body.as_ref().map(|body| {
         json!({
-            "title": effort.pr_title.clone().unwrap_or_else(|| effort.title.clone()),
+            "title": effort.write_up_title(),
             "body": body,
+            // For the user to copy into their own commit.
+            "message": effort.write_up_message(),
             "number": effort.pr_number,
             "url": effort.pr_url,
         })
@@ -107,18 +110,21 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "bump_reason": effort.bump_reason,
                 "release_id": effort.release_id,
                 "change": change,
+                "merge_blocked": merge_blocked,
             }),
             project => json!({
                 "id": project.id,
                 "name": project.name,
                 "base_branch": config.base_branch,
-                "has_remote": repository.is_some(),
+                "tracker": config.tracker,
+                "merge_via": config.merge_via,
+                "folder": project.is_folder(),
                 "versioned": config.versioning.is_some(),
             }),
             claude => hub.info(Account::current_id().await?),
             sessions => sessions_of(&effort).await?,
             drafts,
-            tickets => tickets_of(&effort, &hub).await?,
+            tickets => tickets_of(&effort, &config, &hub).await?,
             gates => config.gates,
             gate_runs,
         },
@@ -144,21 +150,31 @@ async fn sessions_of(effort: &Effort) -> laravel::Result<Vec<serde_json::Value>>
     Ok(shown)
 }
 
-/// The Effort's Tickets, each with its estimate and the size of its Change.
-async fn tickets_of(effort: &Effort, hub: &SessionHub) -> laravel::Result<Vec<serde_json::Value>> {
+/// The Effort's Tickets, each with its estimate, the size of its Change and where it was published.
+async fn tickets_of(
+    effort: &Effort,
+    config: &ProjectConfig,
+    hub: &SessionHub,
+) -> laravel::Result<Vec<serde_json::Value>> {
     let tickets = efforts::tickets_of(effort.id).await?;
-    let mut changes = Vec::with_capacity(tickets.len());
+    let mut extras = Vec::with_capacity(tickets.len());
 
     for ticket in &tickets {
-        changes.push(totals(efforts::ticket_change(ticket).await));
+        extras.push(json!({
+            "change": totals(efforts::ticket_change(ticket).await),
+            "issue_url": tracker::issue_url(config, ticket.issue_number),
+            "path": tracker::ticket_path(effort, config, ticket),
+        }));
     }
 
     Ok(estimates::shown(tickets, hub)
         .await?
         .into_iter()
-        .zip(changes)
-        .map(|(mut ticket, change)| {
-            ticket["change"] = json!(change);
+        .zip(extras)
+        .map(|(mut ticket, extras)| {
+            for (key, value) in extras.as_object().into_iter().flatten() {
+                ticket[key] = value.clone();
+            }
             ticket
         })
         .collect())

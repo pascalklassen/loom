@@ -3,6 +3,9 @@
 use laravel::prelude::*;
 use laravel::process::{Process, ProcessResult};
 
+/// Arguments that make a commit Loom's own, whoever's git it runs in.
+pub const AS_LOOM: [&str; 4] = ["-c", "user.name=Loom", "-c", "user.email=loom@localhost"];
+
 pub async fn run(cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
     let command: Vec<&str> = std::iter::once("git").chain(arguments.iter().copied()).collect();
 
@@ -72,8 +75,8 @@ const LARGEST_FILE_DIFF: usize = 1024 * 1024;
 
 /// The patch of a Worktree's files as they are now, committed or not, against where HEAD forked
 /// from `against`. Untracked files are included unless ignored. The files are staged into a copy
-/// of the Worktree's index, so its own index is never touched.
-pub async fn change(cwd: &str, against: &str) -> laravel::Result<String> {
+/// of the Worktree's index, so its own index is never touched. A `leave_out` folder isn't part of it.
+pub async fn change(cwd: &str, against: &str, leave_out: Option<&str>) -> laravel::Result<String> {
     let fork = output(cwd, &["merge-base", against, "HEAD"]).await?;
     let index = std::env::temp_dir().join(format!("loom-index-{}", laravel::str::random(12)));
     let own_index = std::path::Path::new(cwd).join(output(cwd, &["rev-parse", "--git-path", "index"]).await?);
@@ -84,7 +87,7 @@ pub async fn change(cwd: &str, against: &str) -> laravel::Result<String> {
             run_with_index(cwd, &index, &["read-tree", "HEAD"]).await?;
         }
 
-        diff_through(cwd, &index, &fork).await
+        diff_through(cwd, &index, &fork, leave_out).await
     }
     .await;
     let _ = tokio::fs::remove_file(&index).await;
@@ -92,26 +95,32 @@ pub async fn change(cwd: &str, against: &str) -> laravel::Result<String> {
     Ok(file_diffs(&patch?).into_iter().map(keep_small).collect())
 }
 
-async fn diff_through(cwd: &str, index: &std::path::Path, fork: &str) -> laravel::Result<String> {
+async fn diff_through(
+    cwd: &str,
+    index: &std::path::Path,
+    fork: &str,
+    leave_out: Option<&str>,
+) -> laravel::Result<String> {
     run_with_index(cwd, index, &["add", "--all"]).await?;
 
-    run_with_index(
-        cwd,
-        index,
-        &[
-            "-c",
-            "core.quotePath=false",
-            "diff",
-            "--cached",
-            "--no-color",
-            "--no-ext-diff",
-            "--find-renames",
-            "--src-prefix=a/",
-            "--dst-prefix=b/",
-            fork,
-        ],
-    )
-    .await
+    let left_out = leave_out.map(|folder| format!(":(top,exclude){folder}"));
+    let mut arguments = vec![
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--cached",
+        "--no-color",
+        "--no-ext-diff",
+        "--find-renames",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        fork,
+        "--",
+        ":/",
+    ];
+    arguments.extend(left_out.as_deref());
+
+    run_with_index(cwd, index, &arguments).await
 }
 
 async fn run_with_index(cwd: &str, index: &std::path::Path, arguments: &[&str]) -> laravel::Result<String> {
@@ -178,6 +187,8 @@ pub async fn add_worktree(project_path: &str, worktree: &str, branch: &str, from
 /// Removes a Worktree and its branch. A Claude Code process that was just told to stop may hold
 /// the folder open for a moment longer, so the removal is retried for a few seconds.
 pub async fn remove_worktree(project_path: &str, worktree: &str, branch: &str) {
+    super::links::remove(worktree).await;
+
     for _ in 0..20 {
         let _ = run(project_path, &["worktree", "remove", "--force", worktree]).await;
 

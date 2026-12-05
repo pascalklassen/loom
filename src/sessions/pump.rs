@@ -262,7 +262,7 @@ async fn refused(hub: &SessionHub, logins: &Logins, session_id: i64) -> laravel:
             "Claude Code isn't logged in to {}. Log in, then send a message to carry on.",
             account.name
         ),
-        None => "Claude Code isn't logged in. Run `claude auth login` in a terminal, then send a message to                  carry on."
+        None => "Claude Code isn't logged in. Run `claude auth login` in a terminal, then send a message to carry on."
             .to_owned(),
     };
 

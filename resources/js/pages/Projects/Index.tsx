@@ -2,6 +2,12 @@ import { Form, Head, Link, router } from '@inertiajs/react';
 import { FolderGit2, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import {
+    BrowseFolderButton,
+    type SnapshotChoice,
+    SnapshotPathsDialog,
+    snapshotPaths,
+} from '@/components/FolderBrowser';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -13,31 +19,49 @@ type Project = { id: number; name: string; path: string; efforts_count: number; 
 
 type IndexProps = { projects: Project[] };
 
+const everything: SnapshotChoice = { everything: true, paths: [] };
+
 function RegisterForm() {
+    const [path, setPath] = useState('');
+    const [snapshot, setSnapshot] = useState<SnapshotChoice>(everything);
+
     return (
         <Form
             action="/projects"
             method="post"
             resetOnSuccess
+            onSuccess={() => {
+                setPath('');
+                setSnapshot(everything);
+            }}
             options={{ preserveScroll: true }}
-            transform={(data) => ({ ...data, name: data.name === '' ? null : data.name })}
+            transform={(data) => ({
+                ...data,
+                name: data.name === '' ? null : data.name,
+                snapshot_paths: snapshotPaths(snapshot),
+            })}
             className="grid gap-3 rounded-xl border p-4 sm:grid-cols-[2fr_1fr_auto] sm:items-start"
         >
             {({ errors, processing }) => (
                 <>
                     <div className="grid gap-1.5">
                         <Label htmlFor="project-path">Path</Label>
-                        <Input
-                            id="project-path"
-                            name="path"
-                            required
-                            autoComplete="off"
-                            spellCheck={false}
-                            placeholder="C:\code\my-repo"
-                            aria-invalid={errors.path ? true : undefined}
-                            aria-describedby={errors.path ? 'project-path-error' : undefined}
-                            className="font-mono"
-                        />
+                        <div className="flex gap-2">
+                            <Input
+                                id="project-path"
+                                name="path"
+                                required
+                                value={path}
+                                onChange={(event) => setPath(event.target.value)}
+                                autoComplete="off"
+                                spellCheck={false}
+                                placeholder="C:\code\my-repo"
+                                aria-invalid={errors.path ? true : undefined}
+                                aria-describedby={errors.path ? 'project-path-error' : undefined}
+                                className="font-mono"
+                            />
+                            <BrowseFolderButton value={path} onChoose={setPath} />
+                        </div>
                         {errors.path && (
                             <p id="project-path-error" className="text-sm text-destructive">
                                 {errors.path}
@@ -60,6 +84,38 @@ function RegisterForm() {
                     <Button type="submit" disabled={processing} className="sm:mt-5.5">
                         Register
                     </Button>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:col-span-3">
+                        <span className="text-sm">
+                            Snapshot:{' '}
+                            {snapshot.everything ? (
+                                'everything'
+                            ) : (
+                                <span className="font-mono text-xs">{snapshot.paths.join(', ')}</span>
+                            )}
+                        </span>
+                        <SnapshotPathsDialog
+                            root={path.trim().replace(/^"|"$/g, '')}
+                            initial={snapshot}
+                            title="Choose what Loom snapshots"
+                            saveLabel="Use these paths"
+                            onSave={(choice, close) => {
+                                setSnapshot(choice);
+                                close();
+                            }}
+                            trigger={
+                                <Button type="button" variant="outline" size="sm" disabled={path.trim() === ''}>
+                                    Choose paths…
+                                </Button>
+                            }
+                        />
+                        <span className="w-full text-xs text-muted-foreground">
+                            Only for a folder that isn't a git repository: Loom saves the choice as snapshot.paths in
+                            its .loom/config.yaml.
+                        </span>
+                        {errors.snapshot_paths && (
+                            <p className="w-full text-sm text-destructive">{errors.snapshot_paths}</p>
+                        )}
+                    </div>
                 </>
             )}
         </Form>
@@ -77,7 +133,7 @@ export default function Index({ projects }: IndexProps) {
             <PageBody>
                 <Section
                     title="Register a Project"
-                    description="A Project is a local git repository that Claude Code works in. Give the path of its folder on this machine."
+                    description="A Project is a folder on this machine that Claude Code works in. A folder inside a git repository registers the whole repository; any other folder becomes a Folder Project, which Loom takes Snapshots of without ever putting a .git in it."
                 >
                     <RegisterForm />
                 </Section>

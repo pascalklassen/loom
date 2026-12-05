@@ -8,8 +8,11 @@ pub mod gates;
 pub mod git;
 pub mod github;
 pub mod handoffs;
+pub mod links;
 pub mod project_config;
 pub mod releases;
+pub mod snapshots;
+pub mod tracker;
 pub mod versioning;
 
 pub use efforts::{message_sent, turn_ended};

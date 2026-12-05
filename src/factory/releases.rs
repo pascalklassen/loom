@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use serde::Serialize;
 
-use super::project_config::{self, Artifact, ProjectConfig, Versioning, timeout_seconds};
+use super::project_config::{self, Artifact, MergeVia, ProjectConfig, Versioning, timeout_seconds};
 use super::versioning::{self, Bump, FileKind, Version};
 use super::{gates, git, github};
 use crate::models::effort::stage;
@@ -45,6 +45,22 @@ pub struct PreviewEffort {
 pub struct Override {
     pub bump: Option<Bump>,
     pub version: Option<Version>,
+}
+
+/// Why the Project can't cut Releases at all, if it can't: they are published on GitHub, so only
+/// a Project whose Efforts reach it through GitHub pull requests has them.
+pub fn unavailable(config: &ProjectConfig) -> Option<&'static str> {
+    (config.merge_via != MergeVia::PullRequest).then_some(
+        "Releases are published on GitHub, so only a Project whose Efforts merge through GitHub pull requests can cut them.",
+    )
+}
+
+fn refuse_unless_available(config: &ProjectConfig) -> laravel::Result<()> {
+    if let Some(reason) = unavailable(config) {
+        laravel::abort!(409, "{reason}");
+    }
+
+    Ok(())
 }
 
 /// The Project's Release that is still under way, if there is one.
@@ -186,7 +202,8 @@ pub fn refuse_version(preview: &Preview, version: Version) -> Option<String> {
 
 /// Prepares the next Release as a Draft for the user to approve.
 pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release> {
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(project).await;
+    refuse_unless_available(&config)?;
     let Some(versioning) = config.versioning.clone() else {
         laravel::abort!(
             409,
@@ -270,7 +287,7 @@ pub async fn revise(mut release: Release, notes: Option<String>, wanted: Overrid
     let project = Project::find_or_fail(release.project_id).await?;
 
     if wanted.bump.is_some() || wanted.version.is_some() {
-        let config = project_config::load(&project.path).await;
+        let config = project_config::load(&project).await;
         let Some(versioning) = &config.versioning else {
             laravel::abort!(409, "This Project doesn't version its Releases any more.");
         };
@@ -304,6 +321,9 @@ pub async fn approve(release: Release) -> laravel::Result<()> {
         laravel::abort!(409, "This Release has already been approved.");
     }
 
+    let project = Project::find_or_fail(release.project_id).await?;
+    refuse_unless_available(&project_config::load(&project).await)?;
+
     publish(release.id, state::GATING).await
 }
 
@@ -314,6 +334,9 @@ pub async fn retry(release: Release) -> laravel::Result<()> {
     if release.state != state::FAILED {
         laravel::abort!(409, "Only a failed Release can be retried.");
     }
+
+    let project = Project::find_or_fail(release.project_id).await?;
+    refuse_unless_available(&project_config::load(&project).await)?;
 
     let from = if release.tagged {
         state::PUBLISHING
@@ -396,7 +419,7 @@ async fn publish(release_id: i64, from: &'static str) -> laravel::Result<()> {
 async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     let release = Release::find_or_fail(release_id).await?;
     let project = Project::find_or_fail(release.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     let Some(versioning) = config.versioning.clone() else {
         return Err(laravel::Error::msg("the Project no longer versions its Releases"));
     };
@@ -483,7 +506,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     )
     .await?;
 
-    let url = match (&release.tag, github::repository_url(&project.path).await) {
+    let url = match (&release.tag, &config.github_url) {
         (Some(tag), Some(_)) => {
             doing(release_id, "Publishing on GitHub").await?;
             Some(github::publish_release(&worktree, tag, &release.notes, &built).await?)

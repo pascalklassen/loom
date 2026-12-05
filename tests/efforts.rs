@@ -261,6 +261,115 @@ async fn an_effort_started_on_the_full_route_is_full(app: Application) {
         );
 }
 
+async fn grill_prompt(effort: &Effort) -> (Session, String) {
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    let prompt = transcript(grill.id).await[0].data["text"].as_str().unwrap().to_owned();
+
+    (grill, prompt)
+}
+
+#[laravel::test]
+async fn an_architecture_effort_is_a_full_effort_whose_grill_opens_with_the_scan(app: Application) {
+    let effort = start_effort_with(
+        &app,
+        "architecture",
+        &[],
+        json!({ "route": "architecture", "title": null, "idea": "the sessions module" }),
+    )
+    .await;
+
+    assert_eq!(effort.route, route::FULL);
+    assert_eq!(effort.stage, stage::GRILL);
+    assert_eq!(effort.title, "Improve architecture");
+    assert_eq!(effort.idea, "the sessions module");
+    assert!(effort.architecture);
+    assert!(effort.branch.starts_with("loom/improve-architecture-"));
+
+    let (grill, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/loom:improve-codebase-architecture "), "{prompt}");
+    assert!(prompt.contains("the sessions module"), "{prompt}");
+    assert_eq!(grill.permission_mode, "default");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::FULL)
+        .equals("effort.architecture", true);
+}
+
+#[laravel::test]
+async fn an_architecture_effort_keeps_the_title_it_is_given_and_needs_no_direction(app: Application) {
+    let effort = start_effort_with(
+        &app,
+        "architecture-titled",
+        &[],
+        json!({ "route": "architecture", "title": "Deepen the hub", "idea": "" }),
+    )
+    .await;
+
+    assert_eq!(effort.title, "Deepen the hub");
+    assert!(effort.architecture);
+
+    let (_, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/loom:improve-codebase-architecture "), "{prompt}");
+}
+
+#[laravel::test]
+async fn the_architecture_grill_follows_the_project_configs_stages_scan(app: Application) {
+    let effort = start_effort_with(
+        &app,
+        "architecture-config",
+        &[(
+            "config.yaml",
+            "stages:\n  scan:\n    skill: house:scan\n    permission_mode: plan\n    model: sonnet\n    reasoning_level: low\n  grill:\n    model: opus\n",
+        )],
+        json!({ "route": "architecture", "idea": "the sessions module" }),
+    )
+    .await;
+
+    let (grill, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/house:scan "), "{prompt}");
+    assert!(prompt.contains("the sessions module"), "{prompt}");
+    assert_eq!(grill.permission_mode, "plan");
+    assert_eq!(
+        (grill.model.as_deref(), grill.reasoning_level.as_deref()),
+        (Some("sonnet"), Some("low"))
+    );
+}
+
+#[laravel::test]
+async fn an_ordinary_full_effort_still_needs_a_title_and_grills_with_the_grill_stage(app: Application) {
+    let repository = repository("full-needs-title");
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().unwrap();
+
+    app.post(format!("/projects/{}/efforts", project.id))
+        .json(json!({ "title": "  ", "idea": "Say hello.", "route": "full" }))
+        .await
+        .assert_status(422);
+    assert_eq!(Effort::query().count().await.unwrap(), 0);
+
+    let effort = start_effort_with(
+        &app,
+        "full-not-scan",
+        &[(
+            "config.yaml",
+            "stages:\n  scan:\n    skill: house:scan\n    model: sonnet\n",
+        )],
+        json!({ "route": "full" }),
+    )
+    .await;
+
+    assert!(!effort.architecture);
+    let (grill, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/loom:grill-with-docs Add a greeting"), "{prompt}");
+    assert_eq!(grill.model, None);
+}
+
 #[laravel::test]
 async fn an_effort_cannot_be_started_on_an_unknown_route(app: Application) {
     let repository = repository("unknown-route");

@@ -189,6 +189,8 @@ struct GateFile {
 const STAGES: [(&str, &str, &str); 13] = [
     ("diagnose", "loom:diagnosing-bugs", "auto"),
     ("grill", "loom:grill-with-docs", "default"),
+    // An architecture Effort's Grill, which opens with an Architecture scan.
+    ("scan", "loom:improve-codebase-architecture", "default"),
     ("spec", "loom:to-spec", "default"),
     ("tickets", "loom:to-tickets", "default"),
     ("implement", "loom:implement", "auto"),

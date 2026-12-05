@@ -41,6 +41,7 @@ pub mod session_models;
 pub mod session_modes;
 pub mod session_pulls;
 pub mod session_pushes;
+pub mod session_retros;
 pub mod sessions;
 pub mod shutdowns;
 pub mod snapshot_folders;

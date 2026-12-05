@@ -7,8 +7,8 @@ use crate::http::handlers::{
     effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps,
     project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals, release_retries,
     releases, session_changes, session_commit_messages, session_commits, session_events, session_interrupts,
-    session_messages, session_models, session_modes, session_pulls, session_pushes, sessions, snapshot_folders,
-    ticket_changes, triages, update_installations, waiting_points,
+    session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions,
+    snapshot_folders, ticket_changes, triages, update_installations, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -35,6 +35,7 @@ pub fn routes(route: &mut Router) {
     route.post("/sessions/{session}/commits", session_commits::store);
     route.post("/sessions/{session}/commit-messages", session_commit_messages::store);
     route.post("/sessions/{session}/pushes", session_pushes::store);
+    route.post("/sessions/{session}/retros", session_retros::store);
     route.post("/sessions/{session}/pulls", session_pulls::store);
     route.get("/sessions/{session}/events", session_events::index);
     route.post("/sessions/{session}/messages", session_messages::store);

@@ -16,6 +16,7 @@ import { TicketsPanel } from '@/components/effort/TicketsPanel';
 import { type ModelChoice, ModelPicker } from '@/components/ModelPicker';
 import { FastForwardFailed } from '@/components/FastForwardFailed';
 import { PageHeader } from '@/components/PageHeader';
+import { RetroList } from '@/components/RetroList';
 import { StepFailedBanner } from '@/components/StepFailedBanner';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,9 +27,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { sessionsOfKind } from '@/lib/effort';
-import { effortStanding, plural, routeLabels, stageLabels, timeAgo } from '@/lib/labels';
+import { effortStanding, routeLabels, stageLabels } from '@/lib/labels';
 import { levelFor } from '@/lib/reasoning';
-import type { Effort, EffortPageProps, EffortProject, Retro, Stage } from '@/types';
+import type { Effort, EffortPageProps, EffortProject, Stage } from '@/types';
 
 /** What ending an Effort cleans up, naming GitHub only where the Project's Tracker or merge route uses it. */
 function EndDescription({ project }: { project: EffortProject }) {
@@ -70,28 +71,6 @@ function HandedOffBy({ map }: { map: NonNullable<Effort['map']> }) {
                     ))}
                 </>
             )}
-        </div>
-    );
-}
-
-/** The Retros that looked back on the Effort, newest first, each linking to its Session. */
-function Retros({ retros }: { retros: Retro[] }) {
-    return (
-        <div className="flex shrink-0 flex-wrap items-baseline gap-x-1 border-b px-4 py-1.5 text-xs text-muted-foreground">
-            <span>Retros:</span>
-            {retros.map((retro, index) => (
-                <span key={retro.id}>
-                    <Link
-                        href={`/sessions/${retro.session_id}`}
-                        title={new Date(retro.created_at).toLocaleString()}
-                        className="text-foreground underline underline-offset-3"
-                    >
-                        {timeAgo(retro.created_at)}
-                    </Link>{' '}
-                    ({retro.filed === 0 ? 'nothing filed' : `${plural(retro.filed, 'Issue')} filed`})
-                    {index < retros.length - 1 ? ',' : ''}
-                </span>
-            ))}
         </div>
     );
 }
@@ -399,7 +378,7 @@ export default function Show(props: EffortPageProps) {
 
             {effort.map !== null && <HandedOffBy map={effort.map} />}
 
-            {props.retros.length > 0 && <Retros retros={props.retros} />}
+            {props.retros.length > 0 && <RetroList retros={props.retros} />}
 
             {effort.notices.map((notice) => (
                 <div

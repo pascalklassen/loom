@@ -1,8 +1,8 @@
-//! Retros: a Session of its own that looks back over an Effort's evidence for what made the work
-//! harder than it should have been, in the Project's environment and in Loom itself. Loom gathers
-//! the evidence into one file outside the Project before the Session starts, and lists the Trackers
-//! the Retro may file to with their open Issues. The Retro runs in the Project's own folder and
-//! changes nothing.
+//! Retros: a Session of its own that looks back over a Chat's or an Effort's evidence for what made
+//! the work harder than it should have been, in the Project's environment and in Loom itself. Loom
+//! gathers the evidence into one file outside the Project before the Session starts, and lists the
+//! Trackers the Retro may file to with their open Issues. The Retro runs in the Project's own
+//! folder, or in a scratch folder for a Chat with no Project, and changes nothing.
 
 use laravel::model::create;
 use serde_json::{Value, json};
@@ -27,11 +27,13 @@ struct Target {
 }
 
 /// Where a Retro on work in `project` may file Issues: the Project's own Tracker when it is
-/// GitHub, and Loom's when Loom's own Project is registered.
-async fn targets(project: &Project) -> laravel::Result<Vec<Target>> {
+/// GitHub, and Loom's when Loom's own Project is registered. Work in no Project files only to Loom.
+async fn targets(project: Option<&Project>) -> laravel::Result<Vec<Target>> {
     let mut targets = Vec::new();
 
-    if triage::github_tracker(project).await.is_ok() {
+    if let Some(project) = project
+        && triage::github_tracker(project).await.is_ok()
+    {
         targets.push(Target {
             name: PROJECT,
             project: project.clone(),
@@ -48,9 +50,15 @@ async fn targets(project: &Project) -> laravel::Result<Vec<Target>> {
     Ok(targets)
 }
 
-/// Whether a Retro on work in `project` could file anywhere at all.
-pub async fn can_file(project: &Project) -> laravel::Result<bool> {
-    Ok(triage::github_tracker(project).await.is_ok() || loom_project().await?.is_some())
+/// Whether a Retro on work in `project`, or in no Project, could file anywhere at all.
+pub async fn can_file(project: Option<&Project>) -> laravel::Result<bool> {
+    if let Some(project) = project
+        && triage::github_tracker(project).await.is_ok()
+    {
+        return Ok(true);
+    }
+
+    Ok(loom_project().await?.is_some())
 }
 
 /// Loom's own Project, when it is registered: the one the Report-a-bug dialog names as Loom.
@@ -66,17 +74,82 @@ async fn loom_project() -> laravel::Result<Option<Project>> {
     Ok(None)
 }
 
+/// What a Retro looks back on.
+enum LookedBackOn<'a> {
+    Effort(&'a Effort),
+    Chat(&'a Session),
+}
+
+impl LookedBackOn<'_> {
+    fn title(&self) -> &str {
+        match self {
+            Self::Effort(effort) => &effort.title,
+            Self::Chat(chat) => &chat.title,
+        }
+    }
+
+    /// How the prompt and a filed Issue name it.
+    fn name(&self) -> String {
+        match self {
+            Self::Effort(effort) => format!("the Effort \"{}\"", effort.title),
+            Self::Chat(chat) => format!("the Chat \"{}\"", chat.title),
+        }
+    }
+}
+
 /// Starts a Retro on the Effort, in whatever state it is: Loom writes its evidence, then opens the
 /// Retro Session in the Project's own folder. The Effort and its Sessions are left as they are.
 pub async fn start_on_effort(effort: &Effort) -> laravel::Result<Session> {
     let project = Project::find_or_fail(effort.project_id).await?;
-    let targets = targets(&project).await?;
+    let evidence = effort_evidence(effort, &project).await?;
+
+    start(LookedBackOn::Effort(effort), Some(project), &effort.slug, &evidence).await
+}
+
+/// Starts a Retro on the Chat, in whatever state it is: Loom writes its Transcript as the evidence,
+/// then opens the Retro Session in the Chat's Project folder, or in a scratch folder of its own when
+/// the Chat has no Project. The Chat's Session is left as it is.
+pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
+    if chat.kind != kind::CHAT {
+        return Err(laravel::Error::msg("A Retro looks back on a Chat or an Effort."));
+    }
+
+    let project = match chat.project_id {
+        Some(project_id) => Project::find(project_id).await?,
+        None => None,
+    };
+    let evidence = chat_evidence(chat, project.as_ref()).await?;
+
+    start(
+        LookedBackOn::Chat(chat),
+        project,
+        &format!("chat-{}", chat.id),
+        &evidence,
+    )
+    .await
+}
+
+/// Writes the evidence, opens the Retro Session in the Project's folder or a scratch folder, records
+/// the Retro, and sends the prompt naming the evidence and the targets. Refused with no target.
+async fn start(
+    looked_back_on: LookedBackOn<'_>,
+    project: Option<Project>,
+    slug: &str,
+    evidence: &str,
+) -> laravel::Result<Session> {
+    let targets = targets(project.as_ref()).await?;
 
     if targets.is_empty() {
-        return Err(laravel::Error::msg(
-            "A Retro files its Issues on GitHub, but this Project's Tracker isn't GitHub issues and Loom's own \
-             Project isn't registered.",
-        ));
+        return Err(laravel::Error::msg(match project {
+            Some(_) => {
+                "A Retro files its Issues on GitHub, but this Project's Tracker isn't GitHub issues and Loom's own \
+                 Project isn't registered."
+            }
+            None => {
+                "A Retro on a Chat with no Project files its Issues to Loom, but Loom's own Project isn't \
+                 registered."
+            }
+        }));
     }
 
     let mut listed = Vec::with_capacity(targets.len());
@@ -84,44 +157,79 @@ pub async fn start_on_effort(effort: &Effort) -> laravel::Result<Session> {
         listed.push(target_text(target).await?);
     }
 
-    let evidence = write_evidence(&effort.slug, &effort_evidence(effort, &project).await?).await?;
-    let setup = project_config::load(&project).await.stage("retro");
+    let evidence = write_evidence(slug, evidence).await?;
+    let setup = match &project {
+        Some(project) => project_config::load(project).await.stage("retro"),
+        None => project_config::default_stage("retro"),
+    };
+    let cwd = match &project {
+        Some(project) => project.path.clone(),
+        None => retros_folder()
+            .join(laravel::str::uuid().to_string())
+            .display()
+            .to_string(),
+    };
+    let name = looked_back_on.name();
     let session = efforts::create_session(NewSession {
-        project_id: Some(project.id),
+        project_id: project.as_ref().map(|project| project.id),
         effort_id: None,
         ticket_id: None,
         map_id: None,
         decision_id: None,
         kind: kind::RETRO,
-        title: format!("Retro: {}", effort.title),
-        cwd: project.path.clone(),
+        title: format!("Retro: {}", looked_back_on.title()),
+        cwd,
         permission_mode: setup.permission_mode,
         model: setup.model,
         reasoning_level: setup.reasoning_level,
     })
     .await?;
 
-    create!(Retro {
-        effort_id: effort.id,
-        session_id: session.id,
-    })
-    .await?;
-
     let hub = laravel::resolve::<SessionHub>().await?;
-    hub.changed("efforts", effort.id);
 
+    match looked_back_on {
+        LookedBackOn::Effort(effort) => {
+            create!(Retro {
+                effort_id: effort.id,
+                session_id: session.id,
+            })
+            .await?;
+            hub.changed("efforts", effort.id);
+        }
+        LookedBackOn::Chat(chat) => {
+            create!(Retro {
+                chat_session_id: chat.id,
+                session_id: session.id,
+            })
+            .await?;
+            hub.changed("sessions", chat.id);
+        }
+    }
+
+    let (holds, of_project) = match &looked_back_on {
+        LookedBackOn::Effort(_) => (
+            "every Session's Transcript, the failed Gate runs with their output, the latest Review findings, the \
+             Drafts the user sent back with their feedback, and the stuck Tickets",
+            project
+                .as_ref()
+                .map(|project| format!(" of the Project {}", project.name)),
+        ),
+        LookedBackOn::Chat(_) => (
+            "the Chat's Transcript",
+            project
+                .as_ref()
+                .map(|project| format!(" in the Project {}", project.name)),
+        ),
+    };
     let prompt = format!(
-        "/{skill} the Effort \"{title}\"\n\n\
-         Look back on the Effort \"{title}\" of the Project {project} for what made its work harder than it should \
-         have been: in the Project's environment, and in Loom's own Skills and Stage prompts. Loom gathered its \
-         evidence into one file, which you read and never change: `{evidence}`. It holds every Session's \
-         Transcript, the failed Gate runs with their output, the latest Review findings, the Drafts the user sent \
-         back with their feedback, and the stuck Tickets.\n\n\
+        "/{skill} {name}\n\n\
+         Look back on {name}{of_project} for what made its work harder than it should have been: in the \
+         Project's environment, and in Loom's own Skills and Stage prompts. Loom gathered its evidence into one \
+         file, which you read and never change: `{evidence}`. It holds {holds}.\n\n\
          You change nothing yourself. Each finding is aimed at one of these targets, and only these:\n\n\
          {targets}",
         skill = setup.skill,
-        title = effort.title,
-        project = project.name,
+        of_project = of_project.unwrap_or_default(),
         evidence = evidence.display(),
         targets = listed.join("\n"),
     );
@@ -153,18 +261,39 @@ async fn target_text(target: &Target) -> laravel::Result<String> {
     Ok(text)
 }
 
-/// Writes the evidence to a file of its own in Loom's home, outside every Project. Its path.
-async fn write_evidence(slug: &str, evidence: &str) -> laravel::Result<std::path::PathBuf> {
-    let folder = laravel::config()
+/// Where Loom keeps Retros' evidence and scratch folders, in its home, outside every Project.
+fn retros_folder() -> std::path::PathBuf {
+    laravel::config()
         .section::<crate::config::loom::Loom>()
         .home_path()
-        .join("retros");
+        .join("retros")
+}
+
+/// Writes the evidence to a file of its own in Loom's home, outside every Project. Its path.
+async fn write_evidence(slug: &str, evidence: &str) -> laravel::Result<std::path::PathBuf> {
+    let folder = retros_folder();
     tokio::fs::create_dir_all(&folder).await?;
 
     let path = std::path::absolute(folder.join(format!("{slug}-{}.md", laravel::str::random(8).to_lowercase())))?;
     tokio::fs::write(&path, evidence).await?;
 
     Ok(path)
+}
+
+/// Everything a Retro reads about the Chat, as Markdown: its Transcript.
+async fn chat_evidence(chat: &Session, project: Option<&Project>) -> laravel::Result<String> {
+    let place = match project {
+        Some(project) => format!("in the Project {}", project.name),
+        None => "in no Project".to_owned(),
+    };
+    let mut text = format!(
+        "# Evidence for a Retro on the Chat \"{}\"\n\nThe Chat is {place}.\n\n## Transcript\n",
+        chat.title
+    );
+
+    text.push_str(&transcript_text(chat).await?);
+
+    Ok(text)
 }
 
 /// Everything a Retro reads about the Effort, as Markdown.
@@ -201,26 +330,33 @@ async fn sessions_text(effort: &Effort) -> laravel::Result<String> {
     let mut text = String::from("\n## Transcripts\n");
 
     for session in sessions {
-        text.push_str(&format!(
-            "\n### Session {}: {} ({} Session, {})\n",
-            session.id,
-            session.title,
-            session.kind,
-            crate::models::session::state::label(&session.state),
-        ));
+        text.push_str(&transcript_text(&session).await?);
+    }
 
-        let events = TranscriptEvent::query()
-            .filter(TranscriptEvent::session_id.eq(session.id))
-            .order_by(TranscriptEvent::seq.asc())
-            .get()
-            .await?;
+    Ok(text)
+}
 
-        for event in events {
-            if let Some(shown) = event_text(&event.kind, &event.data) {
-                text.push('\n');
-                text.push_str(&shown);
-                text.push('\n');
-            }
+/// The Session's Transcript, under a heading naming it.
+async fn transcript_text(session: &Session) -> laravel::Result<String> {
+    let mut text = format!(
+        "\n### Session {}: {} ({} Session, {})\n",
+        session.id,
+        session.title,
+        session.kind,
+        crate::models::session::state::label(&session.state),
+    );
+
+    let events = TranscriptEvent::query()
+        .filter(TranscriptEvent::session_id.eq(session.id))
+        .order_by(TranscriptEvent::seq.asc())
+        .get()
+        .await?;
+
+    for event in events {
+        if let Some(shown) = event_text(&event.kind, &event.data) {
+            text.push('\n');
+            text.push_str(&shown);
+            text.push('\n');
         }
     }
 
@@ -422,7 +558,41 @@ pub async fn of_effort(effort_id: i64) -> laravel::Result<Vec<Retro>> {
         .await
 }
 
-/// The Retro a Retro Session is, as its page shows it: with the Effort it looks back on.
+/// The line an Issue filed from the Retro ends with, naming the Chat or Effort it came from.
+pub async fn origin(retro: &Retro) -> laravel::Result<String> {
+    let came_from = match looked_back_on(retro).await? {
+        (Some(effort), _) => format!("{} (`{}`)", LookedBackOn::Effort(&effort).name(), effort.slug),
+        (None, Some(chat)) => format!("{} (Session {})", LookedBackOn::Chat(&chat).name(), chat.id),
+        (None, None) => "work Loom no longer has".to_owned(),
+    };
+
+    Ok(format!("_Filed by Loom from a Retro on {came_from}._"))
+}
+
+/// The Effort or the Chat Session the Retro looks back on, while Loom still has it.
+async fn looked_back_on(retro: &Retro) -> laravel::Result<(Option<Effort>, Option<Session>)> {
+    let effort = match retro.effort_id {
+        Some(effort_id) => Effort::find(effort_id).await?,
+        None => None,
+    };
+    let chat = match retro.chat_session_id {
+        Some(chat_session_id) => Session::find(chat_session_id).await?,
+        None => None,
+    };
+
+    Ok((effort, chat))
+}
+
+/// The Chat's Retros, latest first, as its page lists them.
+pub async fn of_chat(chat_session_id: i64) -> laravel::Result<Vec<Retro>> {
+    Retro::query()
+        .filter(Retro::chat_session_id.eq(chat_session_id))
+        .order_by(Retro::id.desc())
+        .get()
+        .await
+}
+
+/// The Retro a Retro Session is, as its page shows it: with the Chat or Effort it looks back on.
 pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
     if session.kind != kind::RETRO {
         return Ok(None);
@@ -431,16 +601,14 @@ pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
     let Some(retro) = Retro::first_where(Retro::session_id.eq(session.id)).await? else {
         return Ok(None);
     };
-    let effort = match retro.effort_id {
-        Some(effort_id) => Effort::find(effort_id).await?,
-        None => None,
-    };
+    let (effort, chat) = looked_back_on(&retro).await?;
 
     Ok(Some(json!({
         "id": retro.id,
         "filed": retro.filed,
         "created_at": retro.created_at,
         "effort": effort.map(|effort| json!({ "id": effort.id, "title": effort.title })),
+        "chat": chat.map(|chat| json!({ "id": chat.id, "title": chat.title })),
     })))
 }
 

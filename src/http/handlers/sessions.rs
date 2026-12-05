@@ -30,10 +30,28 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
     let commit = commits::summary(&session).await?;
     let triage = triage::of_session(&session).await?;
     let retro = retros::of_session(&session).await?;
+    // A Chat lists the Retros that looked back on it, and offers one where it could file somewhere.
+    let (retros, can_retro) = match session.kind.as_str() {
+        kind::CHAT => {
+            let chat_project = match session.project_id {
+                Some(project_id) => Project::find(project_id).await?,
+                None => None,
+            };
+
+            (
+                retros::of_chat(session.id).await?,
+                retros::can_file(chat_project.as_ref()).await?,
+            )
+        }
+        _ => (Vec::new(), false),
+    };
 
     Ok(inertia::render(
         "Sessions/Show",
-        props! { session, project, effort, map, triage, retro, details, changes, commit, claude => hub.info(session.account_id) },
+        props! {
+            session, project, effort, map, triage, retro, retros, can_retro, details, changes, commit,
+            claude => hub.info(session.account_id),
+        },
     ))
 }
 
@@ -42,12 +60,17 @@ pub async fn destroy(session: Session, hub: Inject<SessionHub>) -> laravel::Resu
     hub.end(session.id).await?;
     triage::session_ended(&session).await?;
 
-    let looked_back_on = match session.kind.as_str() {
-        kind::RETRO => Retro::first_where(Retro::session_id.eq(session.id))
-            .await?
-            .and_then(|retro| retro.effort_id),
+    let retro = match session.kind.as_str() {
+        kind::RETRO => Retro::first_where(Retro::session_id.eq(session.id)).await?,
         _ => None,
     };
+
+    // An ended Retro goes back to the Chat it looked back on.
+    if let Some(chat_session_id) = retro.as_ref().and_then(|retro| retro.chat_session_id) {
+        return Ok(Redirect::to(format!("/sessions/{chat_session_id}")));
+    }
+
+    let looked_back_on = retro.and_then(|retro| retro.effort_id);
 
     Ok(Redirect::to(
         match (session.effort_id.or(looked_back_on), session.map_id, session.project_id) {

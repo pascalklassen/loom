@@ -165,7 +165,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
             gates => config.gates,
             gate_runs,
             retros => retros::of_effort(effort.id).await?,
-            can_retro => retros::can_file(&project).await?,
+            can_retro => retros::can_file(Some(&project)).await?,
         },
     ))
 }

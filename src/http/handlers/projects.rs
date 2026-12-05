@@ -169,7 +169,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
         .get()
         .await?;
 
-    let standing_of = project.clone();
+    let project_for_checkout = project.clone();
 
     Ok(inertia::render(
         "Projects/Show",
@@ -192,7 +192,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
                 },
             }),
             checkout => inertia::defer(async move || {
-                Ok::<_, laravel::Error>(checkout::standing(&standing_of).await)
+                Ok::<_, laravel::Error>(checkout::standing(&project_for_checkout).await)
             }),
             config,
             chats,

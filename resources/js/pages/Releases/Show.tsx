@@ -183,7 +183,12 @@ export default function Show({
                 <p className="-mb-4 text-sm text-muted-foreground">{stateDescriptions[release.state]}</p>
 
                 {release.fast_forward_failed !== null && (
-                    <FastForwardFailed reason={release.fast_forward_failed} projectId={project.id} />
+                    <FastForwardFailed
+                        landed="Published."
+                        baseBranch={project.base_branch}
+                        reason={release.fast_forward_failed}
+                        projectId={project.id}
+                    />
                 )}
 
                 {release.error !== null && (

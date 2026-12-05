@@ -917,6 +917,7 @@ pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
         "busy": triage.busy,
         "error": triage.error,
         "fast_forward_failed": triage.fast_forward_failed,
+        "base_branch": config.base_branch,
         "pr_url": triage.pr_url,
         "drafts": drafts,
     })))

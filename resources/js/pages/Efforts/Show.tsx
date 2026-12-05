@@ -391,6 +391,8 @@ export default function Show(props: EffortPageProps) {
 
             {effort.fast_forward_failed !== null && (
                 <FastForwardFailed
+                    landed="Merged."
+                    baseBranch={project.base_branch}
                     reason={effort.fast_forward_failed}
                     projectId={project.id}
                     className="shrink-0 border-b px-4 py-1.5"

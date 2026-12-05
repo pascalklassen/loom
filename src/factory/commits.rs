@@ -58,6 +58,7 @@ pub struct Approved<'a> {
 struct Target {
     project: Project,
     working_copy: WorkingCopy,
+    _changing: checkout::Changing,
 }
 
 /// Where the Chat's Project stands for the Chat page: its version control, why a Commit can't
@@ -151,7 +152,6 @@ pub async fn draft(session: &Session, paths: &[String]) -> laravel::Result<Strin
 /// later one succeeds.
 pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>) -> laravel::Result<Value> {
     let target = target(session).await?;
-    checkout::forget(&target.project.path);
     ensure_committable(&target).await?;
 
     let working_copy = &target.working_copy;
@@ -219,7 +219,6 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
 /// Pushes what an earlier Commit couldn't.
 pub async fn retry_push(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
     let target = target(session).await?;
-    checkout::forget(&target.project.path);
 
     let WorkingCopy::Git(git) = &target.working_copy else {
         laravel::abort!(409, "Only git pushes; in SVN, commit again.");
@@ -239,7 +238,6 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
     }
 
     let target = target(session).await?;
-    checkout::forget(&target.project.path);
     let working_copy = &target.working_copy;
     let pulled = match working_copy.pull().await {
         Ok(pulled) => pulled,
@@ -368,21 +366,7 @@ async fn hand_to_a_chat(
         return hub.send(session.id, task).await;
     }
 
-    let resolver = hub
-        .create(NewSession {
-            project_id: Some(project.id),
-            effort_id: None,
-            ticket_id: None,
-            map_id: None,
-            decision_id: None,
-            kind: kind::CHAT,
-            title: format!("Resolve the conflicts in {listed}").chars().take(80).collect(),
-            cwd: project.path.clone(),
-            permission_mode: session.permission_mode.clone(),
-            model: session.model.clone(),
-            reasoning_level: session.reasoning_level.clone(),
-        })
-        .await?;
+    let resolver = start_resolver(hub, project, files, Some(session)).await?;
 
     if left.is_some() {
         record_unpublished(hub, session.id, None).await?;
@@ -399,6 +383,33 @@ async fn hand_to_a_chat(
     .await?;
 
     hub.send(resolver.id, task).await
+}
+
+/// Starts a new Chat in the Project to resolve the conflicts a Pull left in the files, set up as
+/// the Chat it takes over from, if any. The caller sends it its task.
+pub(super) async fn start_resolver(
+    hub: &SessionHub,
+    project: &Project,
+    files: &[String],
+    taking_over: Option<&Session>,
+) -> laravel::Result<Session> {
+    hub.create(NewSession {
+        project_id: Some(project.id),
+        effort_id: None,
+        ticket_id: None,
+        map_id: None,
+        decision_id: None,
+        kind: kind::CHAT,
+        title: format!("Resolve the conflicts in {}", files.join(", "))
+            .chars()
+            .take(80)
+            .collect(),
+        cwd: project.path.clone(),
+        permission_mode: taking_over.map_or_else(|| "default".to_owned(), |session| session.permission_mode.clone()),
+        model: taking_over.and_then(|session| session.model.clone()),
+        reasoning_level: taking_over.and_then(|session| session.reasoning_level.clone()),
+    })
+    .await
 }
 
 /// Keeps why the Chat's work isn't published yet on the Chat, or forgets it once it is.
@@ -458,7 +469,11 @@ async fn target(session: &Session) -> laravel::Result<Target> {
         laravel::abort!(409, "{}", no_version_control());
     };
 
-    Ok(Target { project, working_copy })
+    Ok(Target {
+        _changing: checkout::changing(&project.path),
+        project,
+        working_copy,
+    })
 }
 
 /// Refuses a Commit the working copy can't take now, such as one mid-rebase.
@@ -647,7 +662,7 @@ fn tail(text: &str, limit: usize) -> &str {
     &text[start..]
 }
 
-fn first_line(text: &str) -> &str {
+pub(super) fn first_line(text: &str) -> &str {
     text.lines()
         .map(str::trim)
         .find(|line| !line.is_empty())

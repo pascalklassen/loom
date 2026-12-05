@@ -6,41 +6,50 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use laravel::model::update;
-
+use super::commits::{self, first_line};
 use super::gates::Checked;
+use super::git;
 use super::working_copy::{Pulled, Standing, WorkingCopy};
-use super::{commits, git};
-use crate::models::session::kind;
-use crate::models::{Effort, Map, Project, Release, Session, Triage};
-use crate::sessions::{NewSession, SessionHub};
+use crate::models::{Project, Session};
+use crate::sessions::SessionHub;
 
 /// How long the Project page shows what the remote last said. Any change anywhere reloads the
 /// page, and each look asks the remote over the network.
 const STANDING_KEPT: Duration = Duration::from_secs(30);
 
-static STANDINGS: LazyLock<Mutex<HashMap<String, (Instant, Standing)>>> = LazyLock::new(Default::default);
+static STANDINGS: LazyLock<Mutex<HashMap<String, Kept>>> = LazyLock::new(Default::default);
+
+/// What the Project page last learned about a checkout, and how many times Loom has changed the
+/// checkout since Loom started, so a look that began before a change doesn't keep what it saw.
+#[derive(Default)]
+struct Kept {
+    changes: u64,
+    last: Option<(Instant, Standing)>,
+}
+
+/// Held while Loom changes a checkout. Once it drops, the Project page asks the checkout afresh.
+pub struct Changing(String);
+
+impl Drop for Changing {
+    fn drop(&mut self) {
+        if let Ok(mut standings) = STANDINGS.lock() {
+            let kept = standings.entry(std::mem::take(&mut self.0)).or_default();
+            kept.changes += 1;
+            kept.last = None;
+        }
+    }
+}
+
+/// Marks the checkout at `path` as being changed by Loom, until what is returned drops.
+pub fn changing(path: &str) -> Changing {
+    Changing(path.to_owned())
+}
 
 /// Fast-forwards the checkout after `landed` reached the remote's Base branch, and keeps why it
 /// couldn't on what landed, for its page to say.
 pub async fn fast_forward_after(landed: Checked, project: &Project, base: &str) -> laravel::Result<()> {
     let failed = fast_forward(project, base).await;
-
-    match landed {
-        Checked::Effort { effort_id, .. } => {
-            update!(Effort::query().filter(Effort::id.eq(effort_id)) { fast_forward_failed: failed }).await?;
-        }
-        Checked::Map(map_id) => {
-            update!(Map::query().filter(Map::id.eq(map_id)) { fast_forward_failed: failed }).await?;
-        }
-        Checked::Triage(triage_id) => {
-            update!(Triage::query().filter(Triage::id.eq(triage_id)) { fast_forward_failed: failed }).await?;
-        }
-        Checked::Release(release_id) => {
-            update!(Release::query().filter(Release::id.eq(release_id)) { fast_forward_failed: failed }).await?;
-        }
-    }
-
+    landed.record_fast_forward(failed).await?;
     landed.announce(&*laravel::resolve::<SessionHub>().await?);
 
     Ok(())
@@ -51,7 +60,7 @@ pub async fn fast_forward_after(landed: Checked, project: &Project, base: &str) 
 /// checked out. Returns why the checkout was left alone, when it had to be.
 pub async fn fast_forward(project: &Project, base: &str) -> Option<String> {
     let path = project.path.as_str();
-    forget(path);
+    let _changing = changing(path);
 
     let local = format!("refs/heads/{base}");
     let remote = format!("refs/remotes/origin/{base}");
@@ -105,26 +114,28 @@ pub async fn standing(project: &Project) -> Option<Standing> {
         return None;
     }
 
-    if let Some((at, standing)) = STANDINGS.lock().ok()?.get(&project.path)
-        && at.elapsed() < STANDING_KEPT
-    {
-        return Some(standing.clone());
-    }
+    let changes = {
+        let mut standings = STANDINGS.lock().ok()?;
+        let kept = standings.entry(project.path.clone()).or_default();
+        if let Some((at, standing)) = &kept.last
+            && at.elapsed() < STANDING_KEPT
+        {
+            return Some(standing.clone());
+        }
+
+        kept.changes
+    };
 
     let standing = WorkingCopy::of(&project.path)?.standing().await;
 
     if let Ok(mut standings) = STANDINGS.lock() {
-        standings.insert(project.path.clone(), (Instant::now(), standing.clone()));
+        let kept = standings.entry(project.path.clone()).or_default();
+        if kept.changes == changes {
+            kept.last = Some((Instant::now(), standing.clone()));
+        }
     }
 
     Some(standing)
-}
-
-/// Forgets what the remote last said about the checkout at `path`, once Loom changed it.
-pub fn forget(path: &str) {
-    if let Ok(mut standings) = STANDINGS.lock() {
-        standings.remove(path);
-    }
 }
 
 /// Brings the Project's checkout level with its remote, as a Chat's Pull does: git rebases the
@@ -146,8 +157,10 @@ pub async fn pull(hub: &SessionHub, project: &Project) -> laravel::Result<Option
         laravel::abort!(409, "{refused}");
     }
 
-    let pulled = working_copy.pull().await;
-    forget(&project.path);
+    let pulled = {
+        let _changing = changing(&project.path);
+        working_copy.pull().await
+    };
 
     let (files, task) = match pulled {
         Ok(Pulled::Clean) => return Ok(None),
@@ -167,24 +180,7 @@ pub async fn pull(hub: &SessionHub, project: &Project) -> laravel::Result<Option
         Err(error) => laravel::abort!(409, "The pull failed: {}", first_line(&error)),
     };
 
-    let resolver = hub
-        .create(NewSession {
-            project_id: Some(project.id),
-            effort_id: None,
-            ticket_id: None,
-            map_id: None,
-            decision_id: None,
-            kind: kind::CHAT,
-            title: format!("Resolve the conflicts in {}", files.join(", "))
-                .chars()
-                .take(80)
-                .collect(),
-            cwd: project.path.clone(),
-            permission_mode: "default".to_owned(),
-            model: None,
-            reasoning_level: None,
-        })
-        .await?;
+    let resolver = commits::start_resolver(hub, project, &files, None).await?;
     hub.send(resolver.id, &task).await?;
 
     Ok(Some(resolver))
@@ -200,11 +196,4 @@ async fn is_ancestor(path: &str, ancestor: &str, of: &str) -> bool {
     git::run(path, &["merge-base", "--is-ancestor", ancestor, of])
         .await
         .is_ok_and(|result| result.successful())
-}
-
-fn first_line(text: &str) -> &str {
-    text.lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_default()
 }

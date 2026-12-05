@@ -65,6 +65,7 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
                 "name": project.name,
                 "folder": project.is_folder(),
                 "tracker": config.tracker,
+                "base_branch": config.base_branch,
             }),
             claude => hub.info(Account::current_id().await?),
             decisions => charted(&maps::decisions_of(map.id).await?, &config),

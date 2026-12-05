@@ -592,6 +592,8 @@ export type SessionTriage = {
     error: string | null;
     /** Why the checkout's Base branch was left behind after the Triage's documents landed. */
     fast_forward_failed: string | null;
+    /** The Project's Base branch, which the Triage's documents land on. */
+    base_branch: string;
     pr_url: string | null;
     /** Newest first. */
     drafts: Draft[];

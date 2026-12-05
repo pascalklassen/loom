@@ -1502,6 +1502,7 @@ async fn merge_pull_request(landing: &Landing<'_>, project: &Project, config: &P
 /// method, with the landing's message as the merge or squash commit's message. A merge that
 /// conflicts is undone, leaving the checkout as it was.
 async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let _changing = checkout::changing(&project.path);
     let message = ["-m", landing.message.as_str()];
     let branch = landing.branch;
 

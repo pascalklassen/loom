@@ -8,8 +8,8 @@ use laravel::process::{Process, ProcessTimedOut};
 
 use super::git;
 use super::project_config::{Gate, timeout_seconds};
-use crate::models::GateRun;
 use crate::models::gate_run::status;
+use crate::models::{Effort, GateRun, Map, Release, Triage};
 use crate::sessions::SessionHub;
 
 /// Gates run without a terminal, so tools print no colour unless told to. A Gate that wants plain
@@ -42,6 +42,27 @@ impl Checked {
             Self::Map(map_id) => hub.changed("maps", map_id),
             Self::Triage(triage_id) => hub.changed("triages", triage_id),
         }
+    }
+
+    /// Keeps why the checkout's Base branch couldn't be Fast-forwarded after this landed, or
+    /// forgets it once it could.
+    pub async fn record_fast_forward(self, failed: Option<String>) -> laravel::Result<()> {
+        match self {
+            Self::Effort { effort_id, .. } => {
+                update!(Effort::query().filter(Effort::id.eq(effort_id)) { fast_forward_failed: failed }).await?;
+            }
+            Self::Release(release_id) => {
+                update!(Release::query().filter(Release::id.eq(release_id)) { fast_forward_failed: failed }).await?;
+            }
+            Self::Map(map_id) => {
+                update!(Map::query().filter(Map::id.eq(map_id)) { fast_forward_failed: failed }).await?;
+            }
+            Self::Triage(triage_id) => {
+                update!(Triage::query().filter(Triage::id.eq(triage_id)) { fast_forward_failed: failed }).await?;
+            }
+        }
+
+        Ok(())
     }
 
     /// The most recent run of each of the trigger's Gates on what this names.

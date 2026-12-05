@@ -116,6 +116,27 @@ async fn the_project_page_shows_how_far_behind_the_checkout_is_and_pulls_it_leve
 }
 
 #[laravel::test]
+async fn what_the_page_saw_while_loom_changed_the_checkout_is_forgotten_once_it_is_done(app: Application) {
+    let (project, work, remote) = project_with_remote("standing-while-changing").await;
+    push_from_elsewhere(&remote, "elsewhere.txt", "theirs
+");
+    let look = async || {
+        app.get(format!("/projects/{}", project.id))
+            .await
+            .assert_inertia()
+            .load_deferred_props()
+            .await
+    };
+
+    let changing = checkout::changing(&project.path);
+    look().await.equals("checkout.behind", 1);
+    git(&work, &["pull", "-q", "--ff-only"]);
+    drop(changing);
+
+    look().await.equals("checkout.behind", 0);
+}
+
+#[laravel::test]
 async fn conflicts_from_the_projects_pull_go_to_a_new_chat(app: Application) {
     let (project, work, remote) = project_with_remote("pull-conflict").await;
     std::fs::write(work.join("README.md"), "# Mine\n").unwrap();

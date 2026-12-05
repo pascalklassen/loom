@@ -119,7 +119,8 @@ switch (`${noun} ${verb}`) {
         break;
     case 'pr merge': {
         // Lands the pull request's branch on its base, as a fast-forward of the remote's branch.
-        const pull = (github.pulls ?? []).find((pull) => pull.number === Number(rest[0])) ?? fail(`no pull request ${rest[0]}`);
+        const pull =
+            (github.pulls ?? []).find((pull) => pull.number === Number(rest[0])) ?? fail(`no pull request ${rest[0]}`);
         execFileSync('git', ['push', '-q', 'origin', `refs/heads/${pull.head}:refs/heads/${pull.base ?? 'main'}`], {
             stdio: 'ignore',
         });

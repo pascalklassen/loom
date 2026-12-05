@@ -46,7 +46,12 @@ export function TriageOutcome({ triage }: { triage: SessionTriage }) {
                 </p>
             )}
             {triage.fast_forward_failed !== null && (
-                <FastForwardFailed reason={triage.fast_forward_failed} projectId={triage.project_id} />
+                <FastForwardFailed
+                    landed="The Triage's documents landed."
+                    baseBranch={triage.base_branch}
+                    reason={triage.fast_forward_failed}
+                    projectId={triage.project_id}
+                />
             )}
             {triage.error !== null && (
                 <p role="alert" className="flex items-start gap-2 text-destructive">

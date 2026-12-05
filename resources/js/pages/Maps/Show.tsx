@@ -79,7 +79,7 @@ type ShowProps = {
         issue_number: number | null;
         issue_url: string | null;
     };
-    project: { id: number; name: string; folder: boolean; tracker: Tracker };
+    project: { id: number; name: string; folder: boolean; tracker: Tracker; base_branch: string };
     claude: ClaudeInfo;
     decisions: {
         /** Resolved, in the order they were charted. */
@@ -587,6 +587,8 @@ export default function Show({ map, project, claude, decisions, drafts, efforts,
 
             {map.fast_forward_failed !== null && (
                 <FastForwardFailed
+                    landed="The Map's documents landed."
+                    baseBranch={project.base_branch}
                     reason={map.fast_forward_failed}
                     projectId={project.id}
                     className="shrink-0 border-b px-4 py-1.5"

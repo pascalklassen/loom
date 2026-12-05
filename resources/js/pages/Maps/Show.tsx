@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/components/effort/DraftDecision';
 import { PanelColumn, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
 import { Markdown } from '@/components/Markdown';
 import { PageHeader } from '@/components/PageHeader';
@@ -13,9 +14,26 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
-import { sessionsOfKind } from '@/lib/effort';
-import { mapStateLabels } from '@/lib/labels';
-import type { ClaudeInfo, EffortSession, MapState } from '@/types';
+import { mapPayload, sessionsOfKind } from '@/lib/effort';
+import { decisionKindLabels, mapStateLabels } from '@/lib/labels';
+import type { ClaudeInfo, DecisionKind, DecisionState, Draft, EffortSession, MapDraftPayload, MapState } from '@/types';
+
+/** A charted Decision, with the Decisions blocking it by name. */
+type ShownDecision = {
+    id: number;
+    title: string;
+    question: string;
+    kind: DecisionKind;
+    hitl: boolean;
+    state: DecisionState;
+    answer: string | null;
+    /** The answer in one line. */
+    gist: string | null;
+    prototype_branch: string | null;
+    blocked_by: string[];
+    /** The blockers not resolved or ruled out yet. */
+    waits_on: string[];
+};
 
 type ShowProps = {
     map: {
@@ -36,6 +54,16 @@ type ShowProps = {
     };
     project: { id: number; name: string; folder: boolean };
     claude: ClaudeInfo;
+    decisions: {
+        /** Resolved, in the order they were charted. */
+        so_far: ShownDecision[];
+        /** Open or running, with nothing blocking them. */
+        frontier: ShownDecision[];
+        blocked: ShownDecision[];
+        ruled_out: ShownDecision[];
+    };
+    /** The Map's Drafts, newest first. */
+    drafts: Draft[];
     sessions: EffortSession[];
 };
 
@@ -58,10 +86,55 @@ function List({ items }: { items: string[] }) {
     );
 }
 
-/** The Map at low resolution: what it set out from, and what Charting has fixed so far. */
-function Overview({ map }: Pick<ShowProps, 'map'>) {
+function KindLine({ kind, hitl, children }: { kind: DecisionKind; hitl: boolean; children?: ReactNode }) {
     return (
-        <PanelColumn>
+        <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            <span>
+                {decisionKindLabels[kind]} · {hitl ? 'HITL' : 'AFK'}
+            </span>
+            {children}
+        </span>
+    );
+}
+
+/** A Decision by name, with its question behind it. */
+function DecisionItem({ decision, children }: { decision: ShownDecision; children?: ReactNode }) {
+    return (
+        <li>
+            <details className="group">
+                <summary className="flex cursor-pointer list-none flex-col gap-0.5 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                    <span className="text-sm font-medium">{decision.title}</span>
+                    <KindLine kind={decision.kind} hitl={decision.hitl}>
+                        {children}
+                    </KindLine>
+                </summary>
+                <div className="flex flex-col gap-2 px-2 pt-1 pb-2">
+                    <Markdown className="text-sm">{decision.question}</Markdown>
+                    {decision.answer !== null && <Markdown className="text-sm">{decision.answer}</Markdown>}
+                </div>
+            </details>
+        </li>
+    );
+}
+
+function Decisions({ decisions, line }: { decisions: ShownDecision[]; line: (decision: ShownDecision) => ReactNode }) {
+    return (
+        <ul className="-mx-2 flex flex-col">
+            {decisions.map((decision) => (
+                <DecisionItem key={decision.id} decision={decision}>
+                    {line(decision)}
+                </DecisionItem>
+            ))}
+        </ul>
+    );
+}
+
+/** The Map at low resolution: where it leads, the Decisions on the way there, and the fog left. */
+function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
+    const outOfScope = [...map.out_of_scope, ...decisions.ruled_out.map((decision) => decision.title)];
+
+    return (
+        <>
             <Part title="Idea">
                 <Markdown className="text-sm">{map.idea}</Markdown>
             </Part>
@@ -75,14 +148,35 @@ function Overview({ map }: Pick<ShowProps, 'map'>) {
                     <Markdown className="text-sm">{map.notes}</Markdown>
                 </Part>
             )}
+            {decisions.so_far.length > 0 && (
+                <Part title="Decisions so far">
+                    <Decisions decisions={decisions.so_far} line={(decision) => decision.gist} />
+                </Part>
+            )}
+            {decisions.frontier.length > 0 && (
+                <Part title="Frontier">
+                    <Decisions
+                        decisions={decisions.frontier}
+                        line={(decision) => (decision.state === 'running' ? 'Running' : null)}
+                    />
+                </Part>
+            )}
+            {decisions.blocked.length > 0 && (
+                <Part title="Blocked">
+                    <Decisions
+                        decisions={decisions.blocked}
+                        line={(decision) => `Waiting on ${decision.waits_on.join(', ')}`}
+                    />
+                </Part>
+            )}
             {map.fog.length > 0 && (
                 <Part title="Not yet specified">
                     <List items={map.fog} />
                 </Part>
             )}
-            {map.out_of_scope.length > 0 && (
+            {outOfScope.length > 0 && (
                 <Part title="Out of scope">
-                    <List items={map.out_of_scope} />
+                    <List items={outOfScope} />
                 </Part>
             )}
             {map.destination === null && map.state === 'charting' && (
@@ -91,11 +185,90 @@ function Overview({ map }: Pick<ShowProps, 'map'>) {
                     there.
                 </p>
             )}
+        </>
+    );
+}
+
+/** The Map as its Charting Session drafted it, for the user to approve or send back. */
+function Drafted({ charted }: { charted: MapDraftPayload }) {
+    return (
+        <>
+            <Part title="Destination">
+                <Markdown className="text-sm">{charted.destination}</Markdown>
+            </Part>
+            {charted.notes !== null && (
+                <Part title="Notes">
+                    <Markdown className="text-sm">{charted.notes}</Markdown>
+                </Part>
+            )}
+            <Part title="Decisions">
+                <ul className="-mx-2 flex flex-col">
+                    {charted.decisions.map((decision) => {
+                        const blockers = decision.blocked_by
+                            .map((position) => charted.decisions[position - 1]?.title)
+                            .filter((title) => title !== undefined);
+
+                        return (
+                            <li key={decision.title}>
+                                <details className="group">
+                                    <summary className="flex cursor-pointer list-none flex-col gap-0.5 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+                                        <span className="text-sm font-medium">{decision.title}</span>
+                                        <KindLine kind={decision.kind} hitl={decision.hitl}>
+                                            {blockers.length > 0 && <span>Blocked by {blockers.join(', ')}</span>}
+                                        </KindLine>
+                                    </summary>
+                                    <Markdown className="px-2 pt-1 pb-2 text-sm">{decision.question}</Markdown>
+                                </details>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </Part>
+            {charted.fog.length > 0 && (
+                <Part title="Not yet specified">
+                    <List items={charted.fog} />
+                </Part>
+            )}
+            {charted.out_of_scope.length > 0 && (
+                <Part title="Out of scope">
+                    <List items={charted.out_of_scope} />
+                </Part>
+            )}
+        </>
+    );
+}
+
+/** The Map's side: its drafted chart while Charting has one in front of the user, the charted Map otherwise. */
+function Overview({ map, decisions, drafts }: Pick<ShowProps, 'map' | 'decisions' | 'drafts'>) {
+    const latest = drafts[0];
+    const drafted = latest === undefined || latest.status === 'approved' ? null : mapPayload(latest);
+
+    if (map.state !== 'charting' || drafted === null) {
+        return (
+            <PanelColumn>
+                <Charted map={map} decisions={decisions} />
+            </PanelColumn>
+        );
+    }
+
+    return (
+        <PanelColumn footer={latest?.status === 'pending' ? <DraftDecision draft={latest} /> : undefined}>
+            {latest !== undefined && <DraftStatusLine draft={latest} />}
+            {latest?.status === 'changes_requested' && (
+                <div className="flex flex-col gap-2">
+                    <DraftFeedback draft={latest} />
+                    <p className="text-xs text-muted-foreground">
+                        Claude Code is reworking the Map and will submit it again.
+                    </p>
+                </div>
+            )}
+            <Drafted charted={drafted} />
+            <EarlierDrafts drafts={drafts.slice(1)} />
         </PanelColumn>
     );
 }
 
-export default function Show({ map, project, claude, sessions }: ShowProps) {
+export default function Show({ map, project, claude, decisions, drafts, sessions }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const over = map.ended_at !== null || map.state === 'done';
@@ -177,7 +350,7 @@ export default function Show({ map, project, claude, sessions }: ShowProps) {
             <div className="flex min-h-0 flex-1 flex-col">
                 <SplitPanel
                     asideLabel="Map"
-                    aside={<Overview map={map} />}
+                    aside={<Overview map={map} decisions={decisions} drafts={drafts} />}
                     session={
                         <SessionPane
                             sessions={sessionsOfKind(sessions, 'chart')}

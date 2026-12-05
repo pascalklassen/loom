@@ -18,6 +18,7 @@
         "./skills/implement",
         "./skills/tdd",
         "./skills/code-review",
-        "./skills/pr"
+        "./skills/pr",
+        "./skills/wayfinder"
     ]
 }

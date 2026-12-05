@@ -12,6 +12,9 @@ export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'r
 export type Route = 'full' | 'quick' | 'bug';
 /** Where a Map stands: charting its Decisions, resolving them, handing off its Efforts, or done. */
 export type MapState = 'charting' | 'wayfinding' | 'handing_off' | 'done';
+/** What resolving a Decision takes. */
+export type DecisionKind = 'research' | 'prototype' | 'grilling' | 'task';
+export type DecisionState = 'open' | 'running' | 'resolved' | 'out_of_scope';
 export type TicketState = 'pending' | 'running' | 'checking' | 'done' | 'stuck';
 export type DraftStatus = 'pending' | 'approved' | 'changes_requested' | 'superseded';
 export type GateStatus = 'running' | 'passed' | 'failed' | 'errored';
@@ -308,9 +311,27 @@ export type DraftTicket = {
 
 export type TicketsDraftPayload = { tickets: DraftTicket[] };
 
+export type DraftedDecision = {
+    title: string;
+    question: string;
+    kind: DecisionKind;
+    /** Whether it needs the user in the loop, rather than Claude Code alone. */
+    hitl: boolean;
+    /** 1-based positions of the Decisions blocking this one. */
+    blocked_by: number[];
+};
+
+export type MapDraftPayload = {
+    destination: string;
+    notes: string | null;
+    fog: string[];
+    out_of_scope: string[];
+    decisions: DraftedDecision[];
+};
+
 export type Draft = {
     id: number;
-    kind: 'spec' | 'tickets';
+    kind: 'spec' | 'tickets' | 'map';
     status: DraftStatus;
     feedback: string | null;
     payload: unknown;

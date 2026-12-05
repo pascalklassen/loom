@@ -336,45 +336,21 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
 /// Applies the user's decision on a Draft: an approved one becomes the Effort's Spec or Tickets and
 /// is published, and a rejected one goes back to its Session with the user's comment.
 pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<String>) -> laravel::Result<()> {
-    if draft.status != draft_status::PENDING {
-        laravel::abort!(409, "This Draft has already been decided.");
-    }
-
-    let hub = hub().await?;
     let what = if draft.kind == draft_kind::SPEC {
         "Spec"
     } else {
         "Tickets"
     };
 
-    if !approve {
-        let feedback = feedback.unwrap_or_default();
-
-        update!(draft {
-            status: draft_status::CHANGES_REQUESTED,
-            feedback: &feedback
-        })
-        .await?;
-        hub.send(
-            draft.session_id,
-            &format!(
-                "Changes requested on the {what} Draft:\n\n{feedback}\n\nRevise it and submit the whole of it again."
-            ),
-        )
-        .await?;
-        hub.changed("efforts", draft.effort_id);
-
+    if !settle_draft(&mut draft, what, approve, feedback).await? {
         return Ok(());
     }
 
-    update!(draft {
-        status: draft_status::APPROVED
-    })
-    .await?;
-    hub.notice(draft.session_id, &format!("You approved the {what}."), "info")
-        .await?;
-
-    let mut effort = Effort::find_or_fail(draft.effort_id).await?;
+    let hub = hub().await?;
+    let effort_id = draft
+        .effort_id
+        .ok_or_else(|| laravel::Error::msg("this Draft belongs to no Effort"))?;
+    let mut effort = Effort::find_or_fail(effort_id).await?;
 
     if draft.kind == draft_kind::SPEC {
         let title = draft.payload["title"].as_str().unwrap_or(&effort.title).to_owned();
@@ -419,6 +395,54 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
     hub.changed("efforts", effort.id);
 
     Ok(())
+}
+
+/// Marks a pending Draft as the user decided it, and says whether they approved it. One sent back
+/// goes to its Session with their comment, to be reworked and submitted again.
+pub(super) async fn settle_draft(
+    draft: &mut Draft,
+    what: &str,
+    approve: bool,
+    feedback: Option<String>,
+) -> laravel::Result<bool> {
+    if draft.status != draft_status::PENDING {
+        laravel::abort!(409, "This Draft has already been decided.");
+    }
+
+    let hub = hub().await?;
+
+    if approve {
+        update!(draft {
+            status: draft_status::APPROVED
+        })
+        .await?;
+        hub.notice(draft.session_id, &format!("You approved the {what}."), "info")
+            .await?;
+
+        return Ok(true);
+    }
+
+    let feedback = feedback.unwrap_or_default();
+
+    update!(draft {
+        status: draft_status::CHANGES_REQUESTED,
+        feedback: &feedback
+    })
+    .await?;
+    hub.send(
+        draft.session_id,
+        &format!("Changes requested on the {what} Draft:\n\n{feedback}\n\nRevise it and submit the whole of it again."),
+    )
+    .await?;
+
+    if let Some(effort_id) = draft.effort_id {
+        hub.changed("efforts", effort_id);
+    }
+    if let Some(map_id) = draft.map_id {
+        hub.changed("maps", map_id);
+    }
+
+    Ok(false)
 }
 
 /// Starts every Ticket whose blockers are done, up to the Project's parallel limit.

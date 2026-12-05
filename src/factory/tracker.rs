@@ -1,6 +1,7 @@
-//! Where Loom publishes an Effort's Spec and Tickets: GitHub issues, or Markdown files the Local
-//! Tracker renders from the database and commits on the Effort's branch. The Stages publish only
-//! through here, so another Tracker is added here alone.
+//! Where Loom publishes an Effort's Spec and Tickets, and a Map with its Decisions: GitHub issues,
+//! or Markdown files the Local Tracker renders from the database and commits on the Effort's or the
+//! Map's branch. The Stages and Maps publish only through here, so another Tracker is added here
+//! alone.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -9,10 +10,13 @@ use laravel::model::update;
 use serde::Serialize;
 
 use super::efforts::{checklist, slugify, tickets_of};
+use super::maps::decisions_of;
 use super::project_config::{ProjectConfig, Tracker};
 use super::{git, github};
+use crate::models::decision::state as decision_state;
+use crate::models::map::state as map_state;
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Effort, Project, Ticket};
+use crate::models::{Decision, Effort, Map, Project, Ticket};
 
 /// Publishes the Effort's approved Spec.
 pub async fn publish_spec(effort_id: i64) -> laravel::Result<()> {
@@ -129,6 +133,32 @@ pub async fn ended(effort: &Effort, project: &Project, config: &ProjectConfig) {
         if let Err(error) = github::close_issue_not_planned(&project.path, issue).await {
             laravel::report(error);
         }
+    }
+}
+
+/// Publishes the Map as it now stands, from its approval on. The Local Tracker renders the Map and
+/// each of its Decisions in wayfinder's layout and commits them on the Map's branch, so they reach
+/// the Base branch with the Map's merge. A failure is reported, never in the way of the Map: the
+/// next change publishes every file again.
+pub async fn map_changed(map_id: i64, message: &str) {
+    let published = async {
+        let map = Map::find_or_fail(map_id).await?;
+        let project = Project::find_or_fail(map.project_id).await?;
+        let config = super::project_config::load(&project).await;
+
+        if config.tracker != Tracker::Local
+            || map.is_over()
+            || map.state == map_state::CHARTING
+            || !Path::new(&map.worktree_path).is_dir()
+        {
+            return Ok(());
+        }
+
+        publish_map_files(&map, &config, message).await
+    };
+
+    if let Err(error) = published.await {
+        laravel::report(error);
     }
 }
 
@@ -258,7 +288,7 @@ async fn publish_files(
     }
 
     write_spec(effort, config, &tickets, status).await?;
-    commit(effort, config, message).await
+    commit(&effort.worktree_path, &folder(effort, config), message).await
 }
 
 #[derive(Serialize)]
@@ -295,7 +325,13 @@ async fn write_spec(
     };
     let body = effort.spec_body.as_deref().unwrap_or_default();
 
-    write(effort, config, "spec.md", &document(&front, body)?).await
+    write(
+        &effort.worktree_path,
+        &folder(effort, config),
+        "spec.md",
+        &document(&front, body)?,
+    )
+    .await
 }
 
 async fn write_ticket(effort: &Effort, config: &ProjectConfig, ticket: &Ticket) -> laravel::Result<()> {
@@ -318,12 +354,154 @@ async fn write_ticket(effort: &Effort, config: &ProjectConfig, ticket: &Ticket) 
     );
 
     write(
-        effort,
-        config,
+        &effort.worktree_path,
+        &folder(effort, config),
         &format!("tickets/{}", file_name(ticket)),
         &document(&front, &body)?,
     )
     .await
+}
+
+/// Renders the Map and every Decision from the database and commits them on the Map's branch.
+async fn publish_map_files(map: &Map, config: &ProjectConfig, message: &str) -> laravel::Result<()> {
+    let _guard = super::efforts::worktree_lock(&map.worktree_path).await?;
+    let folder = docs_folder(config, &map.slug);
+    let decisions = decisions_of(map.id).await?;
+
+    for decision in &decisions {
+        let file = format!("decisions/{}", decision_file(decision));
+
+        write(&map.worktree_path, &folder, &file, &decision_document(decision)?).await?;
+    }
+
+    write(&map.worktree_path, &folder, "map.md", &map_document(map, &decisions)?).await?;
+    commit(&map.worktree_path, &folder, message).await
+}
+
+#[derive(Serialize)]
+struct MapFront<'a> {
+    title: &'a str,
+    status: &'a str,
+    decisions: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct DecisionFront<'a> {
+    number: i64,
+    title: &'a str,
+    kind: &'a str,
+    hitl: bool,
+    status: &'a str,
+    blocked_by: Vec<i64>,
+    prototype_branch: Option<&'a str>,
+}
+
+/// The Map in wayfinder's layout: an index that names each Decision and links its file, never
+/// restating what the Decision holds.
+fn map_document(map: &Map, decisions: &[Decision]) -> laravel::Result<String> {
+    let link = |decision: &Decision| format!("[{}](decisions/{})", decision.title, decision_file(decision));
+    let so_far: Vec<String> = decisions
+        .iter()
+        .filter(|decision| decision.state == decision_state::RESOLVED)
+        .map(|decision| format!("{}: {}", link(decision), decision.gist.as_deref().unwrap_or_default()))
+        .collect();
+    let mut out_of_scope = lines(&map.out_of_scope);
+    out_of_scope.extend(
+        decisions
+            .iter()
+            .filter(|decision| decision.is_ruled_out())
+            .map(|decision| {
+                let invalidated = if decision.state == decision_state::INVALIDATED {
+                    " (invalidated)"
+                } else {
+                    ""
+                };
+
+                format!(
+                    "{}{invalidated}: {}",
+                    link(decision),
+                    decision.reason.as_deref().unwrap_or_default()
+                )
+            }),
+    );
+
+    let front = MapFront {
+        title: &map.title,
+        status: &map.state,
+        decisions: decisions.iter().map(decision_file).collect(),
+    };
+    let body = format!(
+        "## Destination\n\n{destination}\n\n\
+         ## Notes\n\n{notes}\n\n\
+         ## Decisions so far\n\n{so_far}\n\n\
+         ## Not yet specified\n\n{fog}\n\n\
+         ## Out of scope\n\n{out_of_scope}",
+        destination = map.destination.as_deref().unwrap_or(&map.idea).trim(),
+        notes = map
+            .notes
+            .as_deref()
+            .map(str::trim)
+            .filter(|notes| !notes.is_empty())
+            .unwrap_or("None."),
+        so_far = bullets(&so_far),
+        fog = bullets(&lines(&map.fog)),
+        out_of_scope = bullets(&out_of_scope),
+    );
+
+    document(&front, &body)
+}
+
+/// A Decision's question, and its answer once it has one. A Reopened Decision keeps its earlier
+/// answer in view until it is resolved anew.
+fn decision_document(decision: &Decision) -> laravel::Result<String> {
+    let front = DecisionFront {
+        number: decision.position,
+        title: &decision.title,
+        kind: &decision.kind,
+        hitl: decision.hitl,
+        status: &decision.state,
+        blocked_by: decision.blockers(),
+        prototype_branch: decision.prototype_branch.as_deref(),
+    };
+    let mut body = format!("## Question\n\n{}", decision.question.trim());
+
+    if let Some(answer) = &decision.answer {
+        let heading = if decision.state == decision_state::RESOLVED {
+            "Answer"
+        } else {
+            "Earlier answer"
+        };
+
+        body.push_str(&format!("\n\n## {heading}\n\n{}", answer.trim()));
+    }
+
+    if decision.is_ruled_out()
+        && let Some(reason) = &decision.reason
+    {
+        body.push_str(&format!("\n\n## Reason\n\n{}", reason.trim()));
+    }
+
+    document(&front, &body)
+}
+
+fn decision_file(decision: &Decision) -> String {
+    numbered(decision.position, &decision.title)
+}
+
+fn lines(value: &serde_json::Value) -> Vec<String> {
+    serde_json::from_value(value.clone()).unwrap_or_default()
+}
+
+fn bullets(items: &[String]) -> String {
+    if items.is_empty() {
+        return "None.".to_owned();
+    }
+
+    items
+        .iter()
+        .map(|item| format!("- {item}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A Markdown file with YAML frontmatter.
@@ -333,8 +511,8 @@ fn document(front: &impl Serialize, body: &str) -> laravel::Result<String> {
     Ok(format!("---\n{}\n---\n\n{}\n", yaml.trim_end(), body.trim()))
 }
 
-async fn write(effort: &Effort, config: &ProjectConfig, file: &str, contents: &str) -> laravel::Result<()> {
-    let path = Path::new(&effort.worktree_path).join(folder(effort, config)).join(file);
+async fn write(worktree: &str, folder: &str, file: &str, contents: &str) -> laravel::Result<()> {
+    let path = Path::new(worktree).join(folder).join(file);
 
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
@@ -345,14 +523,14 @@ async fn write(effort: &Effort, config: &ProjectConfig, file: &str, contents: &s
     Ok(())
 }
 
-/// Commits the Effort's Tracker files on its branch as Loom's own commit, leaving anything else in
-/// its Worktree alone, staged or not: a Ticket's agent may be working there. Nothing changed needs
-/// no commit. Git refuses while the agent's own git command holds the index, so Loom tries again.
-async fn commit(effort: &Effort, config: &ProjectConfig, message: &str) -> laravel::Result<()> {
+/// Commits the Tracker files in the folder as Loom's own commit, leaving anything else in the
+/// Worktree alone, staged or not: an agent may be working there. Nothing changed needs no commit.
+/// Git refuses while the agent's own git command holds the index, so Loom tries again.
+async fn commit(worktree: &str, folder: &str, message: &str) -> laravel::Result<()> {
     let mut attempts = 0;
 
     loop {
-        match commit_once(effort, config, message).await {
+        match commit_once(worktree, folder, message).await {
             Err(error) if attempts < 10 && error.to_string().contains("index.lock") => {
                 attempts += 1;
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -362,13 +540,10 @@ async fn commit(effort: &Effort, config: &ProjectConfig, message: &str) -> larav
     }
 }
 
-async fn commit_once(effort: &Effort, config: &ProjectConfig, message: &str) -> laravel::Result<()> {
-    let folder = folder(effort, config);
-    let worktree = effort.worktree_path.as_str();
+async fn commit_once(worktree: &str, folder: &str, message: &str) -> laravel::Result<()> {
+    git::output(worktree, &["add", "--", folder]).await?;
 
-    git::output(worktree, &["add", "--", &folder]).await?;
-
-    if git::output(worktree, &["diff", "--cached", "--name-only", "--", &folder])
+    if git::output(worktree, &["diff", "--cached", "--name-only", "--", folder])
         .await?
         .is_empty()
     {
@@ -387,7 +562,7 @@ async fn commit_once(effort: &Effort, config: &ProjectConfig, message: &str) -> 
                 message,
                 "--only",
                 "--",
-                &folder,
+                folder,
             ],
         ]
         .concat(),
@@ -398,11 +573,19 @@ async fn commit_once(effort: &Effort, config: &ProjectConfig, message: &str) -> 
 }
 
 fn folder(effort: &Effort, config: &ProjectConfig) -> String {
-    format!("{}/{}", config.docs_folder.trim_end_matches(['/', '\\']), effort.slug)
+    docs_folder(config, &effort.slug)
+}
+
+fn docs_folder(config: &ProjectConfig, slug: &str) -> String {
+    format!("{}/{slug}", config.docs_folder.trim_end_matches(['/', '\\']))
 }
 
 fn file_name(ticket: &Ticket) -> String {
-    format!("{:02}-{}.md", ticket.position, slugify(&ticket.title))
+    numbered(ticket.position, &ticket.title)
+}
+
+fn numbered(position: i64, title: &str) -> String {
+    format!("{position:02}-{}.md", slugify(title))
 }
 
 fn spec_title(effort: &Effort) -> &str {

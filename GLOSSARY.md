@@ -117,7 +117,7 @@ The number a Release carries, following the Project's versioning scheme.
 _Avoid_: Tag
 
 **Bump**:
-How far an Effort moves the Version: major, minor, patch or none. Claude Code proposes it with the Spec and the user may change it until the Effort merges. A Release takes the largest Bump of its Efforts, unless the user overrides it.
+How far an Effort moves the Version: major, minor, patch or none. Claude Code proposes it with the Spec, or when it finishes building a Quick Effort, and the user may change it until the Effort merges. A Release takes the largest Bump of its Efforts, unless the user overrides it.
 _Avoid_: Increment, release type
 
 **Release branch**:

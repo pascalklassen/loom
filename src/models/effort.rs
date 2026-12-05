@@ -13,12 +13,17 @@ pub struct Effort {
     /// The Stages the Effort travels: see `route`.
     #[default]
     pub route: String,
+    /// The Route the Grill Session recommends for leaving Grill, and why in one line.
+    pub recommended_route: Option<String>,
+    pub route_reason: Option<String>,
     pub stage: String,
     pub busy: Option<String>,
     pub error: Option<String>,
     pub spec_title: Option<String>,
     pub spec_body: Option<String>,
     pub spec_issue: Option<i64>,
+    /// What was agreed and built, as the Session that built an Effort without a Spec put it.
+    pub summary: Option<String>,
     pub review: Option<serde_json::Value>,
     #[default]
     pub review_fixed: bool,

@@ -4,11 +4,11 @@
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
-use super::efforts;
 use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
+use super::{efforts, git};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
-use crate::models::effort::stage;
+use crate::models::effort::{route, stage};
 use crate::models::session::kind;
 use crate::models::waiting_point::{kind as waiting_kind, status as waiting_status};
 use crate::models::{Draft, Effort, Project, Session, WaitingPoint};
@@ -35,10 +35,11 @@ impl Outcome {
     }
 }
 
-/// The tools a Session of this kind is offered.
+/// The tools a Session of this kind is offered. Claude Code learns them once, when the Session
+/// starts, so a Grill Session has `finish_work` before it knows whether it will build the work.
 pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
     match session_kind {
-        kind::GRILL => &["ask_questions", "submit_spec"],
+        kind::GRILL => &["ask_questions", "recommend_route", "submit_spec", "finish_work"],
         kind::TICKETS => &["ask_questions", "submit_tickets"],
         kind::IMPLEMENT | kind::FIX => &["finish_work"],
         kind::REVIEW => &["submit_review"],
@@ -88,6 +89,16 @@ fn definition(tool: &str) -> Value {
             }),
             &["title", "body"],
         ),
+        "recommend_route" => (
+            "Once the user confirms the design, recommend how the Effort leaves Grill: quick, when this Session \
+             can build it right away, or full, when it needs a Spec and Tickets. Loom shows your recommendation \
+             next to the user's two moves. After calling this, end your turn.",
+            json!({
+                "route": { "type": "string", "enum": [route::QUICK, route::FULL] },
+                "reason": { "type": "string", "description": "Why that Route, in one line." },
+            }),
+            &["route", "reason"],
+        ),
         "submit_tickets" => (
             "Submit the Tickets as a Draft for the user to approve or send back. List blockers first. After \
              calling this, end your turn.",
@@ -120,8 +131,20 @@ fn definition(tool: &str) -> Value {
         ),
         "finish_work" => (
             "Tell Loom the work is complete: tests pass and everything is committed on the current branch. Loom \
-             then runs the Project's Gates and merges. After calling this, end your turn.",
-            json!({ "summary": { "type": "string", "description": "What was built, in a few lines." } }),
+             then runs the Project's Gates and merges. When you built a Quick Effort in its Grill Session, also \
+             propose its Bump, as a Spec would. After calling this, end your turn.",
+            json!({
+                "summary": {
+                    "type": "string",
+                    "description": "What was built, in a few lines. For a Quick Effort: what was agreed and built, which stands in for its Spec.",
+                },
+                "bump": {
+                    "type": "string",
+                    "enum": Bump::NAMES,
+                    "description": "Only for a Quick Effort, when the Project versions its Releases: how far this change moves the Project's Version.",
+                },
+                "bump_reason": { "type": "string", "description": "Why that Bump, in one line." },
+            }),
             &["summary"],
         ),
         "submit_review" => (
@@ -169,6 +192,7 @@ pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
 
     let handled = match tool {
         "ask_questions" => ask_questions(session, arguments).await,
+        "recommend_route" => recommend_route(session, arguments).await,
         "submit_spec" => submit_spec(session, arguments).await,
         "submit_tickets" => submit_tickets(session, arguments).await,
         "finish_work" => finish_work(session, arguments).await,
@@ -233,6 +257,37 @@ async fn ask_questions(session: &Session, arguments: &Value) -> laravel::Result<
 
     Ok(Outcome::done(
         "The questions are in front of the user. End your turn now; their answers arrive as the next message.",
+    ))
+}
+
+async fn recommend_route(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let (Some(recommended), Some(reason)) = (text(arguments, "route"), text(arguments, "reason")) else {
+        return Ok(Outcome::refused(
+            "A recommendation needs a `route` and a one-line `reason`.",
+        ));
+    };
+
+    if recommended != route::QUICK && recommended != route::FULL {
+        return Ok(Outcome::refused(format!(
+            "`route` is `{recommended}`, but must be quick or full."
+        )));
+    }
+
+    let mut effort = effort_of(session).await?;
+
+    if effort.stage != stage::GRILL {
+        return Ok(Outcome::refused("The Effort has left Grill, so its Route is settled."));
+    }
+
+    update!(effort {
+        recommended_route: &recommended,
+        route_reason: &reason
+    })
+    .await?;
+    laravel::resolve::<SessionHub>().await?.changed("efforts", effort.id);
+
+    Ok(Outcome::done(
+        "Loom shows your recommendation next to the user's moves. End your turn now.",
     ))
 }
 
@@ -376,6 +431,10 @@ async fn submit_draft(session: &Session, effort: &Effort, draft_kind: &str, payl
 async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
     let summary = text(arguments, "summary").unwrap_or_default();
 
+    if session.kind == kind::GRILL {
+        return finish_effort(session, &summary, arguments).await;
+    }
+
     if session.kind == kind::IMPLEMENT {
         efforts::ticket_finished(session, &summary).await?;
     } else {
@@ -385,6 +444,55 @@ async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Ou
     Ok(Outcome::done(
         "Loom is checking the work now. End your turn. If a Gate fails or the merge conflicts, a message will \
          tell you what to fix.",
+    ))
+}
+
+/// The Effort's own Session finished building it, with no Tickets: a Quick Effort's Grill Session.
+async fn finish_effort(session: &Session, summary: &str, arguments: &Value) -> laravel::Result<Outcome> {
+    let effort = effort_of(session).await?;
+
+    if effort.route != route::QUICK || effort.stage != stage::IMPLEMENT {
+        return Ok(Outcome::refused(
+            "This Session isn't building the Effort. Only the user moves an Effort between Stages: tell them the \
+             design is agreed and end your turn.",
+        ));
+    }
+
+    if summary.is_empty() {
+        return Ok(Outcome::refused(
+            "The `summary` stands in for the Spec: say what was agreed and built.",
+        ));
+    }
+
+    let bump = text(arguments, "bump");
+    let bump_reason = text(arguments, "bump_reason");
+    let parsed = bump.as_deref().map(Bump::parse);
+
+    if let (Some(bump), Some(None)) = (&bump, parsed) {
+        return Ok(Outcome::refused(format!(
+            "`bump` is `{bump}`, but must be major, minor, patch or none."
+        )));
+    }
+
+    if (bump.is_none() || bump_reason.is_none()) && versions_its_releases(&effort).await? {
+        return Ok(Outcome::refused(
+            "This Project versions its Releases, so finishing the work needs a `bump` (major, minor, patch or none) and a one-line `bump_reason`.",
+        ));
+    }
+
+    let uncommitted = git::uncommitted(&effort.worktree_path).await?;
+
+    if !uncommitted.is_empty() {
+        return Ok(Outcome::refused(format!(
+            "The Worktree has uncommitted changes:\n\n```\n{uncommitted}\n```\n\nCommit what belongs to the work \
+             (or remove what doesn't), then call `finish_work` again."
+        )));
+    }
+
+    efforts::work_finished(effort, session.id, summary, parsed.flatten(), bump_reason).await?;
+
+    Ok(Outcome::done(
+        "Loom has the work. End your turn now: the user moves the Effort on to its Review.",
     ))
 }
 

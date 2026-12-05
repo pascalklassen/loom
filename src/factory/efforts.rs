@@ -28,6 +28,14 @@ pub struct Next {
     /// The model the Stage's new Sessions start at unless the user picks another, when moving
     /// into the Stage starts any.
     pub model: Option<StageModel>,
+    /// The other way out of Grill, which switches the Effort's Route.
+    pub alternative: Option<Move>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Move {
+    pub stage: &'static str,
+    pub label: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -150,24 +158,37 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
 
     let blocked_by_work = effort.busy.clone().map(|busy| format!("Loom is busy: {busy}."));
 
-    // Grill has one way out so far: writing the Spec, which puts the Effort on the Full Route.
-    let to = if effort.stage == stage::GRILL {
-        stage::SPEC
-    } else {
-        match route::after(&effort.route, &effort.stage) {
-            Some(to) => to,
-            None => return Ok(None),
+    // Grill has two ways out, and the Route the Effort is on decides which is the usual one.
+    let (to, alternative) = if effort.stage == stage::GRILL {
+        let spec = Move {
+            stage: stage::SPEC,
+            label: "Write the Spec",
+        };
+        let implement = Move {
+            stage: stage::IMPLEMENT,
+            label: "Implement now",
+        };
+
+        if effort.route == route::QUICK {
+            (implement, Some(spec))
+        } else {
+            (spec, Some(implement))
         }
-    };
-    let label = match to {
-        stage::SPEC => "Write the Spec",
-        stage::TICKETS => "Break into Tickets",
-        stage::IMPLEMENT => "Start implementing",
-        stage::REVIEW => "Start the Review",
-        stage::GATES => "Run the Gates",
-        stage::MERGE => "Prepare the merge",
-        // Merging is its own action, not a Stage move.
-        _ => return Ok(None),
+    } else {
+        let Some(to) = route::after(&effort.route, &effort.stage) else {
+            return Ok(None);
+        };
+        let label = match to {
+            stage::TICKETS => "Break into Tickets",
+            stage::IMPLEMENT => "Start implementing",
+            stage::REVIEW => "Start the Review",
+            stage::GATES => "Run the Gates",
+            stage::MERGE => "Prepare the merge",
+            // Merging is its own action, not a Stage move.
+            _ => return Ok(None),
+        };
+
+        (Move { stage: to, label }, None)
     };
 
     let blocked = match effort.stage.as_str() {
@@ -180,6 +201,19 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
             let approved = Ticket::query().filter(Ticket::effort_id.eq(effort.id)).count().await? > 0;
 
             (!approved).then(|| "Approve the Tickets first.".to_owned())
+        }
+        stage::IMPLEMENT if effort.route == route::QUICK => {
+            let working = session_of(effort.id, kind::GRILL)
+                .await?
+                .is_some_and(|session| session.state == session_state::WORKING);
+
+            if working {
+                Some("Claude Code is still working.".to_owned())
+            } else if effort.summary.is_none() {
+                Some("Claude Code hasn't finished the work yet.".to_owned())
+            } else {
+                None
+            }
         }
         stage::IMPLEMENT => {
             let open = Ticket::query()
@@ -205,7 +239,9 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
         stage::GATES => merge_gates_blocker(effort, config).await?,
         _ => None,
     };
-    let opens = match to {
+    // Leaving Grill starts no Session: the Grill Session writes the Spec or builds the work itself.
+    let opens = match to.stage {
+        _ if effort.stage == stage::GRILL => None,
         stage::TICKETS => Some("tickets"),
         stage::IMPLEMENT => Some("implement"),
         stage::REVIEW => Some("review"),
@@ -214,9 +250,10 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
     };
 
     Ok(Some(Next {
-        stage: to,
-        label,
+        stage: to.stage,
+        label: to.label,
         blocked: blocked_by_work.or(blocked),
+        alternative,
         model: opens.map(|stage_name| {
             let setup = config.stage(stage_name);
 
@@ -235,8 +272,9 @@ pub struct ModelChoice {
     pub reasoning_level: Option<String>,
 }
 
-/// Moves the Effort to its next Stage, as the user asked, and starts that Stage's work.
-pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Result<()> {
+/// Moves the Effort to its next Stage, or to `to` where it has two ways on, as the user asked, and
+/// starts that Stage's work.
+pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoice>) -> laravel::Result<()> {
     let mut effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
@@ -249,16 +287,24 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
         laravel::abort!(409, "{blocked}");
     }
 
-    // Leaving Grill by its Spec is what makes an Effort Full.
-    let travelling = if next.stage == stage::SPEC {
-        route::FULL
-    } else {
-        effort.route.as_str()
+    let moving_to = match (to, &next.alternative) {
+        (None, _) => next.stage,
+        (Some(to), _) if to == next.stage => next.stage,
+        (Some(to), Some(alternative)) if to == alternative.stage => alternative.stage,
+        (Some(to), _) => laravel::abort!(409, "This Effort can't move to {to} from here."),
+    };
+
+    // Leaving Grill sets the Route: by the Spec it is Full, by implementing at once it is Quick.
+    let travelling = match (effort.stage.as_str(), moving_to) {
+        (stage::GRILL, stage::SPEC) => route::FULL,
+        (stage::GRILL, _) => route::QUICK,
+        _ => effort.route.as_str(),
     }
     .to_owned();
+    let quick = travelling == route::QUICK;
 
     update!(effort {
-        stage: next.stage,
+        stage: moving_to,
         route: travelling,
         error: None::<String>,
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
@@ -269,7 +315,7 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
     let hub = hub().await?;
     let base = base_ref(&project, &config).await;
 
-    match next.stage {
+    match moving_to {
         stage::SPEC => {
             if let Some(session) = session_of(effort.id, kind::GRILL).await? {
                 hub.send(session.id, &format!("/{}", config.stage("spec").skill))
@@ -290,6 +336,21 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
             let prompt = format!("/{}\n\n{}", config.stage("tickets").skill, spec_text(&effort));
 
             hub.send(session.id, &prompt).await?;
+        }
+        stage::IMPLEMENT if quick => {
+            if let Some(session) = session_of(effort.id, kind::GRILL).await? {
+                let setup = config.stage("implement");
+                let prompt = format!(
+                    "/{} The work is the design we agreed above in this Session: build it. There are no                      Tickets.
+
+You are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
+                    setup.skill, effort.branch
+                );
+
+                // Switched first: the Session may finish its turn as soon as it hears the work.
+                hub.set_mode(session.id, &setup.permission_mode).await?;
+                hub.send(session.id, &prompt).await?;
+            }
         }
         stage::IMPLEMENT => schedule(effort.id).await?,
         stage::REVIEW => {
@@ -819,6 +880,38 @@ pub async fn fix_finished(session: &Session, _summary: &str) -> laravel::Result<
     }
 
     hub.notice(session_id, "Loom took the fixes.", "info").await?;
+    hub.changed("efforts", effort.id);
+
+    Ok(())
+}
+
+/// The Session building an Effort without Tickets says the work is finished. Loom keeps its
+/// summary in place of a Spec, and the Bump it proposes unless one is set already, and the user
+/// may move the Effort on to its Review. No Ticket Gates run: there are no Tickets.
+pub async fn work_finished(
+    mut effort: Effort,
+    session_id: i64,
+    summary: &str,
+    bump: Option<Bump>,
+    bump_reason: Option<String>,
+) -> laravel::Result<()> {
+    update!(effort {
+        summary: summary,
+        bump: effort
+            .bump
+            .clone()
+            .or_else(|| bump.map(|bump| bump.as_str().to_owned())),
+        bump_reason: effort.bump_reason.clone().or(bump_reason)
+    })
+    .await?;
+
+    let hub = hub().await?;
+    hub.notice(
+        session_id,
+        "Loom took the work. Move the Effort on to its Review when you are ready.",
+        "info",
+    )
+    .await?;
     hub.changed("efforts", effort.id);
 
     Ok(())

@@ -58,6 +58,16 @@ function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) 
         case 'tickets':
             return <TicketsPanel {...props} />;
         case 'implement':
+            // A Quick Effort has no Tickets: its Grill Session builds the design it agreed.
+            if (props.effort.route === 'quick') {
+                return (
+                    <SessionPane
+                        sessions={sessionsOfKind(props.sessions, 'grill')}
+                        claude={props.claude}
+                        empty="The Grill Session, which builds the design it agreed, has not started yet."
+                    />
+                );
+            }
             return <ImplementPanel {...props} />;
         case 'review':
             return <ReviewPanel {...props} />;
@@ -82,6 +92,7 @@ export default function Show(props: EffortPageProps) {
     const [lookingBack, setLookingBack] = useState<{ from: Stage; at: Stage } | null>(null);
     const viewed = lookingBack !== null && lookingBack.from === effort.stage ? lookingBack.at : effort.stage;
     const next = effort.next;
+    const alternative = next?.alternative ?? null;
     // A model picked for one move doesn't carry over to the next.
     const [picked, setPicked] = useState<{ stage: Stage; choice: ModelChoice } | null>(null);
     const stageDefault = (): ModelChoice | null => {
@@ -99,14 +110,18 @@ export default function Show(props: EffortPageProps) {
     const pickedHere = picked !== null && picked.stage === next?.stage ? picked.choice : null;
     const choice = pickedHere ?? stageDefault();
 
-    const advance = () => {
+    const advance = (stage: Stage) => {
         const chosen = pickedHere ? { model: pickedHere.model, reasoning_level: pickedHere.reasoningLevel } : {};
 
-        router.post(`/efforts/${effort.id}/advance`, chosen, {
-            preserveScroll: true,
-            onStart: () => setAdvancing(true),
-            onFinish: () => setAdvancing(false),
-        });
+        router.post(
+            `/efforts/${effort.id}/advance`,
+            { stage, ...chosen },
+            {
+                preserveScroll: true,
+                onStart: () => setAdvancing(true),
+                onFinish: () => setAdvancing(false),
+            },
+        );
     };
 
     return (
@@ -145,12 +160,23 @@ export default function Show(props: EffortPageProps) {
                         disabled={next.blocked !== null || advancing || effort.busy !== null}
                     />
                 )}
+                {next !== null && alternative !== null && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={next.blocked !== null || advancing || effort.busy !== null}
+                        aria-describedby={next.blocked !== null ? 'advance-blocked' : undefined}
+                        onClick={() => advance(alternative.stage)}
+                    >
+                        {alternative.label}
+                    </Button>
+                )}
                 {next !== null && (
                     <Button
                         size="sm"
                         disabled={next.blocked !== null || advancing || effort.busy !== null}
                         aria-describedby={next.blocked !== null ? 'advance-blocked' : undefined}
-                        onClick={advance}
+                        onClick={() => advance(next.stage)}
                     >
                         {next.label}
                         <ArrowRight data-icon="inline-end" />
@@ -202,6 +228,13 @@ export default function Show(props: EffortPageProps) {
                             >
                                 Go to {stageLabels[effort.stage]}
                             </button>
+                        </span>
+                    )}
+                    {alternative !== null && effort.recommended_route !== null && (
+                        <span>
+                            Claude Code recommends{' '}
+                            <span className="font-medium text-foreground">{routeLabels[effort.recommended_route]}</span>
+                            {effort.route_reason !== null && `: ${effort.route_reason}`}
                         </span>
                     )}
                     {next?.blocked && <span id="advance-blocked">{next.blocked}</span>}

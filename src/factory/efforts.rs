@@ -558,16 +558,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         return Ok(());
     }
 
-    // A Ticket started now would only stop at the Current Account's limit, so it waits for the
-    // reset, or for a switch to another Account.
-    let account_id = Account::current_id().await?;
-
-    if hub().await?.usage_resets_at(account_id).is_some() {
-        return Ok(());
-    }
-
-    // The user is waiting for Loom to go quiet so it can replace itself.
-    if laravel::resolve::<Updates>().await?.is_waiting() {
+    if work_is_held().await? {
         return Ok(());
     }
 
@@ -617,6 +608,20 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     hub().await?.changed("efforts", effort_id);
 
     Ok(())
+}
+
+/// Whether work Loom would start by itself, a Ticket or an AFK Decision, has to wait for now.
+pub(super) async fn work_is_held() -> laravel::Result<bool> {
+    // Work started now would only stop at the Current Account's limit, so it waits for the
+    // reset, or for a switch to another Account.
+    let account_id = Account::current_id().await?;
+
+    if hub().await?.usage_resets_at(account_id).is_some() {
+        return Ok(true);
+    }
+
+    // The user is waiting for Loom to go quiet so it can replace itself.
+    Ok(laravel::resolve::<Updates>().await?.is_waiting())
 }
 
 /// Starts the Tickets that waited for the Usage limit to reset.

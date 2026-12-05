@@ -11,7 +11,7 @@ use serde_json::json;
 
 use super::efforts::{self, cut, cut_from_base, map_lock, slugify, worktree_lock, worktree_path};
 use super::git;
-use super::project_config::{self, ProjectConfig};
+use super::project_config::{self, ProjectConfig, StageSetup};
 use crate::models::decision::state as decision_state;
 use crate::models::draft::status as draft_status;
 use crate::models::map::state;
@@ -56,9 +56,8 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
 
     let session = open_session(
         &map,
-        &config,
+        config.stage("chart"),
         kind::CHART,
-        "chart",
         format!("Chart: {title}"),
         &map.worktree_path,
         None,
@@ -116,7 +115,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
 
     hub().await?.changed("maps", map.id);
 
-    Ok(())
+    schedule(map.id).await
 }
 
 /// The Map's Decisions, in the order they were charted.
@@ -128,8 +127,7 @@ pub async fn decisions_of(map_id: i64) -> laravel::Result<Vec<Decision>> {
         .await
 }
 
-/// Starts a HITL Decision the user took off the frontier: cuts its branch and Worktree from the
-/// Map's branch and opens its Decision Session with the Map and the Decision's question.
+/// Starts a HITL Decision the user took off the frontier.
 pub async fn start_decision(decision_id: i64) -> laravel::Result<()> {
     let decision = Decision::find_or_fail(decision_id).await?;
     let map = Map::find_or_fail(decision.map_id).await?;
@@ -158,17 +156,92 @@ pub async fn start_decision(decision_id: i64) -> laravel::Result<()> {
 
     let project = Project::find_or_fail(map.project_id).await?;
     let config = project_config::load(&project).await;
+
+    begin(&map, &project, &config, decision, &decisions).await
+}
+
+/// Starts every AFK Decision on the Map's frontier, up to the Project's parallel limit, unless
+/// the Usage limit or a waiting Update holds work back. HITL Decisions wait for the user.
+pub async fn schedule(map_id: i64) -> laravel::Result<()> {
+    let _guard = map_lock(map_id).await?;
+
+    schedule_locked(map_id).await
+}
+
+async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
+    let map = Map::find_or_fail(map_id).await?;
+
+    if map.is_over() || map.state != state::WAYFINDING || efforts::work_is_held().await? {
+        return Ok(());
+    }
+
+    let project = Project::find_or_fail(map.project_id).await?;
+    let config = project_config::load(&project).await;
+    let decisions = decisions_of(map_id).await?;
+
+    // HITL Decisions are the user's to start, so only AFK ones count against the limit.
+    let in_flight = decisions
+        .iter()
+        .filter(|decision| !decision.hitl && decision.state == decision_state::RUNNING)
+        .count();
+    let room = (config.parallel_tickets as usize).saturating_sub(in_flight);
+    let ready = decisions
+        .iter()
+        .filter(|decision| {
+            !decision.hitl && decision.state == decision_state::OPEN && decision.is_on_frontier(&decisions)
+        })
+        .take(room);
+
+    for decision in ready {
+        // It stays open, so the next run of the scheduler tries it again.
+        if let Err(error) = begin(&map, &project, &config, decision, &decisions).await {
+            let message = format!("\"{}\" couldn't start: {error}", decision.title);
+
+            update!(Map::query().filter(Map::id.eq(map.id)) { error: message }).await?;
+            laravel::report(error);
+        }
+    }
+
+    hub().await?.changed("maps", map_id);
+
+    Ok(())
+}
+
+/// Starts the AFK Decisions that waited for the Usage limit to reset or an Update to install.
+pub async fn start_held_decisions() -> laravel::Result<()> {
+    let wayfinding = Map::query()
+        .filter(Map::state.eq(state::WAYFINDING) & Map::ended_at.is_null())
+        .get()
+        .await?;
+
+    for map in wayfinding {
+        schedule(map.id).await?;
+    }
+
+    Ok(())
+}
+
+/// Cuts the Decision's branch and Worktree from the Map's branch and opens its Decision Session
+/// with the Map and the Decision's question. The caller holds the Map's lock.
+async fn begin(
+    map: &Map,
+    project: &Project,
+    config: &ProjectConfig,
+    decision: &Decision,
+    decisions: &[Decision],
+) -> laravel::Result<()> {
     let branch = format!("{}-d{}", map.branch, decision.position);
     let worktree = format!("{}-d{}", map.worktree_path, decision.position);
 
     git::remove_worktree(project.repository(), &worktree, &branch).await;
-    cut(&project, &config, &branch, &worktree, &map.branch).await?;
+    cut(project, config, &branch, &worktree, &map.branch).await?;
 
+    let setup = config.decision_stage(decision.hitl);
+    let skill = setup.skill.clone();
     let session = open_session(
-        &map,
-        &config,
+        map,
+        setup,
         kind::DECISION,
-        "decision",
         format!("Decision: {}", decision.title),
         &worktree,
         Some(decision.id),
@@ -194,13 +267,12 @@ pub async fn start_decision(decision_id: i64) -> laravel::Result<()> {
          Kind: {kind}, {loop_kind}\n\n\
          {question}\n\n\
          {view}",
-        skill = config.stage("decision").skill,
         title = decision.title,
         map_branch = map.branch,
         kind = decision.kind,
         loop_kind = if decision.hitl { "HITL" } else { "AFK" },
         question = decision.question,
-        view = map_view(&map, &decisions),
+        view = map_view(map, decisions),
     );
 
     hub.send(session.id, &prompt).await
@@ -395,10 +467,10 @@ async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<
     hub.end(session_id).await?;
     git::remove_worktree(project.repository(), &worktree, &branch).await;
 
-    // A Decision whose blockers are now all resolved joins the frontier.
+    // A Decision whose blockers are now all resolved joins the frontier, and an AFK one starts.
     hub.changed("maps", map.id);
 
-    Ok(())
+    schedule_locked(map.id).await
 }
 
 /// Ends a Map and cleans up after it: its Sessions end, and its Worktrees and branches go, its
@@ -468,14 +540,12 @@ async fn step(
 
 async fn open_session(
     map: &Map,
-    config: &ProjectConfig,
+    setup: StageSetup,
     session_kind: &'static str,
-    stage_name: &str,
     title: String,
     cwd: &str,
     decision_id: Option<i64>,
 ) -> laravel::Result<Session> {
-    let setup = config.stage(stage_name);
     let hub = hub().await?;
     let account_id = Account::current_id().await?;
     let reasoning_level = setup

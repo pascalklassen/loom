@@ -363,7 +363,7 @@ async fn a_map_is_charted_sent_back_and_approved(app: Application) {
                 decision_kind::RESEARCH,
                 false,
                 vec![],
-                decision_state::OPEN
+                decision_state::RUNNING
             ),
             (
                 2,
@@ -479,7 +479,11 @@ async fn ending_a_map_drops_its_pending_draft(app: Application) {
 
 /// A Map charted with these Decisions and approved, so it is finding its way.
 async fn wayfinding(app: &Application, name: &str, decisions: Value) -> Map {
-    let map = start_map(app, name, &[]).await;
+    wayfinding_with(app, name, &[], decisions).await
+}
+
+async fn wayfinding_with(app: &Application, name: &str, loom_files: &[(&str, &str)], decisions: Value) -> Map {
+    let map = start_map(app, name, loom_files).await;
     let chart = chart_session(map.id).await;
     session_in_state(chart.id, state::IDLE).await;
 
@@ -498,6 +502,16 @@ fn grilling(title: &str, blocked_by: &[i64]) -> Value {
         "question": format!("{title}?"),
         "kind": "grilling",
         "hitl": true,
+        "blocked_by": blocked_by,
+    })
+}
+
+fn research(title: &str, blocked_by: &[i64]) -> Value {
+    json!({
+        "title": title,
+        "question": format!("{title}?"),
+        "kind": "research",
+        "hitl": false,
         "blocked_by": blocked_by,
     })
 }
@@ -603,9 +617,9 @@ async fn starting_a_hitl_decision_opens_its_session_in_a_worktree_cut_from_the_m
         .assert_inertia()
         .equals("decisions.frontier.1.title", "Plugin API shape")
         .equals("decisions.frontier.1.state", decision_state::RUNNING)
-        .equals("sessions.1.id", session.id)
-        .equals("sessions.1.kind", kind::DECISION)
-        .equals("sessions.1.details.branch", &branch);
+        .equals("sessions.2.id", session.id)
+        .equals("sessions.2.kind", kind::DECISION)
+        .equals("sessions.2.details.branch", &branch);
 
     // Started once only; and neither a blocked nor an AFK Decision is the user's to start.
     for title in ["Plugin API shape", "Sandbox spike", "Which sandbox"] {
@@ -621,14 +635,11 @@ async fn starting_a_hitl_decision_opens_its_session_in_a_worktree_cut_from_the_m
             .count()
             .await
             .unwrap(),
-        1
+        2,
+        "the user's Decision, and the AFK one Loom started itself"
     );
     assert_eq!(
         decision_titled(map.id, "Sandbox spike").await.state,
-        decision_state::OPEN
-    );
-    assert_eq!(
-        decision_titled(map.id, "Which sandbox").await.state,
         decision_state::OPEN
     );
 }
@@ -657,6 +668,15 @@ async fn a_decision_runs_as_the_projects_stages_decision_says(app: Application) 
             .as_str()
             .unwrap()
             .starts_with("/house:wayfinder resolve Plugin API shape")
+    );
+
+    let afk = decision_titled(map.id, "Which sandbox").await;
+    let afk_session = Session::find_or_fail(afk.session_id.expect("Loom started the AFK Decision"))
+        .await
+        .unwrap();
+    assert_eq!(
+        afk_session.permission_mode, "acceptEdits",
+        "a declared permission mode holds for AFK Decisions too"
     );
 }
 
@@ -821,4 +841,155 @@ async fn ending_a_map_ends_its_decision_sessions_and_removes_their_worktrees_and
         "the Map's and its Decision's branches are left behind"
     );
     assert_eq!(resolve(&app, &session, "Too late").await["isError"], true);
+}
+
+async fn running(map_id: i64, title: &str) -> Decision {
+    eventually("the Decision to start", async || {
+        Some(decision_titled(map_id, title).await).filter(|decision| decision.state == decision_state::RUNNING)
+    })
+    .await
+}
+
+async fn decision_sessions(map_id: i64) -> Vec<Session> {
+    Session::query()
+        .filter(Session::map_id.eq(map_id) & Session::kind.eq(kind::DECISION))
+        .order_by(Session::id.asc())
+        .get()
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn afk_decisions_start_by_themselves_up_to_the_parallel_limit_and_hitl_ones_wait(app: Application) {
+    let map = wayfinding_with(
+        &app,
+        "decision-afk",
+        &[(
+            "config.yaml",
+            "base_branch: main
+parallel_tickets: 2
+",
+        )],
+        json!([
+            research("Which sandbox", &[]),
+            research("Sandbox prior art", &[]),
+            research("Sandbox licences", &[]),
+            grilling("Plugin API shape", &[]),
+            research("Plugin loading", &[4]),
+        ]),
+    )
+    .await;
+
+    let states = async || {
+        let mut states = Vec::new();
+        for title in [
+            "Which sandbox",
+            "Sandbox prior art",
+            "Sandbox licences",
+            "Plugin API shape",
+            "Plugin loading",
+        ] {
+            states.push(decision_titled(map.id, title).await.state);
+        }
+        states
+    };
+    assert_eq!(
+        states().await,
+        [
+            decision_state::RUNNING,
+            decision_state::RUNNING,
+            decision_state::OPEN,
+            decision_state::OPEN,
+            decision_state::OPEN,
+        ],
+        "two AFK Decisions start, no more; the HITL one waits for the user"
+    );
+
+    let first = decision_titled(map.id, "Which sandbox").await;
+    let session = session_in_state(first.session_id.unwrap(), state::IDLE).await;
+    assert_eq!(session.kind, kind::DECISION);
+    assert_eq!(session.decision_id, Some(first.id));
+    assert_eq!(session.cwd, first.worktree_path.clone().unwrap());
+    assert_eq!(
+        session.permission_mode, "auto",
+        "nobody is there to approve an AFK Decision's edits"
+    );
+    let prompt = transcript(session.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        prompt.starts_with(
+            "/loom:wayfinder resolve Which sandbox
+"
+        ),
+        "{prompt}"
+    );
+    assert!(prompt.contains("Kind: research, AFK"), "{prompt}");
+
+    resolve(&app, &session, "Wasmtime").await;
+    resolved(map.id, "Which sandbox").await;
+    running(map.id, "Sandbox licences").await;
+
+    assert_eq!(
+        states().await,
+        [
+            decision_state::RESOLVED,
+            decision_state::RUNNING,
+            decision_state::RUNNING,
+            decision_state::OPEN,
+            decision_state::OPEN,
+        ],
+        "the resolution makes room for the next AFK Decision"
+    );
+    assert_eq!(decision_sessions(map.id).await.len(), 3);
+
+    // Running HITL Decisions are the user's to start, and don't count against the limit.
+    let (_, hitl_session) = start_decision(&app, map.id, "Plugin API shape").await;
+    assert_eq!(hitl_session.permission_mode, "default");
+    resolve(&app, &hitl_session, "A narrow API").await;
+    resolved(map.id, "Plugin API shape").await;
+
+    assert_eq!(
+        decision_titled(map.id, "Plugin loading").await.state,
+        decision_state::OPEN,
+        "two AFK Decisions are still running"
+    );
+
+    let second = decision_titled(map.id, "Sandbox prior art").await;
+    let second_session = session_in_state(second.session_id.unwrap(), state::IDLE).await;
+    // Unblocked by the HITL Decision, the AFK one starts once there's room.
+    resolve(&app, &second_session, "Nothing to reuse").await;
+    resolved(map.id, "Sandbox prior art").await;
+    running(map.id, "Plugin loading").await;
+}
+
+#[laravel::test]
+async fn afk_decisions_wait_while_the_usage_limit_is_reached_and_start_once_it_resets(app: Application) {
+    app.post("/chats")
+        .json(json!({ "prompt": "hit the limit" }))
+        .await
+        .assert_redirect();
+    session_in_state(latest_session().await.id, state::INTERRUPTED).await;
+
+    let map = wayfinding(&app, "decision-held", json!([research("Which sandbox", &[])])).await;
+
+    assert_eq!(
+        decision_titled(map.id, "Which sandbox").await.state,
+        decision_state::OPEN
+    );
+    app.tick("start-held-decisions").await.unwrap();
+    assert_eq!(
+        decision_titled(map.id, "Which sandbox").await.state,
+        decision_state::OPEN,
+        "still held while the limit is reached"
+    );
+    assert!(decision_sessions(map.id).await.is_empty());
+
+    app.travel(2.hours());
+    app.tick("start-held-decisions").await.unwrap();
+
+    let decision = decision_titled(map.id, "Which sandbox").await;
+    assert_eq!(decision.state, decision_state::RUNNING);
+    assert_eq!(decision_sessions(map.id).await.len(), 1);
 }

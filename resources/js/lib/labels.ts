@@ -30,6 +30,7 @@ export const sessionKindLabels: Record<SessionKind, string> = {
     fix: 'Fix',
     pr: 'Pull request',
     chart: 'Charting',
+    decision: 'Decision',
 };
 
 export const permissionModes: { value: PermissionMode; label: string; hint: string }[] = [

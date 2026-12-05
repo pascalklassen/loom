@@ -6,14 +6,14 @@ use serde_json::{Value, json};
 
 use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
-use super::{efforts, git};
-use crate::models::decision::kind as decision_kind;
+use super::{efforts, git, maps};
+use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
 use crate::models::map::state as map_state;
 use crate::models::session::kind;
 use crate::models::waiting_point::{kind as waiting_kind, status as waiting_status};
-use crate::models::{Draft, Effort, Map, Project, Session, WaitingPoint};
+use crate::models::{Decision, Draft, Effort, Map, Project, Session, WaitingPoint};
 use crate::sessions::SessionHub;
 
 pub struct Outcome {
@@ -47,6 +47,7 @@ pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
         kind::REVIEW => &["submit_review"],
         kind::PR => &["submit_pr_body"],
         kind::CHART => &["ask_questions", "submit_map"],
+        kind::DECISION => &["ask_questions", "resolve_decision"],
         _ => &["ask_questions"],
     }
 }
@@ -173,6 +174,17 @@ fn definition(tool: &str) -> Value {
             }),
             &["destination", "fog", "out_of_scope", "decisions"],
         ),
+        "resolve_decision" => (
+            "Resolve the Decision Loom started this Session for. Loom commits anything left uncommitted in              this Worktree, merges it into the Map's branch and records the answer; no Draft is needed. After              calling this, end your turn: if the merge conflicts, a message tells you what to do.",
+            json!({
+                "answer": {
+                    "type": "string",
+                    "description": "The decision made, or what was found or done, in markdown. Refer to other Decisions by name.",
+                },
+                "gist": { "type": "string", "description": "The answer in one line, as the Map lists it." },
+            }),
+            &["answer", "gist"],
+        ),
         "finish_work" => (
             "Tell Loom the work is complete: tests pass and everything is committed on the current branch. Loom \
              then runs the Project's Gates and merges. When you built a Quick Effort in its Grill Session, also \
@@ -242,6 +254,7 @@ pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
         "finish_work" => finish_work(session, arguments).await,
         "submit_review" => submit_review(session, arguments).await,
         "submit_map" => submit_map(session, arguments).await,
+        "resolve_decision" => resolve_decision(session, arguments).await,
         _ => submit_pr_body(session, arguments).await,
     };
 
@@ -572,6 +585,41 @@ async fn submit_map(session: &Session, arguments: &Value) -> laravel::Result<Out
     Ok(Outcome::done(
         "The Map is a Draft in front of the user. End your turn now. If they request changes, their comment \
          arrives as the next message.",
+    ))
+}
+
+async fn resolve_decision(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let (Some(answer), Some(gist)) = (text(arguments, "answer"), text(arguments, "gist")) else {
+        return Ok(Outcome::refused(
+            "A resolution needs an `answer` and a one-line `gist`.",
+        ));
+    };
+
+    if gist.contains('\n') {
+        return Ok(Outcome::refused("The `gist` is the answer in one line."));
+    }
+
+    let map = map_of(session).await?;
+    let decision = match session.decision_id {
+        Some(decision_id) => Decision::find_or_fail(decision_id).await?,
+        None => return Err(laravel::Error::msg("this Session resolves no Decision")),
+    };
+
+    if map.is_over() {
+        return Ok(Outcome::refused("The Map is over, so its Decisions no longer resolve."));
+    }
+
+    if decision.state != decision_state::RUNNING || decision.session_id != Some(session.id) {
+        return Ok(Outcome::refused(format!(
+            "\"{}\" isn't running in this Session, so there is nothing to resolve. End your turn.",
+            decision.title
+        )));
+    }
+
+    maps::decision_resolved(&decision, answer, gist).await?;
+
+    Ok(Outcome::done(
+        "Loom is merging your work into the Map's branch and resolving the Decision. End your turn now. If the          merge conflicts, a message will tell you what to do.",
     ))
 }
 

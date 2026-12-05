@@ -64,6 +64,7 @@ pub async fn store(
             effort_id: None,
             ticket_id: None,
             map_id: None,
+            decision_id: None,
             kind: kind::CHAT,
             title: title.lines().next().unwrap_or_default().chars().take(80).collect(),
             cwd,

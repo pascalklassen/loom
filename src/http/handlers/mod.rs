@@ -2,6 +2,7 @@ pub mod account_logins;
 pub mod accounts;
 pub mod chats;
 pub mod current_accounts;
+pub mod decision_starts;
 pub mod drafts;
 pub mod effort_advances;
 pub mod effort_bumps;

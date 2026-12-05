@@ -2,12 +2,12 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account_logins, accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_changes,
-    effort_fixes, effort_merges, efforts, events, folders, gate_runs, home, maps, project_commit_setups,
-    project_snapshot_paths, projects, release_approvals, release_retries, releases, session_changes,
-    session_commit_messages, session_commits, session_events, session_interrupts, session_messages, session_models,
-    session_modes, session_pulls, session_pushes, sessions, snapshot_folders, ticket_changes, update_installations,
-    waiting_points,
+    account_logins, accounts, chats, current_accounts, decision_starts, drafts, effort_advances, effort_bumps,
+    effort_changes, effort_fixes, effort_merges, efforts, events, folders, gate_runs, home, maps,
+    project_commit_setups, project_snapshot_paths, projects, release_approvals, release_retries, releases,
+    session_changes, session_commit_messages, session_commits, session_events, session_interrupts, session_messages,
+    session_models, session_modes, session_pulls, session_pushes, sessions, snapshot_folders, ticket_changes,
+    update_installations, waiting_points,
 };
 
 pub fn routes(route: &mut Router) {
@@ -71,6 +71,7 @@ pub fn routes(route: &mut Router) {
     route.post("/efforts/{effort}/merge", effort_merges::store);
     route.get("/maps/{map}", maps::show);
     route.delete("/maps/{map}", maps::destroy);
+    route.post("/decisions/{decision}/start", decision_starts::store);
 
     route.put("/drafts/{draft}", drafts::update);
     route.get("/tickets/{ticket}/change", ticket_changes::show);

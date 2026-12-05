@@ -1,6 +1,6 @@
 ---
 name: wayfinder
-description: Chart work too big for one Effort as a Map of Decisions on the way to its Destination, and submit it to Loom as a Draft.
+description: Chart work too big for one Effort as a Map of Decisions on the way to its Destination and submit it to Loom as a Draft, or resolve one of the Map's Decisions.
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,12 @@ A loose idea has arrived, too big for one Effort, and wrapped in fog: the way fr
 
 The Destination varies per Map, and naming it is the first act of charting: it shapes every Decision. It might be a set of Efforts to hand off and build, a decision to lock before planning starts, or a change made in place like a data-structure migration. The Map is domain-agnostic: engineering work, course content, whatever fits the shape.
 
-Loom owns the Map, its branch and every tracker: you never create issues, claim Decisions, create branches or push. You chart, submit the Map through Loom's `loom` tools, and end your turn.
+Loom owns the Map, its branches and every tracker: you never create issues, claim Decisions, create branches, merge or push. You chart the Map or resolve one Decision, hand the result to Loom through its `loom` tools, and end your turn.
+
+Loom starts you in one of two modes, named by the first word after the Skill:
+
+- `chart`: [Chart the Map](#chart-the-map).
+- `resolve`: [Resolve one Decision](#resolve-one-decision).
 
 ## Plan, don't do
 
@@ -94,3 +99,19 @@ Loom holds the Map as a Draft, and the user's review of it is the check on your 
 - Are the blocking edges correct, and the HITL and AFK calls right?
 
 When the user sends the Draft back, their comment arrives as the next user message: rework the Map and submit the whole of it again. Once they approve it, Loom moves the Map on to Wayfinding and resolves its Decisions, each in a Session of its own.
+
+## Resolve one Decision
+
+Loom starts you with `resolve`, the name of one Decision, its kind and question, and the Map at low resolution: its Destination, Notes, Decisions so far by their gist, the open Decisions, the fog and what's out of scope. You work in the Decision's own Worktree, on a branch cut from the Map's. Other Decisions may be resolved at the same time, each in a Worktree of its own.
+
+1. **Read the Map.** Orient to the Destination and the Notes before anything else, and read what the Decisions so far settled: their detail is in the documents on this branch (`GLOSSARY.md`, the ADRs, research notes). Don't re-open what they settled.
+2. **Resolve exactly the Decision Loom named, and only that one.** Each answer is made with a fresh, focused context: when you find another question on the way, name it in your answer rather than resolving it here. Resolve it as its kind says:
+   - **Grilling**: call the Skill tool for "loom:grilling" and "loom:domain-modeling", and grill the user until the decision is made. Write the glossary entries and ADRs that land on the way in this Worktree. The user speaks for themselves: never answer your own questions.
+   - **Research**: call the Skill tool for "loom:research". It writes one cited Markdown note in the Project's docs folder, in this Worktree.
+   - **Prototype**: call the Skill tool for "loom:prototype", and let the user react to what it builds. Leave the prototype's code in this Worktree, committed or not; Loom moves it to a branch of its own, which never merges.
+   - **Task**: do the work when you can drive it alone. When only the user can, hand them a precise checklist, one step per line, and wait until they say it is done. Either way, find out the facts later Decisions depend on: URLs, where credentials are, counts.
+3. **Resolve the Decision.** Call `mcp__loom__resolve_decision` and end your turn. If the tool is not directly callable, load it with ToolSearch. It carries:
+   - `answer`: the decision made, or what was found or done, in markdown, with any resulting facts later Decisions depend on. Point at the documents you wrote rather than restating them, and refer to other Decisions by name.
+   - `gist`: the answer in one line, as the Map lists it under Decisions so far.
+
+Loom applies the resolution directly, with no Draft: you resolved it with the user already. It commits anything left uncommitted in this Worktree, merges it into the Map's branch, records the answer, and puts the Decisions it unblocked on the frontier. If other Decisions merged into the Map's branch while you worked and conflict with yours, a message names the Map's branch instead: run `git merge <that branch>` here, resolve every conflict so that both sides' work survives, commit the merge, and call `resolve_decision` again.

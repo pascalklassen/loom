@@ -2,7 +2,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use super::{Account, ChangedFile, Effort, Map, Ticket};
+use super::{Account, ChangedFile, Decision, Effort, Map, Ticket};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort.
 #[model(table = "loom_sessions")]
@@ -12,6 +12,8 @@ pub struct Session {
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
     pub map_id: Option<i64>,
+    /// The Decision the Session resolves, for a Map's Decision Session.
+    pub decision_id: Option<i64>,
     /// The Account the Session started under, which it keeps for good.
     pub account_id: Option<i64>,
     pub kind: String,
@@ -57,12 +59,17 @@ impl Session {
             Some(ticket_id) => Ticket::find(ticket_id).await?.and_then(|ticket| ticket.branch),
             None => None,
         };
+        let decision_branch = match self.decision_id {
+            Some(decision_id) => Decision::find(decision_id).await?.and_then(|decision| decision.branch),
+            None => None,
+        };
         let map_branch = match self.map_id {
             Some(map_id) => Map::find(map_id).await?.map(|map| map.branch),
             None => None,
         };
         let branch = ticket_branch
             .or_else(|| effort.map(|effort| effort.branch.clone()))
+            .or(decision_branch)
             .or(map_branch);
 
         Ok(json!({ "account": account, "branch": branch }))
@@ -78,6 +85,7 @@ pub mod kind {
     pub const FIX: &str = "fix";
     pub const PR: &str = "pr";
     pub const CHART: &str = "chart";
+    pub const DECISION: &str = "decision";
 }
 
 pub mod state {

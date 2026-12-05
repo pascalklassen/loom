@@ -48,10 +48,11 @@ pub struct StageModel {
 type Locks<K> = Mutex<HashMap<K, Arc<tokio::sync::Mutex<()>>>>;
 
 /// One lock per Effort: Tickets finish in parallel, but their branches join the Effort's branch
-/// one at a time. And one per Worktree, held only while Loom writes there itself, so its Tracker
-/// commits and a branch joining never trip over git's index.
+/// one at a time. One per Map, for its Decisions likewise. And one per Worktree, held only while
+/// Loom writes there itself, so its Tracker commits and a branch joining never trip over git's index.
 pub struct EffortLocks {
     locks: Locks<i64>,
+    maps: Locks<i64>,
     worktrees: Locks<String>,
 }
 
@@ -59,6 +60,7 @@ pub struct EffortLocks {
 async fn effort_locks() -> laravel::Result<EffortLocks> {
     Ok(EffortLocks {
         locks: Mutex::default(),
+        maps: Mutex::default(),
         worktrees: Mutex::default(),
     })
 }
@@ -67,6 +69,13 @@ async fn lock(effort_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
     let locks = laravel::resolve::<EffortLocks>().await?;
 
     acquire(&locks.locks, effort_id).await
+}
+
+/// Held while a Map's Decisions start or join its branch.
+pub(super) async fn map_lock(map_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
+    let locks = laravel::resolve::<EffortLocks>().await?;
+
+    acquire(&locks.maps, map_id).await
 }
 
 /// Held while Loom itself writes in a Worktree.
@@ -1725,6 +1734,7 @@ async fn open_session(
         effort_id: Some(effort.id),
         ticket_id,
         map_id: None,
+        decision_id: None,
         kind: session_kind,
         title,
         cwd: cwd.to_owned(),

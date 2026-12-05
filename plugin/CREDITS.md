@@ -17,7 +17,7 @@ One difference runs through every adapted skill: an agent working for Loom never
 | `to-tickets` | Adapted | Ends in `submit_tickets`, which replaces the quiz and the publishing. |
 | `implement` | Adapted | Covers review findings, failing Gates and merge conflicts, and a Quick Effort's design agreed in its Grill Session, which ends with a Bump, its reason and a summary. Leaves Review to Loom, and ends in `finish_work`. |
 | `code-review` | Adapted | Reviews an Effort's whole change against its Base branch and ends in `submit_review`. |
-| `wayfinder` | Adapted | Charts a Map in Loom's vocabulary (Map, Decision) and ends in `submit_map`. Every tracker operation, claiming, issue creation, research branch and push is gone: Loom does them. Without fog, it tells the user the work fits one Effort. |
+| `wayfinder` | Adapted | Charts a Map in Loom's vocabulary (Map, Decision) and ends in `submit_map`, or resolves exactly the one Decision Loom names, as its kind says, and ends in `resolve_decision`. Every tracker operation, claiming, issue creation, research branch and push is gone: Loom does them. Without fog, it tells the user the work fits one Effort. |
 
 Matt's `implement-spec` and `setup-matt-pocock-skills` have no counterpart here: Loom is the orchestrator, and a Project's `.loom/` folder replaces the setup.
 

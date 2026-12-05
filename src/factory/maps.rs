@@ -1,5 +1,7 @@
 //! Maps: work too big and foggy for one Effort. A Map lives on its own branch and Worktree, cut
-//! from the Base branch with the Effort module's helpers, where its Sessions chart it.
+//! from the Base branch with the Effort module's helpers, where its Sessions chart it. Each of its
+//! Decisions is resolved on a branch and Worktree of its own, cut from the Map's, which joins the
+//! Map's branch again once the Decision is resolved.
 
 use std::future::Future;
 
@@ -7,7 +9,7 @@ use laravel::container::Inject;
 use laravel::model::{create, update};
 use serde_json::json;
 
-use super::efforts::{self, cut_from_base, slugify, worktree_path};
+use super::efforts::{self, cut, cut_from_base, map_lock, slugify, worktree_lock, worktree_path};
 use super::git;
 use super::project_config::{self, ProjectConfig};
 use crate::models::decision::state as decision_state;
@@ -52,7 +54,16 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
     hub.changed("maps", map.id);
     hub.changed("projects", project.id);
 
-    let session = open_session(&map, &config, kind::CHART, "chart", format!("Chart: {title}")).await?;
+    let session = open_session(
+        &map,
+        &config,
+        kind::CHART,
+        "chart",
+        format!("Chart: {title}"),
+        &map.worktree_path,
+        None,
+    )
+    .await?;
     let prompt = format!("/{} chart {title}\n\n{idea}", config.stage("chart").skill);
 
     hub.send(session.id, prompt.trim()).await?;
@@ -117,8 +128,281 @@ pub async fn decisions_of(map_id: i64) -> laravel::Result<Vec<Decision>> {
         .await
 }
 
-/// Ends a Map and cleans up after it: its Sessions end, and its Worktree and branch go. What it
-/// recorded stays readable.
+/// Starts a HITL Decision the user took off the frontier: cuts its branch and Worktree from the
+/// Map's branch and opens its Decision Session with the Map and the Decision's question.
+pub async fn start_decision(decision_id: i64) -> laravel::Result<()> {
+    let decision = Decision::find_or_fail(decision_id).await?;
+    let map = Map::find_or_fail(decision.map_id).await?;
+
+    if map.is_over() || map.state != state::WAYFINDING {
+        laravel::abort!(409, "This Map isn't finding its way, so its Decisions don't start.");
+    }
+
+    if !decision.hitl {
+        laravel::abort!(409, "Loom starts AFK Decisions by itself.");
+    }
+
+    let _guard = map_lock(map.id).await?;
+    let decisions = decisions_of(map.id).await?;
+    let Some(decision) = decisions.iter().find(|decision| decision.id == decision_id) else {
+        return Err(laravel::Error::msg("the Decision is gone"));
+    };
+
+    if decision.state != decision_state::OPEN || !decision.is_on_frontier(&decisions) {
+        laravel::abort!(
+            409,
+            "\"{}\" isn't on the frontier, so it can't start yet.",
+            decision.title
+        );
+    }
+
+    let project = Project::find_or_fail(map.project_id).await?;
+    let config = project_config::load(&project).await;
+    let branch = format!("{}-d{}", map.branch, decision.position);
+    let worktree = format!("{}-d{}", map.worktree_path, decision.position);
+
+    git::remove_worktree(project.repository(), &worktree, &branch).await;
+    cut(&project, &config, &branch, &worktree, &map.branch).await?;
+
+    let session = open_session(
+        &map,
+        &config,
+        kind::DECISION,
+        "decision",
+        format!("Decision: {}", decision.title),
+        &worktree,
+        Some(decision.id),
+    )
+    .await?;
+
+    update!(Decision::query().filter(Decision::id.eq(decision.id)) {
+        state: decision_state::RUNNING,
+        branch: &branch,
+        worktree_path: &worktree,
+        session_id: session.id,
+    })
+    .await?;
+
+    let hub = hub().await?;
+    hub.changed("maps", map.id);
+
+    let prompt = format!(
+        "/{skill} resolve {title}\n\n\
+         You are in this Decision's Worktree, on branch `{branch}`, cut from the Map's branch `{map_branch}`. \
+         Stay on this branch. Resolve this Decision, and only this one.\n\n\
+         ## The Decision: {title}\n\n\
+         Kind: {kind}, {loop_kind}\n\n\
+         {question}\n\n\
+         {view}",
+        skill = config.stage("decision").skill,
+        title = decision.title,
+        map_branch = map.branch,
+        kind = decision.kind,
+        loop_kind = if decision.hitl { "HITL" } else { "AFK" },
+        question = decision.question,
+        view = map_view(&map, &decisions),
+    );
+
+    hub.send(session.id, &prompt).await
+}
+
+/// The Map at low resolution, as every Decision Session orients to it: where it leads, the
+/// Decisions so far by their gist, those still open, the fog, and what is out of scope.
+fn map_view(map: &Map, decisions: &[Decision]) -> String {
+    let bullets = |items: Vec<String>| {
+        if items.is_empty() {
+            "None.".to_owned()
+        } else {
+            items
+                .iter()
+                .map(|item| format!("- {item}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+    };
+    let strings = |value: &serde_json::Value| {
+        value
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| item.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let so_far = decisions
+        .iter()
+        .filter(|decision| decision.state == decision_state::RESOLVED)
+        .map(|decision| {
+            format!(
+                "**{}**: {}",
+                decision.title,
+                decision.gist.as_deref().unwrap_or_default()
+            )
+        })
+        .collect();
+    let open = decisions
+        .iter()
+        .filter(|decision| !decision.is_settled())
+        .map(|decision| {
+            let waits_on: Vec<&str> = decision
+                .waits_on(decisions)
+                .iter()
+                .map(|blocker| blocker.title.as_str())
+                .collect();
+            let waiting = if waits_on.is_empty() {
+                String::new()
+            } else {
+                format!(", waiting on {}", waits_on.join(", "))
+            };
+
+            format!(
+                "**{}** ({}{waiting}): {}",
+                decision.title, decision.kind, decision.question
+            )
+        })
+        .collect();
+    let mut out_of_scope: Vec<String> = strings(&map.out_of_scope);
+    out_of_scope.extend(
+        decisions
+            .iter()
+            .filter(|decision| decision.state == decision_state::OUT_OF_SCOPE)
+            .map(|decision| decision.title.clone()),
+    );
+
+    format!(
+        "## The Map: {title}\n\n\
+         ### Destination\n\n{destination}\n\n\
+         ### Notes\n\n{notes}\n\n\
+         ### Decisions so far\n\n{so_far}\n\n\
+         ### Open Decisions\n\n{open}\n\n\
+         ### Not yet specified\n\n{fog}\n\n\
+         ### Out of scope\n\n{out_of_scope}",
+        title = map.title,
+        destination = map.destination.as_deref().unwrap_or(&map.idea),
+        notes = map.notes.as_deref().unwrap_or("None."),
+        so_far = bullets(so_far),
+        open = bullets(open),
+        fog = bullets(strings(&map.fog)),
+        out_of_scope = bullets(out_of_scope),
+    )
+}
+
+/// A Decision Session resolved its Decision. Loom takes the resolution in the background: the
+/// Decision's work joins the Map's branch, and only then is the answer recorded.
+pub async fn decision_resolved(decision: &Decision, answer: String, gist: String) -> laravel::Result<()> {
+    let decision_id = decision.id;
+    let map_id = decision.map_id;
+
+    laravel::task::background(async move {
+        let resolved = resolve(decision_id, &answer, &gist).await;
+
+        if let Err(error) = &resolved {
+            let message = format!("Loom couldn't resolve the Decision: {error}");
+
+            update!(Map::query().filter(Map::id.eq(map_id)) { error: message }).await?;
+            hub().await?.changed("maps", map_id);
+        }
+
+        resolved
+    })
+}
+
+async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<()> {
+    let decision = Decision::find_or_fail(decision_id).await?;
+    let _guard = map_lock(decision.map_id).await?;
+
+    let mut decision = Decision::find_or_fail(decision_id).await?;
+    let map = Map::find_or_fail(decision.map_id).await?;
+
+    if decision.state != decision_state::RUNNING || map.is_over() {
+        return Ok(());
+    }
+
+    let (Some(worktree), Some(branch), Some(session_id)) = (
+        decision.worktree_path.clone(),
+        decision.branch.clone(),
+        decision.session_id,
+    ) else {
+        return Err(laravel::Error::msg("the Decision has no Worktree"));
+    };
+
+    let project = Project::find_or_fail(map.project_id).await?;
+    let hub = hub().await?;
+
+    if !git::uncommitted(&worktree).await?.is_empty() {
+        git::output(&worktree, &["add", "--all"]).await?;
+        git::output(
+            &worktree,
+            &[
+                git::AS_LOOM.as_slice(),
+                &[
+                    "commit",
+                    "--quiet",
+                    "--message",
+                    &format!("docs: resolve {}", decision.title),
+                ],
+            ]
+            .concat(),
+        )
+        .await?;
+    }
+
+    // Other Decisions may have joined the Map's branch since this one was cut, so it is brought
+    // up to date here first, where a conflict is the Decision Session's to resolve.
+    let merged = git::run(
+        &worktree,
+        &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &map.branch]].concat(),
+    )
+    .await?;
+
+    if merged.failed() {
+        let _ = git::run(&worktree, &["merge", "--abort"]).await;
+        let message = format!(
+            "Other Decisions were merged into the Map's branch while you worked, and they conflict with yours. \
+             Run `git merge {}` in this Worktree, resolve the conflicts so both sides' work survives, commit, \
+             then call `resolve_decision` again.",
+            map.branch
+        );
+
+        return hub.send(session_id, &message).await;
+    }
+
+    {
+        let _writing = worktree_lock(&map.worktree_path).await?;
+
+        git::output(
+            &map.worktree_path,
+            &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &branch]].concat(),
+        )
+        .await?;
+    }
+
+    update!(decision {
+        state: decision_state::RESOLVED,
+        answer: answer,
+        gist: gist
+    })
+    .await?;
+
+    hub.notice(
+        session_id,
+        "Loom merged this Decision into the Map's branch and resolved it.",
+        "info",
+    )
+    .await?;
+    hub.end(session_id).await?;
+    git::remove_worktree(project.repository(), &worktree, &branch).await;
+
+    // A Decision whose blockers are now all resolved joins the frontier.
+    hub.changed("maps", map.id);
+
+    Ok(())
+}
+
+/// Ends a Map and cleans up after it: its Sessions end, and its Worktrees and branches go, its
+/// Decisions' included. What it recorded stays readable.
 pub async fn end(map_id: i64) -> laravel::Result<()> {
     let map = Map::find_or_fail(map_id).await?;
 
@@ -129,7 +413,9 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
     let project = Project::find_or_fail(map.project_id).await?;
 
     step(map_id, "Ending the Map", async move {
+        // Ended first, so no Decision being resolved joins the Map's branch any more.
         update!(Map::query().filter(Map::id.eq(map.id)) { ended_at: laravel::now() }).await?;
+        let _guard = map_lock(map.id).await?;
         let hub = hub().await?;
 
         for session in Session::query().filter(Session::map_id.eq(map.id)).get().await? {
@@ -144,6 +430,12 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
             status: draft_status::SUPERSEDED,
         })
         .await?;
+
+        for decision in decisions_of(map.id).await? {
+            if let (Some(worktree), Some(branch)) = (&decision.worktree_path, &decision.branch) {
+                git::remove_worktree(project.repository(), worktree, branch).await;
+            }
+        }
 
         git::remove_worktree(project.repository(), &map.worktree_path, &map.branch).await;
 
@@ -180,6 +472,8 @@ async fn open_session(
     session_kind: &'static str,
     stage_name: &str,
     title: String,
+    cwd: &str,
+    decision_id: Option<i64>,
 ) -> laravel::Result<Session> {
     let setup = config.stage(stage_name);
     let hub = hub().await?;
@@ -193,9 +487,10 @@ async fn open_session(
         effort_id: None,
         ticket_id: None,
         map_id: Some(map.id),
+        decision_id,
         kind: session_kind,
         title,
-        cwd: map.worktree_path.clone(),
+        cwd: cwd.to_owned(),
         permission_mode: setup.permission_mode,
         model: setup.model,
         reasoning_level,

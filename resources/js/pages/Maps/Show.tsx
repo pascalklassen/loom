@@ -98,10 +98,18 @@ function KindLine({ kind, hitl, children }: { kind: DecisionKind; hitl: boolean;
 }
 
 /** A Decision by name, with its question behind it. */
-function DecisionItem({ decision, children }: { decision: ShownDecision; children?: ReactNode }) {
+function DecisionItem({
+    decision,
+    action,
+    children,
+}: {
+    decision: ShownDecision;
+    action?: ReactNode;
+    children?: ReactNode;
+}) {
     return (
-        <li>
-            <details className="group">
+        <li className="flex items-start gap-2">
+            <details className="group min-w-0 flex-1">
                 <summary className="flex cursor-pointer list-none flex-col gap-0.5 rounded-md px-2 py-1.5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
                     <span className="text-sm font-medium">{decision.title}</span>
                     <KindLine kind={decision.kind} hitl={decision.hitl}>
@@ -113,15 +121,24 @@ function DecisionItem({ decision, children }: { decision: ShownDecision; childre
                     {decision.answer !== null && <Markdown className="text-sm">{decision.answer}</Markdown>}
                 </div>
             </details>
+            {action !== null && action !== undefined && <div className="shrink-0 pt-1">{action}</div>}
         </li>
     );
 }
 
-function Decisions({ decisions, line }: { decisions: ShownDecision[]; line: (decision: ShownDecision) => ReactNode }) {
+function Decisions({
+    decisions,
+    line,
+    action,
+}: {
+    decisions: ShownDecision[];
+    line: (decision: ShownDecision) => ReactNode;
+    action?: (decision: ShownDecision) => ReactNode;
+}) {
     return (
         <ul className="-mx-2 flex flex-col">
             {decisions.map((decision) => (
-                <DecisionItem key={decision.id} decision={decision}>
+                <DecisionItem key={decision.id} decision={decision} action={action?.(decision)}>
                     {line(decision)}
                 </DecisionItem>
             ))}
@@ -129,9 +146,38 @@ function Decisions({ decisions, line }: { decisions: ShownDecision[]; line: (dec
     );
 }
 
+/** Starts a HITL Decision in a Session of its own, with the user in the loop. */
+function StartDecision({ decision }: { decision: ShownDecision }) {
+    const [starting, setStarting] = useState(false);
+
+    return (
+        <Button
+            size="sm"
+            variant="outline"
+            disabled={starting}
+            aria-label={`Start ${decision.title}`}
+            onClick={() =>
+                router.post(
+                    `/decisions/${decision.id}/start`,
+                    {},
+                    {
+                        preserveScroll: true,
+                        onStart: () => setStarting(true),
+                        onFinish: () => setStarting(false),
+                    },
+                )
+            }
+        >
+            {starting && <Spinner aria-hidden="true" role="presentation" aria-label={undefined} />}
+            Start
+        </Button>
+    );
+}
+
 /** The Map at low resolution: where it leads, the Decisions on the way there, and the fog left. */
 function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
     const outOfScope = [...map.out_of_scope, ...decisions.ruled_out.map((decision) => decision.title)];
+    const startable = map.ended_at === null && map.state === 'wayfinding';
 
     return (
         <>
@@ -158,6 +204,11 @@ function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
                     <Decisions
                         decisions={decisions.frontier}
                         line={(decision) => (decision.state === 'running' ? 'Running' : null)}
+                        action={(decision) =>
+                            startable && decision.hitl && decision.state === 'open' ? (
+                                <StartDecision decision={decision} />
+                            ) : null
+                        }
                     />
                 </Part>
             )}
@@ -353,7 +404,7 @@ export default function Show({ map, project, claude, decisions, drafts, sessions
                     aside={<Overview map={map} decisions={decisions} drafts={drafts} />}
                     session={
                         <SessionPane
-                            sessions={sessionsOfKind(sessions, 'chart')}
+                            sessions={sessionsOfKind(sessions, 'chart', 'decision')}
                             claude={claude}
                             empty="The Charting Session, where you and Claude Code chart the Map, has not started yet."
                         />

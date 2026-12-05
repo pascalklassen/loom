@@ -476,3 +476,349 @@ async fn ending_a_map_drops_its_pending_draft(app: Application) {
     decide(&app, &draft, json!({ "decision": "approve" })).await;
     assert_eq!(Decision::query().count().await.unwrap(), 0);
 }
+
+/// A Map charted with these Decisions and approved, so it is finding its way.
+async fn wayfinding(app: &Application, name: &str, decisions: Value) -> Map {
+    let map = start_map(app, name, &[]).await;
+    let chart = chart_session(map.id).await;
+    session_in_state(chart.id, state::IDLE).await;
+
+    let mut chart_with = charted("Loom loads plugins.");
+    chart_with["decisions"] = decisions;
+    let submitted = call_tool(app, &chart, "submit_map", chart_with).await;
+    assert_eq!(submitted["isError"], false, "{submitted}");
+    decide(app, &pending_draft(map.id).await, json!({ "decision": "approve" })).await;
+
+    Map::find_or_fail(map.id).await.unwrap()
+}
+
+fn grilling(title: &str, blocked_by: &[i64]) -> Value {
+    json!({
+        "title": title,
+        "question": format!("{title}?"),
+        "kind": "grilling",
+        "hitl": true,
+        "blocked_by": blocked_by,
+    })
+}
+
+async fn decision_titled(map_id: i64, title: &str) -> Decision {
+    Decision::first_where(Decision::map_id.eq(map_id) & Decision::title.eq(title))
+        .await
+        .unwrap()
+        .expect("the Decision")
+}
+
+/// Starts the Decision as the user does on the Map page, and waits for its Session to be idle.
+async fn start_decision(app: &Application, map_id: i64, title: &str) -> (Decision, Session) {
+    let decision = decision_titled(map_id, title).await;
+
+    app.post(format!("/decisions/{}/start", decision.id))
+        .await
+        .assert_redirect();
+
+    let decision = decision_titled(map_id, title).await;
+    let session_id = decision.session_id.expect("the Decision's Session");
+    let session = session_in_state(session_id, state::IDLE).await;
+
+    (decision, session)
+}
+
+async fn resolve(app: &Application, session: &Session, gist: &str) -> Value {
+    call_tool(
+        app,
+        session,
+        "resolve_decision",
+        json!({ "answer": format!("We decided: {gist}."), "gist": gist }),
+    )
+    .await
+}
+
+async fn resolved(map_id: i64, title: &str) -> Decision {
+    eventually("the Decision to be resolved", async || {
+        Some(decision_titled(map_id, title).await).filter(|decision| decision.state == decision_state::RESOLVED)
+    })
+    .await
+}
+
+fn commit_file(worktree: &str, file: &str, contents: &str) {
+    let path = Path::new(worktree).join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, contents).unwrap();
+    git(Path::new(worktree), &["add", "-A"]);
+    git(Path::new(worktree), &["commit", "-q", "-m", &format!("add {file}")]);
+}
+
+#[laravel::test]
+async fn starting_a_hitl_decision_opens_its_session_in_a_worktree_cut_from_the_maps_branch(app: Application) {
+    let map = start_map(&app, "decision-start", &[]).await;
+    let chart = chart_session(map.id).await;
+    session_in_state(chart.id, state::IDLE).await;
+    call_tool(&app, &chart, "submit_map", charted("Loom loads plugins.")).await;
+    decide(&app, &pending_draft(map.id).await, json!({ "decision": "approve" })).await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+
+    let (decision, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    assert_eq!(decision.state, decision_state::RUNNING);
+    let branch = decision.branch.clone().unwrap();
+    let worktree = decision.worktree_path.clone().unwrap();
+    assert_ne!(branch, map.branch);
+    assert_ne!(worktree, map.worktree_path);
+    assert_eq!(
+        git(Path::new(&project.path), &["rev-parse", &branch]),
+        git(Path::new(&project.path), &["rev-parse", &map.branch]),
+        "the Decision's branch forks from the Map's branch"
+    );
+    assert!(Path::new(&worktree).join("README.md").exists());
+
+    assert_eq!(session.kind, kind::DECISION);
+    assert_eq!(session.map_id, Some(map.id));
+    assert_eq!(session.decision_id, Some(decision.id));
+    assert_eq!(session.cwd, worktree);
+    assert_eq!(session.permission_mode, "default");
+
+    let prompt = transcript(session.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        prompt.starts_with("/loom:wayfinder resolve Plugin API shape\n"),
+        "{prompt}"
+    );
+    for part in [
+        "What does a plugin see of Loom?",
+        "## The Map: Plugin system",
+        "Loom loads plugins.",
+        "Plugins run in a sandbox.",
+        "**Sandbox spike** (prototype, waiting on Which sandbox)",
+        "- How plugins are distributed",
+        "- A plugin marketplace",
+    ] {
+        assert!(prompt.contains(part), "the prompt lacks {part:?}:\n{prompt}");
+    }
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("decisions.frontier.1.title", "Plugin API shape")
+        .equals("decisions.frontier.1.state", decision_state::RUNNING)
+        .equals("sessions.1.id", session.id)
+        .equals("sessions.1.kind", kind::DECISION)
+        .equals("sessions.1.details.branch", &branch);
+
+    // Started once only; and neither a blocked nor an AFK Decision is the user's to start.
+    for title in ["Plugin API shape", "Sandbox spike", "Which sandbox"] {
+        let decision = decision_titled(map.id, title).await;
+        app.post(format!("/decisions/{}/start", decision.id))
+            .await
+            .assert_redirect();
+    }
+
+    assert_eq!(
+        Session::query()
+            .filter(Session::kind.eq(kind::DECISION))
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        decision_titled(map.id, "Sandbox spike").await.state,
+        decision_state::OPEN
+    );
+    assert_eq!(
+        decision_titled(map.id, "Which sandbox").await.state,
+        decision_state::OPEN
+    );
+}
+
+#[laravel::test]
+async fn a_decision_runs_as_the_projects_stages_decision_says(app: Application) {
+    let map = start_map(
+        &app,
+        "decision-config",
+        &[(
+            "config.yaml",
+            "stages:\n  decision:\n    skill: house:wayfinder\n    permission_mode: acceptEdits\n",
+        )],
+    )
+    .await;
+    let chart = chart_session(map.id).await;
+    session_in_state(chart.id, state::IDLE).await;
+    call_tool(&app, &chart, "submit_map", charted("Loom loads plugins.")).await;
+    decide(&app, &pending_draft(map.id).await, json!({ "decision": "approve" })).await;
+
+    let (_, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    assert_eq!(session.permission_mode, "acceptEdits");
+    assert!(
+        transcript(session.id).await[0].data["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("/house:wayfinder resolve Plugin API shape")
+    );
+}
+
+#[laravel::test]
+async fn resolving_a_decision_merges_its_work_into_the_maps_branch_and_advances_the_frontier(app: Application) {
+    let map = wayfinding(
+        &app,
+        "decision-resolve",
+        json!([grilling("Plugin API shape", &[]), grilling("Plugin manifest", &[1])]),
+    )
+    .await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+
+    let blocked = decision_titled(map.id, "Plugin manifest").await;
+    app.post(format!("/decisions/{}/start", blocked.id))
+        .await
+        .assert_redirect();
+    assert_eq!(
+        decision_titled(map.id, "Plugin manifest").await.state,
+        decision_state::OPEN,
+        "a Decision that isn't on the frontier can't start"
+    );
+
+    let (decision, session) = start_decision(&app, map.id, "Plugin API shape").await;
+    let worktree = decision.worktree_path.clone().unwrap();
+    let branch = decision.branch.clone().unwrap();
+    commit_file(&worktree, "docs/adr/0001-plugin-api.md", "# Plugins see a narrow API\n");
+    std::fs::write(Path::new(&worktree).join("GLOSSARY.md"), "**Plugin**: an extension.\n").unwrap();
+
+    // Only the Decision's own Session resolves it.
+    let chart = chart_session(map.id).await;
+    assert_eq!(resolve(&app, &chart, "Narrow API").await["isError"], true);
+    let refused = call_tool(&app, &session, "resolve_decision", json!({ "answer": "Narrow." })).await;
+    assert_eq!(refused["isError"], true, "a resolution needs its gist");
+
+    let resolution = resolve(&app, &session, "Plugins see a narrow API").await;
+    assert_eq!(resolution["isError"], false, "{resolution}");
+    let decision = resolved(map.id, "Plugin API shape").await;
+
+    assert_eq!(decision.gist.as_deref(), Some("Plugins see a narrow API"));
+    assert_eq!(
+        decision.answer.as_deref(),
+        Some("We decided: Plugins see a narrow API.")
+    );
+    for file in ["docs/adr/0001-plugin-api.md", "GLOSSARY.md"] {
+        assert!(
+            Path::new(&map.worktree_path).join(file).exists(),
+            "{file} joined the Map's branch, committed or not"
+        );
+    }
+    assert_eq!(git(Path::new(&map.worktree_path), &["status", "--porcelain"]), "");
+    assert_eq!(session_in_state(session.id, state::ENDED).await.state, state::ENDED);
+    eventually("the Decision's Worktree and branch to be removed", async || {
+        let branch_left = git(Path::new(&project.path), &["branch", "--list", &branch]);
+
+        (!Path::new(&worktree).exists() && branch_left.is_empty()).then_some(())
+    })
+    .await;
+    assert_eq!(Map::find_or_fail(map.id).await.unwrap().error, None);
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("decisions.so_far.0.title", "Plugin API shape")
+        .equals("decisions.so_far.0.gist", "Plugins see a narrow API")
+        .equals("decisions.frontier.0.title", "Plugin manifest")
+        .equals("decisions.blocked", json!([]));
+
+    let again = resolve(&app, &session, "Something else").await;
+    assert_eq!(again["isError"], true, "a resolved Decision resolves once");
+
+    // Its blocker resolved, the next Decision starts, cut from the Map's branch as it now is.
+    let (next, _) = start_decision(&app, map.id, "Plugin manifest").await;
+    assert!(
+        Path::new(&next.worktree_path.unwrap())
+            .join("docs/adr/0001-plugin-api.md")
+            .exists()
+    );
+}
+
+#[laravel::test]
+async fn a_conflicting_resolution_goes_back_to_the_decisions_session(app: Application) {
+    let map = wayfinding(
+        &app,
+        "decision-conflict",
+        json!([grilling("Plugin API shape", &[]), grilling("Plugin manifest", &[])]),
+    )
+    .await;
+
+    // Several HITL Decisions can run at once.
+    let (first, first_session) = start_decision(&app, map.id, "Plugin API shape").await;
+    let (second, second_session) = start_decision(&app, map.id, "Plugin manifest").await;
+    let second_worktree = second.worktree_path.clone().unwrap();
+
+    commit_file(
+        &first.worktree_path.clone().unwrap(),
+        "GLOSSARY.md",
+        "**Plugin**: an extension.\n",
+    );
+    commit_file(
+        &second_worktree,
+        "GLOSSARY.md",
+        "**Manifest**: what a plugin declares.\n",
+    );
+
+    resolve(&app, &first_session, "Narrow API").await;
+    resolved(map.id, "Plugin API shape").await;
+
+    let conflicted = resolve(&app, &second_session, "A TOML manifest").await;
+    assert_eq!(conflicted["isError"], false, "{conflicted}");
+    eventually("the conflict to be sent back", async || {
+        last_message_to(second_session.id)
+            .await
+            .contains("they conflict with yours")
+            .then_some(())
+    })
+    .await;
+    assert_eq!(
+        decision_titled(map.id, "Plugin manifest").await.state,
+        decision_state::RUNNING
+    );
+    assert_eq!(
+        git(Path::new(&second_worktree), &["status", "--porcelain"]),
+        "",
+        "the failed merge was undone"
+    );
+
+    // The Session merges the Map's branch and resolves the conflict, as an agent would.
+    let _ = std::process::Command::new("git")
+        .args(["merge", &map.branch])
+        .current_dir(&second_worktree)
+        .output();
+    commit_file(
+        &second_worktree,
+        "GLOSSARY.md",
+        "**Manifest**: what a plugin declares.\n**Plugin**: an extension.\n",
+    );
+    session_in_state(second_session.id, state::IDLE).await;
+    resolve(&app, &second_session, "A TOML manifest").await;
+    resolved(map.id, "Plugin manifest").await;
+
+    assert_eq!(
+        std::fs::read_to_string(Path::new(&map.worktree_path).join("GLOSSARY.md")).unwrap(),
+        "**Manifest**: what a plugin declares.\n**Plugin**: an extension.\n"
+    );
+}
+
+#[laravel::test]
+async fn ending_a_map_ends_its_decision_sessions_and_removes_their_worktrees_and_branches(app: Application) {
+    let map = wayfinding(&app, "decision-end", json!([grilling("Plugin API shape", &[])])).await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let (decision, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    app.delete(format!("/maps/{}", map.id)).await.assert_redirect();
+    settled(map.id).await;
+
+    assert_eq!(Session::find_or_fail(session.id).await.unwrap().state, state::ENDED);
+    assert!(!Path::new(&decision.worktree_path.unwrap()).exists());
+    assert_eq!(
+        git(Path::new(&project.path), &["branch", "--list", "loom/*"]),
+        "",
+        "the Map's and its Decision's branches are left behind"
+    );
+    assert_eq!(resolve(&app, &session, "Too late").await["isError"], true);
+}

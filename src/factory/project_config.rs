@@ -186,7 +186,7 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 8] = [
+const STAGES: [(&str, &str, &str); 9] = [
     ("grill", "loom:grill-with-docs", "default"),
     ("spec", "loom:to-spec", "default"),
     ("tickets", "loom:to-tickets", "default"),
@@ -195,6 +195,7 @@ const STAGES: [(&str, &str, &str); 8] = [
     ("fix", "loom:implement", "auto"),
     ("pr", "loom:pr", "default"),
     ("chart", "loom:wayfinder", "default"),
+    ("decision", "loom:wayfinder", "default"),
 ];
 
 impl ProjectConfig {
@@ -849,6 +850,44 @@ mod tests {
             ("house:wayfinder", "plan", Some("sonnet"), Some("max"))
         );
         assert!(parse_config("stages:\n  chart:\n    permission_mode: yolo\n").is_err());
+    }
+
+    #[test]
+    fn a_decisions_session_runs_the_wayfinder_skill_by_default_and_can_be_overridden() {
+        let decision = config_from("").stage("decision");
+
+        assert_eq!(decision.skill, "loom:wayfinder");
+        assert_eq!(decision.permission_mode, "default");
+
+        let decision = config_from(
+            "stages:
+  decision:
+    skill: house:wayfinder
+    permission_mode: acceptEdits
+    model: opus
+    reasoning_level: high
+",
+        )
+        .stage("decision");
+
+        assert_eq!(
+            (
+                decision.skill.as_str(),
+                decision.permission_mode.as_str(),
+                decision.model.as_deref(),
+                decision.reasoning_level.as_deref()
+            ),
+            ("house:wayfinder", "acceptEdits", Some("opus"), Some("high"))
+        );
+        assert!(
+            parse_config(
+                "stages:
+  decisions:
+    skill: x
+"
+            )
+            .is_err()
+        );
     }
 
     #[test]

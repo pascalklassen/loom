@@ -148,7 +148,8 @@ fn definition(tool: &str) -> Value {
             &["summary", "findings"],
         ),
         _ => (
-            "Submit the title and body of the Effort's pull request, or of its merge commit when its Project merges              locally. Loom opens the pull request or merges. After calling this, end your turn.",
+            "Submit the title and body of the Effort's pull request, or of its merge commit when its Project \
+             merges locally. Loom opens the pull request or merges. After calling this, end your turn.",
             json!({ "title": { "type": "string" }, "body": { "type": "string" } }),
             &["title", "body"],
         ),

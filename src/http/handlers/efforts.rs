@@ -80,14 +80,11 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
         |review| json!({ "summary": review["summary"], "findings": review["findings"], "fixed": effort.review_fixed }),
     );
     let pr = effort.pr_body.as_ref().map(|body| {
-        let title = effort.pr_title.clone().unwrap_or_else(|| effort.title.clone());
-        // The write-up as one commit message, for the user to copy into their own commit.
-        let message = format!("{title}\n\n{}", body.trim()).trim().to_owned();
-
         json!({
-            "title": title,
+            "title": effort.write_up_title(),
             "body": body,
-            "message": message,
+            // For the user to copy into their own commit.
+            "message": effort.write_up_message(),
             "number": effort.pr_number,
             "url": effort.pr_url,
         })

@@ -493,9 +493,8 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
             if let Err(error) = start_ticket(&effort, &project, &config, ticket.clone(), &tickets).await {
                 let message = format!("Ticket {} couldn't start: {error}", ticket.position);
 
-                update!(Ticket::query().filter(Ticket::id.eq(ticket.id)) { state: ticket_state::STUCK }).await?;
+                move_ticket(ticket.id, None, ticket_state::STUCK).await?;
                 update!(Effort::query().filter(Effort::id.eq(effort.id)) { error: message }).await?;
-                tracker::ticket_changed(ticket.id).await;
                 laravel::report(error);
             }
         }
@@ -557,14 +556,13 @@ async fn start_ticket(
     .await?;
 
     update!(ticket {
-        state: ticket_state::RUNNING,
         branch: branch.clone(),
         worktree_path: &worktree,
         started_from: started_from,
         session_id: session.id
     })
     .await?;
-    tracker::ticket_changed(ticket.id).await;
+    move_ticket(ticket.id, None, ticket_state::RUNNING).await?;
 
     let blockers: Vec<String> = tickets
         .iter()
@@ -618,12 +616,8 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
         return Ok(());
     }
 
-    update!(ticket {
-        state: ticket_state::CHECKING,
-        summary: summary
-    })
-    .await?;
-    tracker::ticket_changed(ticket_id).await;
+    update!(ticket { summary: summary }).await?;
+    move_ticket(ticket_id, None, ticket_state::CHECKING).await?;
     hub().await?.changed("efforts", ticket.effort_id);
 
     laravel::task::background(async move {
@@ -632,9 +626,8 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
         if let Err(error) = &checked {
             let message = format!("Loom couldn't finish checking the Ticket: {error}");
 
-            update!(Ticket::query().filter(Ticket::id.eq(ticket_id)) { state: ticket_state::STUCK }).await?;
+            move_ticket(ticket_id, None, ticket_state::STUCK).await?;
             update!(Effort::query().filter(Effort::id.eq(ticket.effort_id)) { error: message }).await?;
-            tracker::ticket_changed(ticket_id).await;
             hub().await?.changed("efforts", ticket.effort_id);
         }
 
@@ -660,12 +653,8 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
         return Err(laravel::Error::msg("the Ticket has no Worktree"));
     };
 
-    let send_back = async |mut ticket: Ticket, message: String| -> laravel::Result<()> {
-        update!(ticket {
-            state: ticket_state::RUNNING
-        })
-        .await?;
-        tracker::ticket_changed(ticket.id).await;
+    let send_back = async |ticket: Ticket, message: String| -> laravel::Result<()> {
+        move_ticket(ticket.id, None, ticket_state::RUNNING).await?;
         hub.send(session_id, &message).await?;
         hub.changed("efforts", ticket.effort_id);
 
@@ -735,11 +724,10 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     freeze_ticket(ticket.id, change).await?;
 
     update!(ticket {
-        state: ticket_state::DONE,
         cost_usd: estimates::session_cost(session_id).await?
     })
     .await?;
-    tracker::ticket_changed(ticket.id).await;
+    move_ticket(ticket.id, None, ticket_state::DONE).await?;
     let taken = if ticket.branch.is_some() {
         "Loom merged this Ticket into the Effort's branch."
     } else {
@@ -924,13 +912,11 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
             effort.pr_body.clone().unwrap_or_default(),
             closes.join("\n")
         );
-        let title = effort.pr_title.clone().unwrap_or_else(|| effort.title.clone());
-
         let (number, url) = github::create_pull_request(
             &effort.worktree_path,
             &config.base_branch,
             &effort.branch,
-            &title,
+            &effort.write_up_title(),
             body.trim(),
         )
         .await?;
@@ -1054,15 +1040,13 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     }
 
     step(effort_id, "Merging", async move {
-        let via_pull_request = config.merge_via == MergeVia::PullRequest;
-
         if project.is_folder() {
             // Boxed, so the Merge step stays small enough for a debug build's stack.
             Box::pin(merge_into_folder(&effort, &project, &config)).await?;
         } else {
             tracker::merging(&effort, &config).await?;
 
-            if let Err(error) = land(&effort, &project, &config, via_pull_request).await {
+            if let Err(error) = land(&effort, &project, &config).await {
                 tracker::not_merged(&effort, &config).await;
 
                 return Err(error);
@@ -1079,14 +1063,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
             }
         }
 
-        if via_pull_request {
-            let _ = git::run(&effort.worktree_path, &["push", "origin", "--delete", &effort.branch]).await;
-        }
         git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
-        if via_pull_request {
-            // The user's own checkout is theirs: Loom only brings the remote's state in.
-            let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
-        }
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::DONE }).await?;
 
@@ -1095,41 +1072,42 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     .await
 }
 
-/// Lands the Effort's branch in the Base branch, through its pull request or locally, and keeps its
-/// Change.
-async fn land(
-    effort: &Effort,
-    project: &Project,
-    config: &ProjectConfig,
-    via_pull_request: bool,
-) -> laravel::Result<()> {
-    if via_pull_request {
-        git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
-    }
+/// Lands a git Project's Effort in the Base branch by the Project's route, and keeps its Change.
+async fn land(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     // Taken before the merge, while the Base branch is still where the branch forked from, and
     // kept only once it merged: until then the branch lives on and its Change stays live.
     let change = live_change(effort).await?;
 
-    match effort.pr_number.filter(|_| via_pull_request) {
-        Some(pr_number) => {
-            github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
-        }
-        None => merge_locally(effort, project, config).await?,
+    match config.merge_via {
+        MergeVia::PullRequest => merge_pull_request(effort, project, config).await?,
+        MergeVia::Local => merge_locally(effort, project, config).await?,
     }
 
     freeze(effort.id, change).await
+}
+
+/// Pushes the branch's last commits, Loom's Tracker commits among them, merges its pull request
+/// and deletes the branch from the remote.
+async fn merge_pull_request(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let Some(pr_number) = effort.pr_number else {
+        return Err(laravel::Error::msg("The pull request isn't open yet."));
+    };
+
+    git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
+    github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+    let _ = git::run(&project.path, &["push", "origin", "--delete", &effort.branch]).await;
+    // The user's own checkout is theirs: Loom only brings the remote's state in.
+    let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
+
+    Ok(())
 }
 
 /// Merges the Effort's branch into the Base branch in the Project's own checkout, by the Project's
 /// merge method, with the write-up as the merge or squash commit's message. A merge that conflicts
 /// is undone, leaving the checkout as it was.
 async fn merge_locally(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
-    let title = effort.pr_title.clone().unwrap_or_else(|| effort.title.clone());
-    let body = effort.pr_body.clone().unwrap_or_default();
-    let mut message = vec!["-m", title.as_str()];
-    if !body.trim().is_empty() {
-        message.extend(["-m", body.trim()]);
-    }
+    let written = effort.write_up_message().unwrap_or_else(|| effort.title.clone());
+    let message = ["-m", written.as_str()];
 
     let merged = match config.merge_method.as_str() {
         "squash" => {
@@ -1422,6 +1400,25 @@ async fn freeze(effort_id: i64, change: Option<String>) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Moves a Ticket to another state, only from `from` when one is given, and publishes the move on
+/// the Tracker. Every move of a Ticket goes through here, so the Local Tracker's files miss none.
+/// Whether the Ticket moved.
+async fn move_ticket(ticket_id: i64, from: Option<&str>, to: &str) -> laravel::Result<bool> {
+    let mut moving = Ticket::query().filter(Ticket::id.eq(ticket_id));
+
+    if let Some(from) = from {
+        moving = moving.filter(Ticket::state.eq(from));
+    }
+
+    let moved = update!(moving { state: to }).await? > 0;
+
+    if moved {
+        tracker::ticket_changed(ticket_id).await;
+    }
+
+    Ok(moved)
+}
+
 /// Keeps the Ticket's Change for good, for when its branch and Worktree are gone.
 async fn freeze_ticket(ticket_id: i64, change: Option<String>) -> laravel::Result<()> {
     if let Some(patch) = change {
@@ -1436,19 +1433,9 @@ pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
     if session.kind == kind::IMPLEMENT
         && let Some(ticket_id) = session.ticket_id
     {
-        let changed =
-            update!(Ticket::query().filter(Ticket::id.eq(ticket_id) & Ticket::state.eq(ticket_state::RUNNING)) {
-                state: ticket_state::STUCK,
-            })
-            .await?;
+        let stuck = move_ticket(ticket_id, Some(ticket_state::RUNNING), ticket_state::STUCK).await?;
 
-        if changed > 0 {
-            tracker::ticket_changed(ticket_id).await;
-        }
-
-        if changed > 0
-            && let Some(effort_id) = session.effort_id
-        {
+        if stuck && let Some(effort_id) = session.effort_id {
             hub().await?.changed("efforts", effort_id);
         }
     }
@@ -1459,15 +1446,7 @@ pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
 /// The user wrote to this Session. A stuck Ticket is being worked on again.
 pub async fn message_sent(session: &Session) -> laravel::Result<()> {
     if let Some(ticket_id) = session.ticket_id {
-        let changed =
-            update!(Ticket::query().filter(Ticket::id.eq(ticket_id) & Ticket::state.eq(ticket_state::STUCK)) {
-                state: ticket_state::RUNNING,
-            })
-            .await?;
-
-        if changed > 0 {
-            tracker::ticket_changed(ticket_id).await;
-        }
+        move_ticket(ticket_id, Some(ticket_state::STUCK), ticket_state::RUNNING).await?;
     }
 
     Ok(())

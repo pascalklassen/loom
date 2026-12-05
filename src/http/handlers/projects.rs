@@ -1,9 +1,12 @@
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::{efforts, git, project_config, releases};
+use crate::config::loom::Loom;
+use crate::factory::{efforts, git, project_config, releases, snapshots};
+use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
 use crate::models::{Account, Effort, Project, Release, Session};
@@ -42,27 +45,59 @@ pub struct NewProject {
     name: Option<String>,
 }
 
-/// Registers a local git repository as a Project.
-pub async fn store(hub: Inject<SessionHub>, Valid(input): Valid<NewProject>) -> laravel::Result<Redirect> {
-    let Some(path) = git::toplevel(input.path.trim().trim_matches('"')).await else {
-        laravel::validation::invalid!(path => "This folder is not a git repository on this machine.");
+/// Registers a folder as a Project: the root of the git repository it is in, or else the folder
+/// itself as a Folder Project, whose first Snapshot is then taken in the background.
+pub async fn store(
+    hub: Inject<SessionHub>,
+    loom: Section<Loom>,
+    Valid(input): Valid<NewProject>,
+) -> laravel::Result<Redirect> {
+    let given = input.path.trim().trim_matches('"');
+
+    if !std::path::Path::new(given).is_dir() {
+        laravel::validation::invalid!(path => "This folder doesn't exist on this machine.");
+    }
+
+    let (path, git_dir) = match git::toplevel(given).await {
+        Some(toplevel) => (toplevel, None),
+        None => {
+            let folder = std::path::absolute(given)?
+                .display()
+                .to_string()
+                .trim_end_matches(['/', '\\'])
+                .to_owned();
+            let git_dir = snapshots::new_git_dir(&loom, &folder)?;
+
+            (folder, Some(git_dir))
+        }
     };
 
     if Project::first_where(Project::path.eq(&path)).await?.is_some() {
-        laravel::validation::invalid!(path => "This repository is already a Project.");
+        laravel::validation::invalid!(path => "This folder is already a Project.");
     }
 
     let folder = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_owned();
     let name = input.name.filter(|name| !name.trim().is_empty()).unwrap_or(folder);
+    let snapshot_state = git_dir.is_some().then(|| snapshot_state::TAKING.to_owned());
 
-    let project = create!(Project { name: name, path: path }).await?;
+    let project = create!(Project {
+        name: name,
+        path: path,
+        git_dir: git_dir,
+        snapshot_state: snapshot_state,
+    })
+    .await?;
     hub.changed("projects", project.id);
+
+    if project.is_folder() {
+        snapshots::take_first(project.clone());
+    }
 
     Ok(Redirect::to(format!("/projects/{}", project.id)))
 }
 
 pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<Page> {
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
 
     let chats = Session::query()
         .filter(Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
@@ -107,7 +142,17 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
     Ok(inertia::render(
         "Projects/Show",
         props! {
-            project => json!({ "id": project.id, "name": project.name, "path": project.path }),
+            project => json!({
+                "id": project.id,
+                "name": project.name,
+                "path": project.path,
+                "folder": project.is_folder(),
+                "snapshot": project.snapshot_state.as_ref().map(|state| json!({
+                    "state": state,
+                    "error": project.snapshot_error,
+                })),
+                "efforts_refused": project.efforts_refused(),
+            }),
             config,
             chats,
             efforts => listed,
@@ -122,7 +167,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
     ))
 }
 
-/// Removes the Project from Loom. The repository itself is left alone.
+/// Removes the Project from Loom. The repository or folder itself is left alone.
 pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
     let open = Session::query()
         .filter(Session::project_id.eq(project.id) & Session::state.ne(state::ENDED))
@@ -145,6 +190,7 @@ pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Resu
         .filter(Effort::project_id.eq(project_id))
         .delete()
         .await?;
+    snapshots::forget(&project).await;
     project.delete().await?;
     hub.changed("projects", project_id);
 

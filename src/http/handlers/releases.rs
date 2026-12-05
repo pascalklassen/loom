@@ -31,7 +31,7 @@ async fn wanted(project: &Project, input: &Wanted) -> laravel::Result<Override> 
             let Some(version) = Version::parse(text) else {
                 laravel::validation::invalid!(version => "Write the Version as three numbers, such as 1.4.0.");
             };
-            let config = project_config::load(&project.path).await;
+            let config = project_config::load(project).await;
 
             if let Some(versioning) = &config.versioning {
                 let preview = releases::preview(project, &config, versioning).await?;
@@ -64,7 +64,7 @@ pub async fn store(project: Project, Valid(input): Valid<Wanted>) -> laravel::Re
 
 pub async fn show(release: Release) -> laravel::Result<Page> {
     let project = Project::find_or_fail(release.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     let efforts: Vec<_> = releases::efforts_of(release.id)
         .await?
         .into_iter()

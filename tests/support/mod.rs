@@ -108,3 +108,17 @@ pub fn git(cwd: &std::path::Path, arguments: &[&str]) -> String {
 
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
+
+/// A plain folder that is no git repository, such as an SVN working copy, for tests that need a
+/// Folder Project. It holds a fake `.svn` folder and a `src` folder with one file.
+pub fn plain_folder(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("loom-test-{name}-{}", laravel::str::random(8)));
+
+    for (file, contents) in [(".svn/wc.db", "svn"), ("src/main.c", "int main;\n")] {
+        let file = path.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, contents).unwrap();
+    }
+
+    path
+}

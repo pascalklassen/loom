@@ -431,7 +431,7 @@ async fn submit_pr_body(session: &Session, arguments: &Value) -> laravel::Result
 async fn versions_its_releases(effort: &Effort) -> laravel::Result<bool> {
     let project = Project::find_or_fail(effort.project_id).await?;
 
-    Ok(project_config::load(&project.path).await.versioning.is_some())
+    Ok(project_config::load(&project).await.versioning.is_some())
 }
 
 async fn effort_of(session: &Session) -> laravel::Result<Effort> {

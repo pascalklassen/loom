@@ -62,7 +62,11 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
 
 /// Starts an Effort: cuts its branch and Worktree from the Base branch and opens the Grill.
 pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<ModelChoice>) -> laravel::Result<Effort> {
-    let config = project_config::load(&project.path).await;
+    if let Some(reason) = project.efforts_refused() {
+        return Err(laravel::Error::msg(reason));
+    }
+
+    let config = project_config::load(project).await;
     let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
     let branch = format!("loom/{slug}");
     let worktree = worktree_path(&project.path, &slug);
@@ -215,7 +219,7 @@ pub struct ModelChoice {
 pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Result<()> {
     let mut effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
 
     let Some(next) = next(&effort, &config).await? else {
         laravel::abort!(409, "This Effort has no next Stage to move to.");
@@ -352,7 +356,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
 
     let mut effort = Effort::find_or_fail(draft.effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
-    let tracker = project_config::load(&project.path).await.tracker;
+    let tracker = project_config::load(&project).await.tracker;
 
     if draft.kind == draft_kind::SPEC {
         let title = draft.payload["title"].as_str().unwrap_or(&effort.title).to_owned();
@@ -479,7 +483,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     }
 
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     let tickets = tickets_of(effort_id).await?;
 
     let done: HashSet<i64> = tickets
@@ -669,7 +673,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     }
 
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     let hub = hub().await?;
 
     let (Some(worktree), Some(session_id)) = (ticket.worktree_path.clone(), ticket.session_id) else {
@@ -769,7 +773,7 @@ pub async fn start_fix(effort_id: i64, source: &str) -> laravel::Result<()> {
         laravel::abort!(409, "This Effort is over.");
     }
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
 
     let work = if source == "gates" {
         let runs = latest_merge_runs(effort.id).await?;
@@ -844,7 +848,7 @@ pub async fn run_merge_gates(effort_id: i64) -> laravel::Result<()> {
     step(effort_id, "Running the Gates", async move {
         let effort = Effort::find_or_fail(effort_id).await?;
         let project = Project::find_or_fail(effort.project_id).await?;
-        let config = project_config::load(&project.path).await;
+        let config = project_config::load(&project).await;
 
         let checked = gates::Checked::Effort {
             effort_id: effort.id,
@@ -896,7 +900,7 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
 
     let project = Project::find_or_fail(effort.project_id).await?;
 
-    if effort.pr_number.is_some() || project_config::load(&project.path).await.merge_via != MergeVia::PullRequest {
+    if effort.pr_number.is_some() || project_config::load(&project).await.merge_via != MergeVia::PullRequest {
         return Ok(());
     }
 
@@ -905,7 +909,7 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
     step(effort_id, "Opening the pull request", async move {
         let effort = Effort::find_or_fail(effort_id).await?;
         let project = Project::find_or_fail(effort.project_id).await?;
-        let config = project_config::load(&project.path).await;
+        let config = project_config::load(&project).await;
 
         git::output(
             &effort.worktree_path,
@@ -952,7 +956,7 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
 pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     let effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
 
     if effort.stage != stage::MERGE {
         laravel::abort!(409, "This Effort is not in its Merge Stage.");
@@ -1033,7 +1037,7 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
     }
 
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
 
     step(effort_id, "Ending the Effort", async move {
         // Ended first, so neither the scheduler nor a Ticket being checked starts anything new.
@@ -1127,7 +1131,7 @@ async fn live_change(effort: &Effort) -> laravel::Result<Option<String>> {
     }
 
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     let base = git::base_ref(&project.path, &config.base_branch).await;
 
     git::change(&effort.worktree_path, &base).await.map(Some)

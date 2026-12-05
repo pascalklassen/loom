@@ -1,0 +1,249 @@
+mod support;
+
+use std::path::Path;
+
+use app::models::Project;
+use app::models::project::snapshot_state;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::{eventually, git, plain_folder, repository};
+
+async fn register(app: &Application, path: &Path) -> Project {
+    app.post("/projects")
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+
+    Project::query()
+        .order_by(Project::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("a Project")
+}
+
+async fn snapshot_done(project: &Project) -> Project {
+    eventually("the first Snapshot", async || {
+        let project = Project::find_or_fail(project.id).await.unwrap();
+        assert_ne!(
+            project.snapshot_state.as_deref(),
+            Some(snapshot_state::FAILED),
+            "{project:?}"
+        );
+
+        (project.snapshot_state.as_deref() == Some(snapshot_state::DONE)).then_some(project)
+    })
+    .await
+}
+
+/// The files in the Project's latest Snapshot.
+fn snapshot_files(project: &Project) -> Vec<String> {
+    let git_dir = project.git_dir.as_deref().expect("Loom's repository for the folder");
+    let listing = git(
+        Path::new(git_dir),
+        &["--git-dir", git_dir, "ls-tree", "-r", "--name-only", "main"],
+    );
+
+    listing.lines().map(str::to_owned).collect()
+}
+
+fn write(folder: &Path, file: &str, contents: &str) {
+    let file = folder.join(file);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, contents).unwrap();
+}
+
+#[laravel::test]
+async fn a_plain_folder_registers_as_a_folder_project_without_a_git_folder_in_it(app: Application) {
+    let folder = plain_folder("plain");
+
+    let project = register(&app, &folder).await;
+
+    assert_eq!(Path::new(&project.path), folder.as_path());
+    let project = snapshot_done(&project).await;
+    assert!(!folder.join(".git").exists());
+    assert_eq!(snapshot_files(&project), vec!["src/main.c"]);
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .equals("project.folder", true)
+        .equals("project.snapshot.state", "done")
+        .equals("project.efforts_refused", Value::Null);
+}
+
+#[laravel::test]
+async fn a_sub_folder_of_a_git_repository_registers_as_the_repository_root(app: Application) {
+    let repository = repository("sub-folder");
+    let sub_folder = repository.join("src").join("deep");
+    std::fs::create_dir_all(&sub_folder).unwrap();
+
+    let project = register(&app, &sub_folder).await;
+
+    assert_eq!(
+        std::fs::canonicalize(&project.path).unwrap(),
+        std::fs::canonicalize(&repository).unwrap()
+    );
+    assert_eq!(project.git_dir, None);
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("project.folder", false)
+        .equals("project.snapshot", Value::Null);
+}
+
+#[laravel::test]
+async fn a_folder_that_does_not_exist_is_refused(app: Application) {
+    let missing = std::env::temp_dir().join(format!("loom-test-missing-{}", laravel::str::random(8)));
+
+    app.post("/projects")
+        .json(json!({ "path": missing.display().to_string() }))
+        .await
+        .assert_invalid(&["path"]);
+}
+
+#[laravel::test]
+async fn a_snapshot_holds_only_the_snapshot_paths_and_leaves_out_what_is_ignored(app: Application) {
+    let folder = plain_folder("paths");
+    write(&folder, "src/build/out.o", "binary");
+    write(&folder, "src/.gitignore", "build/\n");
+    write(&folder, "src/node_modules/left-pad/index.js", "module.exports = 1;\n");
+    write(&folder, "src/lib/util.c", "int util;\n");
+    write(&folder, "src/lib/.svn/entries", "svn");
+    write(&folder, "docs/readme.txt", "not snapshotted\n");
+    write(&folder, "vendor/big.c", "not snapshotted\n");
+    write(&folder, ".loom/worktrees/old/file.txt", "Loom's own\n");
+    write(
+        &folder,
+        ".loom/config.yaml",
+        "snapshot:\n  paths:\n    - src\n    - .loom\nignore:\n  - node_modules/\n",
+    );
+
+    let project = snapshot_done(&register(&app, &folder).await).await;
+
+    assert_eq!(
+        snapshot_files(&project),
+        vec![".loom/config.yaml", "src/.gitignore", "src/lib/util.c", "src/main.c"]
+    );
+    assert!(!folder.join(".git").exists());
+}
+
+#[laravel::test]
+async fn an_unknown_snapshot_key_is_reported(app: Application) {
+    let folder = plain_folder("strict");
+    write(&folder, ".loom/config.yaml", "snapshot:\n  pathz:\n    - src\n");
+
+    let project = snapshot_done(&register(&app, &folder).await).await;
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .satisfies::<String>("config.error", |error| error.contains("pathz"));
+}
+
+#[laravel::test]
+async fn efforts_are_refused_until_the_first_snapshot_is_done(app: Application) {
+    let folder = plain_folder("refused");
+    let project = create!(Project {
+        name: "refused",
+        path: folder.display().to_string(),
+        git_dir: Some(folder.with_extension("git").display().to_string()),
+        snapshot_state: Some(snapshot_state::TAKING.to_owned()),
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("project.snapshot.state", "taking")
+        .satisfies::<String>("project.efforts_refused", |reason| reason.contains("first Snapshot"));
+
+    app.post(format!("/projects/{}/efforts", project.id))
+        .json(json!({ "title": "Too early", "idea": "Start before the Snapshot." }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(app::models::Effort::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn a_folder_project_tracks_and_merges_locally_whatever_its_config_says(app: Application) {
+    let folder = plain_folder("impossible");
+    write(
+        &folder,
+        ".loom/config.yaml",
+        "tracker: github\nmerge_via: pull_request\n",
+    );
+
+    let project = snapshot_done(&register(&app, &folder).await).await;
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("config.tracker", "local")
+        .equals("config.merge_via", "local")
+        .equals("config.repository", Value::Null)
+        .satisfies::<String>("config.error", |error| {
+            error.contains("tracker is github")
+                && error.contains("merge_via is pull_request")
+                && error.contains("Folder Project")
+        });
+}
+
+fn snapshot_count(project: &Project) -> usize {
+    let git_dir = project.git_dir.as_deref().unwrap();
+
+    git(
+        Path::new(git_dir),
+        &["--git-dir", git_dir, "rev-list", "--count", "main"],
+    )
+    .parse()
+    .unwrap()
+}
+
+#[laravel::test]
+async fn a_snapshot_commits_only_what_changed_since_the_last(app: Application) {
+    let folder = plain_folder("again");
+    let project = snapshot_done(&register(&app, &folder).await).await;
+    assert_eq!(snapshot_count(&project), 1);
+
+    app::factory::snapshots::take(&project).await.unwrap();
+    assert_eq!(snapshot_count(&project), 1, "nothing changed, so nothing was committed");
+
+    write(&folder, "src/main.c", "int main(void);\n");
+    write(&folder, "docs/notes.txt", "notes\n");
+    app::factory::snapshots::take(&project).await.unwrap();
+    assert_eq!(snapshot_count(&project), 2);
+    assert_eq!(snapshot_files(&project), vec!["docs/notes.txt", "src/main.c"]);
+
+    write(
+        &folder,
+        ".loom/config.yaml",
+        "snapshot:\n  paths: [docs]\nignore: ['*.c']\n",
+    );
+    app::factory::snapshots::take(&project).await.unwrap();
+    assert_eq!(snapshot_files(&project), vec!["docs/notes.txt"]);
+}
+
+#[laravel::test]
+async fn removing_a_folder_project_leaves_its_folder_alone(app: Application) {
+    let folder = plain_folder("removed");
+    let project = snapshot_done(&register(&app, &folder).await).await;
+    let git_dir = project.git_dir.clone().unwrap();
+
+    app.delete(format!("/projects/{}", project.id)).await.assert_redirect();
+
+    assert!(
+        !Path::new(&git_dir).exists(),
+        "Loom's repository for the folder is gone"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("src/main.c")).unwrap(),
+        "int main;\n"
+    );
+    assert!(folder.join(".svn/wc.db").exists());
+}

@@ -1,0 +1,273 @@
+//! Snapshots of Folder Projects (ADR 0007). Loom keeps a git repository for the folder in its own
+//! home, with the folder as its work tree, so git never puts anything in the folder and Loom never
+//! runs `svn`.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use laravel::container::singleton;
+use laravel::model::update;
+use laravel::prelude::*;
+use laravel::process::{Process, ProcessResult};
+
+use super::project_config::{self, ProjectConfig};
+use crate::config::loom::Loom;
+use crate::models::Project;
+use crate::models::project::snapshot_state;
+use crate::sessions::SessionHub;
+
+/// Left out of every Snapshot, whatever the Project's config says.
+const ALWAYS_LEFT_OUT: [&str; 2] = [".svn/", "/.loom/worktrees/"];
+
+/// One lock per Folder Project, so two Snapshots never stage into the same index at once.
+pub struct SnapshotLocks {
+    locks: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+#[singleton]
+async fn snapshot_locks() -> laravel::Result<SnapshotLocks> {
+    Ok(SnapshotLocks {
+        locks: Mutex::default(),
+    })
+}
+
+/// Where Loom keeps the repository of a new Folder Project.
+pub fn new_git_dir(loom: &Loom, folder: &str) -> laravel::Result<String> {
+    let name = folder
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("folder");
+    let git_dir = loom
+        .home_path()
+        .join("folders")
+        .join(format!("{name}-{}.git", laravel::str::random(6).to_lowercase()));
+
+    Ok(std::path::absolute(git_dir)?.display().to_string())
+}
+
+/// Takes a Folder Project's first Snapshot in the background, telling its page how it goes.
+pub fn take_first(mut project: Project) {
+    laravel::task::spawn(async move {
+        let outcome = take(&project).await;
+        let (state, error) = match outcome {
+            Ok(()) => (snapshot_state::DONE, None),
+            Err(error) => (snapshot_state::FAILED, Some(error.to_string())),
+        };
+        let project_id = project.id;
+
+        let _ = update!(project {
+            snapshot_state: state,
+            snapshot_error: error
+        })
+        .await;
+
+        if let Ok(hub) = laravel::resolve::<SessionHub>().await {
+            hub.changed("projects", project_id);
+        }
+    });
+}
+
+/// Stages the folder's configured paths and commits them onto the Base branch of Loom's
+/// repository. Nothing is committed when nothing changed.
+pub async fn take(project: &Project) -> laravel::Result<()> {
+    let git_dir = project
+        .git_dir
+        .as_deref()
+        .ok_or_else(|| laravel::Error::msg(format!("{} is no Folder Project", project.path)))?;
+    let _locked = lock(project.id).await?;
+    let config = project_config::load(project).await;
+    let repository = Repository {
+        git_dir,
+        folder: &project.path,
+    };
+
+    repository.prepare(&config).await?;
+    repository.stage(&config).await?;
+    repository.commit(&config.base_branch).await
+}
+
+/// Removes Loom's repository for a Folder Project that left Loom. The folder itself is untouched.
+pub async fn forget(project: &Project) {
+    let Some(git_dir) = project.git_dir.as_deref() else {
+        return;
+    };
+    let repository = Repository {
+        git_dir,
+        folder: &project.path,
+    };
+
+    let _ = repository.run(&["fsmonitor--daemon", "stop"]).await;
+    let _ = tokio::fs::remove_dir_all(git_dir).await;
+}
+
+async fn lock(project_id: i64) -> laravel::Result<tokio::sync::OwnedMutexGuard<()>> {
+    let locks = laravel::resolve::<SnapshotLocks>().await?;
+    let lock = Arc::clone(
+        locks
+            .locks
+            .lock()
+            .expect("snapshot locks")
+            .entry(project_id)
+            .or_default(),
+    );
+
+    Ok(lock.lock_owned().await)
+}
+
+struct Repository<'a> {
+    git_dir: &'a str,
+    folder: &'a str,
+}
+
+impl Repository<'_> {
+    async fn run<S: AsRef<str>>(&self, arguments: &[S]) -> laravel::Result<ProcessResult> {
+        let command: Vec<&str> = ["git", "--git-dir", self.git_dir, "--work-tree", self.folder]
+            .into_iter()
+            .chain(arguments.iter().map(AsRef::as_ref))
+            .collect();
+
+        Process::new(command)
+            .path(self.folder)
+            .timeout(60.minutes())
+            .run()
+            .await
+    }
+
+    async fn output<S: AsRef<str>>(&self, arguments: &[S]) -> laravel::Result<String> {
+        Ok(self
+            .run(arguments)
+            .await?
+            .ensure_successful()?
+            .output()
+            .trim()
+            .to_owned())
+    }
+
+    /// Creates the repository the first time, and writes what every Snapshot leaves out.
+    async fn prepare(&self, config: &ProjectConfig) -> laravel::Result<()> {
+        let git_dir = Path::new(self.git_dir);
+
+        if !git_dir.join("HEAD").is_file() {
+            tokio::fs::create_dir_all(git_dir).await?;
+            self.output(&["init", "-q", "-b", &config.base_branch]).await?;
+
+            // The folder's files are kept byte for byte, and Loom's commits never ask to be signed.
+            for (key, value) in [
+                ("core.autocrlf", "false"),
+                ("core.safecrlf", "false"),
+                ("core.longpaths", "true"),
+                ("core.untrackedCache", "true"),
+                ("commit.gpgsign", "false"),
+                ("user.name", "Loom"),
+                ("user.email", "loom@localhost"),
+            ] {
+                self.output(&["config", key, value]).await?;
+            }
+
+            // git's own file-system monitor only runs on Windows and macOS.
+            if cfg!(any(windows, target_os = "macos")) && laravel::config().section::<Loom>().fsmonitor {
+                self.output(&["config", "core.fsmonitor", "true"]).await?;
+            }
+        }
+
+        let exclude: Vec<&str> = ALWAYS_LEFT_OUT
+            .iter()
+            .copied()
+            .chain(config.ignore.iter().map(String::as_str))
+            .collect();
+        tokio::fs::create_dir_all(git_dir.join("info")).await?;
+        tokio::fs::write(git_dir.join("info").join("exclude"), exclude.join("\n") + "\n").await?;
+
+        Ok(())
+    }
+
+    /// Brings the index to the configured paths as they are in the folder now.
+    async fn stage(&self, config: &ProjectConfig) -> laravel::Result<()> {
+        let paths: Vec<String> = config
+            .snapshot_paths
+            .iter()
+            .map(|path| path.replace('\\', "/").trim_matches('/').to_owned())
+            .filter(|path| !path.is_empty() && path != ".")
+            .collect();
+
+        if paths.is_empty() {
+            self.output(&["add", "--all", "--", ":/"]).await?;
+        } else {
+            let (present, gone): (Vec<&String>, Vec<&String>) = paths
+                .iter()
+                .partition(|path| Path::new(self.folder).join(path).exists());
+
+            if !present.is_empty() {
+                let present: Vec<String> = present.iter().map(|path| format!(":(top,literal){path}")).collect();
+                self.output(&with(&["add", "--all", "--"], &present)).await?;
+            }
+
+            // What a narrower set of paths no longer covers leaves the Snapshot, as does a path
+            // that is gone from the folder.
+            let outside: Vec<String> = std::iter::once(":/".to_owned())
+                .chain(present.iter().map(|path| format!(":(top,literal,exclude){path}")))
+                .collect();
+            self.output(&with(
+                &["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"],
+                &outside,
+            ))
+            .await?;
+
+            if !gone.is_empty() {
+                let gone: Vec<String> = gone.iter().map(|path| format!(":(top,literal){path}")).collect();
+                self.output(&with(&["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--"], &gone))
+                    .await?;
+            }
+        }
+
+        // Files a Snapshot once held that the ignore rules now leave out.
+        let ignored = self
+            .output(&["ls-files", "-z", "--cached", "--ignored", "--exclude-standard"])
+            .await?;
+        let ignored: Vec<String> = ignored
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .map(|path| format!(":(top,literal){path}"))
+            .collect();
+
+        if !ignored.is_empty() {
+            self.output(&with(&["rm", "-q", "--cached", "--"], &ignored)).await?;
+        }
+
+        Ok(())
+    }
+
+    async fn commit(&self, branch: &str) -> laravel::Result<()> {
+        let has_head = self
+            .run(&["rev-parse", "--verify", "--quiet", "HEAD"])
+            .await?
+            .successful();
+
+        if has_head && self.run(&["diff", "--cached", "--quiet"]).await?.successful() {
+            return Ok(());
+        }
+
+        let message = format!("Snapshot of {}", self.folder);
+        self.output(&["commit", "-q", "--allow-empty", "--no-verify", "-m", &message])
+            .await?;
+
+        // A Base branch named after the first Snapshot moves the Snapshots onto it.
+        let current = self.output(&["branch", "--show-current"]).await?;
+
+        if current != branch {
+            self.output(&["branch", "-M", branch]).await?;
+        }
+
+        Ok(())
+    }
+}
+
+fn with(arguments: &[&str], paths: &[String]) -> Vec<String> {
+    arguments
+        .iter()
+        .map(|argument| (*argument).to_owned())
+        .chain(paths.iter().cloned())
+        .collect()
+}

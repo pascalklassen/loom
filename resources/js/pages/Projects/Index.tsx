@@ -86,7 +86,7 @@ export default function Index({ projects }: IndexProps) {
             <PageBody>
                 <Section
                     title="Register a Project"
-                    description="A Project is a local git repository that Claude Code works in. Give the path of its folder on this machine."
+                    description="A Project is a folder on this machine that Claude Code works in. A folder inside a git repository registers the whole repository; any other folder becomes a Folder Project, which Loom takes Snapshots of without ever putting a .git in it."
                 >
                     <RegisterForm />
                 </Section>

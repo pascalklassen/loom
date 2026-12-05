@@ -43,7 +43,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
 
 pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Page> {
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     let next = efforts::next(&effort, &config).await?;
 
     let drafts = Draft::query()

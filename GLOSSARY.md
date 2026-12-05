@@ -188,16 +188,6 @@ _Avoid_: Update, sync, catch up
 Gives up an Effort before it merges. Loom ends its Sessions, removes its Worktrees and branches, and closes its pull request and issues. The Effort can still be read but no longer moves.
 _Avoid_: Cancel, abandon, delete
 
-## Map actions
-
-**End**:
-Gives up a Map at any point. Loom ends its Sessions, removes its Worktrees and branches, Prototype branches included, and closes its issues. Efforts it already handed off carry on.
-_Avoid_: Cancel, abandon, delete
-
-**Reopen**:
-Puts a resolved Decision back to open, so the user can revisit an answer that turned out wrong. Its old answer stays visible until it is resolved anew.
-_Avoid_: Undo, revert, unresolve
-
 ## Stages
 
 **Grill**:

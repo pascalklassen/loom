@@ -365,7 +365,8 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
             if let Some(session) = session_of(effort.id, kind::GRILL).await? {
                 let setup = config.stage("implement");
                 let prompt = format!(
-                    "/{} The work is the design we agreed above in this Session: build it. There are no                      Tickets.
+                    "/{} The work is the design we agreed above in this Session: build it. There are no \
+                     Tickets.
 
 You are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
                     setup.skill, effort.branch

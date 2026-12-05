@@ -1,7 +1,8 @@
 //! Maps: work too big and foggy for one Effort. A Map lives on its own branch and Worktree, cut
 //! from the Base branch with the Effort module's helpers, where its Sessions chart it. Each of its
 //! Decisions is resolved on a branch and Worktree of its own, cut from the Map's, which joins the
-//! Map's branch again once the Decision is resolved.
+//! Map's branch again once the Decision is resolved, unless it is a Prototype: that one's code moves
+//! to a local branch of its own and never merges (ADR 0009).
 
 use std::future::Future;
 
@@ -12,7 +13,7 @@ use serde_json::json;
 use super::efforts::{self, cut, cut_from_base, map_lock, slugify, worktree_lock, worktree_path};
 use super::git;
 use super::project_config::{self, ProjectConfig, StageSetup};
-use crate::models::decision::state as decision_state;
+use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::status as draft_status;
 use crate::models::map::state;
 use crate::models::session::{kind, state as session_state};
@@ -362,7 +363,8 @@ fn map_view(map: &Map, decisions: &[Decision]) -> String {
 }
 
 /// A Decision Session resolved its Decision. Loom takes the resolution in the background: the
-/// Decision's work joins the Map's branch, and only then is the answer recorded.
+/// Decision's work joins the Map's branch, or a Prototype's moves to its own local branch, and
+/// only then is the answer recorded.
 pub async fn decision_resolved(decision: &Decision, answer: String, gist: String) -> laravel::Result<()> {
     let decision_id = decision.id;
     let map_id = decision.map_id;
@@ -403,45 +405,51 @@ async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<
     let project = Project::find_or_fail(map.project_id).await?;
     let hub = hub().await?;
 
+    let prototype = decision.kind == decision_kind::PROTOTYPE;
+    let message = if prototype {
+        format!("chore: prototype for {}", decision.title)
+    } else {
+        format!("docs: resolve {}", decision.title)
+    };
+
     if !git::uncommitted(&worktree).await?.is_empty() {
         git::output(&worktree, &["add", "--all"]).await?;
         git::output(
             &worktree,
-            &[
-                git::AS_LOOM.as_slice(),
-                &[
-                    "commit",
-                    "--quiet",
-                    "--message",
-                    &format!("docs: resolve {}", decision.title),
-                ],
-            ]
-            .concat(),
+            &[git::AS_LOOM.as_slice(), &["commit", "--quiet", "--message", &message]].concat(),
         )
         .await?;
     }
 
-    // Other Decisions may have joined the Map's branch since this one was cut, so it is brought
-    // up to date here first, where a conflict is the Decision Session's to resolve.
-    let merged = git::run(
-        &worktree,
-        &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &map.branch]].concat(),
-    )
-    .await?;
+    // A Prototype never merges (ADR 0009): its code stays on a local branch of its own, which the
+    // Worktree's removal leaves behind.
+    let prototype_branch = if prototype {
+        let prototype_branch = format!("prototype/{}-{}", map.slug, slugify(&decision.title));
 
-    if merged.failed() {
-        let _ = git::run(&worktree, &["merge", "--abort"]).await;
-        let message = format!(
-            "Other Decisions were merged into the Map's branch while you worked, and they conflict with yours. \
-             Run `git merge {}` in this Worktree, resolve the conflicts so both sides' work survives, commit, \
-             then call `resolve_decision` again.",
-            map.branch
-        );
+        git::output(project.repository(), &["branch", "--force", &prototype_branch, &branch]).await?;
 
-        return hub.send(session_id, &message).await;
-    }
+        Some(prototype_branch)
+    } else {
+        // Other Decisions may have joined the Map's branch since this one was cut, so it is
+        // brought up to date here first, where a conflict is the Decision Session's to resolve.
+        let merged = git::run(
+            &worktree,
+            &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &map.branch]].concat(),
+        )
+        .await?;
 
-    {
+        if merged.failed() {
+            let _ = git::run(&worktree, &["merge", "--abort"]).await;
+            let message = format!(
+                "Other Decisions were merged into the Map's branch while you worked, and they conflict with yours. \
+                 Run `git merge {}` in this Worktree, resolve the conflicts so both sides' work survives, commit, \
+                 then call `resolve_decision` again.",
+                map.branch
+            );
+
+            return hub.send(session_id, &message).await;
+        }
+
         let _writing = worktree_lock(&map.worktree_path).await?;
 
         git::output(
@@ -449,21 +457,26 @@ async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<
             &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &branch]].concat(),
         )
         .await?;
-    }
+
+        None
+    };
+
+    let notice = match &prototype_branch {
+        Some(prototype_branch) => {
+            format!("Loom moved this Prototype to the local branch `{prototype_branch}` and resolved the Decision.")
+        }
+        None => "Loom merged this Decision into the Map's branch and resolved it.".to_owned(),
+    };
 
     update!(decision {
         state: decision_state::RESOLVED,
         answer: answer,
-        gist: gist
+        gist: gist,
+        prototype_branch: prototype_branch,
     })
     .await?;
 
-    hub.notice(
-        session_id,
-        "Loom merged this Decision into the Map's branch and resolved it.",
-        "info",
-    )
-    .await?;
+    hub.notice(session_id, &notice, "info").await?;
     hub.end(session_id).await?;
     git::remove_worktree(project.repository(), &worktree, &branch).await;
 
@@ -474,7 +487,7 @@ async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<
 }
 
 /// Ends a Map and cleans up after it: its Sessions end, and its Worktrees and branches go, its
-/// Decisions' included. What it recorded stays readable.
+/// Decisions' and its Prototype branches included. What it recorded stays readable.
 pub async fn end(map_id: i64) -> laravel::Result<()> {
     let map = Map::find_or_fail(map_id).await?;
 
@@ -506,6 +519,10 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
         for decision in decisions_of(map.id).await? {
             if let (Some(worktree), Some(branch)) = (&decision.worktree_path, &decision.branch) {
                 git::remove_worktree(project.repository(), worktree, branch).await;
+            }
+
+            if let Some(prototype_branch) = &decision.prototype_branch {
+                let _ = git::run(project.repository(), &["branch", "-D", prototype_branch]).await;
             }
         }
 

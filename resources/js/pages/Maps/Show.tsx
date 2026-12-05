@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
+import { CircleAlert, CircleSlash, Ellipsis, GitBranch } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/components/effort/DraftDecision';
@@ -29,6 +29,7 @@ type ShownDecision = {
     answer: string | null;
     /** The answer in one line. */
     gist: string | null;
+    /** The local branch a prototype's code moved to, which never merges. */
     prototype_branch: string | null;
     blocked_by: string[];
     /** The blockers not resolved or ruled out yet. */
@@ -115,6 +116,13 @@ function DecisionItem({
                     <KindLine kind={decision.kind} hitl={decision.hitl}>
                         {children}
                     </KindLine>
+                    {decision.prototype_branch !== null && (
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <GitBranch className="size-3 shrink-0" aria-hidden />
+                            <span className="sr-only">Prototype branch</span>
+                            <code className="truncate font-mono">{decision.prototype_branch}</code>
+                        </span>
+                    )}
                 </summary>
                 <div className="flex flex-col gap-2 px-2 pt-1 pb-2">
                     <Markdown className="text-sm">{decision.question}</Markdown>

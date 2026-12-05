@@ -1,7 +1,9 @@
 import type {
     Bump,
+    DeepeningStrength,
     IssueCategory,
     IssueState,
+    IssueTarget,
     DecisionKind,
     DraftStatus,
     MapState,
@@ -36,6 +38,7 @@ export const sessionKindLabels: Record<SessionKind, string> = {
     hand_off: 'Hand off',
     diagnose: 'Diagnose',
     triage: 'Triage',
+    retro: 'Retro',
 };
 
 export const permissionModes: { value: PermissionMode; label: string; hint: string }[] = [
@@ -178,6 +181,14 @@ export const releaseStateLabels: Record<ReleaseState, string> = {
 };
 
 export const issueCategoryLabels: Record<IssueCategory, string> = { bug: 'Bug', enhancement: 'Enhancement' };
+
+export const issueTargetLabels: Record<IssueTarget, string> = { project: 'This Project', loom: 'Loom' };
+
+export const deepeningStrengthLabels: Record<DeepeningStrength, string> = {
+    strong: 'Strong',
+    worth_exploring: 'Worth exploring',
+    speculative: 'Speculative',
+};
 
 export const issueStateLabels: Record<IssueState, string> = {
     'needs-triage': 'Needs triage',

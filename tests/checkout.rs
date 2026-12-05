@@ -118,8 +118,7 @@ async fn the_project_page_shows_how_far_behind_the_checkout_is_and_pulls_it_leve
 #[laravel::test]
 async fn what_the_page_saw_while_loom_changed_the_checkout_is_forgotten_once_it_is_done(app: Application) {
     let (project, work, remote) = project_with_remote("standing-while-changing").await;
-    push_from_elsewhere(&remote, "elsewhere.txt", "theirs
-");
+    push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
     let look = async || {
         app.get(format!("/projects/{}", project.id))
             .await

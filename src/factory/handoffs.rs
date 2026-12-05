@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
-use super::{efforts, git, maps, triage};
+use super::{efforts, git, maps, retros, triage};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
@@ -37,9 +37,21 @@ impl Outcome {
     }
 }
 
+/// The tools the Session is offered: its kind's, and `submit_scan` for the Grill of an Effort that
+/// began with an Architecture scan.
+pub async fn tools_for(session: &Session) -> laravel::Result<Vec<&'static str>> {
+    let mut tools = tools_of_kind(&session.kind).to_vec();
+
+    if session.kind == kind::GRILL && effort_of(session).await?.architecture {
+        tools.insert(1, "submit_scan");
+    }
+
+    Ok(tools)
+}
+
 /// The tools a Session of this kind is offered. Claude Code learns them once, when the Session
 /// starts, so a Grill Session has `finish_work` before it knows whether it will build the work.
-pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
+fn tools_of_kind(session_kind: &str) -> &'static [&'static str] {
     match session_kind {
         kind::GRILL => &["ask_questions", "recommend_route", "submit_spec", "finish_work"],
         kind::DIAGNOSE => &["ask_questions", "finish_work"],
@@ -51,13 +63,21 @@ pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
         kind::DECISION => &["ask_questions", "resolve_decision"],
         kind::HAND_OFF => &["ask_questions", "submit_efforts"],
         kind::TRIAGE => &["ask_questions", "submit_triage"],
+        kind::RETRO => &["ask_questions", "propose_issues"],
         _ => &["ask_questions"],
     }
 }
 
-pub fn definitions(session_kind: &str) -> Vec<Value> {
-    tools_for(session_kind).iter().map(|tool| definition(tool)).collect()
+pub async fn definitions(session: &Session) -> laravel::Result<Vec<Value>> {
+    Ok(tools_for(session).await?.iter().map(|tool| definition(tool)).collect())
 }
+
+/// How strongly the scan recommends a Deepening opportunity, and how its card names that.
+pub const STRENGTHS: [(&str, &str); 3] = [
+    ("strong", "Strong"),
+    ("worth_exploring", "Worth exploring"),
+    ("speculative", "Speculative"),
+];
 
 fn definition(tool: &str) -> Value {
     let (description, properties, required): (&str, Value, &[&str]) = match tool {
@@ -81,6 +101,34 @@ fn definition(tool: &str) -> Value {
                 },
             }),
             &["questions"],
+        ),
+        "submit_scan" => (
+            "Hand Loom the Architecture scan's report: the Deepening opportunities you found, ranked. Loom shows \
+             each as a card, and the user carries one of them or sends the scan round again with feedback. After \
+             calling this, end your turn: their pick or their feedback arrives as the next message.",
+            json!({
+                "opportunities": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string", "description": "A short name for the opportunity, which the Effort takes if the user carries it." },
+                            "files": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The files it touches, relative to the Project." },
+                            "problem": { "type": "string", "description": "What makes the code shallow today, in markdown." },
+                            "change": { "type": "string", "description": "The proposed deepening, in markdown." },
+                            "benefits": { "type": "string", "description": "What it buys, in markdown." },
+                            "strength": { "type": "string", "enum": STRENGTHS.map(|(strength, _)| strength) },
+                            "adr_conflict": { "type": "string", "description": "The ADR it would reopen, and how, if any." },
+                            "before": { "type": "string", "description": "A Mermaid diagram of the shape today." },
+                            "after": { "type": "string", "description": "A Mermaid diagram of the shape after the change." },
+                        },
+                        "required": ["title", "files", "problem", "change", "benefits", "strength"],
+                    },
+                },
+                "top": { "type": "integer", "minimum": 1, "description": "The 1-based position, in this list, of your top recommendation." },
+            }),
+            &["opportunities", "top"],
         ),
         "submit_spec" => (
             "Submit the Spec as a Draft for the user to approve or send back. When the Project versions its Releases, also propose the Effort's Bump. After calling this, end your turn.",
@@ -289,6 +337,35 @@ fn definition(tool: &str) -> Value {
             }),
             &["category", "state", "comment"],
         ),
+        "propose_issues" => (
+            "Propose the Issues you found as a Draft. The user ticks the ones Loom files, each on its target's \
+             Tracker labelled with its category and needs-triage, or requests changes. An empty list says you \
+             found nothing worth filing. After calling this, end your turn: if the user requests changes, their \
+             comment arrives as the next message.",
+            json!({
+                "issues": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string" },
+                            "body": {
+                                "type": "string",
+                                "description": "The Issue in markdown: what happened, quoting its evidence, and the fix you suggest. Loom adds a line naming where it came from.",
+                            },
+                            "category": { "type": "string", "enum": triage::CATEGORIES },
+                            "target": {
+                                "type": "string",
+                                "enum": retros::TARGETS,
+                                "description": "Whose Tracker it is filed on: project for this Project's, loom for Loom's own. Only the targets Loom listed for you.",
+                            },
+                        },
+                        "required": ["title", "body", "category", "target"],
+                    },
+                },
+            }),
+            &["issues"],
+        ),
         "submit_review" => (
             "Submit the review of the Effort's change. An empty findings list means it passed. After calling \
              this, end your turn.",
@@ -359,12 +436,26 @@ fn ruling_out() -> Value {
 }
 
 pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
-    if !tools_for(&session.kind).contains(&tool) {
-        return Outcome::refused(format!("`{tool}` is not a tool this Session has."));
-    }
+    let handled = match tools_for(session).await {
+        Ok(tools) if !tools.contains(&tool) => {
+            return Outcome::refused(format!("`{tool}` is not a tool this Session has."));
+        }
+        Ok(_) => handle(session, tool, arguments).await,
+        Err(error) => Err(error),
+    };
 
-    let handled = match tool {
+    handled.unwrap_or_else(|error| {
+        let refusal = Outcome::refused(format!("Loom couldn't take this: {error}"));
+        laravel::report(error);
+
+        refusal
+    })
+}
+
+async fn handle(session: &Session, tool: &str, arguments: &Value) -> laravel::Result<Outcome> {
+    match tool {
         "ask_questions" => ask_questions(session, arguments).await,
+        "submit_scan" => submit_scan(session, arguments).await,
         "recommend_route" => recommend_route(session, arguments).await,
         "submit_spec" => submit_spec(session, arguments).await,
         "submit_tickets" => submit_tickets(session, arguments).await,
@@ -374,15 +465,9 @@ pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
         "resolve_decision" => resolve_decision(session, arguments).await,
         "submit_efforts" => submit_efforts(session, arguments).await,
         "submit_triage" => submit_triage(session, arguments).await,
+        "propose_issues" => propose_issues(session, arguments).await,
         _ => submit_pr_body(session, arguments).await,
-    };
-
-    handled.unwrap_or_else(|error| {
-        let refusal = Outcome::refused(format!("Loom couldn't take this: {error}"));
-        laravel::report(error);
-
-        refusal
-    })
+    }
 }
 
 async fn ask_questions(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
@@ -434,6 +519,101 @@ async fn ask_questions(session: &Session, arguments: &Value) -> laravel::Result<
 
     Ok(Outcome::done(
         "The questions are in front of the user. End your turn now; their answers arrive as the next message.",
+    ))
+}
+
+async fn submit_scan(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(opportunities) = arguments["opportunities"].as_array().filter(|found| !found.is_empty()) else {
+        return Ok(Outcome::refused(
+            "`opportunities` must hold at least one Deepening opportunity.",
+        ));
+    };
+
+    let mut report = Vec::new();
+
+    for (index, opportunity) in opportunities.iter().enumerate() {
+        let position = index + 1;
+        let fields = ["title", "problem", "change", "benefits"].map(|field| text(opportunity, field));
+
+        let [Some(title), Some(problem), Some(change), Some(benefits)] = fields else {
+            return Ok(Outcome::refused(format!(
+                "Opportunity {position} needs a `title`, `problem`, `change` and `benefits`."
+            )));
+        };
+
+        let files = lines(&opportunity["files"]);
+
+        if files.is_empty() {
+            return Ok(Outcome::refused(format!(
+                "Opportunity {position} needs `files`: the paths it touches, as a list of strings."
+            )));
+        }
+
+        let Some(strength) = text(opportunity, "strength")
+            .filter(|strength| STRENGTHS.iter().any(|(known, _)| *known == strength.as_str()))
+        else {
+            return Ok(Outcome::refused(format!(
+                "Opportunity {position} needs a `strength`: strong, worth_exploring or speculative."
+            )));
+        };
+
+        report.push(json!({
+            "title": title,
+            "files": files,
+            "problem": problem,
+            "change": change,
+            "benefits": benefits,
+            "strength": strength,
+            "adr_conflict": text(opportunity, "adr_conflict"),
+            "before": text(opportunity, "before"),
+            "after": text(opportunity, "after"),
+        }));
+    }
+
+    let Some(top) = arguments["top"]
+        .as_u64()
+        .filter(|top| (1..=report.len() as u64).contains(top))
+    else {
+        return Ok(Outcome::refused(format!(
+            "`top` must be the 1-based position of your top recommendation, from 1 to {}.",
+            report.len()
+        )));
+    };
+
+    if effort_of(session).await?.stage != stage::GRILL {
+        return Ok(Outcome::refused(
+            "The Effort has left Grill, so its opportunity is settled.",
+        ));
+    }
+
+    let hub = laravel::resolve::<SessionHub>().await?;
+    let scan_is_open = hub
+        .pending_waiting_points(session.id)
+        .await?
+        .iter()
+        .any(|waiting_point| waiting_point.kind == waiting_kind::SCAN);
+
+    if scan_is_open {
+        return Ok(Outcome::refused(
+            "A report is already in front of the user. End your turn and wait for their pick.",
+        ));
+    }
+
+    let waiting_point = create!(WaitingPoint {
+        session_id: session.id,
+        kind: waiting_kind::SCAN,
+        status: waiting_status::PENDING,
+        payload: (json!({ "opportunities": report, "top": top })),
+    })
+    .await?;
+
+    hub.append(session.id, "waiting_point", crate::sessions::shown(&waiting_point))
+        .await?;
+    hub.settle(session.id).await?;
+
+    Ok(Outcome::done(
+        "The report is in front of the user. End your turn now; the opportunity they carry, or their feedback \
+         for another scan, arrives as the next message.",
     ))
 }
 
@@ -1118,6 +1298,55 @@ async fn submit_triage(session: &Session, arguments: &Value) -> laravel::Result<
     Ok(Outcome::done(
         "The outcome is a Draft in front of the user. End your turn now. If they request changes, their comment \
          arrives as the next message.",
+    ))
+}
+
+async fn propose_issues(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let Some(issues) = arguments["issues"].as_array() else {
+        return Ok(Outcome::refused(
+            "`issues` must be a list. An empty one says you found nothing worth filing.",
+        ));
+    };
+
+    let mut proposed = Vec::with_capacity(issues.len());
+
+    for (index, issue) in issues.iter().enumerate() {
+        let position = index + 1;
+        let (Some(title), Some(body), Some(category), Some(target)) = (
+            text(issue, "title"),
+            text(issue, "body"),
+            text(issue, "category"),
+            text(issue, "target"),
+        ) else {
+            return Ok(Outcome::refused(format!(
+                "Issue {position} needs a `title`, a `body`, a `category` and a `target`."
+            )));
+        };
+
+        if !triage::CATEGORIES.contains(&category.as_str()) {
+            return Ok(Outcome::refused(format!(
+                "Issue {position}'s `category` is `{category}`, but must be one of: {}.",
+                triage::CATEGORIES.join(", ")
+            )));
+        }
+
+        if !retros::TARGETS.contains(&target.as_str()) {
+            return Ok(Outcome::refused(format!(
+                "Issue {position}'s `target` is `{target}`, but must be one of: {}.",
+                retros::TARGETS.join(", ")
+            )));
+        }
+
+        proposed.push(json!({ "title": title, "body": body, "category": category, "target": target }));
+    }
+
+    if let Err(refusal) = retros::issues_proposed(session, proposed).await? {
+        return Ok(Outcome::refused(refusal));
+    }
+
+    Ok(Outcome::done(
+        "The proposed Issues are a Draft in front of the user. End your turn now. If they request changes, \
+         their comment arrives as the next message.",
     ))
 }
 

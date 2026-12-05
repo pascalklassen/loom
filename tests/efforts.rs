@@ -5,7 +5,7 @@ use std::path::Path;
 use app::models::effort::{route, stage};
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
-use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
+use app::models::{Draft, Effort, GateRun, Project, Session, Ticket, WaitingPoint};
 use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
 use laravel::model::{create, update};
@@ -259,6 +259,496 @@ async fn an_effort_started_on_the_full_route_is_full(app: Application) {
                 "done"
             ]),
         );
+}
+
+async fn grill_prompt(effort: &Effort) -> (Session, String) {
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+    let prompt = transcript(grill.id).await[0].data["text"].as_str().unwrap().to_owned();
+
+    (grill, prompt)
+}
+
+#[laravel::test]
+async fn an_architecture_effort_is_a_full_effort_whose_grill_opens_with_the_scan(app: Application) {
+    let effort = start_effort_with(
+        &app,
+        "architecture",
+        &[],
+        json!({ "architecture": true, "title": null, "idea": "the sessions module" }),
+    )
+    .await;
+
+    assert_eq!(effort.route, route::FULL);
+    assert_eq!(effort.stage, stage::GRILL);
+    assert_eq!(effort.title, "Improve architecture");
+    assert_eq!(effort.idea, "the sessions module");
+    assert!(effort.architecture);
+    assert!(effort.branch.starts_with("loom/improve-architecture-"));
+
+    let (grill, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/loom:improve-codebase-architecture "), "{prompt}");
+    assert!(prompt.contains("the sessions module"), "{prompt}");
+    assert_eq!(grill.permission_mode, "default");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::FULL)
+        .equals("effort.architecture", true);
+}
+
+#[laravel::test]
+async fn an_architecture_effort_keeps_the_title_it_is_given_and_needs_no_direction(app: Application) {
+    let effort = start_effort_with(
+        &app,
+        "architecture-titled",
+        &[],
+        json!({ "architecture": true, "title": "Deepen the hub", "idea": "" }),
+    )
+    .await;
+
+    assert_eq!(effort.title, "Deepen the hub");
+    assert!(effort.architecture);
+
+    let (_, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/loom:improve-codebase-architecture "), "{prompt}");
+
+    // An Architecture scan begins a Full Effort, never a Quick one.
+    app.post(format!("/projects/{}/efforts", effort.project_id))
+        .json(json!({ "architecture": true, "route": "quick" }))
+        .await
+        .assert_invalid(&["route"]);
+}
+
+#[laravel::test]
+async fn the_architecture_grill_follows_the_project_configs_stages_scan(app: Application) {
+    let effort = start_effort_with(
+        &app,
+        "architecture-config",
+        &[(
+            "config.yaml",
+            "stages:\n  scan:\n    skill: house:scan\n    permission_mode: plan\n    model: sonnet\n    reasoning_level: low\n  grill:\n    model: opus\n",
+        )],
+        json!({ "architecture": true, "idea": "the sessions module" }),
+    )
+    .await;
+
+    let (grill, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/house:scan "), "{prompt}");
+    assert!(prompt.contains("the sessions module"), "{prompt}");
+    assert_eq!(grill.permission_mode, "plan");
+    assert_eq!(
+        (grill.model.as_deref(), grill.reasoning_level.as_deref()),
+        (Some("sonnet"), Some("low"))
+    );
+}
+
+#[laravel::test]
+async fn an_ordinary_full_effort_still_needs_a_title_and_grills_with_the_grill_stage(app: Application) {
+    let repository = repository("full-needs-title");
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().unwrap();
+
+    app.post(format!("/projects/{}/efforts", project.id))
+        .json(json!({ "title": "  ", "idea": "Say hello.", "route": "full" }))
+        .await
+        .assert_status(422);
+    assert_eq!(Effort::query().count().await.unwrap(), 0);
+
+    let effort = start_effort_with(
+        &app,
+        "full-not-scan",
+        &[(
+            "config.yaml",
+            "stages:\n  scan:\n    skill: house:scan\n    model: sonnet\n",
+        )],
+        json!({ "route": "full" }),
+    )
+    .await;
+
+    assert!(!effort.architecture);
+    let (grill, prompt) = grill_prompt(&effort).await;
+    assert!(prompt.starts_with("/loom:grill-with-docs Add a greeting"), "{prompt}");
+    assert_eq!(grill.model, None);
+}
+
+fn opportunity(title: &str, strength: &str) -> Value {
+    json!({
+        "title": title,
+        "files": ["src/sessions/mod.rs", "src/sessions/pump.rs"],
+        "problem": "The hub is shallow.",
+        "change": "Fold the pump into the hub.",
+        "benefits": "One place to test.",
+        "strength": strength,
+    })
+}
+
+fn scan() -> Value {
+    let mut deep = opportunity("Deepen the hub", "strong");
+    deep["adr_conflict"] = json!("ADR 0001 keeps the protocol apart.");
+    deep["before"] = json!("graph TD; A-->B");
+    deep["after"] = json!("graph TD; A");
+
+    json!({ "opportunities": [opportunity("Split the factory", "speculative"), deep], "top": 2 })
+}
+
+async fn tool_names(app: &Application, session: &Session) -> Vec<String> {
+    let listed = app
+        .post(format!("/api/mcp/{}", session.mcp_token))
+        .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+        .await;
+
+    listed.json()["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn pending_scan(session_id: i64) -> WaitingPoint {
+    WaitingPoint::first_where(
+        WaitingPoint::session_id.eq(session_id) & WaitingPoint::kind.eq("scan") & WaitingPoint::status.eq("pending"),
+    )
+    .await
+    .unwrap()
+    .expect("a pending scan")
+}
+
+#[laravel::test]
+async fn submit_scan_is_only_the_architecture_grills(app: Application) {
+    let effort = start_effort(&app, "scan-ordinary", &[]).await;
+    let (grill, _) = grill_prompt(&effort).await;
+
+    assert!(!tool_names(&app, &grill).await.contains(&"submit_scan".to_owned()));
+    let refused = call_tool(&app, &grill, "submit_scan", scan()).await;
+    assert_eq!(refused["isError"], true, "{refused}");
+
+    let bug = start_bug(&app, "scan-bug", &[]).await;
+    let diagnose = session_of(bug.id, kind::DIAGNOSE).await;
+    let refused = call_tool(&app, &diagnose, "submit_scan", scan()).await;
+    assert_eq!(refused["isError"], true, "{refused}");
+
+    assert_eq!(WaitingPoint::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn the_architecture_grills_scan_waits_in_the_transcript_as_needs_you(app: Application) {
+    let effort = start_effort_with(&app, "scan-waits", &[], json!({ "architecture": true })).await;
+    let (grill, _) = grill_prompt(&effort).await;
+    assert!(tool_names(&app, &grill).await.contains(&"submit_scan".to_owned()));
+
+    let taken = call_tool(&app, &grill, "submit_scan", scan()).await;
+    assert_eq!(taken["isError"], false, "{taken}");
+
+    let waiting_point = pending_scan(grill.id).await;
+    assert_eq!(waiting_point.payload["top"], 2);
+    assert_eq!(waiting_point.payload["opportunities"][1]["title"], "Deepen the hub");
+    assert_eq!(waiting_point.payload["opportunities"][1]["before"], "graph TD; A-->B");
+    session_in_state(grill.id, state::NEEDS_YOU).await;
+
+    let shown = transcript(grill.id)
+        .await
+        .into_iter()
+        .find(|event| event.kind == "waiting_point")
+        .expect("the report in the Transcript");
+    assert_eq!(shown.data["kind"], "scan");
+    assert_eq!(shown.data["top"], 2);
+    assert_eq!(
+        shown.data["opportunities"][1]["adr_conflict"],
+        "ADR 0001 keeps the protocol apart."
+    );
+    assert_eq!(shown.data["opportunities"][0]["files"][1], "src/sessions/pump.rs");
+}
+
+#[laravel::test]
+async fn a_malformed_scan_is_refused(app: Application) {
+    let effort = start_effort_with(&app, "scan-malformed", &[], json!({ "architecture": true })).await;
+    let (grill, _) = grill_prompt(&effort).await;
+
+    let mut missing = scan();
+    missing["opportunities"][0].as_object_mut().unwrap().remove("problem");
+    let mut unknown_strength = scan();
+    unknown_strength["opportunities"][0]["strength"] = json!("huge");
+    let mut no_files = scan();
+    no_files["opportunities"][0]["files"] = json!("src/lib.rs");
+    let mut top_too_far = scan();
+    top_too_far["top"] = json!(3);
+    let mut top_zero = scan();
+    top_zero["top"] = json!(0);
+    let empty = json!({ "opportunities": [], "top": 1 });
+
+    for malformed in [missing, unknown_strength, no_files, top_too_far, top_zero, empty] {
+        let refused = call_tool(&app, &grill, "submit_scan", malformed.clone()).await;
+        assert_eq!(refused["isError"], true, "{malformed}");
+    }
+
+    assert_eq!(WaitingPoint::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn none_of_these_sends_the_feedback_and_keeps_the_title(app: Application) {
+    let effort = start_effort_with(&app, "scan-none", &[], json!({ "architecture": true, "title": null })).await;
+    let (grill, _) = grill_prompt(&effort).await;
+    call_tool(&app, &grill, "submit_scan", scan()).await;
+    let waiting_point = pending_scan(grill.id).await;
+
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .json(json!({ "decision": "none", "message": "Look at the factory instead." }))
+        .await
+        .assert_redirect();
+
+    let resolved = WaitingPoint::find_or_fail(waiting_point.id).await.unwrap();
+    assert_eq!(resolved.status, "resolved");
+    eventually("the feedback to reach the Session", async || {
+        transcript(grill.id)
+            .await
+            .iter()
+            .any(|event| {
+                event.kind == "user"
+                    && event.data["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains("Look at the factory instead.")
+            })
+            .then_some(())
+    })
+    .await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    assert_eq!(
+        Effort::find_or_fail(effort.id).await.unwrap().title,
+        "Improve architecture"
+    );
+    let events = transcript(grill.id).await;
+    let report = events.iter().find(|event| event.kind == "waiting_point").unwrap();
+    assert_eq!(report.data["opportunities"].as_array().unwrap().len(), 2);
+    assert!(events.iter().any(|event| event.kind == "waiting_point_resolved"));
+}
+
+/// Puts the Effort's Project on (fake) GitHub, with no Issues yet.
+fn on_github(project: &Project) {
+    let checkout = Path::new(&project.path);
+    git(
+        checkout,
+        &["remote", "add", "origin", "https://github.com/acme/widgets.git"],
+    );
+    std::fs::write(
+        checkout.join(".git/fake-github.json"),
+        json!({ "issues": [], "labels": [] }).to_string(),
+    )
+    .unwrap();
+}
+
+fn filed_issues(project: &Project) -> Vec<Value> {
+    let github: Value =
+        serde_json::from_str(&std::fs::read_to_string(Path::new(&project.path).join(".git/fake-github.json")).unwrap())
+            .unwrap();
+
+    github["issues"].as_array().unwrap().clone()
+}
+
+/// Waits until the Session has been sent a message containing `text`, and returns it.
+async fn sent(session_id: i64, text: &str) -> String {
+    eventually(&format!("a message with {text}"), async || {
+        transcript(session_id).await.into_iter().find_map(|event| {
+            let sent = event.data["text"].as_str().unwrap_or_default();
+
+            (event.kind == "user" && sent.contains(text)).then(|| sent.to_owned())
+        })
+    })
+    .await
+}
+
+#[laravel::test]
+async fn carrying_an_opportunity_retitles_the_effort_and_proposes_the_rest_as_issues(app: Application) {
+    let effort = start_effort_with(&app, "scan-carry", &[], json!({ "architecture": true, "title": null })).await;
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    on_github(&project);
+    let (grill, _) = grill_prompt(&effort).await;
+    call_tool(&app, &grill, "submit_scan", scan()).await;
+    let waiting_point = pending_scan(grill.id).await;
+
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .json(json!({ "decision": "pick", "pick": 1 }))
+        .await
+        .assert_redirect();
+
+    let carried = Effort::find_or_fail(effort.id).await.unwrap();
+    assert_eq!(carried.title, "Split the factory");
+    assert_eq!(carried.branch, effort.branch);
+    assert_eq!(carried.slug, effort.slug);
+    assert_eq!(carried.stage, stage::GRILL);
+    assert_eq!(
+        WaitingPoint::find_or_fail(waiting_point.id).await.unwrap().status,
+        "resolved"
+    );
+
+    // The pick reaches the Grill, which carries on.
+    sent(grill.id, "Split the factory").await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    // The report and the pick stay readable in the Transcript.
+    let events = transcript(grill.id).await;
+    let report = events.iter().find(|event| event.kind == "waiting_point").unwrap();
+    assert_eq!(report.data["opportunities"].as_array().unwrap().len(), 2);
+    let resolved = events
+        .iter()
+        .find(|event| event.kind == "waiting_point_resolved")
+        .unwrap();
+    assert!(
+        resolved.data["note"].as_str().unwrap().contains("Split the factory"),
+        "{}",
+        resolved.data
+    );
+
+    // The opportunity left over waits as proposed Issues on the Effort.
+    let draft = Draft::first_where(Draft::kind.eq("proposed_issues"))
+        .await
+        .unwrap()
+        .expect("a proposed Issues Draft");
+    assert_eq!(draft.status, "pending");
+    assert_eq!(draft.effort_id, Some(effort.id));
+    assert_eq!(draft.session_id, grill.id);
+    let issues = draft.payload["issues"].as_array().unwrap();
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0]["title"], "Deepen the hub");
+    assert_eq!(issues[0]["category"], "enhancement");
+    assert_eq!(issues[0]["target"], "project");
+    let body = issues[0]["body"].as_str().unwrap();
+    for part in [
+        "src/sessions/mod.rs",
+        "The hub is shallow.",
+        "Fold the pump into the hub.",
+        "One place to test.",
+        "ADR 0001 keeps the protocol apart.",
+        "```mermaid\ngraph TD; A-->B\n```",
+        "```mermaid\ngraph TD; A\n```",
+    ] {
+        assert!(body.contains(part), "{part} in {body}");
+    }
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.title", "Split the factory")
+        .equals("drafts.0.id", draft.id);
+
+    // The Grill can't rework them, so they are filed or dropped, not sent back.
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "request_changes", "feedback": "Fewer, please." }))
+        .await
+        .assert_status(422);
+    assert_eq!(Draft::find_or_fail(draft.id).await.unwrap().status, "pending");
+
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve", "ticked": [1] }))
+        .await
+        .assert_redirect();
+
+    let filed = filed_issues(&project);
+    assert_eq!(filed.len(), 1);
+    assert_eq!(filed[0]["title"], "Deepen the hub");
+    assert_eq!(filed[0]["labels"], json!(["enhancement", "needs-triage"]));
+    let filed_body = filed[0]["body"].as_str().unwrap();
+    assert!(filed_body.contains("```mermaid\ngraph TD; A-->B\n```"), "{filed_body}");
+    let origin = filed_body.trim_end().lines().last().unwrap();
+    assert!(
+        origin.contains("Architecture scan") && origin.contains("\"Split the factory\""),
+        "{filed_body}"
+    );
+    assert_eq!(Draft::find_or_fail(draft.id).await.unwrap().status, "approved");
+
+    // Filing leaves the Grill running.
+    let grill_after = Session::find_or_fail(grill.id).await.unwrap();
+    assert_ne!(grill_after.state, state::ENDED);
+}
+
+#[laravel::test]
+async fn carrying_an_opportunity_without_a_github_tracker_proposes_nothing(app: Application) {
+    let effort = start_effort_with(&app, "scan-carry-local", &[], json!({ "architecture": true })).await;
+    let (grill, _) = grill_prompt(&effort).await;
+    call_tool(&app, &grill, "submit_scan", scan()).await;
+    let waiting_point = pending_scan(grill.id).await;
+
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .json(json!({ "decision": "pick", "pick": 2 }))
+        .await
+        .assert_redirect();
+
+    let carried = Effort::find_or_fail(effort.id).await.unwrap();
+    assert_eq!(carried.title, "Deepen the hub");
+    assert_eq!(carried.branch, effort.branch);
+    sent(grill.id, "Deepen the hub").await;
+    session_in_state(grill.id, state::IDLE).await;
+    assert_eq!(Draft::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn a_pick_must_name_one_of_the_scans_opportunities(app: Application) {
+    let effort = start_effort_with(&app, "scan-pick-range", &[], json!({ "architecture": true })).await;
+    let (grill, _) = grill_prompt(&effort).await;
+    call_tool(&app, &grill, "submit_scan", scan()).await;
+    let waiting_point = pending_scan(grill.id).await;
+
+    for pick in [json!(0), json!(3), json!(null)] {
+        app.put(format!("/waiting-points/{}", waiting_point.id))
+            .json(json!({ "decision": "pick", "pick": pick }))
+            .await
+            .assert_status(422);
+    }
+
+    assert_eq!(
+        WaitingPoint::find_or_fail(waiting_point.id).await.unwrap().status,
+        "pending"
+    );
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().title, effort.title);
+
+    let ordinary = start_effort(&app, "pick-not-scan", &[]).await;
+    let (ordinary_grill, _) = grill_prompt(&ordinary).await;
+    call_tool(
+        &app,
+        &ordinary_grill,
+        "ask_questions",
+        json!({ "questions": [{ "title": "Storage", "body": "Where?", "recommendation": "SQLite" }] }),
+    )
+    .await;
+    let round = WaitingPoint::first_where(WaitingPoint::session_id.eq(ordinary_grill.id))
+        .await
+        .unwrap()
+        .unwrap();
+
+    app.put(format!("/waiting-points/{}", round.id))
+        .json(json!({ "decision": "pick", "pick": 1 }))
+        .await
+        .assert_status(422);
+    assert_eq!(WaitingPoint::find_or_fail(round.id).await.unwrap().status, "pending");
+}
+
+#[laravel::test]
+async fn none_of_these_answers_only_a_scan(app: Application) {
+    let effort = start_effort(&app, "none-not-scan", &[]).await;
+    let (grill, _) = grill_prompt(&effort).await;
+    call_tool(
+        &app,
+        &grill,
+        "ask_questions",
+        json!({ "questions": [{ "title": "Storage", "body": "Where?", "recommendation": "SQLite" }] }),
+    )
+    .await;
+    let round = WaitingPoint::first_where(WaitingPoint::session_id.eq(grill.id))
+        .await
+        .unwrap()
+        .unwrap();
+
+    app.put(format!("/waiting-points/{}", round.id))
+        .json(json!({ "decision": "none", "message": "No." }))
+        .await
+        .assert_status(422);
+    assert_eq!(WaitingPoint::find_or_fail(round.id).await.unwrap().status, "pending");
 }
 
 #[laravel::test]

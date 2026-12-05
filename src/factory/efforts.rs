@@ -16,8 +16,9 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket, TranscriptEvent};
-use crate::sessions::{NewSession, SessionHub};
+use crate::models::waiting_point::status as waiting_status;
+use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket, TranscriptEvent, WaitingPoint};
+use crate::sessions::{Answer, NewSession, SessionHub};
 use crate::updates::Updates;
 
 /// The move the user may make next on an Effort, and what stands in its way.
@@ -86,15 +87,25 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
     laravel::resolve::<SessionHub>().await
 }
 
+/// The title of an architecture Effort started without one.
+pub const ARCHITECTURE_TITLE: &str = "Improve architecture";
+
+/// What the user starts an Effort with: its title, its idea, and the Route it travels. An
+/// architecture Effort is a Full one whose idea is the direction its Architecture scan looks in.
+pub struct Start<'a> {
+    pub title: &'a str,
+    pub idea: &'a str,
+    pub route: &'a str,
+    pub architecture: bool,
+}
+
 /// Starts an Effort on its Route: cuts its branch and Worktree from the Base branch and opens the
 /// Route's first Stage, Grill, or Diagnose on a Bug Effort, whose idea is its bug report. A Folder
 /// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home. One
 /// started from an Issue of the Project's Tracker says so on the Issue, which closes when it merges.
 pub async fn start(
     project: &Project,
-    title: &str,
-    idea: &str,
-    route: &str,
+    start: Start<'_>,
     choice: Option<ModelChoice>,
     issue_number: Option<i64>,
 ) -> laravel::Result<Effort> {
@@ -112,19 +123,20 @@ pub async fn start(
     }
 
     let config = project_config::load(project).await;
-    let place = place(project, title, "")?;
+    let place = place(project, start.title, "")?;
 
     cut_from_base(project, &config, &place.branch, &place.worktree).await?;
 
     let effort = create!(Effort {
         project_id: project.id,
-        title: title,
-        idea: idea,
+        title: start.title,
+        idea: start.idea,
         slug: place.slug,
         branch: place.branch,
         worktree_path: place.worktree,
-        route: route,
-        stage: route::stages(route)[0],
+        route: start.route,
+        architecture: start.architecture,
+        stage: route::stages(start.route)[0],
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.and_then(|choice| choice.reasoning_level),
         issue_number: issue_number,
@@ -318,7 +330,8 @@ pub(super) fn place(project: &Project, title: &str, prefix: &str) -> laravel::Re
 }
 
 /// Opens the Session of the Effort's first Stage in its Worktree, with its idea, and with the
-/// Decisions it rests on when a Map handed it off.
+/// Decisions it rests on when a Map handed it off. An architecture Effort's Grill runs at the
+/// `scan` Stage's setup, so its first prompt opens the Architecture scan.
 async fn open_first_stage(effort: &Effort, config: &ProjectConfig) -> laravel::Result<()> {
     let first = effort.stage.as_str();
     let (session_kind, label) = if first == stage::DIAGNOSE {
@@ -326,11 +339,12 @@ async fn open_first_stage(effort: &Effort, config: &ProjectConfig) -> laravel::R
     } else {
         (kind::GRILL, "Grill")
     };
+    let setup_name = if effort.architecture { "scan" } else { first };
     let session = open_session(
         effort,
         config,
         session_kind,
-        first,
+        setup_name,
         format!("{label}: {}", effort.title),
         &effort.worktree_path,
         None,
@@ -338,7 +352,7 @@ async fn open_first_stage(effort: &Effort, config: &ProjectConfig) -> laravel::R
     .await?;
     let mut prompt = format!(
         "/{} {}\n\n{}",
-        config.stage(first).skill,
+        config.stage(setup_name).skill,
         effort.title,
         effort.idea.trim()
     );
@@ -357,6 +371,49 @@ async fn open_first_stage(effort: &Effort, config: &ProjectConfig) -> laravel::R
     }
 
     hub().await?.send(session.id, prompt.trim()).await
+}
+
+/// Carries the Architecture scan's Deepening opportunity at the 1-based `position`. The Effort is
+/// retitled after it, its branch keeping the name it was cut with. On a GitHub Tracker the
+/// opportunities left over wait as proposed Issues. Then the Grill hears which one to grill.
+pub async fn carry(waiting_point: WaitingPoint, position: usize) -> laravel::Result<()> {
+    if waiting_point.status != waiting_status::PENDING {
+        return Ok(());
+    }
+
+    let session = Session::find_or_fail(waiting_point.session_id).await?;
+    let effort_id = session
+        .effort_id
+        .ok_or_else(|| laravel::Error::msg("this scan belongs to no Effort"))?;
+    let opportunities = waiting_point.payload["opportunities"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let title = opportunities
+        .get(position.wrapping_sub(1))
+        .and_then(|carried| carried["title"].as_str())
+        .map(str::trim)
+        .ok_or_else(|| laravel::Error::msg(format!("The report has no opportunity {position}.")))?;
+
+    update!(Effort::query().filter(Effort::id.eq(effort_id)) { title: title }).await?;
+
+    let effort = Effort::find_or_fail(effort_id).await?;
+    let project = Project::find_or_fail(effort.project_id).await?;
+
+    if super::triage::github_tracker(&project).await.is_ok() {
+        let leftovers = opportunities
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| index + 1 != position)
+            .map(|(_, opportunity)| opportunity);
+
+        super::retros::leftovers_proposed(&effort, &session, &project, leftovers).await?;
+    }
+
+    let hub = hub().await?;
+    hub.changed("efforts", effort.id);
+
+    hub.answer(waiting_point, Answer::Carry(position)).await
 }
 
 /// The button the Effort's page offers to move it on, if its Stage has one.

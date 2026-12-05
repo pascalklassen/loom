@@ -14,6 +14,7 @@ pub mod links;
 pub mod maps;
 pub mod project_config;
 pub mod releases;
+pub mod retros;
 pub mod snapshots;
 pub mod tracker;
 pub mod triage;

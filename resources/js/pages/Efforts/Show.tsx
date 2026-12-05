@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowRight, CircleSlash, Ellipsis } from 'lucide-react';
+import { ArrowRight, CircleSlash, Ellipsis, History } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { BumpSelect } from '@/components/BumpSelect';
 import { ChangesSheet } from '@/components/changes/ChangesSheet';
@@ -16,6 +16,8 @@ import { TicketsPanel } from '@/components/effort/TicketsPanel';
 import { type ModelChoice, ModelPicker } from '@/components/ModelPicker';
 import { FastForwardFailed } from '@/components/FastForwardFailed';
 import { PageHeader } from '@/components/PageHeader';
+import { RetroList } from '@/components/RetroList';
+import { ProposedIssues } from '@/components/session/ProposedIssues';
 import { StepFailedBanner } from '@/components/StepFailedBanner';
 import { Button } from '@/components/ui/button';
 import {
@@ -155,6 +157,7 @@ function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) 
 export default function Show(props: EffortPageProps) {
     const { effort, project } = props;
     const [advancing, setAdvancing] = useState(false);
+    const [startingRetro, setStartingRetro] = useState(false);
     const [ending, setEnding] = useState(false);
     const [changesOpen, setChangesOpen] = useState(false);
     const openChanges = useCallback(() => setChangesOpen(true), []);
@@ -166,6 +169,10 @@ export default function Show(props: EffortPageProps) {
     const [lookingBack, setLookingBack] = useState<{ from: Stage; at: Stage } | null>(null);
     const viewed = lookingBack !== null && lookingBack.from === effort.stage ? lookingBack.at : effort.stage;
     const next = effort.next;
+    // The Deepening opportunities an Architecture scan's pick left over: shown with the Grill, and
+    // in every Stage while they still wait on the user.
+    const leftovers = props.drafts.filter((draft) => draft.kind === 'proposed_issues');
+    const showLeftovers = viewed === 'grill' || leftovers[0]?.status === 'pending';
     const alternative = next?.alternative ?? null;
     // A model picked for one move doesn't carry over to the next.
     const [picked, setPicked] = useState<{ stage: Stage; choice: ModelChoice } | null>(null);
@@ -193,6 +200,13 @@ export default function Show(props: EffortPageProps) {
                 onStart: () => setAdvancing(true),
                 onFinish: () => setAdvancing(false),
             },
+        );
+
+    const startRetro = () =>
+        router.post(
+            `/efforts/${effort.id}/retros`,
+            {},
+            { onStart: () => setStartingRetro(true), onFinish: () => setStartingRetro(false) },
         );
 
     const advance = (stage: Stage) => {
@@ -282,6 +296,18 @@ export default function Show(props: EffortPageProps) {
                         <ArrowRight data-icon="inline-end" />
                     </Button>
                 )}
+                {props.can_retro && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={startingRetro}
+                        title="Look back on this Effort's Sessions for what made the work harder than it should have been"
+                        onClick={startRetro}
+                    >
+                        <History data-icon="inline-start" />
+                        Retro
+                    </Button>
+                )}
                 {!over && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -357,6 +383,8 @@ export default function Show(props: EffortPageProps) {
 
             {effort.map !== null && <HandedOffBy map={effort.map} />}
 
+            {props.retros.length > 0 && <RetroList retros={props.retros} />}
+
             {effort.notices.map((notice) => (
                 <div
                     key={notice}
@@ -411,6 +439,13 @@ export default function Show(props: EffortPageProps) {
             )}
 
             <div className="flex min-h-0 flex-1 flex-col">
+                {!waiting && showLeftovers && (
+                    <ProposedIssues
+                        drafts={leftovers}
+                        title="Opportunities left over, as proposed Issues"
+                        reworkable={false}
+                    />
+                )}
                 {waiting ? <BlockedPanel effort={effort} /> : <StagePanel key={viewed} stage={viewed} props={props} />}
             </div>
 

@@ -186,9 +186,11 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 12] = [
+const STAGES: [(&str, &str, &str); 14] = [
     ("diagnose", "loom:diagnosing-bugs", "auto"),
     ("grill", "loom:grill-with-docs", "default"),
+    // An architecture Effort's Grill, which opens with an Architecture scan.
+    ("scan", "loom:improve-codebase-architecture", "default"),
     ("spec", "loom:to-spec", "default"),
     ("tickets", "loom:to-tickets", "default"),
     ("implement", "loom:implement", "auto"),
@@ -199,7 +201,14 @@ const STAGES: [(&str, &str, &str); 12] = [
     ("decision", "loom:wayfinder", "default"),
     ("hand_off", "loom:to-efforts", "default"),
     ("triage", "loom:triage", "default"),
+    // Looks back and changes nothing.
+    ("retro", "loom:retro", "plan"),
 ];
+
+/// A Stage's setup where no Project declares one, as for a Retro on a Chat with no Project.
+pub fn default_stage(stage: &str) -> StageSetup {
+    ProjectConfig::defaults(FOLDER_BRANCH, None).stage(stage)
+}
 
 impl ProjectConfig {
     pub fn stage(&self, stage: &str) -> StageSetup {
@@ -960,6 +969,18 @@ mod tests {
             ("house:to-efforts", "plan", Some("opus"), Some("high"))
         );
         assert!(parse_config("stages:\n  handoff:\n    skill: x\n").is_err());
+    }
+
+    #[test]
+    fn a_retro_runs_the_retro_skill_read_only_by_default_and_can_be_overridden() {
+        let retro = config_from("").stage("retro");
+
+        assert_eq!(retro.skill, "loom:retro");
+        assert_eq!(retro.permission_mode, "plan");
+
+        let retro = config_from("stages:\n  retro:\n    permission_mode: default\n").stage("retro");
+
+        assert_eq!(retro.permission_mode, "default");
     }
 
     #[test]

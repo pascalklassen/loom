@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 
 use super::{Account, ChangedFile, Decision, Effort, Map, Ticket, Triage};
 
-/// One resumable Claude Code conversation. A Chat is a Session with no Effort, and a Triage Session
-/// triages one Issue.
+/// One resumable Claude Code conversation. A Chat is a Session with no Effort, a Triage Session
+/// triages one Issue, and a Retro Session looks back on a Chat or an Effort.
 #[model(table = "loom_sessions")]
 pub struct Session {
     pub id: i64,
@@ -97,6 +97,7 @@ pub mod kind {
     pub const DECISION: &str = "decision";
     pub const HAND_OFF: &str = "hand_off";
     pub const TRIAGE: &str = "triage";
+    pub const RETRO: &str = "retro";
 }
 
 pub mod state {

@@ -1,12 +1,14 @@
 import { Head, router } from '@inertiajs/react';
-import { Ellipsis, PanelRight } from 'lucide-react';
+import { Ellipsis, History, PanelRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ChangesSheet } from '@/components/changes/ChangesSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CommitButton, UnpublishedAlert } from '@/components/session/CommitDialog';
 import { PageHeader, type Crumb } from '@/components/PageHeader';
+import { RetroList } from '@/components/RetroList';
 import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
+import { ProposedIssues } from '@/components/session/ProposedIssues';
 import { TriageOutcome } from '@/components/session/TriageOutcome';
 import { SessionStateBadge } from '@/components/SessionStateBadge';
 import { Button } from '@/components/ui/button';
@@ -19,7 +21,16 @@ import {
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePreference } from '@/hooks/use-stored-state';
 import { sessionKindLabels } from '@/lib/labels';
-import type { ClaudeInfo, CommitSummary, SessionChanges, SessionDetails, SessionSummary, SessionTriage } from '@/types';
+import type {
+    ClaudeInfo,
+    CommitSummary,
+    Retro,
+    SessionChanges,
+    SessionDetails,
+    SessionRetro,
+    SessionSummary,
+    SessionTriage,
+} from '@/types';
 
 type ShowProps = {
     session: SessionSummary;
@@ -28,6 +39,12 @@ type ShowProps = {
     map: { id: number; title: string } | null;
     /** The Triage a Triage Session works on. */
     triage: SessionTriage | null;
+    /** The Retro a Retro Session is. */
+    retro: SessionRetro | null;
+    /** The Retros that looked back on a Chat, newest first; empty for any other Session. */
+    retros: Retro[];
+    /** Whether a Retro on this Chat could file its Issues anywhere; false for any other Session. */
+    can_retro: boolean;
     details: SessionDetails;
     changes: SessionChanges;
     /** Where the Chat's Project stands for a Commit; null for a Chat with nothing to commit to. */
@@ -35,8 +52,22 @@ type ShowProps = {
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, map, triage, details, changes, commit, claude }: ShowProps) {
+export default function Show({
+    session,
+    project,
+    effort,
+    map,
+    triage,
+    retro,
+    retros,
+    can_retro,
+    details,
+    changes,
+    commit,
+    claude,
+}: ShowProps) {
     const [ending, setEnding] = useState(false);
+    const [startingRetro, setStartingRetro] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const wide = useMediaQuery('(min-width: 1024px)', true);
     const [panel, setPanel] = usePreference('session-panel', 'open');
@@ -51,15 +82,27 @@ export default function Show({ session, project, effort, map, triage, details, c
         setChangesOpen(true);
     };
 
+    const startRetro = () =>
+        router.post(
+            `/sessions/${session.id}/retros`,
+            {},
+            { onStart: () => setStartingRetro(true), onFinish: () => setStartingRetro(false) },
+        );
+
     const crumbs: Crumb[] = [];
     if (project) {
         crumbs.push({ label: project.name, href: `/projects/${project.id}` });
     }
-    if (effort) {
-        crumbs.push({ label: effort.title, href: `/efforts/${effort.id}` });
+    // A Retro Session belongs to no Effort, but looks back on one.
+    const lookedBackOn = effort ?? retro?.effort ?? null;
+    if (lookedBackOn) {
+        crumbs.push({ label: lookedBackOn.title, href: `/efforts/${lookedBackOn.id}` });
     }
     if (map) {
         crumbs.push({ label: map.title, href: `/maps/${map.id}` });
+    }
+    if (retro?.chat) {
+        crumbs.push({ label: retro.chat.title, href: `/sessions/${retro.chat.id}` });
     }
 
     return (
@@ -80,6 +123,18 @@ export default function Show({ session, project, effort, map, triage, details, c
                 }
             >
                 {commit !== null && commit.vcs !== null && <CommitButton sessionId={session.id} commit={commit} />}
+                {can_retro && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={startingRetro}
+                        title="Look back on this Chat for what made the work harder than it should have been"
+                        onClick={startRetro}
+                    >
+                        <History data-icon="inline-start" />
+                        Retro
+                    </Button>
+                )}
                 <Button
                     variant="ghost"
                     size="icon-sm"
@@ -112,6 +167,8 @@ export default function Show({ session, project, effort, map, triage, details, c
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     {commit !== null && <UnpublishedAlert sessionId={session.id} commit={commit} />}
                     {triage !== null && <TriageOutcome triage={triage} />}
+                    {retros.length > 0 && <RetroList retros={retros} />}
+                    {retro !== null && <ProposedIssues drafts={retro.drafts} />}
                     <SessionView session={session} claude={claude} />
                 </div>
                 {wide && panel === 'open' && (

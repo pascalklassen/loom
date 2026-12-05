@@ -1,24 +1,39 @@
 import { router } from '@inertiajs/react';
-import { Ban, Check, MessageCircleQuestion, ShieldQuestion, X, type LucideIcon } from 'lucide-react';
+import {
+    Ban,
+    Check,
+    Layers,
+    Maximize2,
+    MessageCircleQuestion,
+    ShieldQuestion,
+    Star,
+    TriangleAlert,
+    X,
+    type LucideIcon,
+} from 'lucide-react';
 import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Markdown } from '@/components/Markdown';
+import { MermaidDiagram } from '@/components/session/MermaidDiagram';
 import { ToolInput } from '@/components/session/ToolDetails';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
-import { plural } from '@/lib/labels';
+import { deepeningStrengthLabels, plural } from '@/lib/labels';
 import { summarizeToolInput, toolDisplayName } from '@/lib/tools';
 import type { WaitingEntry } from '@/lib/transcript';
 import { cn } from '@/lib/utils';
 import type {
     AskedQuestion,
+    DeepeningOpportunity,
     PermissionWaitingPoint,
     QuestionWaitingPoint,
     RoundAnswer,
     RoundQuestion,
     RoundWaitingPoint,
+    ScanWaitingPoint,
     WaitingPoint,
     WaitingPointAnswer,
     WaitingPointOutcome,
@@ -50,12 +65,30 @@ function submitOnModEnter(event: KeyboardEvent<HTMLFormElement>): void {
     }
 }
 
-function Card({ icon: Icon, title, children }: { icon: LucideIcon; title: ReactNode; children: ReactNode }) {
+function Card({
+    icon: Icon,
+    title,
+    open = true,
+    action,
+    children,
+}: {
+    icon: LucideIcon;
+    title: ReactNode;
+    /** Whether it still waits for the user, rather than standing in the Transcript as a record. */
+    open?: boolean;
+    /** A button beside the title. */
+    action?: ReactNode;
+    children: ReactNode;
+}) {
     return (
-        <section data-entry="waiting" className="rounded-xl border border-amber-500/50 bg-card p-3.5 shadow-xs">
+        <section
+            data-entry="waiting"
+            className={cn('rounded-xl border bg-card p-3.5 shadow-xs', open && 'border-amber-500/50')}
+        >
             <h3 className="flex items-center gap-2 text-sm font-medium">
                 <Icon aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span className="min-w-0">{title}</span>
+                <span className="min-w-0 flex-1">{title}</span>
+                {action}
             </h3>
             <div className="mt-3 flex min-w-0 flex-col gap-3">{children}</div>
         </section>
@@ -458,6 +491,233 @@ function RoundCard({ point }: { point: RoundWaitingPoint }) {
     );
 }
 
+/* Architecture scan */
+
+function OpportunityCard({
+    position,
+    opportunity,
+    top,
+    carry,
+}: {
+    position: number;
+    opportunity: DeepeningOpportunity;
+    top: boolean;
+    /** Carries this opportunity, while the report still waits for the user's pick. */
+    carry?: { onCarry: () => void; sending: boolean };
+}) {
+    const sections: [string, string][] = [
+        ['Problem', opportunity.problem],
+        ['Change', opportunity.change],
+        ['Benefits', opportunity.benefits],
+    ];
+
+    return (
+        <li
+            aria-label={top ? `${opportunity.title} (top recommendation)` : opportunity.title}
+            className={cn(
+                'flex min-w-0 flex-col gap-2.5 rounded-lg border p-3',
+                top && 'border-amber-500/60 bg-amber-500/5',
+            )}
+        >
+            <div className="flex flex-wrap items-baseline gap-2">
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">{position}</span>
+                <h4 className="min-w-0 text-sm font-medium">{opportunity.title}</h4>
+                <span className="rounded-full border px-2 py-0.5 text-[0.6875rem] text-muted-foreground">
+                    {deepeningStrengthLabels[opportunity.strength]}
+                </span>
+                {top && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[0.6875rem] font-medium text-amber-700 dark:text-amber-300">
+                        <Star aria-hidden="true" className="size-3" />
+                        Top recommendation
+                    </span>
+                )}
+            </div>
+
+            <ul aria-label="Files" className="flex flex-wrap gap-1.5">
+                {opportunity.files.map((file) => (
+                    <li key={file} className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all">
+                        {file}
+                    </li>
+                ))}
+            </ul>
+
+            {sections.map(([heading, body]) => (
+                <div key={heading} className="flex flex-col gap-0.5">
+                    <span className="text-xs font-medium text-muted-foreground">{heading}</span>
+                    <Markdown>{body}</Markdown>
+                </div>
+            ))}
+
+            {(opportunity.before || opportunity.after) && (
+                <div className="@container">
+                    <div className="grid gap-3 @xl:grid-cols-2">
+                        {opportunity.before && (
+                            <Diagram heading="Before" title={opportunity.title} source={opportunity.before} />
+                        )}
+                        {opportunity.after && (
+                            <Diagram heading="After" title={opportunity.title} source={opportunity.after} />
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {opportunity.adr_conflict && (
+                <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2">
+                    <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="text-xs font-medium">Conflicts with an ADR</span>
+                        <Markdown>{opportunity.adr_conflict}</Markdown>
+                    </div>
+                </div>
+            )}
+
+            {carry && (
+                <div>
+                    <Button
+                        size="sm"
+                        variant={top ? 'default' : 'outline'}
+                        disabled={carry.sending}
+                        onClick={carry.onCarry}
+                        aria-label={`Carry this one: ${opportunity.title}`}
+                    >
+                        <Check data-icon="inline-start" />
+                        Carry this one
+                    </Button>
+                </div>
+            )}
+        </li>
+    );
+}
+
+function Diagram({ heading, title, source }: { heading: 'Before' | 'After'; title: string; source: string }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">{heading}</span>
+            <MermaidDiagram source={source} label={`${heading}: ${title}`} />
+        </div>
+    );
+}
+
+/** None of these, with what to scan for instead: sends the scan round again. */
+function NoneOfThese({ answer, sending }: { answer: Answer; sending: boolean }) {
+    const [writing, setWriting] = useState(false);
+    const [feedback, setFeedback] = useState('');
+
+    if (!writing) {
+        return (
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                <Button variant="outline" size="sm" onClick={() => setWriting(true)}>
+                    None of these…
+                </Button>
+            </div>
+        );
+    }
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        answer({ decision: 'none', message: feedback.trim() });
+    };
+
+    return (
+        <form onSubmit={submit} onKeyDown={submitOnModEnter} className="flex flex-col gap-2 border-t pt-3">
+            <Textarea
+                autoFocus
+                aria-label="What the scan should look for instead"
+                placeholder="What should the scan look for instead?"
+                value={feedback}
+                onChange={(event) => setFeedback(event.target.value)}
+                className="min-h-16"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" size="sm" disabled={sending}>
+                    Scan again
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setWriting(false)}>
+                    Back
+                </Button>
+                <span className="text-xs text-muted-foreground">Ctrl+Enter sends</span>
+            </div>
+        </form>
+    );
+}
+
+/** The report's opportunities, each of which the user may carry while it waits for their pick. */
+function ScanReport({
+    point,
+    choice,
+}: {
+    point: ScanWaitingPoint;
+    /** How the user answers, while the report still waits; none once it is a record. */
+    choice?: { answer: Answer; sending: boolean };
+}) {
+    return (
+        <>
+            <ol className="flex flex-col gap-3">
+                {point.opportunities.map((opportunity, index) => (
+                    <OpportunityCard
+                        // A report's opportunities keep their order.
+                        key={index}
+                        position={index + 1}
+                        opportunity={opportunity}
+                        top={index + 1 === point.top}
+                        carry={
+                            choice && {
+                                onCarry: () => choice.answer({ decision: 'pick', pick: index + 1 }),
+                                sending: choice.sending,
+                            }
+                        }
+                    />
+                ))}
+            </ol>
+            {choice && <NoneOfThese answer={choice.answer} sending={choice.sending} />}
+        </>
+    );
+}
+
+/**
+ * The scan's report, one card per Deepening opportunity, openable full-size, and each one carried
+ * from either. It stays in the Transcript once answered.
+ */
+function ScanCard({ point, open }: { point: ScanWaitingPoint; open: boolean }) {
+    const [fullSize, setFullSize] = useState(false);
+    const { answer, sending } = useAnswer(point.id);
+    const choice = open ? { answer, sending } : undefined;
+    const title = `Architecture scan · ${plural(point.opportunities.length, 'Deepening opportunity', 'Deepening opportunities')}`;
+
+    return (
+        <Card
+            icon={Layers}
+            open={open}
+            title={title}
+            action={
+                <Button variant="ghost" size="sm" className="-my-1 h-7" onClick={() => setFullSize(true)}>
+                    <Maximize2 aria-hidden="true" />
+                    Full size
+                </Button>
+            }
+        >
+            <ScanReport point={point} choice={choice} />
+
+            <Dialog open={fullSize} onOpenChange={setFullSize}>
+                <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 sm:max-w-[min(90rem,calc(100%-2rem))]">
+                    <DialogHeader className="pr-8">
+                        <DialogTitle className="flex items-center gap-2">
+                            <Layers aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                            {title}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Each Deepening opportunity the scan found, with its before and after diagrams.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="-mx-4 flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-1">
+                        <ScanReport point={point} choice={choice} />
+                    </div>
+                </DialogContent>
+            </Dialog>
+        </Card>
+    );
+}
+
 /* Resolved */
 
 const outcomes: Record<WaitingPointOutcome, { icon: LucideIcon; verb: string }> = {
@@ -479,6 +739,8 @@ function subject(point: WaitingPoint): string {
             return point.questions.map((question) => question.header || question.question).join(', ');
         case 'round':
             return `Question round of ${plural(point.questions.length, 'question')}`;
+        case 'scan':
+            return 'Architecture scan';
     }
 }
 
@@ -511,6 +773,15 @@ function ResolvedLine({
 export function WaitingPointCard({ entry }: { entry: WaitingEntry }) {
     const { point, resolution } = entry;
 
+    if (resolution !== null && point.kind === 'scan') {
+        return (
+            <div className="flex flex-col gap-2">
+                <ScanCard point={point} open={false} />
+                <ResolvedLine point={point} outcome={resolution.outcome} note={resolution.note} />
+            </div>
+        );
+    }
+
     if (resolution !== null) {
         return <ResolvedLine point={point} outcome={resolution.outcome} note={resolution.note} />;
     }
@@ -522,5 +793,7 @@ export function WaitingPointCard({ entry }: { entry: WaitingEntry }) {
             return <QuestionCard point={point} />;
         case 'round':
             return <RoundCard point={point} />;
+        case 'scan':
+            return <ScanCard point={point} open />;
     }
 }

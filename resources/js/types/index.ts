@@ -16,7 +16,8 @@ export type SessionKind =
     | 'decision'
     | 'hand_off'
     | 'diagnose'
-    | 'triage';
+    | 'triage'
+    | 'retro';
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
 
@@ -197,7 +198,25 @@ export type RoundQuestion = { title: string; body: string; options: string[]; re
 
 export type RoundWaitingPoint = { id: number; kind: 'round'; questions: RoundQuestion[] };
 
-export type WaitingPoint = PermissionWaitingPoint | QuestionWaitingPoint | RoundWaitingPoint;
+export type DeepeningStrength = 'strong' | 'worth_exploring' | 'speculative';
+
+/** A Deepening opportunity, as an Architecture scan reports it. `before` and `after` are Mermaid sources. */
+export type DeepeningOpportunity = {
+    title: string;
+    files: string[];
+    problem: string;
+    change: string;
+    benefits: string;
+    strength: DeepeningStrength;
+    adr_conflict: string | null;
+    before: string | null;
+    after: string | null;
+};
+
+/** An Architecture scan's report, waiting for the user's pick. `top` is the 1-based position of its recommendation. */
+export type ScanWaitingPoint = { id: number; kind: 'scan'; opportunities: DeepeningOpportunity[]; top: number };
+
+export type WaitingPoint = PermissionWaitingPoint | QuestionWaitingPoint | RoundWaitingPoint | ScanWaitingPoint;
 
 export type WaitingPointOutcome = 'allowed' | 'denied' | 'answered' | 'cancelled';
 
@@ -208,7 +227,9 @@ export type WaitingPointAnswer =
     | { decision: 'allow_always' }
     | { decision: 'deny'; message?: string }
     | { decision: 'answer'; answers: Record<string, string> }
-    | { decision: 'answer'; round: RoundAnswer[] };
+    | { decision: 'answer'; round: RoundAnswer[] }
+    | { decision: 'none'; message: string }
+    | { decision: 'pick'; pick: number };
 
 /* The per-Session event stream */
 
@@ -364,7 +385,7 @@ export type EffortsDraftPayload = { efforts: DraftedEffort[] };
 
 export type Draft = {
     id: number;
-    kind: 'spec' | 'tickets' | 'map' | 'efforts' | 'triage';
+    kind: 'spec' | 'tickets' | 'map' | 'efforts' | 'triage' | 'proposed_issues';
     status: DraftStatus;
     feedback: string | null;
     payload: unknown;
@@ -412,6 +433,8 @@ export type Effort = {
     title: string;
     idea: string;
     route: Route;
+    /** Began with an Architecture scan: a Full Effort whose Grill opens with the scan. */
+    architecture: boolean;
     /** The Route the Grill Session recommends for leaving Grill, and why in one line. */
     recommended_route: Route | null;
     route_reason: string | null;
@@ -542,7 +565,52 @@ export type EffortPageProps = {
     gates: Gate[];
     /** Newest first. */
     gate_runs: GateRun[];
+    /** Newest first. */
+    retros: Retro[];
+    /** Whether a Retro on this Effort could file its Issues anywhere. */
+    can_retro: boolean;
 };
+
+/* Retro */
+
+/** A Retro: a Session of its own that looks back on a Chat or an Effort. */
+export type Retro = {
+    id: number;
+    session_id: number;
+    /** When it started. */
+    created_at: string;
+    /** How many Issues Loom filed from it. */
+    filed: number;
+    /** Whether its proposed Issues wait on the user. */
+    needs_you: boolean;
+};
+
+/** The Retro a Retro Session is, with the Chat or Effort it looks back on. */
+export type SessionRetro = {
+    id: number;
+    created_at: string;
+    filed: number;
+    effort: { id: number; title: string } | null;
+    chat: { id: number; title: string } | null;
+    needs_you: boolean;
+    /** Its proposed Issues Drafts, newest first. */
+    drafts: Draft[];
+};
+
+/** Whose Tracker a proposed Issue is filed on: this Project's, or Loom's own. */
+export type IssueTarget = 'project' | 'loom';
+
+/** An Issue an agent proposes, and its number once Loom filed it. */
+export type ProposedIssue = {
+    title: string;
+    body: string;
+    category: IssueCategory;
+    target: IssueTarget;
+    number?: number;
+};
+
+/** What a proposed Issues Draft carries. */
+export type ProposedIssuesPayload = { issues: ProposedIssue[] };
 
 /* Triage */
 

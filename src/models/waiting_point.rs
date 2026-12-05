@@ -17,6 +17,14 @@ pub mod kind {
     pub const PERMISSION: &str = "permission";
     pub const QUESTION: &str = "question";
     pub const ROUND: &str = "round";
+    /// An Architecture scan's report of Deepening opportunities, waiting for the user's pick.
+    pub const SCAN: &str = "scan";
+
+    /// Kinds Loom asks the user itself, not Claude Code mid-turn: they outlive the Session's
+    /// process, and only go when the Session itself is over.
+    pub fn outlives_its_turn(kind: &str) -> bool {
+        kind == ROUND || kind == SCAN
+    }
 }
 
 pub mod status {

@@ -20,11 +20,27 @@ import { type BugReport, bugReportText, emptyBugReport } from '@/lib/bug-report'
 import { routeLabels } from '@/lib/labels';
 import type { IssueCategory, Route } from '@/types';
 
-/** The Routes an Effort can start on, Quick first as the usual one. */
-const startRoutes: { value: Route; hint: string }[] = [
-    { value: 'quick', hint: 'Grill, then build it in the same Session: no Spec, no Tickets.' },
-    { value: 'full', hint: 'Grill, Spec and Tickets, then the Tickets are built several at a time.' },
-    { value: 'bug', hint: 'Diagnose something broken and fix it with a regression test.' },
+/** How an Effort can start: on a Route, or as a Full Effort that begins with an Architecture scan. */
+type StartKind = Route | 'architecture';
+
+/** The ways an Effort can start, Quick first as the usual one. */
+const startKinds: { value: StartKind; label: string; hint: string }[] = [
+    {
+        value: 'quick',
+        label: routeLabels.quick,
+        hint: 'Grill, then build it in the same Session: no Spec, no Tickets.',
+    },
+    {
+        value: 'full',
+        label: routeLabels.full,
+        hint: 'Grill, Spec and Tickets, then the Tickets are built several at a time.',
+    },
+    { value: 'bug', label: routeLabels.bug, hint: 'Diagnose something broken and fix it with a regression test.' },
+    {
+        value: 'architecture',
+        label: 'Improve architecture',
+        hint: 'A Full Effort whose Grill opens with an Architecture scan: pick one Deepening opportunity to carry.',
+    },
 ];
 
 /** An Issue ready for an Effort, which the Effort starts from. */
@@ -57,7 +73,8 @@ export function StartEffortDialog({
     trigger?: ReactNode;
 }) {
     const [open, setOpen] = useState(false);
-    const [route, setRoute] = useState<Route>(issue?.category === 'bug' ? 'bug' : 'quick');
+    const [route, setRoute] = useState<StartKind>(issue?.category === 'bug' ? 'bug' : 'quick');
+    const architecture = route === 'architecture';
     const button = trigger ?? (
         <Button size="sm" disabled={refused !== null} title={refused ?? undefined}>
             <Plus data-icon="inline-start" />
@@ -76,6 +93,7 @@ export function StartEffortDialog({
                 <Form
                     action={`/projects/${projectId}/efforts`}
                     method="post"
+                    transform={(data) => (architecture ? { ...data, route: 'full', architecture: true } : data)}
                     onSuccess={() => setOpen(false)}
                     className="grid gap-4"
                 >
@@ -99,10 +117,10 @@ export function StartEffortDialog({
                                 <RadioGroup
                                     name="route"
                                     value={route}
-                                    onValueChange={(value) => setRoute(value as Route)}
+                                    onValueChange={(value) => setRoute(value as StartKind)}
                                     className="gap-2"
                                 >
-                                    {startRoutes.map((route) => (
+                                    {startKinds.map((route) => (
                                         <div key={route.value} className="flex items-start gap-2">
                                             <RadioGroupItem
                                                 id={`effort-route-${route.value}`}
@@ -111,9 +129,7 @@ export function StartEffortDialog({
                                                 className="mt-0.5"
                                             />
                                             <div className="grid gap-0.5">
-                                                <Label htmlFor={`effort-route-${route.value}`}>
-                                                    {routeLabels[route.value]}
-                                                </Label>
+                                                <Label htmlFor={`effort-route-${route.value}`}>{route.label}</Label>
                                                 <p
                                                     id={`effort-route-${route.value}-hint`}
                                                     className="text-xs text-muted-foreground"
@@ -127,21 +143,36 @@ export function StartEffortDialog({
                                 {errors.route && <p className="text-sm text-destructive">{errors.route}</p>}
                             </fieldset>
                             <div className="grid gap-1.5">
-                                <Label htmlFor="effort-title">Title</Label>
+                                <Label htmlFor="effort-title">{architecture ? 'Title (optional)' : 'Title'}</Label>
                                 <Input
                                     id="effort-title"
                                     name="title"
-                                    required
+                                    required={!architecture}
                                     autoFocus
                                     autoComplete="off"
                                     defaultValue={issue?.title}
-                                    placeholder="Rename Projects from their page"
+                                    placeholder={
+                                        architecture ? 'Improve architecture' : 'Rename Projects from their page'
+                                    }
                                     aria-invalid={errors.title ? true : undefined}
                                 />
                                 {errors.title && <p className="text-sm text-destructive">{errors.title}</p>}
                             </div>
                             {route === 'bug' && !issue ? (
                                 <BugReportInput error={errors.idea} />
+                            ) : architecture ? (
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="effort-direction">Direction (optional)</Label>
+                                    <Textarea
+                                        id="effort-direction"
+                                        name="idea"
+                                        defaultValue={issue?.brief}
+                                        placeholder="Where the scan should look, such as the sessions module. Left empty, it weights what changed recently."
+                                        aria-invalid={errors.idea ? true : undefined}
+                                        className="max-h-80 min-h-20"
+                                    />
+                                    {errors.idea && <p className="text-sm text-destructive">{errors.idea}</p>}
+                                </div>
                             ) : (
                                 <div className="grid gap-1.5">
                                     <Label htmlFor="effort-idea">{route === 'bug' ? 'Bug report' : 'Idea'}</Label>

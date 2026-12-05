@@ -23,6 +23,10 @@
         "./skills/diagnosing-bugs",
         "./skills/research",
         "./skills/prototype",
-        "./skills/to-efforts"
+        "./skills/to-efforts",
+        "./skills/retro",
+        "./skills/improve-codebase-architecture",
+        "./skills/codebase-design",
+        "./skills/writing-for-agents"
     ]
 }

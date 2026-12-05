@@ -234,6 +234,37 @@ void test('opens a Waiting point and resolves it in place', () => {
     assert.equal(again.entries[1], resolved.entries[1]);
 });
 
+void test("keeps an Architecture scan's report on its entry once it is answered", () => {
+    const opportunity = {
+        title: 'Deepen the hub',
+        files: ['src/sessions/mod.rs'],
+        problem: 'Shallow.',
+        change: 'Deepen it.',
+        benefits: 'Testable.',
+        strength: 'strong' as const,
+        adr_conflict: null,
+        before: null,
+        after: null,
+    };
+    const open = reduceTranscript(emptyTranscript, [
+        waitingPoint({ id: 9, kind: 'scan', opportunities: [opportunity], top: 1 }),
+    ]);
+
+    const answered = reduceTranscript(open, [
+        {
+            seq: next(),
+            kind: 'waiting_point_resolved',
+            data: { id: 9, outcome: 'answered', note: 'None of these' },
+            at,
+        },
+    ]);
+    const entry = answered.entries[0];
+    assert.ok(entry.type === 'waiting' && entry.point.kind === 'scan');
+    assert.deepEqual(entry.point.opportunities, [opportunity]);
+    assert.equal(entry.point.top, 1);
+    assert.equal(answered.openWaitingPoints, 0);
+});
+
 void test('drops items it has already seen, so a replay after a reconnect is safe', () => {
     const first = user('one');
     const second = text('two');

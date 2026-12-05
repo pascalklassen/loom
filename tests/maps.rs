@@ -6,6 +6,7 @@ use app::models::decision::{kind as decision_kind, state as decision_state};
 use app::models::map::state as map_state;
 use app::models::session::{kind, state};
 use app::models::{Decision, Draft, Effort, Map, Project, Session};
+use laravel::model::update;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, latest_session, plain_folder, repository, session_in_state, transcript};
@@ -2240,4 +2241,184 @@ async fn a_folder_projects_map_hands_its_documents_off_into_the_folder(app: Appl
     let loader = effort_titled(map.id, "Plugin loader").await;
     assert!(Path::new(&loader.worktree_path).join("GLOSSARY.md").exists());
     first_session_of(loader.id).await;
+}
+
+async fn effort_settled(effort_id: i64) -> Effort {
+    eventually("Loom to finish its step on the Effort", async || {
+        Effort::find(effort_id)
+            .await
+            .unwrap()
+            .filter(|effort| effort.busy.is_none())
+    })
+    .await
+}
+
+async fn sessions_of_effort(effort_id: i64) -> u64 {
+    Session::query()
+        .filter(Session::effort_id.eq(effort_id))
+        .count()
+        .await
+        .unwrap()
+}
+
+/// A Map that handed off "Plugin loader", which starts, "Manifest checks", which waits on it, and
+/// "Plugin docs", which waits on both.
+async fn with_blocked_efforts(app: &Application, name: &str) -> (Map, Effort, Effort, Effort) {
+    let (map, hand_off) = handed_off(app, name).await;
+    let map = approve_efforts(
+        app,
+        &map,
+        &hand_off,
+        json!([
+            proposed("Plugin loader", "quick", &["Plugin API shape"], &[]),
+            proposed("Manifest checks", "full", &["Plugin manifest"], &[1]),
+            proposed("Plugin docs", "quick", &[], &[1, 2]),
+        ]),
+    )
+    .await;
+    assert_eq!(map.error, None);
+
+    let loader = effort_titled(map.id, "Plugin loader").await;
+    first_session_of(loader.id).await;
+    let checks = effort_titled(map.id, "Manifest checks").await;
+    let docs = effort_titled(map.id, "Plugin docs").await;
+
+    (map, loader, checks, docs)
+}
+
+#[laravel::test]
+async fn a_blocked_effort_becomes_startable_once_its_blocker_merges_and_starts_from_the_base_branch_as_it_is_then(
+    app: Application,
+) {
+    let (map, loader, checks, _) = with_blocked_efforts(&app, "blocked-merge").await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let repository = Path::new(&project.path);
+
+    app.get(format!("/efforts/{}", checks.id))
+        .await
+        .assert_inertia()
+        .equals("effort.blocked", true)
+        .equals("effort.startable", false);
+
+    // Refused while its blocker is still open.
+    app.post(format!("/efforts/{}/start", checks.id))
+        .await
+        .assert_redirect();
+    let refused = effort_settled(checks.id).await;
+    assert!(refused.blocked);
+    assert_eq!(git(repository, &["branch", "--list", &checks.branch]), "");
+    assert_eq!(sessions_of_effort(checks.id).await, 0);
+
+    // Its blocker merges.
+    commit_file(&loader.worktree_path, "loader.txt", "Loads plugins.\n");
+    update!(Effort::query().filter(Effort::id.eq(loader.id)) {
+        stage: "merge",
+        pr_title: "Load plugins",
+        pr_body: "Loads plugins.",
+    })
+    .await
+    .unwrap();
+    app.post(format!("/efforts/{}/merge", loader.id))
+        .await
+        .assert_redirect();
+    let merged = effort_settled(loader.id).await;
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, "done");
+
+    // Startable now, but Loom doesn't start it by itself.
+    let waiting = Effort::find_or_fail(checks.id).await.unwrap();
+    assert!(waiting.blocked);
+    assert_eq!(git(repository, &["branch", "--list", &checks.branch]), "");
+    assert_eq!(sessions_of_effort(checks.id).await, 0);
+    app.get(format!("/efforts/{}", checks.id))
+        .await
+        .assert_inertia()
+        .equals("effort.blocked", true)
+        .equals("effort.startable", true)
+        .equals("effort.notices", json!([]));
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("efforts.0.title", "Plugin docs")
+        .equals("efforts.0.needs_you", false)
+        .equals("efforts.1.title", "Manifest checks")
+        .equals("efforts.1.needs_you", true);
+
+    app.post(format!("/efforts/{}/start", checks.id))
+        .await
+        .assert_redirect();
+    let started = effort_settled(checks.id).await;
+
+    assert_eq!(started.error, None);
+    assert!(!started.blocked);
+    assert_eq!((started.route.as_str(), started.stage.as_str()), ("full", "grill"));
+    assert_eq!(
+        git(repository, &["rev-parse", &started.branch]),
+        git(repository, &["rev-parse", "main"]),
+        "cut from the Base branch as it is now"
+    );
+    assert!(Path::new(&started.worktree_path).join("loader.txt").exists());
+    let grill = first_session_of(checks.id).await;
+    assert_eq!(grill.kind, kind::GRILL);
+    let prompt = transcript(grill.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(
+        prompt.starts_with("/loom:grill-with-docs Manifest checks\n\nBuild Manifest checks.\n\n"),
+        "{prompt}"
+    );
+    assert!(prompt.contains("### Plugin manifest\n\nKind: grilling"), "{prompt}");
+    app.get(format!("/efforts/{}", checks.id))
+        .await
+        .assert_inertia()
+        .equals("effort.blocked", false)
+        .equals("effort.startable", false)
+        .equals("effort.next.stage", "spec");
+
+    // Started once only.
+    app.post(format!("/efforts/{}/start", checks.id))
+        .await
+        .assert_redirect();
+    assert_eq!(sessions_of_effort(checks.id).await, 1);
+}
+
+#[laravel::test]
+async fn ending_a_blocker_makes_the_effort_it_blocked_startable_and_says_so_on_it(app: Application) {
+    let (_, loader, checks, docs) = with_blocked_efforts(&app, "blocked-end").await;
+
+    app.delete(format!("/efforts/{}", loader.id)).await.assert_redirect();
+    assert!(effort_settled(loader.id).await.ended_at.is_some());
+
+    // Its last open blocker gone, "Manifest checks" is startable, but not started.
+    let waiting = Effort::find_or_fail(checks.id).await.unwrap();
+    assert!(waiting.blocked);
+    assert_eq!(sessions_of_effort(checks.id).await, 0);
+    let ended_line = "\"Plugin loader\", which this Effort waited on, was ended without merging.";
+    app.get(format!("/efforts/{}", checks.id))
+        .await
+        .assert_inertia()
+        .equals("effort.startable", true)
+        .equals("effort.notices", json!([ended_line]));
+
+    // "Plugin docs" still waits on "Manifest checks", which hasn't merged.
+    app.get(format!("/efforts/{}", docs.id))
+        .await
+        .assert_inertia()
+        .equals("effort.startable", false)
+        .equals("effort.notices", json!([ended_line]));
+    app.post(format!("/efforts/{}/start", docs.id)).await.assert_redirect();
+    assert!(effort_settled(docs.id).await.blocked);
+    assert_eq!(sessions_of_effort(docs.id).await, 0);
+
+    app.post(format!("/efforts/{}/start", checks.id))
+        .await
+        .assert_redirect();
+    let started = effort_settled(checks.id).await;
+    assert_eq!(started.error, None);
+    assert!(!started.blocked);
+    first_session_of(checks.id).await;
+
+    // The line stays once it has started.
+    app.get(format!("/efforts/{}", checks.id))
+        .await
+        .assert_inertia()
+        .equals("effort.notices", json!([ended_line]));
 }

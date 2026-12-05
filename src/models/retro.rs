@@ -11,6 +11,8 @@ pub struct Retro {
     /// The Chat Session it looks back on.
     pub chat_session_id: Option<i64>,
     pub session_id: i64,
+    /// The file in Loom's home its evidence was written to. None for a Retro from before Loom kept it.
+    pub evidence_path: Option<String>,
     /// How many Issues Loom filed from it.
     #[default]
     pub filed: i64,

@@ -79,6 +79,7 @@ pub fn routes(route: &mut Router) {
     route.post("/efforts/{effort}/fixes", effort_fixes::store);
     route.post("/efforts/{effort}/merge", effort_merges::store);
     route.post("/efforts/{effort}/start", effort_starts::store);
+    // Not `DELETE /efforts/{effort}`, which Ends an Effort: Deleting it is a step further.
     route.post("/efforts/{effort}/deletion", effort_deletions::store);
     route.post("/efforts/{effort}/retros", effort_retros::store);
     route.delete("/efforts/{effort}/error", effort_errors::destroy);

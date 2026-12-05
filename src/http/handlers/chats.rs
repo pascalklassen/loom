@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::config::loom::Loom;
 use crate::factory::retros;
 use crate::models::session::{PERMISSION_MODES, kind};
-use crate::models::{Project, Session};
+use crate::models::{Project, Retro, Session};
 use crate::sessions::{NewSession, SessionHub};
 
 #[laravel::input]
@@ -93,12 +93,20 @@ pub async fn destroy(session: Session, hub: Inject<SessionHub>, request: Request
         laravel::abort!(404);
     }
 
+    let gone: Vec<String> = std::iter::once(session.id)
+        .chain(
+            Retro::query()
+                .filter(Retro::chat_session_id.eq(session.id))
+                .get()
+                .await?
+                .into_iter()
+                .map(|retro| retro.session_id),
+        )
+        .map(|id| format!("/sessions/{id}"))
+        .collect();
+
     retros::delete_of_chat(session.id).await?;
     hub.delete(session.id).await?;
 
-    Ok(super::away_from(
-        &request,
-        &format!("/sessions/{}", session.id),
-        "/".to_owned(),
-    ))
+    Ok(super::away_from(&request, &gone, "/"))
 }

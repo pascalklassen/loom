@@ -244,7 +244,7 @@ Closes the Session for good.
 _Avoid_: Close, delete
 
 **Delete**:
-Loom forgets a Chat for good, its Transcript with it, after Ending it if it isn't Ended yet. It cannot be undone.
+Loom forgets a Session for good, its Transcript with it, after Ending it if it isn't Ended yet. It cannot be undone. The user Deletes a Chat this way; a Retro's or an Effort's Sessions go when it is Deleted.
 _Avoid_: Remove, archive
 
 **Reap**:

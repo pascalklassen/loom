@@ -3630,6 +3630,13 @@ async fn dismissing_an_efforts_error_clears_it_for_good(app: Application) {
     assert_eq!(dismissed.busy, None);
 }
 
+async fn deleted(effort_id: i64) {
+    eventually("Loom to forget the Effort", async || {
+        Effort::find(effort_id).await.unwrap().is_none().then_some(())
+    })
+    .await
+}
+
 #[laravel::test]
 async fn deleting_a_live_effort_ends_it_and_forgets_it_for_good(app: Application) {
     let effort = start_effort(&app, "delete", &[]).await;
@@ -3649,11 +3656,11 @@ async fn deleting_a_live_effort_ends_it_and_forgets_it_for_good(app: Application
     assert!(!sessions.is_empty());
 
     app.post(format!("/efforts/{}/deletion", effort.id))
-        .header("Referer", format!("/efforts/{}", effort.id))
+        .header("Referer", format!("/tickets/{}/change", ticket.id))
         .await
         .assert_redirect_to(format!("/projects/{}", effort.project_id));
+    deleted(effort.id).await;
 
-    assert!(Effort::find(effort.id).await.unwrap().is_none());
     assert!(!Path::new(&effort.worktree_path).exists());
     assert!(!Path::new(&ticket_worktree).exists());
     let project = Project::find_or_fail(effort.project_id).await.unwrap();
@@ -3704,7 +3711,71 @@ async fn deleting_an_ended_effort_from_another_page_stays_on_that_page(app: Appl
 }
 
 #[laravel::test]
-async fn a_blocked_effort_whose_blocker_is_deleted_may_start(app: Application) {
+async fn deleting_an_effort_from_one_of_its_sessions_goes_to_its_project(app: Application) {
+    let effort = start_effort(&app, "delete-from-session", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    settled(effort.id).await;
+
+    app.post(format!("/efforts/{}/deletion", effort.id))
+        .header(
+            "Referer",
+            format!("http://localhost/sessions/{}?panel=change", grill.id),
+        )
+        .await
+        .assert_redirect_to(format!("/projects/{}", effort.project_id));
+}
+
+#[laravel::test]
+async fn a_busy_effort_is_not_deleted(app: Application) {
+    let effort = start_effort(&app, "delete-busy", &[]).await;
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { busy: "Merging" })
+        .await
+        .unwrap();
+
+    let response = app
+        .post(format!("/efforts/{}/deletion", effort.id))
+        .header("Referer", format!("/efforts/{}", effort.id))
+        .follow_redirects()
+        .await;
+
+    assert_eq!(
+        response.assert_inertia().page().flash["error"],
+        "Loom is still busy with this Effort."
+    );
+    assert!(Effort::find(effort.id).await.unwrap().is_some());
+}
+
+#[laravel::test]
+async fn a_merged_effort_waiting_for_a_release_is_flagged_and_can_be_deleted(app: Application) {
+    let project = start_effort(&app, "delete-merged", &[]).await.project_id;
+    let merged = create!(Effort {
+        project_id: project,
+        title: "Merged",
+        idea: "",
+        slug: "merged",
+        branch: "loom/merged",
+        worktree_path: "",
+        stage: stage::DONE,
+        pr_number: 7,
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/projects/{project}"))
+        .await
+        .assert_inertia()
+        .equals("sidebar.projects.0.efforts.0.unreleased", true);
+
+    app.post(format!("/efforts/{}/deletion", merged.id))
+        .await
+        .assert_redirect();
+
+    assert!(Effort::find(merged.id).await.unwrap().is_none());
+}
+
+#[laravel::test]
+async fn a_blocked_effort_whose_blocker_is_deleted_may_start_with_a_notice(app: Application) {
     let blocker = start_effort(&app, "delete-blocker", &[]).await;
     let blocked = create!(Effort {
         project_id: blocker.project_id,
@@ -3724,10 +3795,12 @@ async fn a_blocked_effort_whose_blocker_is_deleted_may_start(app: Application) {
     app.post(format!("/efforts/{}/deletion", blocker.id))
         .await
         .assert_redirect();
+    deleted(blocker.id).await;
 
     app.get(format!("/efforts/{}", blocked.id))
         .await
         .assert_inertia()
         .equals("effort.startable", true)
-        .equals("effort.blocked_by", json!([]));
+        .equals("effort.blocked_by", json!([]))
+        .equals("effort.notices", json!(["An Effort this one waited on was deleted."]));
 }

@@ -37,7 +37,15 @@ export type ReleaseState = 'draft' | 'gating' | 'publishing' | 'published' | 'fa
 /* Shared props */
 
 export type SidebarChat = { id: number; title: string; state: SessionState; project_name: string | null };
-export type SidebarEffort = { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean };
+export type SidebarEffort = {
+    id: number;
+    title: string;
+    stage: Stage;
+    ended: boolean;
+    /** Merged through a pull request, and not yet carried by a Release. */
+    unreleased: boolean;
+    needs_you: boolean;
+};
 export type SidebarProject = {
     id: number;
     name: string;

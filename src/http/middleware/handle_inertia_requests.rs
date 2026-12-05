@@ -8,6 +8,7 @@ use crate::config::loom::Loom;
 use crate::factory::efforts;
 use crate::factory::triage::TriageCounts;
 use crate::models::draft::status as draft_status;
+use crate::models::effort::stage;
 use crate::models::session::{kind, state};
 use crate::models::{Account, Draft, Effort, Project, Session};
 use crate::sessions::{Logins, SessionHub};
@@ -126,6 +127,8 @@ async fn sidebar() -> laravel::Result<Value> {
                 "title": effort.title,
                 "stage": effort.stage,
                 "ended": effort.ended_at.is_some(),
+                // Merged through a pull request, so the next Release would carry it.
+                "unreleased": effort.stage == stage::DONE && effort.pr_number.is_some() && effort.release_id.is_none(),
                 "needs_you": efforts::needs_you(&effort).await?,
             }));
         }

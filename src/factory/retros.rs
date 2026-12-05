@@ -203,6 +203,7 @@ async fn start(
             create!(Retro {
                 effort_id: effort.id,
                 session_id: session.id,
+                evidence_path: (Some(evidence.display().to_string())),
             })
             .await?;
             hub.changed("efforts", effort.id);
@@ -211,6 +212,7 @@ async fn start(
             create!(Retro {
                 chat_session_id: chat.id,
                 session_id: session.id,
+                evidence_path: (Some(evidence.display().to_string())),
             })
             .await?;
             hub.changed("sessions", chat.id);
@@ -845,8 +847,8 @@ pub async fn session_ended(session: &Session) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Forgets the Retros that looked back on a Chat Loom forgets, with their Sessions and the Issues
-/// they proposed. What they filed stays in the Tracker.
+/// Forgets the Retros that looked back on a Chat Loom forgets, with their Sessions, their evidence
+/// and the Issues they proposed. What they filed stays in the Tracker.
 pub async fn delete_of_chat(chat_session_id: i64) -> laravel::Result<()> {
     delete_all(
         Retro::query()
@@ -871,6 +873,13 @@ async fn delete_all(retros: Vec<Retro>) -> laravel::Result<()> {
             .filter(Draft::session_id.eq(retro.session_id))
             .delete()
             .await?;
+        if let Some(evidence) = &retro.evidence_path
+            && let Err(error) = tokio::fs::remove_file(evidence).await
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            laravel::report(laravel::Error::from(error));
+        }
+
         retro.delete().await?;
     }
 

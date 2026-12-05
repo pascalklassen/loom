@@ -64,12 +64,16 @@ pub fn back(outcome: laravel::Result<()>) -> laravel::Result<Redirect> {
     Ok(Redirect::back())
 }
 
-/// Sends the user back to the page they acted on, or to `elsewhere` when that page was `gone`'s,
-/// which no longer exists.
-pub fn away_from(request: &Request, gone: &str, elsewhere: String) -> Redirect {
-    let from = request.header("referer").map(path_of);
+/// Sends the user back to the page they acted on, or to `elsewhere` when that page was one of
+/// `gone` or below one, which no longer exist.
+pub fn away_from(request: &Request, gone: &[String], elsewhere: &str) -> Redirect {
+    let from = request.header("referer").map(path_of).unwrap_or_default();
+    let was_gone = gone.iter().any(|page| {
+        from.strip_prefix(page.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    });
 
-    if from == Some(gone) {
+    if was_gone {
         Redirect::to(elsewhere)
     } else {
         Redirect::back()

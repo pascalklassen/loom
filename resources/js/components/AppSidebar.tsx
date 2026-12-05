@@ -150,34 +150,59 @@ function ProjectItem({
     );
 }
 
-function DeleteDescription({ deleting }: { deleting: Deleting }) {
-    if ('chat' in deleting) {
-        const { chat } = deleting;
+const named = (title: string) => <strong className="font-medium text-foreground">{title}</strong>;
 
-        return (
-            <>
-                <strong className="font-medium text-foreground">{chat.title}</strong>
-                {chat.state !== 'ended' && ' is ended first, which stops Claude Code. '}
-                {chat.state === 'ended' && ': '}
-                Its Transcript and its Retros are deleted for good, and this can't be undone. What Claude Code changed
-                in the files stays as it is.
-            </>
-        );
-    }
+function ChatDeletion({ chat }: { chat: SidebarChat }) {
+    return (
+        <>
+            {named(chat.title)}
+            {chat.state === 'ended' ? ': its ' : ' is Ended first, which stops Claude Code. Then its '}
+            Transcript and its Retros are deleted for good, and this can't be undone.{' '}
+            {chat.project_name === null
+                ? 'Its scratch folder goes too, with whatever Claude Code wrote there.'
+                : "What Claude Code changed in the Project's files stays as it is."}
+        </>
+    );
+}
 
-    const { effort } = deleting;
+function EffortDeletion({ effort }: { effort: SidebarEffort }) {
     const merged = effort.stage === 'done';
 
     return (
         <>
-            <strong className="font-medium text-foreground">{effort.title}</strong>
+            {named(effort.title)}
             {!effort.ended && !merged
-                ? ' is ended first: its Sessions end, and its Worktrees and branches are removed, together with any uncommitted or unmerged work in them. On GitHub, its pull request and issues are closed, if it has any. Then its '
+                ? ' is Ended first: its Sessions end, and its Worktrees and branches are removed, together with any uncommitted or unmerged work in them. On GitHub, its pull request and issues are closed, if it has any. Then its '
                 : ': its '}
-            Sessions and their Transcripts, its Tickets, Drafts, Gate runs and Retros are deleted for good, and this
-            can't be undone.{merged && ' What it merged stays in the Base branch.'}
+            Sessions and their Transcripts, its Tickets, Drafts, Gates' results and Retros are deleted for good, and
+            this can't be undone.{merged && ' What it merged stays in the Base branch.'}
+            {effort.unreleased &&
+                " No Release has carried it yet, so the next one's notes won't name it and its Bump won't count toward the next Version."}
         </>
     );
+}
+
+/** How the dialog asks about deleting a Chat or an Effort, and what confirming it sends. */
+function deletionOf(deleting: Deleting) {
+    if ('chat' in deleting) {
+        const { chat } = deleting;
+
+        return {
+            title: 'Delete this Chat?',
+            confirmLabel: 'Delete Chat',
+            description: <ChatDeletion chat={chat} />,
+            send: () => router.delete(`/chats/${chat.id}`, { preserveScroll: true }),
+        };
+    }
+
+    const { effort } = deleting;
+
+    return {
+        title: 'Delete this Effort?',
+        confirmLabel: 'Delete Effort',
+        description: <EffortDeletion effort={effort} />,
+        send: () => router.post(`/efforts/${effort.id}/deletion`, {}, { preserveScroll: true }),
+    };
 }
 
 export function AppSidebar() {
@@ -194,15 +219,7 @@ export function AppSidebar() {
         setShown(what);
     };
 
-    const confirmDelete = () => {
-        if (!deleting) return;
-
-        if ('chat' in deleting) {
-            router.delete(`/chats/${deleting.chat.id}`, { preserveScroll: true });
-        } else {
-            router.post(`/efforts/${deleting.effort.id}/deletion`, {}, { preserveScroll: true });
-        }
-    };
+    const shownDeletion = shown && deletionOf(shown);
 
     return (
         <Sidebar collapsible="offcanvas">
@@ -310,11 +327,11 @@ export function AppSidebar() {
             <ConfirmDialog
                 open={deleting !== null}
                 onOpenChange={(open) => !open && setDeleting(null)}
-                title={shown && 'chat' in shown ? 'Delete this Chat?' : 'Delete this Effort?'}
-                description={shown && <DeleteDescription deleting={shown} />}
-                confirmLabel={shown && 'chat' in shown ? 'Delete Chat' : 'Delete Effort'}
+                title={shownDeletion?.title ?? ''}
+                description={shownDeletion?.description}
+                confirmLabel={shownDeletion?.confirmLabel ?? ''}
                 destructive
-                onConfirm={confirmDelete}
+                onConfirm={() => deleting && deletionOf(deleting).send()}
             />
         </Sidebar>
     );

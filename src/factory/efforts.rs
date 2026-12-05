@@ -233,11 +233,12 @@ pub async fn is_startable(effort: &Effort) -> laravel::Result<bool> {
     Ok(blockers_of(effort).await?.iter().all(Effort::is_over))
 }
 
-/// The lines a Blocked Effort carries for blockers that were Ended rather than merged, so the user
-/// can decide whether it still makes sense.
-pub async fn ended_blocker_notices(effort: &Effort) -> laravel::Result<Vec<String>> {
-    Ok(blockers_of(effort)
-        .await?
+/// The lines a Blocked Effort carries for blockers that were Ended rather than merged, or Deleted,
+/// so the user can decide whether it still makes sense.
+pub async fn blocker_notices(effort: &Effort) -> laravel::Result<Vec<String>> {
+    let blockers = blockers_of(effort).await?;
+    let deleted = effort.blockers().len().saturating_sub(blockers.len());
+    let mut notices: Vec<String> = blockers
         .into_iter()
         .filter(|blocker| blocker.ended_at.is_some())
         .map(|blocker| {
@@ -246,7 +247,15 @@ pub async fn ended_blocker_notices(effort: &Effort) -> laravel::Result<Vec<Strin
                 blocker.title
             )
         })
-        .collect())
+        .collect();
+
+    match deleted {
+        0 => {}
+        1 => notices.push("An Effort this one waited on was deleted.".to_owned()),
+        _ => notices.push(format!("{deleted} Efforts this one waited on were deleted.")),
+    }
+
+    Ok(notices)
 }
 
 /// Starts a Blocked Effort whose blockers have all merged or been Ended: cuts its branch and
@@ -1736,11 +1745,16 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         laravel::abort!(409, "This Effort is already over.");
     }
 
-    step(effort_id, "Ending the Effort", wind_up(effort)).await
+    step(effort_id, "Ending the Effort", async move {
+        end_now(&effort).await?;
+        unblock_dependents(&effort).await
+    })
+    .await
 }
 
-/// The work of `end`, which `delete` waits for when the Effort isn't over yet.
-async fn wind_up(effort: Effort) -> laravel::Result<()> {
+/// Ends the Effort without asking whether it may be: the work of `end`, and of `delete` for an
+/// Effort that isn't over yet. Leaves telling its Blocked Efforts to the caller.
+async fn end_now(effort: &Effort) -> laravel::Result<()> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
 
@@ -1778,7 +1792,7 @@ async fn wind_up(effort: Effort) -> laravel::Result<()> {
     }
 
     if effort.frozen_patch.is_none()
-        && let Err(error) = async { freeze(effort.id, live_change(&effort).await?).await }.await
+        && let Err(error) = async { freeze(effort.id, live_change(effort).await?).await }.await
     {
         laravel::report(error);
     }
@@ -1791,25 +1805,31 @@ async fn wind_up(effort: Effort) -> laravel::Result<()> {
 
     git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
     withdraw(&project, &config, &effort.branch, effort.pr_number).await;
-    tracker::ended(&effort, &project, &config).await;
+    tracker::ended(effort, &project, &config).await;
 
-    unblock_dependents(&effort).await
+    Ok(())
 }
 
 /// Deletes the Effort: Ends it first unless it is over already, then forgets it for good, with
-/// its Sessions and their Transcripts, its Tickets, Drafts, Gate runs and Retros. What it merged
-/// stays merged.
+/// its Sessions and their Transcripts, its Tickets, Drafts, Gates' results and Retros. What it
+/// merged stays merged.
 pub async fn delete(effort_id: i64) -> laravel::Result<()> {
     let effort = Effort::find_or_fail(effort_id).await?;
 
-    if effort.busy.is_some() {
-        laravel::abort!(409, "Loom is still busy with this Effort.");
+    if effort.is_over() {
+        return forget(effort).await;
     }
 
-    if !effort.is_over() {
-        wind_up(effort.clone()).await?;
-    }
+    step(effort_id, "Deleting the Effort", async move {
+        end_now(&effort).await?;
+        forget(effort).await
+    })
+    .await
+}
 
+/// Removes every trace of an Effort that is over from Loom's database, and tells its Blocked
+/// Efforts it is gone.
+async fn forget(effort: Effort) -> laravel::Result<()> {
     let _guard = lock(effort.id).await?;
     let hub = hub().await?;
 

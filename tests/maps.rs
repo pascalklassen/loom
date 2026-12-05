@@ -1070,10 +1070,19 @@ async fn resolving_a_prototype_decision_moves_its_code_to_a_local_prototype_bran
         );
     }
 
+    let changed = eventually("the resolution to be published", async || {
+        let changed = git(repository, &["diff", "--name-only", &map_head, &map.branch]);
+
+        (!changed.is_empty()).then_some(changed)
+    })
+    .await;
     assert_eq!(
-        git(repository, &["rev-parse", &map.branch]),
-        map_head,
-        "nothing new on the Map's branch"
+        changed,
+        format!(
+            "docs/efforts/{slug}/decisions/01-sandbox-spike.md\ndocs/efforts/{slug}/map.md",
+            slug = map.slug
+        ),
+        "nothing on the Map's branch but its Local Tracker files"
     );
     assert!(!Path::new(&map.worktree_path).join("prototype").exists());
     assert_eq!(session_in_state(session.id, state::ENDED).await.state, state::ENDED);
@@ -1521,6 +1530,10 @@ async fn the_map_hands_off_once_nothing_is_open_or_running_and_the_fog_is_empty(
     assert_eq!(hand_off.cwd, map.worktree_path);
     assert_eq!(hand_off.permission_mode, "default");
     assert_eq!(hand_off_sessions(map.id).await.len(), 1);
+    assert!(
+        on_map_branch(&map, &format!("docs/efforts/{}/map.md", map.slug)).contains("\nstatus: handing_off\n"),
+        "the Local Tracker's Map says it hands off"
+    );
 
     let prompt = transcript(hand_off.id).await[0].data["text"]
         .as_str()
@@ -1761,5 +1774,138 @@ async fn submit_efforts_is_refused_before_the_map_hands_off(app: Application) {
             .await
             .unwrap(),
         0
+    );
+}
+
+/// A file as the Map's branch holds it.
+fn on_map_branch(map: &Map, file: &str) -> String {
+    git(
+        Path::new(&map.worktree_path),
+        &["show", &format!("{}:{file}", map.branch)],
+    ) + "\n"
+}
+
+#[laravel::test]
+async fn the_local_tracker_publishes_the_map_and_its_decisions_on_the_maps_branch(app: Application) {
+    let map = wayfinding(
+        &app,
+        "local-map",
+        json!([
+            grilling("Plugin API shape", &[]),
+            grilling("Plugin manifest", &[1]),
+            grilling("Plugin marketplace", &[]),
+        ]),
+    )
+    .await;
+    let folder = format!("docs/efforts/{}", map.slug);
+    let worktree = Path::new(&map.worktree_path);
+
+    assert_eq!(
+        on_map_branch(&map, &format!("{folder}/map.md")),
+        "---\n\
+         title: Plugin system\n\
+         status: wayfinding\n\
+         decisions:\n\
+         - 01-plugin-api-shape.md\n\
+         - 02-plugin-manifest.md\n\
+         - 03-plugin-marketplace.md\n\
+         ---\n\n\
+         ## Destination\n\nLoom loads plugins.\n\n\
+         ## Notes\n\nPlugins run in a sandbox.\n\n\
+         ## Decisions so far\n\nNone.\n\n\
+         ## Not yet specified\n\n- How plugins are distributed\n\n\
+         ## Out of scope\n\n- A plugin marketplace\n"
+    );
+    assert_eq!(
+        on_map_branch(&map, &format!("{folder}/decisions/02-plugin-manifest.md")),
+        "---\n\
+         number: 2\n\
+         title: Plugin manifest\n\
+         kind: grilling\n\
+         hitl: true\n\
+         status: open\n\
+         blocked_by:\n\
+         - 1\n\
+         prototype_branch: null\n\
+         ---\n\n\
+         ## Question\n\nPlugin manifest?\n"
+    );
+    assert_eq!(git(worktree, &["status", "--porcelain"]), "");
+    assert_eq!(
+        git(worktree, &["log", "-1", "--format=%an %s"]),
+        "Loom docs: publish the Map of Plugin system"
+    );
+
+    // A resolution rewrites the Map and the Decisions it touched, on the Map's branch.
+    let (decision, session) = start_decision(&app, map.id, "Plugin API shape").await;
+    assert!(
+        Path::new(&decision.worktree_path.clone().unwrap())
+            .join(&folder)
+            .join("map.md")
+            .exists(),
+        "a Decision starts with the Map's files"
+    );
+    resolve_with(
+        &app,
+        map.id,
+        &session,
+        "Plugin API shape",
+        json!({
+            "fog_graduated": ["How plugins are distributed"],
+            "out_of_scope": [{ "decision": "Plugin marketplace", "reason": "Beyond the Destination." }],
+        }),
+    )
+    .await;
+
+    let map_file = eventually("the resolution to be published", async || {
+        let published = on_map_branch(&map, &format!("{folder}/map.md"));
+
+        published.contains("## Decisions so far\n\n- [").then_some(published)
+    })
+    .await;
+    assert!(
+        map_file.ends_with(
+            "## Decisions so far\n\n\
+             - [Plugin API shape](decisions/01-plugin-api-shape.md): Narrow\n\n\
+             ## Not yet specified\n\nNone.\n\n\
+             ## Out of scope\n\n\
+             - A plugin marketplace\n\
+             - [Plugin marketplace](decisions/03-plugin-marketplace.md): Beyond the Destination.\n"
+        ),
+        "{map_file}"
+    );
+    let answered = on_map_branch(&map, &format!("{folder}/decisions/01-plugin-api-shape.md"));
+    assert!(answered.contains("\nstatus: resolved\n"), "{answered}");
+    assert!(
+        answered.ends_with("## Question\n\nPlugin API shape?\n\n## Answer\n\nWe decided: narrow.\n"),
+        "{answered}"
+    );
+    let ruled_out = on_map_branch(&map, &format!("{folder}/decisions/03-plugin-marketplace.md"));
+    assert!(ruled_out.contains("\nstatus: out_of_scope\n"), "{ruled_out}");
+    assert!(
+        ruled_out.ends_with("## Reason\n\nBeyond the Destination.\n"),
+        "{ruled_out}"
+    );
+    assert_eq!(git(worktree, &["status", "--porcelain"]), "");
+    assert_eq!(
+        git(worktree, &["log", "-1", "--format=%an %s"]),
+        "Loom docs: Plugin API shape is resolved"
+    );
+
+    // Reopened, the Decision is open again on the Tracker, its earlier answer still in view.
+    app.post(format!("/decisions/{}/reopen", decision.id))
+        .await
+        .assert_redirect();
+
+    let reopened = on_map_branch(&map, &format!("{folder}/decisions/01-plugin-api-shape.md"));
+    assert!(reopened.contains("\nstatus: open\n"), "{reopened}");
+    assert!(
+        reopened.ends_with("## Earlier answer\n\nWe decided: narrow.\n"),
+        "{reopened}"
+    );
+    assert!(on_map_branch(&map, &format!("{folder}/map.md")).contains("## Decisions so far\n\nNone.\n"));
+    assert_eq!(
+        git(worktree, &["log", "-1", "--format=%s"]),
+        "docs: Plugin API shape is open again"
     );
 }

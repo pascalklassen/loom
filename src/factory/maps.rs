@@ -12,8 +12,8 @@ use laravel::model::{create, update};
 use serde_json::json;
 
 use super::efforts::{self, cut, cut_from_base, map_lock, slugify, worktree_lock, worktree_path};
-use super::git;
 use super::project_config::{self, ProjectConfig, StageSetup};
+use super::{git, tracker};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::map::state;
@@ -132,6 +132,8 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         .await?;
     }
 
+    // Published before any Decision is cut from the Map's branch, so each starts with the files.
+    tracker::map_changed(map.id, &format!("docs: publish the Map of {}", map.title)).await;
     hub().await?.changed("maps", map.id);
 
     schedule(map.id).await
@@ -259,6 +261,7 @@ async fn hand_off(mut map: Map, config: &ProjectConfig, decisions: &[Decision]) 
         state: state::HANDING_OFF
     })
     .await?;
+    tracker::map_changed(map.id, &format!("docs: the Map of {} hands off", map.title)).await;
 
     let hub = hub().await?;
     hub.changed("maps", map.id);
@@ -631,6 +634,7 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
         prototype_branch: prototype_branch,
     })
     .await?;
+    tracker::map_changed(decision.map_id, &format!("docs: {} is resolved", decision.title)).await;
 
     hub.notice(session_id, &notice, "info").await?;
     hub.end(session_id).await?;
@@ -726,6 +730,7 @@ pub async fn reopen(decision_id: i64) -> laravel::Result<()> {
         state: decision_state::OPEN
     })
     .await?;
+    tracker::map_changed(map.id, &format!("docs: {} is open again", decision.title)).await;
     hub().await?.changed("maps", map.id);
 
     // Open again, a reopened AFK Decision starts by itself like any other on the frontier.

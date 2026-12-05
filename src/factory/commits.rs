@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::git;
 use super::project_config::{self, CommitSetup};
-use super::working_copy::{Entry, Pulled, Status, Unpublished, Vcs, WorkingCopy};
+use super::working_copy::{Entry, GitCopy, Pulled, Status, Unpublished, Vcs, WorkingCopy};
 use crate::claude::{Block, Claude, Incoming, Output, Role, protocol};
 use crate::models::session::{kind, state};
 use crate::models::{Account, ChangedFile, Project, Session, TranscriptEvent};
@@ -78,7 +78,7 @@ pub async fn summary(session: &Session) -> laravel::Result<Value> {
     };
 
     Ok(json!({
-        "vcs": working_copy.as_ref().map(|working_copy| working_copy.vcs),
+        "vcs": working_copy.as_ref().map(WorkingCopy::vcs),
         "refused": refused,
         "unpublished": session.unpublished,
         "behind": session.unpublished_behind,
@@ -117,7 +117,7 @@ pub async fn offered(session: &Session) -> laravel::Result<Value> {
         .collect();
 
     Ok(json!({
-        "vcs": target.working_copy.vcs,
+        "vcs": target.working_copy.vcs(),
         "branch": target.working_copy.branch().await,
         "files": files,
     }))
@@ -175,14 +175,14 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
         }
     };
 
-    let (text, level, failed) = match working_copy.vcs {
-        Vcs::Svn => (format!("Committed {revision} “{subject}” to SVN."), "info", None),
-        Vcs::Git if !approved.push => (
+    let (text, level, failed) = match working_copy {
+        WorkingCopy::Svn(_) => (format!("Committed {revision} “{subject}” to SVN."), "info", None),
+        WorkingCopy::Git(_) if !approved.push => (
             format!("Committed {revision} “{subject}” without pushing it."),
             "info",
             None,
         ),
-        Vcs::Git => match working_copy.push().await {
+        WorkingCopy::Git(git) => match git.push().await {
             Ok(remote) => (
                 format!("Committed {revision} “{subject}” and pushed it to {remote}."),
                 "info",
@@ -208,7 +208,7 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
     .await?;
 
     // A commit kept local leaves an earlier one that couldn't be pushed still waiting.
-    if working_copy.vcs == Vcs::Svn || approved.push {
+    if matches!(working_copy, WorkingCopy::Svn(_)) || approved.push {
         record_unpublished(hub, session.id, failed).await?;
     }
 
@@ -219,11 +219,11 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
 pub async fn retry_push(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
     let target = target(session).await?;
 
-    if target.working_copy.vcs != Vcs::Git {
+    let WorkingCopy::Git(git) = &target.working_copy else {
         laravel::abort!(409, "Only git pushes; in SVN, commit again.");
-    }
+    };
 
-    push_and_tell(hub, session, &target.working_copy, "Pushed").await
+    push_and_tell(hub, session, git, "Pushed").await
 }
 
 /// Brings the working copy level with its remote after a publish the remote refused, then in git
@@ -243,11 +243,9 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
         Err(error) => laravel::abort!(409, "The pull failed: {}", first_line(&error)),
     };
 
-    match pulled {
-        Pulled::Clean if working_copy.vcs == Vcs::Git => {
-            push_and_tell(hub, session, working_copy, "Pulled, and pushed").await
-        }
-        Pulled::Clean => {
+    match (pulled, working_copy) {
+        (Pulled::Clean, WorkingCopy::Git(git)) => push_and_tell(hub, session, git, "Pulled, and pushed").await,
+        (Pulled::Clean, WorkingCopy::Svn(_)) => {
             hub.notice(
                 session.id,
                 "Pulled the latest revision. Commit again to publish the Chat's work.",
@@ -257,13 +255,15 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
 
             record_unpublished(hub, session.id, None).await
         }
-        Pulled::Conflicts(files) => {
-            let (left, task) = conflict_task(working_copy.vcs, &files);
+        (Pulled::Conflicts(files), _) => {
+            let (left, task) = conflict_task(working_copy.vcs(), &files);
             hand_to_a_chat(hub, session, &target.project, &files, Some(left), &task).await
         }
         // The rebase went through, so the Chat's work can go out while the user's own edits wait.
-        Pulled::StashConflicts(files) => {
-            push_and_tell(hub, session, working_copy, "Pulled, and pushed").await?;
+        (Pulled::StashConflicts(files), _) => {
+            if let WorkingCopy::Git(git) = working_copy {
+                push_and_tell(hub, session, git, "Pulled, and pushed").await?;
+            }
 
             let task = format!(
                 "Loom rebased this branch onto the remote's new commits. Uncommitted edits it stashed for the \
@@ -277,13 +277,8 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
     }
 }
 
-async fn push_and_tell(
-    hub: &SessionHub,
-    session: &Session,
-    working_copy: &WorkingCopy,
-    done: &str,
-) -> laravel::Result<()> {
-    match working_copy.push().await {
+async fn push_and_tell(hub: &SessionHub, session: &Session, git: &GitCopy, done: &str) -> laravel::Result<()> {
+    match git.push().await {
         Ok(remote) => {
             hub.notice(session.id, &format!("{done} to {remote}."), "info").await?;
 

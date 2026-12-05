@@ -17,6 +17,7 @@ One difference runs through every adapted skill: an agent working for Loom never
 | `to-tickets` | Adapted | Ends in `submit_tickets`, which replaces the quiz and the publishing. |
 | `implement` | Adapted | Covers review findings, failing Gates and merge conflicts, and a Quick Effort's design agreed in its Grill Session, which ends with a Bump, its reason and a summary. Leaves Review to Loom, and ends in `finish_work`. |
 | `code-review` | Adapted | Reviews an Effort's whole change against its Base branch and ends in `submit_review`. On an Effort without a Spec, the Spec axis reviews against the agreed design or the bug report Loom passes. |
+| `diagnosing-bugs` | Near-verbatim | Matt's six phases. Starts from the bug report Loom passes, in the Bug Effort's Worktree. The ranked hypotheses go to the user as an `ask_questions` round, carrying on with its own ranking when unanswered. Stops and says so when the fix needs a design, and otherwise ends in `finish_work` with a Bump, its reason and a summary naming the proven cause. `scripts/hitl-loop.template.sh` is unchanged. |
 | `wayfinder` | Adapted | Charts a Map in Loom's vocabulary (Map, Decision) and ends in `submit_map`. Every tracker operation, claiming, issue creation, research branch and push is gone: Loom does them. Without fog, it tells the user the work fits one Effort. |
 
 Matt's `implement-spec` and `setup-matt-pocock-skills` have no counterpart here: Loom is the orchestrator, and a Project's `.loom/` folder replaces the setup.

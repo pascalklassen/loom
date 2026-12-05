@@ -14,15 +14,14 @@ pub struct NewEffort {
     #[validate(required, max_length(120))]
     title: String,
     idea: Option<String>,
-    /// Bug arrives with the Diagnose Stage.
-    #[validate(one_of("full", "quick"))]
+    #[validate(one_of("full", "quick", "bug"))]
     route: Option<String>,
     model: Option<String>,
     #[validate(one_of("low", "medium", "high", "xhigh", "max"))]
     reasoning_level: Option<String>,
 }
 
-/// Starts an Effort in the Project and opens its Grill.
+/// Starts an Effort in the Project and opens its first Stage: Grill, or Diagnose for a bug.
 pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel::Result<Redirect> {
     let choice = input.model.map(|model| efforts::ModelChoice {
         model,

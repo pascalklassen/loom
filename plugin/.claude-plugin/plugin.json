@@ -19,6 +19,7 @@
         "./skills/tdd",
         "./skills/code-review",
         "./skills/pr",
-        "./skills/wayfinder"
+        "./skills/wayfinder",
+        "./skills/diagnosing-bugs"
     ]
 }

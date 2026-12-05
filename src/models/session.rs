@@ -72,6 +72,7 @@ impl Session {
 pub mod kind {
     pub const CHAT: &str = "chat";
     pub const GRILL: &str = "grill";
+    pub const DIAGNOSE: &str = "diagnose";
     pub const TICKETS: &str = "tickets";
     pub const IMPLEMENT: &str = "implement";
     pub const REVIEW: &str = "review";

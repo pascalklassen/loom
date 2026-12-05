@@ -86,8 +86,9 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
     laravel::resolve::<SessionHub>().await
 }
 
-/// Starts an Effort on its Route: cuts its branch and Worktree from the Base branch and opens the Grill. A
-/// Folder Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home.
+/// Starts an Effort on its Route: cuts its branch and Worktree from the Base branch and opens the
+/// Route's first Stage, Grill, or Diagnose on a Bug Effort, whose idea is its bug report. A Folder
+/// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home.
 pub async fn start(
     project: &Project,
     title: &str,
@@ -100,6 +101,7 @@ pub async fn start(
     }
 
     let config = project_config::load(project).await;
+    let first = route::stages(route)[0];
     let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
     let branch = format!("loom/{slug}");
     let worktree = worktree_path(project, &slug)?;
@@ -114,24 +116,36 @@ pub async fn start(
         branch: branch,
         worktree_path: &worktree,
         route: route,
-        stage: stage::GRILL,
+        stage: first,
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.and_then(|choice| choice.reasoning_level),
     })
     .await?;
 
-    let setup = config.stage("grill");
+    let (session_kind, label) = if first == stage::DIAGNOSE {
+        (kind::DIAGNOSE, "Diagnose")
+    } else {
+        (kind::GRILL, "Grill")
+    };
     let session = open_session(
         &effort,
         &config,
-        kind::GRILL,
-        "grill",
-        format!("Grill: {title}"),
+        session_kind,
+        first,
+        format!("{label}: {title}"),
         &worktree,
         None,
     )
     .await?;
-    let prompt = format!("/{} {title}\n\n{idea}", setup.skill);
+    let mut prompt = format!("/{} {title}\n\n{}", config.stage(first).skill, idea.trim());
+
+    // Diagnose fixes the bug in the Worktree it starts in.
+    if first == stage::DIAGNOSE {
+        prompt.push_str(&format!(
+            "\n\nYou are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
+            effort.branch
+        ));
+    }
 
     hub().await?.send(session.id, prompt.trim()).await?;
 
@@ -191,18 +205,9 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
             (!approved).then(|| "Approve the Tickets first.".to_owned())
         }
         stage::IMPLEMENT if effort.route == route::QUICK => {
-            let working = session_of(effort.id, kind::GRILL)
-                .await?
-                .is_some_and(|session| session.state == session_state::WORKING);
-
-            if working {
-                Some("Claude Code is still working.".to_owned())
-            } else if effort.summary.is_none() {
-                Some("Claude Code hasn't finished the work yet.".to_owned())
-            } else {
-                None
-            }
+            unfinished(effort, kind::GRILL, "Claude Code hasn't finished the work yet.").await?
         }
+        stage::DIAGNOSE => unfinished(effort, kind::DIAGNOSE, "Claude Code hasn't finished the diagnosis yet.").await?,
         stage::IMPLEMENT => {
             let open = Ticket::query()
                 .filter(Ticket::effort_id.eq(effort.id) & Ticket::state.ne(ticket_state::DONE))
@@ -253,6 +258,22 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
     }))
 }
 
+/// What stops an Effort built in its own Session, without Tickets, from moving on: that Session
+/// still working, or no summary from it yet.
+async fn unfinished(effort: &Effort, session_kind: &str, not_finished: &str) -> laravel::Result<Option<String>> {
+    let working = session_of(effort.id, session_kind)
+        .await?
+        .is_some_and(|session| session.state == session_state::WORKING);
+
+    Ok(if working {
+        Some("Claude Code is still working.".to_owned())
+    } else if effort.summary.is_none() {
+        Some(not_finished.to_owned())
+    } else {
+        None
+    })
+}
+
 /// The model and Reasoning level the user picked for a Stage, over the Project's default.
 #[derive(Debug, Clone)]
 pub struct ModelChoice {
@@ -266,6 +287,12 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
     let mut effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
+
+    if effort.route == route::BUG
+        && let Some(to) = to.filter(|to| !route::stages(route::BUG).contains(to))
+    {
+        laravel::abort!(409, "A Bug Effort never changes its Route, and {to} isn't on it.");
+    }
 
     let Some(next) = next(&effort, &config).await? else {
         laravel::abort!(409, "This Effort has no next Stage to move to.");
@@ -1770,9 +1797,21 @@ fn spec_text(effort: &Effort) -> String {
     )
 }
 
-/// What the Effort set out to do: its Spec, or on a Quick Effort the design agreed in its Grill
-/// Session and the summary of what was built.
+/// What the Effort set out to do: its Spec, on a Quick Effort the design agreed in its Grill
+/// Session and the summary of what was built, or on a Bug Effort its bug report and the summary of
+/// the diagnosis and fix.
 fn design_text(effort: &Effort) -> String {
+    if effort.route == route::BUG {
+        return format!(
+            "# The bug report\n\n{}\n\n# Summary of the diagnosis and fix\n\n{}",
+            effort.idea.trim(),
+            effort
+                .summary
+                .as_deref()
+                .unwrap_or("(The diagnosis has no summary yet.)"),
+        );
+    }
+
     if effort.route != route::QUICK {
         return spec_text(effort);
     }
@@ -1790,7 +1829,7 @@ fn design_text(effort: &Effort) -> String {
 /// What Review checks the Effort's whole change against and its Merge write-up tells of: its
 /// design, and its Tickets on an Effort that has them.
 async fn brief(effort: &Effort) -> laravel::Result<String> {
-    if effort.route == route::QUICK {
+    if effort.route != route::FULL {
         return Ok(design_text(effort));
     }
 

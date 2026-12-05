@@ -122,10 +122,52 @@ const rowLink =
 const startRoutes: { value: Route; hint: string }[] = [
     { value: 'quick', hint: 'Grill, then build it in the same Session: no Spec, no Tickets.' },
     { value: 'full', hint: 'Grill, Spec and Tickets, then the Tickets are built several at a time.' },
+    { value: 'bug', hint: 'Diagnose something broken and fix it with a regression test.' },
 ];
+
+/** The parts of a bug report, joined into a Bug Effort's idea under these headings. */
+const bugReportParts = [
+    { key: 'broken', heading: "What's broken", placeholder: 'Exporting a Release to CSV fails.' },
+    { key: 'steps', heading: 'Steps to reproduce', placeholder: '1. Open a Release.\n2. Click Export.' },
+    { key: 'expected', heading: 'Expected', placeholder: 'A CSV file downloads.' },
+    { key: 'actual', heading: 'Actual', placeholder: 'An error toast, and nothing downloads.' },
+] as const;
+
+type BugReport = Record<(typeof bugReportParts)[number]['key'], string>;
+
+function bugReportIdea(report: BugReport): string {
+    return bugReportParts.map((part) => `## ${part.heading}\n\n${report[part.key].trim()}`).join('\n\n');
+}
+
+/** The bug report's four fields, sent as the Effort's idea. */
+function BugReportFields({ error }: { error?: string }) {
+    const [report, setReport] = useState<BugReport>({ broken: '', steps: '', expected: '', actual: '' });
+
+    return (
+        <fieldset className="grid gap-3">
+            <legend className="mb-1.5 text-sm font-medium">Bug report</legend>
+            <input type="hidden" name="idea" value={bugReportIdea(report)} />
+            {bugReportParts.map((part) => (
+                <div key={part.key} className="grid gap-1.5">
+                    <Label htmlFor={`effort-bug-${part.key}`}>{part.heading}</Label>
+                    <Textarea
+                        id={`effort-bug-${part.key}`}
+                        required
+                        value={report[part.key]}
+                        onChange={(event) => setReport({ ...report, [part.key]: event.target.value })}
+                        placeholder={part.placeholder}
+                        className="max-h-48 min-h-16"
+                    />
+                </div>
+            ))}
+            {error && <p className="text-sm text-destructive">{error}</p>}
+        </fieldset>
+    );
+}
 
 function StartEffortDialog({ projectId, refused }: { projectId: number; refused: string | null }) {
     const [open, setOpen] = useState(false);
+    const [route, setRoute] = useState<Route>('quick');
 
     if (refused !== null) {
         return (
@@ -158,12 +200,18 @@ function StartEffortDialog({ projectId, refused }: { projectId: number; refused:
                                 <DialogDescription>
                                     An Effort takes one piece of work from an idea to a change merged into the Base
                                     branch. It begins with the Grill Stage, where you and Claude Code agree on the
-                                    design.
+                                    design, or for a bug with the Diagnose Stage, where Claude Code finds its cause and
+                                    fixes it.
                                 </DialogDescription>
                             </DialogHeader>
                             <fieldset className="grid gap-1.5">
                                 <legend className="mb-1.5 text-sm font-medium">Route</legend>
-                                <RadioGroup name="route" defaultValue="quick" className="gap-2">
+                                <RadioGroup
+                                    name="route"
+                                    value={route}
+                                    onValueChange={(value) => setRoute(value as Route)}
+                                    className="gap-2"
+                                >
                                     {startRoutes.map((route) => (
                                         <div key={route.value} className="flex items-start gap-2">
                                             <RadioGroupItem
@@ -201,18 +249,22 @@ function StartEffortDialog({ projectId, refused }: { projectId: number; refused:
                                 />
                                 {errors.title && <p className="text-sm text-destructive">{errors.title}</p>}
                             </div>
-                            <div className="grid gap-1.5">
-                                <Label htmlFor="effort-idea">Idea</Label>
-                                <Textarea
-                                    id="effort-idea"
-                                    name="idea"
-                                    required
-                                    placeholder="What should change, and why. A few sentences are enough: the Grill Stage fills in the rest."
-                                    aria-invalid={errors.idea ? true : undefined}
-                                    className="max-h-80 min-h-32"
-                                />
-                                {errors.idea && <p className="text-sm text-destructive">{errors.idea}</p>}
-                            </div>
+                            {route === 'bug' ? (
+                                <BugReportFields error={errors.idea} />
+                            ) : (
+                                <div className="grid gap-1.5">
+                                    <Label htmlFor="effort-idea">Idea</Label>
+                                    <Textarea
+                                        id="effort-idea"
+                                        name="idea"
+                                        required
+                                        placeholder="What should change, and why. A few sentences are enough: the Grill Stage fills in the rest."
+                                        aria-invalid={errors.idea ? true : undefined}
+                                        className="max-h-80 min-h-32"
+                                    />
+                                    {errors.idea && <p className="text-sm text-destructive">{errors.idea}</p>}
+                                </div>
+                            )}
                             <DialogFooter>
                                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                                     Cancel

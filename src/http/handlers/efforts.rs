@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::{changes, efforts, estimates, project_config};
+use crate::models::effort::stage;
 use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
 use crate::sessions::SessionHub;
 
@@ -59,6 +60,11 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
         .await?;
 
     let change = totals(efforts::change(&effort).await);
+    let merge_blocked = if effort.stage == stage::MERGE && !effort.is_over() {
+        efforts::merge_blocker(&effort, &project, &config).await?
+    } else {
+        None
+    };
 
     let issue_url = |issue: i64| {
         config
@@ -107,6 +113,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "bump_reason": effort.bump_reason,
                 "release_id": effort.release_id,
                 "change": change,
+                "merge_blocked": merge_blocked,
             }),
             project => json!({
                 "id": project.id,

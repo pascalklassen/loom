@@ -62,10 +62,6 @@ _Avoid_: Step, phase
 The branch of a Project that its Efforts merge into.
 _Avoid_: Target branch, main
 
-**Tracker**:
-Where Loom publishes a Project's Specs and Tickets: GitHub issues, or local Markdown files in the Project. It defaults to GitHub when the Project's `origin` is there.
-_Avoid_: Issue tracker, backlog
-
 **Skill**:
 A packaged set of instructions that Claude Code follows, which Loom invokes but never interprets.
 

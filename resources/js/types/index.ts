@@ -6,7 +6,10 @@
 export type SessionState = 'working' | 'needs_you' | 'idle' | 'interrupted' | 'ended';
 export type SessionKind = 'chat' | 'grill' | 'tickets' | 'implement' | 'review' | 'fix' | 'pr';
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
-export type Stage = 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
+export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
+
+/** The way an Effort travels, which decides its Stages. */
+export type Route = 'full' | 'quick' | 'bug';
 export type TicketState = 'pending' | 'running' | 'checking' | 'done' | 'stuck';
 export type DraftStatus = 'pending' | 'approved' | 'changes_requested' | 'superseded';
 export type GateStatus = 'running' | 'passed' | 'failed' | 'errored';
@@ -352,6 +355,9 @@ export type Effort = {
     id: number;
     title: string;
     idea: string;
+    route: Route;
+    /** The Stages of the Effort's Route, in order, ending in Done. */
+    stages: Stage[];
     stage: Stage;
     branch: string;
     busy: string | null;

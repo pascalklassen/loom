@@ -12,7 +12,7 @@ use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
 use super::{gates, git, github, links, snapshots, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
-use crate::models::effort::stage;
+use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
 use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket};
@@ -77,9 +77,15 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
     laravel::resolve::<SessionHub>().await
 }
 
-/// Starts an Effort: cuts its branch and Worktree from the Base branch and opens the Grill. A
+/// Starts an Effort on its Route: cuts its branch and Worktree from the Base branch and opens the Grill. A
 /// Folder Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home.
-pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<ModelChoice>) -> laravel::Result<Effort> {
+pub async fn start(
+    project: &Project,
+    title: &str,
+    idea: &str,
+    route: &str,
+    choice: Option<ModelChoice>,
+) -> laravel::Result<Effort> {
     if let Some(reason) = project.efforts_refused() {
         return Err(laravel::Error::msg(reason));
     }
@@ -111,6 +117,7 @@ pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<Mo
         slug: slug,
         branch: branch,
         worktree_path: &worktree,
+        route: route,
         stage: stage::GRILL,
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.and_then(|choice| choice.reasoning_level),
@@ -143,34 +150,36 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
 
     let blocked_by_work = effort.busy.clone().map(|busy| format!("Loom is busy: {busy}."));
 
-    let next = match effort.stage.as_str() {
-        stage::GRILL => {
-            let working = session_of(effort.id, kind::GRILL)
-                .await?
-                .is_some_and(|session| session.state == session_state::WORKING);
-
-            Next {
-                stage: stage::SPEC,
-                label: "Write the Spec",
-                model: None,
-                blocked: working.then(|| "Claude Code is still working.".to_owned()),
-            }
+    // Grill has one way out so far: writing the Spec, which puts the Effort on the Full Route.
+    let to = if effort.stage == stage::GRILL {
+        stage::SPEC
+    } else {
+        match route::after(&effort.route, &effort.stage) {
+            Some(to) => to,
+            None => return Ok(None),
         }
-        stage::SPEC => Next {
-            stage: stage::TICKETS,
-            label: "Break into Tickets",
-            model: None,
-            blocked: effort.spec_body.is_none().then(|| "Approve the Spec first.".to_owned()),
-        },
+    };
+    let label = match to {
+        stage::SPEC => "Write the Spec",
+        stage::TICKETS => "Break into Tickets",
+        stage::IMPLEMENT => "Start implementing",
+        stage::REVIEW => "Start the Review",
+        stage::GATES => "Run the Gates",
+        stage::MERGE => "Prepare the merge",
+        // Merging is its own action, not a Stage move.
+        _ => return Ok(None),
+    };
+
+    let blocked = match effort.stage.as_str() {
+        stage::GRILL => session_of(effort.id, kind::GRILL)
+            .await?
+            .is_some_and(|session| session.state == session_state::WORKING)
+            .then(|| "Claude Code is still working.".to_owned()),
+        stage::SPEC => effort.spec_body.is_none().then(|| "Approve the Spec first.".to_owned()),
         stage::TICKETS => {
             let approved = Ticket::query().filter(Ticket::effort_id.eq(effort.id)).count().await? > 0;
 
-            Next {
-                stage: stage::IMPLEMENT,
-                label: "Start implementing",
-                model: None,
-                blocked: (!approved).then(|| "Approve the Tickets first.".to_owned()),
-            }
+            (!approved).then(|| "Approve the Tickets first.".to_owned())
         }
         stage::IMPLEMENT => {
             let open = Ticket::query()
@@ -178,41 +187,25 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
                 .count()
                 .await?;
 
-            Next {
-                stage: stage::REVIEW,
-                label: "Start the Review",
-                model: None,
-                blocked: (open > 0).then(|| format!("{open} of the Tickets are not done yet.")),
-            }
+            (open > 0).then(|| format!("{open} of the Tickets are not done yet."))
         }
         stage::REVIEW => {
             let fixing = session_of(effort.id, kind::FIX)
                 .await?
                 .is_some_and(|session| session.state == session_state::WORKING);
 
-            Next {
-                stage: stage::GATES,
-                label: "Run the Gates",
-                model: None,
-                blocked: if effort.review.is_none() {
-                    Some("The review isn't in yet.".to_owned())
-                } else if fixing {
-                    Some("Claude Code is still fixing the findings.".to_owned())
-                } else {
-                    None
-                },
+            if effort.review.is_none() {
+                Some("The review isn't in yet.".to_owned())
+            } else if fixing {
+                Some("Claude Code is still fixing the findings.".to_owned())
+            } else {
+                None
             }
         }
-        stage::GATES => Next {
-            stage: stage::MERGE,
-            label: "Prepare the merge",
-            model: None,
-            blocked: merge_gates_blocker(effort, config).await?,
-        },
-        _ => return Ok(None),
+        stage::GATES => merge_gates_blocker(effort, config).await?,
+        _ => None,
     };
-
-    let opens = match next.stage {
+    let opens = match to {
         stage::TICKETS => Some("tickets"),
         stage::IMPLEMENT => Some("implement"),
         stage::REVIEW => Some("review"),
@@ -221,7 +214,9 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
     };
 
     Ok(Some(Next {
-        blocked: blocked_by_work.or(next.blocked),
+        stage: to,
+        label,
+        blocked: blocked_by_work.or(blocked),
         model: opens.map(|stage_name| {
             let setup = config.stage(stage_name);
 
@@ -230,7 +225,6 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
                 reasoning_level: setup.reasoning_level,
             }
         }),
-        ..next
     }))
 }
 
@@ -255,8 +249,17 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
         laravel::abort!(409, "{blocked}");
     }
 
+    // Leaving Grill by its Spec is what makes an Effort Full.
+    let travelling = if next.stage == stage::SPEC {
+        route::FULL
+    } else {
+        effort.route.as_str()
+    }
+    .to_owned();
+
     update!(effort {
         stage: next.stage,
+        route: travelling,
         error: None::<String>,
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.as_ref().and_then(|choice| choice.reasoning_level.clone())

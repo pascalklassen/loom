@@ -21,7 +21,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { bumpLabels, releaseStateLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
+import { bumpLabels, releaseStateLabels, routeLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type {
     Bump,
@@ -30,6 +30,7 @@ import type {
     MergeVia,
     Release,
     ReleasePreview,
+    Route,
     SessionState,
     Stage,
     Tracker,
@@ -77,7 +78,15 @@ type ShowProps = {
         commit: CommitSetup;
     };
     chats: { id: number; title: string; state: SessionState; updated_at: string }[];
-    efforts: { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean; updated_at: string }[];
+    efforts: {
+        id: number;
+        title: string;
+        route: Route;
+        stage: Stage;
+        ended: boolean;
+        needs_you: boolean;
+        updated_at: string;
+    }[];
     claude: ClaudeInfo;
     releases: {
         /** The Release the Project would cut now; null while one is under way or it doesn't version. */
@@ -98,6 +107,12 @@ const gateTriggers: Record<Gate['when'], string> = {
 
 const rowLink =
     'flex items-center gap-3 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset';
+
+/** The Routes an Effort can start on, Quick first as the usual one. */
+const startRoutes: { value: Route; hint: string }[] = [
+    { value: 'quick', hint: 'Grill, then build it in the same Session: no Spec, no Tickets.' },
+    { value: 'full', hint: 'Grill, Spec and Tickets, then the Tickets are built several at a time.' },
+];
 
 function StartEffortDialog({ projectId, refused }: { projectId: number; refused: string | null }) {
     const [open, setOpen] = useState(false);
@@ -136,6 +151,33 @@ function StartEffortDialog({ projectId, refused }: { projectId: number; refused:
                                     design.
                                 </DialogDescription>
                             </DialogHeader>
+                            <fieldset className="grid gap-1.5">
+                                <legend className="mb-1.5 text-sm font-medium">Route</legend>
+                                <RadioGroup name="route" defaultValue="quick" className="gap-2">
+                                    {startRoutes.map((route) => (
+                                        <div key={route.value} className="flex items-start gap-2">
+                                            <RadioGroupItem
+                                                id={`effort-route-${route.value}`}
+                                                value={route.value}
+                                                aria-describedby={`effort-route-${route.value}-hint`}
+                                                className="mt-0.5"
+                                            />
+                                            <div className="grid gap-0.5">
+                                                <Label htmlFor={`effort-route-${route.value}`}>
+                                                    {routeLabels[route.value]}
+                                                </Label>
+                                                <p
+                                                    id={`effort-route-${route.value}-hint`}
+                                                    className="text-xs text-muted-foreground"
+                                                >
+                                                    {route.hint}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </RadioGroup>
+                                {errors.route && <p className="text-sm text-destructive">{errors.route}</p>}
+                            </fieldset>
                             <div className="grid gap-1.5">
                                 <Label htmlFor="effort-title">Title</Label>
                                 <Input
@@ -660,6 +702,9 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                                                 Needs you
                                             </span>
                                         )}
+                                        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                                            {routeLabels[effort.route]}
+                                        </span>
                                         <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
                                             {effort.ended ? 'Ended' : stageLabels[effort.stage]}
                                         </span>

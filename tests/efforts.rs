@@ -2,19 +2,24 @@ mod support;
 
 use std::path::Path;
 
-use app::models::effort::stage;
+use app::models::effort::{route, stage};
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
 use app::models::{Draft, Effort, GateRun, Project, Session, Ticket};
 use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, plain_folder, repository, session_in_state, transcript};
 
 /// Registers a repository with the given `.loom` files as a Project and starts an Effort in it.
 async fn start_effort(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
+    start_effort_with(app, name, loom_files, json!({})).await
+}
+
+/// Starts an Effort as `start_effort` does, with `extra` added to what the Start dialog posts.
+async fn start_effort_with(app: &Application, name: &str, loom_files: &[(&str, &str)], extra: Value) -> Effort {
     let repository = repository(name);
 
     for (file, contents) in loom_files {
@@ -34,8 +39,13 @@ async fn start_effort(app: &Application, name: &str, loom_files: &[(&str, &str)]
         .unwrap()
         .unwrap();
 
+    let mut body = json!({ "title": "Add a greeting", "idea": "Say hello to the user." });
+    for (key, value) in extra.as_object().into_iter().flatten() {
+        body[key] = value.clone();
+    }
+
     app.post(format!("/projects/{}/efforts", project.id))
-        .json(json!({ "title": "Add a greeting", "idea": "Say hello to the user." }))
+        .json(body)
         .await
         .assert_redirect();
 
@@ -203,6 +213,112 @@ async fn starting_an_effort_cuts_its_worktree_and_opens_the_grill(app: Applicati
         "",
         "the Worktree shows in git status"
     );
+}
+
+#[laravel::test]
+async fn an_effort_started_without_a_route_is_quick(app: Application) {
+    let effort = start_effort(&app, "quick-route", &[]).await;
+
+    assert_eq!(effort.route, route::QUICK);
+    assert_eq!(effort.stage, stage::GRILL);
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::QUICK)
+        .equals(
+            "effort.stages",
+            json!(["grill", "implement", "review", "gates", "merge", "done"]),
+        );
+    app.get(format!("/projects/{}", effort.project_id))
+        .await
+        .assert_inertia()
+        .equals("efforts.0.route", route::QUICK);
+}
+
+#[laravel::test]
+async fn an_effort_started_on_the_full_route_is_full(app: Application) {
+    let effort = start_effort_with(&app, "full-route", &[], json!({ "route": "full" })).await;
+
+    assert_eq!(effort.route, route::FULL);
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.route", route::FULL)
+        .equals(
+            "effort.stages",
+            json!([
+                "grill",
+                "spec",
+                "tickets",
+                "implement",
+                "review",
+                "gates",
+                "merge",
+                "done"
+            ]),
+        );
+}
+
+#[laravel::test]
+async fn an_effort_cannot_be_started_on_an_unknown_route(app: Application) {
+    let repository = repository("unknown-route");
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().unwrap();
+
+    app.post(format!("/projects/{}/efforts", project.id))
+        .json(json!({ "title": "Add a greeting", "idea": "Say hello.", "route": "scenic" }))
+        .await
+        .assert_status(422);
+
+    assert_eq!(Effort::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn efforts_from_before_routes_are_full(app: Application) {
+    let repository = repository("before-routes");
+    app.post("/projects")
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().unwrap();
+
+    // Written as Loom wrote Efforts before they had a Route: the column's default fills it in.
+    let effort = create!(Effort {
+        project_id: project.id,
+        title: "Old work",
+        idea: "",
+        slug: "old-work",
+        branch: "loom/old-work",
+        worktree_path: "",
+        stage: stage::TICKETS,
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(effort.route, route::FULL);
+}
+
+#[laravel::test]
+async fn leaving_grill_by_writing_the_spec_makes_a_quick_effort_full(app: Application) {
+    let effort = start_effort(&app, "quick-to-full", &[]).await;
+    assert_eq!(effort.route, route::QUICK);
+    let grill = session_of(effort.id, kind::GRILL).await;
+    session_in_state(grill.id, state::IDLE).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.next.stage", stage::SPEC);
+
+    advance(&app, &effort, stage::SPEC).await;
+
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().route, route::FULL);
+    session_in_state(grill.id, state::IDLE).await;
+    assert_eq!(last_message_to(grill.id).await, "/loom:to-spec");
 }
 
 #[laravel::test]

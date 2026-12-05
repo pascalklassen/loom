@@ -127,6 +127,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
         listed.push(json!({
             "id": effort.id,
             "title": effort.title,
+            "route": effort.route,
             "stage": effort.stage,
             "ended": effort.ended_at.is_some(),
             "needs_you": efforts::needs_you(&effort).await?,

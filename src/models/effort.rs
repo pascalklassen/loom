@@ -10,6 +10,9 @@ pub struct Effort {
     pub slug: String,
     pub branch: String,
     pub worktree_path: String,
+    /// The Stages the Effort travels: see `route`.
+    #[default]
+    pub route: String,
     pub stage: String,
     pub busy: Option<String>,
     pub error: Option<String>,
@@ -64,6 +67,7 @@ impl Effort {
 }
 
 pub mod stage {
+    pub const DIAGNOSE: &str = "diagnose";
     pub const GRILL: &str = "grill";
     pub const SPEC: &str = "spec";
     pub const TICKETS: &str = "tickets";
@@ -72,11 +76,29 @@ pub mod stage {
     pub const GATES: &str = "gates";
     pub const MERGE: &str = "merge";
     pub const DONE: &str = "done";
+}
 
-    pub const ORDER: [&str; 8] = [GRILL, SPEC, TICKETS, IMPLEMENT, REVIEW, GATES, MERGE, DONE];
+pub mod route {
+    use super::stage::*;
 
-    pub fn after(stage: &str) -> Option<&'static str> {
-        let index = ORDER.iter().position(|candidate| *candidate == stage)?;
-        ORDER.get(index + 1).copied()
+    pub const FULL: &str = "full";
+    pub const QUICK: &str = "quick";
+    pub const BUG: &str = "bug";
+
+    /// The Stages an Effort on the Route travels, in order, ending in Done.
+    pub fn stages(route: &str) -> &'static [&'static str] {
+        match route {
+            QUICK => &[GRILL, IMPLEMENT, REVIEW, GATES, MERGE, DONE],
+            BUG => &[DIAGNOSE, REVIEW, GATES, MERGE, DONE],
+            _ => &[GRILL, SPEC, TICKETS, IMPLEMENT, REVIEW, GATES, MERGE, DONE],
+        }
+    }
+
+    /// The Stage that comes after `stage` on the Route.
+    pub fn after(route: &str, stage: &str) -> Option<&'static str> {
+        let stages = stages(route);
+        let index = stages.iter().position(|candidate| *candidate == stage)?;
+
+        stages.get(index + 1).copied()
     }
 }

@@ -5,8 +5,24 @@ Loom is a personal software factory: a local app that drives Claude Code, both f
 ## Language
 
 **Project**:
-A local git repository registered with Loom, in which Claude Code works.
+A local folder registered with Loom, in which Claude Code works: a git repository, or a Folder Project.
 _Avoid_: Repo, workspace
+
+**Folder Project**:
+A Project whose folder is not a git repository. Loom keeps a git repository of its own for it, outside the folder, and touches the folder only when an Effort merges.
+_Avoid_: Plain project, non-git project
+
+**Snapshot**:
+Loom's copy of the paths a Folder Project chose, taken when an Effort starts and again when it merges.
+_Avoid_: Copy, sync, mirror
+
+**Tracker**:
+Where Loom publishes a Project's Specs and Tickets: GitHub issues, or Markdown files in the Project.
+_Avoid_: Issue tracker, ticketing system
+
+**Local Tracker**:
+The Tracker that publishes a Spec and its Tickets as Markdown files on the Effort's branch, so they land in the Base branch with its Merge.
+_Avoid_: Local files, local tickets
 
 **Claude Code**:
 The locally installed Claude agent, with its own login, plugins and permissions, that Loom drives rather than reimplements.
@@ -59,7 +75,7 @@ One step of an Effort. Only the user moves an Effort from one Stage to the next.
 _Avoid_: Step, phase
 
 **Base branch**:
-The branch of a Project that its Efforts merge into.
+The branch of a Project that its Efforts merge into. In a Folder Project, it is the folder itself.
 _Avoid_: Target branch, main
 
 **Skill**:
@@ -121,7 +137,7 @@ A Published Release of Loom itself that is newer than the Loom that's running, w
 _Avoid_: Upgrade, new version
 
 **Change**:
-What an Effort, a Ticket or a Session did to a Project's files, file by file. An Effort's Change is exactly what its pull request contains; a Session's Change is only what Claude Code edited through its own file tools.
+What an Effort, a Ticket or a Session did to a Project's files, file by file. An Effort's Change is exactly what it merges into the Base branch; a Session's Change is only what Claude Code edited through its own file tools.
 _Avoid_: Diff, patch, changeset
 
 **Worktree**:
@@ -185,7 +201,7 @@ Claude Code reviews the Effort's whole change, and its findings are fixed.
 Loom runs the Project's Gates against the Effort's change.
 
 **Merge**:
-The Effort's change is merged into the Base branch.
+The Effort's change is merged into the Base branch, through a pull request or by Loom itself.
 
 ## Release states
 

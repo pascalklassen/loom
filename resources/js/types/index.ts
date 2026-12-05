@@ -366,6 +366,8 @@ export type Effort = {
     release_id: number | null;
     /** The size of the Effort's Change, once its branch or Worktree differs from the Base branch. */
     change: ChangeTotals | null;
+    /** What stops the Effort merging now, by its Project's route, while it is in its Merge Stage. */
+    merge_blocked: string | null;
 };
 
 export type EffortProject = {

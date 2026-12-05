@@ -635,15 +635,209 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
     .await;
     settled(effort.id).await;
 
-    // Without a GitHub origin the Project merges locally, which Loom can't do yet.
+    // Without a GitHub origin the Project merges locally, into its own checkout.
     app.get(format!("/efforts/{}", effort.id))
         .await
         .assert_inertia()
         .component("Efforts/Show")
         .equals("effort.next.stage", "merge")
+        .equals("effort.next.blocked", Value::Null)
         .equals("project.merge_via", "local")
-        .satisfies::<String>("effort.next.blocked", |blocked| blocked.contains("merges locally"))
         .has_count("tickets", 3);
+
+    advance(&app, &effort, stage::MERGE).await;
+    let writer = session_of(effort.id, kind::PR).await;
+    let prompt = transcript(writer.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(prompt.contains("merge commit message"), "{prompt}");
+    assert!(!prompt.contains("pull request"), "{prompt}");
+    session_in_state(writer.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &writer,
+        "submit_pr_body",
+        json!({ "title": "Greet the user", "body": "Says hello, and bye." }),
+    )
+    .await;
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    let checkout = Path::new(&project.path);
+    assert_eq!(
+        std::fs::read_to_string(checkout.join("greeting.txt")).unwrap(),
+        "hello and hi\n"
+    );
+    assert!(checkout.join("farewell.txt").exists());
+    assert_eq!(
+        git(checkout, &["log", "-1", "--format=%B"]),
+        "Greet the user\n\nSays hello, and bye."
+    );
+    assert_eq!(
+        git(checkout, &["log", "-1", "--format=%P"]).split(' ').count(),
+        2,
+        "a merge commit"
+    );
+    assert!(!Path::new(&effort.worktree_path).exists());
+    assert_eq!(git(checkout, &["branch", "--list", "loom/*"]), "");
+    assert_eq!(
+        Session::query()
+            .filter(Session::effort_id.eq(effort.id) & Session::state.ne(state::ENDED))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+
+    let (patch, _) = patch_and_files(app.get(format!("/efforts/{}/change", effort.id)).await.json());
+    assert!(patch.contains("+++ b/farewell.txt"), "{patch}");
+    assert!(merged.frozen_patch.is_some());
+}
+
+/// Moves an Effort with one committed file straight to its Merge Stage, its write-up handed over.
+async fn ready_to_merge(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> (Effort, Project) {
+    let effort = start_effort(app, name, loom_files).await;
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    commit_file(&effort.worktree_path, "farewell.txt", "Bye\n");
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) {
+        stage: stage::MERGE,
+        pr_title: "Greet the user",
+        pr_body: "Says hello.\n\n## Why\n\nIt is polite.",
+    })
+    .await
+    .unwrap();
+
+    (Effort::find_or_fail(effort.id).await.unwrap(), project)
+}
+
+#[laravel::test]
+async fn a_squash_merge_lands_one_commit_in_the_checkout_with_the_write_up_as_its_message(app: Application) {
+    let (effort, project) = ready_to_merge(&app, "squash", &[("config.yaml", "merge_method: squash\n")]).await;
+    let checkout = Path::new(&project.path);
+    let before = git(checkout, &["rev-parse", "HEAD"]);
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+    assert_eq!(git(checkout, &["rev-parse", "HEAD~1"]), before, "one commit on top");
+    assert_eq!(
+        git(checkout, &["log", "-1", "--format=%B"]),
+        "Greet the user\n\nSays hello.\n\n## Why\n\nIt is polite."
+    );
+    assert_eq!(
+        std::fs::read_to_string(checkout.join("greeting.txt")).unwrap(),
+        "Hello\n"
+    );
+    assert_eq!(git(checkout, &["status", "--porcelain", "--untracked-files=no"]), "");
+    assert!(!Path::new(&effort.worktree_path).exists());
+    assert_eq!(git(checkout, &["branch", "--list", "loom/*"]), "");
+}
+
+#[laravel::test]
+async fn a_rebase_merge_puts_the_efforts_commits_on_the_base_branch(app: Application) {
+    let (effort, project) = ready_to_merge(&app, "rebase", &[("config.yaml", "merge_method: rebase\n")]).await;
+    let checkout = Path::new(&project.path);
+    // The Base branch moved on since the Effort was cut.
+    std::fs::write(checkout.join("notes.txt"), "Notes\n").unwrap();
+    git(checkout, &["add", "notes.txt"]);
+    git(checkout, &["commit", "-q", "-m", "notes"]);
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+
+    assert_eq!(merged.error, None);
+    assert_eq!(git(checkout, &["rev-list", "--count", "--merges", "main"]), "0");
+    assert_eq!(
+        git(checkout, &["log", "-3", "--format=%s"]),
+        "add farewell.txt\nadd greeting.txt\nnotes"
+    );
+    assert!(!Path::new(&effort.worktree_path).exists());
+}
+
+#[laravel::test]
+async fn a_local_merge_is_refused_with_its_reason_on_a_dirty_checkout_or_one_off_the_base_branch(app: Application) {
+    let (effort, project) = ready_to_merge(
+        &app,
+        "refused",
+        &[(
+            "config.yaml",
+            "base_branch: main
+",
+        )],
+    )
+    .await;
+    let checkout = Path::new(&project.path);
+    let before = git(checkout, &["rev-parse", "main"]);
+
+    std::fs::write(checkout.join("README.md"), "# Mine\n").unwrap();
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .satisfies::<String>("effort.merge_blocked", |blocked| {
+            blocked.contains("uncommitted changes")
+        });
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let refused = settled(effort.id).await;
+    assert_eq!(refused.stage, stage::MERGE);
+    assert_eq!(std::fs::read_to_string(checkout.join("README.md")).unwrap(), "# Mine\n");
+
+    git(checkout, &["checkout", "-q", "--", "README.md"]);
+    git(checkout, &["checkout", "-q", "-b", "elsewhere"]);
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .satisfies::<String>("effort.merge_blocked", |blocked| {
+            blocked.contains("`elsewhere`") && blocked.contains("`main`")
+        });
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    assert_eq!(settled(effort.id).await.stage, stage::MERGE);
+    assert_eq!(git(checkout, &["rev-parse", "main"]), before);
+    assert!(Path::new(&effort.worktree_path).exists());
+
+    git(checkout, &["checkout", "-q", "main"]);
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.merge_blocked", Value::Null);
+}
+
+#[laravel::test]
+async fn a_local_merge_is_refused_until_the_merge_gates_pass_on_the_branch(app: Application) {
+    let (effort, project) = ready_to_merge(
+        &app,
+        "gated",
+        &[("gates/final.yaml", "when: merge\nrun: git --version\n")],
+    )
+    .await;
+    let checkout = Path::new(&project.path);
+    let before = git(checkout, &["rev-parse", "main"]);
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .satisfies::<String>("effort.merge_blocked", |blocked| blocked.contains("hasn't run yet"));
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+
+    assert_eq!(settled(effort.id).await.stage, stage::MERGE);
+    assert_eq!(git(checkout, &["rev-parse", "main"]), before);
 }
 
 #[laravel::test]

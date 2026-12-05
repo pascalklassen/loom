@@ -13,8 +13,18 @@ use support::{eventually, git, repository};
 const CARGO_TOML: &str = "[package]\nname = \"widget\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
 const CARGO_LOCK: &str = "version = 4\n\n[[package]]\nname = \"widget\"\nversion = \"0.1.0\"\n";
 
-/// A Project whose `origin` is a bare repository beside it, with a Cargo package at 0.1.0.
+/// A Project on GitHub, with a Cargo package at 0.1.0. Its pushes land in a bare repository
+/// beside it, which is returned; fetching from GitHub fails at once, without the network.
+async fn github_project(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> (Project, PathBuf) {
+    registered(app, name, loom_files, true).await
+}
+
+/// A Project whose `origin` is a bare repository beside it, so it isn't on GitHub.
 async fn versioned_project(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> (Project, PathBuf) {
+    registered(app, name, loom_files, false).await
+}
+
+async fn registered(app: &Application, name: &str, loom_files: &[(&str, &str)], on_github: bool) -> (Project, PathBuf) {
     let path = repository(name);
     let origin = path.with_extension("origin.git");
 
@@ -33,7 +43,17 @@ async fn versioned_project(app: &Application, name: &str, loom_files: &[(&str, &
 
     git(&path, &["add", "-A"]);
     git(&path, &["commit", "-q", "-m", "a package"]);
-    git(&path, &["remote", "add", "origin", &origin.display().to_string()]);
+    if on_github {
+        let github = "git@github.com:acme/widget.git";
+        git(&path, &["remote", "add", "origin", github]);
+        git(
+            &path,
+            &["config", &format!("url.{}.pushInsteadOf", origin.display()), github],
+        );
+        git(&path, &["config", "core.sshCommand", "false"]);
+    } else {
+        git(&path, &["remote", "add", "origin", &origin.display().to_string()]);
+    }
     git(&path, &["push", "-q", "origin", "main", "main:stable"]);
 
     app.post("/projects")
@@ -91,6 +111,21 @@ async fn release_in_state(release_id: i64, wanted: &str) -> Release {
     .await
 }
 
+/// A tagged Release as far as Loom goes without GitHub: `gh` isn't faked, so publishing the
+/// Release on GitHub, the last step, fails.
+async fn tagged_release(release_id: i64) -> Release {
+    let release = eventually("the Release to settle", async || {
+        Release::find(release_id).await.unwrap().filter(|release| {
+            release.busy.is_none() && [state::PUBLISHED, state::FAILED].contains(&release.state.as_str())
+        })
+    })
+    .await;
+
+    assert!(release.tagged, "{:?}", release.error);
+
+    release
+}
+
 fn node_check(condition: &str) -> String {
     format!("when: release\nrun: 'node -e \"process.exit({condition} ? 0 : 1)\"'\n")
 }
@@ -101,7 +136,7 @@ fn slashes(path: &Path) -> String {
 
 #[laravel::test]
 async fn a_release_takes_the_largest_bump_of_its_efforts_and_is_tagged_on_the_release_branch(app: Application) {
-    let (project, origin) = versioned_project(
+    let (project, origin) = github_project(
         &app,
         "release",
         &[
@@ -170,11 +205,9 @@ async fn a_release_takes_the_largest_bump_of_its_efforts_and_is_tagged_on_the_re
     app.post(format!("/releases/{}/approval", release.id))
         .await
         .assert_redirect();
-    let release = release_in_state(release.id, state::PUBLISHED).await;
+    let release = tagged_release(release.id).await;
 
-    assert_eq!(release.error, None);
     assert_eq!(release.tag.as_deref(), Some("v0.2.0"));
-    assert!(release.tagged);
 
     let manifest = git(&origin, &["show", "main:Cargo.toml"]);
     assert!(manifest.contains("version = \"0.2.0\""), "{manifest}");
@@ -208,15 +241,14 @@ async fn a_release_takes_the_largest_bump_of_its_efforts_and_is_tagged_on_the_re
     app.get(format!("/projects/{}", project.id))
         .await
         .assert_inertia()
-        .equals("releases.next.current", "0.2.0")
-        .has_count("releases.next.efforts", 0)
+        .equals("releases.unavailable", Value::Null)
         .equals("releases.history.0.version", "0.2.0");
 }
 
 #[laravel::test]
 async fn a_release_whose_gate_fails_holds_merges_back_until_it_is_retried(app: Application) {
     let marker = std::env::temp_dir().join(format!("loom-release-pass-{}", laravel::str::random(8)));
-    let (project, origin) = versioned_project(
+    let (project, origin) = github_project(
         &app,
         "retry",
         &[
@@ -274,7 +306,7 @@ async fn a_release_whose_gate_fails_holds_merges_back_until_it_is_retried(app: A
     app.post(format!("/releases/{}/retry", release.id))
         .await
         .assert_redirect();
-    release_in_state(release.id, state::PUBLISHED).await;
+    tagged_release(release.id).await;
 
     assert!(git(&origin, &["show", "main:Cargo.toml"]).contains("version = \"0.1.1\""));
     assert_eq!(
@@ -285,12 +317,13 @@ async fn a_release_whose_gate_fails_holds_merges_back_until_it_is_retried(app: A
 
 #[laravel::test]
 async fn the_first_release_takes_the_version_in_the_files_as_it_is(app: Application) {
-    let (project, origin) = versioned_project(
+    // Untagged, so there is nothing to publish on GitHub and the Release goes all the way out.
+    let (project, origin) = github_project(
         &app,
         "first",
         &[(
             "config.yaml",
-            "versioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n",
+            "versioning:\n  tag: none\n  source: Cargo.toml\n  files:\n    - path: Cargo.toml\n      kind: cargo\n",
         )],
     )
     .await;
@@ -302,14 +335,14 @@ async fn the_first_release_takes_the_version_in_the_files_as_it_is(app: Applicat
     app.post(format!("/releases/{}/approval", first.id))
         .await
         .assert_redirect();
-    release_in_state(first.id, state::PUBLISHED).await;
+    let first = release_in_state(first.id, state::PUBLISHED).await;
 
+    assert_eq!(first.error, None);
     assert_eq!(
         git(&origin, &["rev-parse", "main"]),
         main_before,
         "nothing needed a version commit"
     );
-    assert_eq!(git(&origin, &["rev-parse", "v0.1.0^{commit}"]), main_before);
 
     // With nothing merged since, a Release needs the user's Bump or Version.
     app.post(format!("/projects/{}/releases", project.id))
@@ -363,7 +396,7 @@ async fn the_first_release_takes_the_version_in_the_files_as_it_is(app: Applicat
 
 #[laravel::test]
 async fn artifacts_see_the_release_notes_and_a_workspace_member_moves_the_workspaces_lock(app: Application) {
-    let (project, origin) = versioned_project(
+    let (project, origin) = github_project(
         &app,
         "workspace",
         &[
@@ -405,10 +438,50 @@ async fn artifacts_see_the_release_notes_and_a_workspace_member_moves_the_worksp
     app.post(format!("/releases/{}/approval", release.id))
         .await
         .assert_redirect();
-    let release = release_in_state(release.id, state::PUBLISHED).await;
+    tagged_release(release.id).await;
 
-    assert_eq!(release.error, None);
     let lock = git(&origin, &["show", "main:Cargo.lock"]);
     assert_eq!(lock.matches("version = \"0.2.0\"").count(), 2, "{lock}");
     assert!(git(&origin, &["show", "main:desktop/Cargo.toml"]).contains("version = \"0.2.0\""));
+}
+
+#[laravel::test]
+async fn a_project_that_doesnt_merge_through_github_pull_requests_cuts_no_releases(app: Application) {
+    let config = "versioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n";
+    let (bare, _) = versioned_project(&app, "bare-origin", &[("config.yaml", config)]).await;
+    let (local, _) = github_project(
+        &app,
+        "merges-locally",
+        &[("config.yaml", &format!("merge_via: local\n{config}"))],
+    )
+    .await;
+
+    for project in [&bare, &local] {
+        merged_effort(project, "Fix a typo", Some("patch")).await;
+
+        app.post(format!("/projects/{}/releases", project.id))
+            .json(json!({}))
+            .await
+            .assert_redirect();
+
+        assert_eq!(
+            Release::query()
+                .filter(Release::project_id.eq(project.id))
+                .count()
+                .await
+                .unwrap(),
+            0,
+            "{} cut a Release",
+            project.path
+        );
+        app.get(format!("/projects/{}", project.id))
+            .await
+            .assert_inertia()
+            .equals("releases.next", Value::Null)
+            .equals("releases.next_error", Value::Null)
+            .equals(
+                "releases.unavailable",
+                "Releases are published on GitHub, so only a Project whose Efforts merge through GitHub pull requests can cut them.",
+            );
+    }
 }

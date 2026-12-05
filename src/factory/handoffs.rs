@@ -4,8 +4,9 @@
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
+use super::efforts;
+use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
-use super::{efforts, project_config};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::stage;
 use crate::models::session::kind;
@@ -147,7 +148,7 @@ fn definition(tool: &str) -> Value {
             &["summary", "findings"],
         ),
         _ => (
-            "Submit the pull request's title and body. Loom opens the pull request. After calling this, end your turn.",
+            "Submit the title and body of the Effort's pull request, or of its merge commit when its Project merges              locally. Loom opens the pull request or merges. After calling this, end your turn.",
             json!({ "title": { "type": "string" }, "body": { "type": "string" } }),
             &["title", "body"],
         ),
@@ -418,14 +419,20 @@ async fn submit_review(session: &Session, arguments: &Value) -> laravel::Result<
 
 async fn submit_pr_body(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
     let (Some(title), Some(body)) = (text(arguments, "title"), text(arguments, "body")) else {
-        return Ok(Outcome::refused("A pull request needs a `title` and a `body`."));
+        return Ok(Outcome::refused("The write-up needs a `title` and a `body`."));
     };
 
     let effort = effort_of(session).await?;
+    let project = Project::find_or_fail(effort.project_id).await?;
+    let local = project_config::load(&project.path).await.merge_via == MergeVia::Local;
 
     efforts::pull_request_written(effort, &title, &body).await?;
 
-    Ok(Outcome::done("Loom is opening the pull request. End your turn now."))
+    Ok(Outcome::done(if local {
+        "Loom has the merge commit message. End your turn now."
+    } else {
+        "Loom is opening the pull request. End your turn now."
+    }))
 }
 
 async fn versions_its_releases(effort: &Effort) -> laravel::Result<bool> {

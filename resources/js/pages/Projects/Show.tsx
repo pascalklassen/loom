@@ -56,6 +56,8 @@ type ShowProps = {
         /** The Release the Project would cut now; null while one is under way or it doesn't version. */
         next: ReleasePreview | null;
         next_error: string | null;
+        /** Why the Project can't cut Releases at all, when it doesn't merge through GitHub pull requests. */
+        unavailable: string | null;
         /** Newest first. */
         history: Release[];
     };
@@ -337,11 +339,7 @@ function Configuration({ config }: Pick<ShowProps, 'config'>) {
                     )}
                 </Fact>
                 <Fact label="Merges via">
-                    {config.merge_via === 'pull_request' ? (
-                        'GitHub pull requests'
-                    ) : (
-                        <span className={attentionText}>Local merge: not available yet</span>
-                    )}
+                    {config.merge_via === 'pull_request' ? 'GitHub pull requests' : 'Local merge into your checkout'}
                 </Fact>
             </dl>
             {config.gates.length === 0 ? (
@@ -442,7 +440,9 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                             : `Numbered versions cut from ${config.versioning.release_branch}, with what merged since the last.`
                     }
                 >
-                    {config.versioning === null ? (
+                    {releases.unavailable !== null ? (
+                        <EmptyRow>{releases.unavailable}</EmptyRow>
+                    ) : config.versioning === null ? (
                         <EmptyRow>
                             This Project doesn't version its Releases, so its Efforts carry no Bump. Add a{' '}
                             <code className="font-mono text-xs">versioning</code> block to{' '}

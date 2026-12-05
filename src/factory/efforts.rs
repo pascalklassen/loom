@@ -174,10 +174,7 @@ pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Op
             stage: stage::MERGE,
             label: "Prepare the merge",
             model: None,
-            blocked: match config.merge_via {
-                MergeVia::PullRequest => merge_gates_blocker(effort, config).await?,
-                MergeVia::Local => Some("This Project merges locally, which Loom can't do yet.".to_owned()),
-            },
+            blocked: merge_gates_blocker(effort, config).await?,
         },
         _ => return Ok(None),
     };
@@ -281,20 +278,23 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
         }
         stage::GATES => run_merge_gates(effort.id).await?,
         stage::MERGE => {
-            let session = open_session(
-                &effort,
-                &config,
-                kind::PR,
-                "pr",
-                format!("Pull request: {}", effort.title),
-                &effort.worktree_path,
-                None,
-            )
-            .await?;
+            let (title, instructions) = match config.merge_via {
+                MergeVia::PullRequest => (
+                    format!("Pull request: {}", effort.title),
+                    format!("/{}\n\nWrite the pull request", config.stage("pr").skill),
+                ),
+                MergeVia::Local => (
+                    format!("Merge commit: {}", effort.title),
+                    "Loom merges this Effort into its Base branch locally. Write the merge commit message: a \
+                     one-line subject as the `title` and plain prose as the `body`, and hand them over with \
+                     `mcp__loom__submit_pr_body`. Then end your turn.\n\nWrite the merge commit message"
+                        .to_owned(),
+                ),
+            };
+            let session = open_session(&effort, &config, kind::PR, "pr", title, &effort.worktree_path, None).await?;
             let prompt = format!(
-                "/{}\n\nWrite the pull request for this Effort's change against `{base}` (`git log {base}..HEAD`, \
+                "{instructions} for this Effort's change against `{base}` (`git log {base}..HEAD`, \
                  `git diff {base}...HEAD`).\n\n{}\n\n{}",
-                config.stage("pr").skill,
                 spec_text(&effort),
                 tickets_text(effort.id).await?,
             );
@@ -894,7 +894,59 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
     .await
 }
 
-/// Merges the Effort's pull request, once its Merge Gates have passed on the commit being merged.
+/// What stands in the way of merging an Effort in its Merge Stage: what its route needs, an open
+/// pull request or a clean checkout on the Base branch, and its Merge Gates passed.
+pub async fn merge_blocker(
+    effort: &Effort,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<Option<String>> {
+    let route = match config.merge_via {
+        MergeVia::PullRequest => effort
+            .pr_number
+            .is_none()
+            .then(|| "The pull request isn't open yet.".to_owned()),
+        MergeVia::Local if effort.pr_body.is_none() => Some("The merge commit message isn't written yet.".to_owned()),
+        MergeVia::Local => checkout_blocker(project, config).await?,
+    };
+
+    match route {
+        Some(blocker) => Ok(Some(blocker)),
+        None => merge_gates_blocker(effort, config).await,
+    }
+}
+
+/// Why the Project's own checkout can't take a local merge: it must be on the Base branch, with
+/// nothing uncommitted that the merge could touch.
+async fn checkout_blocker(project: &Project, config: &ProjectConfig) -> laravel::Result<Option<String>> {
+    let branch = git::output(&project.path, &["branch", "--show-current"]).await?;
+    let base = &config.base_branch;
+
+    if branch != *base {
+        let on = if branch.is_empty() {
+            "a detached HEAD".to_owned()
+        } else {
+            format!("`{branch}`")
+        };
+
+        return Ok(Some(format!(
+            "The checkout at {} is on {on}, not the Base branch `{base}`. Switch it to `{base}` to merge.",
+            project.path
+        )));
+    }
+
+    let uncommitted = git::output(&project.path, &["status", "--porcelain", "--untracked-files=no"]).await?;
+
+    Ok((!uncommitted.is_empty()).then(|| {
+        format!(
+            "The checkout at {} has uncommitted changes. Commit or stash them to merge.",
+            project.path
+        )
+    }))
+}
+
+/// Merges the Effort into its Base branch by its Project's route, once its Merge Gates have passed
+/// on the commit being merged.
 pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     let effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
@@ -904,15 +956,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         laravel::abort!(409, "This Effort is not in its Merge Stage.");
     }
 
-    if config.merge_via != MergeVia::PullRequest {
-        laravel::abort!(409, "This Project merges locally, which Loom can't do yet.");
-    }
-
-    let Some(pr_number) = effort.pr_number else {
-        laravel::abort!(409, "The pull request isn't open yet.");
-    };
-
-    if let Some(blocker) = merge_gates_blocker(&effort, &config).await? {
+    if let Some(blocker) = merge_blocker(&effort, &project, &config).await? {
         laravel::abort!(409, "{blocker}");
     }
 
@@ -925,11 +969,21 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     }
 
     step(effort_id, "Merging", async move {
-        git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
+        let via_pull_request = config.merge_via == MergeVia::PullRequest;
+
+        if via_pull_request {
+            git::output(&effort.worktree_path, &["push", "origin", &effort.branch]).await?;
+        }
         // Taken before the merge, while the Base branch is still where the branch forked from, and
         // kept only once it merged: until then the branch lives on and its Change stays live.
         let change = live_change(&effort).await?;
-        github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+
+        match effort.pr_number.filter(|_| via_pull_request) {
+            Some(pr_number) => {
+                github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
+            }
+            None => merge_locally(&effort, &project, &config).await?,
+        }
         freeze(effort.id, change).await?;
 
         tracker::merged(&effort, &project, &config).await;
@@ -942,16 +996,72 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
             }
         }
 
-        let _ = git::run(&effort.worktree_path, &["push", "origin", "--delete", &effort.branch]).await;
+        if via_pull_request {
+            let _ = git::run(&effort.worktree_path, &["push", "origin", "--delete", &effort.branch]).await;
+        }
         git::remove_worktree(&project.path, &effort.worktree_path, &effort.branch).await;
-        // The user's own checkout is theirs: Loom only brings the remote's state in.
-        let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
+        if via_pull_request {
+            // The user's own checkout is theirs: Loom only brings the remote's state in.
+            let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
+        }
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::DONE }).await?;
 
         Ok(())
     })
     .await
+}
+
+/// Merges the Effort's branch into the Base branch in the Project's own checkout, by the Project's
+/// merge method, with the write-up as the merge or squash commit's message. A merge that conflicts
+/// is undone, leaving the checkout as it was.
+async fn merge_locally(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let title = effort.pr_title.clone().unwrap_or_else(|| effort.title.clone());
+    let body = effort.pr_body.clone().unwrap_or_default();
+    let mut message = vec!["-m", title.as_str()];
+    if !body.trim().is_empty() {
+        message.extend(["-m", body.trim()]);
+    }
+
+    let merged = match config.merge_method.as_str() {
+        "squash" => {
+            async {
+                git::output(&project.path, &["merge", "--squash", &effort.branch]).await?;
+                git::output(&project.path, &[&["commit"], message.as_slice()].concat()).await
+            }
+            .await
+        }
+        "rebase" => {
+            if let Err(error) = git::output(&effort.worktree_path, &["rebase", &config.base_branch]).await {
+                let _ = git::run(&effort.worktree_path, &["rebase", "--abort"]).await;
+
+                return Err(conflict(&config.base_branch, error));
+            }
+
+            git::output(&project.path, &["merge", "--ff-only", &effort.branch]).await
+        }
+        _ => {
+            git::output(
+                &project.path,
+                &[&["merge", "--no-ff"], message.as_slice(), &[&effort.branch]].concat(),
+            )
+            .await
+        }
+    };
+
+    if let Err(error) = merged {
+        let _ = git::run(&project.path, &["reset", "--merge"]).await;
+
+        return Err(conflict(&config.base_branch, error));
+    }
+
+    Ok(())
+}
+
+fn conflict(base_branch: &str, error: laravel::Error) -> laravel::Error {
+    laravel::Error::msg(format!(
+        "The Effort's branch doesn't merge cleanly into `{base_branch}`, so Loom left the checkout as it was: {error}"
+    ))
 }
 
 /// Ends an Effort that won't be merged, and cleans up after it: its Sessions end, its pending

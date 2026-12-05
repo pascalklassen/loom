@@ -22,6 +22,12 @@ impl Project {
         self.git_dir.is_some()
     }
 
+    /// The git repository the Project's Effort branches and Worktrees live in: its own, or for a
+    /// Folder Project, Loom's repository for the folder.
+    pub fn repository(&self) -> &str {
+        self.git_dir.as_deref().unwrap_or(&self.path)
+    }
+
     /// Why Efforts can't start in the Project yet, if they can't.
     pub fn efforts_refused(&self) -> Option<String> {
         match self.snapshot_state.as_deref() {

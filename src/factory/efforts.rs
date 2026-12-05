@@ -10,7 +10,7 @@ use tokio::sync::OwnedMutexGuard;
 use super::estimates;
 use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
-use super::{gates, git, github, tracker};
+use super::{gates, git, github, links, snapshots, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::stage;
 use crate::models::session::{kind, state as session_state};
@@ -60,7 +60,8 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
     laravel::resolve::<SessionHub>().await
 }
 
-/// Starts an Effort: cuts its branch and Worktree from the Base branch and opens the Grill.
+/// Starts an Effort: cuts its branch and Worktree from the Base branch and opens the Grill. A
+/// Folder Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home.
 pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<ModelChoice>) -> laravel::Result<Effort> {
     if let Some(reason) = project.efforts_refused() {
         return Err(laravel::Error::msg(reason));
@@ -69,11 +70,24 @@ pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<Mo
     let config = project_config::load(project).await;
     let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
     let branch = format!("loom/{slug}");
-    let worktree = worktree_path(&project.path, &slug);
+    let worktree = worktree_path(project, &slug)?;
 
-    let _ = git::run(&project.path, &["fetch", "origin", &config.base_branch]).await;
-    let base = git::base_ref(&project.path, &config.base_branch).await;
-    git::add_worktree(&project.path, &worktree, &branch, &base).await?;
+    let base = if project.is_folder() {
+        snapshots::take(project).await?;
+
+        config.base_branch.clone()
+    } else {
+        let _ = git::run(&project.path, &["fetch", "origin", &config.base_branch]).await;
+
+        git::base_ref(&project.path, &config.base_branch).await
+    };
+    git::add_worktree(project.repository(), &worktree, &branch, &base).await?;
+
+    if let Err(error) = links::create(project, &config, &worktree).await {
+        git::remove_worktree(project.repository(), &worktree, &branch).await;
+
+        return Err(error);
+    }
 
     let effort = create!(Effort {
         project_id: project.id,
@@ -507,8 +521,9 @@ async fn start_ticket(
         let branch = format!("{}-t{}", effort.branch, ticket.position);
         let worktree = format!("{}-t{}", effort.worktree_path, ticket.position);
 
-        git::remove_worktree(&project.path, &worktree, &branch).await;
-        git::add_worktree(&project.path, &worktree, &branch, &effort.branch).await?;
+        git::remove_worktree(project.repository(), &worktree, &branch).await;
+        git::add_worktree(project.repository(), &worktree, &branch, &effort.branch).await?;
+        links::create(project, config, &worktree).await?;
 
         (Some(branch), worktree, None)
     };
@@ -705,7 +720,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     hub.end(session_id).await?;
 
     if let Some(branch) = &ticket.branch {
-        git::remove_worktree(&project.path, &worktree, branch).await;
+        git::remove_worktree(project.repository(), &worktree, branch).await;
     }
 
     schedule_locked(effort.id).await
@@ -923,6 +938,12 @@ pub async fn merge_blocker(
 /// Why the Project's own checkout can't take a local merge: it must be on the Base branch, with
 /// nothing uncommitted that the merge could touch.
 async fn checkout_blocker(project: &Project, config: &ProjectConfig) -> laravel::Result<Option<String>> {
+    if project.is_folder() {
+        return Ok(Some(
+            "Loom can't merge an Effort into a Folder Project's folder yet.".to_owned(),
+        ));
+    }
+
     let branch = git::output(&project.path, &["branch", "--show-current"]).await?;
     let base = &config.base_branch;
 
@@ -1003,7 +1024,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         if via_pull_request {
             let _ = git::run(&effort.worktree_path, &["push", "origin", "--delete", &effort.branch]).await;
         }
-        git::remove_worktree(&project.path, &effort.worktree_path, &effort.branch).await;
+        git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
         if via_pull_request {
             // The user's own checkout is theirs: Loom only brings the remote's state in.
             let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
@@ -1123,11 +1144,11 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
 
         for ticket in tickets {
             if let (Some(worktree), Some(branch)) = (&ticket.worktree_path, &ticket.branch) {
-                git::remove_worktree(&project.path, worktree, branch).await;
+                git::remove_worktree(project.repository(), worktree, branch).await;
             }
         }
 
-        git::remove_worktree(&project.path, &effort.worktree_path, &effort.branch).await;
+        git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
 
         if config.merge_via == MergeVia::PullRequest {
             if let Some(pr_number) = effort.pr_number
@@ -1163,7 +1184,7 @@ async fn live_change(effort: &Effort) -> laravel::Result<Option<String>> {
 
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
-    let base = git::base_ref(&project.path, &config.base_branch).await;
+    let base = git::base_ref(project.repository(), &config.base_branch).await;
 
     git::change(&effort.worktree_path, &base).await.map(Some)
 }
@@ -1408,13 +1429,21 @@ pub(super) fn checklist(criteria: &[String]) -> String {
         .join("\n")
 }
 
-fn worktree_path(project_path: &str, slug: &str) -> String {
-    std::path::Path::new(project_path)
-        .join(".loom")
-        .join("worktrees")
-        .join(slug)
-        .display()
-        .to_string()
+/// Where an Effort's Worktree goes: under the Project's `.loom` folder, or for a Folder Project in
+/// Loom's home, so nothing appears in the folder.
+fn worktree_path(project: &Project, slug: &str) -> laravel::Result<String> {
+    let path = if project.is_folder() {
+        let home = laravel::config().section::<crate::config::loom::Loom>().home_path();
+
+        std::path::absolute(home.join("worktrees").join(slug))?
+    } else {
+        std::path::Path::new(&project.path)
+            .join(".loom")
+            .join("worktrees")
+            .join(slug)
+    };
+
+    Ok(path.display().to_string())
 }
 
 pub(super) fn slugify(title: &str) -> String {

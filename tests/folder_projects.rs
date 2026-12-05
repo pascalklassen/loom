@@ -247,3 +247,30 @@ async fn removing_a_folder_project_leaves_its_folder_alone(app: Application) {
     );
     assert!(folder.join(".svn/wc.db").exists());
 }
+
+#[laravel::test]
+async fn a_chat_in_a_folder_project_runs_in_the_folder(app: Application) {
+    let folder = plain_folder("chat");
+    write(&folder, "vendor/lib.c", "int lib;\n");
+    write(&folder, ".loom/config.yaml", "snapshot:\n  paths: [src]\n");
+    let project = snapshot_done(&register(&app, &folder).await).await;
+
+    app.post("/chats")
+        .json(json!({ "prompt": "which tools are denied", "project_id": project.id }))
+        .await
+        .assert_redirect();
+    let chat = support::latest_session().await;
+
+    assert_eq!(chat.cwd, project.path);
+    let reply = eventually("Claude Code to say where it runs", async || {
+        support::transcript(chat.id)
+            .await
+            .iter()
+            .filter_map(|event| event.data["text"].as_str())
+            .find(|text| text.starts_with("denied "))
+            .map(str::to_owned)
+    })
+    .await;
+    assert!(reply.ends_with(&format!(" in {}", folder.display())), "{reply}");
+    assert!(!reply.contains("Edit("), "{reply}");
+}

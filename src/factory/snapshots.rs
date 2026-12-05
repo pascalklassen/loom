@@ -172,6 +172,10 @@ impl Repository<'_> {
             }
         }
 
+        // `init` records the folder as the work tree of every Worktree too, so the Worktrees of
+        // Efforts would see the folder instead of their own files. Each command names it instead.
+        let _ = self.run(&["config", "--unset", "core.worktree"]).await;
+
         let exclude: Vec<&str> = ALWAYS_LEFT_OUT
             .iter()
             .copied()

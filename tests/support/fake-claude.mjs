@@ -368,6 +368,11 @@ conversation?.on('line', (line) => {
         fileTool('Write', { file_path: 'huge.txt', content });
     }
 
+    if (text.includes('which tools are denied')) {
+        assistant({ type: 'text', text: `denied ${after('--disallowedTools') ?? ''} in ${process.cwd()}` });
+        return result();
+    }
+
     if (text.includes('which model')) {
         assistant({ type: 'text', text: `running ${model} at ${effort}` });
         return result();

@@ -178,6 +178,8 @@ pub async fn add_worktree(project_path: &str, worktree: &str, branch: &str, from
 /// Removes a Worktree and its branch. A Claude Code process that was just told to stop may hold
 /// the folder open for a moment longer, so the removal is retried for a few seconds.
 pub async fn remove_worktree(project_path: &str, worktree: &str, branch: &str) {
+    super::links::remove(worktree).await;
+
     for _ in 0..20 {
         let _ = run(project_path, &["worktree", "remove", "--force", worktree]).await;
 

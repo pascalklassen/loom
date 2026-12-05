@@ -23,13 +23,14 @@ const FORCED_COLOUR: [(&str, &str); 3] = [
 /// The end of a Gate's output is where the failure is, so that is what Loom keeps.
 const OUTPUT_LIMIT: usize = 60_000;
 
-/// What a run of Gates checks: an Effort's change, one Ticket of it, a Release, or a Map's
-/// documents on their way to the Base branch.
+/// What a run of Gates checks: an Effort's change, one Ticket of it, a Release, or a Map's or a
+/// Triage's documents on their way to the Base branch.
 #[derive(Debug, Clone, Copy)]
 pub enum Checked {
     Effort { effort_id: i64, ticket_id: Option<i64> },
     Release(i64),
     Map(i64),
+    Triage(i64),
 }
 
 impl Checked {
@@ -38,6 +39,7 @@ impl Checked {
             Self::Effort { effort_id, .. } => hub.changed("efforts", effort_id),
             Self::Release(release_id) => hub.changed("releases", release_id),
             Self::Map(map_id) => hub.changed("maps", map_id),
+            Self::Triage(triage_id) => hub.changed("triages", triage_id),
         }
     }
 
@@ -47,6 +49,7 @@ impl Checked {
             Self::Effort { effort_id, .. } => GateRun::effort_id.eq(effort_id),
             Self::Release(release_id) => GateRun::release_id.eq(release_id),
             Self::Map(map_id) => GateRun::map_id.eq(map_id),
+            Self::Triage(triage_id) => GateRun::triage_id.eq(triage_id),
         };
         let runs = GateRun::query()
             .filter(whose & GateRun::trigger.eq(trigger))
@@ -73,10 +76,11 @@ pub async fn run(
     let head_sha = git::head(cwd).await.ok();
     let mut runs = Vec::new();
 
-    let (effort_id, ticket_id, release_id, map_id) = match checked {
-        Checked::Effort { effort_id, ticket_id } => (Some(effort_id), ticket_id, None, None),
-        Checked::Release(release_id) => (None, None, Some(release_id), None),
-        Checked::Map(map_id) => (None, None, None, Some(map_id)),
+    let (effort_id, ticket_id, release_id, map_id, triage_id) = match checked {
+        Checked::Effort { effort_id, ticket_id } => (Some(effort_id), ticket_id, None, None, None),
+        Checked::Release(release_id) => (None, None, Some(release_id), None, None),
+        Checked::Map(map_id) => (None, None, None, Some(map_id), None),
+        Checked::Triage(triage_id) => (None, None, None, None, Some(triage_id)),
     };
 
     for gate in gates {
@@ -85,6 +89,7 @@ pub async fn run(
             ticket_id,
             release_id,
             map_id,
+            triage_id,
             trigger,
             name: &gate.name,
             command: &gate.run,

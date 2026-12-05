@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::config::loom::Loom;
 use crate::factory::efforts;
+use crate::factory::triage::TriageCounts;
 use crate::models::draft::status as draft_status;
 use crate::models::session::{kind, state};
 use crate::models::{Account, Draft, Effort, Project, Session};
@@ -90,6 +91,7 @@ fn switcher(accounts: &[Account], hub: &SessionHub, logins: &Logins) -> Value {
 
 async fn sidebar() -> laravel::Result<Value> {
     let projects = Project::query().order_by(Project::name.asc()).get().await?;
+    let triage_counts = laravel::resolve::<TriageCounts>().await?;
 
     let mut chats = Vec::new();
 
@@ -128,7 +130,12 @@ async fn sidebar() -> laravel::Result<Value> {
             }));
         }
 
-        listed.push(json!({ "id": project.id, "name": project.name, "efforts": project_efforts }));
+        listed.push(json!({
+            "id": project.id,
+            "name": project.name,
+            "efforts": project_efforts,
+            "needs_triage": triage_counts.get(project.id),
+        }));
     }
 
     let waiting_sessions = Session::query()

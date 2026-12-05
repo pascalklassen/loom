@@ -52,6 +52,8 @@ pub struct Effort {
     /// `branch` and `worktree_path` are where they will go once it starts.
     #[default]
     pub blocked: bool,
+    /// The Issue of the Project's Tracker the Effort was started from, which closes when it merges.
+    pub issue_number: Option<i64>,
     /// The patch of its Change, kept once its branch is about to go. Served instead of git's.
     #[serde(skip)]
     pub frozen_patch: Option<String>,

@@ -15,7 +15,8 @@ export type SessionKind =
     | 'chart'
     | 'decision'
     | 'hand_off'
-    | 'diagnose';
+    | 'diagnose'
+    | 'triage';
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type Stage = 'diagnose' | 'grill' | 'spec' | 'tickets' | 'implement' | 'review' | 'gates' | 'merge' | 'done';
 
@@ -36,7 +37,13 @@ export type ReleaseState = 'draft' | 'gating' | 'publishing' | 'published' | 'fa
 
 export type SidebarChat = { id: number; title: string; state: SessionState; project_name: string | null };
 export type SidebarEffort = { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean };
-export type SidebarProject = { id: number; name: string; efforts: SidebarEffort[] };
+export type SidebarProject = {
+    id: number;
+    name: string;
+    efforts: SidebarEffort[];
+    /** How many of its Issues needed triage when Loom last read its Tracker. */
+    needs_triage: number;
+};
 
 export type SidebarData = {
     chats: SidebarChat[];
@@ -357,7 +364,7 @@ export type EffortsDraftPayload = { efforts: DraftedEffort[] };
 
 export type Draft = {
     id: number;
-    kind: 'spec' | 'tickets' | 'map' | 'efforts';
+    kind: 'spec' | 'tickets' | 'map' | 'efforts' | 'triage';
     status: DraftStatus;
     feedback: string | null;
     payload: unknown;
@@ -414,6 +421,9 @@ export type Effort = {
     stages: Stage[];
     stage: Stage;
     branch: string;
+    /** The Issue of the Project's Tracker the Effort was started from, which closes when it merges. */
+    issue_number: number | null;
+    issue_url: string | null;
     busy: string | null;
     error: string | null;
     spec: {
@@ -528,4 +538,54 @@ export type EffortPageProps = {
     gates: Gate[];
     /** Newest first. */
     gate_runs: GateRun[];
+};
+
+/* Triage */
+
+/** What an Issue is. */
+export type IssueCategory = 'bug' | 'enhancement';
+/** What happens to an Issue next. */
+export type IssueState = 'needs-triage' | 'needs-info' | 'ready-for-agent' | 'ready-for-human' | 'wontfix';
+
+/** An open Issue of a Project's Tracker, as the Triage view lists it. */
+export type ListedIssue = {
+    number: number;
+    title: string;
+    url: string;
+    created_at: string;
+    author: string | null;
+    category: IssueCategory | null;
+    state: IssueState | null;
+    /** A needs-info Issue someone commented on since Loom's last Triage comment. */
+    replied: boolean;
+};
+
+export type IssueNeedingTriage = ListedIssue & {
+    /** Its running Triage, if one is. */
+    triage: { id: number; session_id: number | null; busy: string | null } | null;
+};
+
+export type ReadyIssue = ListedIssue & {
+    /** Its latest Agent Brief, or else its own text: what an Effort started from it builds. */
+    brief: string;
+};
+
+export type TriageListing = { needs_triage: IssueNeedingTriage[]; ready: ReadyIssue[] } | { error: string };
+
+/** The outcome a Triage Session submits, as its Draft carries it. */
+export type TriageOutcomePayload = { category: IssueCategory; state: IssueState; comment: string };
+
+/** The Triage a Session works on, as its page shows it. */
+export type SessionTriage = {
+    id: number;
+    issue_number: number;
+    title: string;
+    issue_url: string | null;
+    state: 'running' | 'done' | 'ended';
+    outcome: IssueState | null;
+    busy: string | null;
+    error: string | null;
+    pr_url: string | null;
+    /** Newest first. */
+    drafts: Draft[];
 };

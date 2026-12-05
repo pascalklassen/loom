@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::project_config::{self, MergeVia};
 use super::versioning::Bump;
-use super::{efforts, git, maps};
+use super::{efforts, git, maps, triage};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
@@ -50,6 +50,7 @@ pub fn tools_for(session_kind: &str) -> &'static [&'static str] {
         kind::CHART => &["ask_questions", "submit_map"],
         kind::DECISION => &["ask_questions", "resolve_decision"],
         kind::HAND_OFF => &["ask_questions", "submit_efforts"],
+        kind::TRIAGE => &["ask_questions", "submit_triage"],
         _ => &["ask_questions"],
     }
 }
@@ -268,6 +269,26 @@ fn definition(tool: &str) -> Value {
             }),
             &["summary"],
         ),
+        "submit_triage" => (
+            "Submit the outcome of this Triage as a Draft for the user to approve or send back. Loom applies it \
+             to the Issue once approved: it sets the category and state labels, posts your comment under an AI \
+             disclaimer, and for wontfix closes the Issue. For any state but needs-info, the documents you wrote \
+             (`.out-of-scope/`, the glossary, ADRs) land on the Base branch and the Triage is done. After calling \
+             this, end your turn.",
+            json!({
+                "category": { "type": "string", "enum": triage::CATEGORIES },
+                "state": {
+                    "type": "string",
+                    "enum": triage::OUTCOMES,
+                    "description": "needs-info: waiting on the reporter; ready-for-agent: an Effort can build it from the Agent Brief; ready-for-human: a person must do it; wontfix: it won't be done.",
+                },
+                "comment": {
+                    "type": "string",
+                    "description": "The comment Loom posts on the Issue, in markdown, without the disclaimer: the Triage Notes for needs-info, the Agent Brief for ready-for-agent, the brief and why it can't be delegated for ready-for-human, the reason for wontfix.",
+                },
+            }),
+            &["category", "state", "comment"],
+        ),
         "submit_review" => (
             "Submit the review of the Effort's change. An empty findings list means it passed. After calling \
              this, end your turn.",
@@ -352,6 +373,7 @@ pub async fn call(session: &Session, tool: &str, arguments: &Value) -> Outcome {
         "submit_map" => submit_map(session, arguments).await,
         "resolve_decision" => resolve_decision(session, arguments).await,
         "submit_efforts" => submit_efforts(session, arguments).await,
+        "submit_triage" => submit_triage(session, arguments).await,
         _ => submit_pr_body(session, arguments).await,
     };
 
@@ -1053,6 +1075,50 @@ async fn submit_pr_body(session: &Session, arguments: &Value) -> laravel::Result
     } else {
         "Loom is opening the pull request. End your turn now."
     }))
+}
+
+async fn submit_triage(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {
+    let (Some(category), Some(state), Some(comment)) = (
+        text(arguments, "category"),
+        text(arguments, "state"),
+        text(arguments, "comment"),
+    ) else {
+        return Ok(Outcome::refused(
+            "An outcome needs a `category`, a `state` and the `comment` Loom posts.",
+        ));
+    };
+
+    if !triage::CATEGORIES.contains(&category.as_str()) {
+        return Ok(Outcome::refused(format!(
+            "`category` is `{category}`, but must be one of: {}.",
+            triage::CATEGORIES.join(", ")
+        )));
+    }
+
+    if !triage::OUTCOMES.contains(&state.as_str()) {
+        return Ok(Outcome::refused(format!(
+            "`state` is `{state}`, but must be one of: {}.",
+            triage::OUTCOMES.join(", ")
+        )));
+    }
+
+    if let Err(refusal) = triage::outcome_submitted(
+        session,
+        triage::Outcome {
+            category,
+            state,
+            comment,
+        },
+    )
+    .await?
+    {
+        return Ok(Outcome::refused(refusal));
+    }
+
+    Ok(Outcome::done(
+        "The outcome is a Draft in front of the user. End your turn now. If they request changes, their comment \
+         arrives as the next message.",
+    ))
 }
 
 async fn versions_its_releases(effort: &Effort) -> laravel::Result<bool> {

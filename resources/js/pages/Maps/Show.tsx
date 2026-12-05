@@ -1,11 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleAlert, CircleSlash, Ellipsis, GitBranch } from 'lucide-react';
+import { CircleSlash, Ellipsis, GitBranch } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/components/effort/DraftDecision';
 import { PanelColumn, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
 import { Markdown } from '@/components/Markdown';
 import { PageHeader } from '@/components/PageHeader';
+import { StepFailedBanner } from '@/components/StepFailedBanner';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -582,16 +583,14 @@ export default function Show({ map, project, claude, decisions, drafts, efforts,
             )}
 
             {map.error !== null && (
-                <div
-                    role="alert"
-                    className="flex shrink-0 items-start gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive"
-                >
-                    <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                        <p className="font-medium">The last step failed</p>
-                        <p className="wrap-break-word whitespace-pre-wrap">{map.error}</p>
-                    </div>
-                </div>
+                <StepFailedBanner
+                    error={map.error}
+                    dismissUrl={`/maps/${map.id}/error`}
+                    projectId={project.id}
+                    subject="Map"
+                    name={map.title}
+                    whereItIs={`The Map is ${mapStateLabels[map.state]}, in the Project ${project.name}.`}
+                />
             )}
 
             <div className="flex min-h-0 flex-1 flex-col">

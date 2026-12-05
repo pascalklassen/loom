@@ -7,7 +7,7 @@ import { draftStatusLabels, timeAgo } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type { Draft } from '@/types';
 
-const noun = { spec: 'Spec', tickets: 'Tickets', map: 'Map', efforts: 'Efforts' } as const;
+const noun = { spec: 'Spec', tickets: 'Tickets', map: 'Map', efforts: 'Efforts', triage: 'outcome' } as const;
 
 /** Where a Draft stands, as a line of text. */
 export function DraftStatusLine({ draft, className }: { draft: Draft; className?: string }) {

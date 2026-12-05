@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowRight, CircleAlert, CircleSlash, Ellipsis } from 'lucide-react';
+import { ArrowRight, CircleSlash, Ellipsis } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { BumpSelect } from '@/components/BumpSelect';
 import { ChangesSheet } from '@/components/changes/ChangesSheet';
@@ -15,6 +15,7 @@ import { StageRail } from '@/components/effort/StageRail';
 import { TicketsPanel } from '@/components/effort/TicketsPanel';
 import { type ModelChoice, ModelPicker } from '@/components/ModelPicker';
 import { PageHeader } from '@/components/PageHeader';
+import { StepFailedBanner } from '@/components/StepFailedBanner';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -310,6 +311,17 @@ export default function Show(props: EffortPageProps) {
                 {waiting && (
                     <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">Blocked</span>
                 )}
+                {effort.issue_number !== null && (
+                    <a
+                        href={effort.issue_url ?? undefined}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
+                        title="The Issue this Effort was started from, which closes when it merges"
+                    >
+                        From #{effort.issue_number}
+                    </a>
+                )}
                 <StageRail
                     stages={effort.stages}
                     current={effort.stage}
@@ -377,16 +389,14 @@ export default function Show(props: EffortPageProps) {
             )}
 
             {effort.error !== null && (
-                <div
-                    role="alert"
-                    className="flex shrink-0 items-start gap-2 border-b border-destructive/30 bg-destructive/5 px-4 py-2 text-sm text-destructive"
-                >
-                    <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                        <p className="font-medium">The last step failed</p>
-                        <p className="wrap-break-word whitespace-pre-wrap">{effort.error}</p>
-                    </div>
-                </div>
+                <StepFailedBanner
+                    error={effort.error}
+                    dismissUrl={`/efforts/${effort.id}/error`}
+                    projectId={project.id}
+                    subject="Effort"
+                    name={effort.title}
+                    whereItIs={`The Effort is on the ${routeLabels[effort.route]} Route, in its ${stageLabels[effort.stage]} Stage, in the Project ${project.name}.`}
+                />
             )}
 
             <div className="flex min-h-0 flex-1 flex-col">

@@ -1,4 +1,4 @@
-//! Moves Efforts through their Stages. Agents think, write and commit; everything that touches
+//! Moves Efforts through their Stages, and triages a Project's Issues. Agents think, write and commit; everything that touches
 //! the remote or the issue tracker, and every Gate, is done here, by Loom itself.
 
 pub mod changes;
@@ -15,6 +15,7 @@ pub mod project_config;
 pub mod releases;
 pub mod snapshots;
 pub mod tracker;
+pub mod triage;
 pub mod versioning;
 pub mod working_copy;
 

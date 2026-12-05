@@ -24,6 +24,22 @@ _Avoid_: Issue tracker, ticketing system
 The Tracker that publishes a Spec and its Tickets as Markdown files on the Effort's branch, so they land in the Base branch with its Merge.
 _Avoid_: Local files, local tickets
 
+**Issue**:
+A request filed in a Project's Tracker that no Effort or Map published, which waits for Triage or to be acted on.
+_Avoid_: Ticket, request, report
+
+**Bug report**:
+An Issue saying something is broken, which the user filed from inside Loom or someone opened in the Tracker.
+_Avoid_: Bug ticket, defect
+
+**Triage**:
+Deciding what an Issue is, a bug or an enhancement, and what happens to it next: it needs more information, it is ready for an Effort, it is ready for the user to do by hand, or it won't be done.
+_Avoid_: Grooming, sorting, inbox
+
+**Agent Brief**:
+The contract Triage writes for an Issue that is ready for an Effort: its current and desired behaviour, the interfaces involved, acceptance criteria and what is out of scope.
+_Avoid_: Spec, description
+
 **Claude Code**:
 The locally installed Claude agent, with its own login, plugins and permissions, that Loom drives rather than reimplements.
 _Avoid_: The CLI, the model
@@ -59,7 +75,7 @@ Loom's guess, as a range, at how much of the 5-hour window a Ticket will use, or
 _Avoid_: Cost, budget
 
 **Session**:
-One resumable Claude Code conversation. A Chat is one Session; an Effort or a Map owns several.
+One resumable Claude Code conversation. A Chat is one Session, and so is the Triage of an Issue; an Effort or a Map owns several.
 _Avoid_: Run, thread
 
 **Chat**:
@@ -141,7 +157,7 @@ One vertical slice of a Spec, small enough for a single Session, that names the 
 _Avoid_: Slice, issue, task
 
 **Draft**:
-Something that waits for the user's approval before Loom acts on it: a Spec, a set of Tickets, a charted Map or the Efforts a Map hands off that Claude Code has submitted, or a Release that Loom has prepared.
+Something that waits for the user's approval before Loom acts on it: a Spec, a set of Tickets, a charted Map, the Efforts a Map hands off or the outcome of a Triage that Claude Code has submitted, or a Release that Loom has prepared.
 _Avoid_: Proposal, submission
 
 **Release**:

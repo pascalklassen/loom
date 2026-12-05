@@ -186,7 +186,7 @@ struct GateFile {
     timeout: Option<String>,
 }
 
-const STAGES: [(&str, &str, &str); 11] = [
+const STAGES: [(&str, &str, &str); 12] = [
     ("diagnose", "loom:diagnosing-bugs", "auto"),
     ("grill", "loom:grill-with-docs", "default"),
     ("spec", "loom:to-spec", "default"),
@@ -198,6 +198,7 @@ const STAGES: [(&str, &str, &str); 11] = [
     ("chart", "loom:wayfinder", "default"),
     ("decision", "loom:wayfinder", "default"),
     ("hand_off", "loom:to-efforts", "default"),
+    ("triage", "loom:triage", "default"),
 ];
 
 impl ProjectConfig {

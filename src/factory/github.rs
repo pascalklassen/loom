@@ -2,6 +2,7 @@
 
 use laravel::prelude::*;
 use laravel::process::Process;
+use serde::{Deserialize, Serialize};
 
 use super::git;
 
@@ -24,7 +25,12 @@ fn web_url(origin: &str) -> Option<String> {
 }
 
 async fn gh(cwd: &str, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
-    let command: Vec<&str> = std::iter::once("gh").chain(arguments.iter().copied()).collect();
+    let config = laravel::config();
+    let loom = config.section::<crate::config::loom::Loom>();
+    let command: Vec<&str> = std::iter::once(loom.gh_bin.as_str())
+        .chain(loom.gh_script.as_deref())
+        .chain(arguments.iter().copied())
+        .collect();
     let mut process = Process::new(command).path(cwd).timeout(2.minutes());
 
     if let Some(input) = input {
@@ -46,14 +52,139 @@ fn created_number(url: &str) -> laravel::Result<i64> {
 }
 
 pub async fn create_issue(cwd: &str, title: &str, body: &str) -> laravel::Result<i64> {
-    let url = gh(
+    create_labelled_issue(cwd, title, body, &[]).await
+}
+
+/// Creates an issue carrying `labels`, which must exist in the repository.
+pub async fn create_labelled_issue(cwd: &str, title: &str, body: &str, labels: &[&str]) -> laravel::Result<i64> {
+    let mut arguments = vec!["issue", "create", "--title", title, "--body-file", "-"];
+
+    for label in labels {
+        arguments.extend(["--label", label]);
+    }
+
+    let url = gh(cwd, &arguments, Some(body)).await?;
+
+    created_number(&url)
+}
+
+/// An issue as `gh` reads it, with its labels and comments.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Issue {
+    pub number: i64,
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+    pub url: String,
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+    #[serde(default)]
+    pub labels: Vec<Label>,
+    pub author: Option<Author>,
+    #[serde(default)]
+    pub comments: Vec<Comment>,
+}
+
+impl Issue {
+    pub fn has_label(&self, name: &str) -> bool {
+        self.labels.iter().any(|label| label.name == name)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Label {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Author {
+    pub login: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Comment {
+    #[serde(default)]
+    pub body: String,
+    pub author: Option<Author>,
+    #[serde(rename = "createdAt")]
+    pub created_at: String,
+}
+
+const ISSUE_FIELDS: &str = "number,title,body,url,createdAt,labels,author,comments";
+
+/// The repository's open issues, oldest first.
+pub async fn open_issues(cwd: &str) -> laravel::Result<Vec<Issue>> {
+    let listed = gh(
         cwd,
-        &["issue", "create", "--title", title, "--body-file", "-"],
-        Some(body),
+        &[
+            "issue",
+            "list",
+            "--state",
+            "open",
+            "--limit",
+            "500",
+            "--json",
+            ISSUE_FIELDS,
+        ],
+        None,
+    )
+    .await?;
+    let mut issues: Vec<Issue> = serde_json::from_str(&listed)?;
+    issues.sort_by_key(|issue| issue.number);
+
+    Ok(issues)
+}
+
+pub async fn issue(cwd: &str, number: i64) -> laravel::Result<Issue> {
+    let viewed = gh(
+        cwd,
+        &["issue", "view", &number.to_string(), "--json", ISSUE_FIELDS],
+        None,
     )
     .await?;
 
-    created_number(&url)
+    Ok(serde_json::from_str(&viewed)?)
+}
+
+/// The names of the repository's labels.
+pub async fn label_names(cwd: &str) -> laravel::Result<Vec<String>> {
+    let listed = gh(cwd, &["label", "list", "--limit", "500", "--json", "name"], None).await?;
+    let labels: Vec<Label> = serde_json::from_str(&listed)?;
+
+    Ok(labels.into_iter().map(|label| label.name).collect())
+}
+
+pub async fn create_label(cwd: &str, name: &str, color: &str, description: &str) -> laravel::Result<()> {
+    gh(
+        cwd,
+        &["label", "create", name, "--color", color, "--description", description],
+        None,
+    )
+    .await?;
+
+    Ok(())
+}
+
+/// Adds `add` to the issue's labels and takes `remove` off it.
+pub async fn edit_labels(cwd: &str, number: i64, add: &[&str], remove: &[&str]) -> laravel::Result<()> {
+    let number = number.to_string();
+    let add = add.join(",");
+    let remove = remove.join(",");
+    let mut arguments = vec!["issue", "edit", number.as_str()];
+
+    if !add.is_empty() {
+        arguments.extend(["--add-label", add.as_str()]);
+    }
+
+    if !remove.is_empty() {
+        arguments.extend(["--remove-label", remove.as_str()]);
+    }
+
+    if arguments.len() > 3 {
+        gh(cwd, &arguments, None).await?;
+    }
+
+    Ok(())
 }
 
 /// Makes `child` a sub-issue of `parent`.

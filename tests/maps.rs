@@ -2463,3 +2463,17 @@ async fn ending_a_blocker_makes_the_effort_it_blocked_startable_and_says_so_on_i
         .assert_inertia()
         .equals("effort.notices", json!([ended_line]));
 }
+
+#[laravel::test]
+async fn dismissing_a_maps_error_clears_it_for_good(app: Application) {
+    let map = start_map(&app, "dismiss-error", &[]).await;
+    update!(Map::query().filter(Map::id.eq(map.id)) { error: "Merging failed: conflict" })
+        .await
+        .unwrap();
+
+    app.delete(format!("/maps/{}/error", map.id)).await.assert_redirect();
+
+    let dismissed = Map::find_or_fail(map.id).await.unwrap();
+    assert_eq!(dismissed.error, None);
+    assert_eq!(dismissed.busy, None);
+}

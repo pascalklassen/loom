@@ -120,6 +120,19 @@ pub async fn merged(effort: &Effort, project: &Project, config: &ProjectConfig) 
             laravel::report(error);
         }
     }
+
+    // The Issue it was started from is settled too. One Ended leaves it open, to start again.
+    if let Some(number) = effort.issue_number {
+        let comment = format!("Loom merged the Effort \"{}\", which settles this Issue.", effort.title);
+        let closed = async {
+            github::comment_on_issue(&project.path, number, &comment).await?;
+            github::close_issue(&project.path, number).await
+        };
+
+        if let Err(error) = closed.await {
+            laravel::report(error);
+        }
+    }
 }
 
 /// Marks the Effort's published Spec and Tickets as abandoned. The Local Tracker's files go with

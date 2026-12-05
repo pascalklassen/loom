@@ -316,6 +316,15 @@ conversation?.on('line', (line) => {
         return result('success', true);
     }
 
+    // Drafting a Commit's message: a one-off call, which repeats what it was asked so tests can see it.
+    if (text.startsWith('Write the commit message')) {
+        assistant({
+            type: 'text',
+            text: `Drafted by ${model}${args.includes('--no-session-persistence') ? ', kept nowhere' : ''}\n\n${text}`,
+        });
+        return result();
+    }
+
     if (text.includes('crash now')) {
         process.stderr.write('simulated crash\n');
         process.exit(3);

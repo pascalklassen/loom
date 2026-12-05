@@ -125,6 +125,20 @@ export type ChangedFileSummary = {
     too_large: boolean;
 };
 
+/** The version control a Project's folder is under. */
+export type VersionControl = 'git' | 'svn';
+
+/** Where a Chat's Project stands for a Commit; null for a Chat with nothing to commit to. */
+export type CommitSummary = {
+    vcs: VersionControl | null;
+    /** Why a Commit can't happen now, if it can't. */
+    refused: string | null;
+    /** Why the Chat's last Commit isn't published yet, until it is. */
+    unpublished: string | null;
+    /** Whether the remote moved ahead, so a Pull would help. */
+    behind: boolean;
+} | null;
+
 /** A Session's Change, file by file. */
 export type SessionChanges = {
     /** False for a Session recorded before Loom kept Changes. */

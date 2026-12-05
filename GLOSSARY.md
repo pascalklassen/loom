@@ -174,6 +174,14 @@ _Avoid_: Close, delete
 **Reap**:
 Loom lets an Idle Session's Claude Code process go after a long quiet spell. The Session stays Idle and picks the conversation up with its next message.
 
+**Commit**:
+Loom records the files of a Chat's Project that the user chose in the Project's version control, with a message the user approved, and publishes them: in git by committing and pushing, in SVN by committing to the server.
+_Avoid_: Save, sync
+
+**Pull**:
+Loom brings a Chat's Project level with its remote when a Commit couldn't be published because the remote moved ahead: in git by rebasing onto it, in SVN by updating. Conflicts go to the Chat to resolve.
+_Avoid_: Update, sync, catch up
+
 ## Effort actions
 
 **End**:

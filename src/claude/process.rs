@@ -44,6 +44,8 @@ pub struct Launch {
     pub plugin_dir: Option<PathBuf>,
     pub allowed_tools: Vec<String>,
     pub disallowed_tools: Vec<String>,
+    /// A one-off question rather than a conversation, which Claude Code doesn't keep to resume.
+    pub one_off: bool,
 }
 
 impl Launch {
@@ -96,6 +98,10 @@ impl Launch {
         if !self.disallowed_tools.is_empty() {
             arguments.push("--disallowedTools".to_owned());
             arguments.push(self.disallowed_tools.join(","));
+        }
+
+        if self.one_off {
+            arguments.extend(["--no-session-persistence", "--max-turns", "1"].map(str::to_owned));
         }
 
         arguments

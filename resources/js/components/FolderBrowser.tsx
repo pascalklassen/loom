@@ -21,13 +21,23 @@ import { Spinner } from '@/components/ui/spinner';
 import { childPath, type Listing, projectPath, type Shortcut } from '@/lib/folders';
 import { type CheckState, check, checkState, uncheck } from '@/lib/selection';
 import { cn } from '@/lib/utils';
+import type { VersionControl } from '@/types';
 
 type Kind = Shortcut['kind'] | 'folder';
 
 /** A folder at the top of the tree: a shortcut, the folder a path was typed for, or a Project's top-level folder. */
 type Root = { id: string; kind: Kind; name: string; path: string };
 
-type Loaded = { state: 'loading' } | { state: 'loaded'; folders: string[] } | { state: 'error'; error: string };
+type Loaded =
+    | { state: 'loading' }
+    | {
+          state: 'loaded';
+          folders: string[];
+          /** The version control the folder is under, and which of its folders are roots of one. */
+          vcs: VersionControl | null;
+          roots: Record<string, VersionControl>;
+      }
+    | { state: 'error'; error: string };
 
 type Listings = Record<string, Loaded>;
 
@@ -110,7 +120,12 @@ function useListings(root: string | null) {
                 .then((listing) =>
                     settle(
                         listing.error === null
-                            ? { state: 'loaded', folders: listing.folders }
+                            ? {
+                                  state: 'loaded',
+                                  folders: listing.folders,
+                                  vcs: listing.version_control ?? null,
+                                  roots: listing.roots ?? {},
+                              }
                             : { state: 'error', error: listing.error },
                     ),
                 )
@@ -273,7 +288,15 @@ function FolderTree({
         }
     };
 
-    const renderItem = (id: string, parent: string | null, folder: string, name: string, kind: Kind, level: number) => {
+    const renderItem = (
+        id: string,
+        parent: string | null,
+        folder: string,
+        name: string,
+        kind: Kind,
+        level: number,
+        root?: VersionControl,
+    ) => {
         const item: Shown = { id, parent, path: folder };
         const listing = listings[folder];
         const isOpen = expanded.has(id);
@@ -357,6 +380,7 @@ function FolderTree({
                         )}
                         <Icon className="size-4 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 truncate">{name}</span>
+                        {root !== undefined && <VersionControlBadge vcs={root} />}
                         {listing?.state === 'loading' && isOpen && (
                             <Spinner className="ml-auto size-3.5 text-muted-foreground" />
                         )}
@@ -374,7 +398,15 @@ function FolderTree({
                         <ul role="group">
                             {listing?.state === 'loaded' &&
                                 listing.folders.map((child) =>
-                                    renderItem(`${id}/${child}`, id, join(folder, child), child, 'folder', level + 1),
+                                    renderItem(
+                                        `${id}/${child}`,
+                                        id,
+                                        join(folder, child),
+                                        child,
+                                        'folder',
+                                        level + 1,
+                                        listing.roots[child],
+                                    ),
                                 )}
                         </ul>
                     </CollapsibleContent>
@@ -396,6 +428,39 @@ function FolderTree({
     );
 }
 
+/** A small git or svn mark beside a folder that is the root of version control. */
+function VersionControlBadge({ vcs }: { vcs: VersionControl }) {
+    return (
+        <span
+            title={vcs === 'git' ? 'A git repository' : 'An SVN working copy'}
+            className="ml-1 shrink-0 rounded border px-1 font-mono text-[10px] leading-4 text-muted-foreground uppercase"
+        >
+            {vcs}
+        </span>
+    );
+}
+
+/** The version control a folder is under, as far as the folders listed so far tell. */
+function versionControlOf(listings: Listings, path: string): VersionControl | null {
+    const own = listings[path];
+    if (own?.state === 'loaded') {
+        return own.vcs;
+    }
+
+    for (const [parent, listing] of Object.entries(listings)) {
+        if (listing.state !== 'loaded') {
+            continue;
+        }
+
+        const child = listing.folders.find((name) => childPath(parent, name) === path);
+        if (child !== undefined) {
+            return listing.roots[child] ?? listing.vcs;
+        }
+    }
+
+    return null;
+}
+
 function FolderBrowser({ initialPath, onChoose }: { initialPath: string; onChoose: (path: string) => void }) {
     const { shortcuts, failed } = useShortcuts();
     const { listings, load } = useListings(null);
@@ -403,6 +468,7 @@ function FolderBrowser({ initialPath, onChoose }: { initialPath: string; onChoos
     const [typedRoot, setTypedRoot] = useState<Root | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
     const [path, setPath] = useState(initialPath.trim());
+    const chosenVcs = versionControlOf(listings, path.trim());
 
     const goToTypedPath = () => {
         const typed = path.trim();
@@ -486,7 +552,15 @@ function FolderBrowser({ initialPath, onChoose }: { initialPath: string; onChoos
                 </Button>
             )}
             <ScrollArea className="h-80 rounded-lg border">{content}</ScrollArea>
-            <p className="text-xs text-muted-foreground">
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                {chosenVcs !== null && (
+                    <>
+                        <VersionControlBadge vcs={chosenVcs} />
+                        <span className="mr-1">
+                            {chosenVcs === 'git' ? 'In a git repository.' : 'In an SVN working copy.'}
+                        </span>
+                    </>
+                )}
                 Arrow keys move and open folders, Space selects one and Enter chooses it.
             </p>
             <DialogFooter>

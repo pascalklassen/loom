@@ -37,6 +37,17 @@ pub struct ProjectConfig {
     /// How the Project numbers its Releases; none when it doesn't cut Releases.
     pub versioning: Option<Versioning>,
     pub artifacts: Vec<Artifact>,
+    /// How a Chat's Commits are written, as the folder declares it.
+    pub commit: CommitSetup,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct CommitSetup {
+    /// Instructions for the commit message; none follows the style of the recent history.
+    pub style: Option<String>,
+    /// The model that drafts the message; none is Haiku.
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +127,8 @@ struct ConfigFile {
     snapshot: SnapshotFile,
     #[serde(default)]
     ignore: Vec<String>,
+    #[serde(default)]
+    commit: CommitSetup,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -227,6 +240,7 @@ impl ProjectConfig {
             gates: Vec::new(),
             versioning: None,
             artifacts: Vec::new(),
+            commit: CommitSetup::default(),
         }
     }
 
@@ -305,6 +319,10 @@ impl ProjectConfig {
                 .map_or(defaults.docs_folder, |folder| tidy_paths(&[folder]).concat()),
             snapshot_paths: tidy_paths(&file.snapshot.paths),
             ignore: file.ignore,
+            commit: CommitSetup {
+                style: file.commit.style.filter(|style| !style.trim().is_empty()),
+                model: file.commit.model.filter(|model| !model.trim().is_empty()),
+            },
             stages: file.stages,
             base_branch,
             gates,
@@ -389,6 +407,53 @@ pub async fn ignore_patterns(folder: &Path) -> Vec<String> {
 /// Writes `snapshot.paths` into a folder's `.loom/config.yaml`, tidied, creating the file if needed
 /// and keeping the rest of it, comments included. No paths means everything.
 pub async fn write_snapshot_paths(folder: &Path, paths: &[String]) -> std::io::Result<()> {
+    let mut block = String::from("snapshot:\n");
+
+    if paths.is_empty() {
+        block.push_str("  paths: []\n");
+    } else {
+        block.push_str("  paths:\n");
+        for path in tidy_paths(paths) {
+            block.push_str(&format!("    - {}\n", quoted(&path)));
+        }
+    }
+
+    write_block(folder, "snapshot", Some(&block)).await
+}
+
+/// Writes the `commit` block into a folder's `.loom/config.yaml` the same way, or takes it out when
+/// it declares nothing.
+pub async fn write_commit(folder: &Path, commit: &CommitSetup) -> std::io::Result<()> {
+    let mut block = String::from("commit:\n");
+
+    if let Some(style) = commit
+        .style
+        .as_deref()
+        .map(str::trim_end)
+        .filter(|style| !style.trim().is_empty())
+    {
+        // The indentation indicator keeps a style whose first line is indented as it is.
+        block.push_str("  style: |2-\n");
+        for line in style.trim_start_matches(['\r', '\n']).lines() {
+            block.push_str(format!("    {line}").trim_end());
+            block.push('\n');
+        }
+    }
+
+    if let Some(model) = commit.model.as_deref().map(str::trim).filter(|model| !model.is_empty()) {
+        block.push_str(&format!("  model: {}\n", quoted(model)));
+    }
+
+    let declared = block != "commit:\n";
+
+    write_block(folder, "commit", declared.then_some(block.as_str())).await
+}
+
+fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "''"))
+}
+
+async fn write_block(folder: &Path, name: &str, block: Option<&str>) -> std::io::Result<()> {
     let loom = folder.join(".loom");
     let file = loom.join("config.yaml");
     let text = match tokio::fs::read_to_string(&file).await {
@@ -398,31 +463,24 @@ pub async fn write_snapshot_paths(folder: &Path, paths: &[String]) -> std::io::R
     };
 
     tokio::fs::create_dir_all(&loom).await?;
-    tokio::fs::write(&file, with_snapshot_paths(&text, &tidy_paths(paths))).await
+    tokio::fs::write(&file, with_block(&text, name, block)).await
 }
 
-/// Replaces the top-level `snapshot` block, which holds nothing but the paths, or adds one.
-fn with_snapshot_paths(text: &str, paths: &[String]) -> String {
-    let mut block = String::from("snapshot:\n");
-
-    if paths.is_empty() {
-        block.push_str("  paths: []\n");
-    } else {
-        block.push_str("  paths:\n");
-        for path in paths {
-            block.push_str(&format!("    - '{}'\n", path.replace('\'', "''")));
-        }
-    }
-
+/// Replaces the top-level block called `name`, or adds it; without a block, takes it out. The rest
+/// of the file, comments included, stays as it is.
+fn with_block(text: &str, name: &str, block: Option<&str>) -> String {
     let lines: Vec<&str> = text.lines().collect();
-    let starts_block = |line: &str| line.starts_with("snapshot:");
-    let Some(start) = lines.iter().position(|line| starts_block(line)) else {
+    let key = format!("{name}:");
+    let Some(start) = lines.iter().position(|line| line.starts_with(&key)) else {
+        let Some(block) = block else {
+            return text.to_owned();
+        };
         let mut text = text.to_owned();
         if !text.is_empty() && !text.ends_with('\n') {
             text.push('\n');
         }
 
-        return text + &block;
+        return text + block;
     };
     let end = lines[start + 1..]
         .iter()
@@ -434,7 +492,7 @@ fn with_snapshot_paths(text: &str, paths: &[String]) -> String {
         rewritten.push_str(line);
         rewritten.push('\n');
     }
-    rewritten.push_str(&block);
+    rewritten.push_str(block.unwrap_or_default());
     for line in &lines[end..] {
         rewritten.push_str(line);
         rewritten.push('\n');
@@ -680,6 +738,48 @@ pub fn timeout_seconds(timeout: &str) -> Option<i64> {
 mod tests {
     use super::*;
     use crate::factory::versioning::FileKind;
+
+    fn commit_block(commit: &CommitSetup) -> String {
+        let folder = std::env::temp_dir().join(format!("loom-commit-config-{}", laravel::str::random(8)));
+        std::fs::create_dir_all(folder.join(".loom")).unwrap();
+        std::fs::write(
+            folder.join(".loom/config.yaml"),
+            "# Loom on this repo.\nbase_branch: dev\ncommit:\n  model: 'sonnet'\nignore:\n  - build\n",
+        )
+        .unwrap();
+
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(write_commit(&folder, commit))
+            .unwrap();
+
+        std::fs::read_to_string(folder.join(".loom/config.yaml")).unwrap()
+    }
+
+    #[test]
+    fn a_commit_style_written_to_the_file_reads_back_as_it_was() {
+        let commit = CommitSetup {
+            style: Some(
+                "  ABC-123: subject, from the branch name\n\nBody says why, with 'quotes': and # signs.".into(),
+            ),
+            model: Some("haiku".into()),
+        };
+
+        let text = commit_block(&commit);
+        let file = parse_config(&text).unwrap();
+
+        assert_eq!(file.commit, commit);
+        assert!(text.starts_with("# Loom on this repo.\nbase_branch: dev\n"));
+        assert_eq!(file.ignore, ["build"]);
+    }
+
+    #[test]
+    fn a_commit_block_that_declares_nothing_is_taken_out() {
+        let text = commit_block(&CommitSetup::default());
+
+        assert_eq!(text, "# Loom on this repo.\nbase_branch: dev\nignore:\n  - build\n");
+    }
 
     #[test]
     fn a_gate_file_declares_a_command_and_when_it_runs() {

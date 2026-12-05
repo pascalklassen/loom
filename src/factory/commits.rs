@@ -1,0 +1,708 @@
+//! A Chat's Commit and Pull (ADR 0008): Loom records the files the user ticked in the Project's
+//! own git or SVN with a message the user approved, publishes them, and when the remote moved
+//! ahead, brings the working copy level with it. A cheap one-off Claude Code call drafts the message.
+
+use laravel::model::update;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use super::project_config::{self, CommitSetup};
+use super::working_copy::{Entry, Pulled, Unpublished, Vcs, WorkingCopy, status};
+use crate::claude::{Block, Claude, Incoming, Output, Role, protocol};
+use crate::models::session::{kind, state};
+use crate::models::{Account, ChangedFile, Project, Session, TranscriptEvent};
+use crate::sessions::SessionHub;
+
+/// The model that drafts a Commit's message when the Project names none.
+pub const DEFAULT_MODEL: &str = "haiku";
+
+/// How much of the diff the drafter reads.
+const DIFF_LIMIT: usize = 30_000;
+
+/// How much of the Chat's exchange since its last Commit the drafter reads, from the end.
+const EXCHANGE_LIMIT: usize = 12_000;
+
+/// Files whose diff the drafter does without first when the diff is too long.
+const LOCKFILES: [&str; 10] = [
+    "Cargo.lock",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lockb",
+    "composer.lock",
+    "Gemfile.lock",
+    "poetry.lock",
+    "go.sum",
+    "uv.lock",
+];
+
+/// One file the Commit dialog offers, ticked when it is the Chat's own work.
+#[derive(Debug, Serialize)]
+pub struct Offered {
+    pub path: String,
+    pub from: Option<String>,
+    pub status: &'static str,
+    pub ticked: bool,
+}
+
+/// The Chat's Project and its working copy, once the Chat may be committed at all.
+struct Target {
+    project: Project,
+    working_copy: WorkingCopy,
+}
+
+/// Where the Chat's Project stands for the Chat page: its version control, why a Commit can't
+/// happen now, and what a failed publish left to do.
+pub async fn summary(session: &Session) -> laravel::Result<Value> {
+    if session.kind != kind::CHAT {
+        return Ok(Value::Null);
+    }
+
+    let Some(project) = project_of(session).await? else {
+        return Ok(Value::Null);
+    };
+    let working_copy = WorkingCopy::of(&project.path);
+    let refused = match &working_copy {
+        None => Some(no_version_control()),
+        Some(_) if busy(session) => Some(busy_reason()),
+        Some(working_copy) => working_copy.refused().await,
+    };
+
+    Ok(json!({
+        "vcs": working_copy.as_ref().map(|working_copy| working_copy.vcs),
+        "refused": refused,
+        "unpublished": session.unpublished,
+        "behind": session.unpublished_behind,
+    }))
+}
+
+/// What the Commit dialog offers: every changed or untracked file, with the Chat's own ticked.
+pub async fn offered(session: &Session) -> laravel::Result<Value> {
+    let target = target(session, true).await?;
+    let changed: Vec<String> = ChangedFile::query()
+        .filter(ChangedFile::session_id.eq(session.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|file| file.path)
+        .collect();
+    let chats_own = |path: &str| {
+        changed
+            .iter()
+            .any(|changed| changed == path || changed.starts_with(&format!("{}/", path.trim_end_matches('/'))))
+    };
+
+    let files: Vec<Offered> = target
+        .working_copy
+        .entries()
+        .await?
+        .into_iter()
+        .map(|entry| Offered {
+            ticked: chats_own(&entry.path) || entry.from.as_deref().is_some_and(chats_own),
+            path: entry.path,
+            from: entry.from,
+            status: entry.status,
+        })
+        .collect();
+
+    Ok(json!({
+        "vcs": target.working_copy.vcs,
+        "branch": target.working_copy.branch().await,
+        "files": files,
+    }))
+}
+
+/// Has a cheap one-off Claude Code call draft the message for the ticked files, from the Project's
+/// commit style, its recent history and what the Chat said since its last Commit.
+pub async fn draft(session: &Session, paths: &[String]) -> laravel::Result<String> {
+    let target = target(session, true).await?;
+    let entries = ticked(&target.working_copy, paths).await?;
+    let setup = setup(&target.project).await;
+    let working_copy = &target.working_copy;
+
+    let prompt = drafting_prompt(&Drafting {
+        style: setup.style.as_deref(),
+        branch: working_copy.branch().await,
+        subjects: working_copy.recent_subjects(10).await,
+        exchange: exchange_since_last_commit(session.id).await?,
+        diffs: working_copy.diffs(&entries).await,
+        entries: &entries,
+    });
+    let model = setup.model.as_deref().unwrap_or(DEFAULT_MODEL);
+
+    ask_claude(session.account_id, model, &prompt).await
+}
+
+/// Commits the ticked files with the message and, in git when asked, pushes them. What happened
+/// goes into the Chat's Transcript as a Notice; a publish that failed stays on the Chat until a
+/// later one succeeds.
+pub async fn commit(
+    hub: &SessionHub,
+    session: &Session,
+    paths: &[String],
+    message: &str,
+    push: bool,
+) -> laravel::Result<Value> {
+    let target = target(session, true).await?;
+    let working_copy = &target.working_copy;
+    let entries = ticked(working_copy, paths).await?;
+
+    if entries.is_empty() {
+        laravel::abort!(422, "Tick at least one file that is still uncommitted.");
+    }
+
+    let subject = message.lines().next().unwrap_or_default().trim().to_owned();
+    let revision = match working_copy.commit(&entries, message.trim()).await {
+        Ok(revision) => revision,
+        // Only a refused publish is kept: a commit that failed outright left nothing to push.
+        Err(unpublished) => {
+            let error = unpublished.error.clone();
+            if unpublished.behind {
+                remember(hub, session.id, Some(unpublished)).await?;
+            }
+
+            return Ok(json!({ "revision": null, "error": error }));
+        }
+    };
+
+    let (text, level, failed) = match working_copy.vcs {
+        Vcs::Svn => (format!("Committed {revision} “{subject}” to SVN."), "info", None),
+        Vcs::Git if !push => (
+            format!("Committed {revision} “{subject}” without pushing it."),
+            "info",
+            None,
+        ),
+        Vcs::Git => match working_copy.push().await {
+            Ok(remote) => (
+                format!("Committed {revision} “{subject}” and pushed it to {remote}."),
+                "info",
+                None,
+            ),
+            Err(unpublished) => (
+                format!(
+                    "Committed {revision} “{subject}”, but couldn't push it: {}",
+                    first_line(&unpublished.error)
+                ),
+                "warning",
+                Some(unpublished),
+            ),
+        },
+    };
+
+    let error = failed.as_ref().map(|failed| failed.error.clone());
+    hub.append(
+        session.id,
+        "notice",
+        json!({ "text": text, "level": level, "commit": revision }),
+    )
+    .await?;
+
+    // A commit kept local leaves an earlier one that couldn't be pushed still waiting.
+    if working_copy.vcs == Vcs::Svn || push {
+        remember(hub, session.id, failed).await?;
+    }
+
+    Ok(json!({ "revision": revision, "error": error }))
+}
+
+/// Pushes what an earlier Commit couldn't.
+pub async fn retry_push(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
+    let target = target(session, false).await?;
+
+    if target.working_copy.vcs != Vcs::Git {
+        laravel::abort!(409, "Only git pushes; in SVN, commit again.");
+    }
+
+    push_and_tell(hub, session, &target.working_copy, "Pushed").await
+}
+
+/// Brings the working copy level with its remote after a publish the remote refused, then in git
+/// pushes again. Conflicts go to the Chat to resolve.
+pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
+    if !session.unpublished_behind {
+        laravel::abort!(
+            409,
+            "Loom pulls only after the remote refused the Chat's work for being behind."
+        );
+    }
+
+    let target = target(session, false).await?;
+    let working_copy = &target.working_copy;
+
+    match working_copy.pull().await? {
+        Err(error) => laravel::abort!(409, "The pull failed: {error}"),
+        Ok(Pulled::Clean) => match working_copy.vcs {
+            Vcs::Git => push_and_tell(hub, session, working_copy, "Pulled, and pushed").await,
+            Vcs::Svn => {
+                hub.notice(
+                    session.id,
+                    "Pulled the latest revision. Commit again to publish the Chat's work.",
+                    "info",
+                )
+                .await?;
+
+                remember(hub, session.id, None).await
+            }
+        },
+        Ok(Pulled::Conflicts(files)) => hand_conflicts_to_the_chat(hub, session, working_copy.vcs, &files).await,
+    }
+}
+
+async fn push_and_tell(
+    hub: &SessionHub,
+    session: &Session,
+    working_copy: &WorkingCopy,
+    done: &str,
+) -> laravel::Result<()> {
+    match working_copy.push().await {
+        Ok(remote) => {
+            hub.notice(session.id, &format!("{done} to {remote}."), "info").await?;
+
+            remember(hub, session.id, None).await
+        }
+        Err(unpublished) => {
+            let error = unpublished.error.clone();
+            remember(hub, session.id, Some(unpublished)).await?;
+
+            laravel::abort!(409, "The push failed: {}", first_line(&error))
+        }
+    }
+}
+
+async fn hand_conflicts_to_the_chat(
+    hub: &SessionHub,
+    session: &Session,
+    vcs: Vcs,
+    files: &[String],
+) -> laravel::Result<()> {
+    let listed = files.join(", ");
+    let (left, task) = match vcs {
+        Vcs::Git => (
+            Unpublished {
+                error:
+                    "The pull stopped on conflicts. Once they are resolved and the rebase is finished, retry the push."
+                        .to_owned(),
+                behind: false,
+            },
+            format!(
+                "Loom pulled the remote's new commits by rebasing this branch onto them, and the rebase stopped on \
+                 conflicts in: {listed}. Resolve the conflicts, keeping both sides' intent, then finish the rebase \
+                 with `GIT_EDITOR=true git rebase --continue`. Don't push: Loom publishes the work once you're done."
+            ),
+        ),
+        Vcs::Svn => (
+            Unpublished {
+                error: "The pull left conflicts. Once they are resolved, commit again.".to_owned(),
+                behind: false,
+            },
+            format!(
+                "Loom ran `svn update`, which left conflicts in: {listed}. Resolve them, keeping both sides' intent, \
+                 and mark each one resolved with `svn resolve --accept working <path>`. Don't commit: Loom commits \
+                 the work once you're done."
+            ),
+        ),
+    };
+
+    remember(hub, session.id, Some(left)).await?;
+
+    if session.state == state::ENDED {
+        hub.notice(
+            session.id,
+            &format!("Pulling left conflicts in {listed}. This Chat has ended, so resolve them yourself."),
+            "warning",
+        )
+        .await?;
+
+        return Ok(());
+    }
+
+    hub.notice(
+        session.id,
+        &format!("Pulling left conflicts in {listed}. Claude Code is resolving them."),
+        "warning",
+    )
+    .await?;
+
+    hub.send(session.id, &task).await
+}
+
+/// Keeps why the Chat's work isn't published yet, or forgets it once it is.
+async fn remember(hub: &SessionHub, session_id: i64, unpublished: Option<Unpublished>) -> laravel::Result<()> {
+    let (error, behind) = match unpublished {
+        Some(unpublished) => (Some(unpublished.error), unpublished.behind),
+        None => (None, false),
+    };
+
+    update!(Session::query().filter(Session::id.eq(session_id)) {
+        unpublished: error,
+        unpublished_behind: behind,
+    })
+    .await?;
+    hub.changed("sessions", session_id);
+
+    Ok(())
+}
+
+/// The commit style and drafting model: this machine's own for the Project, over what its
+/// `.loom/config.yaml` declares.
+pub async fn setup(project: &Project) -> CommitSetup {
+    let declared = project_config::load(project).await.commit;
+    let own = |value: &Option<String>| value.clone().filter(|value| !value.trim().is_empty());
+
+    CommitSetup {
+        style: own(&project.commit_style).or(declared.style),
+        model: own(&project.commit_model).or(declared.model),
+    }
+}
+
+async fn target(session: &Session, committing: bool) -> laravel::Result<Target> {
+    if session.kind != kind::CHAT {
+        laravel::abort!(
+            409,
+            "Only a Chat's work is committed this way; an Effort merges through its Stages."
+        );
+    }
+
+    let Some(project) = project_of(session).await? else {
+        laravel::abort!(
+            409,
+            "This Chat belongs to no Project, so there is nothing to commit to."
+        );
+    };
+
+    if busy(session) {
+        laravel::abort!(409, "{}", busy_reason());
+    }
+
+    let Some(working_copy) = WorkingCopy::of(&project.path) else {
+        laravel::abort!(409, "{}", no_version_control());
+    };
+
+    if committing && let Some(refused) = working_copy.refused().await {
+        laravel::abort!(409, "{refused}");
+    }
+
+    Ok(Target { project, working_copy })
+}
+
+async fn project_of(session: &Session) -> laravel::Result<Option<Project>> {
+    match session.project_id {
+        Some(project_id) => Project::find(project_id).await,
+        None => Ok(None),
+    }
+}
+
+/// Claude Code is mid-turn, so files are still changing under a Commit.
+fn busy(session: &Session) -> bool {
+    session.state == state::WORKING || session.state == state::NEEDS_YOU
+}
+
+fn busy_reason() -> String {
+    "Claude Code is still working in this Chat. Commit once its turn is over.".to_owned()
+}
+
+fn no_version_control() -> String {
+    "This Project's folder is under neither git nor SVN, so there is nothing to commit to.".to_owned()
+}
+
+/// The entries the user ticked, as the working copy lists them now.
+async fn ticked(working_copy: &WorkingCopy, paths: &[String]) -> laravel::Result<Vec<Entry>> {
+    Ok(working_copy
+        .entries()
+        .await?
+        .into_iter()
+        .filter(|entry| entry.status != status::CONFLICTED && paths.contains(&entry.path))
+        .collect())
+}
+
+/// What the user and Claude Code said since the Chat's last Commit, without tool calls; the end
+/// of it when it is long.
+async fn exchange_since_last_commit(session_id: i64) -> laravel::Result<String> {
+    let events = TranscriptEvent::query()
+        .filter(TranscriptEvent::session_id.eq(session_id))
+        .order_by(TranscriptEvent::seq.asc())
+        .get()
+        .await?;
+    let since = events
+        .iter()
+        .rposition(|event| event.kind == "notice" && !event.data["commit"].is_null())
+        .map_or(0, |at| at + 1);
+
+    let exchange: String = events[since..]
+        .iter()
+        .filter_map(|event| {
+            let speaker = match event.kind.as_str() {
+                "user" => "User",
+                "assistant_text" => "Claude Code",
+                _ => return None,
+            };
+
+            Some(format!("{speaker}: {}\n\n", event.data["text"].as_str()?.trim()))
+        })
+        .collect();
+
+    Ok(tail(&exchange, EXCHANGE_LIMIT).to_owned())
+}
+
+struct Drafting<'a> {
+    style: Option<&'a str>,
+    branch: Option<String>,
+    subjects: Vec<String>,
+    exchange: String,
+    diffs: Vec<(String, String)>,
+    entries: &'a [Entry],
+}
+
+/// What the drafter is asked. Starts with a line the tests' stand-in for Claude Code knows.
+fn drafting_prompt(drafting: &Drafting) -> String {
+    let mut prompt = String::from(
+        "Write the commit message for the change below. Reply with the commit message alone: no preamble, no \
+         code fences, no quotes around it.\n\n",
+    );
+
+    match drafting.style {
+        Some(style) => prompt.push_str(&format!("Follow this commit style:\n{}\n\n", style.trim())),
+        None => prompt.push_str("Follow the style of the recent commits below.\n\n"),
+    }
+
+    if let Some(branch) = &drafting.branch {
+        prompt.push_str(&format!("Branch: {branch}\n\n"));
+    }
+
+    if !drafting.subjects.is_empty() {
+        prompt.push_str("Recent commits, newest first, for their style only. Don't copy them:\n");
+        for subject in &drafting.subjects {
+            prompt.push_str(&format!("- {subject}\n"));
+        }
+        prompt.push('\n');
+    }
+
+    if !drafting.exchange.trim().is_empty() {
+        prompt.push_str(&format!(
+            "The conversation that made the change, which tells why it was made:\n<conversation>\n{}</conversation>\n\n",
+            drafting.exchange
+        ));
+    }
+
+    prompt.push_str("Files:\n");
+    for entry in drafting.entries {
+        let diff = drafting
+            .diffs
+            .iter()
+            .find(|(path, _)| *path == entry.path)
+            .map_or("", |(_, diff)| diff.as_str());
+        let (added, removed) = line_counts(diff);
+        let from = entry
+            .from
+            .as_deref()
+            .map(|from| format!(" (from {from})"))
+            .unwrap_or_default();
+
+        prompt.push_str(&format!(
+            "- {} {}{from}, +{added} -{removed}\n",
+            entry.status, entry.path
+        ));
+    }
+
+    prompt.push_str(&format!("\nDiff:\n{}", limited_diff(&drafting.diffs)));
+
+    prompt
+}
+
+/// The files' diffs up to the limit, lockfiles last so they are the first left out.
+fn limited_diff(diffs: &[(String, String)]) -> String {
+    let lockfile = |path: &str| LOCKFILES.contains(&path.rsplit('/').next().unwrap_or(path));
+    let mut ordered: Vec<&(String, String)> = diffs.iter().collect();
+    ordered.sort_by_key(|(path, _)| lockfile(path));
+
+    let mut limited = String::new();
+
+    for (_, diff) in ordered {
+        let room = DIFF_LIMIT.saturating_sub(limited.len());
+
+        if diff.len() <= room {
+            limited.push_str(diff);
+            continue;
+        }
+
+        limited.push_str(head(diff, room));
+        limited.push_str("\n[The rest of the diff is left out.]\n");
+        break;
+    }
+
+    limited
+}
+
+fn line_counts(diff: &str) -> (usize, usize) {
+    diff.lines().fold((0, 0), |(added, removed), line| {
+        if line.starts_with('+') && !line.starts_with("+++") {
+            (added + 1, removed)
+        } else if line.starts_with('-') && !line.starts_with("---") {
+            (added, removed + 1)
+        } else {
+            (added, removed)
+        }
+    })
+}
+
+/// At most the first `limit` bytes of the text, ending on a character boundary.
+fn head(text: &str, limit: usize) -> &str {
+    let mut end = limit.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+
+    &text[..end]
+}
+
+/// At most the last `limit` bytes of the text, starting on a character boundary.
+fn tail(text: &str, limit: usize) -> &str {
+    let mut start = text.len().saturating_sub(limit);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+
+    &text[start..]
+}
+
+fn first_line(text: &str) -> &str {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+}
+
+/// Asks Claude Code one question under the Account, on the model, without tools or a conversation
+/// to keep, and returns its answer.
+async fn ask_claude(account_id: Option<i64>, model: &str, prompt: &str) -> laravel::Result<String> {
+    let config_dir = match account_id {
+        Some(account_id) => Account::find(account_id)
+            .await?
+            .map(|account| account.config_dir.into()),
+        None => None,
+    };
+    let mut launch = crate::sessions::probe_launch(config_dir).await?;
+    launch.model = Some(model.to_owned());
+    launch.plugin_dir = None;
+    launch.one_off = true;
+
+    let (claude, mut output) = Claude::start(&launch)
+        .map_err(|error| laravel::Error::msg(format!("Loom couldn't start Claude Code: {error}")))?;
+
+    claude.send(&protocol::initialize("loom-initialize"));
+    claude.send(&protocol::user_message(prompt));
+
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(120), async {
+        let mut answer = String::new();
+
+        while let Some(message) = output.recv().await {
+            let message = match message {
+                Output::Message(message) => message,
+                Output::Exited { stderr, .. } => {
+                    return Err(format!(
+                        "Claude Code stopped before it answered. {}",
+                        first_line(&stderr)
+                    ));
+                }
+            };
+
+            match protocol::parse(&message) {
+                Incoming::Blocks {
+                    role: Role::Assistant,
+                    parent_tool_use_id: None,
+                    blocks,
+                    ..
+                } => {
+                    for block in blocks {
+                        if let Block::Text(text) = block {
+                            answer = text;
+                        }
+                    }
+                }
+                Incoming::PermissionRequest { request_id, .. } => {
+                    claude.send(&protocol::deny(&request_id, "Only write the commit message."));
+                }
+                Incoming::Result { is_error, errors, .. } => {
+                    return if is_error || answer.trim().is_empty() {
+                        Err(format!("Claude Code couldn't draft a message. {}", errors.join(" ")))
+                    } else {
+                        Ok(answer)
+                    };
+                }
+                _ => {}
+            }
+        }
+
+        Err("Claude Code stopped before it answered.".to_owned())
+    })
+    .await;
+
+    claude.kill();
+
+    match answer {
+        Ok(Ok(answer)) => Ok(unfenced(&answer)),
+        Ok(Err(error)) => laravel::abort!(502, "{}", error.trim()),
+        Err(_) => laravel::abort!(504, "Claude Code took too long to draft a message."),
+    }
+}
+
+/// The message without a code fence around it, which small models add despite being asked not to.
+fn unfenced(answer: &str) -> String {
+    let answer = answer.trim();
+    let inner = answer
+        .strip_prefix("```")
+        .and_then(|rest| rest.strip_suffix("```"))
+        .map(|inner| inner.split_once('\n').map_or(inner, |(_, body)| body));
+
+    inner.unwrap_or(answer).trim().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_diff_is_cut_and_lockfiles_go_first() {
+        let diffs = vec![
+            ("Cargo.lock".to_owned(), "lock\n".repeat(10)),
+            ("src/main.rs".to_owned(), "+code\n".repeat(DIFF_LIMIT)),
+        ];
+
+        let limited = limited_diff(&diffs);
+
+        assert!(limited.starts_with("+code\n"));
+        assert!(!limited.contains("lock"));
+        assert!(limited.ends_with("[The rest of the diff is left out.]\n"));
+        assert!(limited.len() < DIFF_LIMIT + 100);
+    }
+
+    #[test]
+    fn the_prompt_carries_the_style_history_conversation_and_counts() {
+        let entries = [Entry {
+            path: "src/new.rs".into(),
+            from: Some("src/old.rs".into()),
+            status: status::RENAMED,
+        }];
+        let prompt = drafting_prompt(&Drafting {
+            style: Some("ABC-123: subject"),
+            branch: Some("feature/ABC-123-parser".into()),
+            subjects: vec!["ABC-99: earlier".into()],
+            exchange: "User: fix the parser\n\n".into(),
+            diffs: vec![("src/new.rs".into(), "+a\n+b\n-c\n".into())],
+            entries: &entries,
+        });
+
+        assert!(prompt.starts_with("Write the commit message for the change below."));
+        assert!(prompt.contains("Follow this commit style:\nABC-123: subject"));
+        assert!(prompt.contains("Branch: feature/ABC-123-parser"));
+        assert!(prompt.contains("- ABC-99: earlier"));
+        assert!(prompt.contains("User: fix the parser"));
+        assert!(prompt.contains("- renamed src/new.rs (from src/old.rs), +2 -1"));
+    }
+
+    #[test]
+    fn a_fenced_answer_loses_its_fence() {
+        assert_eq!(unfenced("```text\nfix: the parser\n```"), "fix: the parser");
+        assert_eq!(unfenced("fix: the parser\n\nBody."), "fix: the parser\n\nBody.");
+    }
+}

@@ -3,9 +3,10 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account_logins, accounts, chats, current_accounts, drafts, effort_advances, effort_bumps, effort_changes,
-    effort_fixes, effort_merges, efforts, events, folders, gate_runs, home, project_snapshot_paths, projects,
-    release_approvals, release_retries, releases, session_changes, session_events, session_interrupts,
-    session_messages, session_models, session_modes, sessions, snapshot_folders, ticket_changes, update_installations,
+    effort_fixes, effort_merges, efforts, events, folders, gate_runs, home, project_commit_setups,
+    project_snapshot_paths, projects, release_approvals, release_retries, releases, session_changes,
+    session_commit_messages, session_commits, session_events, session_interrupts, session_messages, session_models,
+    session_modes, session_pulls, session_pushes, sessions, snapshot_folders, ticket_changes, update_installations,
     waiting_points,
 };
 
@@ -29,6 +30,11 @@ pub fn routes(route: &mut Router) {
     route.get("/sessions/{session}", sessions::show);
     route.delete("/sessions/{session}", sessions::destroy);
     route.get("/sessions/{session}/change", session_changes::show);
+    route.get("/sessions/{session}/commits/create", session_commits::create);
+    route.post("/sessions/{session}/commits", session_commits::store);
+    route.post("/sessions/{session}/commit-messages", session_commit_messages::store);
+    route.post("/sessions/{session}/pushes", session_pushes::store);
+    route.post("/sessions/{session}/pulls", session_pulls::store);
     route.get("/sessions/{session}/events", session_events::index);
     route.post("/sessions/{session}/messages", session_messages::store);
     route.post("/sessions/{session}/interrupt", session_interrupts::store);
@@ -44,6 +50,7 @@ pub fn routes(route: &mut Router) {
     route.get("/projects/{project}", projects::show);
     route.delete("/projects/{project}", projects::destroy);
     route.put("/projects/{project}/snapshot-paths", project_snapshot_paths::update);
+    route.put("/projects/{project}/commit-setup", project_commit_setups::update);
     route.post("/projects/{project}/efforts", efforts::store);
     route.post("/projects/{project}/releases", releases::store);
 

@@ -2,7 +2,19 @@
 export type Shortcut = { kind: 'drive' | 'home' | 'project'; name: string; path: string };
 
 /** One level of a folder: the names of the folders in it, or why Loom couldn't list them. */
-export type Listing = { path: string; folders: string[]; error: null } | { path: string; folders: null; error: string };
+import type { VersionControl } from '@/types';
+
+export type Listing =
+    | {
+          path: string;
+          folders: string[];
+          /** The version control the listed folder is under; machine listings only. */
+          version_control?: VersionControl | null;
+          /** Which of its folders are roots of version control, by name; machine listings only. */
+          roots?: Record<string, VersionControl>;
+          error: null;
+      }
+    | { path: string; folders: null; error: string };
 
 /**
  * A path typed for a folder inside a Project, relative to the Project's folder and written with `/`.

@@ -3,6 +3,7 @@ import { Ellipsis, PanelRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ChangesSheet } from '@/components/changes/ChangesSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CommitButton, UnpublishedAlert } from '@/components/session/CommitDialog';
 import { PageHeader, type Crumb } from '@/components/PageHeader';
 import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
@@ -17,7 +18,7 @@ import {
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePreference } from '@/hooks/use-stored-state';
 import { sessionKindLabels } from '@/lib/labels';
-import type { ClaudeInfo, SessionChanges, SessionDetails, SessionSummary } from '@/types';
+import type { ClaudeInfo, CommitSummary, SessionChanges, SessionDetails, SessionSummary } from '@/types';
 
 type ShowProps = {
     session: SessionSummary;
@@ -25,10 +26,12 @@ type ShowProps = {
     effort: { id: number; title: string } | null;
     details: SessionDetails;
     changes: SessionChanges;
+    /** Where the Chat's Project stands for a Commit; null for a Chat with nothing to commit to. */
+    commit: CommitSummary;
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, details, changes, claude }: ShowProps) {
+export default function Show({ session, project, effort, details, changes, commit, claude }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const wide = useMediaQuery('(min-width: 1024px)', true);
@@ -69,6 +72,7 @@ export default function Show({ session, project, effort, details, changes, claud
                     </>
                 }
             >
+                {commit !== null && commit.vcs !== null && <CommitButton sessionId={session.id} commit={commit} />}
                 <Button
                     variant="ghost"
                     size="icon-sm"
@@ -99,6 +103,7 @@ export default function Show({ session, project, effort, details, changes, claud
 
             <div className="flex min-h-0 flex-1">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                    {commit !== null && <UnpublishedAlert sessionId={session.id} commit={commit} />}
                     <SessionView session={session} claude={claude} />
                 </div>
                 {wide && panel === 'open' && (

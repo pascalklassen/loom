@@ -13,6 +13,10 @@ pub struct Project {
     pub snapshot_state: Option<String>,
     /// Why the first Snapshot failed, when it did.
     pub snapshot_error: Option<String>,
+    /// How this machine's Commits in the Project are written, over what `.loom/config.yaml` says.
+    pub commit_style: Option<String>,
+    /// The model that drafts a Commit's message here, over what `.loom/config.yaml` says.
+    pub commit_model: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

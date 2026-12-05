@@ -1,6 +1,6 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
 import { CircleAlert, MessageSquarePlus, Plus, Tag } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { BumpSelect } from '@/components/BumpSelect';
 import { SnapshotPathsDialog, snapshotPaths } from '@/components/FolderBrowser';
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { bumpLabels, releaseStateLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
@@ -33,7 +34,11 @@ import type {
     Stage,
     Tracker,
     Versioning,
+    VersionControl,
 } from '@/types';
+
+/** How a Chat's Commits are written: a style for the drafter, and the model that drafts. */
+type CommitSetup = { style: string | null; model: string | null };
 
 type ShowProps = {
     project: {
@@ -46,6 +51,10 @@ type ShowProps = {
         snapshot: { state: 'taking' | 'done' | 'failed'; error: string | null } | null;
         /** Why Efforts can't start in the Project yet, if they can't. */
         efforts_refused: string | null;
+        /** The version control the Project's folder is under, which a Chat's Commit goes to. */
+        version_control: VersionControl | null;
+        /** This machine's own commit setup for the Project, which wins over the file's. */
+        commit: CommitSetup & { default_model: string };
     };
     config: {
         present: boolean;
@@ -64,6 +73,8 @@ type ShowProps = {
         ignore: string[];
         gates: Gate[];
         versioning: Versioning | null;
+        /** The commit setup `.loom/config.yaml` declares. */
+        commit: CommitSetup;
     };
     chats: { id: number; title: string; state: SessionState; updated_at: string }[];
     efforts: { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean; updated_at: string }[];
@@ -375,6 +386,144 @@ function ChangeSnapshotPaths({ project, paths }: { project: ShowProps['project']
     );
 }
 
+function CommitStyle({ project, declared }: { project: ShowProps['project']; declared: CommitSetup }) {
+    const own = project.commit;
+    const style = own.style ?? declared.style;
+    const model = own.model ?? declared.model ?? own.default_model;
+    const from = (mine: string | null, file: string | null) =>
+        mine !== null ? 'set on this machine' : file !== null ? 'from .loom/config.yaml' : 'the default';
+
+    return (
+        <div className="grid gap-3 rounded-xl border p-4">
+            <div className="flex items-start justify-between gap-3">
+                <div className="grid gap-0.5">
+                    <h3 className="text-sm font-medium">Commits from Chats</h3>
+                    <p className="text-xs text-muted-foreground">
+                        {project.version_control === null
+                            ? 'This folder is under neither git nor SVN, so its Chats have nothing to commit to.'
+                            : `A Chat commits to ${project.version_control === 'git' ? 'git and pushes' : 'SVN'}. ${model} drafts the message (${from(own.model, declared.model)}).`}
+                    </p>
+                </div>
+                <CommitStyleDialog project={project} declared={declared} />
+            </div>
+            {style === null ? (
+                <p className="text-sm text-muted-foreground">No style set: messages follow the recent history.</p>
+            ) : (
+                <div className="grid gap-1">
+                    <p className="text-xs text-muted-foreground">Style, {from(own.style, declared.style)}</p>
+                    <p className="rounded-lg bg-muted/50 px-3 py-2 font-mono text-xs whitespace-pre-wrap">{style}</p>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function CommitStyleDialog({ project, declared }: { project: ShowProps['project']; declared: CommitSetup }) {
+    const [open, setOpen] = useState(false);
+    const mineSet = project.commit.style !== null || project.commit.model !== null;
+    const [place, setPlace] = useState<'machine' | 'file'>(mineSet ? 'machine' : 'file');
+    const shown = place === 'machine' && mineSet ? project.commit : declared;
+    const [style, setStyle] = useState(shown.style ?? '');
+    const [model, setModel] = useState(shown.model ?? '');
+    const [saving, setSaving] = useState(false);
+    const id = useId();
+
+    const choose = (chosen: 'machine' | 'file') => {
+        const from = chosen === 'machine' ? project.commit : declared;
+        setPlace(chosen);
+        setStyle(from.style ?? '');
+        setModel(from.model ?? '');
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button type="button" variant="outline" size="xs">
+                    Change…
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-xl">
+                <form
+                    className="grid gap-4"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        router.put(
+                            `/projects/${project.id}/commit-setup`,
+                            { style, model, place },
+                            {
+                                preserveScroll: true,
+                                onStart: () => setSaving(true),
+                                onFinish: () => setSaving(false),
+                                onSuccess: () => setOpen(false),
+                            },
+                        );
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>How Commits are written</DialogTitle>
+                        <DialogDescription>
+                            Describe your commit convention in your own words, with an example if it helps. A
+                            Chat&apos;s Commit hands it to the model that drafts the message, along with the branch name
+                            and the recent commits.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <RadioGroup
+                        aria-label="Where the setting is kept"
+                        value={place}
+                        onValueChange={(chosen) => choose(chosen as 'machine' | 'file')}
+                        className="gap-1.5"
+                    >
+                        <div className="flex items-center gap-2">
+                            <RadioGroupItem id={`${id}-machine`} value="machine" />
+                            <Label htmlFor={`${id}-machine`} className="font-normal">
+                                On this machine only, over what the Project&apos;s file says
+                            </Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <RadioGroupItem id={`${id}-file`} value="file" />
+                            <Label htmlFor={`${id}-file`} className="font-normal">
+                                In <code className="font-mono text-xs">.loom/config.yaml</code>, shared with everyone
+                            </Label>
+                        </div>
+                    </RadioGroup>
+                    <div className="grid gap-1.5">
+                        <Label htmlFor={`${id}-style`}>Style</Label>
+                        <Textarea
+                            id={`${id}-style`}
+                            value={style}
+                            onChange={(event) => setStyle(event.target.value)}
+                            className="max-h-80 min-h-32 font-mono text-xs"
+                            placeholder={
+                                'e.g. Start with the ticket ID from the branch name, like ABC-123: Fix the parser.\nImperative subject under 72 characters; the body says why.'
+                            }
+                        />
+                        <p className="text-xs text-muted-foreground">Leave it empty to follow the recent history.</p>
+                    </div>
+                    <div className="grid gap-1.5">
+                        <Label htmlFor={`${id}-model`}>Model that drafts</Label>
+                        <Input
+                            id={`${id}-model`}
+                            value={model}
+                            onChange={(event) => setModel(event.target.value)}
+                            autoComplete="off"
+                            placeholder={project.commit.default_model}
+                            className="font-mono text-xs"
+                        />
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" disabled={saving}>
+                            Save
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'>) {
     const folder = project.folder;
 
@@ -431,6 +580,7 @@ function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'
                     {config.merge_via === 'pull_request' ? 'GitHub pull requests' : 'Local merge into your checkout'}
                 </Fact>
             </dl>
+            <CommitStyle project={project} declared={config.commit} />
             {config.gates.length === 0 ? (
                 <EmptyRow>No Gates declared. A change moves on without checks.</EmptyRow>
             ) : (

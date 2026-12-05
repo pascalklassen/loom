@@ -30,6 +30,11 @@ pub struct Session {
     /// Whether Loom kept the Session's Change. Sessions from before it did never had it kept.
     #[default]
     pub change_kept: bool,
+    /// Why the Chat's last Commit isn't published yet, until it is.
+    pub unpublished: Option<String>,
+    /// Whether that is because the remote moved ahead, so a Pull would help.
+    #[default]
+    pub unpublished_behind: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

@@ -44,7 +44,7 @@ pub fn database() -> String {
 }
 
 /// What every test application runs with. Tests that run the `loom` binary give it these too.
-pub const ENV: [(&str, &str); 21] = [
+pub const ENV: [(&str, &str); 23] = [
     ("APP_ENV", "testing"),
     // A key of the tests' own, so they run in a checkout that has no `.env`, such as a Worktree.
     ("APP_KEY", "base64:BBs/CvuPW5/jj8XKTiPpabiunUxCGtyU9vgiAXZXa6A="),
@@ -66,6 +66,12 @@ pub const ENV: [(&str, &str); 21] = [
     (
         "LOOM_CLAUDE_SCRIPT",
         concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/fake-claude.mjs"),
+    ),
+    // And for SVN's command-line client, which a test machine may not have.
+    ("LOOM_SVN_BIN", "node"),
+    (
+        "LOOM_SVN_SCRIPT",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/fake-svn.mjs"),
     ),
     // A Gate run by a Loom that `loom start` or the desktop app launched inherits these from it.
     ("LOOM_DETACHED", "false"),

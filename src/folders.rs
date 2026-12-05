@@ -57,6 +57,44 @@ fn describe(error: &io::Error) -> String {
     }
 }
 
+/// The version control `folder` is the root of: `git` for a repository, `svn` for a working copy.
+pub fn version_control_root(folder: &Path) -> Option<&'static str> {
+    if folder.join(".git").exists() {
+        Some("git")
+    } else if folder.join(".svn").is_dir() {
+        Some("svn")
+    } else {
+        None
+    }
+}
+
+/// The version control `path` is under, from the nearest folder up that is the root of one.
+pub fn version_control(path: &Path) -> Option<&'static str> {
+    path.ancestors().find_map(version_control_root)
+}
+
+/// Which of the folders inside `path` are roots of version control, by name. Gives up quietly at
+/// the timeout, since a badge is only a hint.
+pub async fn version_control_roots(path: &str, names: &[String], timeout: Duration) -> Vec<(String, &'static str)> {
+    let deadline = Instant::now() + timeout;
+    let folders: Vec<_> = names
+        .iter()
+        .map(|name| (name.clone(), Path::new(path).join(name)))
+        .collect();
+    let checked = tokio::task::spawn_blocking(move || {
+        folders
+            .into_iter()
+            .take_while(|_| Instant::now() < deadline)
+            .filter_map(|(name, folder)| version_control_root(&folder).map(|vcs| (name, vcs)))
+            .collect()
+    });
+
+    match tokio::time::timeout_at(deadline.into(), checked).await {
+        Ok(Ok(roots)) => roots,
+        _ => Vec::new(),
+    }
+}
+
 /// The roots of this machine's drives.
 #[cfg(windows)]
 pub fn drives() -> Vec<String> {

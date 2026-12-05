@@ -10,6 +10,12 @@ pub struct Loom {
     /// One argument put before Loom's own, for running a script as Claude Code in tests.
     #[env("LOOM_CLAUDE_SCRIPT")]
     pub claude_script: Option<String>,
+    /// The SVN command-line client Loom commits a Chat's work with in an SVN working copy.
+    #[env("LOOM_SVN_BIN", default = "svn")]
+    pub svn_bin: String,
+    /// One argument put before Loom's own, for running a script as `svn` in tests.
+    #[env("LOOM_SVN_SCRIPT")]
+    pub svn_script: Option<String>,
     /// Where Loom keeps what belongs to no Project, such as the folders of Project-less Chats.
     #[env("LOOM_HOME")]
     pub home: Option<String>,

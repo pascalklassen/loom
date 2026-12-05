@@ -952,6 +952,7 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
             .map(|tool| format!("mcp__loom__{tool}"))
             .collect(),
         disallowed_tools,
+        one_off: false,
     })
 }
 

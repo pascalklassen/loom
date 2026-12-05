@@ -2,6 +2,7 @@
 //! the remote or the issue tracker, and every Gate, is done here, by Loom itself.
 
 pub mod changes;
+pub mod commits;
 pub mod efforts;
 pub mod estimates;
 pub mod gates;
@@ -14,5 +15,6 @@ pub mod releases;
 pub mod snapshots;
 pub mod tracker;
 pub mod versioning;
+pub mod working_copy;
 
 pub use efforts::{message_sent, turn_ended};

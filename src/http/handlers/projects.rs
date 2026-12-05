@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::loom::Loom;
-use crate::factory::{efforts, git, project_config, releases, snapshots};
+use crate::factory::{commits, efforts, git, project_config, releases, snapshots};
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
@@ -163,6 +163,12 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
                     "error": project.snapshot_error,
                 })),
                 "efforts_refused": project.efforts_refused(),
+                "version_control": crate::folders::version_control(std::path::Path::new(&project.path)),
+                "commit": {
+                    "style": project.commit_style,
+                    "model": project.commit_model,
+                    "default_model": commits::DEFAULT_MODEL,
+                },
             }),
             config,
             chats,

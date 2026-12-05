@@ -177,13 +177,14 @@ fn definition(tool: &str) -> Value {
         ),
         "resolve_decision" => (
             "Resolve the Decision Loom started this Session for. Loom commits anything left uncommitted in \
-             this Worktree, merges it into the Map's branch, records the answer and reshapes the Map as the \
-             resolution says; no Draft is needed. Refer to every Decision by its title. After calling this, end \
-             your turn: if the merge conflicts, a message tells you what to do.",
+             this Worktree and merges it into the Map's branch, or for a prototype Decision moves it to a local \
+             Prototype branch that never merges. It records the answer and reshapes the Map as the resolution \
+             says; no Draft is needed. Refer to every Decision by its title. After calling this, end your turn: \
+             if the merge conflicts, a message tells you what to do.",
             json!({
                 "answer": {
                     "type": "string",
-                    "description": "The decision made, or what was found or done, in markdown. Refer to other Decisions by name.",
+                    "description": "The decision made, or what was found or done, in markdown; for a prototype, its verdict and the question it settled. Refer to other Decisions by name.",
                 },
                 "gist": { "type": "string", "description": "The answer in one line, as the Map lists it." },
                 "decisions": {
@@ -668,8 +669,8 @@ async fn resolve_decision(session: &Session, arguments: &Value) -> laravel::Resu
     maps::decision_resolved(&decision, resolution).await?;
 
     Ok(Outcome::done(
-        "Loom is merging your work into the Map's branch and resolving the Decision. End your turn now. If the \
-         merge conflicts, a message will tell you what to do.",
+        "Loom is taking your work, into the Map's branch or for a prototype onto a Prototype branch, and \
+         resolving the Decision. End your turn now. If the merge conflicts, a message will tell you what to do.",
     ))
 }
 

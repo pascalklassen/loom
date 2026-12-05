@@ -215,6 +215,22 @@ impl ProjectConfig {
         }
     }
 
+    /// A Decision's Session: an AFK one runs in auto mode, since nobody is there to approve its
+    /// edits, unless the Project declares the Decision Stage's permission mode itself.
+    pub fn decision_stage(&self, hitl: bool) -> StageSetup {
+        let mut setup = self.stage("decision");
+        let declares_mode = self
+            .stages
+            .get("decision")
+            .is_some_and(|declared| declared.permission_mode.is_some());
+
+        if !hitl && !declares_mode {
+            setup.permission_mode = "auto".to_owned();
+        }
+
+        setup
+    }
+
     pub fn gates_for(&self, when: &str) -> Vec<Gate> {
         self.gates.iter().filter(|gate| gate.when == when).cloned().collect()
     }
@@ -875,6 +891,24 @@ mod tests {
             ("house:wayfinder", "acceptEdits", Some("opus"), Some("high"))
         );
         assert!(parse_config("stages:\n  decisions:\n    skill: x\n").is_err());
+    }
+
+    #[test]
+    fn an_afk_decision_runs_in_auto_mode_unless_the_decision_stage_says_otherwise() {
+        let config = config_from("");
+
+        assert_eq!(config.decision_stage(false).permission_mode, "auto");
+        assert_eq!(config.decision_stage(true).permission_mode, "default");
+
+        let config = config_from("stages:\n  decision:\n    skill: house:wayfinder\n");
+
+        assert_eq!(config.decision_stage(false).permission_mode, "auto");
+        assert_eq!(config.decision_stage(false).skill, "house:wayfinder");
+
+        let config = config_from("stages:\n  decision:\n    permission_mode: acceptEdits\n");
+
+        assert_eq!(config.decision_stage(false).permission_mode, "acceptEdits");
+        assert_eq!(config.decision_stage(true).permission_mode, "acceptEdits");
     }
 
     #[test]

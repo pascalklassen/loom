@@ -2,7 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 use laravel::{Application, inertia};
 
-use crate::factory::efforts;
+use crate::factory::{efforts, maps};
 use crate::http::middleware::HandleInertiaRequests;
 use crate::sessions::SessionHub;
 use crate::updates::Updates;
@@ -23,6 +23,10 @@ pub fn configure() -> ApplicationBuilder {
             ticks
                 .every(1.minutes(), efforts::start_held_tickets)
                 .name("start-held-tickets")
+                .when(|host| host.is_server());
+            ticks
+                .every(1.minutes(), maps::start_held_decisions)
+                .name("start-held-decisions")
                 .when(|host| host.is_server());
             ticks
                 .every(10.seconds(), install_waiting_update)

@@ -363,7 +363,7 @@ async fn a_map_is_charted_sent_back_and_approved(app: Application) {
                 decision_kind::RESEARCH,
                 false,
                 vec![],
-                decision_state::OPEN
+                decision_state::RUNNING
             ),
             (
                 2,
@@ -479,7 +479,11 @@ async fn ending_a_map_drops_its_pending_draft(app: Application) {
 
 /// A Map charted with these Decisions and approved, so it is finding its way.
 async fn wayfinding(app: &Application, name: &str, decisions: Value) -> Map {
-    let map = start_map(app, name, &[]).await;
+    wayfinding_with(app, name, &[], decisions).await
+}
+
+async fn wayfinding_with(app: &Application, name: &str, loom_files: &[(&str, &str)], decisions: Value) -> Map {
+    let map = start_map(app, name, loom_files).await;
     let chart = chart_session(map.id).await;
     session_in_state(chart.id, state::IDLE).await;
 
@@ -498,6 +502,16 @@ fn grilling(title: &str, blocked_by: &[i64]) -> Value {
         "question": format!("{title}?"),
         "kind": "grilling",
         "hitl": true,
+        "blocked_by": blocked_by,
+    })
+}
+
+fn research(title: &str, blocked_by: &[i64]) -> Value {
+    json!({
+        "title": title,
+        "question": format!("{title}?"),
+        "kind": "research",
+        "hitl": false,
         "blocked_by": blocked_by,
     })
 }
@@ -603,9 +617,9 @@ async fn starting_a_hitl_decision_opens_its_session_in_a_worktree_cut_from_the_m
         .assert_inertia()
         .equals("decisions.frontier.1.title", "Plugin API shape")
         .equals("decisions.frontier.1.state", decision_state::RUNNING)
-        .equals("sessions.1.id", session.id)
-        .equals("sessions.1.kind", kind::DECISION)
-        .equals("sessions.1.details.branch", &branch);
+        .equals("sessions.2.id", session.id)
+        .equals("sessions.2.kind", kind::DECISION)
+        .equals("sessions.2.details.branch", &branch);
 
     // Started once only; and neither a blocked nor an AFK Decision is the user's to start.
     for title in ["Plugin API shape", "Sandbox spike", "Which sandbox"] {
@@ -621,14 +635,11 @@ async fn starting_a_hitl_decision_opens_its_session_in_a_worktree_cut_from_the_m
             .count()
             .await
             .unwrap(),
-        1
+        2,
+        "the user's Decision, and the AFK one Loom started itself"
     );
     assert_eq!(
         decision_titled(map.id, "Sandbox spike").await.state,
-        decision_state::OPEN
-    );
-    assert_eq!(
-        decision_titled(map.id, "Which sandbox").await.state,
         decision_state::OPEN
     );
 }
@@ -657,6 +668,15 @@ async fn a_decision_runs_as_the_projects_stages_decision_says(app: Application) 
             .as_str()
             .unwrap()
             .starts_with("/house:wayfinder resolve Plugin API shape")
+    );
+
+    let afk = decision_titled(map.id, "Which sandbox").await;
+    let afk_session = Session::find_or_fail(afk.session_id.expect("Loom started the AFK Decision"))
+        .await
+        .unwrap();
+    assert_eq!(
+        afk_session.permission_mode, "acceptEdits",
+        "a declared permission mode holds for AFK Decisions too"
     );
 }
 
@@ -821,6 +841,296 @@ async fn ending_a_map_ends_its_decision_sessions_and_removes_their_worktrees_and
         "the Map's and its Decision's branches are left behind"
     );
     assert_eq!(resolve(&app, &session, "Too late").await["isError"], true);
+}
+
+async fn running(map_id: i64, title: &str) -> Decision {
+    eventually("the Decision to start", async || {
+        Some(decision_titled(map_id, title).await).filter(|decision| decision.state == decision_state::RUNNING)
+    })
+    .await
+}
+
+async fn decision_sessions(map_id: i64) -> Vec<Session> {
+    Session::query()
+        .filter(Session::map_id.eq(map_id) & Session::kind.eq(kind::DECISION))
+        .order_by(Session::id.asc())
+        .get()
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn afk_decisions_start_by_themselves_up_to_the_parallel_limit_and_hitl_ones_wait(app: Application) {
+    let map = wayfinding_with(
+        &app,
+        "decision-afk",
+        &[(
+            "config.yaml",
+            "base_branch: main
+parallel_tickets: 2
+",
+        )],
+        json!([
+            research("Which sandbox", &[]),
+            research("Sandbox prior art", &[]),
+            research("Sandbox licences", &[]),
+            grilling("Plugin API shape", &[]),
+            research("Plugin loading", &[4]),
+        ]),
+    )
+    .await;
+
+    let states = async || {
+        let mut states = Vec::new();
+        for title in [
+            "Which sandbox",
+            "Sandbox prior art",
+            "Sandbox licences",
+            "Plugin API shape",
+            "Plugin loading",
+        ] {
+            states.push(decision_titled(map.id, title).await.state);
+        }
+        states
+    };
+    assert_eq!(
+        states().await,
+        [
+            decision_state::RUNNING,
+            decision_state::RUNNING,
+            decision_state::OPEN,
+            decision_state::OPEN,
+            decision_state::OPEN,
+        ],
+        "two AFK Decisions start, no more; the HITL one waits for the user"
+    );
+
+    let first = decision_titled(map.id, "Which sandbox").await;
+    let session = session_in_state(first.session_id.unwrap(), state::IDLE).await;
+    assert_eq!(session.kind, kind::DECISION);
+    assert_eq!(session.decision_id, Some(first.id));
+    assert_eq!(session.cwd, first.worktree_path.clone().unwrap());
+    assert_eq!(
+        session.permission_mode, "auto",
+        "nobody is there to approve an AFK Decision's edits"
+    );
+    let prompt = transcript(session.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        prompt.starts_with(
+            "/loom:wayfinder resolve Which sandbox
+"
+        ),
+        "{prompt}"
+    );
+    assert!(prompt.contains("Kind: research, AFK"), "{prompt}");
+
+    resolve(&app, &session, "Wasmtime").await;
+    resolved(map.id, "Which sandbox").await;
+    running(map.id, "Sandbox licences").await;
+
+    assert_eq!(
+        states().await,
+        [
+            decision_state::RESOLVED,
+            decision_state::RUNNING,
+            decision_state::RUNNING,
+            decision_state::OPEN,
+            decision_state::OPEN,
+        ],
+        "the resolution makes room for the next AFK Decision"
+    );
+    assert_eq!(decision_sessions(map.id).await.len(), 3);
+
+    // Running HITL Decisions are the user's to start, and don't count against the limit.
+    let (_, hitl_session) = start_decision(&app, map.id, "Plugin API shape").await;
+    assert_eq!(hitl_session.permission_mode, "default");
+    resolve(&app, &hitl_session, "A narrow API").await;
+    resolved(map.id, "Plugin API shape").await;
+
+    assert_eq!(
+        decision_titled(map.id, "Plugin loading").await.state,
+        decision_state::OPEN,
+        "two AFK Decisions are still running"
+    );
+
+    let second = decision_titled(map.id, "Sandbox prior art").await;
+    let second_session = session_in_state(second.session_id.unwrap(), state::IDLE).await;
+    // Unblocked by the HITL Decision, the AFK one starts once there's room.
+    resolve(&app, &second_session, "Nothing to reuse").await;
+    resolved(map.id, "Sandbox prior art").await;
+    running(map.id, "Plugin loading").await;
+}
+
+#[laravel::test]
+async fn afk_decisions_wait_while_the_usage_limit_is_reached_and_start_once_it_resets(app: Application) {
+    app.post("/chats")
+        .json(json!({ "prompt": "hit the limit" }))
+        .await
+        .assert_redirect();
+    session_in_state(latest_session().await.id, state::INTERRUPTED).await;
+
+    let map = wayfinding(&app, "decision-held", json!([research("Which sandbox", &[])])).await;
+
+    assert_eq!(
+        decision_titled(map.id, "Which sandbox").await.state,
+        decision_state::OPEN
+    );
+    app.tick("start-held-decisions").await.unwrap();
+    assert_eq!(
+        decision_titled(map.id, "Which sandbox").await.state,
+        decision_state::OPEN,
+        "still held while the limit is reached"
+    );
+    assert!(decision_sessions(map.id).await.is_empty());
+
+    app.travel(2.hours());
+    app.tick("start-held-decisions").await.unwrap();
+
+    let decision = decision_titled(map.id, "Which sandbox").await;
+    assert_eq!(decision.state, decision_state::RUNNING);
+    assert_eq!(decision_sessions(map.id).await.len(), 1);
+}
+
+fn prototype(title: &str, blocked_by: &[i64]) -> Value {
+    json!({
+        "title": title,
+        "question": format!("{title}?"),
+        "kind": "prototype",
+        "hitl": true,
+        "blocked_by": blocked_by,
+    })
+}
+
+/// A wayfinding Map whose repository has a bare `origin`, so a test can tell what was pushed.
+async fn wayfinding_with_origin(app: &Application, name: &str, decisions: Value) -> (Map, std::path::PathBuf) {
+    let checkout = repository(name);
+    let origin = std::env::temp_dir().join(format!("loom-test-{name}-origin-{}", laravel::str::random(8)));
+    git(
+        &checkout,
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    git(&checkout, &["remote", "add", "origin", &origin.display().to_string()]);
+    git(&checkout, &["push", "-q", "origin", "main"]);
+
+    let project = register(app, &checkout).await;
+    let map = post_map(app, &project).await;
+    let chart = chart_session(map.id).await;
+    session_in_state(chart.id, state::IDLE).await;
+
+    let mut chart_with = charted("Loom loads plugins.");
+    chart_with["decisions"] = decisions;
+    let submitted = call_tool(app, &chart, "submit_map", chart_with).await;
+    assert_eq!(submitted["isError"], false, "{submitted}");
+    decide(app, &pending_draft(map.id).await, json!({ "decision": "approve" })).await;
+
+    (Map::find_or_fail(map.id).await.unwrap(), origin)
+}
+
+#[laravel::test]
+async fn resolving_a_prototype_decision_moves_its_code_to_a_local_prototype_branch(app: Application) {
+    let (map, origin) = wayfinding_with_origin(
+        &app,
+        "decision-prototype",
+        json!([prototype("Sandbox spike", &[]), grilling("Plugin API shape", &[1])]),
+    )
+    .await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let repository = Path::new(&project.path);
+    let map_head = git(repository, &["rev-parse", &map.branch]);
+
+    let (decision, session) = start_decision(&app, map.id, "Sandbox spike").await;
+    let worktree = decision.worktree_path.clone().unwrap();
+    let branch = decision.branch.clone().unwrap();
+    commit_file(&worktree, "prototype/sandbox.html", "<p>PROTOTYPE</p>\n");
+    std::fs::write(Path::new(&worktree).join("prototype/notes.md"), "Starts in 4ms.\n").unwrap();
+
+    let resolution = call_tool(
+        &app,
+        &session,
+        "resolve_decision",
+        json!({ "answer": "The sandbox starts in 4ms: fast enough.", "gist": "Fast enough" }),
+    )
+    .await;
+    assert_eq!(resolution["isError"], false, "{resolution}");
+    let decision = resolved(map.id, "Sandbox spike").await;
+
+    let prototype_branch = format!("prototype/{}-sandbox-spike", map.slug);
+    assert_eq!(decision.prototype_branch.as_deref(), Some(prototype_branch.as_str()));
+    assert_eq!(
+        decision.answer.as_deref(),
+        Some("The sandbox starts in 4ms: fast enough.")
+    );
+    for file in ["prototype/sandbox.html", "prototype/notes.md"] {
+        assert!(
+            !git(repository, &["ls-tree", "-r", "--name-only", &prototype_branch, file]).is_empty(),
+            "{file} is on the Prototype branch, committed or not"
+        );
+    }
+
+    assert_eq!(
+        git(repository, &["rev-parse", &map.branch]),
+        map_head,
+        "nothing new on the Map's branch"
+    );
+    assert!(!Path::new(&map.worktree_path).join("prototype").exists());
+    assert_eq!(session_in_state(session.id, state::ENDED).await.state, state::ENDED);
+    eventually("the Decision's Worktree and branch to be removed", async || {
+        let branch_left = git(repository, &["branch", "--list", &branch]);
+
+        (!Path::new(&worktree).exists() && branch_left.is_empty()).then_some(())
+    })
+    .await;
+    assert_eq!(
+        git(&origin, &["branch", "--list", "prototype/*"]),
+        "",
+        "Prototype branches are never pushed"
+    );
+    assert_eq!(Map::find_or_fail(map.id).await.unwrap().error, None);
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("decisions.so_far.0.title", "Sandbox spike")
+        .equals("decisions.so_far.0.gist", "Fast enough")
+        .equals("decisions.so_far.0.prototype_branch", &prototype_branch)
+        .equals("decisions.frontier.0.title", "Plugin API shape");
+
+    // The next Decision starts from the Map's branch, which the prototype never joined.
+    let (next, _) = start_decision(&app, map.id, "Plugin API shape").await;
+    assert!(!Path::new(&next.worktree_path.unwrap()).join("prototype").exists());
+}
+
+#[laravel::test]
+async fn ending_a_map_deletes_its_prototype_branches(app: Application) {
+    let map = wayfinding(&app, "decision-prototype-end", json!([prototype("Sandbox spike", &[])])).await;
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let (decision, session) = start_decision(&app, map.id, "Sandbox spike").await;
+    commit_file(
+        &decision.worktree_path.unwrap(),
+        "prototype/sandbox.html",
+        "<p>PROTOTYPE</p>\n",
+    );
+    resolve(&app, &session, "Fast enough").await;
+    let decision = resolved(map.id, "Sandbox spike").await;
+    let prototype_branch = decision.prototype_branch.expect("a Prototype branch");
+    assert_eq!(
+        git(Path::new(&project.path), &["branch", "--list", &prototype_branch]).trim_start_matches(['*', '+', ' ']),
+        prototype_branch
+    );
+
+    app.delete(format!("/maps/{}", map.id)).await.assert_redirect();
+    let ended = settled(map.id).await;
+
+    assert_eq!(ended.error, None);
+    assert_eq!(
+        git(Path::new(&project.path), &["branch", "--list", "prototype/*"]),
+        "",
+        "the Prototype branch is left behind"
+    );
+    assert_eq!(git(Path::new(&project.path), &["branch", "--list", "loom/*"]), "");
 }
 
 /// Resolves the Decision with a resolution that also reshapes the Map, and waits until it is resolved.

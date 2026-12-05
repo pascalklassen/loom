@@ -109,6 +109,42 @@ pub fn git(cwd: &std::path::Path, arguments: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
+/// A git repository whose `main` tracks a bare `origin`, standing in for a remote.
+pub fn repository_with_remote(name: &str) -> (PathBuf, PathBuf) {
+    let work = repository(name);
+    let remote = work.with_file_name(format!("{}-origin.git", work.file_name().unwrap().to_string_lossy()));
+
+    git(
+        work.parent().unwrap(),
+        &["init", "-q", "--bare", "-b", "main", &remote.display().to_string()],
+    );
+    git(&work, &["remote", "add", "origin", &remote.display().to_string()]);
+    git(&work, &["push", "-q", "-u", "origin", "main"]);
+
+    (work, remote)
+}
+
+/// Someone else pushed to the remote's `main` since the working copy last fetched it.
+pub fn push_from_elsewhere(remote: &std::path::Path, file: &str, contents: &str) {
+    let other = std::env::temp_dir().join(format!("loom-test-elsewhere-{}", laravel::str::random(8)));
+    git(
+        remote.parent().unwrap(),
+        &[
+            "clone",
+            "-q",
+            &remote.display().to_string(),
+            &other.display().to_string(),
+        ],
+    );
+    git(&other, &["config", "user.email", "other@example.test"]);
+    git(&other, &["config", "user.name", "Someone Else"]);
+    git(&other, &["config", "commit.gpgsign", "false"]);
+    std::fs::write(other.join(file), contents).unwrap();
+    git(&other, &["add", "-A"]);
+    git(&other, &["commit", "-q", "-m", "Elsewhere"]);
+    git(&other, &["push", "-q", "origin", "main"]);
+}
+
 /// A plain folder that is no git repository, such as an SVN working copy, for tests that need a
 /// Folder Project. It holds a fake `.svn` folder and a `src` folder with one file.
 pub fn plain_folder(name: &str) -> PathBuf {

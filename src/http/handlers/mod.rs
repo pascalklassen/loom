@@ -24,6 +24,7 @@ pub mod map_errors;
 pub mod maps;
 pub mod mcp;
 pub mod project_commit_setups;
+pub mod project_pulls;
 pub mod project_snapshot_paths;
 pub mod projects;
 pub mod release_approvals;

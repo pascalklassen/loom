@@ -6,9 +6,9 @@ use laravel::model::update;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::git;
 use super::project_config::{self, CommitSetup};
 use super::working_copy::{Entry, GitCopy, Pulled, Status, Unpublished, Vcs, WorkingCopy};
+use super::{checkout, git};
 use crate::claude::{Block, Claude, Incoming, Output, Role, protocol};
 use crate::models::session::{kind, state};
 use crate::models::{Account, ChangedFile, Project, Session, TranscriptEvent};
@@ -151,6 +151,7 @@ pub async fn draft(session: &Session, paths: &[String]) -> laravel::Result<Strin
 /// later one succeeds.
 pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>) -> laravel::Result<Value> {
     let target = target(session).await?;
+    checkout::forget(&target.project.path);
     ensure_committable(&target).await?;
 
     let working_copy = &target.working_copy;
@@ -218,6 +219,7 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
 /// Pushes what an earlier Commit couldn't.
 pub async fn retry_push(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
     let target = target(session).await?;
+    checkout::forget(&target.project.path);
 
     let WorkingCopy::Git(git) = &target.working_copy else {
         laravel::abort!(409, "Only git pushes; in SVN, commit again.");
@@ -237,6 +239,7 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
     }
 
     let target = target(session).await?;
+    checkout::forget(&target.project.path);
     let working_copy = &target.working_copy;
     let pulled = match working_copy.pull().await {
         Ok(pulled) => pulled,
@@ -265,13 +268,7 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
                 push_and_tell(hub, session, git, "Pulled, and pushed").await?;
             }
 
-            let task = format!(
-                "Loom rebased this branch onto the remote's new commits. Uncommitted edits it stashed for the \
-                 rebase conflicted when they came back, in: {}. git still keeps them in the stash. Resolve the \
-                 conflict markers in those files, keeping both sides' intent, run `git restore --staged` on them, \
-                 and once they are right, drop the stash with `git stash drop`. Don't commit or push.",
-                files.join(", ")
-            );
+            let task = stash_conflict_task(&files);
             hand_to_a_chat(hub, session, &target.project, &files, None, &task).await
         }
     }
@@ -295,7 +292,7 @@ async fn push_and_tell(hub: &SessionHub, session: &Session, git: &GitCopy, done:
 
 /// What is left to publish after a Pull stopped on conflicts, and what Claude Code is asked to do.
 fn conflict_task(vcs: Vcs, files: &[String]) -> (Unpublished, String) {
-    let listed = files.join(", ");
+    let resolve = resolve_task(vcs, files);
 
     match vcs {
         Vcs::Git => (
@@ -305,24 +302,44 @@ fn conflict_task(vcs: Vcs, files: &[String]) -> (Unpublished, String) {
                         .to_owned(),
                 behind: false,
             },
-            format!(
-                "Loom pulled the remote's new commits by rebasing this branch onto them, and the rebase stopped on \
-                 conflicts in: {listed}. Resolve the conflicts, keeping both sides' intent, then finish the rebase \
-                 with `GIT_EDITOR=true git rebase --continue`. Don't push: Loom publishes the work once you're done."
-            ),
+            format!("{resolve} Don't push: Loom publishes the work once you're done."),
         ),
         Vcs::Svn => (
             Unpublished {
                 error: "The pull left conflicts. Once they are resolved, commit again.".to_owned(),
                 behind: false,
             },
-            format!(
-                "Loom ran `svn update`, which left conflicts in: {listed}. Resolve them, keeping both sides' intent, \
-                 and mark each one resolved with `svn resolve --accept working <path>`. Don't commit: Loom commits \
-                 the work once you're done."
-            ),
+            format!("{resolve} Don't commit: Loom commits the work once you're done."),
         ),
     }
+}
+
+/// How Claude Code resolves the conflicts a Pull stopped on.
+pub(super) fn resolve_task(vcs: Vcs, files: &[String]) -> String {
+    let listed = files.join(", ");
+
+    match vcs {
+        Vcs::Git => format!(
+            "Loom pulled the remote's new commits by rebasing this branch onto them, and the rebase stopped on \
+             conflicts in: {listed}. Resolve the conflicts, keeping both sides' intent, then finish the rebase with \
+             `GIT_EDITOR=true git rebase --continue`."
+        ),
+        Vcs::Svn => format!(
+            "Loom ran `svn update`, which left conflicts in: {listed}. Resolve them, keeping both sides' intent, and \
+             mark each one resolved with `svn resolve --accept working <path>`."
+        ),
+    }
+}
+
+/// How Claude Code brings back the user's edits a Pull stashed, which conflicted coming back.
+pub(super) fn stash_conflict_task(files: &[String]) -> String {
+    format!(
+        "Loom rebased this branch onto the remote's new commits. Uncommitted edits it stashed for the rebase \
+         conflicted when they came back, in: {}. git still keeps them in the stash. Resolve the conflict markers in \
+         those files, keeping both sides' intent, run `git restore --staged` on them, and once they are right, drop \
+         the stash with `git stash drop`. Don't commit or push.",
+        files.join(", ")
+    )
 }
 
 /// Asks the Chat to resolve conflicts a Pull left. An Ended Chat can't be asked, so a new Chat in

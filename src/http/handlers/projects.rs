@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::loom::Loom;
-use crate::factory::{commits, efforts, git, project_config, releases, snapshots};
+use crate::factory::{checkout, commits, efforts, git, project_config, releases, snapshots};
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
@@ -169,6 +169,8 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
         .get()
         .await?;
 
+    let standing_of = project.clone();
+
     Ok(inertia::render(
         "Projects/Show",
         props! {
@@ -188,6 +190,9 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
                     "model": project.commit_model,
                     "default_model": commits::DEFAULT_MODEL,
                 },
+            }),
+            checkout => inertia::defer(async move || {
+                Ok::<_, laravel::Error>(checkout::standing(&standing_of).await)
             }),
             config,
             chats,

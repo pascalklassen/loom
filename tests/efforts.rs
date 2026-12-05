@@ -2412,6 +2412,51 @@ async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: 
 }
 
 #[laravel::test]
+async fn a_merged_pull_request_says_why_the_checkout_was_left_behind(app: Application) {
+    let effort = start_effort(&app, "fast-forward", &[]).await;
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    let checkout = Path::new(&project.path);
+    let origin = checkout.with_extension("origin.git");
+    git(
+        checkout,
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    // A GitHub origin that takes pushes only, so the merge lands but the checkout can't fetch it.
+    let github = "git@github.com:acme/widgets.git";
+    git(checkout, &["remote", "add", "origin", github]);
+    git(
+        checkout,
+        &["config", &format!("url.{}.pushInsteadOf", origin.display()), github],
+    );
+    git(checkout, &["config", "core.sshCommand", "false"]);
+    git(checkout, &["push", "-q", "origin", "main"]);
+    std::fs::write(
+        checkout.join(".git/fake-github.json"),
+        json!({ "pulls": [{ "number": 7, "head": effort.branch }] }).to_string(),
+    )
+    .unwrap();
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::MERGE, pr_number: 7_i64 })
+        .await
+        .unwrap();
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+    assert_eq!(git(&origin, &["show", "main:greeting.txt"]), "Hello");
+    let failed = merged.fast_forward_failed.unwrap();
+    assert!(failed.starts_with("Loom couldn't fetch from origin"), "{failed}");
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.fast_forward_failed", failed);
+}
+
+#[laravel::test]
 async fn one_ticket_at_a_time_runs_in_the_efforts_worktree_and_its_gates_run_there(app: Application) {
     let effort = start_effort(
         &app,

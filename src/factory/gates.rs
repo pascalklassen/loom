@@ -34,7 +34,8 @@ pub enum Checked {
 }
 
 impl Checked {
-    fn announce(self, hub: &SessionHub) {
+    /// Tells the pages that what this names changed.
+    pub fn announce(self, hub: &SessionHub) {
         match self {
             Self::Effort { effort_id, .. } => hub.changed("efforts", effort_id),
             Self::Release(release_id) => hub.changed("releases", release_id),

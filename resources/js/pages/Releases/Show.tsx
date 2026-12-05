@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { BumpSelect } from '@/components/BumpSelect';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { GateNotRun, GateRunItem } from '@/components/effort/GateRuns';
+import { FastForwardFailed } from '@/components/FastForwardFailed';
 import { Markdown } from '@/components/Markdown';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -180,6 +181,10 @@ export default function Show({
 
             <PageBody>
                 <p className="-mb-4 text-sm text-muted-foreground">{stateDescriptions[release.state]}</p>
+
+                {release.fast_forward_failed !== null && (
+                    <FastForwardFailed reason={release.fast_forward_failed} projectId={project.id} />
+                )}
 
                 {release.error !== null && (
                     <Alert variant="destructive">

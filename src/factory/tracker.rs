@@ -945,6 +945,7 @@ mod tests {
             pr_url: None,
             busy: None,
             error: None,
+            fast_forward_failed: None,
             created_at: Timestamp::UNIX_EPOCH,
             updated_at: Timestamp::UNIX_EPOCH,
             __connection: Default::default(),

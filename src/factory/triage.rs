@@ -908,6 +908,7 @@ pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
 
     Ok(Some(json!({
         "id": triage.id,
+        "project_id": triage.project_id,
         "issue_number": triage.issue_number,
         "title": triage.title,
         "issue_url": tracker::issue_url(&config, Some(triage.issue_number)),
@@ -915,6 +916,7 @@ pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
         "outcome": triage.outcome,
         "busy": triage.busy,
         "error": triage.error,
+        "fast_forward_failed": triage.fast_forward_failed,
         "pr_url": triage.pr_url,
         "drafts": drafts,
     })))

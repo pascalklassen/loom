@@ -1,6 +1,7 @@
-// Stands in for the GitHub CLI in tests, for the issues and labels Triage reads and writes. It keeps
-// a repository's GitHub in `fake-github.json` in the repository's git folder, which a test writes
-// to put a repository on GitHub: `{ "issues": [], "labels": [] }`. Without that file, or for a
+// Stands in for the GitHub CLI in tests, for the issues and labels Triage reads and writes, and the
+// pull requests Loom merges. It keeps a repository's GitHub in `fake-github.json` in the
+// repository's git folder, which a test writes to put a repository on GitHub:
+// `{ "issues": [], "labels": [], "pulls": [{ "number": 7, "head": "loom/x" }] }`. Without that file, or for a
 // command it doesn't know, it fails as `gh` does for a repository that isn't on GitHub. Each command
 // that changes GitHub is logged in the file's `log`. One that only reads leaves the file alone, so
 // it can't undo a change that runs alongside it, as Loom's background read of the Issues might.
@@ -116,6 +117,14 @@ switch (`${noun} ${verb}`) {
     case 'label create':
         github.labels.push(rest[0]);
         break;
+    case 'pr merge': {
+        // Lands the pull request's branch on its base, as a fast-forward of the remote's branch.
+        const pull = (github.pulls ?? []).find((pull) => pull.number === Number(rest[0])) ?? fail(`no pull request ${rest[0]}`);
+        execFileSync('git', ['push', '-q', 'origin', `refs/heads/${pull.head}:refs/heads/${pull.base ?? 'main'}`], {
+            stdio: 'ignore',
+        });
+        break;
+    }
     default:
         fail(`fake gh: unsupported command: ${args.join(' ')}`);
 }

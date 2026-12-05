@@ -49,6 +49,7 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
                 "state": map.state,
                 "busy": map.busy,
                 "error": map.error,
+                "fast_forward_failed": map.fast_forward_failed,
                 "ended_at": map.ended_at,
                 "destination": map.destination,
                 "notes": map.notes,

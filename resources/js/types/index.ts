@@ -426,6 +426,8 @@ export type Effort = {
     issue_url: string | null;
     busy: string | null;
     error: string | null;
+    /** Why the checkout's Base branch was left behind after the Effort merged. */
+    fast_forward_failed: string | null;
     spec: {
         title: string;
         body: string;
@@ -512,6 +514,8 @@ export type Release = {
     url: string | null;
     busy: string | null;
     error: string | null;
+    /** Why the checkout's Base branch was left behind after the version commit was pushed. */
+    fast_forward_failed: string | null;
     published_at: string | null;
     created_at: string;
 };
@@ -578,6 +582,7 @@ export type TriageOutcomePayload = { category: IssueCategory; state: IssueState;
 /** The Triage a Session works on, as its page shows it. */
 export type SessionTriage = {
     id: number;
+    project_id: number;
     issue_number: number;
     title: string;
     issue_url: string | null;
@@ -585,6 +590,8 @@ export type SessionTriage = {
     outcome: IssueState | null;
     busy: string | null;
     error: string | null;
+    /** Why the checkout's Base branch was left behind after the Triage's documents landed. */
+    fast_forward_failed: string | null;
     pr_url: string | null;
     /** Newest first. */
     drafts: Draft[];

@@ -119,6 +119,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "branch": effort.branch,
                 "busy": effort.busy,
                 "error": effort.error,
+                "fast_forward_failed": effort.fast_forward_failed,
                 "spec": spec,
                 "review": review,
                 "pr": pr,

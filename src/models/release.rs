@@ -18,6 +18,8 @@ pub struct Release {
     pub url: Option<String>,
     pub busy: Option<String>,
     pub error: Option<String>,
+    /// Why the Project's checkout wasn't Fast-forwarded after this landed on the remote's Base branch.
+    pub fast_forward_failed: Option<String>,
     pub published_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

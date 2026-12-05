@@ -11,7 +11,7 @@ use tokio::sync::OwnedMutexGuard;
 use super::estimates;
 use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
-use super::{gates, git, github, links, snapshots, tracker};
+use super::{checkout, gates, git, github, links, snapshots, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
@@ -1484,8 +1484,8 @@ pub(super) async fn land(landing: &Landing<'_>, project: &Project, config: &Proj
     }
 }
 
-/// Pushes the branch's last commits, Loom's Tracker commits among them, merges its pull request
-/// and deletes the branch from the remote.
+/// Pushes the branch's last commits, Loom's Tracker commits among them, merges its pull request,
+/// deletes the branch from the remote and Fast-forwards the checkout's Base branch.
 async fn merge_pull_request(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     let Some(pr_number) = landing.pr_number else {
         return Err(laravel::Error::msg("The pull request isn't open yet."));
@@ -1494,10 +1494,8 @@ async fn merge_pull_request(landing: &Landing<'_>, project: &Project, config: &P
     git::output(landing.worktree, &["push", "origin", landing.branch]).await?;
     github::merge_pull_request(landing.worktree, pr_number, &config.merge_method).await?;
     let _ = git::run(&project.path, &["push", "origin", "--delete", landing.branch]).await;
-    // The user's own checkout is theirs: Loom only brings the remote's state in.
-    let _ = git::run(&project.path, &["fetch", "origin", "--prune"]).await;
 
-    Ok(())
+    checkout::fast_forward_after(landing.checked, project, &config.base_branch).await
 }
 
 /// Merges the branch into the Base branch in the Project's own checkout, by the Project's merge

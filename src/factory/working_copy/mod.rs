@@ -1,4 +1,4 @@
-//! The Project's own checkout as a Chat's Commit and Pull see it: a git repository or an SVN
+//! The Project's own checkout as a Chat's Commit and a Pull see it: a git repository or an SVN
 //! working copy, driven with the user's own credentials and never prompting for them (ADR 0008).
 
 mod git;
@@ -88,6 +88,22 @@ pub enum Pulled {
     StashConflicts(Vec<String>),
 }
 
+/// Where the working copy stands against its remote, as the Project page shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Standing {
+    pub vcs: Vcs,
+    /// git's current branch, or where in the SVN repository the working copy is.
+    pub branch: Option<String>,
+    /// What the git branch tracks, such as `origin/main`.
+    pub upstream: Option<String>,
+    /// The commits the git branch lacks, or the paths out of date in SVN.
+    pub behind: Option<u64>,
+    /// The commits the git branch has that its upstream doesn't.
+    pub ahead: Option<u64>,
+    /// Why Loom couldn't ask the remote just now, so the counts are what it knew before.
+    pub error: Option<String>,
+}
+
 /// The Project's folder as a git repository or an SVN working copy. Each does every step its own
 /// way; pushing is git's alone, since an SVN commit already publishes.
 pub enum WorkingCopy {
@@ -160,6 +176,14 @@ impl WorkingCopy {
         match self {
             Self::Git(git) => git.commit(entries, message).await.map_err(Unpublished::failed),
             Self::Svn(svn) => svn.commit(entries, message).await,
+        }
+    }
+
+    /// Asks the remote what is new and says how far the working copy is behind and ahead of it.
+    pub async fn standing(&self) -> Standing {
+        match self {
+            Self::Git(git) => git.standing().await,
+            Self::Svn(svn) => svn.standing().await,
         }
     }
 

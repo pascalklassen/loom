@@ -6,7 +6,9 @@ use std::path::Path;
 use laravel::prelude::*;
 use laravel::process::{Process, ProcessResult};
 
-use super::{Entry, Pulled, Status, TempFile, Unpublished, failure, output_of, process_error, untracked_diff};
+use super::{
+    Entry, Pulled, Standing, Status, TempFile, Unpublished, Vcs, failure, output_of, process_error, untracked_diff,
+};
 use crate::config::loom::Loom;
 
 pub struct SvnCopy {
@@ -226,6 +228,24 @@ impl SvnCopy {
         recorded
     }
 
+    /// Asks the server which paths have changed there since the working copy was last updated.
+    pub(super) async fn standing(&self) -> Standing {
+        let (behind, error) = match self.run(&["status", "--show-updates", "--quiet"]).await {
+            Ok(result) if result.successful() => (Some(paths_out_of_date(&result.output())), None),
+            Ok(result) => (None, Some(process_error(&result))),
+            Err(error) => (None, Some(error.to_string())),
+        };
+
+        Standing {
+            vcs: Vcs::Svn,
+            branch: self.branch().await,
+            upstream: None,
+            behind,
+            ahead: None,
+            error,
+        }
+    }
+
     /// Updates the working copy to the latest revision, leaving conflicts for the Chat.
     pub(super) async fn update(&self) -> Result<Pulled, String> {
         let result = self
@@ -253,6 +273,12 @@ impl SvnCopy {
 
         Process::new(command).path(&self.root).timeout(5.minutes()).run().await
     }
+}
+
+/// `svn status --show-updates`: the paths with a newer revision on the server, marked `*` in the
+/// ninth column.
+fn paths_out_of_date(output: &str) -> u64 {
+    output.lines().filter(|line| line.chars().nth(8) == Some('*')).count() as u64
 }
 
 /// `svn status`: seven columns of codes, a space, then the path. Lines that aren't an entry, such
@@ -389,6 +415,13 @@ fn out_of_date(error: &str) -> bool {
 mod tests {
     use super::super::entry;
     use super::*;
+
+    #[test]
+    fn the_paths_marked_newer_on_the_server_are_out_of_date() {
+        let output = "M       *        6   src\\main.c\n        *        6   notes.txt\nM               6   mine.c\nStatus against revision:      8\n";
+
+        assert_eq!(paths_out_of_date(output), 2);
+    }
 
     #[test]
     fn status_reads_the_code_columns_and_skips_what_isnt_an_entry() {

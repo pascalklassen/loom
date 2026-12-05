@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DraftDecision, DraftFeedback, DraftStatusLine, EarlierDrafts } from '@/components/effort/DraftDecision';
 import { PanelColumn, SessionPane, SplitPanel } from '@/components/effort/SessionPane';
+import { FastForwardFailed } from '@/components/FastForwardFailed';
 import { Markdown } from '@/components/Markdown';
 import { PageHeader } from '@/components/PageHeader';
 import { StepFailedBanner } from '@/components/StepFailedBanner';
@@ -62,6 +63,8 @@ type ShowProps = {
         state: MapState;
         busy: string | null;
         error: string | null;
+        /** Why the checkout's Base branch was left behind after the Map's documents merged. */
+        fast_forward_failed: string | null;
         ended_at: string | null;
         /** Where the Map leads, once Charting has named it. */
         destination: string | null;
@@ -580,6 +583,14 @@ export default function Show({ map, project, claude, decisions, drafts, efforts,
                     <Spinner aria-hidden="true" role="presentation" aria-label={undefined} className="size-3.5" />
                     {map.busy}
                 </div>
+            )}
+
+            {map.fast_forward_failed !== null && (
+                <FastForwardFailed
+                    reason={map.fast_forward_failed}
+                    projectId={project.id}
+                    className="shrink-0 border-b px-4 py-1.5"
+                />
             )}
 
             {map.error !== null && (

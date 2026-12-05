@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use super::project_config::{self, Artifact, MergeVia, ProjectConfig, Versioning, timeout_seconds};
 use super::versioning::{self, Bump, FileKind, Version};
-use super::{gates, git, github};
+use super::{checkout, gates, git, github};
 use crate::models::effort::stage;
 use crate::models::release::state;
 use crate::models::{Effort, Project, Release};
@@ -516,6 +516,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
 
     git::remove_worktree(&project.path, &worktree, &branch).await;
     let _ = git::run(&project.path, &["fetch", "--quiet", "--prune", "--tags", "origin"]).await;
+    checkout::fast_forward_after(gates::Checked::Release(release_id), &project, &config.base_branch).await?;
 
     update!(Release::query().filter(Release::id.eq(release_id)) {
         state: state::PUBLISHED,

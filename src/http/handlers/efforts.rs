@@ -19,6 +19,8 @@ pub struct NewEffort {
     model: Option<String>,
     #[validate(one_of("low", "medium", "high", "xhigh", "max"))]
     reasoning_level: Option<String>,
+    /// The Issue of the Project's Tracker the Effort is started from.
+    issue: Option<i64>,
 }
 
 /// Starts an Effort in the Project and opens its first Stage: Grill, or Diagnose for a bug.
@@ -34,6 +36,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
         input.idea.unwrap_or_default().trim(),
         input.route.as_deref().unwrap_or(route::QUICK),
         choice,
+        input.issue,
     )
     .await
     {
@@ -111,6 +114,8 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "startable": efforts::is_startable(&effort).await?,
                 "notices": efforts::ended_blocker_notices(&effort).await?,
                 "map": handed_off_by(&effort).await?,
+                "issue_number": effort.issue_number,
+                "issue_url": tracker::issue_url(&config, effort.issue_number),
                 "branch": effort.branch,
                 "busy": effort.busy,
                 "error": effort.error,

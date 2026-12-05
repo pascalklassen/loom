@@ -88,16 +88,27 @@ async fn hub() -> laravel::Result<Inject<SessionHub>> {
 
 /// Starts an Effort on its Route: cuts its branch and Worktree from the Base branch and opens the
 /// Route's first Stage, Grill, or Diagnose on a Bug Effort, whose idea is its bug report. A Folder
-/// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home.
+/// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home. One
+/// started from an Issue of the Project's Tracker says so on the Issue, which closes when it merges.
 pub async fn start(
     project: &Project,
     title: &str,
     idea: &str,
     route: &str,
     choice: Option<ModelChoice>,
+    issue_number: Option<i64>,
 ) -> laravel::Result<Effort> {
     if let Some(reason) = project.efforts_refused() {
         return Err(laravel::Error::msg(reason));
+    }
+
+    if let Some(number) = issue_number
+        && let Some(taken) = super::triage::taken_issues(project.id).await?.get(&number)
+    {
+        return Err(laravel::Error::msg(format!(
+            "Issue #{number} is already being worked on in the Effort \"{}\".",
+            taken.title
+        )));
     }
 
     let config = project_config::load(project).await;
@@ -116,8 +127,20 @@ pub async fn start(
         stage: route::stages(route)[0],
         stage_model: choice.as_ref().map(|choice| choice.model.clone()),
         stage_reasoning_level: choice.and_then(|choice| choice.reasoning_level),
+        issue_number: issue_number,
     })
     .await?;
+
+    if let Some(number) = issue_number {
+        let cwd = project.path.clone();
+        let comment = format!("Loom started the Effort \"{}\" for this Issue.", effort.title);
+
+        laravel::task::spawn(async move {
+            if let Err(error) = github::comment_on_issue(&cwd, number, &comment).await {
+                laravel::report(error);
+            }
+        });
+    }
 
     open_first_stage(&effort, &config).await?;
 
@@ -715,6 +738,9 @@ pub(super) async fn settle_draft(
     }
     if let Some(map_id) = draft.map_id {
         hub.changed("maps", map_id);
+    }
+    if let Some(triage_id) = draft.triage_id {
+        hub.changed("triages", triage_id);
     }
 
     Ok(false)

@@ -1,0 +1,13 @@
+use laravel::model::update;
+use laravel::prelude::*;
+
+use crate::models::Map;
+use crate::sessions::SessionHub;
+
+/// Dismisses the error of the Map's last step for good, without running anything again.
+pub async fn destroy(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
+    update!(Map::query().filter(Map::id.eq(map.id)) { error: None::<String> }).await?;
+    hub.changed("maps", map.id);
+
+    Ok(Redirect::back())
+}

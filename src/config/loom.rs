@@ -16,6 +16,12 @@ pub struct Loom {
     /// One argument put before Loom's own, for running a script as `svn` in tests.
     #[env("LOOM_SVN_SCRIPT")]
     pub svn_script: Option<String>,
+    /// The GitHub CLI Loom publishes and reads a Project's issues and pull requests with.
+    #[env("LOOM_GH_BIN", default = "gh")]
+    pub gh_bin: String,
+    /// One argument put before Loom's own, for running a script as `gh` in tests.
+    #[env("LOOM_GH_SCRIPT")]
+    pub gh_script: Option<String>,
     /// Where Loom keeps what belongs to no Project, such as the folders of Project-less Chats.
     #[env("LOOM_HOME")]
     pub home: Option<String>,

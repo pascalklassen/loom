@@ -3,10 +3,11 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account_logins, accounts, chats, current_accounts, decision_reopens, decision_starts, drafts, effort_advances,
-    effort_bumps, effort_changes, effort_fixes, effort_merges, effort_starts, efforts, events, folders, gate_runs,
-    home, maps, project_commit_setups, project_snapshot_paths, projects, release_approvals, release_retries, releases,
-    session_changes, session_commit_messages, session_commits, session_events, session_interrupts, session_messages,
-    session_models, session_modes, session_pulls, session_pushes, sessions, snapshot_folders, ticket_changes,
+    effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_starts, efforts, events, folders,
+    gate_runs, home, issue_labels, issue_trackers, issues, map_errors, maps, project_commit_setups,
+    project_snapshot_paths, projects, release_approvals, release_retries, releases, session_changes,
+    session_commit_messages, session_commits, session_events, session_interrupts, session_messages, session_models,
+    session_modes, session_pulls, session_pushes, sessions, snapshot_folders, ticket_changes, triages,
     update_installations, waiting_points,
 };
 
@@ -54,6 +55,11 @@ pub fn routes(route: &mut Router) {
     route.post("/projects/{project}/efforts", efforts::store);
     route.post("/projects/{project}/maps", maps::store);
     route.post("/projects/{project}/releases", releases::store);
+    route.get("/projects/{project}/issues", issues::index);
+    route.post("/projects/{project}/issues", issues::store);
+    route.put("/projects/{project}/issue-labels", issue_labels::update);
+    route.post("/projects/{project}/triages", triages::store);
+    route.get("/issue-trackers", issue_trackers::index);
 
     route.get("/releases/{release}", releases::show);
     route.put("/releases/{release}", releases::update);
@@ -70,8 +76,10 @@ pub fn routes(route: &mut Router) {
     route.post("/efforts/{effort}/fixes", effort_fixes::store);
     route.post("/efforts/{effort}/merge", effort_merges::store);
     route.post("/efforts/{effort}/start", effort_starts::store);
+    route.delete("/efforts/{effort}/error", effort_errors::destroy);
     route.get("/maps/{map}", maps::show);
     route.delete("/maps/{map}", maps::destroy);
+    route.delete("/maps/{map}/error", map_errors::destroy);
     route.post("/decisions/{decision}/start", decision_starts::store);
     route.post("/decisions/{decision}/reopen", decision_reopens::store);
 

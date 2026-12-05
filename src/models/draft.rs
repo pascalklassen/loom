@@ -6,6 +6,7 @@ pub struct Draft {
     pub id: i64,
     pub effort_id: Option<i64>,
     pub map_id: Option<i64>,
+    pub triage_id: Option<i64>,
     pub session_id: i64,
     pub kind: String,
     pub status: String,
@@ -21,6 +22,8 @@ pub mod kind {
     pub const MAP: &str = "map";
     /// The Efforts a Map hands off.
     pub const EFFORTS: &str = "efforts";
+    /// The outcome of a Triage.
+    pub const TRIAGE: &str = "triage";
 }
 
 pub mod status {

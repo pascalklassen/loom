@@ -10,6 +10,7 @@ pub mod release;
 pub mod session;
 pub mod ticket;
 pub mod transcript_event;
+pub mod triage;
 pub mod usage_sample;
 pub mod waiting_point;
 
@@ -25,5 +26,6 @@ pub use release::Release;
 pub use session::Session;
 pub use ticket::Ticket;
 pub use transcript_event::TranscriptEvent;
+pub use triage::Triage;
 pub use usage_sample::UsageSample;
 pub use waiting_point::WaitingPoint;

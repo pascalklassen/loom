@@ -2,9 +2,10 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use super::{Account, ChangedFile, Decision, Effort, Map, Ticket};
+use super::{Account, ChangedFile, Decision, Effort, Map, Ticket, Triage};
 
-/// One resumable Claude Code conversation. A Chat is a Session with no Effort.
+/// One resumable Claude Code conversation. A Chat is a Session with no Effort, and a Triage Session
+/// triages one Issue.
 #[model(table = "loom_sessions")]
 pub struct Session {
     pub id: i64,
@@ -49,7 +50,7 @@ impl Session {
     }
 
     /// What the Session's side panel tells about it beyond the Session itself: the Account it runs
-    /// under, and the branch of the Worktree an Effort's or a Map's Session works in.
+    /// under, and the branch of the Worktree an Effort's, a Map's or a Triage's Session works in.
     pub async fn details(&self, effort: Option<&Effort>) -> laravel::Result<Value> {
         let account = match self.account_id {
             Some(account_id) => Account::find(account_id).await?.map(|account| account.name),
@@ -67,10 +68,17 @@ impl Session {
             Some(map_id) => Map::find(map_id).await?.map(|map| map.branch),
             None => None,
         };
+        let triage_branch = match self.kind.as_str() {
+            kind::TRIAGE => Triage::first_where(Triage::session_id.eq(self.id))
+                .await?
+                .map(|triage| triage.branch),
+            _ => None,
+        };
         let branch = ticket_branch
             .or_else(|| effort.map(|effort| effort.branch.clone()))
             .or(decision_branch)
-            .or(map_branch);
+            .or(map_branch)
+            .or(triage_branch);
 
         Ok(json!({ "account": account, "branch": branch }))
     }
@@ -88,6 +96,7 @@ pub mod kind {
     pub const CHART: &str = "chart";
     pub const DECISION: &str = "decision";
     pub const HAND_OFF: &str = "hand_off";
+    pub const TRIAGE: &str = "triage";
 }
 
 pub mod state {

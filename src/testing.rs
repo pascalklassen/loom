@@ -44,7 +44,7 @@ pub fn database() -> String {
 }
 
 /// What every test application runs with. Tests that run the `loom` binary give it these too.
-pub const ENV: [(&str, &str); 23] = [
+pub const ENV: [(&str, &str); 25] = [
     ("APP_ENV", "testing"),
     // A key of the tests' own, so they run in a checkout that has no `.env`, such as a Worktree.
     ("APP_KEY", "base64:BBs/CvuPW5/jj8XKTiPpabiunUxCGtyU9vgiAXZXa6A="),
@@ -72,6 +72,12 @@ pub const ENV: [(&str, &str); 23] = [
     (
         "LOOM_SVN_SCRIPT",
         concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/fake-svn.mjs"),
+    ),
+    // And for the GitHub CLI, which keeps a repository's GitHub in a file of its git folder.
+    ("LOOM_GH_BIN", "node"),
+    (
+        "LOOM_GH_SCRIPT",
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/fake-gh.mjs"),
     ),
     // A Gate run by a Loom that `loom start` or the desktop app launched inherits these from it.
     ("LOOM_DETACHED", "false"),

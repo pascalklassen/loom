@@ -8,7 +8,7 @@ use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
 
 use super::estimates;
-use super::project_config::{self, ProjectConfig};
+use super::project_config::{self, MergeVia, ProjectConfig, Tracker};
 use super::versioning::Bump;
 use super::{gates, git, github};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
@@ -103,7 +103,7 @@ pub async fn start(project: &Project, title: &str, idea: &str, choice: Option<Mo
 }
 
 /// The button the Effort's page offers to move it on, if its Stage has one.
-pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> laravel::Result<Option<Next>> {
+pub async fn next(effort: &Effort, config: &ProjectConfig) -> laravel::Result<Option<Next>> {
     if effort.ended_at.is_some() {
         return Ok(None);
     }
@@ -174,10 +174,9 @@ pub async fn next(effort: &Effort, config: &ProjectConfig, has_remote: bool) -> 
             stage: stage::MERGE,
             label: "Prepare the merge",
             model: None,
-            blocked: if has_remote {
-                merge_gates_blocker(effort, config).await?
-            } else {
-                Some("This Project has no GitHub remote, so Loom can't open a pull request.".to_owned())
+            blocked: match config.merge_via {
+                MergeVia::PullRequest => merge_gates_blocker(effort, config).await?,
+                MergeVia::Local => Some("This Project merges locally, which Loom can't do yet.".to_owned()),
             },
         },
         _ => return Ok(None),
@@ -217,9 +216,8 @@ pub async fn advance(effort_id: i64, choice: Option<ModelChoice>) -> laravel::Re
     let mut effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project.path).await;
-    let has_remote = github::repository_url(&project.path).await.is_some();
 
-    let Some(next) = next(&effort, &config, has_remote).await? else {
+    let Some(next) = next(&effort, &config).await? else {
         laravel::abort!(409, "This Effort has no next Stage to move to.");
     };
 
@@ -354,6 +352,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
 
     let mut effort = Effort::find_or_fail(draft.effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
+    let tracker = project_config::load(&project.path).await.tracker;
 
     if draft.kind == draft_kind::SPEC {
         let title = draft.payload["title"].as_str().unwrap_or(&effort.title).to_owned();
@@ -375,7 +374,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         .await?;
 
         step(effort.id, "Publishing the Spec", async move {
-            if github::repository_url(&project.path).await.is_some() {
+            if tracker == Tracker::Github {
                 let issue = github::create_issue(&project.path, &title, &body).await?;
                 update!(Effort::query().filter(Effort::id.eq(effort.id)) { spec_issue: issue }).await?;
             }
@@ -403,7 +402,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         step(
             effort.id,
             "Publishing the Tickets",
-            publish_tickets(effort.id, project.path.clone()),
+            publish_tickets(effort.id, project.path.clone(), tracker),
         )
         .await?;
     }
@@ -413,8 +412,8 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
     Ok(())
 }
 
-async fn publish_tickets(effort_id: i64, project_path: String) -> laravel::Result<()> {
-    if github::repository_url(&project_path).await.is_none() {
+async fn publish_tickets(effort_id: i64, project_path: String, tracker: Tracker) -> laravel::Result<()> {
+    if tracker != Tracker::Github {
         return Ok(());
     }
 
@@ -856,7 +855,9 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
     })
     .await?;
 
-    if effort.pr_number.is_some() {
+    let project = Project::find_or_fail(effort.project_id).await?;
+
+    if effort.pr_number.is_some() || project_config::load(&project.path).await.merge_via != MergeVia::PullRequest {
         return Ok(());
     }
 
@@ -918,6 +919,10 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         laravel::abort!(409, "This Effort is not in its Merge Stage.");
     }
 
+    if config.merge_via != MergeVia::PullRequest {
+        laravel::abort!(409, "This Project merges locally, which Loom can't do yet.");
+    }
+
     let Some(pr_number) = effort.pr_number else {
         laravel::abort!(409, "The pull request isn't open yet.");
     };
@@ -946,13 +951,15 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         // them itself whatever the Base branch is.
         let tickets = tickets_of(effort.id).await?;
 
-        for issue in effort
-            .spec_issue
-            .into_iter()
-            .chain(tickets.iter().filter_map(|ticket| ticket.issue_number))
-        {
-            if let Err(error) = github::close_issue(&project.path, issue).await {
-                laravel::report(error);
+        if config.tracker == Tracker::Github {
+            for issue in effort
+                .spec_issue
+                .into_iter()
+                .chain(tickets.iter().filter_map(|ticket| ticket.issue_number))
+            {
+                if let Err(error) = github::close_issue(&project.path, issue).await {
+                    laravel::report(error);
+                }
             }
         }
 
@@ -987,6 +994,7 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
     }
 
     let project = Project::find_or_fail(effort.project_id).await?;
+    let config = project_config::load(&project.path).await;
 
     step(effort_id, "Ending the Effort", async move {
         // Ended first, so neither the scheduler nor a Ticket being checked starts anything new.
@@ -1036,7 +1044,7 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
 
         git::remove_worktree(&project.path, &effort.worktree_path, &effort.branch).await;
 
-        if github::repository_url(&project.path).await.is_some() {
+        if config.merge_via == MergeVia::PullRequest {
             if let Some(pr_number) = effort.pr_number
                 && let Err(error) = github::close_pull_request(&project.path, pr_number).await
             {
@@ -1044,7 +1052,9 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
             }
 
             let _ = git::run(&project.path, &["push", "origin", "--delete", &effort.branch]).await;
+        }
 
+        if config.tracker == Tracker::Github {
             for issue in effort.spec_issue.into_iter().chain(
                 tickets_of(effort.id)
                     .await?

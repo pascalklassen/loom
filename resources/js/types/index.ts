@@ -253,6 +253,12 @@ export type AppEvent = { topic: 'sessions' | 'efforts' | 'projects' | 'releases'
 
 /* Projects and Efforts */
 
+/** Where Loom publishes a Project's Specs and Tickets. */
+export type Tracker = 'github' | 'local';
+
+/** How a Project's Efforts reach its Base branch. */
+export type MergeVia = 'pull_request' | 'local';
+
 export type Gate = { name: string; kind: string; when: 'ticket' | 'merge' | 'release'; run: string; timeout: string };
 
 export type GateRun = {
@@ -353,7 +359,8 @@ export type EffortProject = {
     id: number;
     name: string;
     base_branch: string;
-    has_remote: boolean;
+    tracker: Tracker;
+    merge_via: MergeVia;
     /** Whether the Project cuts versioned Releases, so its Efforts carry a Bump. */
     versioned: boolean;
 };

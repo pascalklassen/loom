@@ -26,14 +26,14 @@ function ExternalAnchor({ href, children }: { href: string; children: ReactNode 
     );
 }
 
-function NoRemote() {
+function LocalMerge() {
     return (
         <Alert variant="destructive">
             <CircleAlert />
-            <AlertTitle>This Project has no remote</AlertTitle>
+            <AlertTitle>This Project merges locally</AlertTitle>
             <AlertDescription>
-                There is nowhere to open a pull request, so this Effort cannot merge. Add a remote to the repository and
-                push its Base branch, then come back.
+                Its origin isn’t on GitHub, so there is nowhere to open a pull request, and Loom can’t merge locally
+                yet. This Effort cannot merge for now.
             </AlertDescription>
         </Alert>
     );
@@ -46,7 +46,8 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
     const mergeButton = useRef<HTMLButtonElement>(null);
     const pr = effort.pr;
     const prSessions = sessionsOfKind(sessions, 'pr');
-    const canMerge = effort.stage === 'merge' && project.has_remote && pr !== null && effort.busy === null;
+    const viaPullRequest = project.merge_via === 'pull_request';
+    const canMerge = effort.stage === 'merge' && viaPullRequest && pr !== null && effort.busy === null;
 
     const merge = () => {
         router.post(
@@ -59,7 +60,7 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
     if (pr === null) {
         return (
             <PanelColumn>
-                {!project.has_remote && <NoRemote />}
+                {!viaPullRequest && <LocalMerge />}
                 <EmptyPane title="No pull request yet">
                     Claude Code writes the pull request’s title and description from the Effort’s change. They appear
                     here.
@@ -85,14 +86,14 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
                                 <GitMerge data-icon="inline-start" />
                                 Merge into {project.base_branch}
                             </Button>
-                            {!project.has_remote && (
-                                <span className="text-xs text-destructive">Blocked: the Project has no remote.</span>
+                            {!viaPullRequest && (
+                                <span className="text-xs text-destructive">Blocked: the Project merges locally.</span>
                             )}
                         </div>
                     ) : undefined
                 }
             >
-                {!project.has_remote && <NoRemote />}
+                {!viaPullRequest && <LocalMerge />}
                 <div className="flex flex-col gap-2">
                     <p className="text-xs text-muted-foreground">
                         Pull request from <span className="font-mono">{effort.branch}</span> into{' '}

@@ -20,16 +20,32 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { bumpLabels, releaseStateLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import type { Bump, ClaudeInfo, Gate, Release, ReleasePreview, SessionState, Stage, Versioning } from '@/types';
+import type {
+    Bump,
+    ClaudeInfo,
+    Gate,
+    MergeVia,
+    Release,
+    ReleasePreview,
+    SessionState,
+    Stage,
+    Tracker,
+    Versioning,
+} from '@/types';
 
 type ShowProps = {
-    project: { id: number; name: string; path: string; has_remote: boolean };
+    project: { id: number; name: string; path: string };
     config: {
         present: boolean;
         error: string | null;
         base_branch: string;
         parallel_tickets: number;
         merge_method: string;
+        tracker: Tracker;
+        merge_via: MergeVia;
+        docs_folder: string;
+        /** The Project's repository page on GitHub, when its origin is there. */
+        repository: string | null;
         gates: Gate[];
         versioning: Versioning | null;
     };
@@ -282,7 +298,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
-function Configuration({ config, hasRemote }: Pick<ShowProps, 'config'> & { hasRemote: boolean }) {
+function Configuration({ config }: Pick<ShowProps, 'config'>) {
     return (
         <div className="flex flex-col gap-3">
             {config.error !== null && (
@@ -305,14 +321,27 @@ function Configuration({ config, hasRemote }: Pick<ShowProps, 'config'> & { hasR
                     </AlertDescription>
                 </Alert>
             )}
-            <dl className="grid grid-cols-2 gap-4 rounded-xl border p-4 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-4 rounded-xl border p-4 sm:grid-cols-3">
                 <Fact label="Base branch">
                     <span className="font-mono text-xs">{config.base_branch}</span>
                 </Fact>
                 <Fact label="Tickets in parallel">{config.parallel_tickets}</Fact>
                 <Fact label="Merge method">{config.merge_method}</Fact>
-                <Fact label="Remote">
-                    {hasRemote ? 'Connected' : <span className={attentionText}>None: Efforts cannot merge</span>}
+                <Fact label="Tracker">
+                    {config.tracker === 'github' ? (
+                        'GitHub issues'
+                    ) : (
+                        <>
+                            Local files in <span className="font-mono text-xs">{config.docs_folder}</span>
+                        </>
+                    )}
+                </Fact>
+                <Fact label="Merges via">
+                    {config.merge_via === 'pull_request' ? (
+                        'GitHub pull requests'
+                    ) : (
+                        <span className={attentionText}>Local merge: not available yet</span>
+                    )}
                 </Fact>
             </dl>
             {config.gates.length === 0 ? (
@@ -456,7 +485,7 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                 </Section>
 
                 <Section title="Configuration" description="What this Project declares in its .loom folder.">
-                    <Configuration config={config} hasRemote={project.has_remote} />
+                    <Configuration config={config} />
                 </Section>
             </PageBody>
         </>

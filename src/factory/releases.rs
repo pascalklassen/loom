@@ -483,7 +483,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     )
     .await?;
 
-    let url = match (&release.tag, github::repository_url(&project.path).await) {
+    let url = match (&release.tag, &config.repository) {
         (Some(tag), Some(_)) => {
             doing(release_id, "Publishing on GitHub").await?;
             Some(github::publish_release(&worktree, tag, &release.notes, &built).await?)

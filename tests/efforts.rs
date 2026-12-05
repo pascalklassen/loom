@@ -271,10 +271,7 @@ async fn a_spec_is_drafted_sent_back_and_approved(app: Application) {
     let effort = settled(effort.id).await;
 
     assert_eq!(effort.spec_body.as_deref(), Some("Second try."));
-    assert_eq!(
-        effort.spec_issue, None,
-        "a Project without a GitHub remote publishes nothing"
-    );
+    assert_eq!(effort.spec_issue, None, "the Local Tracker opens no issues");
     assert_eq!(effort.error, None);
 }
 
@@ -497,13 +494,14 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
     .await;
     settled(effort.id).await;
 
-    // Without a GitHub remote there is nowhere to open the pull request.
+    // Without a GitHub origin the Project merges locally, which Loom can't do yet.
     app.get(format!("/efforts/{}", effort.id))
         .await
         .assert_inertia()
         .component("Efforts/Show")
         .equals("effort.next.stage", "merge")
-        .satisfies::<String>("effort.next.blocked", |blocked| blocked.contains("no GitHub remote"))
+        .equals("project.merge_via", "local")
+        .satisfies::<String>("effort.next.blocked", |blocked| blocked.contains("merges locally"))
         .has_count("tickets", 3);
 }
 
@@ -575,6 +573,78 @@ async fn a_broken_loom_folder_is_reported_and_the_defaults_apply(app: Applicatio
         .satisfies::<String>("config.error", |error| error.contains(".loom/gates/typo.yaml"))
         .equals("config.base_branch", "main")
         .has_count("config.gates", 0);
+}
+
+#[laravel::test]
+async fn a_project_tracks_and_merges_on_github_only_when_its_origin_is_there(app: Application) {
+    let elsewhere = start_effort(&app, "elsewhere", &[]).await;
+
+    app.get(format!("/projects/{}", elsewhere.project_id))
+        .await
+        .assert_inertia()
+        .equals("config.error", Value::Null)
+        .equals("config.tracker", "local")
+        .equals("config.merge_via", "local")
+        .equals("config.docs_folder", "docs/efforts");
+
+    let on_github = repository("on-github");
+    git(
+        &on_github,
+        &["remote", "add", "origin", "git@github.com:acme/widgets.git"],
+    );
+    app.post("/projects")
+        .json(json!({ "path": on_github.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query()
+        .order_by(Project::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("config.error", Value::Null)
+        .equals("config.tracker", "github")
+        .equals("config.merge_via", "pull_request")
+        .equals("config.repository", "https://github.com/acme/widgets");
+}
+
+#[laravel::test]
+async fn github_settings_without_a_github_origin_are_reported_and_the_defaults_apply(app: Application) {
+    let effort = start_effort(
+        &app,
+        "impossible",
+        &[(
+            "config.yaml",
+            "tracker: github
+merge_via: pull_request
+merge_method: squash
+docs_folder: notes
+",
+        )],
+    )
+    .await;
+
+    app.get(format!("/projects/{}", effort.project_id))
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .satisfies::<String>("config.error", |error| {
+            error.contains("tracker is github") && error.contains("merge_via is pull_request")
+        })
+        .equals("config.tracker", "local")
+        .equals("config.merge_via", "local")
+        .equals("config.merge_method", "squash")
+        .equals("config.docs_folder", "notes");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("project.tracker", "local")
+        .equals("project.merge_via", "local");
 }
 
 #[laravel::test]
@@ -1147,9 +1217,12 @@ async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: 
         Path::new(&project.path),
         &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
     );
+    // A GitHub origin, so the Effort merges through a pull request, whose pushes land beside it.
+    let github = "https://github.com/acme/widgets.git";
+    git(Path::new(&project.path), &["remote", "add", "origin", github]);
     git(
         Path::new(&project.path),
-        &["remote", "add", "origin", &origin.display().to_string()],
+        &["config", &format!("url.{}.pushInsteadOf", origin.display()), github],
     );
     git(Path::new(&project.path), &["push", "-q", "origin", "main"]);
 
@@ -1168,7 +1241,7 @@ async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: 
         .assert_redirect();
     let failed = settled(effort.id).await;
 
-    // There is no GitHub here, so merging the pull request fails, after the push.
+    // There is no such pull request on GitHub, so merging it fails, after the push.
     assert!(failed.error.is_some());
     assert_eq!(failed.frozen_patch, None);
     assert_eq!(

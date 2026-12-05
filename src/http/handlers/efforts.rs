@@ -2,7 +2,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::{changes, efforts, estimates, github, project_config};
+use crate::factory::{changes, efforts, estimates, project_config};
 use crate::models::{Account, Draft, Effort, GateRun, Project, Session};
 use crate::sessions::SessionHub;
 
@@ -44,8 +44,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
 pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Page> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project.path).await;
-    let repository = github::repository_url(&project.path).await;
-    let next = efforts::next(&effort, &config, repository.is_some()).await?;
+    let next = efforts::next(&effort, &config).await?;
 
     let drafts = Draft::query()
         .filter(Draft::effort_id.eq(effort.id))
@@ -62,7 +61,8 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
     let change = totals(efforts::change(&effort).await);
 
     let issue_url = |issue: i64| {
-        repository
+        config
+            .repository
             .as_ref()
             .map(|repository| format!("{repository}/issues/{issue}"))
     };
@@ -112,7 +112,8 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "id": project.id,
                 "name": project.name,
                 "base_branch": config.base_branch,
-                "has_remote": repository.is_some(),
+                "tracker": config.tracker,
+                "merge_via": config.merge_via,
                 "versioned": config.versioning.is_some(),
             }),
             claude => hub.info(Account::current_id().await?),

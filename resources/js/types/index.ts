@@ -307,6 +307,10 @@ export type Ticket = {
     /** Positions of the Tickets blocking this one. */
     blocked_by: number[];
     issue_number: number | null;
+    /** The issue the GitHub Tracker opened for it. */
+    issue_url: string | null;
+    /** Where the Local Tracker publishes it, relative to the repository. */
+    path: string | null;
     state: TicketState;
     session_id: number | null;
     summary: string | null;
@@ -338,7 +342,14 @@ export type Effort = {
     branch: string;
     busy: string | null;
     error: string | null;
-    spec: { title: string; body: string; issue_number: number | null; issue_url: string | null } | null;
+    spec: {
+        title: string;
+        body: string;
+        issue_number: number | null;
+        issue_url: string | null;
+        /** Where the Local Tracker publishes it, relative to the repository. */
+        path: string | null;
+    } | null;
     review: { summary: string; findings: ReviewFinding[]; fixed: boolean } | null;
     pr: { title: string; body: string; number: number | null; url: string | null } | null;
     next: {

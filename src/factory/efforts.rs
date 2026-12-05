@@ -8,9 +8,9 @@ use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
 
 use super::estimates;
-use super::project_config::{self, MergeVia, ProjectConfig, Tracker};
+use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
-use super::{gates, git, github};
+use super::{gates, git, github, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::stage;
 use crate::models::session::{kind, state as session_state};
@@ -351,8 +351,6 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         .await?;
 
     let mut effort = Effort::find_or_fail(draft.effort_id).await?;
-    let project = Project::find_or_fail(effort.project_id).await?;
-    let tracker = project_config::load(&project.path).await.tracker;
 
     if draft.kind == draft_kind::SPEC {
         let title = draft.payload["title"].as_str().unwrap_or(&effort.title).to_owned();
@@ -373,15 +371,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         })
         .await?;
 
-        step(effort.id, "Publishing the Spec", async move {
-            if tracker == Tracker::Github {
-                let issue = github::create_issue(&project.path, &title, &body).await?;
-                update!(Effort::query().filter(Effort::id.eq(effort.id)) { spec_issue: issue }).await?;
-            }
-
-            Ok(())
-        })
-        .await?;
+        step(effort.id, "Publishing the Spec", tracker::publish_spec(effort.id)).await?;
     } else {
         let drafted = draft.payload["tickets"].as_array().cloned().unwrap_or_default();
 
@@ -399,54 +389,10 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
             .await?;
         }
 
-        step(
-            effort.id,
-            "Publishing the Tickets",
-            publish_tickets(effort.id, project.path.clone(), tracker),
-        )
-        .await?;
+        step(effort.id, "Publishing the Tickets", tracker::publish_tickets(effort.id)).await?;
     }
 
     hub.changed("efforts", effort.id);
-
-    Ok(())
-}
-
-async fn publish_tickets(effort_id: i64, project_path: String, tracker: Tracker) -> laravel::Result<()> {
-    if tracker != Tracker::Github {
-        return Ok(());
-    }
-
-    let effort = Effort::find_or_fail(effort_id).await?;
-    let tickets = tickets_of(effort_id).await?;
-    let mut issues: HashMap<i64, i64> = HashMap::new();
-
-    for mut ticket in tickets {
-        let blockers: Vec<i64> = ticket
-            .blockers()
-            .iter()
-            .filter_map(|position| issues.get(position).copied())
-            .collect();
-        let issue =
-            github::create_issue(&project_path, &ticket.title, &issue_body(&effort, &ticket, &blockers)).await?;
-
-        issues.insert(ticket.position, issue);
-        update!(ticket { issue_number: issue }).await?;
-
-        // The issue body already names the parent and the blockers, so a repository without
-        // sub-issues or dependencies still reads right.
-        if let Some(spec_issue) = effort.spec_issue
-            && let Err(error) = github::add_sub_issue(&project_path, spec_issue, issue).await
-        {
-            laravel::report(error);
-        }
-
-        for blocker in blockers {
-            if let Err(error) = github::add_blocker(&project_path, issue, blocker).await {
-                laravel::report(error);
-            }
-        }
-    }
 
     Ok(())
 }
@@ -986,21 +932,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
         github::merge_pull_request(&effort.worktree_path, pr_number, &config.merge_method).await?;
         freeze(effort.id, change).await?;
 
-        // GitHub closes linked issues only on a merge into the default branch, so Loom closes
-        // them itself whatever the Base branch is.
-        let tickets = tickets_of(effort.id).await?;
-
-        if config.tracker == Tracker::Github {
-            for issue in effort
-                .spec_issue
-                .into_iter()
-                .chain(tickets.iter().filter_map(|ticket| ticket.issue_number))
-            {
-                if let Err(error) = github::close_issue(&project.path, issue).await {
-                    laravel::report(error);
-                }
-            }
-        }
+        tracker::merged(&effort, &project, &config).await;
 
         let hub = hub().await?;
 
@@ -1093,18 +1025,7 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
             let _ = git::run(&project.path, &["push", "origin", "--delete", &effort.branch]).await;
         }
 
-        if config.tracker == Tracker::Github {
-            for issue in effort.spec_issue.into_iter().chain(
-                tickets_of(effort.id)
-                    .await?
-                    .iter()
-                    .filter_map(|ticket| ticket.issue_number),
-            ) {
-                if let Err(error) = github::close_issue_not_planned(&project.path, issue).await {
-                    laravel::report(error);
-                }
-            }
-        }
+        tracker::ended(&effort, &project, &config).await;
 
         Ok(())
     })
@@ -1365,29 +1286,7 @@ async fn tickets_text(effort_id: i64) -> laravel::Result<String> {
     Ok(format!("# Tickets\n\n{}", tickets.join("\n\n")))
 }
 
-fn issue_body(effort: &Effort, ticket: &Ticket, blockers: &[i64]) -> String {
-    let parent = effort
-        .spec_issue
-        .map(|issue| format!("## Parent\n\n#{issue}\n\n"))
-        .unwrap_or_default();
-    let blocked_by = if blockers.is_empty() {
-        "None (can start immediately)".to_owned()
-    } else {
-        blockers
-            .iter()
-            .map(|issue| format!("- #{issue}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-
-    format!(
-        "{parent}## What to build\n\n{}\n\n## Acceptance criteria\n\n{}\n\n## Blocked by\n\n{blocked_by}",
-        ticket.what_to_build,
-        checklist(&ticket.criteria())
-    )
-}
-
-fn checklist(criteria: &[String]) -> String {
+pub(super) fn checklist(criteria: &[String]) -> String {
     criteria
         .iter()
         .map(|criterion| format!("- [ ] {criterion}"))
@@ -1404,7 +1303,7 @@ fn worktree_path(project_path: &str, slug: &str) -> String {
         .to_string()
 }
 
-fn slugify(title: &str) -> String {
+pub(super) fn slugify(title: &str) -> String {
     let mut slug = String::new();
 
     for character in title.chars() {

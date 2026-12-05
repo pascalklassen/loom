@@ -10,6 +10,7 @@ pub mod github;
 pub mod handoffs;
 pub mod project_config;
 pub mod releases;
+pub mod tracker;
 pub mod versioning;
 
 pub use efforts::{message_sent, turn_ended};

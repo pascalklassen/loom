@@ -271,10 +271,7 @@ async fn a_spec_is_drafted_sent_back_and_approved(app: Application) {
     let effort = settled(effort.id).await;
 
     assert_eq!(effort.spec_body.as_deref(), Some("Second try."));
-    assert_eq!(
-        effort.spec_issue, None,
-        "a Project without a GitHub remote publishes nothing"
-    );
+    assert_eq!(effort.spec_issue, None, "the Local Tracker opens no issues");
     assert_eq!(effort.error, None);
 }
 
@@ -497,13 +494,14 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
     .await;
     settled(effort.id).await;
 
-    // Without a GitHub remote there is nowhere to open the pull request.
+    // Without a GitHub origin the Project merges locally, which Loom can't do yet.
     app.get(format!("/efforts/{}", effort.id))
         .await
         .assert_inertia()
         .component("Efforts/Show")
         .equals("effort.next.stage", "merge")
-        .satisfies::<String>("effort.next.blocked", |blocked| blocked.contains("no GitHub remote"))
+        .equals("project.merge_via", "local")
+        .satisfies::<String>("effort.next.blocked", |blocked| blocked.contains("merges locally"))
         .has_count("tickets", 3);
 }
 
@@ -575,6 +573,78 @@ async fn a_broken_loom_folder_is_reported_and_the_defaults_apply(app: Applicatio
         .satisfies::<String>("config.error", |error| error.contains(".loom/gates/typo.yaml"))
         .equals("config.base_branch", "main")
         .has_count("config.gates", 0);
+}
+
+#[laravel::test]
+async fn a_project_tracks_and_merges_on_github_only_when_its_origin_is_there(app: Application) {
+    let elsewhere = start_effort(&app, "elsewhere", &[]).await;
+
+    app.get(format!("/projects/{}", elsewhere.project_id))
+        .await
+        .assert_inertia()
+        .equals("config.error", Value::Null)
+        .equals("config.tracker", "local")
+        .equals("config.merge_via", "local")
+        .equals("config.docs_folder", "docs/efforts");
+
+    let on_github = repository("on-github");
+    git(
+        &on_github,
+        &["remote", "add", "origin", "git@github.com:acme/widgets.git"],
+    );
+    app.post("/projects")
+        .json(json!({ "path": on_github.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query()
+        .order_by(Project::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .unwrap();
+
+    app.get(format!("/projects/{}", project.id))
+        .await
+        .assert_inertia()
+        .equals("config.error", Value::Null)
+        .equals("config.tracker", "github")
+        .equals("config.merge_via", "pull_request")
+        .equals("config.repository", "https://github.com/acme/widgets");
+}
+
+#[laravel::test]
+async fn github_settings_without_a_github_origin_are_reported_and_the_defaults_apply(app: Application) {
+    let effort = start_effort(
+        &app,
+        "impossible",
+        &[(
+            "config.yaml",
+            "tracker: github
+merge_via: pull_request
+merge_method: squash
+docs_folder: notes
+",
+        )],
+    )
+    .await;
+
+    app.get(format!("/projects/{}", effort.project_id))
+        .await
+        .assert_inertia()
+        .component("Projects/Show")
+        .satisfies::<String>("config.error", |error| {
+            error.contains("tracker is github") && error.contains("merge_via is pull_request")
+        })
+        .equals("config.tracker", "local")
+        .equals("config.merge_via", "local")
+        .equals("config.merge_method", "squash")
+        .equals("config.docs_folder", "notes");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("project.tracker", "local")
+        .equals("project.merge_via", "local");
 }
 
 #[laravel::test]
@@ -1147,9 +1217,12 @@ async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: 
         Path::new(&project.path),
         &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
     );
+    // A GitHub origin, so the Effort merges through a pull request, whose pushes land beside it.
+    let github = "https://github.com/acme/widgets.git";
+    git(Path::new(&project.path), &["remote", "add", "origin", github]);
     git(
         Path::new(&project.path),
-        &["remote", "add", "origin", &origin.display().to_string()],
+        &["config", &format!("url.{}.pushInsteadOf", origin.display()), github],
     );
     git(Path::new(&project.path), &["push", "-q", "origin", "main"]);
 
@@ -1168,7 +1241,7 @@ async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: 
         .assert_redirect();
     let failed = settled(effort.id).await;
 
-    // There is no GitHub here, so merging the pull request fails, after the push.
+    // There is no such pull request on GitHub, so merging it fails, after the push.
     assert!(failed.error.is_some());
     assert_eq!(failed.frozen_patch, None);
     assert_eq!(
@@ -1191,4 +1264,140 @@ async fn an_efforts_change_stays_live_when_its_pull_request_fails_to_merge(app: 
         .await
         .assert_inertia()
         .equals("effort.change", json!({ "files": 2, "added": 2, "removed": 0 }));
+}
+
+#[laravel::test]
+async fn one_ticket_at_a_time_runs_in_the_efforts_worktree_and_its_gates_run_there(app: Application) {
+    let effort = start_effort(
+        &app,
+        "one-at-a-time",
+        &[
+            ("config.yaml", "base_branch: main\nparallel_tickets: 1\n"),
+            (
+                "gates/no-bad.yaml",
+                "when: ticket\nrun: node -e \"process.exit(require('fs').existsSync('bad.txt')?1:0)\"\n",
+            ),
+        ],
+    )
+    .await;
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+
+    through_tickets(
+        &app,
+        &effort,
+        json!([ticket("Greeting text", &[]), ticket("Greeting page", &[])]),
+    )
+    .await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+
+    let first = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    assert_eq!(first.worktree_path.as_deref(), Some(effort.worktree_path.as_str()));
+    assert_eq!(first.branch, None);
+    assert_eq!(
+        Session::find_or_fail(first.session_id.unwrap()).await.unwrap().cwd,
+        effort.worktree_path
+    );
+    assert_eq!(
+        git(
+            Path::new(&project.path),
+            &["branch", "--list", "loom/*", "--format=%(refname:short)"]
+        ),
+        effort.branch,
+        "no Ticket branch is cut"
+    );
+    assert!(!Path::new(&format!("{}-t1", effort.worktree_path)).exists());
+    assert_eq!(
+        ticket_in_state(effort.id, 2, ticket_state::PENDING).await.session_id,
+        None,
+        "only one Ticket runs at a time"
+    );
+
+    // Its Gate runs in the Effort's Worktree, and a failure sends the Ticket back.
+    commit_file(&effort.worktree_path, "bad.txt", "bad\n");
+    finish_work(&app, &first).await;
+    eventually("the Gate's failure to be sent back", async || {
+        last_message_to(first.session_id.unwrap())
+            .await
+            .contains("The Gate `no-bad` did not pass")
+            .then_some(())
+    })
+    .await;
+
+    git(Path::new(&effort.worktree_path), &["rm", "-q", "bad.txt"]);
+    git(
+        Path::new(&effort.worktree_path),
+        &["commit", "-q", "-m", "drop bad.txt"],
+    );
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\nthere\n");
+    finish_work(&app, &first).await;
+    ticket_in_state(effort.id, 1, ticket_state::DONE).await;
+    assert_eq!(
+        session_in_state(first.session_id.unwrap(), state::ENDED).await.state,
+        state::ENDED
+    );
+    assert!(Path::new(&effort.worktree_path).join("greeting.txt").exists());
+
+    // The next Ticket starts where the first left the Effort's branch, and its Change, live while
+    // it runs and frozen once done, holds only its own commits.
+    let second = ticket_in_state(effort.id, 2, ticket_state::STUCK).await;
+    assert_eq!(second.worktree_path.as_deref(), Some(effort.worktree_path.as_str()));
+    commit_file(&effort.worktree_path, "page.txt", "page\n");
+
+    let page = json!([{ "path": "page.txt", "old_path": null, "status": "added", "added": 1, "removed": 0, "too_large": false }]);
+    let (_, live) = patch_and_files(app.get(format!("/tickets/{}/change", second.id)).await.json());
+    assert_eq!(live, page);
+
+    finish_work(&app, &second).await;
+    ticket_in_state(effort.id, 2, ticket_state::DONE).await;
+
+    let (_, first_files) = patch_and_files(app.get(format!("/tickets/{}/change", first.id)).await.json());
+    assert_eq!(
+        first_files,
+        json!([{ "path": "greeting.txt", "old_path": null, "status": "added", "added": 2, "removed": 0, "too_large": false }])
+    );
+    commit_file(&effort.worktree_path, "later.txt", "later\n");
+    let (_, frozen) = patch_and_files(app.get(format!("/tickets/{}/change", second.id)).await.json());
+    assert_eq!(frozen, page, "a done Ticket's Change is frozen");
+
+    let ticket_runs = GateRun::query()
+        .filter(GateRun::trigger.eq("ticket"))
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(ticket_runs.iter().filter(|run| run.status == "passed").count(), 2);
+}
+
+#[laravel::test]
+async fn a_stuck_ticket_working_in_the_efforts_worktree_leaves_its_work_there_until_the_effort_ends(app: Application) {
+    let effort = start_effort(
+        &app,
+        "one-stuck",
+        &[("config.yaml", "base_branch: main\nparallel_tickets: 1\n")],
+    )
+    .await;
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let ticket = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+
+    commit_file(&effort.worktree_path, "greeting.txt", "Hello\n");
+    std::fs::write(Path::new(&effort.worktree_path).join("idea.txt"), "Half done\n").unwrap();
+    assert!(Path::new(&effort.worktree_path).join("idea.txt").exists());
+
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    let ended = settled(effort.id).await;
+    assert_eq!(ended.error, None);
+    assert!(!Path::new(&effort.worktree_path).exists());
+
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    assert_eq!(git(Path::new(&project.path), &["branch", "--list", "loom/*"]), "");
+
+    let (_, files) = patch_and_files(app.get(format!("/tickets/{}/change", ticket.id)).await.json());
+    assert_eq!(
+        files,
+        json!([
+            { "path": "greeting.txt", "old_path": null, "status": "added", "added": 1, "removed": 0, "too_large": false },
+            { "path": "idea.txt", "old_path": null, "status": "added", "added": 1, "removed": 0, "too_large": false },
+        ])
+    );
 }

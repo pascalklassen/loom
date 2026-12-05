@@ -3,7 +3,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::{efforts, git, github, project_config, releases};
+use crate::factory::{efforts, git, project_config, releases};
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
 use crate::models::{Account, Effort, Project, Release, Session};
@@ -63,7 +63,6 @@ pub async fn store(hub: Inject<SessionHub>, Valid(input): Valid<NewProject>) -> 
 
 pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<Page> {
     let config = project_config::load(&project.path).await;
-    let has_remote = github::repository_url(&project.path).await.is_some();
 
     let chats = Session::query()
         .filter(Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
@@ -107,7 +106,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
     Ok(inertia::render(
         "Projects/Show",
         props! {
-            project => json!({ "id": project.id, "name": project.name, "path": project.path, "has_remote": has_remote }),
+            project => json!({ "id": project.id, "name": project.name, "path": project.path }),
             config,
             chats,
             efforts => listed,

@@ -310,8 +310,8 @@ async fn create_efforts(
     Ok(())
 }
 
-/// The Map handed off: it is Done, its Sessions end, and its Prototype branches, Worktree and
-/// branch go. The Efforts it handed off carry on without it.
+/// The Map handed off: it is Done, its Sessions end, its Prototype branches, Worktree and branch
+/// go, and its issues close. The Efforts it handed off carry on without it.
 async fn done(mut map: Map, project: &Project) -> laravel::Result<()> {
     update!(map { state: state::DONE }).await?;
 
@@ -332,6 +332,7 @@ async fn done(mut map: Map, project: &Project) -> laravel::Result<()> {
     }
 
     git::remove_worktree(project.repository(), &map.worktree_path, &map.branch).await;
+    tracker::map_over(map.id).await;
 
     hub.changed("maps", map.id);
     hub.changed("projects", map.project_id);
@@ -874,7 +875,12 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
         note_path: note_path.or_else(|| decision.note_path.clone()),
     })
     .await?;
-    tracker::map_changed(decision.map_id, &format!("docs: {} is resolved", decision.title)).await;
+    let ruled_out = resolution
+        .ruled_out
+        .iter()
+        .map(|ruled_out| ruled_out.title.clone())
+        .collect();
+    tracker::decision_resolved(&decision, ruled_out, &format!("docs: {} is resolved", decision.title)).await;
 
     hub.notice(session_id, &notice, "info").await?;
     hub.end(session_id).await?;
@@ -992,15 +998,16 @@ pub async fn reopen(decision_id: i64) -> laravel::Result<()> {
         state: decision_state::OPEN
     })
     .await?;
-    tracker::map_changed(map.id, &format!("docs: {} is open again", decision.title)).await;
+    tracker::decision_reopened(&decision, &format!("docs: {} is open again", decision.title)).await;
     hub().await?.changed("maps", map.id);
 
     // Open again, a reopened AFK Decision starts by itself like any other on the frontier.
     schedule_locked(map.id).await
 }
 
-/// Ends a Map and cleans up after it: its Sessions end, and its Worktrees and branches go, its
-/// Decisions' and its Prototype branches included. What it recorded stays readable.
+/// Ends a Map and cleans up after it: its Sessions end, its Worktrees and branches go, its
+/// Decisions' and its Prototype branches included, and its issues close. What it recorded stays
+/// readable.
 pub async fn end(map_id: i64) -> laravel::Result<()> {
     let map = Map::find_or_fail(map_id).await?;
 
@@ -1040,6 +1047,7 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
         }
 
         git::remove_worktree(project.repository(), &map.worktree_path, &map.branch).await;
+        tracker::map_over(map.id).await;
 
         Ok(())
     })

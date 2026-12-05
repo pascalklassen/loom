@@ -48,11 +48,13 @@ pub struct StageModel {
 type Locks<K> = Mutex<HashMap<K, Arc<tokio::sync::Mutex<()>>>>;
 
 /// One lock per Effort: Tickets finish in parallel, but their branches join the Effort's branch
-/// one at a time. One per Map, for its Decisions likewise. And one per Worktree, held only while
-/// Loom writes there itself, so its Tracker commits and a branch joining never trip over git's index.
+/// one at a time. One per Map, for its Decisions likewise, and another for its GitHub issues, so
+/// each change reaches them whole and in turn. And one per Worktree, held only while Loom writes
+/// there itself, so its Tracker commits and a branch joining never trip over git's index.
 pub struct EffortLocks {
     locks: Locks<i64>,
     maps: Locks<i64>,
+    map_issues: Locks<i64>,
     worktrees: Locks<String>,
 }
 
@@ -61,6 +63,7 @@ async fn effort_locks() -> laravel::Result<EffortLocks> {
     Ok(EffortLocks {
         locks: Mutex::default(),
         maps: Mutex::default(),
+        map_issues: Mutex::default(),
         worktrees: Mutex::default(),
     })
 }
@@ -76,6 +79,13 @@ pub(super) async fn map_lock(map_id: i64) -> laravel::Result<OwnedMutexGuard<()>
     let locks = laravel::resolve::<EffortLocks>().await?;
 
     acquire(&locks.maps, map_id).await
+}
+
+/// Held while Loom brings a Map's GitHub issues up to date.
+pub(super) async fn map_issues_lock(map_id: i64) -> laravel::Result<OwnedMutexGuard<()>> {
+    let locks = laravel::resolve::<EffortLocks>().await?;
+
+    acquire(&locks.map_issues, map_id).await
 }
 
 /// Held while Loom itself writes in a Worktree.

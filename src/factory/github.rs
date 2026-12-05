@@ -114,6 +114,34 @@ async fn database_id(cwd: &str, issue: i64) -> laravel::Result<String> {
     .await
 }
 
+pub async fn edit_issue_body(cwd: &str, issue: i64, body: &str) -> laravel::Result<()> {
+    gh(
+        cwd,
+        &["issue", "edit", &issue.to_string(), "--body-file", "-"],
+        Some(body),
+    )
+    .await?;
+
+    Ok(())
+}
+
+pub async fn comment_on_issue(cwd: &str, issue: i64, body: &str) -> laravel::Result<()> {
+    gh(
+        cwd,
+        &["issue", "comment", &issue.to_string(), "--body-file", "-"],
+        Some(body),
+    )
+    .await?;
+
+    Ok(())
+}
+
+pub async fn reopen_issue(cwd: &str, issue: i64) -> laravel::Result<()> {
+    gh(cwd, &["issue", "reopen", &issue.to_string()], None).await?;
+
+    Ok(())
+}
+
 pub async fn close_issue(cwd: &str, issue: i64) -> laravel::Result<()> {
     gh(cwd, &["issue", "close", &issue.to_string()], None).await?;
 

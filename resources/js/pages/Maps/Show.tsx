@@ -26,6 +26,7 @@ import type {
     ListedEffort,
     MapDraftPayload,
     MapState,
+    Tracker,
 } from '@/types';
 
 /** A charted Decision, with the Decisions blocking it by name. */
@@ -46,6 +47,9 @@ type ShownDecision = {
     blocked_by: string[];
     /** The blockers not resolved or ruled out yet. */
     waits_on: string[];
+    /** The Decision's sub-issue of the Map's issue, on GitHub. */
+    issue_number: number | null;
+    issue_url: string | null;
 };
 
 type ShowProps = {
@@ -67,8 +71,11 @@ type ShowProps = {
         /** The pull request the Map's documents merge by, once it is open. */
         pr_number: number | null;
         pr_url: string | null;
+        /** The Map's issue, once GitHub publishes it. */
+        issue_number: number | null;
+        issue_url: string | null;
     };
-    project: { id: number; name: string; folder: boolean };
+    project: { id: number; name: string; folder: boolean; tracker: Tracker };
     claude: ClaudeInfo;
     decisions: {
         /** Resolved, in the order they were charted. */
@@ -116,6 +123,19 @@ function KindLine({ kind, hitl, children }: { kind: DecisionKind; hitl: boolean;
     );
 }
 
+function IssueLink({ href, number }: { href: string; number: number | null }) {
+    return (
+        <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="w-fit text-xs text-muted-foreground underline underline-offset-3 hover:text-foreground"
+        >
+            Issue #{number}
+        </a>
+    );
+}
+
 /** A Decision by name, with its question behind it. */
 function DecisionItem({
     decision,
@@ -145,6 +165,9 @@ function DecisionItem({
                 <div className="flex flex-col gap-2 px-2 pt-1 pb-2">
                     <Markdown className="text-sm">{decision.question}</Markdown>
                     {decision.answer !== null && <Markdown className="text-sm">{decision.answer}</Markdown>}
+                    {decision.issue_url !== null && (
+                        <IssueLink href={decision.issue_url} number={decision.issue_number} />
+                    )}
                 </div>
             </details>
             {action !== null && action !== undefined && <div className="shrink-0 pt-1">{action}</div>}
@@ -535,6 +558,7 @@ export default function Show({ map, project, claude, decisions, drafts, efforts,
                         Pull request #{map.pr_number}
                     </a>
                 )}
+                {map.issue_url !== null && <IssueLink href={map.issue_url} number={map.issue_number} />}
             </div>
 
             {map.ended_at !== null && (
@@ -588,7 +612,7 @@ export default function Show({ map, project, claude, decisions, drafts, efforts,
                 open={ending}
                 onOpenChange={setEnding}
                 title="End this Map?"
-                description="Its Sessions end, and its Worktree and branch are removed, together with anything uncommitted or unmerged in them. The Transcripts stay readable."
+                description={`Its Sessions end, and its Worktree and branch are removed, together with anything uncommitted or unmerged in them.${project.tracker === 'github' ? ' On GitHub, its issues are closed.' : ''} The Transcripts stay readable.`}
                 confirmLabel="End Map"
                 destructive
                 returnFocusTo={menuButton}

@@ -2,7 +2,8 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::factory::maps;
+use crate::factory::project_config::{self, ProjectConfig};
+use crate::factory::{maps, tracker};
 use crate::models::decision::state as decision_state;
 use crate::models::{Account, Decision, Draft, Effort, Map, Project, Session};
 use crate::sessions::SessionHub;
@@ -30,6 +31,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewMap>) -> laravel::Re
 
 pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
     let project = Project::find_or_fail(map.project_id).await?;
+    let config = project_config::load(&project).await;
     let drafts = Draft::query()
         .filter(Draft::map_id.eq(map.id))
         .order_by(Draft::id.desc())
@@ -54,10 +56,17 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
                 "out_of_scope": map.out_of_scope,
                 "pr_number": map.pr_number,
                 "pr_url": map.pr_url,
+                "issue_number": map.issue_number,
+                "issue_url": tracker::issue_url(&config, map.issue_number),
             }),
-            project => json!({ "id": project.id, "name": project.name, "folder": project.is_folder() }),
+            project => json!({
+                "id": project.id,
+                "name": project.name,
+                "folder": project.is_folder(),
+                "tracker": config.tracker,
+            }),
             claude => hub.info(Account::current_id().await?),
-            decisions => charted(&maps::decisions_of(map.id).await?),
+            decisions => charted(&maps::decisions_of(map.id).await?, &config),
             drafts,
             efforts => handed_off(&map).await?,
             sessions => sessions_of(&map).await?,
@@ -67,7 +76,7 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
 
 /// The Map's Decisions at low resolution: those resolved so far, the frontier that can be taken
 /// now, those still blocked, and those ruled out. Each names its blockers by title.
-fn charted(decisions: &[Decision]) -> serde_json::Value {
+fn charted(decisions: &[Decision], config: &ProjectConfig) -> serde_json::Value {
     let shown = |decision: &Decision| {
         let blockers = decision.blockers();
         let names = |of: Vec<&Decision>| of.iter().map(|blocker| blocker.title.clone()).collect::<Vec<_>>();
@@ -83,6 +92,8 @@ fn charted(decisions: &[Decision]) -> serde_json::Value {
             "gist": decision.gist,
             "prototype_branch": decision.prototype_branch,
             "reason": decision.reason,
+            "issue_number": decision.issue_number,
+            "issue_url": tracker::issue_url(config, decision.issue_number),
             "blocked_by": names(decisions.iter().filter(|blocker| blockers.contains(&blocker.position)).collect()),
             "waits_on": names(decision.waits_on(decisions)),
         })

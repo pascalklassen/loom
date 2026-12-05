@@ -822,3 +822,320 @@ async fn ending_a_map_ends_its_decision_sessions_and_removes_their_worktrees_and
     );
     assert_eq!(resolve(&app, &session, "Too late").await["isError"], true);
 }
+
+/// Resolves the Decision with a resolution that also reshapes the Map, and waits until it is resolved.
+async fn resolve_with(app: &Application, map_id: i64, session: &Session, title: &str, reshaping: Value) -> Decision {
+    let mut resolution = json!({ "answer": "We decided: narrow.", "gist": "Narrow" });
+    resolution
+        .as_object_mut()
+        .unwrap()
+        .extend(reshaping.as_object().unwrap().clone());
+
+    let resolved_with = call_tool(app, session, "resolve_decision", resolution).await;
+    assert_eq!(resolved_with["isError"], false, "{resolved_with}");
+
+    resolved(map_id, title).await
+}
+
+#[laravel::test]
+async fn a_resolution_charts_new_decisions_blocked_by_name_or_by_position(app: Application) {
+    let map = wayfinding(
+        &app,
+        "resolution-decisions",
+        json!([grilling("Plugin API shape", &[]), grilling("Plugin manifest", &[])]),
+    )
+    .await;
+    let (_, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    resolve_with(
+        &app,
+        map.id,
+        &session,
+        "Plugin API shape",
+        json!({
+            "decisions": [
+                {
+                    "title": "Manifest format",
+                    "question": "Which format does a manifest use?",
+                    "kind": "grilling",
+                    "hitl": true,
+                    "blocked_by": ["Plugin manifest"],
+                },
+                {
+                    "title": "Which loader",
+                    "question": "Which library loads a manifest?",
+                    "kind": "research",
+                    "hitl": false,
+                    "blocked_by": [1, "Plugin API shape"],
+                },
+            ],
+        }),
+    )
+    .await;
+
+    let format = decision_titled(map.id, "Manifest format").await;
+    assert_eq!(format.position, 3);
+    assert_eq!(format.kind, decision_kind::GRILLING);
+    assert!(format.hitl);
+    assert_eq!(format.state, decision_state::OPEN);
+    assert_eq!(format.blockers(), vec![2]);
+
+    let loader = decision_titled(map.id, "Which loader").await;
+    assert_eq!(loader.position, 4);
+    assert_eq!(loader.question, "Which library loads a manifest?");
+    assert_eq!(loader.kind, decision_kind::RESEARCH);
+    assert!(!loader.hitl);
+    assert_eq!(loader.blockers(), vec![3, 1]);
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("decisions.so_far.0.title", "Plugin API shape")
+        .equals("decisions.frontier.0.title", "Plugin manifest")
+        .equals("decisions.blocked.0.title", "Manifest format")
+        .equals("decisions.blocked.0.waits_on", json!(["Plugin manifest"]))
+        .equals("decisions.blocked.1.title", "Which loader")
+        .equals(
+            "decisions.blocked.1.blocked_by",
+            json!(["Plugin API shape", "Manifest format"]),
+        )
+        .equals("decisions.blocked.1.waits_on", json!(["Manifest format"]));
+}
+
+#[laravel::test]
+async fn a_resolution_graduates_fog_and_adds_fog(app: Application) {
+    let map = wayfinding(&app, "resolution-fog", json!([grilling("Plugin API shape", &[])])).await;
+    assert_eq!(map.fog, json!(["How plugins are distributed"]));
+    let (_, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    resolve_with(
+        &app,
+        map.id,
+        &session,
+        "Plugin API shape",
+        json!({
+            "decisions": [grilling("Distribution channel", &[])],
+            "fog_graduated": ["How plugins are distributed"],
+            "fog_added": ["How plugins are updated", "How plugins are signed"],
+        }),
+    )
+    .await;
+
+    assert_eq!(
+        Map::find_or_fail(map.id).await.unwrap().fog,
+        json!(["How plugins are updated", "How plugins are signed"])
+    );
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("map.fog", json!(["How plugins are updated", "How plugins are signed"]))
+        .equals("decisions.frontier.0.title", "Distribution channel");
+}
+
+#[laravel::test]
+async fn a_resolution_rules_decisions_out_of_scope_or_invalidates_them_with_their_reason(app: Application) {
+    let map = wayfinding(
+        &app,
+        "resolution-ruled-out",
+        json!([
+            grilling("Plugin API shape", &[]),
+            grilling("Plugin marketplace", &[]),
+            grilling("Legacy hooks", &[]),
+            grilling("Plugin docs", &[2, 3]),
+        ]),
+    )
+    .await;
+    let (_, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    resolve_with(
+        &app,
+        map.id,
+        &session,
+        "Plugin API shape",
+        json!({
+            "out_of_scope": [{ "decision": "Plugin marketplace", "reason": "Beyond the Destination." }],
+            "invalidated": [{ "decision": "Legacy hooks", "reason": "The narrow API replaces hooks." }],
+        }),
+    )
+    .await;
+
+    let marketplace = decision_titled(map.id, "Plugin marketplace").await;
+    assert_eq!(marketplace.state, decision_state::OUT_OF_SCOPE);
+    assert_eq!(marketplace.reason.as_deref(), Some("Beyond the Destination."));
+    let hooks = decision_titled(map.id, "Legacy hooks").await;
+    assert_eq!(hooks.state, decision_state::INVALIDATED);
+    assert_eq!(hooks.reason.as_deref(), Some("The narrow API replaces hooks."));
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("decisions.ruled_out.0.title", "Plugin marketplace")
+        .equals("decisions.ruled_out.0.state", decision_state::OUT_OF_SCOPE)
+        .equals("decisions.ruled_out.0.reason", "Beyond the Destination.")
+        .equals("decisions.ruled_out.1.title", "Legacy hooks")
+        .equals("decisions.ruled_out.1.state", decision_state::INVALIDATED)
+        .equals("decisions.ruled_out.1.reason", "The narrow API replaces hooks.")
+        .equals("decisions.frontier.0.title", "Plugin docs")
+        .equals("decisions.blocked", json!([]));
+
+    // Ruled out, they no longer block: the Decision they blocked starts.
+    let (_, docs_session) = start_decision(&app, map.id, "Plugin docs").await;
+    let prompt = transcript(docs_session.id).await[0].data["text"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for part in [
+        "**Plugin marketplace**: Beyond the Destination.",
+        "**Legacy hooks** (invalidated): The narrow API replaces hooks.",
+    ] {
+        assert!(prompt.contains(part), "the prompt lacks {part:?}:\n{prompt}");
+    }
+}
+
+#[laravel::test]
+async fn a_resolution_naming_unknown_decisions_or_pointing_forward_is_refused(app: Application) {
+    let map = wayfinding(
+        &app,
+        "resolution-refused",
+        json!([
+            grilling("Plugin API shape", &[]),
+            grilling("Plugin manifest", &[]),
+            grilling("Plugin docs", &[]),
+        ]),
+    )
+    .await;
+    let (_, session) = start_decision(&app, map.id, "Plugin API shape").await;
+    let (_, _) = start_decision(&app, map.id, "Plugin manifest").await;
+
+    let named = |blocked_by: Value| {
+        json!({ "decisions": [{
+        "title": "Manifest format",
+        "question": "Which format?",
+        "kind": "grilling",
+        "hitl": true,
+        "blocked_by": blocked_by,
+    }] })
+    };
+
+    for (reshaping, refusal) in [
+        (named(json!(["Plugin sandbox"])), "the Map has no Decision called that"),
+        (named(json!([1])), "must point to a Decision earlier"),
+        (named(json!([0])), "must point to a Decision earlier"),
+        (
+            json!({ "decisions": [grilling("Plugin docs", &[])] }),
+            "Two Decisions are called \"Plugin docs\"",
+        ),
+        (
+            json!({ "decisions": [grilling("Manifest format", &[2]), grilling("Manifest loader", &[])] }),
+            "must point to a Decision earlier",
+        ),
+        (
+            json!({ "out_of_scope": [{ "decision": "Plugin sandbox", "reason": "Not needed." }] }),
+            "no Decision called \"Plugin sandbox\"",
+        ),
+        (
+            json!({ "invalidated": [{ "decision": "Plugin docs" }] }),
+            "needs the `decision` it rules out, by title, and the `reason`",
+        ),
+        (
+            json!({ "invalidated": [{ "decision": "Plugin API shape", "reason": "Moot." }] }),
+            "the Decision you are resolving",
+        ),
+        (
+            json!({ "out_of_scope": [{ "decision": "Plugin manifest", "reason": "Too far." }] }),
+            "isn't open",
+        ),
+        (
+            json!({ "fog_graduated": ["How plugins are shipped"] }),
+            "isn't on the Map's Not yet specified list",
+        ),
+    ] {
+        let mut resolution = json!({ "answer": "Narrow.", "gist": "Narrow" });
+        resolution
+            .as_object_mut()
+            .unwrap()
+            .extend(reshaping.as_object().unwrap().clone());
+
+        let refused = call_tool(&app, &session, "resolve_decision", resolution).await;
+
+        assert_eq!(refused["isError"], true, "{reshaping} was taken");
+        let text = refused["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(refusal), "{reshaping} was refused with {text:?}");
+    }
+
+    assert_eq!(
+        decision_titled(map.id, "Plugin API shape").await.state,
+        decision_state::RUNNING
+    );
+    assert_eq!(
+        Decision::query()
+            .filter(Decision::map_id.eq(map.id))
+            .count()
+            .await
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        Map::find_or_fail(map.id).await.unwrap().fog,
+        json!(["How plugins are distributed"])
+    );
+}
+
+#[laravel::test]
+async fn reopening_a_resolved_decision_puts_it_back_to_open_with_its_old_answer(app: Application) {
+    let map = wayfinding(
+        &app,
+        "decision-reopen",
+        json!([grilling("Plugin API shape", &[]), grilling("Plugin manifest", &[1])]),
+    )
+    .await;
+    let (decision, session) = start_decision(&app, map.id, "Plugin API shape").await;
+
+    // Only a resolved Decision reopens.
+    app.post(format!("/decisions/{}/reopen", decision.id))
+        .await
+        .assert_redirect();
+    assert_eq!(
+        decision_titled(map.id, "Plugin API shape").await.state,
+        decision_state::RUNNING
+    );
+
+    resolve(&app, &session, "Plugins see a narrow API").await;
+    resolved(map.id, "Plugin API shape").await;
+
+    app.post(format!("/decisions/{}/reopen", decision.id))
+        .await
+        .assert_redirect();
+
+    let reopened = decision_titled(map.id, "Plugin API shape").await;
+    assert_eq!(reopened.state, decision_state::OPEN);
+    assert_eq!(reopened.gist.as_deref(), Some("Plugins see a narrow API"));
+    assert_eq!(
+        reopened.answer.as_deref(),
+        Some("We decided: Plugins see a narrow API.")
+    );
+
+    app.get(format!("/maps/{}", map.id))
+        .await
+        .assert_inertia()
+        .equals("decisions.so_far", json!([]))
+        .equals("decisions.frontier.0.title", "Plugin API shape")
+        .equals("decisions.frontier.0.state", decision_state::OPEN)
+        .equals("decisions.frontier.0.gist", "Plugins see a narrow API")
+        .equals("decisions.frontier.0.answer", "We decided: Plugins see a narrow API.")
+        .equals("decisions.blocked.0.title", "Plugin manifest")
+        .equals("decisions.blocked.0.waits_on", json!(["Plugin API shape"]));
+
+    // Started again, its Session knows the answer it is revisiting.
+    let (_, again) = start_decision(&app, map.id, "Plugin API shape").await;
+    let prompt = transcript(again.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(
+        prompt.contains("The user reopened this Decision to revisit it. It was resolved before as:\n\nWe decided: Plugins see a narrow API."),
+        "{prompt}"
+    );
+
+    resolve(&app, &again, "Plugins see a wide API").await;
+    let resolved_again = resolved(map.id, "Plugin API shape").await;
+    assert_eq!(resolved_again.gist.as_deref(), Some("Plugins see a wide API"));
+}

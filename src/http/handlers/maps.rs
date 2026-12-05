@@ -79,6 +79,7 @@ fn charted(decisions: &[Decision]) -> serde_json::Value {
             "answer": decision.answer,
             "gist": decision.gist,
             "prototype_branch": decision.prototype_branch,
+            "reason": decision.reason,
             "blocked_by": names(decisions.iter().filter(|blocker| blockers.contains(&blocker.position)).collect()),
             "waits_on": names(decision.waits_on(decisions)),
         })
@@ -95,7 +96,7 @@ fn charted(decisions: &[Decision]) -> serde_json::Value {
         "so_far": group(&|decision| decision.state == decision_state::RESOLVED),
         "frontier": group(&|decision| decision.is_on_frontier(decisions)),
         "blocked": group(&|decision| !decision.is_settled() && !decision.is_on_frontier(decisions)),
-        "ruled_out": group(&|decision| decision.state == decision_state::OUT_OF_SCOPE),
+        "ruled_out": group(&|decision| decision.is_ruled_out()),
     })
 }
 

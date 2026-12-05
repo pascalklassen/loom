@@ -186,6 +186,13 @@ pub async fn start_decision(decision_id: i64) -> laravel::Result<()> {
     let hub = hub().await?;
     hub.changed("maps", map.id);
 
+    let reopened = decision
+        .answer
+        .as_deref()
+        .map(|answer| {
+            format!("The user reopened this Decision to revisit it. It was resolved before as:\n\n{answer}\n\n")
+        })
+        .unwrap_or_default();
     let prompt = format!(
         "/{skill} resolve {title}\n\n\
          You are in this Decision's Worktree, on branch `{branch}`, cut from the Map's branch `{map_branch}`. \
@@ -193,6 +200,7 @@ pub async fn start_decision(decision_id: i64) -> laravel::Result<()> {
          ## The Decision: {title}\n\n\
          Kind: {kind}, {loop_kind}\n\n\
          {question}\n\n\
+         {reopened}\
          {view}",
         skill = config.stage("decision").skill,
         title = decision.title,
@@ -267,8 +275,20 @@ fn map_view(map: &Map, decisions: &[Decision]) -> String {
     out_of_scope.extend(
         decisions
             .iter()
-            .filter(|decision| decision.state == decision_state::OUT_OF_SCOPE)
-            .map(|decision| decision.title.clone()),
+            .filter(|decision| decision.is_ruled_out())
+            .map(|decision| {
+                let invalidated = if decision.state == decision_state::INVALIDATED {
+                    " (invalidated)"
+                } else {
+                    ""
+                };
+
+                format!(
+                    "**{}**{invalidated}: {}",
+                    decision.title,
+                    decision.reason.as_deref().unwrap_or_default()
+                )
+            }),
     );
 
     format!(
@@ -289,14 +309,54 @@ fn map_view(map: &Map, decisions: &[Decision]) -> String {
     )
 }
 
+/// What a Decision Session's resolution carries: the answer, and how it reshapes the Map.
+#[derive(Debug, Default)]
+pub struct Resolution {
+    pub answer: String,
+    /// The answer in one line, as the Map lists it.
+    pub gist: String,
+    /// Decisions the resolution charts, in order.
+    pub decisions: Vec<NewDecision>,
+    /// Fog the resolution made specifiable, by its exact line.
+    pub fog_graduated: Vec<String>,
+    pub fog_added: Vec<String>,
+    /// Open Decisions the resolution rules out of scope or invalidates.
+    pub ruled_out: Vec<RuledOut>,
+}
+
+#[derive(Debug)]
+pub struct NewDecision {
+    pub title: String,
+    pub question: String,
+    pub kind: String,
+    pub hitl: bool,
+    pub blocked_by: Vec<Blocker>,
+}
+
+/// A Decision blocking a new one: one the Map already has, by its title, or one charted earlier in
+/// the same resolution, by its 1-based position there.
+#[derive(Debug)]
+pub enum Blocker {
+    Named(String),
+    New(i64),
+}
+
+#[derive(Debug)]
+pub struct RuledOut {
+    pub title: String,
+    /// `out_of_scope` or `invalidated`.
+    pub state: &'static str,
+    pub reason: String,
+}
+
 /// A Decision Session resolved its Decision. Loom takes the resolution in the background: the
-/// Decision's work joins the Map's branch, and only then is the answer recorded.
-pub async fn decision_resolved(decision: &Decision, answer: String, gist: String) -> laravel::Result<()> {
+/// Decision's work joins the Map's branch, and only then is the resolution applied.
+pub async fn decision_resolved(decision: &Decision, resolution: Resolution) -> laravel::Result<()> {
     let decision_id = decision.id;
     let map_id = decision.map_id;
 
     laravel::task::background(async move {
-        let resolved = resolve(decision_id, &answer, &gist).await;
+        let resolved = resolve(decision_id, &resolution).await;
 
         if let Err(error) = &resolved {
             let message = format!("Loom couldn't resolve the Decision: {error}");
@@ -309,7 +369,7 @@ pub async fn decision_resolved(decision: &Decision, answer: String, gist: String
     })
 }
 
-async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<()> {
+async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<()> {
     let decision = Decision::find_or_fail(decision_id).await?;
     let _guard = map_lock(decision.map_id).await?;
 
@@ -379,10 +439,12 @@ async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<
         .await?;
     }
 
+    // Reshaped first, so a Decision seen resolved has its whole resolution applied.
+    reshape(map, resolution).await?;
     update!(decision {
         state: decision_state::RESOLVED,
-        answer: answer,
-        gist: gist
+        answer: &resolution.answer,
+        gist: &resolution.gist,
     })
     .await?;
 
@@ -395,8 +457,97 @@ async fn resolve(decision_id: i64, answer: &str, gist: &str) -> laravel::Result<
     hub.end(session_id).await?;
     git::remove_worktree(project.repository(), &worktree, &branch).await;
 
-    // A Decision whose blockers are now all resolved joins the frontier.
-    hub.changed("maps", map.id);
+    // A Decision whose blockers are now all settled joins the frontier.
+    hub.changed("maps", decision.map_id);
+
+    Ok(())
+}
+
+/// Applies the rest of a resolution to the Map: the Decisions it charts, with their blockers by
+/// position on the Map, the fog it graduates or adds, and the open Decisions it rules out.
+async fn reshape(mut map: Map, resolution: &Resolution) -> laravel::Result<()> {
+    let decisions = decisions_of(map.id).await?;
+    let last = decisions.iter().map(|decision| decision.position).max().unwrap_or(0);
+
+    for (index, charted) in resolution.decisions.iter().enumerate() {
+        let mut blocked_by = Vec::with_capacity(charted.blocked_by.len());
+
+        for blocker in &charted.blocked_by {
+            blocked_by.push(match blocker {
+                Blocker::New(position) => last + position,
+                Blocker::Named(title) => decisions
+                    .iter()
+                    .find(|decision| &decision.title == title)
+                    .map(|decision| decision.position)
+                    .ok_or_else(|| laravel::Error::msg(format!("the Map has no Decision called \"{title}\"")))?,
+            });
+        }
+
+        create!(Decision {
+            map_id: map.id,
+            position: last + index as i64 + 1,
+            title: &charted.title,
+            question: &charted.question,
+            kind: &charted.kind,
+            hitl: charted.hitl,
+            blocked_by: (json!(blocked_by)),
+            state: decision_state::OPEN,
+        })
+        .await?;
+    }
+
+    for ruled_out in &resolution.ruled_out {
+        update!(Decision::query().filter(
+            Decision::map_id.eq(map.id) & Decision::title.eq(&ruled_out.title) & Decision::state.eq(decision_state::OPEN)
+        ) {
+            state: ruled_out.state,
+            reason: &ruled_out.reason,
+        })
+        .await?;
+    }
+
+    if !resolution.fog_graduated.is_empty() || !resolution.fog_added.is_empty() {
+        let mut fog: Vec<String> = serde_json::from_value(map.fog.clone()).unwrap_or_default();
+        fog.retain(|line| !resolution.fog_graduated.contains(line));
+
+        for line in &resolution.fog_added {
+            if !fog.contains(line) {
+                fog.push(line.clone());
+            }
+        }
+
+        update!(map { fog: json!(fog) }).await?;
+    }
+
+    Ok(())
+}
+
+/// Reopens a resolved Decision, so the user can revisit its answer: it is open again, and its old
+/// answer stays on the Map until it is resolved anew.
+pub async fn reopen(decision_id: i64) -> laravel::Result<()> {
+    let decision = Decision::find_or_fail(decision_id).await?;
+    let map = Map::find_or_fail(decision.map_id).await?;
+
+    if map.is_over() || map.state != state::WAYFINDING {
+        laravel::abort!(409, "This Map isn't finding its way, so its Decisions don't reopen.");
+    }
+
+    let _guard = map_lock(map.id).await?;
+    let mut decision = Decision::find_or_fail(decision_id).await?;
+
+    if decision.state != decision_state::RESOLVED {
+        laravel::abort!(
+            409,
+            "\"{}\" isn't resolved, so there is nothing to reopen.",
+            decision.title
+        );
+    }
+
+    update!(decision {
+        state: decision_state::OPEN
+    })
+    .await?;
+    hub().await?.changed("maps", map.id);
 
     Ok(())
 }

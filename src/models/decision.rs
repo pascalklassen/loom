@@ -19,6 +19,8 @@ pub struct Decision {
     pub gist: Option<String>,
     /// The local branch a prototype Decision's throwaway code moved to.
     pub prototype_branch: Option<String>,
+    /// Why a resolution ruled it out of scope or invalidated it.
+    pub reason: Option<String>,
     pub session_id: Option<i64>,
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
@@ -33,9 +35,14 @@ impl Decision {
         serde_json::from_value(self.blocked_by.clone()).unwrap_or_default()
     }
 
-    /// Resolved or ruled out of scope: nothing waits on it any more.
+    /// Resolved, ruled out of scope or invalidated: nothing waits on it any more.
     pub fn is_settled(&self) -> bool {
-        self.state == state::RESOLVED || self.state == state::OUT_OF_SCOPE
+        self.state == state::RESOLVED || self.is_ruled_out()
+    }
+
+    /// Ruled out of scope or invalidated by another Decision's resolution.
+    pub fn is_ruled_out(&self) -> bool {
+        self.state == state::OUT_OF_SCOPE || self.state == state::INVALIDATED
     }
 
     /// The Decisions among the Map's that still block this one.
@@ -68,4 +75,6 @@ pub mod state {
     pub const RUNNING: &str = "running";
     pub const RESOLVED: &str = "resolved";
     pub const OUT_OF_SCOPE: &str = "out_of_scope";
+    /// A resolution made the question moot.
+    pub const INVALIDATED: &str = "invalidated";
 }

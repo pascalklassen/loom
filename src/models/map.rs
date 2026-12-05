@@ -35,6 +35,8 @@ impl Map {
     }
 }
 
+/// Where a Map stands. The user moves it with the Map actions: End, `factory::maps::end`, and
+/// Reopen of a resolved Decision, `factory::maps::reopen`.
 pub mod state {
     pub const CHARTING: &str = "charting";
     pub const WAYFINDING: &str = "wayfinding";

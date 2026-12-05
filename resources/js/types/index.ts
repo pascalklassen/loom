@@ -24,7 +24,7 @@ export type Route = 'full' | 'quick' | 'bug';
 export type MapState = 'charting' | 'wayfinding' | 'handing_off' | 'done';
 /** What resolving a Decision takes. */
 export type DecisionKind = 'research' | 'prototype' | 'grilling' | 'task';
-export type DecisionState = 'open' | 'running' | 'resolved' | 'out_of_scope';
+export type DecisionState = 'open' | 'running' | 'resolved' | 'out_of_scope' | 'invalidated';
 export type TicketState = 'pending' | 'running' | 'checking' | 'done' | 'stuck';
 export type DraftStatus = 'pending' | 'approved' | 'changes_requested' | 'superseded';
 export type GateStatus = 'running' | 'passed' | 'failed' | 'errored';

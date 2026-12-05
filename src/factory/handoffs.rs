@@ -176,13 +176,58 @@ fn definition(tool: &str) -> Value {
             &["destination", "fog", "out_of_scope", "decisions"],
         ),
         "resolve_decision" => (
-            "Resolve the Decision Loom started this Session for. Loom commits anything left uncommitted in              this Worktree, merges it into the Map's branch and records the answer; no Draft is needed. After              calling this, end your turn: if the merge conflicts, a message tells you what to do.",
+            "Resolve the Decision Loom started this Session for. Loom commits anything left uncommitted in \
+             this Worktree, merges it into the Map's branch, records the answer and reshapes the Map as the \
+             resolution says; no Draft is needed. Refer to every Decision by its title. After calling this, end \
+             your turn: if the merge conflicts, a message tells you what to do.",
             json!({
                 "answer": {
                     "type": "string",
                     "description": "The decision made, or what was found or done, in markdown. Refer to other Decisions by name.",
                 },
                 "gist": { "type": "string", "description": "The answer in one line, as the Map lists it." },
+                "decisions": {
+                    "type": "array",
+                    "description": "Decisions this resolution charts: fog it made specifiable, or questions it raised.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string", "description": "A short name, unique on the Map, the Decision is referred to by." },
+                            "question": { "type": "string", "description": "What resolving it answers, in markdown." },
+                            "kind": { "type": "string", "enum": decision_kind::ALL },
+                            "hitl": {
+                                "type": "boolean",
+                                "description": "True when resolving it needs the user in the loop (grilling, prototypes, tasks only they can do); false when Claude Code can resolve it alone (AFK).",
+                            },
+                            "blocked_by": {
+                                "type": "array",
+                                "items": { "type": ["string", "integer"] },
+                                "description": "The Decisions that block this one: a Decision already on the Map by its title, or one earlier in this list by its 1-based position.",
+                            },
+                        },
+                        "required": ["title", "question", "kind", "hitl", "blocked_by"],
+                    },
+                },
+                "fog_graduated": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Lines of the Map's Not yet specified list this resolution cleared, exactly as the Map lists them.",
+                },
+                "fog_added": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Fog this resolution revealed: what is coming but can't be phrased as a Decision yet, one line each.",
+                },
+                "out_of_scope": {
+                    "type": "array",
+                    "description": "Open Decisions this resolution places beyond the Destination.",
+                    "items": ruling_out(),
+                },
+                "invalidated": {
+                    "type": "array",
+                    "description": "Open Decisions this resolution made moot.",
+                    "items": ruling_out(),
+                },
             }),
             &["answer", "gist"],
         ),
@@ -239,6 +284,18 @@ fn definition(tool: &str) -> Value {
         "name": tool,
         "description": description,
         "inputSchema": { "type": "object", "properties": properties, "required": required },
+    })
+}
+
+/// An open Decision a resolution rules out, and why.
+fn ruling_out() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "decision": { "type": "string", "description": "The Decision's title." },
+            "reason": { "type": "string", "description": "Why, in one line, as the Map shows it." },
+        },
+        "required": ["decision", "reason"],
     })
 }
 
@@ -516,30 +573,10 @@ async fn submit_map(session: &Session, arguments: &Value) -> laravel::Result<Out
 
     for (index, decision) in decisions.iter().enumerate() {
         let position = index as i64 + 1;
-
-        let (Some(title), Some(question)) = (text(decision, "title"), text(decision, "question")) else {
-            return Ok(Outcome::refused(format!(
-                "Decision {position} needs a `title` and a `question`."
-            )));
-        };
-
-        if drafted.iter().any(|earlier| earlier["title"] == title.as_str()) {
-            return Ok(Outcome::refused(format!(
-                "Two Decisions are called \"{title}\". Decisions are referred to by name, so give each its own."
-            )));
-        }
-
-        let Some(decision_kind) = text(decision, "kind").filter(|found| decision_kind::ALL.contains(&found.as_str()))
-        else {
-            return Ok(Outcome::refused(format!(
-                "\"{title}\" needs a `kind`: research, prototype, grilling or task."
-            )));
-        };
-
-        let Some(hitl) = decision["hitl"].as_bool() else {
-            return Ok(Outcome::refused(format!(
-                "\"{title}\" needs `hitl`: true when it needs the user in the loop, false when it doesn't."
-            )));
+        let taken = |title: &str| drafted.iter().any(|earlier| earlier["title"] == title);
+        let charted = match charted_decision(decision, position, taken) {
+            Ok(charted) => charted,
+            Err(refusal) => return Ok(Outcome::refused(refusal)),
         };
 
         let blocked_by: Vec<i64> = decision["blocked_by"]
@@ -550,16 +587,17 @@ async fn submit_map(session: &Session, arguments: &Value) -> laravel::Result<Out
         // Blockers come first in the list, which also rules out a cycle.
         if let Some(blocker) = blocked_by.iter().find(|blocker| **blocker < 1 || **blocker >= position) {
             return Ok(Outcome::refused(format!(
-                "\"{title}\" is blocked by position {blocker}, but a blocker must come earlier in the list. \
-                 Reorder the Decisions so blockers come first and submit again."
+                "\"{}\" is blocked by position {blocker}, but a blocker must come earlier in the list. \
+                 Reorder the Decisions so blockers come first and submit again.",
+                charted.title
             )));
         }
 
         drafted.push(json!({
-            "title": title,
-            "question": question,
-            "kind": decision_kind,
-            "hitl": hitl,
+            "title": charted.title,
+            "question": charted.question,
+            "kind": charted.kind,
+            "hitl": charted.hitl,
             "blocked_by": blocked_by,
         }));
     }
@@ -617,11 +655,164 @@ async fn resolve_decision(session: &Session, arguments: &Value) -> laravel::Resu
         )));
     }
 
-    maps::decision_resolved(&decision, answer, gist).await?;
+    let decisions = maps::decisions_of(map.id).await?;
+    let resolution = match reshaping(arguments, &map, &decision, &decisions) {
+        Ok(reshaping) => maps::Resolution {
+            answer,
+            gist,
+            ..reshaping
+        },
+        Err(refusal) => return Ok(Outcome::refused(refusal)),
+    };
+
+    maps::decision_resolved(&decision, resolution).await?;
 
     Ok(Outcome::done(
-        "Loom is merging your work into the Map's branch and resolving the Decision. End your turn now. If the          merge conflicts, a message will tell you what to do.",
+        "Loom is merging your work into the Map's branch and resolving the Decision. End your turn now. If the \
+         merge conflicts, a message will tell you what to do.",
     ))
+}
+
+/// How a resolution reshapes the Map, checked against the Map's Decisions and fog as they are: new
+/// Decisions with their blockers, fog graduated and added, and open Decisions ruled out.
+fn reshaping(
+    arguments: &Value,
+    map: &Map,
+    resolving: &Decision,
+    decisions: &[Decision],
+) -> Result<maps::Resolution, String> {
+    let on_map = |title: &str| decisions.iter().find(|decision| decision.title == title);
+    let mut charted: Vec<maps::NewDecision> = Vec::new();
+
+    for (index, decision) in arguments["decisions"].as_array().into_iter().flatten().enumerate() {
+        let position = index as i64 + 1;
+        let taken = |title: &str| on_map(title).is_some() || charted.iter().any(|earlier| earlier.title == title);
+        let mut new = charted_decision(decision, position, taken)?;
+
+        for blocker in decision["blocked_by"].as_array().into_iter().flatten() {
+            let blocker = match blocker {
+                Value::String(title) => match on_map(title.trim()) {
+                    Some(found) => maps::Blocker::Named(found.title.clone()),
+                    None => {
+                        return Err(format!(
+                            "\"{}\" is blocked by \"{title}\", but the Map has no Decision called that. Name a \
+                             Decision on the Map by its exact title, or one earlier in `decisions` by its position.",
+                            new.title
+                        ));
+                    }
+                },
+                _ => match blocker.as_i64() {
+                    Some(earlier) if (1..position).contains(&earlier) => maps::Blocker::New(earlier),
+                    _ => {
+                        return Err(format!(
+                            "\"{}\" is blocked by position {blocker}, but a position must point to a Decision \
+                             earlier in `decisions`. Reorder them so blockers come first and resolve again.",
+                            new.title
+                        ));
+                    }
+                },
+            };
+
+            new.blocked_by.push(blocker);
+        }
+
+        charted.push(new);
+    }
+
+    let fog = lines(&map.fog);
+    let fog_graduated = lines(&arguments["fog_graduated"]);
+
+    if let Some(unknown) = fog_graduated.iter().find(|line| !fog.contains(line)) {
+        return Err(format!(
+            "\"{unknown}\" isn't on the Map's Not yet specified list. Graduate fog by its exact line: {}.",
+            fog.iter()
+                .map(|line| format!("\"{line}\""))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+
+    let mut ruled_out: Vec<maps::RuledOut> = Vec::new();
+
+    for (key, state) in [
+        ("out_of_scope", decision_state::OUT_OF_SCOPE),
+        ("invalidated", decision_state::INVALIDATED),
+    ] {
+        for ruling in arguments[key].as_array().into_iter().flatten() {
+            let (Some(title), Some(reason)) = (text(ruling, "decision"), text(ruling, "reason")) else {
+                return Err(format!(
+                    "Each entry in `{key}` needs the `decision` it rules out, by title, and the `reason`."
+                ));
+            };
+            let Some(found) = on_map(&title) else {
+                return Err(format!("The Map has no Decision called \"{title}\" to rule out."));
+            };
+
+            if found.id == resolving.id {
+                return Err(format!(
+                    "\"{title}\" is the Decision you are resolving: resolve it with its answer instead."
+                ));
+            }
+
+            if found.state != decision_state::OPEN {
+                return Err(format!(
+                    "\"{title}\" isn't open, so it can't be ruled out: only a Decision nobody is resolving can be."
+                ));
+            }
+
+            if ruled_out.iter().any(|earlier| earlier.title == title) {
+                return Err(format!("\"{title}\" is ruled out twice."));
+            }
+
+            ruled_out.push(maps::RuledOut { title, state, reason });
+        }
+    }
+
+    Ok(maps::Resolution {
+        decisions: charted,
+        fog_graduated,
+        fog_added: lines(&arguments["fog_added"]),
+        ruled_out,
+        ..Default::default()
+    })
+}
+
+/// A Decision a Session charts, checked for what every Decision needs: a title not `taken` yet, a
+/// question, a kind and whether it is HITL. Its blockers are the caller's to read.
+fn charted_decision(
+    decision: &Value,
+    position: i64,
+    taken: impl Fn(&str) -> bool,
+) -> Result<maps::NewDecision, String> {
+    let (Some(title), Some(question)) = (text(decision, "title"), text(decision, "question")) else {
+        return Err(format!("Decision {position} needs a `title` and a `question`."));
+    };
+
+    if taken(&title) {
+        return Err(format!(
+            "Two Decisions are called \"{title}\". Decisions are referred to by name, so give each its own."
+        ));
+    }
+
+    let Some(kind) = text(decision, "kind").filter(|found| decision_kind::ALL.contains(&found.as_str())) else {
+        return Err(format!(
+            "\"{title}\" needs a `kind`: research, prototype, grilling or task."
+        ));
+    };
+
+    let Some(hitl) = decision["hitl"].as_bool() else {
+        return Err(format!(
+            "\"{title}\" needs `hitl`: true when it needs the user in the loop, false when it doesn't."
+        ));
+    };
+
+    Ok(maps::NewDecision {
+        title,
+        question,
+        kind,
+        hitl,
+        blocked_by: Vec::new(),
+    })
 }
 
 async fn finish_work(session: &Session, arguments: &Value) -> laravel::Result<Outcome> {

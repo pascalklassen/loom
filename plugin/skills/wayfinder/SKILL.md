@@ -114,4 +114,16 @@ Loom starts you with `resolve`, the name of one Decision, its kind and question,
    - `answer`: the decision made, or what was found or done, in markdown, with any resulting facts later Decisions depend on. Point at the documents you wrote rather than restating them, and refer to other Decisions by name.
    - `gist`: the answer in one line, as the Map lists it under Decisions so far.
 
-Loom applies the resolution directly, with no Draft: you resolved it with the user already. It commits anything left uncommitted in this Worktree, merges it into the Map's branch, records the answer, and puts the Decisions it unblocked on the frontier. If other Decisions merged into the Map's branch while you worked and conflict with yours, a message names the Map's branch instead: run `git merge <that branch>` here, resolve every conflict so that both sides' work survives, commit the merge, and call `resolve_decision` again.
+   And, when the answer reshapes the Map:
+
+   - `decisions`: the Decisions it charts, each with a `title`, `question`, `kind`, `hitl` and `blocked_by`. This is how fog graduates: whatever the answer made sharp enough to state precisely becomes a Decision (see [Fog or Decision?](#fog-of-war)). A blocker is either a Decision already on the Map, by its exact title, or one earlier in this list, by its 1-based position.
+   - `fog_graduated`: the lines of **Not yet specified** the answer cleared, exactly as the Map lists them, whether they became Decisions or simply stopped being unknown.
+   - `fog_added`: fog the answer revealed, one line each.
+   - `out_of_scope`: open Decisions the answer places beyond the Destination, each as `decision` (its title) and `reason`.
+   - `invalidated`: open Decisions the answer made moot, each as `decision` and `reason`.
+
+   Loom refuses a resolution that names a Decision the Map doesn't have, points a position forward, or rules out a Decision that isn't open; fix it and call the tool again.
+
+Loom applies the resolution directly, with no Draft: you resolved it with the user already. It commits anything left uncommitted in this Worktree, merges it into the Map's branch, records the answer, reshapes the Map as the resolution says, and puts the Decisions it unblocked on the frontier.
+
+When Loom starts you on a Decision the user **Reopened**, the prompt carries the answer it had before. Revisit it with the user rather than starting blind, and resolve it anew. If other Decisions merged into the Map's branch while you worked and conflict with yours, a message names the Map's branch instead: run `git merge <that branch>` here, resolve every conflict so that both sides' work survives, commit the merge, and call `resolve_decision` again.

@@ -30,6 +30,8 @@ type ShownDecision = {
     /** The answer in one line. */
     gist: string | null;
     prototype_branch: string | null;
+    /** Why a resolution ruled it out of scope or invalidated it. */
+    reason: string | null;
     blocked_by: string[];
     /** The blockers not resolved or ruled out yet. */
     waits_on: string[];
@@ -60,6 +62,7 @@ type ShowProps = {
         /** Open or running, with nothing blocking them. */
         frontier: ShownDecision[];
         blocked: ShownDecision[];
+        /** Ruled out of scope or invalidated by a resolution. */
         ruled_out: ShownDecision[];
     };
     /** The Map's Drafts, newest first. */
@@ -146,38 +149,46 @@ function Decisions({
     );
 }
 
-/** Starts a HITL Decision in a Session of its own, with the user in the loop. */
-function StartDecision({ decision }: { decision: ShownDecision }) {
-    const [starting, setStarting] = useState(false);
+/** A button that posts to one of a Decision's sub-resources: starting it, or Reopening it. */
+function DecisionAction({ decision, action, label }: { decision: ShownDecision; action: string; label: string }) {
+    const [posting, setPosting] = useState(false);
 
     return (
         <Button
             size="sm"
             variant="outline"
-            disabled={starting}
-            aria-label={`Start ${decision.title}`}
+            disabled={posting}
+            aria-label={`${label} ${decision.title}`}
             onClick={() =>
                 router.post(
-                    `/decisions/${decision.id}/start`,
+                    `/decisions/${decision.id}/${action}`,
                     {},
                     {
                         preserveScroll: true,
-                        onStart: () => setStarting(true),
-                        onFinish: () => setStarting(false),
+                        onStart: () => setPosting(true),
+                        onFinish: () => setPosting(false),
                     },
                 )
             }
         >
-            {starting && <Spinner aria-hidden="true" role="presentation" aria-label={undefined} />}
-            Start
+            {posting && <Spinner aria-hidden="true" role="presentation" aria-label={undefined} />}
+            {label}
         </Button>
     );
 }
 
+/** How a Decision on the frontier stands: running, or open again with the answer it had before. */
+function frontierLine(decision: ShownDecision): ReactNode {
+    if (decision.state === 'running') {
+        return 'Running';
+    }
+
+    return decision.gist !== null ? `Reopened, was: ${decision.gist}` : null;
+}
+
 /** The Map at low resolution: where it leads, the Decisions on the way there, and the fog left. */
 function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
-    const outOfScope = [...map.out_of_scope, ...decisions.ruled_out.map((decision) => decision.title)];
-    const startable = map.ended_at === null && map.state === 'wayfinding';
+    const wayfinding = map.ended_at === null && map.state === 'wayfinding';
 
     return (
         <>
@@ -196,17 +207,23 @@ function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
             )}
             {decisions.so_far.length > 0 && (
                 <Part title="Decisions so far">
-                    <Decisions decisions={decisions.so_far} line={(decision) => decision.gist} />
+                    <Decisions
+                        decisions={decisions.so_far}
+                        line={(decision) => decision.gist}
+                        action={(decision) =>
+                            wayfinding ? <DecisionAction decision={decision} action="reopen" label="Reopen" /> : null
+                        }
+                    />
                 </Part>
             )}
             {decisions.frontier.length > 0 && (
                 <Part title="Frontier">
                     <Decisions
                         decisions={decisions.frontier}
-                        line={(decision) => (decision.state === 'running' ? 'Running' : null)}
+                        line={frontierLine}
                         action={(decision) =>
-                            startable && decision.hitl && decision.state === 'open' ? (
-                                <StartDecision decision={decision} />
+                            wayfinding && decision.hitl && decision.state === 'open' ? (
+                                <DecisionAction decision={decision} action="start" label="Start" />
                             ) : null
                         }
                     />
@@ -225,9 +242,19 @@ function Charted({ map, decisions }: Pick<ShowProps, 'map' | 'decisions'>) {
                     <List items={map.fog} />
                 </Part>
             )}
-            {outOfScope.length > 0 && (
+            {map.out_of_scope.length > 0 && (
                 <Part title="Out of scope">
-                    <List items={outOfScope} />
+                    <List items={map.out_of_scope} />
+                </Part>
+            )}
+            {decisions.ruled_out.length > 0 && (
+                <Part title="Ruled out">
+                    <Decisions
+                        decisions={decisions.ruled_out}
+                        line={(decision) =>
+                            `${decision.state === 'invalidated' ? 'Invalidated' : 'Out of scope'}: ${decision.reason ?? ''}`
+                        }
+                    />
                 </Part>
             )}
             {map.destination === null && map.state === 'charting' && (

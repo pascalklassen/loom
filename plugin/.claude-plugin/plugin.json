@@ -20,6 +20,7 @@
         "./skills/code-review",
         "./skills/pr",
         "./skills/wayfinder",
-        "./skills/diagnosing-bugs"
+        "./skills/diagnosing-bugs",
+        "./skills/research"
     ]
 }

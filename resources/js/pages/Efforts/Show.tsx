@@ -121,19 +121,11 @@ function StagePanel({ stage, props }: { stage: Stage; props: EffortPageProps }) 
             );
         case 'grill':
             return (
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    {/* The Deepening opportunities an Architecture scan's pick left over. */}
-                    <ProposedIssues
-                        drafts={props.drafts.filter((draft) => draft.kind === 'proposed_issues')}
-                        title="Opportunities left over, as proposed Issues"
-                        reworkable={false}
-                    />
-                    <SessionPane
-                        sessions={sessionsOfKind(props.sessions, 'grill')}
-                        claude={props.claude}
-                        empty="The Grill Session, where you and Claude Code agree on the design, has not started yet."
-                    />
-                </div>
+                <SessionPane
+                    sessions={sessionsOfKind(props.sessions, 'grill')}
+                    claude={props.claude}
+                    empty="The Grill Session, where you and Claude Code agree on the design, has not started yet."
+                />
             );
         case 'spec':
             return <SpecPanel {...props} />;
@@ -177,6 +169,10 @@ export default function Show(props: EffortPageProps) {
     const [lookingBack, setLookingBack] = useState<{ from: Stage; at: Stage } | null>(null);
     const viewed = lookingBack !== null && lookingBack.from === effort.stage ? lookingBack.at : effort.stage;
     const next = effort.next;
+    // The Deepening opportunities an Architecture scan's pick left over: shown with the Grill, and
+    // in every Stage while they still wait on the user.
+    const leftovers = props.drafts.filter((draft) => draft.kind === 'proposed_issues');
+    const showLeftovers = viewed === 'grill' || leftovers[0]?.status === 'pending';
     const alternative = next?.alternative ?? null;
     // A model picked for one move doesn't carry over to the next.
     const [picked, setPicked] = useState<{ stage: Stage; choice: ModelChoice } | null>(null);
@@ -443,6 +439,13 @@ export default function Show(props: EffortPageProps) {
             )}
 
             <div className="flex min-h-0 flex-1 flex-col">
+                {!waiting && showLeftovers && (
+                    <ProposedIssues
+                        drafts={leftovers}
+                        title="Opportunities left over, as proposed Issues"
+                        reworkable={false}
+                    />
+                )}
                 {waiting ? <BlockedPanel effort={effort} /> : <StagePanel key={viewed} stage={viewed} props={props} />}
             </div>
 

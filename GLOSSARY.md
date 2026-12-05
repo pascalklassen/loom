@@ -36,6 +36,18 @@ _Avoid_: Bug ticket, defect
 Deciding what an Issue is, a bug or an enhancement, and what happens to it next: it needs more information, it is ready for an Effort, it is ready for the user to do by hand, or it won't be done.
 _Avoid_: Grooming, sorting, inbox
 
+**Retro**:
+Claude Code looking back over a Chat or an Effort for what made the work harder than it should have been, in the Project's own guidance and checks or in Loom's Skills, and proposing Issues to put it right. It runs in a Session of its own and changes nothing itself.
+_Avoid_: Retrospective, post-mortem, review
+
+**Architecture scan**:
+How an Effort's Grill may begin: Claude Code explores the Project for Deepening opportunities and ranks them in a report, the user picks the one the Effort will carry, and the rest are proposed as Issues.
+_Avoid_: Architecture review, audit
+
+**Deepening opportunity**:
+A place in a Project where several shallow modules could become one deeper module, with its files, the problem, the proposed change and its benefits.
+_Avoid_: Candidate, refactoring, tech debt
+
 **Agent Brief**:
 The contract Triage writes for an Issue that is ready for an Effort: its current and desired behaviour, the interfaces involved, acceptance criteria and what is out of scope.
 _Avoid_: Spec, description
@@ -75,7 +87,7 @@ Loom's guess, as a range, at how much of the 5-hour window a Ticket will use, or
 _Avoid_: Cost, budget
 
 **Session**:
-One resumable Claude Code conversation. A Chat is one Session, and so is the Triage of an Issue; an Effort or a Map owns several.
+One resumable Claude Code conversation. A Chat is one Session, and so are the Triage of an Issue and a Retro; an Effort or a Map owns several.
 _Avoid_: Run, thread
 
 **Chat**:
@@ -165,7 +177,7 @@ One vertical slice of a Spec, small enough for a single Session, that names the 
 _Avoid_: Slice, issue, task
 
 **Draft**:
-Something that waits for the user's approval before Loom acts on it: a Spec, a set of Tickets, a charted Map, the Efforts a Map hands off or the outcome of a Triage that Claude Code has submitted, or a Release that Loom has prepared.
+Something that waits for the user's approval before Loom acts on it: a Spec, a set of Tickets, a charted Map, the Efforts a Map hands off, the outcome of a Triage or the Issues a Retro or an Architecture scan proposes that Claude Code has submitted, or a Release that Loom has prepared.
 _Avoid_: Proposal, submission
 
 **Release**:

@@ -72,8 +72,12 @@ pub async fn definitions(session: &Session) -> laravel::Result<Vec<Value>> {
     Ok(tools_for(session).await?.iter().map(|tool| definition(tool)).collect())
 }
 
-/// How strongly the scan recommends a Deepening opportunity.
-pub const STRENGTHS: [&str; 3] = ["strong", "worth_exploring", "speculative"];
+/// How strongly the scan recommends a Deepening opportunity, and how its card names that.
+pub const STRENGTHS: [(&str, &str); 3] = [
+    ("strong", "Strong"),
+    ("worth_exploring", "Worth exploring"),
+    ("speculative", "Speculative"),
+];
 
 fn definition(tool: &str) -> Value {
     let (description, properties, required): (&str, Value, &[&str]) = match tool {
@@ -114,7 +118,7 @@ fn definition(tool: &str) -> Value {
                             "problem": { "type": "string", "description": "What makes the code shallow today, in markdown." },
                             "change": { "type": "string", "description": "The proposed deepening, in markdown." },
                             "benefits": { "type": "string", "description": "What it buys, in markdown." },
-                            "strength": { "type": "string", "enum": STRENGTHS },
+                            "strength": { "type": "string", "enum": STRENGTHS.map(|(strength, _)| strength) },
                             "adr_conflict": { "type": "string", "description": "The ADR it would reopen, and how, if any." },
                             "before": { "type": "string", "description": "A Mermaid diagram of the shape today." },
                             "after": { "type": "string", "description": "A Mermaid diagram of the shape after the change." },
@@ -334,7 +338,10 @@ fn definition(tool: &str) -> Value {
             &["category", "state", "comment"],
         ),
         "propose_issues" => (
-            "Propose the Issues you found as a Draft. The user ticks the ones Loom files, each on its target's              Tracker labelled with its category and needs-triage, or requests changes. An empty list says you              found nothing worth filing. After calling this, end your turn: if the user requests changes, their              comment arrives as the next message.",
+            "Propose the Issues you found as a Draft. The user ticks the ones Loom files, each on its target's \
+             Tracker labelled with its category and needs-triage, or requests changes. An empty list says you \
+             found nothing worth filing. After calling this, end your turn: if the user requests changes, their \
+             comment arrives as the next message.",
             json!({
                 "issues": {
                     "type": "array",
@@ -542,7 +549,8 @@ async fn submit_scan(session: &Session, arguments: &Value) -> laravel::Result<Ou
             )));
         }
 
-        let Some(strength) = text(opportunity, "strength").filter(|strength| STRENGTHS.contains(&strength.as_str()))
+        let Some(strength) = text(opportunity, "strength")
+            .filter(|strength| STRENGTHS.iter().any(|(known, _)| *known == strength.as_str()))
         else {
             return Ok(Outcome::refused(format!(
                 "Opportunity {position} needs a `strength`: strong, worth_exploring or speculative."
@@ -1337,7 +1345,8 @@ async fn propose_issues(session: &Session, arguments: &Value) -> laravel::Result
     }
 
     Ok(Outcome::done(
-        "The proposed Issues are a Draft in front of the user. End your turn now. If they request changes,          their comment arrives as the next message.",
+        "The proposed Issues are a Draft in front of the user. End your turn now. If they request changes, \
+         their comment arrives as the next message.",
     ))
 }
 

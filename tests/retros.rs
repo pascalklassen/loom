@@ -2,7 +2,6 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
-use app::factory::retros;
 use app::models::draft::{kind as draft_kind, status as draft_status};
 use app::models::session::{kind, state};
 use app::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket};
@@ -182,13 +181,24 @@ async fn a_retro_on_an_effort_reads_its_evidence_in_the_projects_folder(app: App
     })
     .await
     .unwrap();
+    // A Spec the user sent back, which Claude Code reworked since, so it is superseded now.
     create!(Draft {
         effort_id: effort.id,
         session_id: grill.id,
         kind: "spec",
-        status: "changes_requested",
+        status: "superseded",
         payload: (json!({ "title": "Greeting", "body": "Say hello." })),
         feedback: "Name the language the greeting is in.",
+    })
+    .await
+    .unwrap();
+    create!(Draft {
+        effort_id: effort.id,
+        session_id: grill.id,
+        kind: "tickets",
+        status: "changes_requested",
+        payload: (json!({ "tickets": [] })),
+        feedback: "Split the greeting from its translation.",
     })
     .await
     .unwrap();
@@ -233,6 +243,7 @@ async fn a_retro_on_an_effort_reads_its_evidence_in_the_projects_folder(app: App
         "The greeting ignores the locale",
         "It always says hello in English.",
         "Name the language the greeting is in.",
+        "Split the greeting from its translation.",
         "Greet in French",
     ] {
         assert!(evidence.contains(expected), "{expected:?} is missing from:\n{evidence}");
@@ -244,11 +255,6 @@ async fn a_retro_on_an_effort_reads_its_evidence_in_the_projects_folder(app: App
         .assert_inertia()
         .equals("retro.id", retro.id)
         .equals("retro.effort.id", effort.id);
-
-    // An Issue filed from it ends naming the Effort.
-    let origin = retros::origin(&retro).await.unwrap();
-    assert!(origin.contains("the Effort \"Add a greeting\""), "{origin}");
-    assert!(origin.contains(&effort.slug), "{origin}");
 }
 
 #[laravel::test]
@@ -275,6 +281,11 @@ async fn several_retros_on_one_effort_are_all_listed_on_its_page(app: Applicatio
     assert_eq!(retros[1]["id"], first.id);
     assert_eq!(retros[1]["filed"], 3);
     assert!(retros[1]["created_at"].is_string());
+
+    // Ending a Retro goes back to the Effort it looked back on.
+    app.delete(format!("/sessions/{}", second.session_id))
+        .await
+        .assert_redirect_to(format!("/efforts/{}", effort.id));
 }
 
 #[laravel::test]
@@ -488,7 +499,7 @@ async fn approving_a_ticked_subset_files_exactly_those_issues_and_ends_the_retro
     );
     let origin = body.trim_end().lines().last().unwrap();
     assert!(
-        origin.contains("Retro") && origin.contains("\"Add a greeting\""),
+        origin.contains("Retro on the Effort \"Add a greeting\"") && origin.contains(&effort.slug),
         "{body}"
     );
 
@@ -644,11 +655,6 @@ async fn a_retro_on_a_chat_reads_its_transcript_in_the_projects_folder(app: Appl
         .equals("retro.id", retro.id)
         .equals("retro.chat.id", chat.id)
         .equals("retro.effort", Value::Null);
-
-    // An Issue filed from it ends naming the Chat.
-    let origin = retros::origin(&retro).await.unwrap();
-    assert!(origin.contains("the Chat \"Why is the export slow?\""), "{origin}");
-    assert!(origin.contains(&format!("Session {}", chat.id)), "{origin}");
 }
 
 #[laravel::test]
@@ -731,7 +737,8 @@ async fn a_retro_on_a_chat_with_no_project_files_only_to_loom_from_a_scratch_fol
         .unwrap()
         .to_owned();
     assert!(
-        origin.contains("Retro on the Chat \"Why is the export slow?\""),
+        origin.contains("Retro on the Chat \"Why is the export slow?\"")
+            && origin.contains(&format!("Session {}", chat.id)),
         "{origin}"
     );
     assert_eq!(Retro::find_or_fail(retro.id).await.unwrap().filed, 1);

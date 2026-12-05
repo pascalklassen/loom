@@ -9,7 +9,7 @@
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
-use super::{efforts, project_config, triage};
+use super::{efforts, handoffs, project_config, triage};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::gate_run::status as gate_status;
 use crate::models::session::{kind, state as session_state};
@@ -53,15 +53,12 @@ async fn targets(project: Option<&Project>) -> laravel::Result<Vec<Target>> {
     Ok(targets)
 }
 
-/// Whether a Retro on work in `project`, or in no Project, could file anywhere at all.
-pub async fn can_file(project: Option<&Project>) -> laravel::Result<bool> {
-    if let Some(project) = project
-        && triage::github_tracker(project).await.is_ok()
-    {
-        return Ok(true);
+/// The Project of that id, when there is one and Loom still has it.
+async fn project_of(project_id: Option<i64>) -> laravel::Result<Option<Project>> {
+    match project_id {
+        Some(project_id) => Project::find(project_id).await,
+        None => Ok(None),
     }
-
-    Ok(loom_project().await?.is_some())
 }
 
 /// Loom's own Project, when it is registered: the one the Report-a-bug dialog names as Loom.
@@ -78,12 +75,12 @@ async fn loom_project() -> laravel::Result<Option<Project>> {
 }
 
 /// What a Retro looks back on.
-enum LookedBackOn<'a> {
-    Effort(&'a Effort),
-    Chat(&'a Session),
+enum LookedBackOn {
+    Effort(Box<Effort>),
+    Chat(Box<Session>),
 }
 
-impl LookedBackOn<'_> {
+impl LookedBackOn {
     fn title(&self) -> &str {
         match self {
             Self::Effort(effort) => &effort.title,
@@ -98,6 +95,14 @@ impl LookedBackOn<'_> {
             Self::Chat(chat) => format!("the Chat \"{}\"", chat.title),
         }
     }
+
+    /// Its name, with what finds it again in Loom: the Effort's slug, or the Chat's Session.
+    fn traced(&self) -> String {
+        match self {
+            Self::Effort(effort) => format!("{} (`{}`)", self.name(), effort.slug),
+            Self::Chat(chat) => format!("{} (Session {})", self.name(), chat.id),
+        }
+    }
 }
 
 /// Starts a Retro on the Effort, in whatever state it is: Loom writes its evidence, then opens the
@@ -106,7 +111,13 @@ pub async fn start_on_effort(effort: &Effort) -> laravel::Result<Session> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let evidence = effort_evidence(effort, &project).await?;
 
-    start(LookedBackOn::Effort(effort), Some(project), &effort.slug, &evidence).await
+    start(
+        LookedBackOn::Effort(Box::new(effort.clone())),
+        Some(project),
+        &effort.slug,
+        &evidence,
+    )
+    .await
 }
 
 /// Starts a Retro on the Chat, in whatever state it is: Loom writes its Transcript as the evidence,
@@ -117,14 +128,11 @@ pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
         return Err(laravel::Error::msg("A Retro looks back on a Chat or an Effort."));
     }
 
-    let project = match chat.project_id {
-        Some(project_id) => Project::find(project_id).await?,
-        None => None,
-    };
+    let project = project_of(chat.project_id).await?;
     let evidence = chat_evidence(chat, project.as_ref()).await?;
 
     start(
-        LookedBackOn::Chat(chat),
+        LookedBackOn::Chat(Box::new(chat.clone())),
         project,
         &format!("chat-{}", chat.id),
         &evidence,
@@ -135,7 +143,7 @@ pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
 /// Writes the evidence, opens the Retro Session in the Project's folder or a scratch folder, records
 /// the Retro, and sends the prompt naming the evidence and the targets. Refused with no target.
 async fn start(
-    looked_back_on: LookedBackOn<'_>,
+    looked_back_on: LookedBackOn,
     project: Option<Project>,
     slug: &str,
     evidence: &str,
@@ -190,7 +198,7 @@ async fn start(
 
     let hub = laravel::resolve::<SessionHub>().await?;
 
-    match looked_back_on {
+    match &looked_back_on {
         LookedBackOn::Effort(effort) => {
             create!(Retro {
                 effort_id: effort.id,
@@ -474,9 +482,11 @@ fn review_text(effort: &Effort) -> String {
     text
 }
 
+/// Every Draft the user sent back, with their feedback: only sending back leaves feedback on a
+/// Draft, and the rework that follows supersedes it, so its status no longer says it was sent back.
 async fn sent_back_text(effort: &Effort) -> laravel::Result<String> {
     let drafts = Draft::query()
-        .filter(Draft::effort_id.eq(effort.id) & Draft::status.eq(draft_status::CHANGES_REQUESTED))
+        .filter(Draft::effort_id.eq(effort.id) & Draft::feedback.is_not_null() & Draft::feedback.ne(""))
         .order_by(Draft::id.asc())
         .get()
         .await?;
@@ -488,10 +498,14 @@ async fn sent_back_text(effort: &Effort) -> laravel::Result<String> {
 
     for draft in drafts {
         text.push_str(&format!(
-            "\n### A {} Draft, sent back at {}\n\nThe user's feedback:\n\n{}\n\nWhat was drafted:\n\n{}\n",
+            "\n### A {} Draft the user sent back{}\n\nThe user's feedback:\n\n{}\n\nWhat was drafted:\n\n{}\n",
             draft.kind,
-            draft.updated_at,
-            quoted(draft.feedback.as_deref().unwrap_or("(none)")),
+            if draft.status == draft_status::SUPERSEDED {
+                ", and Claude Code reworked"
+            } else {
+                ""
+            },
+            quoted(draft.feedback.as_deref().unwrap_or_default()),
             fenced(
                 &serde_json::to_string_pretty(&draft.payload).unwrap_or_default(),
                 "json"
@@ -558,10 +572,7 @@ pub async fn issues_proposed(session: &Session, issues: Vec<Value>) -> laravel::
     let Some(retro) = Retro::first_where(Retro::session_id.eq(session.id)).await? else {
         return Ok(Err("This Session is no Retro.".to_owned()));
     };
-    let project = match session.project_id {
-        Some(project_id) => Some(Project::find_or_fail(project_id).await?),
-        None => None,
-    };
+    let project = project_of(session.project_id).await?;
     let targets = targets(project.as_ref()).await?;
 
     for (index, issue) in issues.iter().enumerate() {
@@ -587,14 +598,7 @@ pub async fn issues_proposed(session: &Session, issues: Vec<Value>) -> laravel::
         "origin": origin(&retro).await?,
     });
 
-    update!(Draft::query().filter(
-        Draft::session_id.eq(session.id)
-            & Draft::kind.eq(draft_kind::PROPOSED_ISSUES)
-            & Draft::status.eq(draft_status::PENDING)
-    ) {
-        status: draft_status::SUPERSEDED,
-    })
-    .await?;
+    supersede_pending(session.id).await?;
 
     create!(Draft {
         session_id: session.id,
@@ -731,9 +735,8 @@ pub async fn leftovers_proposed<'a>(
             "issues": issues,
             "targets": { PROJECT: project.id },
             "origin": format!(
-                "_Filed by Loom from the Architecture scan of {} (`{}`) in the Project {}._",
-                LookedBackOn::Effort(effort).name(),
-                effort.slug,
+                "_Filed by Loom from the Architecture scan of {} in the Project {}._",
+                LookedBackOn::Effort(Box::new(effort.clone())).traced(),
                 project.name
             ),
         })),
@@ -753,11 +756,10 @@ pub async fn leftovers_proposed<'a>(
 /// A Deepening opportunity's card as Markdown, its diagrams in Mermaid blocks.
 fn card(opportunity: &Value) -> String {
     let field = |key: &str| opportunity[key].as_str().map(str::trim).filter(|text| !text.is_empty());
-    let strength = match field("strength") {
-        Some("strong") => "Strong",
-        Some("worth_exploring") => "Worth exploring",
-        _ => "Speculative",
-    };
+    let strength = handoffs::STRENGTHS
+        .iter()
+        .find(|(strength, _)| field("strength") == Some(*strength))
+        .map_or("Speculative", |(_, label)| label);
     let files: Vec<String> = opportunity["files"]
         .as_array()
         .into_iter()
@@ -765,18 +767,7 @@ fn card(opportunity: &Value) -> String {
         .filter_map(Value::as_str)
         .map(|file| format!("- `{file}`"))
         .collect();
-    let mut text = format!(
-        "**Strength:** {strength}
-
-**Files:**
-
-{}
-",
-        files.join(
-            "
-"
-        )
-    );
+    let mut text = format!("**Strength:** {strength}\n\n**Files:**\n\n{}\n", files.join("\n"));
 
     for (heading, key) in [
         ("Problem", "problem"),
@@ -785,26 +776,13 @@ fn card(opportunity: &Value) -> String {
         ("ADR conflict", "adr_conflict"),
     ] {
         if let Some(section) = field(key) {
-            text.push_str(&format!(
-                "
-## {heading}
-
-{section}
-"
-            ));
+            text.push_str(&format!("\n## {heading}\n\n{section}\n"));
         }
     }
 
     for (heading, key) in [("Before", "before"), ("After", "after")] {
         if let Some(diagram) = field(key) {
-            text.push_str(&format!(
-                "
-## {heading}
-
-{}
-",
-                fenced(diagram, "mermaid")
-            ));
+            text.push_str(&format!("\n## {heading}\n\n{}\n", fenced(diagram, "mermaid")));
         }
     }
 
@@ -861,15 +839,22 @@ pub async fn session_ended(session: &Session) -> laravel::Result<()> {
         return Ok(());
     };
 
+    supersede_pending(session.id).await?;
+    changed(&*laravel::resolve::<SessionHub>().await?, &retro);
+
+    Ok(())
+}
+
+/// The Session's proposed Issues that still wait on the user no longer do.
+async fn supersede_pending(session_id: i64) -> laravel::Result<()> {
     update!(Draft::query().filter(
-        Draft::session_id.eq(session.id)
+        Draft::session_id.eq(session_id)
             & Draft::kind.eq(draft_kind::PROPOSED_ISSUES)
             & Draft::status.eq(draft_status::PENDING)
     ) {
         status: draft_status::SUPERSEDED,
     })
     .await?;
-    changed(&*laravel::resolve::<SessionHub>().await?, &retro);
 
     Ok(())
 }
@@ -899,31 +884,29 @@ async fn needs_you(retro: &Retro) -> laravel::Result<bool> {
         > 0)
 }
 
-/// The Effort's Retros, latest first, as its page lists them.
-pub async fn of_effort(effort_id: i64) -> laravel::Result<Vec<Value>> {
-    listed(
-        Retro::query()
-            .filter(Retro::effort_id.eq(effort_id))
-            .order_by(Retro::id.desc())
-            .get()
-            .await?,
-    )
-    .await
+/// The Effort's Retros, latest first, as its page lists them, and whether it offers another: only
+/// where a Retro could file somewhere.
+pub async fn of_effort(effort: &Effort, project: &Project) -> laravel::Result<(Vec<Value>, bool)> {
+    listing(&LookedBackOn::Effort(Box::new(effort.clone())), Some(project)).await
 }
 
-/// The Chat's Retros, latest first, as its page lists them.
-pub async fn of_chat(chat_session_id: i64) -> laravel::Result<Vec<Value>> {
-    listed(
-        Retro::query()
-            .filter(Retro::chat_session_id.eq(chat_session_id))
-            .order_by(Retro::id.desc())
-            .get()
-            .await?,
-    )
-    .await
+/// The Chat's Retros and whether it offers another, as `of_effort`. Other Sessions have none.
+pub async fn of_chat(session: &Session) -> laravel::Result<(Vec<Value>, bool)> {
+    if session.kind != kind::CHAT {
+        return Ok((Vec::new(), false));
+    }
+
+    let project = project_of(session.project_id).await?;
+
+    listing(&LookedBackOn::Chat(Box::new(session.clone())), project.as_ref()).await
 }
 
-async fn listed(retros: Vec<Retro>) -> laravel::Result<Vec<Value>> {
+async fn listing(looked_back_on: &LookedBackOn, project: Option<&Project>) -> laravel::Result<(Vec<Value>, bool)> {
+    let on = match looked_back_on {
+        LookedBackOn::Effort(effort) => Retro::effort_id.eq(effort.id),
+        LookedBackOn::Chat(chat) => Retro::chat_session_id.eq(chat.id),
+    };
+    let retros = Retro::query().filter(on).order_by(Retro::id.desc()).get().await?;
     let mut listed = Vec::with_capacity(retros.len());
 
     for retro in retros {
@@ -936,24 +919,39 @@ async fn listed(retros: Vec<Retro>) -> laravel::Result<Vec<Value>> {
         }));
     }
 
-    Ok(listed)
+    Ok((listed, !targets(project).await?.is_empty()))
+}
+
+/// Where the page goes once the Retro Session is ended: back to the Chat or Effort it looked back
+/// on, while Loom still has it. Not a Retro Session, or looking back on what's gone: none.
+pub async fn return_to(session: &Session) -> laravel::Result<Option<String>> {
+    if session.kind != kind::RETRO {
+        return Ok(None);
+    }
+
+    let Some(retro) = Retro::first_where(Retro::session_id.eq(session.id)).await? else {
+        return Ok(None);
+    };
+
+    Ok(match looked_back_on(&retro).await? {
+        Some(LookedBackOn::Effort(effort)) => Some(format!("/efforts/{}", effort.id)),
+        Some(LookedBackOn::Chat(chat)) => Some(format!("/sessions/{}", chat.id)),
+        None => None,
+    })
 }
 
 /// The line an Issue filed from the Retro ends with, naming the Chat or Effort it came from, and
 /// its Project, since the Issue may be filed on Loom's Tracker rather than the Project's.
-pub async fn origin(retro: &Retro) -> laravel::Result<String> {
-    let came_from = match looked_back_on(retro).await? {
-        (Some(effort), _) => format!("{} (`{}`)", LookedBackOn::Effort(&effort).name(), effort.slug),
-        (None, Some(chat)) => format!("{} (Session {})", LookedBackOn::Chat(&chat).name(), chat.id),
-        (None, None) => "work Loom no longer has".to_owned(),
-    };
-    let project = match Session::find(retro.session_id)
+async fn origin(retro: &Retro) -> laravel::Result<String> {
+    let came_from = looked_back_on(retro)
         .await?
-        .and_then(|session| session.project_id)
-    {
-        Some(project_id) => Project::find(project_id).await?,
-        None => None,
-    };
+        .map_or_else(|| "work Loom no longer has".to_owned(), |on| on.traced());
+    let project = project_of(
+        Session::find(retro.session_id)
+            .await?
+            .and_then(|session| session.project_id),
+    )
+    .await?;
     let place = match project {
         Some(project) => format!(" in the Project {}", project.name),
         None => String::new(),
@@ -963,17 +961,19 @@ pub async fn origin(retro: &Retro) -> laravel::Result<String> {
 }
 
 /// The Effort or the Chat Session the Retro looks back on, while Loom still has it.
-async fn looked_back_on(retro: &Retro) -> laravel::Result<(Option<Effort>, Option<Session>)> {
-    let effort = match retro.effort_id {
-        Some(effort_id) => Effort::find(effort_id).await?,
-        None => None,
-    };
-    let chat = match retro.chat_session_id {
-        Some(chat_session_id) => Session::find(chat_session_id).await?,
-        None => None,
-    };
+async fn looked_back_on(retro: &Retro) -> laravel::Result<Option<LookedBackOn>> {
+    if let Some(effort_id) = retro.effort_id {
+        return Ok(Effort::find(effort_id)
+            .await?
+            .map(|effort| LookedBackOn::Effort(Box::new(effort))));
+    }
 
-    Ok((effort, chat))
+    match retro.chat_session_id {
+        Some(chat_session_id) => Ok(Session::find(chat_session_id)
+            .await?
+            .map(|chat| LookedBackOn::Chat(Box::new(chat)))),
+        None => Ok(None),
+    }
 }
 
 /// The Retro a Retro Session is, as its page shows it: with the Chat or Effort it looks back on.
@@ -985,7 +985,11 @@ pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
     let Some(retro) = Retro::first_where(Retro::session_id.eq(session.id)).await? else {
         return Ok(None);
     };
-    let (effort, chat) = looked_back_on(&retro).await?;
+    let (effort, chat) = match looked_back_on(&retro).await? {
+        Some(LookedBackOn::Effort(effort)) => (Some(json!({ "id": effort.id, "title": effort.title })), None),
+        Some(LookedBackOn::Chat(chat)) => (None, Some(json!({ "id": chat.id, "title": chat.title }))),
+        None => (None, None),
+    };
 
     let drafts = Draft::query()
         .filter(Draft::session_id.eq(session.id) & Draft::kind.eq(draft_kind::PROPOSED_ISSUES))
@@ -997,8 +1001,8 @@ pub async fn of_session(session: &Session) -> laravel::Result<Option<Value>> {
         "id": retro.id,
         "filed": retro.filed,
         "created_at": retro.created_at,
-        "effort": effort.map(|effort| json!({ "id": effort.id, "title": effort.title })),
-        "chat": chat.map(|chat| json!({ "id": chat.id, "title": chat.title })),
+        "effort": effort,
+        "chat": chat,
         "needs_you": needs_you(&retro).await?,
         "drafts": drafts,
     })))

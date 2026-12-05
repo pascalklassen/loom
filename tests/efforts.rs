@@ -275,7 +275,7 @@ async fn an_architecture_effort_is_a_full_effort_whose_grill_opens_with_the_scan
         &app,
         "architecture",
         &[],
-        json!({ "route": "architecture", "title": null, "idea": "the sessions module" }),
+        json!({ "architecture": true, "title": null, "idea": "the sessions module" }),
     )
     .await;
 
@@ -304,7 +304,7 @@ async fn an_architecture_effort_keeps_the_title_it_is_given_and_needs_no_directi
         &app,
         "architecture-titled",
         &[],
-        json!({ "route": "architecture", "title": "Deepen the hub", "idea": "" }),
+        json!({ "architecture": true, "title": "Deepen the hub", "idea": "" }),
     )
     .await;
 
@@ -313,6 +313,12 @@ async fn an_architecture_effort_keeps_the_title_it_is_given_and_needs_no_directi
 
     let (_, prompt) = grill_prompt(&effort).await;
     assert!(prompt.starts_with("/loom:improve-codebase-architecture "), "{prompt}");
+
+    // An Architecture scan begins a Full Effort, never a Quick one.
+    app.post(format!("/projects/{}/efforts", effort.project_id))
+        .json(json!({ "architecture": true, "route": "quick" }))
+        .await
+        .assert_invalid(&["route"]);
 }
 
 #[laravel::test]
@@ -324,7 +330,7 @@ async fn the_architecture_grill_follows_the_project_configs_stages_scan(app: App
             "config.yaml",
             "stages:\n  scan:\n    skill: house:scan\n    permission_mode: plan\n    model: sonnet\n    reasoning_level: low\n  grill:\n    model: opus\n",
         )],
-        json!({ "route": "architecture", "idea": "the sessions module" }),
+        json!({ "architecture": true, "idea": "the sessions module" }),
     )
     .await;
 
@@ -432,7 +438,7 @@ async fn submit_scan_is_only_the_architecture_grills(app: Application) {
 
 #[laravel::test]
 async fn the_architecture_grills_scan_waits_in_the_transcript_as_needs_you(app: Application) {
-    let effort = start_effort_with(&app, "scan-waits", &[], json!({ "route": "architecture" })).await;
+    let effort = start_effort_with(&app, "scan-waits", &[], json!({ "architecture": true })).await;
     let (grill, _) = grill_prompt(&effort).await;
     assert!(tool_names(&app, &grill).await.contains(&"submit_scan".to_owned()));
 
@@ -461,7 +467,7 @@ async fn the_architecture_grills_scan_waits_in_the_transcript_as_needs_you(app: 
 
 #[laravel::test]
 async fn a_malformed_scan_is_refused(app: Application) {
-    let effort = start_effort_with(&app, "scan-malformed", &[], json!({ "route": "architecture" })).await;
+    let effort = start_effort_with(&app, "scan-malformed", &[], json!({ "architecture": true })).await;
     let (grill, _) = grill_prompt(&effort).await;
 
     let mut missing = scan();
@@ -486,13 +492,7 @@ async fn a_malformed_scan_is_refused(app: Application) {
 
 #[laravel::test]
 async fn none_of_these_sends_the_feedback_and_keeps_the_title(app: Application) {
-    let effort = start_effort_with(
-        &app,
-        "scan-none",
-        &[],
-        json!({ "route": "architecture", "title": null }),
-    )
-    .await;
+    let effort = start_effort_with(&app, "scan-none", &[], json!({ "architecture": true, "title": null })).await;
     let (grill, _) = grill_prompt(&effort).await;
     call_tool(&app, &grill, "submit_scan", scan()).await;
     let waiting_point = pending_scan(grill.id).await;
@@ -566,13 +566,7 @@ async fn sent(session_id: i64, text: &str) -> String {
 
 #[laravel::test]
 async fn carrying_an_opportunity_retitles_the_effort_and_proposes_the_rest_as_issues(app: Application) {
-    let effort = start_effort_with(
-        &app,
-        "scan-carry",
-        &[],
-        json!({ "route": "architecture", "title": null }),
-    )
-    .await;
+    let effort = start_effort_with(&app, "scan-carry", &[], json!({ "architecture": true, "title": null })).await;
     let project = Project::find_or_fail(effort.project_id).await.unwrap();
     on_github(&project);
     let (grill, _) = grill_prompt(&effort).await;
@@ -675,7 +669,7 @@ async fn carrying_an_opportunity_retitles_the_effort_and_proposes_the_rest_as_is
 
 #[laravel::test]
 async fn carrying_an_opportunity_without_a_github_tracker_proposes_nothing(app: Application) {
-    let effort = start_effort_with(&app, "scan-carry-local", &[], json!({ "route": "architecture" })).await;
+    let effort = start_effort_with(&app, "scan-carry-local", &[], json!({ "architecture": true })).await;
     let (grill, _) = grill_prompt(&effort).await;
     call_tool(&app, &grill, "submit_scan", scan()).await;
     let waiting_point = pending_scan(grill.id).await;
@@ -695,7 +689,7 @@ async fn carrying_an_opportunity_without_a_github_tracker_proposes_nothing(app: 
 
 #[laravel::test]
 async fn a_pick_must_name_one_of_the_scans_opportunities(app: Application) {
-    let effort = start_effort_with(&app, "scan-pick-range", &[], json!({ "route": "architecture" })).await;
+    let effort = start_effort_with(&app, "scan-pick-range", &[], json!({ "architecture": true })).await;
     let (grill, _) = grill_prompt(&effort).await;
     call_tool(&app, &grill, "submit_scan", scan()).await;
     let waiting_point = pending_scan(grill.id).await;

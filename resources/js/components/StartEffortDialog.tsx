@@ -93,6 +93,7 @@ export function StartEffortDialog({
                 <Form
                     action={`/projects/${projectId}/efforts`}
                     method="post"
+                    transform={(data) => (architecture ? { ...data, route: 'full', architecture: true } : data)}
                     onSuccess={() => setOpen(false)}
                     className="grid gap-4"
                 >

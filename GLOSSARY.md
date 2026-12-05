@@ -179,7 +179,7 @@ Loom records the files of a Chat's Project that the user chose in the Project's 
 _Avoid_: Save, sync
 
 **Pull**:
-Loom brings a Chat's Project level with its remote when a Commit couldn't be published because the remote moved ahead: in git by rebasing onto it, in SVN by updating. Conflicts go to the Chat to resolve.
+Loom brings a Chat's Project level with its remote when a Commit couldn't be published because the remote moved ahead: in git by rebasing onto it, in SVN by updating. Conflicts go to the Chat to resolve, or to a new Chat in the Project when it has ended.
 _Avoid_: Update, sync, catch up
 
 ## Effort actions

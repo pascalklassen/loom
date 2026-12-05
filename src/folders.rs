@@ -5,6 +5,8 @@ use std::io;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use crate::factory::working_copy::Vcs;
+
 /// The folders inside `path`, sorted by name. Listed on a thread of its own, so a folder that never
 /// answers only costs that thread.
 pub async fn list(path: &str, timeout: Duration) -> Result<Vec<String>, String> {
@@ -57,25 +59,25 @@ fn describe(error: &io::Error) -> String {
     }
 }
 
-/// The version control `folder` is the root of: `git` for a repository, `svn` for a working copy.
-pub fn version_control_root(folder: &Path) -> Option<&'static str> {
+/// The version control `folder` is the root of: a git repository or an SVN working copy.
+pub fn version_control_root(folder: &Path) -> Option<Vcs> {
     if folder.join(".git").exists() {
-        Some("git")
+        Some(Vcs::Git)
     } else if folder.join(".svn").is_dir() {
-        Some("svn")
+        Some(Vcs::Svn)
     } else {
         None
     }
 }
 
 /// The version control `path` is under, from the nearest folder up that is the root of one.
-pub fn version_control(path: &Path) -> Option<&'static str> {
+pub fn version_control(path: &Path) -> Option<Vcs> {
     path.ancestors().find_map(version_control_root)
 }
 
 /// Which of the folders inside `path` are roots of version control, by name. Gives up quietly at
 /// the timeout, since a badge is only a hint.
-pub async fn version_control_roots(path: &str, names: &[String], timeout: Duration) -> Vec<(String, &'static str)> {
+pub async fn version_control_roots(path: &str, names: &[String], timeout: Duration) -> Vec<(String, Vcs)> {
     let deadline = Instant::now() + timeout;
     let folders: Vec<_> = names
         .iter()

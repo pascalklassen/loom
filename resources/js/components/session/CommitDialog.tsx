@@ -29,6 +29,9 @@ type OfferedFile = {
     ticked: boolean;
 };
 
+/** What a Commit flashed: the new revision, or why there is none. */
+type CommitOutcome = { revision: string | null; error: string | null };
+
 type Offer = { vcs: VersionControl; branch: string | null; files: OfferedFile[] };
 
 const statusLabels: Record<OfferedFile['status'], string> = {
@@ -144,26 +147,29 @@ function CommitDialog({ sessionId, onClose }: { sessionId: number; onClose: () =
     const paths = files.filter((file) => ticked.has(file.path)).map((file) => file.path);
     const git = offer?.vcs === 'git';
 
-    const submit = async () => {
-        setCommitting(true);
-        setError(null);
-
-        const committed = await requestJson<{ revision: string | null; error: string | null }>(
-            'POST',
+    const submit = () =>
+        router.post(
             `/sessions/${sessionId}/commits`,
             { paths, message, push: git && push },
-        );
-        setCommitting(false);
-        router.reload();
+            {
+                preserveScroll: true,
+                onStart: () => {
+                    setCommitting(true);
+                    setError(null);
+                },
+                onFinish: () => setCommitting(false),
+                onError: (errors) => setError(Object.values(errors)[0] ?? 'The commit failed.'),
+                onSuccess: (page) => {
+                    const outcome = page.flash.commit as CommitOutcome | undefined;
 
-        if (!committed.ok) {
-            setError(committed.error);
-        } else if (committed.data.revision === null) {
-            setError(committed.data.error ?? 'The commit failed.');
-        } else {
-            onClose();
-        }
-    };
+                    if (outcome?.revision === null) {
+                        setError(outcome.error ?? 'The commit failed.');
+                    } else {
+                        onClose();
+                    }
+                },
+            },
+        );
 
     return (
         <Dialog open onOpenChange={(open) => !open && !committing && onClose()}>
@@ -293,7 +299,7 @@ function CommitDialog({ sessionId, onClose }: { sessionId: number; onClose: () =
                     </Button>
                     <Button
                         disabled={paths.length === 0 || message.trim() === '' || drafting || committing}
-                        onClick={() => void submit()}
+                        onClick={submit}
                     >
                         {committing && <Spinner data-icon="inline-start" />}
                         {git && push ? 'Commit and push' : 'Commit'}

@@ -1,5 +1,6 @@
+use laravel::inertia;
 use laravel::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::factory::commits;
 use crate::models::Session;
@@ -23,16 +24,28 @@ pub struct NewCommit {
 }
 
 /// Commits the ticked files of the Chat's Project with the approved message, and publishes them.
+/// The Commit dialog reads what happened from the `commit` flash: the new revision, or why there is none
+/// or why it isn't published.
 pub async fn store(
     session: Session,
     hub: Inject<SessionHub>,
     Valid(input): Valid<NewCommit>,
-) -> laravel::Result<Json<Value>> {
+) -> laravel::Result<Redirect> {
     if input.message.trim().is_empty() {
         laravel::validation::invalid!(message => "Write a commit message.");
     }
 
-    Ok(Json(
-        commits::commit(&hub, &session, &input.paths, &input.message, input.push).await?,
-    ))
+    let approved = commits::Approved {
+        paths: &input.paths,
+        message: &input.message,
+        push: input.push,
+    };
+    let outcome = match commits::commit(&hub, &session, &approved).await {
+        Ok(outcome) => outcome,
+        Err(error) => json!({ "revision": null, "error": error.to_string() }),
+    };
+
+    inertia::flash("commit", outcome)?;
+
+    Ok(Redirect::back())
 }

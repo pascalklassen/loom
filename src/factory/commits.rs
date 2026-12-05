@@ -6,12 +6,13 @@ use laravel::model::update;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::git;
 use super::project_config::{self, CommitSetup};
-use super::working_copy::{Entry, Pulled, Unpublished, Vcs, WorkingCopy, status};
+use super::working_copy::{Entry, Pulled, Status, Unpublished, Vcs, WorkingCopy};
 use crate::claude::{Block, Claude, Incoming, Output, Role, protocol};
 use crate::models::session::{kind, state};
 use crate::models::{Account, ChangedFile, Project, Session, TranscriptEvent};
-use crate::sessions::SessionHub;
+use crate::sessions::{NewSession, SessionHub};
 
 /// The model that drafts a Commit's message when the Project names none.
 pub const DEFAULT_MODEL: &str = "haiku";
@@ -41,11 +42,19 @@ const LOCKFILES: [&str; 10] = [
 pub struct Offered {
     pub path: String,
     pub from: Option<String>,
-    pub status: &'static str,
+    pub status: Status,
     pub ticked: bool,
 }
 
-/// The Chat's Project and its working copy, once the Chat may be committed at all.
+/// What the user approved in the Commit dialog.
+pub struct Approved<'a> {
+    pub paths: &'a [String],
+    pub message: &'a str,
+    /// Whether git pushes the commit too; SVN publishes with every commit.
+    pub push: bool,
+}
+
+/// The Chat's Project and its working copy.
 struct Target {
     project: Project,
     working_copy: WorkingCopy,
@@ -78,7 +87,9 @@ pub async fn summary(session: &Session) -> laravel::Result<Value> {
 
 /// What the Commit dialog offers: every changed or untracked file, with the Chat's own ticked.
 pub async fn offered(session: &Session) -> laravel::Result<Value> {
-    let target = target(session, true).await?;
+    let target = target(session).await?;
+    ensure_committable(&target).await?;
+
     let changed: Vec<String> = ChangedFile::query()
         .filter(ChangedFile::session_id.eq(session.id))
         .get()
@@ -115,10 +126,12 @@ pub async fn offered(session: &Session) -> laravel::Result<Value> {
 /// Has a cheap one-off Claude Code call draft the message for the ticked files, from the Project's
 /// commit style, its recent history and what the Chat said since its last Commit.
 pub async fn draft(session: &Session, paths: &[String]) -> laravel::Result<String> {
-    let target = target(session, true).await?;
-    let entries = ticked(&target.working_copy, paths).await?;
-    let setup = setup(&target.project).await;
+    let target = target(session).await?;
+    ensure_committable(&target).await?;
+
     let working_copy = &target.working_copy;
+    let entries = ticked(working_copy, paths).await?;
+    let setup = effective_setup(&target.project).await;
 
     let prompt = drafting_prompt(&Drafting {
         style: setup.style.as_deref(),
@@ -136,29 +149,26 @@ pub async fn draft(session: &Session, paths: &[String]) -> laravel::Result<Strin
 /// Commits the ticked files with the message and, in git when asked, pushes them. What happened
 /// goes into the Chat's Transcript as a Notice; a publish that failed stays on the Chat until a
 /// later one succeeds.
-pub async fn commit(
-    hub: &SessionHub,
-    session: &Session,
-    paths: &[String],
-    message: &str,
-    push: bool,
-) -> laravel::Result<Value> {
-    let target = target(session, true).await?;
+pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>) -> laravel::Result<Value> {
+    let target = target(session).await?;
+    ensure_committable(&target).await?;
+
     let working_copy = &target.working_copy;
-    let entries = ticked(working_copy, paths).await?;
+    let entries = ticked(working_copy, approved.paths).await?;
 
     if entries.is_empty() {
         laravel::abort!(422, "Tick at least one file that is still uncommitted.");
     }
 
+    let message = approved.message.trim();
     let subject = message.lines().next().unwrap_or_default().trim().to_owned();
-    let revision = match working_copy.commit(&entries, message.trim()).await {
+    let revision = match working_copy.commit(&entries, message).await {
         Ok(revision) => revision,
         // Only a refused publish is kept: a commit that failed outright left nothing to push.
         Err(unpublished) => {
             let error = unpublished.error.clone();
             if unpublished.behind {
-                remember(hub, session.id, Some(unpublished)).await?;
+                record_unpublished(hub, session.id, Some(unpublished)).await?;
             }
 
             return Ok(json!({ "revision": null, "error": error }));
@@ -167,7 +177,7 @@ pub async fn commit(
 
     let (text, level, failed) = match working_copy.vcs {
         Vcs::Svn => (format!("Committed {revision} “{subject}” to SVN."), "info", None),
-        Vcs::Git if !push => (
+        Vcs::Git if !approved.push => (
             format!("Committed {revision} “{subject}” without pushing it."),
             "info",
             None,
@@ -198,8 +208,8 @@ pub async fn commit(
     .await?;
 
     // A commit kept local leaves an earlier one that couldn't be pushed still waiting.
-    if working_copy.vcs == Vcs::Svn || push {
-        remember(hub, session.id, failed).await?;
+    if working_copy.vcs == Vcs::Svn || approved.push {
+        record_unpublished(hub, session.id, failed).await?;
     }
 
     Ok(json!({ "revision": revision, "error": error }))
@@ -207,7 +217,7 @@ pub async fn commit(
 
 /// Pushes what an earlier Commit couldn't.
 pub async fn retry_push(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
-    let target = target(session, false).await?;
+    let target = target(session).await?;
 
     if target.working_copy.vcs != Vcs::Git {
         laravel::abort!(409, "Only git pushes; in SVN, commit again.");
@@ -226,25 +236,44 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
         );
     }
 
-    let target = target(session, false).await?;
+    let target = target(session).await?;
     let working_copy = &target.working_copy;
+    let pulled = match working_copy.pull().await {
+        Ok(pulled) => pulled,
+        Err(error) => laravel::abort!(409, "The pull failed: {}", first_line(&error)),
+    };
 
-    match working_copy.pull().await? {
-        Err(error) => laravel::abort!(409, "The pull failed: {error}"),
-        Ok(Pulled::Clean) => match working_copy.vcs {
-            Vcs::Git => push_and_tell(hub, session, working_copy, "Pulled, and pushed").await,
-            Vcs::Svn => {
-                hub.notice(
-                    session.id,
-                    "Pulled the latest revision. Commit again to publish the Chat's work.",
-                    "info",
-                )
-                .await?;
+    match pulled {
+        Pulled::Clean if working_copy.vcs == Vcs::Git => {
+            push_and_tell(hub, session, working_copy, "Pulled, and pushed").await
+        }
+        Pulled::Clean => {
+            hub.notice(
+                session.id,
+                "Pulled the latest revision. Commit again to publish the Chat's work.",
+                "info",
+            )
+            .await?;
 
-                remember(hub, session.id, None).await
-            }
-        },
-        Ok(Pulled::Conflicts(files)) => hand_conflicts_to_the_chat(hub, session, working_copy.vcs, &files).await,
+            record_unpublished(hub, session.id, None).await
+        }
+        Pulled::Conflicts(files) => {
+            let (left, task) = conflict_task(working_copy.vcs, &files);
+            hand_to_a_chat(hub, session, &target.project, &files, Some(left), &task).await
+        }
+        // The rebase went through, so the Chat's work can go out while the user's own edits wait.
+        Pulled::StashConflicts(files) => {
+            push_and_tell(hub, session, working_copy, "Pulled, and pushed").await?;
+
+            let task = format!(
+                "Loom rebased this branch onto the remote's new commits. Uncommitted edits it stashed for the \
+                 rebase conflicted when they came back, in: {}. git still keeps them in the stash. Resolve the \
+                 conflict markers in those files, keeping both sides' intent, run `git restore --staged` on them, \
+                 and once they are right, drop the stash with `git stash drop`. Don't commit or push.",
+                files.join(", ")
+            );
+            hand_to_a_chat(hub, session, &target.project, &files, None, &task).await
+        }
     }
 }
 
@@ -258,25 +287,22 @@ async fn push_and_tell(
         Ok(remote) => {
             hub.notice(session.id, &format!("{done} to {remote}."), "info").await?;
 
-            remember(hub, session.id, None).await
+            record_unpublished(hub, session.id, None).await
         }
         Err(unpublished) => {
             let error = unpublished.error.clone();
-            remember(hub, session.id, Some(unpublished)).await?;
+            record_unpublished(hub, session.id, Some(unpublished)).await?;
 
             laravel::abort!(409, "The push failed: {}", first_line(&error))
         }
     }
 }
 
-async fn hand_conflicts_to_the_chat(
-    hub: &SessionHub,
-    session: &Session,
-    vcs: Vcs,
-    files: &[String],
-) -> laravel::Result<()> {
+/// What is left to publish after a Pull stopped on conflicts, and what Claude Code is asked to do.
+fn conflict_task(vcs: Vcs, files: &[String]) -> (Unpublished, String) {
     let listed = files.join(", ");
-    let (left, task) = match vcs {
+
+    match vcs {
         Vcs::Git => (
             Unpublished {
                 error:
@@ -301,33 +327,72 @@ async fn hand_conflicts_to_the_chat(
                  the work once you're done."
             ),
         ),
-    };
+    }
+}
 
-    remember(hub, session.id, Some(left)).await?;
+/// Asks the Chat to resolve conflicts a Pull left. An Ended Chat can't be asked, so a new Chat in
+/// the Project is started for it, and what is left to publish moves there.
+async fn hand_to_a_chat(
+    hub: &SessionHub,
+    session: &Session,
+    project: &Project,
+    files: &[String],
+    left: Option<Unpublished>,
+    task: &str,
+) -> laravel::Result<()> {
+    let listed = files.join(", ");
 
-    if session.state == state::ENDED {
+    if session.state != state::ENDED {
+        if left.is_some() {
+            record_unpublished(hub, session.id, left).await?;
+        }
         hub.notice(
             session.id,
-            &format!("Pulling left conflicts in {listed}. This Chat has ended, so resolve them yourself."),
+            &format!("Pulling left conflicts in {listed}. Claude Code is resolving them."),
             "warning",
         )
         .await?;
 
-        return Ok(());
+        return hub.send(session.id, task).await;
     }
 
+    let resolver = hub
+        .create(NewSession {
+            project_id: Some(project.id),
+            effort_id: None,
+            ticket_id: None,
+            kind: kind::CHAT,
+            title: format!("Resolve the conflicts in {listed}").chars().take(80).collect(),
+            cwd: project.path.clone(),
+            permission_mode: session.permission_mode.clone(),
+            model: session.model.clone(),
+            reasoning_level: session.reasoning_level.clone(),
+        })
+        .await?;
+
+    if left.is_some() {
+        record_unpublished(hub, session.id, None).await?;
+        record_unpublished(hub, resolver.id, left).await?;
+    }
     hub.notice(
         session.id,
-        &format!("Pulling left conflicts in {listed}. Claude Code is resolving them."),
+        &format!(
+            "Pulling left conflicts in {listed}. This Chat has ended, so Loom started Chat {} to resolve them.",
+            resolver.id
+        ),
         "warning",
     )
     .await?;
 
-    hub.send(session.id, &task).await
+    hub.send(resolver.id, task).await
 }
 
-/// Keeps why the Chat's work isn't published yet, or forgets it once it is.
-async fn remember(hub: &SessionHub, session_id: i64, unpublished: Option<Unpublished>) -> laravel::Result<()> {
+/// Keeps why the Chat's work isn't published yet on the Chat, or forgets it once it is.
+async fn record_unpublished(
+    hub: &SessionHub,
+    session_id: i64,
+    unpublished: Option<Unpublished>,
+) -> laravel::Result<()> {
     let (error, behind) = match unpublished {
         Some(unpublished) => (Some(unpublished.error), unpublished.behind),
         None => (None, false),
@@ -343,9 +408,9 @@ async fn remember(hub: &SessionHub, session_id: i64, unpublished: Option<Unpubli
     Ok(())
 }
 
-/// The commit style and drafting model: this machine's own for the Project, over what its
-/// `.loom/config.yaml` declares.
-pub async fn setup(project: &Project) -> CommitSetup {
+/// The commit style and drafting model in effect: this machine's own for the Project, over what
+/// its `.loom/config.yaml` declares.
+pub async fn effective_setup(project: &Project) -> CommitSetup {
     let declared = project_config::load(project).await.commit;
     let own = |value: &Option<String>| value.clone().filter(|value| !value.trim().is_empty());
 
@@ -355,7 +420,8 @@ pub async fn setup(project: &Project) -> CommitSetup {
     }
 }
 
-async fn target(session: &Session, committing: bool) -> laravel::Result<Target> {
+/// The Chat's Project and its working copy, once nothing rules out acting on them now.
+async fn target(session: &Session) -> laravel::Result<Target> {
     if session.kind != kind::CHAT {
         laravel::abort!(
             409,
@@ -378,11 +444,16 @@ async fn target(session: &Session, committing: bool) -> laravel::Result<Target> 
         laravel::abort!(409, "{}", no_version_control());
     };
 
-    if committing && let Some(refused) = working_copy.refused().await {
+    Ok(Target { project, working_copy })
+}
+
+/// Refuses a Commit the working copy can't take now, such as one mid-rebase.
+async fn ensure_committable(target: &Target) -> laravel::Result<()> {
+    if let Some(refused) = target.working_copy.refused().await {
         laravel::abort!(409, "{refused}");
     }
 
-    Ok(Target { project, working_copy })
+    Ok(())
 }
 
 async fn project_of(session: &Session) -> laravel::Result<Option<Project>> {
@@ -411,7 +482,7 @@ async fn ticked(working_copy: &WorkingCopy, paths: &[String]) -> laravel::Result
         .entries()
         .await?
         .into_iter()
-        .filter(|entry| entry.status != status::CONFLICTED && paths.contains(&entry.path))
+        .filter(|entry| entry.status != Status::Conflicted && paths.contains(&entry.path))
         .collect())
 }
 
@@ -500,7 +571,8 @@ fn drafting_prompt(drafting: &Drafting) -> String {
 
         prompt.push_str(&format!(
             "- {} {}{from}, +{added} -{removed}\n",
-            entry.status, entry.path
+            entry.status.name(),
+            entry.path
         ));
     }
 
@@ -533,16 +605,12 @@ fn limited_diff(diffs: &[(String, String)]) -> String {
     limited
 }
 
-fn line_counts(diff: &str) -> (usize, usize) {
-    diff.lines().fold((0, 0), |(added, removed), line| {
-        if line.starts_with('+') && !line.starts_with("+++") {
-            (added + 1, removed)
-        } else if line.starts_with('-') && !line.starts_with("---") {
-            (added, removed + 1)
-        } else {
-            (added, removed)
-        }
-    })
+/// The lines a file's diff adds and removes, leaving out its `+++` and `---` header.
+fn line_counts(diff: &str) -> (u64, u64) {
+    git::line_counts(
+        diff.lines()
+            .filter(|line| !line.starts_with("+++") && !line.starts_with("---")),
+    )
 }
 
 /// At most the first `limit` bytes of the text, ending on a character boundary.
@@ -681,7 +749,7 @@ mod tests {
         let entries = [Entry {
             path: "src/new.rs".into(),
             from: Some("src/old.rs".into()),
-            status: status::RENAMED,
+            status: Status::Renamed,
         }];
         let prompt = drafting_prompt(&Drafting {
             style: Some("ABC-123: subject"),

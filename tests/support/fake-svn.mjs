@@ -55,6 +55,21 @@ switch (command) {
     case 'add':
     case 'delete':
         break;
+    case 'revert':
+        // Brings back a file that went missing, with what the repository last had.
+        for (const target of args.slice(args.indexOf('--') + 1)) {
+            if (!fs.existsSync(target)) {
+                fs.mkdirSync(path.dirname(target), { recursive: true });
+                fs.writeFileSync(target, 'as the repository had it\n');
+            }
+        }
+        break;
+    case 'move': {
+        const [from, to] = args.slice(args.indexOf('--') + 1);
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.renameSync(from, to);
+        break;
+    }
     case 'commit':
         if (fs.existsSync(file('fake-out-of-date'))) {
             process.stderr.write(

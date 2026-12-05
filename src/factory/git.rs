@@ -6,10 +6,27 @@ use laravel::process::{Process, ProcessResult};
 /// Arguments that make a commit Loom's own, whoever's git it runs in.
 pub const AS_LOOM: [&str; 4] = ["-c", "user.name=Loom", "-c", "user.email=loom@localhost"];
 
+/// git never asks for a password or opens an editor while Loom waits on it: Loom runs headless,
+/// with the user's own credential helper or none.
+pub const QUIET: [(&str, &str); 3] = [
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_EDITOR", "true"),
+    ("GCM_INTERACTIVE", "never"),
+];
+
 pub async fn run(cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+    git(cwd, arguments).run().await
+}
+
+/// Runs a git command that reads `input` on its standard input.
+pub async fn run_with_input(cwd: &str, arguments: &[&str], input: &str) -> laravel::Result<ProcessResult> {
+    git(cwd, arguments).input(input.as_bytes().to_vec()).run().await
+}
+
+fn git(cwd: &str, arguments: &[&str]) -> Process {
     let command: Vec<&str> = std::iter::once("git").chain(arguments.iter().copied()).collect();
 
-    Process::new(command).path(cwd).timeout(5.minutes()).run().await
+    Process::new(command).path(cwd).envs(QUIET).timeout(5.minutes())
 }
 
 /// Runs a git command that must succeed and returns what it printed.
@@ -124,11 +141,8 @@ async fn diff_through(
 }
 
 async fn run_with_index(cwd: &str, index: &std::path::Path, arguments: &[&str]) -> laravel::Result<String> {
-    let command: Vec<&str> = std::iter::once("git").chain(arguments.iter().copied()).collect();
-    let result = Process::new(command)
-        .path(cwd)
+    let result = git(cwd, arguments)
         .env("GIT_INDEX_FILE", index.display().to_string())
-        .timeout(5.minutes())
         .run()
         .await?
         .ensure_successful()?;

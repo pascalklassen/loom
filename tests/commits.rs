@@ -67,14 +67,17 @@ async fn drafted(app: &Application, chat: &Session, paths: &[&str]) -> String {
     response.json()["message"].as_str().unwrap().to_owned()
 }
 
+/// Commits through the dialog's route and returns what it flashed: the revision, or the error.
 async fn commit(app: &Application, chat: &Session, paths: &[&str], message: &str, push: bool) -> Value {
     let response = app
         .post(format!("/sessions/{}/commits", chat.id))
+        .header("Referer", format!("/sessions/{}", chat.id))
         .json(json!({ "paths": paths, "message": message, "push": push }))
+        .follow_redirects()
         .await;
     response.assert_ok();
 
-    response.json()
+    response.assert_inertia().page().flash["commit"].clone()
 }
 
 async fn notices(session_id: i64) -> Vec<String> {
@@ -374,10 +377,13 @@ async fn a_commit_is_refused_while_the_project_is_mid_rebase_or_detached(app: Ap
         "commit.refused",
         "The Project is on a detached HEAD, so there is no branch to commit to.",
     );
-    app.post(format!("/sessions/{}/commits", chat.id))
-        .json(json!({ "paths": ["notes.txt"], "message": "Add the notes", "push": true }))
-        .await
-        .assert_status(409);
+    let outcome = commit(&app, &chat, &["notes.txt"], "Add the notes", true).await;
+
+    assert_eq!(outcome["revision"], Value::Null);
+    assert_eq!(
+        outcome["error"],
+        "The Project is on a detached HEAD, so there is no branch to commit to."
+    );
 }
 
 #[laravel::test]
@@ -565,4 +571,115 @@ async fn in_svn_each_ticked_path_is_committed_alone(app: Application) {
     assert_eq!(committed["targets"], json!(["src"]));
     assert_eq!(committed["args"][0], "--depth");
     assert_eq!(committed["args"][1], "empty");
+}
+
+#[laravel::test]
+async fn in_svn_a_file_moved_without_svn_knowing_is_committed_as_a_move(app: Application) {
+    let folder = svn_working_copy("svn-move");
+    let chat = idle_chat_in(&app, &folder, "hello").await;
+    std::fs::remove_file(folder.join("src/main.c")).unwrap();
+    std::fs::create_dir_all(folder.join("lib")).unwrap();
+    std::fs::write(folder.join("lib/main.c"), "moved and edited\n").unwrap();
+    std::fs::write(
+        folder.join(".svn/fake-status"),
+        "!       src/main.c\n?       lib/main.c\n",
+    )
+    .unwrap();
+
+    let offered = offered(&app, &chat).await;
+    assert_eq!(
+        offered["files"],
+        json!([{ "path": "lib/main.c", "from": "src/main.c", "status": "renamed", "ticked": false }])
+    );
+
+    let outcome = commit(&app, &chat, &["lib/main.c"], "Move main into lib", false).await;
+
+    assert_eq!(outcome["revision"], "r7");
+    let commands: Vec<String> = svn_log(&folder)
+        .iter()
+        .map(|entry| entry["command"].as_str().unwrap().to_owned())
+        .filter(|command| ["revert", "move", "commit"].contains(&command.as_str()))
+        .collect();
+    assert_eq!(commands, ["revert", "move", "commit"]);
+    let committed = svn_log(&folder)
+        .into_iter()
+        .find(|entry| entry["command"] == "commit")
+        .unwrap();
+    assert_eq!(committed["targets"], json!(["lib/main.c", "src/main.c"]));
+    assert_eq!(
+        std::fs::read_to_string(folder.join("lib/main.c")).unwrap(),
+        "moved and edited\n"
+    );
+    assert!(!folder.join("src/main.c").exists());
+}
+
+#[laravel::test]
+async fn a_branch_that_tracks_a_local_branch_is_pushed_to_origin_and_keeps_tracking_it(app: Application) {
+    let (work, remote) = repository_with_remote("local-upstream");
+    git(&work, &["switch", "-q", "-c", "topic", "--track", "main"]);
+    let chat = idle_chat_in(&app, &work, "write the notes").await;
+
+    let outcome = commit(&app, &chat, &["notes.txt"], "Add the notes", true).await;
+
+    assert_eq!(outcome["error"], Value::Null);
+    assert_eq!(git(&remote, &["log", "-1", "--format=%s", "topic"]), "Add the notes");
+    assert_eq!(git(&work, &["config", "branch.topic.remote"]), ".");
+}
+
+#[laravel::test]
+async fn edits_stashed_for_a_pull_that_conflict_coming_back_go_to_the_chat(app: Application) {
+    let (work, remote) = repository_with_remote("stash");
+    std::fs::write(work.join("mine.txt"), "base\n").unwrap();
+    git(&work, &["add", "mine.txt"]);
+    git(&work, &["commit", "-q", "-m", "Add mine"]);
+    git(&work, &["push", "-q"]);
+    push_from_elsewhere(&remote, "mine.txt", "theirs\n");
+    std::fs::write(work.join("mine.txt"), "ours\n").unwrap();
+    let chat = idle_chat_in(&app, &work, "write the notes").await;
+    commit(&app, &chat, &["notes.txt"], "Add the notes", true).await;
+
+    app.post(format!("/sessions/{}/pulls", chat.id)).await.assert_redirect();
+
+    assert_eq!(git(&remote, &["log", "-1", "--format=%s", "main"]), "Add the notes");
+    let asked = support::eventually("the Chat to be asked about the stashed edits", async || {
+        transcript(chat.id)
+            .await
+            .into_iter()
+            .filter(|event| event.kind == "user")
+            .filter_map(|event| event.data["text"].as_str().map(str::to_owned))
+            .find(|text| text.contains("git stash drop"))
+    })
+    .await;
+    assert!(asked.contains("in: mine.txt"));
+}
+
+#[laravel::test]
+async fn conflicts_from_a_pull_in_an_ended_chat_go_to_a_new_chat(app: Application) {
+    let (work, remote) = repository_with_remote("ended");
+    push_from_elsewhere(&remote, "notes.txt", "theirs\n");
+    let chat = idle_chat_in(&app, &work, "write the notes").await;
+    commit(&app, &chat, &["notes.txt"], "Add the notes", true).await;
+    app.delete(format!("/sessions/{}", chat.id)).await.assert_redirect();
+
+    app.post(format!("/sessions/{}/pulls", chat.id)).await.assert_redirect();
+
+    let resolver = latest_session().await;
+    assert_ne!(resolver.id, chat.id);
+    assert_eq!(resolver.title, "Resolve the conflicts in notes.txt");
+    assert_eq!(resolver.project_id, chat.project_id);
+    assert!(resolver.unpublished.is_some());
+    assert_eq!(Session::find_or_fail(chat.id).await.unwrap().unpublished, None);
+    assert!(
+        notices(chat.id)
+            .await
+            .last()
+            .unwrap()
+            .contains(&format!("so Loom started Chat {} to resolve them", resolver.id))
+    );
+    assert!(
+        transcript(resolver.id)
+            .await
+            .iter()
+            .any(|event| event.kind == "user" && event.data["text"].as_str().unwrap().contains("rebase --continue"))
+    );
 }

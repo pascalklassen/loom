@@ -11,9 +11,18 @@ use crate::sessions::SessionHub;
 pub struct CommitSetupInput {
     style: Option<String>,
     model: Option<String>,
-    /// `machine` keeps it in Loom for this machine alone; `file` writes `.loom/config.yaml`.
-    #[validate(required, one_of("machine", "file"))]
-    place: String,
+    #[validate(required)]
+    place: Place,
+}
+
+/// Where the commit setup is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, laravel::Enum)]
+#[serde(rename_all = "snake_case")]
+enum Place {
+    /// In Loom, for this machine alone, over what the Project's file says.
+    Machine,
+    /// In the Project's `.loom/config.yaml`, shared with everyone who works on it.
+    File,
 }
 
 /// Sets how the Project's Commits are written: privately on this machine, which wins, or in its
@@ -29,7 +38,7 @@ pub async fn update(
         model: given(input.model).map(|model| model.trim().to_owned()),
     };
 
-    if input.place == "file" {
+    if input.place == Place::File {
         let written = project_config::write_commit(std::path::Path::new(&project.path), &setup).await;
 
         if let Err(error) = written {

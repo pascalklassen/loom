@@ -7,6 +7,7 @@ use laravel::prelude::*;
 use laravel::process::{Process, ProcessResult};
 use serde::Serialize;
 
+use super::git;
 use crate::config::loom::Loom;
 use crate::folders;
 
@@ -23,17 +24,37 @@ pub struct Entry {
     pub path: String,
     /// Where a renamed file was before, which goes into the commit with it.
     pub from: Option<String>,
-    pub status: &'static str,
+    pub status: Status,
 }
 
-pub mod status {
-    pub const MODIFIED: &str = "modified";
-    pub const ADDED: &str = "added";
-    pub const DELETED: &str = "deleted";
-    pub const RENAMED: &str = "renamed";
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Modified,
+    Added,
+    /// Deleted, and already known to be.
+    Deleted,
+    /// Gone from the folder, but SVN hasn't been told to delete it yet.
+    #[serde(rename = "deleted")]
+    Missing,
+    Renamed,
     /// Not under version control yet.
-    pub const UNTRACKED: &str = "untracked";
-    pub const CONFLICTED: &str = "conflicted";
+    Untracked,
+    Conflicted,
+}
+
+impl Status {
+    /// How the status reads in the drafter's list of files.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Modified => "modified",
+            Self::Added => "added",
+            Self::Deleted | Self::Missing => "deleted",
+            Self::Renamed => "renamed",
+            Self::Untracked => "untracked",
+            Self::Conflicted => "conflicted",
+        }
+    }
 }
 
 /// Why a Commit's work isn't published yet, and whether a Pull would help.
@@ -44,12 +65,33 @@ pub struct Unpublished {
     pub behind: bool,
 }
 
+impl Unpublished {
+    fn failed(error: impl Into<String>) -> Self {
+        Self {
+            error: error.into(),
+            behind: false,
+        }
+    }
+}
+
 /// What a Pull left behind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pulled {
     Clean,
-    /// The files left in conflict, for the Chat to resolve.
+    /// The files left in conflict by the rebase or update, for the Chat to resolve.
     Conflicts(Vec<String>),
+    /// The rebase went through, but the user's uncommitted edits, stashed for it, conflicted when
+    /// they came back. git keeps them in the stash.
+    StashConflicts(Vec<String>),
+}
+
+/// What the current git branch tracks.
+enum Upstream {
+    /// A branch on a remote, such as `origin` and `refs/heads/dev`.
+    Remote(String, String),
+    /// Another branch of the same repository, which a push can't go to.
+    Local,
+    None,
 }
 
 pub struct WorkingCopy {
@@ -60,13 +102,8 @@ pub struct WorkingCopy {
 impl WorkingCopy {
     /// The version control the folder is under, if any.
     pub fn of(folder: &str) -> Option<Self> {
-        let vcs = match folders::version_control(Path::new(folder))? {
-            "git" => Vcs::Git,
-            _ => Vcs::Svn,
-        };
-
         Some(Self {
-            vcs,
+            vcs: folders::version_control(Path::new(folder))?,
             root: folder.to_owned(),
         })
     }
@@ -84,7 +121,14 @@ impl WorkingCopy {
 
         match self.vcs {
             Vcs::Git => self.git_refused().await,
-            Vcs::Svn => self.svn_refused().await,
+            Vcs::Svn => match self.conflicted().await {
+                Ok(conflicted) if conflicted.is_empty() => None,
+                Ok(conflicted) => Some(format!(
+                    "The working copy has conflicts in {}. Resolve them first.",
+                    conflicted.join(", ")
+                )),
+                Err(error) => Some(error.to_string()),
+            },
         }
     }
 
@@ -119,24 +163,6 @@ impl WorkingCopy {
         None
     }
 
-    async fn svn_refused(&self) -> Option<String> {
-        let conflicted: Vec<String> = match self.entries().await {
-            Ok(entries) => entries
-                .into_iter()
-                .filter(|entry| entry.status == status::CONFLICTED)
-                .map(|entry| entry.path)
-                .collect(),
-            Err(error) => return Some(error.to_string()),
-        };
-
-        (!conflicted.is_empty()).then(|| {
-            format!(
-                "The working copy has conflicts in {}. Resolve them first.",
-                conflicted.join(", ")
-            )
-        })
-    }
-
     /// Every file that is changed, added, deleted or untracked, leaving out what is ignored.
     pub async fn entries(&self) -> laravel::Result<Vec<Entry>> {
         match self.vcs {
@@ -157,10 +183,24 @@ impl WorkingCopy {
             }
             Vcs::Svn => {
                 let result = self.svn(&["status"]).await?.ensure_successful()?;
+                let root = Path::new(&self.root);
 
-                Ok(svn_entries(&result.output()))
+                Ok(paired_renames(svn_entries(&result.output()), |path| {
+                    root.join(path).is_file()
+                }))
             }
         }
+    }
+
+    /// The files in conflict.
+    async fn conflicted(&self) -> laravel::Result<Vec<String>> {
+        Ok(self
+            .entries()
+            .await?
+            .into_iter()
+            .filter(|entry| entry.status == Status::Conflicted)
+            .map(|entry| entry.path)
+            .collect())
     }
 
     /// The branch the working copy is on: git's current branch, or where in the SVN repository it is.
@@ -210,7 +250,9 @@ impl WorkingCopy {
         let mut diffs = Vec::new();
 
         for entry in entries {
-            let diff = if entry.status == status::UNTRACKED {
+            // An SVN rename is still a missing file and a new one until Loom moves it.
+            let diff = if entry.status == Status::Untracked || (self.vcs == Vcs::Svn && entry.status == Status::Renamed)
+            {
                 untracked_diff(&self.root, &entry.path).await
             } else {
                 let mut paths = vec![entry.path.as_str()];
@@ -257,10 +299,7 @@ impl WorkingCopy {
     /// commit hash in git, `r42` in SVN. In SVN this already publishes them.
     pub async fn commit(&self, entries: &[Entry], message: &str) -> Result<String, Unpublished> {
         match self.vcs {
-            Vcs::Git => self
-                .git_commit(entries, message)
-                .await
-                .map_err(|error| Unpublished { error, behind: false }),
+            Vcs::Git => self.git_commit(entries, message).await.map_err(Unpublished::failed),
             Vcs::Svn => self.svn_commit(entries, message).await,
         }
     }
@@ -280,21 +319,19 @@ impl WorkingCopy {
             .map_err(|error| error.to_string())
             .and_then(failure)?;
 
-        let committed = Process::new([
-            "git",
-            "--literal-pathspecs",
-            "commit",
-            "--file=-",
-            // Keeps lines that start with `#`, such as an issue number at the start of the subject.
-            "--cleanup=whitespace",
-            &from_file,
-            "--pathspec-file-nul",
-        ])
-        .path(&self.root)
-        .envs(QUIET_GIT)
-        .input(message.as_bytes().to_vec())
-        .timeout(5.minutes())
-        .run()
+        let committed = git::run_with_input(
+            &self.root,
+            &[
+                "--literal-pathspecs",
+                "commit",
+                "--file=-",
+                // Keeps lines that start with `#`, such as an issue number at the start of the subject.
+                "--cleanup=whitespace",
+                &from_file,
+                "--pathspec-file-nul",
+            ],
+            message,
+        )
         .await
         .map_err(|error| error.to_string())?;
         failure(committed)?;
@@ -305,53 +342,59 @@ impl WorkingCopy {
     }
 
     async fn svn_commit(&self, entries: &[Entry], message: &str) -> Result<String, Unpublished> {
-        let unpublished = |error: String| Unpublished { error, behind: false };
-        let targets = |entries: &mut dyn Iterator<Item = &Entry>| -> String {
-            entries
-                .map(|entry| svn_target(&entry.path))
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
+        let of = |status: Status| entries.iter().filter(move |entry| entry.status == status);
 
-        let to_add = targets(&mut entries.iter().filter(|entry| entry.status == status::UNTRACKED));
-        let to_delete = targets(&mut entries.iter().filter(|entry| entry.status == status::DELETED));
+        self.svn_each("add", &["--parents"], of(Status::Untracked)).await?;
+        self.svn_each("delete", &[], of(Status::Missing)).await?;
 
-        for (subcommand, targets) in [("add", to_add), ("delete", to_delete)] {
-            if targets.is_empty() {
-                continue;
+        for entry in of(Status::Renamed) {
+            if let Some(from) = &entry.from {
+                self.svn_move(from, &entry.path).await.map_err(Unpublished::failed)?;
             }
-
-            let file = TempFile::new(targets.into_bytes()).await.map_err(unpublished)?;
-            let mut arguments = vec![subcommand, "--targets", file.path()];
-            if subcommand == "add" {
-                arguments.push("--parents");
-            }
-
-            self.svn(&arguments)
-                .await
-                .map_err(|error| unpublished(error.to_string()))
-                .and_then(|result| failure(result).map_err(unpublished))?;
         }
 
         // Each target is committed alone, so a ticked folder doesn't take the unticked files in it
         // along. A folder that was just added brings what `svn add` added inside it.
-        let added_folders: Vec<String> = entries
-            .iter()
-            .filter(|entry| entry.status == status::UNTRACKED && Path::new(&self.root).join(&entry.path).is_dir())
+        let added_folders: Vec<String> = of(Status::Untracked)
+            .filter(|entry| Path::new(&self.root).join(&entry.path).is_dir())
             .map(|entry| format!("{}/", entry.path))
             .collect();
-        let mut committed: Vec<Entry> = entries.to_vec();
-        if !added_folders.is_empty() {
-            let inside = self.entries().await.map_err(|error| unpublished(error.to_string()))?;
-            committed.extend(inside.into_iter().filter(|entry| {
-                entry.status == status::ADDED && added_folders.iter().any(|folder| entry.path.starts_with(folder))
-            }));
+        let mut committed: Vec<&str> = Vec::new();
+        for entry in entries {
+            committed.push(&entry.path);
+            committed.extend(entry.from.as_deref());
         }
 
-        let targets = TempFile::new(targets(&mut committed.iter()).into_bytes())
+        // So do the folders `--parents` added above a new or moved file.
+        let added_above = |path: &str| {
+            committed
+                .iter()
+                .any(|committed| committed.starts_with(&format!("{path}/")))
+        };
+        let grew = of(Status::Untracked).next().is_some() || of(Status::Renamed).next().is_some();
+        let now = if grew {
+            self.entries()
+                .await
+                .map_err(|error| Unpublished::failed(error.to_string()))?
+        } else {
+            Vec::new()
+        };
+        let added: Vec<&str> = now
+            .iter()
+            .filter(|entry| entry.status == Status::Added && !committed.contains(&entry.path.as_str()))
+            .filter(|entry| {
+                added_folders.iter().any(|folder| entry.path.starts_with(folder)) || added_above(&entry.path)
+            })
+            .map(|entry| entry.path.as_str())
+            .collect();
+        committed.extend(added);
+
+        let targets = TempFile::new(svn_targets(committed.into_iter()).into_bytes())
             .await
-            .map_err(unpublished)?;
-        let message = TempFile::new(message.as_bytes().to_vec()).await.map_err(unpublished)?;
+            .map_err(Unpublished::failed)?;
+        let message = TempFile::new(message.as_bytes().to_vec())
+            .await
+            .map_err(Unpublished::failed)?;
         let result = self
             .svn(&[
                 "commit",
@@ -363,7 +406,7 @@ impl WorkingCopy {
                 message.path(),
             ])
             .await
-            .map_err(|error| unpublished(error.to_string()))?;
+            .map_err(|error| Unpublished::failed(error.to_string()))?;
 
         if !result.successful() {
             let error = process_error(&result);
@@ -376,39 +419,100 @@ impl WorkingCopy {
 
         committed_revision(&result.output())
             .map(|revision| format!("r{revision}"))
-            .ok_or_else(|| unpublished("SVN didn't say which revision it committed.".to_owned()))
+            .ok_or_else(|| Unpublished::failed("SVN didn't say which revision it committed."))
     }
 
-    /// Pushes the current branch to its upstream, or to `origin` under its own name, which then
-    /// becomes its upstream. Returns where it went, such as `origin/dev`.
+    /// Runs an SVN subcommand on every one of the entries, if there are any.
+    async fn svn_each<'a>(
+        &self,
+        subcommand: &str,
+        options: &[&str],
+        entries: impl Iterator<Item = &'a Entry>,
+    ) -> Result<(), Unpublished> {
+        let targets = svn_targets(entries.map(|entry| entry.path.as_str()));
+        if targets.is_empty() {
+            return Ok(());
+        }
+
+        let file = TempFile::new(targets.into_bytes()).await.map_err(Unpublished::failed)?;
+        let mut arguments = vec![subcommand, "--targets", file.path()];
+        arguments.extend(options);
+
+        self.svn(&arguments)
+            .await
+            .map_err(|error| Unpublished::failed(error.to_string()))
+            .and_then(|result| failure(result).map_err(Unpublished::failed))
+    }
+
+    /// Records a file someone moved without telling SVN as a move, so it keeps its history. SVN
+    /// moves only a file it can see where it was, so the moved file steps aside while SVN restores
+    /// the old one and moves it, and then takes its place again.
+    async fn svn_move(&self, from: &str, to: &str) -> Result<(), String> {
+        let root = Path::new(&self.root);
+        let moved = root.join(to);
+        let aside = root.join(format!("{to}.loom-moving"));
+
+        tokio::fs::rename(&moved, &aside)
+            .await
+            .map_err(|error| format!("Loom couldn't move {to} aside to record its move: {error}"))?;
+
+        let recorded = async {
+            failure(
+                self.svn(&["revert", "--", &svn_target(from)])
+                    .await
+                    .map_err(|e| e.to_string())?,
+            )?;
+            failure(
+                self.svn(&["move", "--parents", "--", &svn_target(from), &svn_target(to)])
+                    .await
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        .await;
+
+        if recorded.is_err() {
+            // Back as it was: the old file gone again, the moved one where the user put it.
+            let _ = self.svn(&["revert", "--", &svn_target(to)]).await;
+            let _ = tokio::fs::remove_file(root.join(from)).await;
+        }
+
+        let _ = tokio::fs::remove_file(&moved).await;
+        tokio::fs::rename(&aside, &moved)
+            .await
+            .map_err(|error| format!("Loom couldn't put {to} back after recording its move: {error}"))?;
+
+        recorded
+    }
+
+    /// Pushes the current branch to its upstream, or else to `origin` under its own name, which
+    /// then becomes its upstream unless it tracks a branch of its own repository. Returns where it
+    /// went, such as `origin/dev`.
     pub async fn push(&self) -> Result<String, Unpublished> {
-        let unpublished = |error: String| Unpublished { error, behind: false };
         let branch = self
             .current_branch()
             .await
-            .ok_or_else(|| unpublished("The Project is on a detached HEAD.".to_owned()))?;
+            .ok_or_else(|| Unpublished::failed("The Project is on a detached HEAD."))?;
 
         let (remote, arguments) = match self.upstream(&branch).await {
-            Some((remote, merge)) => (
+            Upstream::Remote(remote, merge) => (
                 format!("{remote}/{}", merge.trim_start_matches("refs/heads/")),
                 vec!["push".to_owned(), remote, format!("HEAD:{merge}")],
             ),
-            None => {
+            upstream => {
                 if self.git_output(&["remote", "get-url", "origin"]).await.is_err() {
-                    return Err(unpublished(format!(
-                        "The branch {branch} has no upstream, and the Project has no remote called origin to push it to."
+                    return Err(Unpublished::failed(format!(
+                        "The branch {branch} has no upstream on a remote, and the Project has no remote called \
+                         origin to push it to."
                     )));
                 }
 
-                (
-                    format!("origin/{branch}"),
-                    vec![
-                        "push".to_owned(),
-                        "--set-upstream".to_owned(),
-                        "origin".to_owned(),
-                        branch.clone(),
-                    ],
-                )
+                let mut arguments = vec!["push".to_owned()];
+                if matches!(upstream, Upstream::None) {
+                    arguments.push("--set-upstream".to_owned());
+                }
+                arguments.extend(["origin".to_owned(), branch.clone()]);
+
+                (format!("origin/{branch}"), arguments)
             }
         };
 
@@ -416,7 +520,7 @@ impl WorkingCopy {
         let result = self
             .git(&arguments)
             .await
-            .map_err(|error| unpublished(error.to_string()))?;
+            .map_err(|error| Unpublished::failed(error.to_string()))?;
 
         if result.successful() {
             return Ok(remote);
@@ -430,90 +534,80 @@ impl WorkingCopy {
         })
     }
 
-    /// The remote and the branch on it that `branch` tracks, if it tracks one.
-    async fn upstream(&self, branch: &str) -> Option<(String, String)> {
-        let remote = self
-            .git_output(&["config", &format!("branch.{branch}.remote")])
-            .await
-            .ok()?;
-        let merge = self
-            .git_output(&["config", &format!("branch.{branch}.merge")])
-            .await
-            .ok()?;
+    async fn upstream(&self, branch: &str) -> Upstream {
+        let setting = async |name: &str| {
+            self.git_output(&["config", &format!("branch.{branch}.{name}")])
+                .await
+                .ok()
+                .filter(|value| !value.is_empty())
+        };
 
-        (!remote.is_empty() && remote != "." && !merge.is_empty()).then_some((remote, merge))
+        match (setting("remote").await, setting("merge").await) {
+            (Some(remote), Some(_)) if remote == "." => Upstream::Local,
+            (Some(remote), Some(merge)) => Upstream::Remote(remote, merge),
+            _ => Upstream::None,
+        }
     }
 
     /// Brings the working copy level with its remote: git rebases the branch onto it, SVN updates.
     /// Conflicts are left in place.
-    pub async fn pull(&self) -> laravel::Result<Result<Pulled, String>> {
+    pub async fn pull(&self) -> Result<Pulled, String> {
         match self.vcs {
-            Vcs::Git => {
-                let Some(branch) = self.current_branch().await else {
-                    return Ok(Err("The Project is on a detached HEAD.".to_owned()));
-                };
-                let mut arguments = vec!["pull".to_owned(), "--rebase".to_owned(), "--autostash".to_owned()];
-                if self.upstream(&branch).await.is_none() {
-                    arguments.extend(["origin".to_owned(), branch]);
-                }
-
-                let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-                let result = self.git(&arguments).await?;
-
-                if result.successful() {
-                    return Ok(Ok(Pulled::Clean));
-                }
-
-                let conflicts = self
-                    .git_output(&["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=U"])
+            Vcs::Git => self.git_pull().await,
+            Vcs::Svn => {
+                let result = self
+                    .svn(&["update", "--accept", "postpone"])
                     .await
-                    .unwrap_or_default();
+                    .map_err(|error| error.to_string())?;
+                failure(result)?;
+
+                let conflicts = self.conflicted().await.map_err(|error| error.to_string())?;
 
                 Ok(if conflicts.is_empty() {
-                    Err(process_error(&result))
-                } else {
-                    Ok(Pulled::Conflicts(conflicts.lines().map(str::to_owned).collect()))
-                })
-            }
-            Vcs::Svn => {
-                let result = self.svn(&["update", "--accept", "postpone"]).await?;
-
-                if !result.successful() {
-                    return Ok(Err(process_error(&result)));
-                }
-
-                let conflicts: Vec<String> = self
-                    .entries()
-                    .await?
-                    .into_iter()
-                    .filter(|entry| entry.status == status::CONFLICTED)
-                    .map(|entry| entry.path)
-                    .collect();
-
-                Ok(Ok(if conflicts.is_empty() {
                     Pulled::Clean
                 } else {
                     Pulled::Conflicts(conflicts)
-                }))
+                })
             }
         }
     }
 
-    async fn git(&self, arguments: &[&str]) -> laravel::Result<ProcessResult> {
-        let command: Vec<&str> = std::iter::once("git").chain(arguments.iter().copied()).collect();
-
-        Process::new(command)
-            .path(&self.root)
-            .envs(QUIET_GIT)
-            .timeout(5.minutes())
-            .run()
+    async fn git_pull(&self) -> Result<Pulled, String> {
+        let branch = self
+            .current_branch()
             .await
+            .ok_or_else(|| "The Project is on a detached HEAD.".to_owned())?;
+
+        // The user's unticked edits are stashed for the rebase and come back after it.
+        let mut arguments = vec!["pull".to_owned(), "--rebase".to_owned(), "--autostash".to_owned()];
+        if !matches!(self.upstream(&branch).await, Upstream::Remote(..)) {
+            arguments.extend(["origin".to_owned(), branch]);
+        }
+
+        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        let result = self.git(&arguments).await.map_err(|error| error.to_string())?;
+        let conflicts: Vec<String> = self
+            .git_output(&["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=U"])
+            .await
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+
+        match (result.successful(), conflicts.is_empty()) {
+            (true, true) => Ok(Pulled::Clean),
+            (true, false) => Ok(Pulled::StashConflicts(conflicts)),
+            (false, false) => Ok(Pulled::Conflicts(conflicts)),
+            (false, true) => Err(process_error(&result)),
+        }
+    }
+
+    async fn git(&self, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+        git::run(&self.root, arguments).await
     }
 
     async fn git_output(&self, arguments: &[&str]) -> laravel::Result<String> {
-        let result = self.git(arguments).await?.ensure_successful()?;
-
-        Ok(result.output().trim().to_owned())
+        git::output(&self.root, arguments).await
     }
 
     async fn svn(&self, arguments: &[&str]) -> laravel::Result<ProcessResult> {
@@ -527,13 +621,6 @@ impl WorkingCopy {
         Process::new(command).path(&self.root).timeout(5.minutes()).run().await
     }
 }
-
-/// git never asks for a password or opens an editor while Loom waits on it.
-const QUIET_GIT: [(&str, &str); 3] = [
-    ("GIT_TERMINAL_PROMPT", "0"),
-    ("GIT_EDITOR", "true"),
-    ("GCM_INTERACTIVE", "never"),
-];
 
 fn failure(result: ProcessResult) -> Result<(), String> {
     if result.successful() {
@@ -615,17 +702,17 @@ fn git_entries(output: &str) -> Vec<Entry> {
         let from = renamed.then(|| fields.next().map(str::to_owned)).flatten();
 
         let status = match (index, tree) {
-            ('?', _) => status::UNTRACKED,
-            ('U', _) | (_, 'U') | ('A', 'A') | ('D', 'D') => status::CONFLICTED,
-            ('D', _) | (_, 'D') => status::DELETED,
-            ('R', _) => status::RENAMED,
-            ('A' | 'C', _) => status::ADDED,
-            _ => status::MODIFIED,
+            ('?', _) => Status::Untracked,
+            ('U', _) | (_, 'U') | ('A', 'A') | ('D', 'D') => Status::Conflicted,
+            ('D', _) | (_, 'D') => Status::Deleted,
+            ('R', _) => Status::Renamed,
+            ('A' | 'C', _) => Status::Added,
+            _ => Status::Modified,
         };
 
         entries.push(Entry {
             path: path.to_owned(),
-            from: if status == status::RENAMED { from } else { None },
+            from: if status == Status::Renamed { from } else { None },
             status,
         });
     }
@@ -647,11 +734,12 @@ fn svn_entries(output: &str) -> Vec<Entry> {
             }
 
             let status = match (codes[0], codes[1], codes[6]) {
-                ('C', ..) | (_, 'C', _) | (.., 'C') | ('~', ..) => status::CONFLICTED,
-                ('?', ..) => status::UNTRACKED,
-                ('A', ..) => status::ADDED,
-                ('D' | '!', ..) => status::DELETED,
-                ('M' | 'R', ..) | (_, 'M', _) => status::MODIFIED,
+                ('C', ..) | (_, 'C', _) | (.., 'C') | ('~', ..) => Status::Conflicted,
+                ('?', ..) => Status::Untracked,
+                ('A', ..) => Status::Added,
+                ('D', ..) => Status::Deleted,
+                ('!', ..) => Status::Missing,
+                ('M' | 'R', ..) | (_, 'M', _) => Status::Modified,
                 _ => return None,
             };
 
@@ -660,6 +748,44 @@ fn svn_entries(output: &str) -> Vec<Entry> {
                 from: None,
                 status,
             })
+        })
+        .collect()
+}
+
+/// SVN sees a file moved without its knowledge as a missing file and a new one. Where exactly one
+/// missing file and exactly one new file share a name, they are taken to be one file renamed.
+fn paired_renames(entries: Vec<Entry>, is_file: impl Fn(&str) -> bool) -> Vec<Entry> {
+    let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let count = |status: Status, file_name: &str| {
+        entries
+            .iter()
+            .filter(|entry| entry.status == status && name(&entry.path) == file_name)
+            .count()
+    };
+    let pairs: Vec<(String, String)> = entries
+        .iter()
+        .filter(|entry| entry.status == Status::Missing)
+        .filter_map(|missing| {
+            let file_name = name(&missing.path);
+            let new = entries.iter().find(|entry| {
+                entry.status == Status::Untracked && name(&entry.path) == file_name && is_file(&entry.path)
+            })?;
+
+            (count(Status::Missing, &file_name) == 1 && count(Status::Untracked, &file_name) == 1)
+                .then(|| (missing.path.clone(), new.path.clone()))
+        })
+        .collect();
+
+    entries
+        .into_iter()
+        .filter(|entry| !pairs.iter().any(|(from, _)| *from == entry.path))
+        .map(|entry| match pairs.iter().find(|(_, to)| *to == entry.path) {
+            Some((from, _)) => Entry {
+                from: Some(from.clone()),
+                status: Status::Renamed,
+                ..entry
+            },
+            None => entry,
         })
         .collect()
 }
@@ -710,6 +836,11 @@ fn svn_target(path: &str) -> String {
     }
 }
 
+/// The contents of a `--targets` file: one target a line.
+fn svn_targets<'a>(paths: impl Iterator<Item = &'a str>) -> String {
+    paths.map(svn_target).collect::<Vec<_>>().join("\n")
+}
+
 /// Whether SVN refused a commit because the working copy is behind the repository.
 fn svn_out_of_date(error: &str) -> bool {
     let error = error.to_lowercase();
@@ -730,6 +861,14 @@ fn git_rejected(error: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn entry(path: &str, status: Status) -> Entry {
+        Entry {
+            path: path.into(),
+            from: None,
+            status,
+        }
+    }
+
     #[test]
     fn git_status_names_each_file_and_where_a_rename_came_from() {
         let output = " M src/main.rs\0?? notes/new file.md\0R  src/new.rs\0src/old.rs\0 D gone.txt\0UU both.rs\0";
@@ -737,56 +876,70 @@ mod tests {
         assert_eq!(
             git_entries(output),
             [
+                entry("src/main.rs", Status::Modified),
+                entry("notes/new file.md", Status::Untracked),
                 Entry {
-                    path: "src/main.rs".into(),
-                    from: None,
-                    status: status::MODIFIED
-                },
-                Entry {
-                    path: "notes/new file.md".into(),
-                    from: None,
-                    status: status::UNTRACKED
-                },
-                Entry {
-                    path: "src/new.rs".into(),
                     from: Some("src/old.rs".into()),
-                    status: status::RENAMED
+                    ..entry("src/new.rs", Status::Renamed)
                 },
-                Entry {
-                    path: "gone.txt".into(),
-                    from: None,
-                    status: status::DELETED
-                },
-                Entry {
-                    path: "both.rs".into(),
-                    from: None,
-                    status: status::CONFLICTED
-                },
+                entry("gone.txt", Status::Deleted),
+                entry("both.rs", Status::Conflicted),
             ]
         );
     }
 
     #[test]
     fn svn_status_reads_the_code_columns_and_skips_what_isnt_an_entry() {
-        let output = "M       src\\main.c\n?       notes.txt\n!       gone.c\n M      props.c\nA  +    copied.c\n      C tree.c\n      >   local file edit, incoming file delete\nX       vendor\nC       clash.c\n";
-
-        let entries: Vec<(String, &str)> = svn_entries(output)
-            .into_iter()
-            .map(|entry| (entry.path, entry.status))
-            .collect();
+        let output = "M       src\\main.c\n?       notes.txt\n!       gone.c\nD       removed.c\n M      props.c\nA  +    copied.c\n      C tree.c\n      >   local file edit, incoming file delete\nX       vendor\nC       clash.c\n";
 
         assert_eq!(
-            entries,
+            svn_entries(output),
             [
-                ("src/main.c".to_owned(), status::MODIFIED),
-                ("notes.txt".to_owned(), status::UNTRACKED),
-                ("gone.c".to_owned(), status::DELETED),
-                ("props.c".to_owned(), status::MODIFIED),
-                ("copied.c".to_owned(), status::ADDED),
-                ("tree.c".to_owned(), status::CONFLICTED),
-                ("clash.c".to_owned(), status::CONFLICTED),
+                entry("src/main.c", Status::Modified),
+                entry("notes.txt", Status::Untracked),
+                entry("gone.c", Status::Missing),
+                entry("removed.c", Status::Deleted),
+                entry("props.c", Status::Modified),
+                entry("copied.c", Status::Added),
+                entry("tree.c", Status::Conflicted),
+                entry("clash.c", Status::Conflicted),
             ]
         );
+    }
+
+    #[test]
+    fn a_missing_file_and_a_new_one_of_the_same_name_are_one_rename() {
+        let entries = vec![
+            entry("src/parser.c", Status::Missing),
+            entry("lib/parser.c", Status::Untracked),
+            entry("a/twice.c", Status::Missing),
+            entry("b/twice.c", Status::Untracked),
+            entry("c/twice.c", Status::Untracked),
+            entry("old/folder", Status::Missing),
+            entry("new/folder", Status::Untracked),
+        ];
+
+        let paired = paired_renames(entries, |path| path != "new/folder");
+
+        assert_eq!(
+            paired,
+            [
+                Entry {
+                    from: Some("src/parser.c".into()),
+                    ..entry("lib/parser.c", Status::Renamed)
+                },
+                entry("a/twice.c", Status::Missing),
+                entry("b/twice.c", Status::Untracked),
+                entry("c/twice.c", Status::Untracked),
+                entry("old/folder", Status::Missing),
+                entry("new/folder", Status::Untracked),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_missing_file_shows_as_deleted() {
+        assert_eq!(serde_json::to_value(Status::Missing).unwrap(), "deleted");
     }
 
     #[test]

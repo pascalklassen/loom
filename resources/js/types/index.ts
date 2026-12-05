@@ -379,6 +379,11 @@ export type Effort = {
     title: string;
     idea: string;
     route: Route;
+    /** The Route the Grill Session recommends for leaving Grill, and why in one line. */
+    recommended_route: Route | null;
+    route_reason: string | null;
+    /** What was agreed and built, when the Effort was built without a Spec. */
+    summary: string | null;
     /** The Stages of the Effort's Route, in order, ending in Done. */
     stages: Stage[];
     stage: Stage;
@@ -408,6 +413,8 @@ export type Effort = {
         blocked: string | null;
         /** The model the Stage's new Sessions start at, when moving into it starts any. */
         model: { model: string | null; reasoning_level: string | null } | null;
+        /** The other way out of Grill, which switches the Effort's Route. */
+        alternative: { stage: Stage; label: string } | null;
     } | null;
     ended_at: string | null;
     /** How far the Effort moves the Version, once its Spec proposed one or the user set it. */

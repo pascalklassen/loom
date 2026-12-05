@@ -12,10 +12,10 @@ One difference runs through every adapted skill: an agent working for Loom never
 | `tdd` | Near-verbatim | Skill cross-references only. `tests.md` and `mocking.md` are unchanged. |
 | `pr` | Near-verbatim | Finishes by calling `submit_pr_body`. Its own credits are in [`skills/pr/CREDITS.md`](skills/pr/CREDITS.md). |
 | `grilling` | Adapted | Each round is presented with `ask_questions`; Matt's markdown format is the fallback. |
-| `grill-with-docs` | Adapted | Calls the `loom:` skills, and stops once the Effort is ready for its Spec. |
+| `grill-with-docs` | Adapted | Calls the `loom:` skills, and stops once the design is agreed, recommending the Quick or Full Route with a one-line reason through `recommend_route`. |
 | `to-spec` | Adapted | Ends in `submit_spec` instead of publishing. The spec template is unchanged. |
 | `to-tickets` | Adapted | Ends in `submit_tickets`, which replaces the quiz and the publishing. |
-| `implement` | Adapted | Covers review findings, failing Gates and merge conflicts, leaves Review to Loom, and ends in `finish_work`. |
+| `implement` | Adapted | Covers review findings, failing Gates and merge conflicts, and a Quick Effort's design agreed in its Grill Session, which ends with a Bump, its reason and a summary. Leaves Review to Loom, and ends in `finish_work`. |
 | `code-review` | Adapted | Reviews an Effort's whole change against its Base branch and ends in `submit_review`. |
 | `wayfinder` | Adapted | Charts a Map in Loom's vocabulary (Map, Decision) and ends in `submit_map`. Every tracker operation, claiming, issue creation, research branch and push is gone: Loom does them. Without fog, it tells the user the work fits one Effort. |
 

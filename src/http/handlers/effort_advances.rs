@@ -7,17 +7,19 @@ use crate::models::Effort;
 #[laravel::input]
 #[validate(anyone)]
 pub struct Advance {
+    /// Where to move, when the Effort has two ways on: out of Grill by the Spec or by implementing.
+    stage: Option<String>,
     model: Option<String>,
     #[validate(one_of("low", "medium", "high", "xhigh", "max"))]
     reasoning_level: Option<String>,
 }
 
-/// Moves the Effort to its next Stage, at the model the user picked for it if they picked one.
+/// Moves the Effort to its next Stage, or the one the user picked, at the model the user picked for it if they picked one.
 pub async fn store(effort: Effort, Valid(input): Valid<Advance>) -> laravel::Result<Redirect> {
     let choice = input.model.map(|model| ModelChoice {
         model,
         reasoning_level: input.reasoning_level,
     });
 
-    back(efforts::advance(effort.id, choice).await)
+    back(efforts::advance(effort.id, input.stage.as_deref(), choice).await)
 }

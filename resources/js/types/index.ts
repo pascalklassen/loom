@@ -412,6 +412,8 @@ export type Effort = {
     title: string;
     idea: string;
     route: Route;
+    /** Began with an Architecture scan: a Full Effort whose Grill opens with the scan. */
+    architecture: boolean;
     /** The Route the Grill Session recommends for leaving Grill, and why in one line. */
     recommended_route: Route | null;
     route_reason: string | null;

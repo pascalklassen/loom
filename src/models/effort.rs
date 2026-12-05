@@ -13,6 +13,10 @@ pub struct Effort {
     /// The Stages the Effort travels: see `route`.
     #[default]
     pub route: String,
+    /// Began with an Architecture scan: its Grill runs at the `scan` Stage's setup. Its Route is
+    /// still Full.
+    #[default]
+    pub architecture: bool,
     /// The Route the Grill Session recommends for leaving Grill, and why in one line.
     pub recommended_route: Option<String>,
     pub route_reason: Option<String>,

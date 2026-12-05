@@ -411,7 +411,7 @@ function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'
                         'GitHub issues'
                     ) : (
                         <>
-                            Local files in <span className="font-mono text-xs">{config.docs_folder}</span>
+                            Local Tracker, in <span className="font-mono text-xs">{config.docs_folder}</span>
                         </>
                     )}
                 </Fact>

@@ -795,15 +795,19 @@ impl SessionHub {
         self.probing.lock().expect("probing").remove(&account_id);
     }
 
-    pub(crate) fn forget_process(&self, session_id: i64, claude: &Arc<Claude>) {
+    /// Forgets a process that exited, answering whether it was still the Session's own: one Loom
+    /// let go of, or that a newer process replaced, is no longer.
+    pub(crate) fn forget_process(&self, session_id: i64, claude: &Arc<Claude>) -> bool {
         let mut live = self.live.lock().expect("live sessions");
-
-        if live
+        let current = live
             .get(&session_id)
-            .is_some_and(|current| Arc::ptr_eq(current, claude))
-        {
+            .is_some_and(|current| Arc::ptr_eq(current, claude));
+
+        if current {
             live.remove(&session_id);
         }
+
+        current
     }
 
     fn running(&self, session_id: i64) -> Option<Arc<Claude>> {

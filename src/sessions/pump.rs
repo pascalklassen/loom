@@ -363,7 +363,11 @@ async fn exited(
     code: Option<i32>,
     stderr: &str,
 ) -> laravel::Result<()> {
-    hub.forget_process(session_id, claude);
+    // A process Loom let go of may only be seen to exit once the next message has started the
+    // Session's new one, so its exit says nothing about the turn now underway.
+    if !hub.forget_process(session_id, claude) {
+        return Ok(());
+    }
 
     let session = Session::find_or_fail(session_id).await?;
 

@@ -572,7 +572,7 @@ export type EffortPageProps = {
 
 /* Retro */
 
-/** A Retro: a Session of its own that looks back on an Effort. */
+/** A Retro: a Session of its own that looks back on a Chat or an Effort. */
 export type Retro = {
     id: number;
     session_id: number;
@@ -584,12 +584,13 @@ export type Retro = {
     needs_you: boolean;
 };
 
-/** The Retro a Retro Session is, with the Effort it looks back on. */
+/** The Retro a Retro Session is, with the Chat or Effort it looks back on. */
 export type SessionRetro = {
     id: number;
     created_at: string;
     filed: number;
     effort: { id: number; title: string } | null;
+    chat: { id: number; title: string } | null;
     needs_you: boolean;
     /** Its proposed Issues Drafts, newest first. */
     drafts: Draft[];

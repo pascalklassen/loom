@@ -205,6 +205,11 @@ const STAGES: [(&str, &str, &str); 14] = [
     ("retro", "loom:retro", "plan"),
 ];
 
+/// A Stage's setup where no Project declares one, as for a Retro on a Chat with no Project.
+pub fn default_stage(stage: &str) -> StageSetup {
+    ProjectConfig::defaults(FOLDER_BRANCH, None).stage(stage)
+}
+
 impl ProjectConfig {
     pub fn stage(&self, stage: &str) -> StageSetup {
         let (_, skill, permission_mode) = STAGES

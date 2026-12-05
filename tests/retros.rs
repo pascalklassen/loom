@@ -2,6 +2,7 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
+use app::factory::retros;
 use app::models::draft::{kind as draft_kind, status as draft_status};
 use app::models::session::{kind, state};
 use app::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket};
@@ -9,7 +10,7 @@ use app::sessions::SessionHub;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{call_tool, eventually, git, repository, session_in_state, transcript};
+use support::{call_tool, eventually, git, latest_session, repository, session_in_state, transcript};
 
 /// Loom's own repository, as its package names it.
 const LOOM_REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
@@ -243,6 +244,11 @@ async fn a_retro_on_an_effort_reads_its_evidence_in_the_projects_folder(app: App
         .assert_inertia()
         .equals("retro.id", retro.id)
         .equals("retro.effort.id", effort.id);
+
+    // An Issue filed from it ends naming the Effort.
+    let origin = retros::origin(&retro).await.unwrap();
+    assert!(origin.contains("the Effort \"Add a greeting\""), "{origin}");
+    assert!(origin.contains(&effort.slug), "{origin}");
 }
 
 #[laravel::test]
@@ -555,4 +561,241 @@ async fn requesting_changes_sends_the_feedback_to_the_retro_which_proposes_again
     assert_eq!(reworked.payload["issues"][0]["category"], "enhancement");
     assert_eq!(github(&repository)["issues"], json!([]));
     assert_ne!(Session::find_or_fail(session.id).await.unwrap().state, state::ENDED);
+}
+
+/// Starts a Chat, in the Project if there is one, and waits for its first turn to begin.
+async fn start_chat(app: &Application, project: Option<&Project>, prompt: &str) -> Session {
+    app.post("/chats")
+        .json(json!({ "prompt": prompt, "project_id": project.map(|project| project.id) }))
+        .await
+        .assert_redirect();
+
+    latest_session().await
+}
+
+/// Starts a Retro on the Chat from its page, and returns it once its Session's first turn is over.
+async fn start_chat_retro(app: &Application, chat: &Session) -> (Retro, Session) {
+    let before = Retro::query().count().await.unwrap();
+    let response = app.post(format!("/sessions/{}/retros", chat.id)).await;
+    let retro = Retro::query()
+        .order_by(Retro::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("a Retro");
+
+    assert_eq!(Retro::query().count().await.unwrap(), before + 1);
+    response.assert_redirect_to(format!("/sessions/{}", retro.session_id));
+
+    let session = session_in_state(retro.session_id, state::IDLE).await;
+
+    (retro, session)
+}
+
+/// The Chat's page props.
+async fn chat_page(app: &Application, chat: &Session) -> Value {
+    let response = app.get(format!("/sessions/{}", chat.id)).await;
+    response.assert_ok();
+
+    serde_json::to_value(&response.assert_inertia().page().props).unwrap()
+}
+
+#[laravel::test]
+async fn a_retro_on_a_chat_reads_its_transcript_in_the_projects_folder(app: Application) {
+    let repository = on_github(
+        "retro-chat",
+        "https://github.com/acme/widgets.git",
+        json!([issue(1, "Export fails")]),
+        &[],
+    );
+    let project = register(&app, &repository).await;
+    register_loom(&app, json!([issue(9, "Loom forgets the model")])).await;
+    let chat = start_chat(&app, Some(&project), "Why is the export slow?").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    assert_eq!(chat_page(&app, &chat).await["can_retro"], true);
+
+    let (retro, session) = start_chat_retro(&app, &chat).await;
+
+    assert_eq!(retro.chat_session_id, Some(chat.id));
+    assert_eq!(retro.effort_id, None);
+    assert_eq!(session.kind, kind::RETRO);
+    assert_eq!(session.project_id, Some(project.id));
+    assert_eq!(session.cwd, project.path);
+    assert_eq!(session.permission_mode, "plan");
+
+    let prompt = prompt_of(&session).await;
+    assert!(prompt.starts_with("/loom:retro"), "{prompt}");
+    assert!(prompt.contains("`project`"), "{prompt}");
+    assert!(prompt.contains("#1 Export fails"), "{prompt}");
+    assert!(prompt.contains("`loom`"), "{prompt}");
+    assert!(prompt.contains("#9 Loom forgets the model"), "{prompt}");
+
+    let evidence_path = evidence_of(&prompt);
+    assert!(!evidence_path.starts_with(&project.path), "{}", evidence_path.display());
+    let evidence = std::fs::read_to_string(&evidence_path).unwrap();
+    for expected in ["Why is the export slow?", "echo: Why is the export slow?"] {
+        assert!(evidence.contains(expected), "{expected:?} is missing from:\n{evidence}");
+    }
+
+    app.get(format!("/sessions/{}", session.id))
+        .await
+        .assert_inertia()
+        .equals("retro.id", retro.id)
+        .equals("retro.chat.id", chat.id)
+        .equals("retro.effort", Value::Null);
+
+    // An Issue filed from it ends naming the Chat.
+    let origin = retros::origin(&retro).await.unwrap();
+    assert!(origin.contains("the Chat \"Why is the export slow?\""), "{origin}");
+    assert!(origin.contains(&format!("Session {}", chat.id)), "{origin}");
+}
+
+#[laravel::test]
+async fn a_retro_on_a_chat_with_no_project_files_only_to_loom_from_a_scratch_folder(app: Application) {
+    let chat = start_chat(&app, None, "Why is the export slow?").await;
+    session_in_state(chat.id, state::IDLE).await;
+
+    // Without Loom's own Project, there is nowhere a Retro on it could file.
+    assert_eq!(chat_page(&app, &chat).await["can_retro"], false);
+    let response = app
+        .post(format!("/sessions/{}/retros", chat.id))
+        .header("Referer", format!("/sessions/{}", chat.id))
+        .follow_redirects()
+        .await;
+    response.assert_ok();
+    assert!(
+        response.assert_inertia().page().flash["error"]
+            .as_str()
+            .unwrap()
+            .contains("Loom's own Project"),
+    );
+    assert_eq!(Retro::query().count().await.unwrap(), 0);
+
+    let loom = register_loom(&app, json!([issue(9, "Loom forgets the model")])).await;
+    assert_eq!(chat_page(&app, &chat).await["can_retro"], true);
+
+    let (retro, session) = start_chat_retro(&app, &chat).await;
+
+    assert_eq!(retro.chat_session_id, Some(chat.id));
+    assert_eq!(session.project_id, None);
+    assert_ne!(session.cwd, chat.cwd);
+    assert_ne!(session.cwd, loom.path);
+    assert!(Path::new(&session.cwd).is_dir(), "{}", session.cwd);
+    assert_eq!(std::fs::read_dir(&session.cwd).unwrap().count(), 0);
+
+    let prompt = prompt_of(&session).await;
+    assert!(prompt.starts_with("/loom:retro"), "{prompt}");
+    assert!(prompt.contains("`loom`"), "{prompt}");
+    assert!(prompt.contains("#9 Loom forgets the model"), "{prompt}");
+    assert!(!prompt.contains("`project`"), "{prompt}");
+
+    let evidence = std::fs::read_to_string(evidence_of(&prompt)).unwrap();
+    assert!(evidence.contains("echo: Why is the export slow?"), "{evidence}");
+
+    // It may file only to Loom, and an Issue filed from it names the Chat it came from.
+    let refused = call_tool(
+        &app,
+        &session,
+        "propose_issues",
+        json!({ "issues": [proposed("The export is slow", "bug", "project")] }),
+    )
+    .await;
+    assert_eq!(refused["isError"], true, "{refused}");
+
+    let result = call_tool(
+        &app,
+        &session,
+        "propose_issues",
+        json!({ "issues": [proposed("Chats forget the model", "bug", "loom")] }),
+    )
+    .await;
+    assert_eq!(result["isError"], false, "{result}");
+    let draft = pending_draft(&session).await;
+    assert_eq!(chat_page(&app, &chat).await["retros"][0]["needs_you"], true);
+
+    app.put(format!("/drafts/{}", draft.id))
+        .json(json!({ "decision": "approve", "ticked": [1] }))
+        .await
+        .assert_redirect();
+
+    let on_loom = github(Path::new(&loom.path))["issues"].as_array().unwrap().clone();
+    let filed = on_loom.last().unwrap();
+    assert_eq!(filed["title"], "Chats forget the model");
+    let origin = filed["body"]
+        .as_str()
+        .unwrap()
+        .trim_end()
+        .lines()
+        .last()
+        .unwrap()
+        .to_owned();
+    assert!(
+        origin.contains("Retro on the Chat \"Why is the export slow?\""),
+        "{origin}"
+    );
+    assert_eq!(Retro::find_or_fail(retro.id).await.unwrap().filed, 1);
+    assert_eq!(chat_page(&app, &chat).await["retros"][0]["filed"], 1);
+}
+
+#[laravel::test]
+async fn a_chats_page_lists_its_retros_with_when_they_ran_and_what_they_filed(app: Application) {
+    let repository = on_github(
+        "retro-chat-listed",
+        "https://github.com/acme/widgets.git",
+        json!([]),
+        &[],
+    );
+    let project = register(&app, &repository).await;
+    let chat = start_chat(&app, Some(&project), "Why is the export slow?").await;
+    session_in_state(chat.id, state::IDLE).await;
+    let other = start_chat(&app, Some(&project), "Something else").await;
+    session_in_state(other.id, state::IDLE).await;
+
+    let (first, _) = start_chat_retro(&app, &chat).await;
+    let (second, _) = start_chat_retro(&app, &chat).await;
+    start_chat_retro(&app, &other).await;
+    update!(Retro::query().filter(Retro::id.eq(first.id)) { filed: 2_i64 })
+        .await
+        .unwrap();
+
+    let page = chat_page(&app, &chat).await;
+    let retros = page["retros"].as_array().unwrap();
+    assert_eq!(retros.len(), 2);
+    assert_eq!(retros[0]["id"], second.id);
+    assert_eq!(retros[0]["session_id"], second.session_id);
+    assert_eq!(retros[0]["filed"], 0);
+    assert_eq!(retros[1]["id"], first.id);
+    assert_eq!(retros[1]["filed"], 2);
+    assert!(retros[1]["created_at"].is_string());
+
+    // Ending a Retro goes back to the Chat it looked back on.
+    app.delete(format!("/sessions/{}", second.session_id))
+        .await
+        .assert_redirect_to(format!("/sessions/{}", chat.id));
+}
+
+#[laravel::test]
+async fn a_retro_started_while_the_chat_is_working_leaves_the_chat_running(app: Application) {
+    let repository = on_github(
+        "retro-chat-working",
+        "https://github.com/acme/widgets.git",
+        json!([]),
+        &[],
+    );
+    let project = register(&app, &repository).await;
+    let chat = start_chat(&app, Some(&project), "hang forever").await;
+    session_in_state(chat.id, state::WORKING).await;
+
+    // The Retro's prompt names the Chat, so the fake Claude Code hangs on it too: don't wait for it.
+    app.post(format!("/sessions/{}/retros", chat.id))
+        .await
+        .assert_redirect();
+    let retro = Retro::first_where(Retro::chat_session_id.eq(chat.id))
+        .await
+        .unwrap()
+        .expect("a Retro");
+    session_in_state(retro.session_id, state::WORKING).await;
+
+    assert_eq!(Session::find_or_fail(chat.id).await.unwrap().state, state::WORKING);
 }

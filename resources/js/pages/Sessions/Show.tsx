@@ -1,10 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { Ellipsis, PanelRight } from 'lucide-react';
+import { Ellipsis, History, PanelRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ChangesSheet } from '@/components/changes/ChangesSheet';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CommitButton, UnpublishedAlert } from '@/components/session/CommitDialog';
 import { PageHeader, type Crumb } from '@/components/PageHeader';
+import { RetroList } from '@/components/RetroList';
 import { SessionSidePanel, SessionSidePanelSheet } from '@/components/session/SessionSidePanel';
 import { SessionView } from '@/components/session/SessionView';
 import { ProposedIssues } from '@/components/session/ProposedIssues';
@@ -23,6 +24,7 @@ import { sessionKindLabels } from '@/lib/labels';
 import type {
     ClaudeInfo,
     CommitSummary,
+    Retro,
     SessionChanges,
     SessionDetails,
     SessionRetro,
@@ -39,6 +41,10 @@ type ShowProps = {
     triage: SessionTriage | null;
     /** The Retro a Retro Session is. */
     retro: SessionRetro | null;
+    /** The Retros that looked back on a Chat, newest first; empty for any other Session. */
+    retros: Retro[];
+    /** Whether a Retro on this Chat could file its Issues anywhere; false for any other Session. */
+    can_retro: boolean;
     details: SessionDetails;
     changes: SessionChanges;
     /** Where the Chat's Project stands for a Commit; null for a Chat with nothing to commit to. */
@@ -53,12 +59,15 @@ export default function Show({
     map,
     triage,
     retro,
+    retros,
+    can_retro,
     details,
     changes,
     commit,
     claude,
 }: ShowProps) {
     const [ending, setEnding] = useState(false);
+    const [startingRetro, setStartingRetro] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const wide = useMediaQuery('(min-width: 1024px)', true);
     const [panel, setPanel] = usePreference('session-panel', 'open');
@@ -73,6 +82,13 @@ export default function Show({
         setChangesOpen(true);
     };
 
+    const startRetro = () =>
+        router.post(
+            `/sessions/${session.id}/retros`,
+            {},
+            { onStart: () => setStartingRetro(true), onFinish: () => setStartingRetro(false) },
+        );
+
     const crumbs: Crumb[] = [];
     if (project) {
         crumbs.push({ label: project.name, href: `/projects/${project.id}` });
@@ -84,6 +100,9 @@ export default function Show({
     }
     if (map) {
         crumbs.push({ label: map.title, href: `/maps/${map.id}` });
+    }
+    if (retro?.chat) {
+        crumbs.push({ label: retro.chat.title, href: `/sessions/${retro.chat.id}` });
     }
 
     return (
@@ -104,6 +123,18 @@ export default function Show({
                 }
             >
                 {commit !== null && commit.vcs !== null && <CommitButton sessionId={session.id} commit={commit} />}
+                {can_retro && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={startingRetro}
+                        title="Look back on this Chat for what made the work harder than it should have been"
+                        onClick={startRetro}
+                    >
+                        <History data-icon="inline-start" />
+                        Retro
+                    </Button>
+                )}
                 <Button
                     variant="ghost"
                     size="icon-sm"
@@ -136,6 +167,7 @@ export default function Show({
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                     {commit !== null && <UnpublishedAlert sessionId={session.id} commit={commit} />}
                     {triage !== null && <TriageOutcome triage={triage} />}
+                    {retros.length > 0 && <RetroList retros={retros} />}
                     {retro !== null && <ProposedIssues retro={retro} />}
                     <SessionView session={session} claude={claude} />
                 </div>

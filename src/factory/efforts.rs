@@ -16,7 +16,7 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket};
+use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket, TranscriptEvent};
 use crate::sessions::{NewSession, SessionHub};
 use crate::updates::Updates;
 
@@ -344,6 +344,10 @@ You are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
                     setup.skill, effort.branch
                 );
 
+                update!(effort {
+                    agreement: closing_message(session.id).await?
+                })
+                .await?;
                 // Switched first: the Session may finish its turn as soon as it hears the work.
                 hub.set_mode(session.id, &setup.permission_mode).await?;
                 hub.send(session.id, &prompt).await?;
@@ -362,10 +366,9 @@ You are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
             )
             .await?;
             let prompt = format!(
-                "/{} {base}\n\nReview this Effort's whole change against its Base branch: `git diff {base}...HEAD`.\n\n{}\n\n{}",
+                "/{} {base}\n\nReview this Effort's whole change against its Base branch: `git diff {base}...HEAD`.\n\n{}",
                 config.stage("review").skill,
-                spec_text(&effort),
-                tickets_text(effort.id).await?,
+                brief(&effort).await?,
             );
 
             hub.send(session.id, &prompt).await?;
@@ -388,9 +391,8 @@ You are in the Effort's Worktree, on its branch `{}`. Stay on this branch.",
             let session = open_session(&effort, &config, kind::PR, "pr", title, &effort.worktree_path, None).await?;
             let prompt = format!(
                 "{instructions} for this Effort's change against `{base}` (`git log {base}..HEAD`, \
-                 `git diff {base}...HEAD`).\n\n{}\n\n{}",
-                spec_text(&effort),
-                tickets_text(effort.id).await?,
+                 `git diff {base}...HEAD`).\n\n{}",
+                brief(&effort).await?,
             );
 
             hub.send(session.id, &prompt).await?;
@@ -870,7 +872,7 @@ pub async fn start_fix(effort_id: i64, source: &str) -> laravel::Result<()> {
         "/{} {work}\n\nYou are in the Effort's Worktree, on its branch `{}`. Stay on this branch.\n\n{}",
         config.stage("fix").skill,
         effort.branch,
-        spec_text(&effort),
+        design_text(&effort),
     );
 
     hub().await?.send(session.id, &prompt).await
@@ -1422,7 +1424,7 @@ async fn resolve_folder_conflict(effort: &Effort, config: &ProjectConfig) -> lar
          `finish_work`.\n\nYou are in the Effort's Worktree, on its branch `{branch}`. Stay on this branch.\n\n{spec}",
         skill = config.stage("fix").skill,
         branch = effort.branch,
-        spec = spec_text(effort),
+        spec = design_text(effort),
     );
 
     hub().await?.send(session.id, &prompt).await
@@ -1776,6 +1778,51 @@ fn spec_text(effort: &Effort) -> String {
             .as_deref()
             .unwrap_or("(No Spec was written for this Effort.)")
     )
+}
+
+/// What the Effort set out to do: its Spec, or on a Quick Effort the design agreed in its Grill
+/// Session and the summary of what was built.
+fn design_text(effort: &Effort) -> String {
+    if effort.route != route::QUICK {
+        return spec_text(effort);
+    }
+
+    format!(
+        "# The design agreed in the Grill\n\n{}\n\n# Summary of what was built\n\n{}",
+        effort
+            .agreement
+            .as_deref()
+            .unwrap_or("(Loom kept no closing message from the Grill.)"),
+        effort.summary.as_deref().unwrap_or("(The work has no summary yet.)"),
+    )
+}
+
+/// What Review checks the Effort's whole change against and its Merge write-up tells of: its
+/// design, and its Tickets on an Effort that has them.
+async fn brief(effort: &Effort) -> laravel::Result<String> {
+    if effort.route == route::QUICK {
+        return Ok(design_text(effort));
+    }
+
+    Ok(format!("{}\n\n{}", spec_text(effort), tickets_text(effort.id).await?))
+}
+
+/// What Claude Code said in the Session's last turn, its sub-agents' words left out.
+async fn closing_message(session_id: i64) -> laravel::Result<Option<String>> {
+    let events = TranscriptEvent::query()
+        .filter(TranscriptEvent::session_id.eq(session_id) & TranscriptEvent::kind.is_in(["user", "assistant_text"]))
+        .order_by(TranscriptEvent::seq.desc())
+        .get()
+        .await?;
+    let mut said: Vec<&str> = events
+        .iter()
+        .take_while(|event| event.kind != "user")
+        .filter(|event| event.data["parent_tool_use_id"].is_null())
+        .filter_map(|event| event.data["text"].as_str())
+        .collect();
+    said.reverse();
+
+    Ok((!said.is_empty()).then(|| said.join("\n\n")))
 }
 
 async fn tickets_text(effort_id: i64) -> laravel::Result<String> {

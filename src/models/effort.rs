@@ -24,6 +24,9 @@ pub struct Effort {
     pub spec_issue: Option<i64>,
     /// What was agreed and built, as the Session that built an Effort without a Spec put it.
     pub summary: Option<String>,
+    /// The Grill Session's closing message when it was asked to build the Effort without a Spec:
+    /// the design agreed.
+    pub agreement: Option<String>,
     pub review: Option<serde_json::Value>,
     #[default]
     pub review_fixed: bool,
@@ -57,6 +60,21 @@ impl Effort {
     /// to the Effort's own. The write-up is kept in the `pr_` columns whatever the merge route.
     pub fn write_up_title(&self) -> String {
         self.pr_title.clone().unwrap_or_else(|| self.title.clone())
+    }
+
+    /// How the Effort is named in Release notes: its Spec's title, or on an Effort without a Spec
+    /// the first paragraph of its summary, on one line.
+    pub fn release_note(&self) -> String {
+        if let Some(title) = &self.spec_title {
+            return title.clone();
+        }
+
+        self.summary
+            .as_deref()
+            .and_then(|summary| summary.trim().split("\n\n").next())
+            .map(|paragraph| paragraph.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|line| !line.is_empty())
+            .unwrap_or_else(|| self.title.clone())
     }
 
     /// The Merge write-up as one commit message, once it is written.

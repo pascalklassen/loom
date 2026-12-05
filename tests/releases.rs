@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use app::models::effort::stage;
 use app::models::release::state;
 use app::models::{Effort, GateRun, Project, Release};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{eventually, git, repository};
@@ -243,6 +243,51 @@ async fn a_release_takes_the_largest_bump_of_its_efforts_and_is_tagged_on_the_re
         .assert_inertia()
         .equals("releases.unavailable", Value::Null)
         .equals("releases.history.0.version", "0.2.0");
+}
+
+#[laravel::test]
+async fn an_effort_without_a_spec_counts_its_bump_and_its_summary_stands_in_the_release_notes(app: Application) {
+    let (project, _) = github_project(
+        &app,
+        "quick-release",
+        &[("config.yaml", "versioning:\n  scheme: semver\n")],
+    )
+    .await;
+    git(&PathBuf::from(&project.path), &["tag", "v0.1.0"]);
+
+    let quick = create!(Effort {
+        project_id: project.id,
+        title: "Greeting",
+        idea: "",
+        slug: "greeting",
+        branch: "loom/greeting",
+        worktree_path: "",
+        route: "quick",
+        stage: stage::DONE,
+        summary: "Greets the user by name\non the start page.\n\nBuilt in greeting.rs, with a test.",
+        bump: Some("minor".to_owned()),
+    })
+    .await
+    .unwrap();
+    let full = merged_effort(&project, "Typo", Some("patch")).await;
+    update!(Effort::query().filter(Effort::id.eq(full.id)) { spec_title: "Fix a typo" })
+        .await
+        .unwrap();
+
+    let release = cut_release(&app, &project, json!({})).await;
+
+    assert_eq!(release.version, "0.2.0", "the Quick Effort's Bump counts");
+    assert!(
+        release.notes.contains("- Greets the user by name on the start page."),
+        "{}",
+        release.notes
+    );
+    assert!(!release.notes.contains("greeting.rs"), "{}", release.notes);
+    assert!(release.notes.contains("- Fix a typo"), "{}", release.notes);
+    assert_eq!(
+        Effort::find_or_fail(quick.id).await.unwrap().release_id,
+        Some(release.id)
+    );
 }
 
 #[laravel::test]

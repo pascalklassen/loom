@@ -421,6 +421,9 @@ export type Effort = {
     stages: Stage[];
     stage: Stage;
     branch: string;
+    /** The Issue of the Project's Tracker the Effort was started from, which closes when it merges. */
+    issue_number: number | null;
+    issue_url: string | null;
     busy: string | null;
     error: string | null;
     spec: {

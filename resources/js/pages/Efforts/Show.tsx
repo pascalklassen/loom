@@ -311,6 +311,17 @@ export default function Show(props: EffortPageProps) {
                 {waiting && (
                     <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">Blocked</span>
                 )}
+                {effort.issue_number !== null && (
+                    <a
+                        href={effort.issue_url ?? undefined}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
+                        title="The Issue this Effort was started from, which closes when it merges"
+                    >
+                        From #{effort.issue_number}
+                    </a>
+                )}
                 <StageRail
                     stages={effort.stages}
                     current={effort.stage}

@@ -20,10 +20,10 @@ use tokio::sync::broadcast;
 
 use crate::claude::{Claude, Launch, protocol};
 use crate::config::loom::Loom;
-use crate::factory::handoffs;
+use crate::factory::{handoffs, links};
 use crate::models::session::{REASONING_LEVELS, kind, state};
 use crate::models::waiting_point::{self, status};
-use crate::models::{Account, Session, TranscriptEvent, WaitingPoint};
+use crate::models::{Account, Project, Session, TranscriptEvent, WaitingPoint};
 
 /// One entry of a Session's live stream: a stored Transcript event, or (without a `seq`) something
 /// passing that is never replayed, such as text still being written.
@@ -912,6 +912,29 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
         None => None,
     };
 
+    // In an Effort the remote and the tracker are Loom's alone, and so is what a Folder Project's
+    // Snapshot doesn't cover.
+    let mut disallowed_tools = Vec::new();
+
+    if session.kind != kind::CHAT {
+        disallowed_tools.extend(
+            [
+                "Bash(git push *)",
+                "Bash(gh *)",
+                "PowerShell(git push *)",
+                "PowerShell(gh *)",
+            ]
+            .map(str::to_owned),
+        );
+
+        if let Some(project_id) = session.project_id
+            && let Some(project) = Project::find(project_id).await?
+            && project.is_folder()
+        {
+            disallowed_tools.extend(links::deny_rules(&session.cwd, &project.path).await);
+        }
+    }
+
     Ok(Launch {
         program: loom.claude_bin.clone(),
         script: loom.claude_script.clone(),
@@ -928,19 +951,7 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
             .iter()
             .map(|tool| format!("mcp__loom__{tool}"))
             .collect(),
-        // In an Effort the remote and the tracker are Loom's alone.
-        disallowed_tools: if session.kind == kind::CHAT {
-            Vec::new()
-        } else {
-            [
-                "Bash(git push *)",
-                "Bash(gh *)",
-                "PowerShell(git push *)",
-                "PowerShell(gh *)",
-            ]
-            .map(str::to_owned)
-            .into()
-        },
+        disallowed_tools,
     })
 }
 

@@ -224,6 +224,10 @@ impl Repository<'_> {
             }
         }
 
+        // `init` records the folder as the work tree of every Worktree too, so the Worktrees of
+        // Efforts would see the folder instead of their own files. Each command names it instead.
+        let _ = self.run(&["config", "--unset", "core.worktree"]).await;
+
         write_exclude(git_dir, &config.ignore).await?;
 
         Ok(())

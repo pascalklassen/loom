@@ -3,6 +3,7 @@ import {
     Ban,
     Check,
     Layers,
+    Maximize2,
     MessageCircleQuestion,
     ShieldQuestion,
     Star,
@@ -12,9 +13,11 @@ import {
 } from 'lucide-react';
 import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Markdown } from '@/components/Markdown';
+import { MermaidDiagram } from '@/components/session/MermaidDiagram';
 import { ToolInput } from '@/components/session/ToolDetails';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
@@ -66,12 +69,15 @@ function Card({
     icon: Icon,
     title,
     open = true,
+    action,
     children,
 }: {
     icon: LucideIcon;
     title: ReactNode;
     /** Whether it still waits for the user, rather than standing in the Transcript as a record. */
     open?: boolean;
+    /** A button beside the title. */
+    action?: ReactNode;
     children: ReactNode;
 }) {
     return (
@@ -81,7 +87,8 @@ function Card({
         >
             <h3 className="flex items-center gap-2 text-sm font-medium">
                 <Icon aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span className="min-w-0">{title}</span>
+                <span className="min-w-0 flex-1">{title}</span>
+                {action}
             </h3>
             <div className="mt-3 flex min-w-0 flex-col gap-3">{children}</div>
         </section>
@@ -541,6 +548,19 @@ function OpportunityCard({
                 </div>
             ))}
 
+            {(opportunity.before || opportunity.after) && (
+                <div className="@container">
+                    <div className="grid gap-3 @xl:grid-cols-2">
+                        {opportunity.before && (
+                            <Diagram heading="Before" title={opportunity.title} source={opportunity.before} />
+                        )}
+                        {opportunity.after && (
+                            <Diagram heading="After" title={opportunity.title} source={opportunity.after} />
+                        )}
+                    </div>
+                </div>
+            )}
+
             {opportunity.adr_conflict && (
                 <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-2">
                     <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-destructive" />
@@ -566,6 +586,15 @@ function OpportunityCard({
                 </div>
             )}
         </li>
+    );
+}
+
+function Diagram({ heading, title, source }: { heading: 'Before' | 'After'; title: string; source: string }) {
+    return (
+        <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">{heading}</span>
+            <MermaidDiagram source={source} label={`${heading}: ${title}`} />
+        </div>
     );
 }
 
@@ -612,19 +641,17 @@ function NoneOfThese({ answer, sending }: { answer: Answer; sending: boolean }) 
     );
 }
 
-/**
- * The scan's report, one card per Deepening opportunity, each of which the user may carry. It stays
- * in the Transcript once answered.
- */
-function ScanCard({ point, open }: { point: ScanWaitingPoint; open: boolean }) {
-    const { answer, sending } = useAnswer(point.id);
-
+/** The report's opportunities, each of which the user may carry while it waits for their pick. */
+function ScanReport({
+    point,
+    choice,
+}: {
+    point: ScanWaitingPoint;
+    /** How the user answers, while the report still waits; none once it is a record. */
+    choice?: { answer: Answer; sending: boolean };
+}) {
     return (
-        <Card
-            icon={Layers}
-            open={open}
-            title={`Architecture scan · ${plural(point.opportunities.length, 'Deepening opportunity', 'Deepening opportunities')}`}
-        >
+        <>
             <ol className="flex flex-col gap-3">
                 {point.opportunities.map((opportunity, index) => (
                     <OpportunityCard
@@ -634,12 +661,59 @@ function ScanCard({ point, open }: { point: ScanWaitingPoint; open: boolean }) {
                         opportunity={opportunity}
                         top={index + 1 === point.top}
                         carry={
-                            open ? { onCarry: () => answer({ decision: 'pick', pick: index + 1 }), sending } : undefined
+                            choice && {
+                                onCarry: () => choice.answer({ decision: 'pick', pick: index + 1 }),
+                                sending: choice.sending,
+                            }
                         }
                     />
                 ))}
             </ol>
-            {open && <NoneOfThese answer={answer} sending={sending} />}
+            {choice && <NoneOfThese answer={choice.answer} sending={choice.sending} />}
+        </>
+    );
+}
+
+/**
+ * The scan's report, one card per Deepening opportunity, openable full-size, and each one carried
+ * from either. It stays in the Transcript once answered.
+ */
+function ScanCard({ point, open }: { point: ScanWaitingPoint; open: boolean }) {
+    const [fullSize, setFullSize] = useState(false);
+    const { answer, sending } = useAnswer(point.id);
+    const choice = open ? { answer, sending } : undefined;
+    const title = `Architecture scan · ${plural(point.opportunities.length, 'Deepening opportunity', 'Deepening opportunities')}`;
+
+    return (
+        <Card
+            icon={Layers}
+            open={open}
+            title={title}
+            action={
+                <Button variant="ghost" size="sm" className="-my-1 h-7" onClick={() => setFullSize(true)}>
+                    <Maximize2 aria-hidden="true" />
+                    Full size
+                </Button>
+            }
+        >
+            <ScanReport point={point} choice={choice} />
+
+            <Dialog open={fullSize} onOpenChange={setFullSize}>
+                <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 sm:max-w-[min(90rem,calc(100%-2rem))]">
+                    <DialogHeader className="pr-8">
+                        <DialogTitle className="flex items-center gap-2">
+                            <Layers aria-hidden="true" className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                            {title}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Each Deepening opportunity the scan found, with its before and after diagrams.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="-mx-4 flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-1">
+                        <ScanReport point={point} choice={choice} />
+                    </div>
+                </DialogContent>
+            </Dialog>
         </Card>
     );
 }

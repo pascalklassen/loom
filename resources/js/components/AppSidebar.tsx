@@ -1,7 +1,9 @@
-import { Link, usePage } from '@inertiajs/react';
-import { FolderGit2, SquarePen } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { FolderGit2, SquarePen, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { LoomLogo } from '@/components/Logo';
 import { AccountSwitcher } from '@/components/AccountSwitcher';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoginDialog, LoginNotice } from '@/components/Login';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
 import { UpdateNotice } from '@/components/UpdateNotice';
@@ -24,7 +26,7 @@ import {
 } from '@/components/ui/sidebar';
 import { plural, stageLabels } from '@/lib/labels';
 import { cn } from '@/lib/utils';
-import type { SidebarChat, SidebarData, SidebarProject } from '@/types';
+import type { SidebarChat, SidebarData, SidebarEffort, SidebarProject } from '@/types';
 
 const emptySidebar: SidebarData = { chats: [], projects: [], needs_you: 0 };
 
@@ -32,12 +34,35 @@ function AttentionDot({ label }: { label: string }) {
     return <span role="img" aria-label={label} className="size-1.5 shrink-0 rounded-full bg-amber-500" />;
 }
 
-function ChatItem({ chat, active }: { chat: SidebarChat; active: boolean }) {
+/** What the user asked to delete, until they confirm or back out. */
+type Deleting = { chat: SidebarChat } | { effort: SidebarEffort };
+
+/** Hidden until the pointer or the keyboard is on its row, where it takes the place of the row's label. */
+const onRowHover = {
+    label: 'group-focus-within/row:hidden group-hover/row:hidden',
+    link: 'group-focus-within/row:pr-7 group-hover/row:pr-7',
+};
+
+function DeleteButton({ label, onClick }: { label: string; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            aria-label={label}
+            title={label}
+            onClick={onClick}
+            className="absolute top-1/2 right-1 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 ring-sidebar-ring outline-hidden group-focus-within/row:opacity-100 group-hover/row:opacity-100 hover:bg-sidebar-border hover:text-destructive focus-visible:ring-2 [&>svg]:size-3.5"
+        >
+            <Trash2 />
+        </button>
+    );
+}
+
+function ChatItem({ chat, active, onDelete }: { chat: SidebarChat; active: boolean; onDelete: () => void }) {
     const showsState = chat.state === 'working' || chat.state === 'needs_you' || chat.state === 'interrupted';
 
     return (
-        <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={active} size="sm" className="text-[0.8125rem]">
+        <SidebarMenuItem className="group/row">
+            <SidebarMenuButton asChild isActive={active} size="sm" className={cn('text-[0.8125rem]', onRowHover.link)}>
                 <Link
                     href={`/sessions/${chat.id}`}
                     title={chat.project_name ? `${chat.title} · ${chat.project_name}` : chat.title}
@@ -46,14 +71,25 @@ function ChatItem({ chat, active }: { chat: SidebarChat; active: boolean }) {
                     <span className={cn('truncate', chat.state === 'ended' && 'text-muted-foreground')}>
                         {chat.title}
                     </span>
-                    {showsState && <SessionStateIcon state={chat.state} className="ml-auto size-3" />}
+                    {showsState && (
+                        <SessionStateIcon state={chat.state} className={cn('ml-auto size-3', onRowHover.label)} />
+                    )}
                 </Link>
             </SidebarMenuButton>
+            <DeleteButton label={`Delete the Chat "${chat.title}"`} onClick={onDelete} />
         </SidebarMenuItem>
     );
 }
 
-function ProjectItem({ project, path }: { project: SidebarProject; path: string }) {
+function ProjectItem({
+    project,
+    path,
+    onDelete,
+}: {
+    project: SidebarProject;
+    path: string;
+    onDelete: (effort: SidebarEffort) => void;
+}) {
     const projectPath = `/projects/${project.id}`;
 
     return (
@@ -77,20 +113,34 @@ function ProjectItem({ project, path }: { project: SidebarProject; path: string 
                     {project.efforts.map((effort) => {
                         const effortPath = `/efforts/${effort.id}`;
                         return (
-                            <SidebarMenuSubItem key={effort.id}>
-                                <SidebarMenuSubButton asChild size="sm" isActive={path === effortPath}>
+                            <SidebarMenuSubItem key={effort.id} className="group/row">
+                                <SidebarMenuSubButton
+                                    asChild
+                                    size="sm"
+                                    isActive={path === effortPath}
+                                    className={onRowHover.link}
+                                >
                                     <Link
                                         href={effortPath}
                                         title={effort.title}
                                         aria-current={path === effortPath ? 'page' : undefined}
                                     >
                                         <span className="truncate">{effort.title}</span>
-                                        <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1 text-[0.6875rem] text-muted-foreground">
+                                        <span
+                                            className={cn(
+                                                'ml-auto flex shrink-0 items-center gap-1.5 pl-1 text-[0.6875rem] text-muted-foreground',
+                                                onRowHover.label,
+                                            )}
+                                        >
                                             {effort.needs_you && <AttentionDot label="Needs you" />}
                                             {effort.ended ? 'Ended' : stageLabels[effort.stage]}
                                         </span>
                                     </Link>
                                 </SidebarMenuSubButton>
+                                <DeleteButton
+                                    label={`Delete the Effort "${effort.title}"`}
+                                    onClick={() => onDelete(effort)}
+                                />
                             </SidebarMenuSubItem>
                         );
                     })}
@@ -100,11 +150,59 @@ function ProjectItem({ project, path }: { project: SidebarProject; path: string 
     );
 }
 
+function DeleteDescription({ deleting }: { deleting: Deleting }) {
+    if ('chat' in deleting) {
+        const { chat } = deleting;
+
+        return (
+            <>
+                <strong className="font-medium text-foreground">{chat.title}</strong>
+                {chat.state !== 'ended' && ' is ended first, which stops Claude Code. '}
+                {chat.state === 'ended' && ': '}
+                Its Transcript and its Retros are deleted for good, and this can't be undone. What Claude Code changed
+                in the files stays as it is.
+            </>
+        );
+    }
+
+    const { effort } = deleting;
+    const merged = effort.stage === 'done';
+
+    return (
+        <>
+            <strong className="font-medium text-foreground">{effort.title}</strong>
+            {!effort.ended && !merged
+                ? ' is ended first: its Sessions end, and its Worktrees and branches are removed, together with any uncommitted or unmerged work in them. On GitHub, its pull request and issues are closed, if it has any. Then its '
+                : ': its '}
+            Sessions and their Transcripts, its Tickets, Drafts, Gate runs and Retros are deleted for good, and this
+            can't be undone.{merged && ' What it merged stays in the Base branch.'}
+        </>
+    );
+}
+
 export function AppSidebar() {
     const page = usePage();
     const sidebar = page.props.sidebar ?? emptySidebar;
     const loom = page.props.loom;
     const path = page.url.split(/[?#]/)[0];
+    const [deleting, setDeleting] = useState<Deleting | null>(null);
+    // Kept while the dialog closes, so its text doesn't vanish mid-animation.
+    const [shown, setShown] = useState<Deleting | null>(null);
+
+    const askToDelete = (what: Deleting) => {
+        setDeleting(what);
+        setShown(what);
+    };
+
+    const confirmDelete = () => {
+        if (!deleting) return;
+
+        if ('chat' in deleting) {
+            router.delete(`/chats/${deleting.chat.id}`, { preserveScroll: true });
+        } else {
+            router.post(`/efforts/${deleting.effort.id}/deletion`, {}, { preserveScroll: true });
+        }
+    };
 
     return (
         <Sidebar collapsible="offcanvas">
@@ -145,7 +243,12 @@ export function AppSidebar() {
                         ) : (
                             <SidebarMenu className="gap-px">
                                 {sidebar.chats.map((chat) => (
-                                    <ChatItem key={chat.id} chat={chat} active={path === `/sessions/${chat.id}`} />
+                                    <ChatItem
+                                        key={chat.id}
+                                        chat={chat}
+                                        active={path === `/sessions/${chat.id}`}
+                                        onDelete={() => askToDelete({ chat })}
+                                    />
                                 ))}
                             </SidebarMenu>
                         )}
@@ -165,7 +268,12 @@ export function AppSidebar() {
                         ) : (
                             <SidebarMenu className="gap-px">
                                 {sidebar.projects.map((project) => (
-                                    <ProjectItem key={project.id} project={project} path={path} />
+                                    <ProjectItem
+                                        key={project.id}
+                                        project={project}
+                                        path={path}
+                                        onDelete={(effort) => askToDelete({ effort })}
+                                    />
                                 ))}
                             </SidebarMenu>
                         )}
@@ -198,6 +306,16 @@ export function AppSidebar() {
                 {loom && <p className="px-2 pb-1 text-[0.6875rem] text-muted-foreground/70">Loom {loom.version}</p>}
             </SidebarFooter>
             <SidebarRail />
+
+            <ConfirmDialog
+                open={deleting !== null}
+                onOpenChange={(open) => !open && setDeleting(null)}
+                title={shown && 'chat' in shown ? 'Delete this Chat?' : 'Delete this Effort?'}
+                description={shown && <DeleteDescription deleting={shown} />}
+                confirmLabel={shown && 'chat' in shown ? 'Delete Chat' : 'Delete Effort'}
+                destructive
+                onConfirm={confirmDelete}
+            />
         </Sidebar>
     );
 }

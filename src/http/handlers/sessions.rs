@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::commits;
-use crate::models::{Effort, Project, Session};
+use crate::models::{Effort, Map, Project, Session};
 use crate::sessions::SessionHub;
 
 pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<Page> {
@@ -20,11 +20,17 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
     let details = session.details(effort.as_ref()).await?;
     let changes = session.changed_files().await?;
     let effort = effort.map(|effort| json!({ "id": effort.id, "title": effort.title }));
+    let map = match session.map_id {
+        Some(map_id) => Map::find(map_id)
+            .await?
+            .map(|map| json!({ "id": map.id, "title": map.title })),
+        None => None,
+    };
     let commit = commits::summary(&session).await?;
 
     Ok(inertia::render(
         "Sessions/Show",
-        props! { session, project, effort, details, changes, commit, claude => hub.info(session.account_id) },
+        props! { session, project, effort, map, details, changes, commit, claude => hub.info(session.account_id) },
     ))
 }
 
@@ -32,8 +38,9 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
 pub async fn destroy(session: Session, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
     hub.end(session.id).await?;
 
-    Ok(Redirect::to(match session.effort_id {
-        Some(effort_id) => format!("/efforts/{effort_id}"),
-        None => "/".to_owned(),
+    Ok(Redirect::to(match (session.effort_id, session.map_id) {
+        (Some(effort_id), _) => format!("/efforts/{effort_id}"),
+        (None, Some(map_id)) => format!("/maps/{map_id}"),
+        (None, None) => "/".to_owned(),
     }))
 }

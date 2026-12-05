@@ -13,6 +13,7 @@ pub mod events;
 pub mod folders;
 pub mod gate_runs;
 pub mod home;
+pub mod maps;
 pub mod mcp;
 pub mod project_commit_setups;
 pub mod project_snapshot_paths;

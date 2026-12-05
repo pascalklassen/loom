@@ -2,7 +2,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use super::{Account, ChangedFile, Effort, Ticket};
+use super::{Account, ChangedFile, Effort, Map, Ticket};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort.
 #[model(table = "loom_sessions")]
@@ -11,6 +11,7 @@ pub struct Session {
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
+    pub map_id: Option<i64>,
     /// The Account the Session started under, which it keeps for good.
     pub account_id: Option<i64>,
     pub kind: String,
@@ -46,7 +47,7 @@ impl Session {
     }
 
     /// What the Session's side panel tells about it beyond the Session itself: the Account it runs
-    /// under, and the branch of the Worktree an Effort Session works in.
+    /// under, and the branch of the Worktree an Effort's or a Map's Session works in.
     pub async fn details(&self, effort: Option<&Effort>) -> laravel::Result<Value> {
         let account = match self.account_id {
             Some(account_id) => Account::find(account_id).await?.map(|account| account.name),
@@ -56,7 +57,13 @@ impl Session {
             Some(ticket_id) => Ticket::find(ticket_id).await?.and_then(|ticket| ticket.branch),
             None => None,
         };
-        let branch = ticket_branch.or_else(|| effort.map(|effort| effort.branch.clone()));
+        let map_branch = match self.map_id {
+            Some(map_id) => Map::find(map_id).await?.map(|map| map.branch),
+            None => None,
+        };
+        let branch = ticket_branch
+            .or_else(|| effort.map(|effort| effort.branch.clone()))
+            .or(map_branch);
 
         Ok(json!({ "account": account, "branch": branch }))
     }
@@ -70,6 +77,7 @@ pub mod kind {
     pub const REVIEW: &str = "review";
     pub const FIX: &str = "fix";
     pub const PR: &str = "pr";
+    pub const CHART: &str = "chart";
 }
 
 pub mod state {

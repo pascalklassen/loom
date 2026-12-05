@@ -24,6 +24,7 @@ type ShowProps = {
     session: SessionSummary;
     project: { id: number; name: string } | null;
     effort: { id: number; title: string } | null;
+    map: { id: number; title: string } | null;
     details: SessionDetails;
     changes: SessionChanges;
     /** Where the Chat's Project stands for a Commit; null for a Chat with nothing to commit to. */
@@ -31,7 +32,7 @@ type ShowProps = {
     claude: ClaudeInfo;
 };
 
-export default function Show({ session, project, effort, details, changes, commit, claude }: ShowProps) {
+export default function Show({ session, project, effort, map, details, changes, commit, claude }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const menuButton = useRef<HTMLButtonElement>(null);
     const wide = useMediaQuery('(min-width: 1024px)', true);
@@ -53,6 +54,9 @@ export default function Show({ session, project, effort, details, changes, commi
     }
     if (effort) {
         crumbs.push({ label: effort.title, href: `/efforts/${effort.id}` });
+    }
+    if (map) {
+        crumbs.push({ label: map.title, href: `/maps/${map.id}` });
     }
 
     return (

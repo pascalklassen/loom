@@ -1,5 +1,5 @@
 import { Form, Head, Link, router } from '@inertiajs/react';
-import { CircleAlert, MessageSquarePlus, Plus, Tag } from 'lucide-react';
+import { CircleAlert, Map as MapIcon, MessageSquarePlus, Plus, Tag } from 'lucide-react';
 import { useId, useState } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { BumpSelect } from '@/components/BumpSelect';
@@ -21,12 +21,21 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { bumpLabels, releaseStateLabels, routeLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
+import {
+    bumpLabels,
+    mapStateLabels,
+    releaseStateLabels,
+    routeLabels,
+    sessionStateLabels,
+    stageLabels,
+    timeAgo,
+} from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type {
     Bump,
     ClaudeInfo,
     Gate,
+    MapState,
     MergeVia,
     Release,
     ReleasePreview,
@@ -87,6 +96,7 @@ type ShowProps = {
         needs_you: boolean;
         updated_at: string;
     }[];
+    maps: { id: number; title: string; state: MapState; ended: boolean; updated_at: string }[];
     claude: ClaudeInfo;
     releases: {
         /** The Release the Project would cut now; null while one is under way or it doesn't version. */
@@ -209,6 +219,83 @@ function StartEffortDialog({ projectId, refused }: { projectId: number; refused:
                                 </Button>
                                 <Button type="submit" disabled={processing}>
                                     Start Effort
+                                </Button>
+                            </DialogFooter>
+                        </>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function StartMapDialog({ projectId, refused }: { projectId: number; refused: string | null }) {
+    const [open, setOpen] = useState(false);
+
+    if (refused !== null) {
+        return (
+            <Button variant="outline" size="sm" disabled title={refused}>
+                <MapIcon data-icon="inline-start" />
+                Start Map
+            </Button>
+        );
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                    <MapIcon data-icon="inline-start" />
+                    Start Map
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <Form
+                    action={`/projects/${projectId}/maps`}
+                    method="post"
+                    onSuccess={() => setOpen(false)}
+                    className="grid gap-4"
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <DialogHeader>
+                                <DialogTitle>Start a Map</DialogTitle>
+                                <DialogDescription>
+                                    A Map is for work too big and foggy for one Effort. It begins with Charting, where
+                                    you and Claude Code name its Destination and the Decisions on the way there.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="map-title">Title</Label>
+                                <Input
+                                    id="map-title"
+                                    name="title"
+                                    required
+                                    autoFocus
+                                    autoComplete="off"
+                                    placeholder="Plugins for Loom"
+                                    aria-invalid={errors.title ? true : undefined}
+                                />
+                                {errors.title && <p className="text-sm text-destructive">{errors.title}</p>}
+                            </div>
+                            <div className="grid gap-1.5">
+                                <Label htmlFor="map-idea">Idea</Label>
+                                <Textarea
+                                    id="map-idea"
+                                    name="idea"
+                                    required
+                                    placeholder="Where you want to end up, and what you don't know yet. Loose is fine: Charting fills in the rest."
+                                    aria-invalid={errors.idea ? true : undefined}
+                                    className="max-h-80 min-h-32"
+                                />
+                                {errors.idea && <p className="text-sm text-destructive">{errors.idea}</p>}
+                            </div>
+                            <DialogFooter>
+                                <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={processing}>
+                                    Start Map
                                 </Button>
                             </DialogFooter>
                         </>
@@ -667,7 +754,7 @@ function Configuration({ config, project }: Pick<ShowProps, 'config' | 'project'
     );
 }
 
-export default function Show({ project, config, chats, efforts, releases }: ShowProps) {
+export default function Show({ project, config, chats, efforts, maps, releases }: ShowProps) {
     return (
         <>
             <Head title={project.name} />
@@ -678,6 +765,7 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                         New chat
                     </Link>
                 </Button>
+                <StartMapDialog projectId={project.id} refused={project.efforts_refused} />
                 <StartEffortDialog projectId={project.id} refused={project.efforts_refused} />
             </PageHeader>
             <PageBody>
@@ -710,6 +798,31 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                                         </span>
                                         <span className="hidden w-28 shrink-0 text-right text-xs text-muted-foreground sm:inline">
                                             {timeAgo(effort.updated_at)}
+                                        </span>
+                                    </Link>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Section>
+
+                <Section
+                    title="Maps"
+                    description="Work too big for one Effort, charted as Decisions and handed off as Efforts."
+                >
+                    {maps.length === 0 ? (
+                        <EmptyRow>No Maps yet. Start one when the work is too foggy for one Effort.</EmptyRow>
+                    ) : (
+                        <ul className="divide-y overflow-hidden rounded-xl border">
+                            {maps.map((map) => (
+                                <li key={map.id}>
+                                    <Link href={`/maps/${map.id}`} className={rowLink}>
+                                        <span className="min-w-0 flex-1 truncate font-medium">{map.title}</span>
+                                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs">
+                                            {map.ended ? 'Ended' : mapStateLabels[map.state]}
+                                        </span>
+                                        <span className="hidden w-28 shrink-0 text-right text-xs text-muted-foreground sm:inline">
+                                            {timeAgo(map.updated_at)}
                                         </span>
                                     </Link>
                                 </li>

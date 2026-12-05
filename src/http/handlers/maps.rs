@@ -1,0 +1,83 @@
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use serde_json::json;
+
+use crate::factory::maps;
+use crate::models::{Account, Map, Project, Session};
+use crate::sessions::SessionHub;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct NewMap {
+    #[validate(required, max_length(120))]
+    title: String,
+    #[validate(required)]
+    idea: String,
+}
+
+/// Starts a Map in the Project and opens its Charting Session.
+pub async fn store(project: Project, Valid(input): Valid<NewMap>) -> laravel::Result<Redirect> {
+    match maps::start(&project, input.title.trim(), input.idea.trim()).await {
+        Ok(map) => Ok(Redirect::to(format!("/maps/{}", map.id))),
+        Err(error) => {
+            inertia::flash("error", format!("Loom couldn't start the Map: {error}"))?;
+
+            Ok(Redirect::back())
+        }
+    }
+}
+
+pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+    let project = Project::find_or_fail(map.project_id).await?;
+
+    Ok(inertia::render(
+        "Maps/Show",
+        props! {
+            map => json!({
+                "id": map.id,
+                "title": map.title,
+                "idea": map.idea,
+                "branch": map.branch,
+                "state": map.state,
+                "busy": map.busy,
+                "error": map.error,
+                "ended_at": map.ended_at,
+                "destination": map.destination,
+                "notes": map.notes,
+                "fog": map.fog,
+                "out_of_scope": map.out_of_scope,
+            }),
+            project => json!({ "id": project.id, "name": project.name, "folder": project.is_folder() }),
+            claude => hub.info(Account::current_id().await?),
+            sessions => sessions_of(&map).await?,
+        },
+    ))
+}
+
+/// The Map's Sessions, each with what its side panel shows.
+async fn sessions_of(map: &Map) -> laravel::Result<Vec<serde_json::Value>> {
+    let sessions = Session::query()
+        .filter(Session::map_id.eq(map.id))
+        .order_by(Session::id.asc())
+        .get()
+        .await?;
+    let mut shown = Vec::with_capacity(sessions.len());
+
+    for session in sessions {
+        let mut session_shown = serde_json::to_value(&session)?;
+        session_shown["details"] = session.details(None).await?;
+        session_shown["changes"] = session.changed_files().await?;
+        shown.push(session_shown);
+    }
+
+    Ok(shown)
+}
+
+/// Ends the Map and cleans up after it.
+pub async fn destroy(map: Map) -> laravel::Result<Redirect> {
+    if map.busy.is_some() {
+        return super::back(Err(laravel::Error::msg("Loom is still busy with this Map.")));
+    }
+
+    super::back(maps::end(map.id).await)
+}

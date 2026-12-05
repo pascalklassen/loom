@@ -1607,6 +1607,7 @@ async fn open_session(
         project_id: Some(effort.project_id),
         effort_id: Some(effort.id),
         ticket_id,
+        map_id: None,
         kind: session_kind,
         title,
         cwd: cwd.to_owned(),

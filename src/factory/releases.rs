@@ -202,7 +202,7 @@ pub fn refuse_version(preview: &Preview, version: Version) -> Option<String> {
 
 /// Prepares the next Release as a Draft for the user to approve.
 pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release> {
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(project).await;
     refuse_unless_available(&config)?;
     let Some(versioning) = config.versioning.clone() else {
         laravel::abort!(
@@ -287,7 +287,7 @@ pub async fn revise(mut release: Release, notes: Option<String>, wanted: Overrid
     let project = Project::find_or_fail(release.project_id).await?;
 
     if wanted.bump.is_some() || wanted.version.is_some() {
-        let config = project_config::load(&project.path).await;
+        let config = project_config::load(&project).await;
         let Some(versioning) = &config.versioning else {
             laravel::abort!(409, "This Project doesn't version its Releases any more.");
         };
@@ -322,7 +322,7 @@ pub async fn approve(release: Release) -> laravel::Result<()> {
     }
 
     let project = Project::find_or_fail(release.project_id).await?;
-    refuse_unless_available(&project_config::load(&project.path).await)?;
+    refuse_unless_available(&project_config::load(&project).await)?;
 
     publish(release.id, state::GATING).await
 }
@@ -416,7 +416,7 @@ async fn publish(release_id: i64, from: &'static str) -> laravel::Result<()> {
 async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     let release = Release::find_or_fail(release_id).await?;
     let project = Project::find_or_fail(release.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     let Some(versioning) = config.versioning.clone() else {
         return Err(laravel::Error::msg("the Project no longer versions its Releases"));
     };

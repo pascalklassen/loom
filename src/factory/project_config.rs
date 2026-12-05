@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::versioning::FileKind;
 use super::{git, github};
+use crate::models::Project;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectConfig {
@@ -25,6 +26,10 @@ pub struct ProjectConfig {
     pub docs_folder: String,
     /// The Project's repository page on GitHub, when its `origin` is there.
     pub repository: Option<String>,
+    /// What a Folder Project's Snapshots hold, relative to its folder; empty means everything.
+    pub snapshot_paths: Vec<String>,
+    /// Gitignore-style patterns a Folder Project's Snapshots leave out.
+    pub ignore: Vec<String>,
     #[serde(skip)]
     stages: HashMap<String, StageFile>,
     pub gates: Vec<Gate>,
@@ -106,6 +111,17 @@ struct ConfigFile {
     #[serde(default)]
     stages: HashMap<String, StageFile>,
     versioning: Option<VersioningFile>,
+    #[serde(default)]
+    snapshot: SnapshotFile,
+    #[serde(default)]
+    ignore: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SnapshotFile {
+    #[serde(default)]
+    paths: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -187,7 +203,7 @@ impl ProjectConfig {
     }
 
     /// The defaults follow the Project's `origin`: GitHub's issues and pull requests when it is
-    /// there, and Loom's own local ways otherwise.
+    /// there, and Loom's own local ways otherwise, as for every Folder Project.
     fn defaults(default_branch: &str, repository: Option<String>) -> Self {
         let (tracker, merge_via) = match repository {
             Some(_) => (Tracker::Github, MergeVia::PullRequest),
@@ -204,6 +220,8 @@ impl ProjectConfig {
             merge_via,
             docs_folder: "docs/efforts".to_owned(),
             repository,
+            snapshot_paths: Vec::new(),
+            ignore: Vec::new(),
             stages: HashMap::new(),
             gates: Vec::new(),
             versioning: None,
@@ -215,6 +233,7 @@ impl ProjectConfig {
         file: ConfigFile,
         default_branch: &str,
         repository: Option<String>,
+        folder: bool,
         gates: Vec<Gate>,
         artifacts: Vec<Artifact>,
     ) -> Self {
@@ -236,8 +255,14 @@ impl ProjectConfig {
             merge_via => merge_via.unwrap_or(defaults.merge_via),
         };
         let error = (!impossible.is_empty()).then(|| {
+            let reason = if folder {
+                "a Folder Project always uses the Local Tracker and local merge"
+            } else {
+                "the Project's origin isn't on GitHub"
+            };
+
             format!(
-                ".loom/config.yaml: {}, but the Project's origin isn't on GitHub, so Loom uses the defaults instead",
+                ".loom/config.yaml: {}, but {reason}, so Loom uses the defaults instead",
                 impossible.join(" and ")
             )
         });
@@ -275,6 +300,8 @@ impl ProjectConfig {
             tracker,
             merge_via,
             docs_folder: file.docs_folder.unwrap_or(defaults.docs_folder),
+            snapshot_paths: file.snapshot.paths,
+            ignore: file.ignore,
             stages: file.stages,
             base_branch,
             gates,
@@ -285,19 +312,32 @@ impl ProjectConfig {
     }
 }
 
-/// Reads the Project's `.loom` folder from its main checkout, so an Effort can't loosen the Gates
-/// it has to pass. A Project without the folder, or with a broken one, gets the defaults.
-pub async fn load(project_path: &str) -> ProjectConfig {
-    let folder = Path::new(project_path).join(".loom");
-    let default_branch = git::default_branch(project_path).await;
-    let repository = github::repository_url(project_path).await;
+/// The branch Loom's own repository for a Folder Project keeps its Snapshots on, unless the
+/// Project names another Base branch.
+pub const FOLDER_BRANCH: &str = "main";
+
+/// Reads the Project's `.loom` folder from its main checkout, or a Folder Project's folder, so an
+/// Effort can't loosen the Gates it has to pass. A Project without the folder, or with a broken
+/// one, gets the defaults. A Folder Project has no `origin`, so its defaults are Loom's local ways.
+pub async fn load(project: &Project) -> ProjectConfig {
+    let folder = Path::new(&project.path).join(".loom");
+    let (default_branch, repository) = if project.is_folder() {
+        (FOLDER_BRANCH.to_owned(), None)
+    } else {
+        (
+            git::default_branch(&project.path).await,
+            github::repository_url(&project.path).await,
+        )
+    };
 
     if !folder.is_dir() {
         return ProjectConfig::defaults(&default_branch, repository);
     }
 
     match read(&folder).await {
-        Ok((file, gates, artifacts)) => ProjectConfig::from_file(file, &default_branch, repository, gates, artifacts),
+        Ok((file, gates, artifacts)) => {
+            ProjectConfig::from_file(file, &default_branch, repository, project.is_folder(), gates, artifacts)
+        }
         Err(error) => ProjectConfig {
             present: true,
             error: Some(error),
@@ -377,6 +417,14 @@ fn parse_config(text: &str) -> Result<ConfigFile, String> {
         return Err(format!(
             "docs_folder is `{folder}`, but must be a folder inside the repository"
         ));
+    }
+
+    for path in &file.snapshot.paths {
+        if path.trim().is_empty() || Path::new(path).is_absolute() || path.split(['/', '\\']).any(|part| part == "..") {
+            return Err(format!(
+                "snapshot.paths has `{path}`, but must only name paths inside the Project's folder"
+            ));
+        }
     }
 
     if let Some(method) = &file.merge_method
@@ -605,7 +653,14 @@ mod tests {
     fn config_with_origin(text: &str, repository: Option<&str>) -> ProjectConfig {
         let file = parse_config(text).unwrap();
 
-        ProjectConfig::from_file(file, "main", repository.map(str::to_owned), Vec::new(), Vec::new())
+        ProjectConfig::from_file(
+            file,
+            "main",
+            repository.map(str::to_owned),
+            false,
+            Vec::new(),
+            Vec::new(),
+        )
     }
 
     const GITHUB: Option<&str> = Some("https://github.com/acme/widgets");
@@ -630,6 +685,18 @@ mod tests {
         assert!(parse_config("merge_via: merge_request\n").is_err());
         assert!(parse_config("docs_folder: ../elsewhere\n").is_err());
         assert!(parse_config("docs_foldr: docs\n").is_err());
+    }
+
+    #[test]
+    fn snapshot_paths_and_ignore_patterns_are_read_and_must_stay_inside_the_folder() {
+        let config = config_from("snapshot:\n  paths: [src, tools/build]\nignore: [node_modules/, '*.obj']\n");
+
+        assert_eq!(config.snapshot_paths, vec!["src", "tools/build"]);
+        assert_eq!(config.ignore, vec!["node_modules/", "*.obj"]);
+        assert!(config_from("").snapshot_paths.is_empty());
+        assert!(parse_config("snapshot:\n  paths: [../elsewhere]\n").is_err());
+        assert!(parse_config("snapshot:\n  paths: ['']\n").is_err());
+        assert!(parse_config("snapshot:\n  path: [src]\n").is_err());
     }
 
     #[test]

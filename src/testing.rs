@@ -44,7 +44,7 @@ pub fn database() -> String {
 }
 
 /// What every test application runs with. Tests that run the `loom` binary give it these too.
-pub const ENV: [(&str, &str); 20] = [
+pub const ENV: [(&str, &str); 21] = [
     ("APP_ENV", "testing"),
     // A key of the tests' own, so they run in a checkout that has no `.env`, such as a Worktree.
     ("APP_KEY", "base64:BBs/CvuPW5/jj8XKTiPpabiunUxCGtyU9vgiAXZXa6A="),
@@ -70,6 +70,8 @@ pub const ENV: [(&str, &str); 20] = [
     // A Gate run by a Loom that `loom start` or the desktop app launched inherits these from it.
     ("LOOM_DETACHED", "false"),
     ("LOOM_INSTALLED", "false"),
+    // A file-system monitor daemon per test folder would outlive the tests.
+    ("LOOM_FSMONITOR", "false"),
     (
         "LOOM_HOME",
         concat!(env!("CARGO_MANIFEST_DIR"), "/storage/app/testing/home"),

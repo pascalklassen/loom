@@ -157,7 +157,7 @@ pub fn issue_url(config: &ProjectConfig, issue: Option<i64>) -> Option<String> {
 async fn load(effort_id: i64) -> laravel::Result<(Effort, Project, ProjectConfig)> {
     let effort = Effort::find_or_fail(effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = super::project_config::load(&project.path).await;
+    let config = super::project_config::load(&project).await;
 
     Ok((effort, project, config))
 }

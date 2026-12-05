@@ -22,6 +22,10 @@ pub struct Loom {
     /// How long the folder browser waits on one folder, such as a slow network drive, before giving up.
     #[env("LOOM_FOLDER_TIMEOUT_MS", default = 5000)]
     pub folder_timeout_ms: u64,
+    /// Whether Folder Projects' repositories run git's file-system monitor, which keeps a daemon
+    /// per folder so a Snapshot only reads files that changed.
+    #[env("LOOM_FSMONITOR", default = true)]
+    pub fsmonitor: bool,
 }
 
 impl Loom {

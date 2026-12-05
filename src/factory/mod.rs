@@ -10,6 +10,7 @@ pub mod github;
 pub mod handoffs;
 pub mod project_config;
 pub mod releases;
+pub mod snapshots;
 pub mod tracker;
 pub mod versioning;
 

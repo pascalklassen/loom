@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { bumpLabels, releaseStateLabels, sessionStateLabels, stageLabels, timeAgo } from '@/lib/labels';
 import { cn } from '@/lib/utils';
@@ -34,7 +35,17 @@ import type {
 } from '@/types';
 
 type ShowProps = {
-    project: { id: number; name: string; path: string };
+    project: {
+        id: number;
+        name: string;
+        path: string;
+        /** Whether the Project is a folder that isn't a git repository, which Loom takes Snapshots of. */
+        folder: boolean;
+        /** How a Folder Project's first Snapshot is going; null for a git Project. */
+        snapshot: { state: 'taking' | 'done' | 'failed'; error: string | null } | null;
+        /** Why Efforts can't start in the Project yet, if they can't. */
+        efforts_refused: string | null;
+    };
     config: {
         present: boolean;
         error: string | null;
@@ -46,6 +57,10 @@ type ShowProps = {
         docs_folder: string;
         /** The Project's repository page on GitHub, when its origin is there. */
         repository: string | null;
+        /** What a Folder Project's Snapshots hold; empty means everything. */
+        snapshot_paths: string[];
+        /** Gitignore-style patterns a Folder Project's Snapshots leave out. */
+        ignore: string[];
         gates: Gate[];
         versioning: Versioning | null;
     };
@@ -72,8 +87,17 @@ const gateTriggers: Record<Gate['when'], string> = {
 const rowLink =
     'flex items-center gap-3 px-4 py-2.5 text-sm outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset';
 
-function StartEffortDialog({ projectId }: { projectId: number }) {
+function StartEffortDialog({ projectId, refused }: { projectId: number; refused: string | null }) {
     const [open, setOpen] = useState(false);
+
+    if (refused !== null) {
+        return (
+            <Button size="sm" disabled title={refused}>
+                <Plus data-icon="inline-start" />
+                Start an Effort
+            </Button>
+        );
+    }
 
     return (
         <Dialog open={open} onOpenChange={setOpen}>
@@ -300,7 +324,34 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
     );
 }
 
-function Configuration({ config }: Pick<ShowProps, 'config'>) {
+function FirstSnapshot({ snapshot }: { snapshot: NonNullable<ShowProps['project']['snapshot']> }) {
+    if (snapshot.state === 'taking') {
+        return (
+            <Alert>
+                <Spinner />
+                <AlertTitle>Taking the first Snapshot</AlertTitle>
+                <AlertDescription>
+                    Loom is copying this folder into its own repository. Efforts can start once it is done; a large
+                    folder takes a while.
+                </AlertDescription>
+            </Alert>
+        );
+    }
+
+    if (snapshot.state === 'failed') {
+        return (
+            <Alert variant="destructive">
+                <CircleAlert />
+                <AlertTitle>The first Snapshot failed, so Efforts can't start</AlertTitle>
+                <AlertDescription className="font-mono text-xs whitespace-pre-wrap">{snapshot.error}</AlertDescription>
+            </Alert>
+        );
+    }
+
+    return null;
+}
+
+function Configuration({ config, folder }: Pick<ShowProps, 'config'> & { folder: boolean }) {
     return (
         <div className="flex flex-col gap-3">
             {config.error !== null && (
@@ -338,6 +389,15 @@ function Configuration({ config }: Pick<ShowProps, 'config'>) {
                         </>
                     )}
                 </Fact>
+                {folder && (
+                    <Fact label="Snapshot">
+                        {config.snapshot_paths.length === 0 ? (
+                            'Everything'
+                        ) : (
+                            <span className="font-mono text-xs">{config.snapshot_paths.join(', ')}</span>
+                        )}
+                    </Fact>
+                )}
                 <Fact label="Merges via">
                     {config.merge_via === 'pull_request' ? 'GitHub pull requests' : 'Local merge into your checkout'}
                 </Fact>
@@ -397,10 +457,12 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                         New chat
                     </Link>
                 </Button>
-                <StartEffortDialog projectId={project.id} />
+                <StartEffortDialog projectId={project.id} refused={project.efforts_refused} />
             </PageHeader>
             <PageBody>
                 <p className="-mb-4 font-mono text-xs break-all text-muted-foreground">{project.path}</p>
+
+                {project.snapshot !== null && <FirstSnapshot snapshot={project.snapshot} />}
 
                 <Section
                     title="Efforts"
@@ -485,7 +547,7 @@ export default function Show({ project, config, chats, efforts, releases }: Show
                 </Section>
 
                 <Section title="Configuration" description="What this Project declares in its .loom folder.">
-                    <Configuration config={config} />
+                    <Configuration config={config} folder={project.folder} />
                 </Section>
             </PageBody>
         </>

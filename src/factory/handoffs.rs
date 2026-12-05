@@ -424,7 +424,7 @@ async fn submit_pr_body(session: &Session, arguments: &Value) -> laravel::Result
 
     let effort = effort_of(session).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
-    let local = project_config::load(&project.path).await.merge_via == MergeVia::Local;
+    let local = project_config::load(&project).await.merge_via == MergeVia::Local;
 
     efforts::pull_request_written(effort, &title, &body).await?;
 
@@ -438,7 +438,7 @@ async fn submit_pr_body(session: &Session, arguments: &Value) -> laravel::Result
 async fn versions_its_releases(effort: &Effort) -> laravel::Result<bool> {
     let project = Project::find_or_fail(effort.project_id).await?;
 
-    Ok(project_config::load(&project.path).await.versioning.is_some())
+    Ok(project_config::load(&project).await.versioning.is_some())
 }
 
 async fn effort_of(session: &Session) -> laravel::Result<Effort> {

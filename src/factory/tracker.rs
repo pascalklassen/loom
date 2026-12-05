@@ -250,7 +250,7 @@ async fn publish_files(
     status: SpecStatus,
     message: &str,
 ) -> laravel::Result<()> {
-    let _guard = super::efforts::worktree_lock(effort.id).await?;
+    let _guard = super::efforts::worktree_lock(&effort.worktree_path).await?;
     let tickets = tickets_of(effort.id).await?;
 
     for ticket in &tickets {

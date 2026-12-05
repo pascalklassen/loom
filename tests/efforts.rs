@@ -1841,7 +1841,12 @@ fn files_in(folder: &Path) -> Vec<(String, String)> {
             if path.is_dir() {
                 walk(root, &path, files);
             } else {
-                let relative = path.strip_prefix(root).unwrap().display().to_string();
+                let relative = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .display()
+                    .to_string()
+                    .replace('\\', "/");
                 files.push((relative, std::fs::read_to_string(&path).unwrap()));
             }
         }
@@ -2086,4 +2091,229 @@ async fn ending_a_folder_projects_effort_removes_its_worktrees_links_and_branche
         ""
     );
     assert_eq!(files_in(&folder.path), folder.files, "the folder is untouched");
+}
+
+/// Moves a Folder Project's Effort to its Merge Stage, its work committed, its write-up handed
+/// over and its Merge Gate passed: it adds `src/greet.c` and rewrites `src/main.c`.
+async fn folder_ready_to_merge(app: &Application, name: &str, main_c: Option<&str>) -> (Effort, Folder, Project) {
+    let (effort, folder) = start_folder_effort(app, name, "snapshot:\n  paths: [src]\n").await;
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+
+    std::fs::write(
+        Path::new(&effort.worktree_path).join("src/greet.c"),
+        "void greet(void);\n",
+    )
+    .unwrap();
+    match main_c {
+        Some(contents) => std::fs::write(Path::new(&effort.worktree_path).join("src/main.c"), contents).unwrap(),
+        None => std::fs::remove_file(Path::new(&effort.worktree_path).join("src/main.c")).unwrap(),
+    }
+    git(Path::new(&effort.worktree_path), &["add", "-A"]);
+    git(Path::new(&effort.worktree_path), &["commit", "-q", "-m", "greet"]);
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) {
+        stage: stage::MERGE,
+        spec_body: "## Problem Statement\n\nNo greeting.",
+        pr_title: "Greet the user",
+        pr_body: "Says hello.",
+    })
+    .await
+    .unwrap();
+    app::factory::efforts::run_merge_gates(effort.id).await.unwrap();
+    settled(effort.id).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.merge_blocked", Value::Null);
+
+    (Effort::find_or_fail(effort.id).await.unwrap(), folder, project)
+}
+
+fn loom_git(project: &Project, arguments: &[&str]) -> String {
+    let git_dir = project.git_dir.as_deref().unwrap();
+
+    git(Path::new(git_dir), &[&["--git-dir", git_dir], arguments].concat())
+}
+
+async fn merge_runs(effort_id: i64) -> Vec<GateRun> {
+    GateRun::query()
+        .filter(GateRun::effort_id.eq(effort_id) & GateRun::trigger.eq("merge"))
+        .order_by(GateRun::id.asc())
+        .get()
+        .await
+        .unwrap()
+}
+
+#[laravel::test]
+async fn a_folder_projects_merge_writes_exactly_the_efforts_change_into_the_folder_and_keeps_the_users_edits(
+    app: Application,
+) {
+    let (effort, folder, project) = folder_ready_to_merge(&app, "folder-merge", None).await;
+    let gated = merge_runs(effort.id).await.len();
+
+    // The user works on in the folder meanwhile.
+    std::fs::write(folder.path.join("src/notes.txt"), "My notes.\n").unwrap();
+    std::fs::write(folder.path.join("vendor/lib.c"), "int lib = 2;\n").unwrap();
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+
+    let mut expected: Vec<(String, String)> = folder
+        .files
+        .iter()
+        .filter(|(file, _)| file != "src/main.c" && file != "vendor/lib.c")
+        .cloned()
+        .chain([
+            ("src/greet.c".to_owned(), "void greet(void);\n".to_owned()),
+            ("src/notes.txt".to_owned(), "My notes.\n".to_owned()),
+            ("vendor/lib.c".to_owned(), "int lib = 2;\n".to_owned()),
+        ])
+        .collect();
+    let spec = format!("docs/efforts/{}/spec.md", effort.slug);
+    let landed = files_in(&folder.path);
+    let landed_spec = landed.iter().find(|(file, _)| *file == spec).expect("the Spec's file");
+    assert!(landed_spec.1.contains("\nstatus: merged\n"), "{}", landed_spec.1);
+    expected.push(landed_spec.clone());
+    expected.sort();
+    assert_eq!(landed, expected);
+    assert!(!folder.path.join(".git").exists());
+
+    // The Merge Gate ran again on the Effort with the user's edits merged in.
+    let runs = merge_runs(effort.id).await;
+    assert_eq!(runs.len(), gated + 1);
+    let rerun = runs.last().unwrap();
+    assert_eq!(rerun.status, "passed");
+    let sha = rerun.head_sha.clone().unwrap();
+    assert_eq!(
+        loom_git(&project, &["rev-list", "--parents", "-n", "1", &sha])
+            .split(' ')
+            .count(),
+        3,
+        "a merge commit"
+    );
+    assert!(loom_git(&project, &["ls-tree", "-r", "--name-only", &sha]).contains("src/notes.txt"));
+
+    assert!(!Path::new(&effort.worktree_path).exists());
+    assert_eq!(loom_git(&project, &["branch", "--list", "loom/*"]), "");
+    assert_eq!(loom_git(&project, &["worktree", "list"]).lines().count(), 1);
+
+    let patch = merged.frozen_patch.clone().expect("the Change frozen");
+    assert!(patch.contains("+++ b/src/greet.c"), "{patch}");
+    assert!(!patch.contains("notes.txt"), "{patch}");
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("project.folder", true)
+        .equals("effort.pr.message", "Greet the user\n\nSays hello.");
+}
+
+#[laravel::test]
+async fn a_conflicting_edit_in_the_folder_goes_to_a_session_and_the_folder_waits_for_it(app: Application) {
+    let (effort, folder, _) =
+        folder_ready_to_merge(&app, "folder-conflict", Some("int main(void) { greet(); }\n")).await;
+    std::fs::write(folder.path.join("src/main.c"), "int main(int argc);\n").unwrap();
+    let before = files_in(&folder.path);
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let stopped = settled(effort.id).await;
+
+    assert_eq!(stopped.stage, stage::MERGE);
+    assert!(
+        stopped.error.as_deref().is_some_and(|error| error.contains("conflict")),
+        "{stopped:?}"
+    );
+    assert_eq!(files_in(&folder.path), before, "the folder is untouched");
+    let fixer = session_of(effort.id, kind::FIX).await;
+    assert_eq!(fixer.cwd, effort.worktree_path);
+    let prompt = transcript(fixer.id).await[0].data["text"].as_str().unwrap().to_owned();
+    assert!(prompt.contains("`git merge main`"), "{prompt}");
+
+    // The Session resolves the conflict as an agent would.
+    let worktree = Path::new(&effort.worktree_path);
+    let conflicted = std::process::Command::new("git")
+        .args(["merge", "main"])
+        .current_dir(worktree)
+        .output()
+        .unwrap();
+    assert!(!conflicted.status.success());
+    std::fs::write(worktree.join("src/main.c"), "int main(int argc) { greet(); }\n").unwrap();
+    git(worktree, &["add", "-A"]);
+    git(worktree, &["commit", "-q", "--no-edit"]);
+    session_in_state(fixer.id, state::IDLE).await;
+    call_tool(&app, &fixer, "finish_work", json!({ "summary": "Resolved." })).await;
+    settled(effort.id).await;
+    assert_eq!(
+        files_in(&folder.path),
+        before,
+        "the folder is untouched until the Merge"
+    );
+
+    app.get(format!("/efforts/{}", effort.id))
+        .await
+        .assert_inertia()
+        .equals("effort.merge_blocked", Value::Null);
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+    assert_eq!(
+        std::fs::read_to_string(folder.path.join("src/main.c")).unwrap(),
+        "int main(int argc) { greet(); }\n"
+    );
+}
+
+#[laravel::test]
+async fn a_folder_projects_merge_stops_for_a_retry_when_the_folder_changes_after_its_snapshot(app: Application) {
+    let (effort, folder, _) = folder_ready_to_merge(&app, "folder-race", None).await;
+    // The Merge Gate stands in for the user, editing the folder while the Merge runs.
+    let root = folder.path.display().to_string().replace('\\', "/");
+    std::fs::write(
+        folder.path.join(".loom/gates/final.yaml"),
+        format!(
+            "when: merge\nrun: node -e \"const fs=require('fs');const d='{root}/';if(fs.existsSync(d+'armed'))fs.renameSync(d+'armed',d+'src/race.txt')\"\n"
+        ),
+    )
+    .unwrap();
+    std::fs::write(folder.path.join("armed"), "Raced.\n").unwrap();
+    std::fs::write(folder.path.join("src/notes.txt"), "My notes.\n").unwrap();
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let stopped = settled(effort.id).await;
+
+    assert_eq!(stopped.stage, stage::MERGE);
+    assert!(
+        stopped.error.as_deref().is_some_and(|error| error.contains("retry")),
+        "{stopped:?}"
+    );
+    assert!(folder.path.join("src/race.txt").exists());
+    assert!(!folder.path.join("src/greet.c").exists(), "Loom wrote nothing");
+    assert!(folder.path.join("src/main.c").exists());
+    assert!(Path::new(&effort.worktree_path).exists());
+
+    app.post(format!("/efforts/{}/merge", effort.id))
+        .await
+        .assert_redirect();
+    let merged = settled(effort.id).await;
+
+    assert_eq!(merged.error, None);
+    assert_eq!(merged.stage, stage::DONE);
+    assert!(folder.path.join("src/greet.c").exists());
+    assert!(!folder.path.join("src/main.c").exists());
+    assert_eq!(
+        std::fs::read_to_string(folder.path.join("src/race.txt")).unwrap(),
+        "Raced.\n"
+    );
 }

@@ -823,7 +823,7 @@ pub async fn fix_finished(session: &Session, _summary: &str) -> laravel::Result<
         return Ok(());
     }
 
-    if effort.stage == stage::GATES {
+    if effort.stage == stage::GATES || effort.stage == stage::MERGE {
         run_merge_gates(effort.id).await?;
     } else {
         update!(effort { review_fixed: true }).await?;
@@ -969,10 +969,9 @@ pub async fn merge_blocker(
 /// Why the Project's own checkout can't take a local merge: it must be on the Base branch, with
 /// nothing uncommitted that the merge could touch.
 async fn checkout_blocker(project: &Project, config: &ProjectConfig) -> laravel::Result<Option<String>> {
+    // A Folder Project's folder is only written where the Effort changed it, whatever else is in it.
     if project.is_folder() {
-        return Ok(Some(
-            "Loom can't merge an Effort into a Folder Project's folder yet.".to_owned(),
-        ));
+        return Ok(None);
     }
 
     let branch = git::output(&project.path, &["branch", "--show-current"]).await?;
@@ -1027,12 +1026,17 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     step(effort_id, "Merging", async move {
         let via_pull_request = config.merge_via == MergeVia::PullRequest;
 
-        tracker::merging(&effort, &config).await?;
+        if project.is_folder() {
+            // Boxed, so the Merge step stays small enough for a debug build's stack.
+            Box::pin(merge_into_folder(&effort, &project, &config)).await?;
+        } else {
+            tracker::merging(&effort, &config).await?;
 
-        if let Err(error) = land(&effort, &project, &config, via_pull_request).await {
-            tracker::not_merged(&effort, &config).await;
+            if let Err(error) = land(&effort, &project, &config, via_pull_request).await {
+                tracker::not_merged(&effort, &config).await;
 
-            return Err(error);
+                return Err(error);
+            }
         }
 
         tracker::merged(&effort, &project, &config).await;
@@ -1130,6 +1134,108 @@ async fn merge_locally(effort: &Effort, project: &Project, config: &ProjectConfi
     }
 
     Ok(())
+}
+
+/// Merges a Folder Project's Effort into its folder (ADR 0007). A fresh Snapshot is merged into the
+/// Effort's branch first, so what the user changed meanwhile is brought in rather than overwritten,
+/// and the Merge Gates run on the result. Only then is the Effort's Change written into the folder.
+/// Whatever stops the Merge before that leaves the folder untouched.
+async fn merge_into_folder(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+    let snapshot = snapshots::take(project).await?;
+    let worktree = &effort.worktree_path;
+    let before = git::head(worktree).await?;
+
+    let merged = {
+        let _writing = worktree_lock(effort.id).await?;
+        let message = "Merge the folder's latest Snapshot";
+        let merged = git::run(
+            worktree,
+            &[
+                git::AS_LOOM.as_slice(),
+                &["merge", "--no-edit", "-m", message, &snapshot],
+            ]
+            .concat(),
+        )
+        .await?;
+
+        if merged.failed() {
+            let _ = git::run(worktree, &["merge", "--abort"]).await;
+        }
+
+        merged.successful()
+    };
+
+    if !merged {
+        resolve_folder_conflict(effort, config).await?;
+
+        return Err(laravel::Error::msg(
+            "The folder's changes since the Effort started conflict with the Effort's, so Loom left the folder \
+             untouched and started a Session to resolve the conflict on the Effort's branch. Merge again once it \
+             is done and the Gates pass.",
+        ));
+    }
+
+    if git::head(worktree).await? != before {
+        let checked = gates::Checked::Effort {
+            effort_id: effort.id,
+            ticket_id: None,
+        };
+
+        gates::run(
+            checked,
+            "merge",
+            worktree,
+            &config.gates_for("merge"),
+            &bump_env(effort),
+        )
+        .await?;
+    }
+
+    if let Some(blocker) = merge_gates_blocker(effort, config).await? {
+        return Err(laravel::Error::msg(format!(
+            "{blocker} Loom brought the folder's changes into the Effort's branch and left the folder untouched."
+        )));
+    }
+
+    let mut marked_merged = false;
+    let mut change = None;
+    let written = snapshots::write_change(project, &snapshot, async {
+        tracker::merging(effort, config).await?;
+        marked_merged = true;
+        change = live_change(effort).await?;
+
+        git::head(worktree).await
+    })
+    .await;
+
+    if let Err(error) = written {
+        if marked_merged {
+            tracker::not_merged(effort, config).await;
+        }
+
+        return Err(error);
+    }
+
+    freeze(effort.id, change).await
+}
+
+/// Starts a Session that merges the folder's latest Snapshot into the Effort's branch and resolves
+/// the conflicts, the way a Ticket's agent resolves a conflict with the Effort's branch.
+async fn resolve_folder_conflict(effort: &Effort, config: &ProjectConfig) -> laravel::Result<()> {
+    let base = &config.base_branch;
+    let title = format!("Merge the folder: {}", effort.title);
+    let session = open_session(effort, config, kind::FIX, "fix", title, &effort.worktree_path, None).await?;
+    let prompt = format!(
+        "/{skill} The folder of this Effort's Project changed while the Effort ran, and those changes conflict with \
+         the Effort's. Loom took a Snapshot of the folder onto `{base}`. Run `git merge {base}` in this Worktree, \
+         resolve the conflicts so that both sides' behaviour survives, run the tests, commit the merge, then call \
+         `finish_work`.\n\nYou are in the Effort's Worktree, on its branch `{branch}`. Stay on this branch.\n\n{spec}",
+        skill = config.stage("fix").skill,
+        branch = effort.branch,
+        spec = spec_text(effort),
+    );
+
+    hub().await?.send(session.id, &prompt).await
 }
 
 fn conflict(base_branch: &str, error: laravel::Error) -> laravel::Error {
@@ -1259,7 +1365,7 @@ async fn live_ticket_change(ticket: &Ticket) -> laravel::Result<Option<String>> 
     };
     let effort = Effort::find_or_fail(ticket.effort_id).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project.path).await;
+    let config = project_config::load(&project).await;
     // Loom's own Tracker commits are no part of what the Ticket did.
     let tracker_files = tracker::files_folder(&effort, &config);
     let against = ticket.started_from.as_deref().unwrap_or(&effort.branch);

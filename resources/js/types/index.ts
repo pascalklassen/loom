@@ -351,7 +351,14 @@ export type Effort = {
         path: string | null;
     } | null;
     review: { summary: string; findings: ReviewFinding[]; fixed: boolean } | null;
-    pr: { title: string; body: string; number: number | null; url: string | null } | null;
+    pr: {
+        title: string;
+        body: string;
+        /** The title and body as one commit message, ready to copy. */
+        message: string;
+        number: number | null;
+        url: string | null;
+    } | null;
     next: {
         stage: Stage;
         label: string;
@@ -376,6 +383,8 @@ export type EffortProject = {
     base_branch: string;
     tracker: Tracker;
     merge_via: MergeVia;
+    /** A Folder Project, whose Efforts merge into its folder for the user to commit themselves. */
+    folder: boolean;
     /** Whether the Project cuts versioned Releases, so its Efforts carry a Bump. */
     versioned: boolean;
 };

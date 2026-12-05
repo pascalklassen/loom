@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { CircleCheck, ExternalLink, GitMerge } from 'lucide-react';
+import { Check, CircleCheck, Copy, ExternalLink, GitMerge } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EffortChangeLink } from '@/components/effort/EffortChange';
@@ -25,6 +25,24 @@ function ExternalAnchor({ href, children }: { href: string; children: ReactNode 
     );
 }
 
+/** Copies the write-up, for the user's own commit of a Folder Project's merged Change. */
+function CopyMessage({ message }: { message: string }) {
+    const [copied, setCopied] = useState(false);
+
+    const copy = async () => {
+        await navigator.clipboard.writeText(message);
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+    };
+
+    return (
+        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => void copy()}>
+            {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
+            <span aria-live="polite">{copied ? 'Copied' : 'Copy commit message'}</span>
+        </Button>
+    );
+}
+
 /** The write-up of an Effort, as its pull request or its merge commit, and the button that merges it into the Base branch. */
 export function MergePanel({ effort, project, sessions }: EffortPageProps) {
     const [confirming, setConfirming] = useState(false);
@@ -36,7 +54,9 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
     const canMerge = effort.stage === 'merge' && effort.merge_blocked === null && effort.busy === null;
     const needs = viaPullRequest
         ? 'Merges through its open pull request on GitHub.'
-        : `Merges in your own checkout of ${project.name}, which must be on ${project.base_branch} with no uncommitted changes. Nothing is pushed.`;
+        : project.folder
+          ? `Brings in your folder’s latest changes, runs the Merge Gates, then writes only this Effort’s change into ${project.name}. You commit it yourself.`
+          : `Merges in your own checkout of ${project.name}, which must be on ${project.base_branch} with no uncommitted changes. Nothing is pushed.`;
 
     const merge = () => {
         router.post(
@@ -98,7 +118,9 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
                         <span className="font-mono">{project.base_branch}</span>
                     </p>
                     <h2 className="text-lg font-semibold tracking-tight">{pr.title}</h2>
-                    {!viaPullRequest ? null : pr.url ? (
+                    {project.folder ? (
+                        <CopyMessage message={pr.message} />
+                    ) : !viaPullRequest ? null : pr.url ? (
                         <ExternalAnchor href={pr.url}>
                             Opened as pull request{pr.number === null ? '' : ` #${pr.number}`}
                         </ExternalAnchor>
@@ -118,7 +140,9 @@ export function MergePanel({ effort, project, sessions }: EffortPageProps) {
                 description={
                     viaPullRequest
                         ? `The pull request of “${effort.title}” is merged into the Base branch of ${project.name}. Loom cannot undo a merge.`
-                        : `The change of “${effort.title}” is merged into ${project.base_branch} in your checkout of ${project.name}, and its branch and Worktree are removed. Loom cannot undo a merge.`
+                        : project.folder
+                          ? `The change of “${effort.title}” is written into the folder of ${project.name}, after your latest changes there are merged in and the Merge Gates pass. Its branch and Worktree are removed. Loom cannot undo a merge.`
+                          : `The change of “${effort.title}” is merged into ${project.base_branch} in your checkout of ${project.name}, and its branch and Worktree are removed. Loom cannot undo a merge.`
                 }
                 confirmLabel="Merge"
                 returnFocusTo={mergeButton}
@@ -138,16 +162,19 @@ export function DonePanel({ effort, project, tickets, sessions }: EffortPageProp
                     className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400"
                 />
                 <div className="flex flex-col gap-1">
-                    <h2 className="text-lg font-semibold tracking-tight">Merged into {project.base_branch}</h2>
+                    <h2 className="text-lg font-semibold tracking-tight">
+                        {project.folder ? 'Written into the folder' : `Merged into ${project.base_branch}`}
+                    </h2>
                     <p className="text-sm text-muted-foreground">
-                        This Effort is done. Its change is part of the Base branch of{' '}
+                        This Effort is done. Its change is part of{' '}
+                        {project.folder ? 'the folder of' : 'the Base branch of'}{' '}
                         <Link
                             href={`/projects/${project.id}`}
                             className="underline underline-offset-3 hover:text-foreground"
                         >
                             {project.name}
                         </Link>
-                        .
+                        .{project.folder && ' Review it and commit it yourself, with the commit message below.'}
                     </p>
                 </div>
             </div>
@@ -188,6 +215,20 @@ export function DonePanel({ effort, project, tickets, sessions }: EffortPageProp
                     </dd>
                 </div>
             </dl>
+
+            {project.folder && effort.pr && (
+                <section aria-labelledby="done-message" className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 id="done-message" className="text-sm font-medium">
+                            Commit message
+                        </h3>
+                        <CopyMessage message={effort.pr.message} />
+                    </div>
+                    <pre className="rounded-xl border bg-muted/40 p-4 font-mono text-xs whitespace-pre-wrap">
+                        {effort.pr.message}
+                    </pre>
+                </section>
+            )}
 
             <section aria-labelledby="done-idea" className="flex flex-col gap-2">
                 <h3 id="done-idea" className="text-sm font-medium">

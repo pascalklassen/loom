@@ -3,6 +3,7 @@
 //! runs `svn`.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -52,7 +53,7 @@ pub fn take_first(mut project: Project) {
     laravel::task::spawn(async move {
         let outcome = take(&project).await;
         let (state, error) = match outcome {
-            Ok(()) => (snapshot_state::DONE, None),
+            Ok(_) => (snapshot_state::DONE, None),
             Err(error) => (snapshot_state::FAILED, Some(error.to_string())),
         };
         let project_id = project.id;
@@ -70,36 +71,57 @@ pub fn take_first(mut project: Project) {
 }
 
 /// Stages the folder's configured paths and commits them onto the Base branch of Loom's
-/// repository. Nothing is committed when nothing changed.
-pub async fn take(project: &Project) -> laravel::Result<()> {
-    let git_dir = project
-        .git_dir
-        .as_deref()
-        .ok_or_else(|| laravel::Error::msg(format!("{} is no Folder Project", project.path)))?;
+/// repository, and returns that commit. Nothing is committed when nothing changed.
+pub async fn take(project: &Project) -> laravel::Result<String> {
     let _locked = lock(project.id).await?;
     let config = project_config::load(project).await;
-    let repository = Repository {
-        git_dir,
-        folder: &project.path,
-    };
+    let repository = Repository::of(project)?;
 
     repository.prepare(&config).await?;
     repository.stage(&config).await?;
-    repository.commit(&config.base_branch).await
+    repository.commit(&config.base_branch).await?;
+    repository.output(&["rev-parse", "HEAD"]).await
+}
+
+/// Writes the Change from `snapshot` to `to` into the folder: changed and added files are written,
+/// removed ones deleted, and nothing else is touched. Refused when the folder no longer matches
+/// the Snapshot, so the user's newer edits are never overwritten. `before_writing` runs once the
+/// folder is known to match, with no Snapshot able to start until the Change is written.
+pub async fn write_change(
+    project: &Project,
+    snapshot: &str,
+    before_writing: impl Future<Output = laravel::Result<String>>,
+) -> laravel::Result<()> {
+    let _locked = lock(project.id).await?;
+    let config = project_config::load(project).await;
+    let repository = Repository::of(project)?;
+
+    repository.prepare(&config).await?;
+    repository.stage(&config).await?;
+
+    if !repository
+        .run(&["diff", "--cached", "--quiet", snapshot])
+        .await?
+        .successful()
+    {
+        return Err(laravel::Error::msg(
+            "The folder changed after Loom's Snapshot for this Merge, so Loom wrote nothing into it. \
+             Merge again to retry: Loom brings the new changes in first.",
+        ));
+    }
+
+    let to = before_writing.await?;
+    repository.write(snapshot, &to).await
 }
 
 /// Removes Loom's repository for a Folder Project that left Loom. The folder itself is untouched.
 pub async fn forget(project: &Project) {
-    let Some(git_dir) = project.git_dir.as_deref() else {
+    let Ok(repository) = Repository::of(project) else {
         return;
-    };
-    let repository = Repository {
-        git_dir,
-        folder: &project.path,
     };
 
     let _ = repository.run(&["fsmonitor--daemon", "stop"]).await;
-    let _ = tokio::fs::remove_dir_all(git_dir).await;
+    let _ = tokio::fs::remove_dir_all(repository.git_dir).await;
 }
 
 async fn lock(project_id: i64) -> laravel::Result<tokio::sync::OwnedMutexGuard<()>> {
@@ -121,7 +143,19 @@ struct Repository<'a> {
     folder: &'a str,
 }
 
-impl Repository<'_> {
+impl<'a> Repository<'a> {
+    fn of(project: &'a Project) -> laravel::Result<Self> {
+        let git_dir = project
+            .git_dir
+            .as_deref()
+            .ok_or_else(|| laravel::Error::msg(format!("{} is no Folder Project", project.path)))?;
+
+        Ok(Repository {
+            git_dir,
+            folder: &project.path,
+        })
+    }
+
     async fn run<S: AsRef<str>>(&self, arguments: &[S]) -> laravel::Result<ProcessResult> {
         let command: Vec<&str> = ["git", "--git-dir", self.git_dir, "--work-tree", self.folder]
             .into_iter()
@@ -262,6 +296,64 @@ impl Repository<'_> {
 
         if current != branch {
             self.output(&["branch", "-M", branch]).await?;
+        }
+
+        Ok(())
+    }
+}
+
+impl Repository<'_> {
+    /// Brings the folder's files to `to` wherever it differs from `from`.
+    async fn write(&self, from: &str, to: &str) -> laravel::Result<()> {
+        let changes = self
+            .output(&["diff", "--name-status", "--no-renames", "-z", from, to])
+            .await?;
+        let mut fields = changes.split('\0').filter(|field| !field.is_empty());
+        let (mut written, mut removed) = (Vec::new(), Vec::new());
+
+        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+            if status == "D" {
+                removed.push(path);
+            } else {
+                written.push(path);
+            }
+        }
+
+        if !written.is_empty() {
+            let list = std::env::temp_dir().join(format!("loom-paths-{}", laravel::str::random(12)));
+            tokio::fs::write(&list, written.join("\0")).await?;
+            let list_argument = format!("--pathspec-from-file={}", list.display());
+            let checked_out = self
+                .output(&[
+                    "--literal-pathspecs",
+                    "checkout",
+                    to,
+                    &list_argument,
+                    "--pathspec-file-nul",
+                ])
+                .await;
+            let _ = tokio::fs::remove_file(&list).await;
+            checked_out?;
+        }
+
+        let folder = Path::new(self.folder);
+
+        for path in removed {
+            let file = folder.join(path);
+
+            match tokio::fs::remove_file(&file).await {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+                _ => {}
+            }
+
+            // git keeps no empty folders, so neither does the folder once its last file went.
+            let mut parent = file.parent();
+            while let Some(dir) = parent.filter(|dir| *dir != folder) {
+                if tokio::fs::remove_dir(dir).await.is_err() {
+                    break;
+                }
+                parent = dir.parent();
+            }
         }
 
         Ok(())

@@ -74,14 +74,30 @@ async fn pending_draft(effort_id: i64, draft_kind: &str) -> Draft {
         .expect("a pending Draft")
 }
 
+/// The Ticket once it is in the wanted state, and the Local Tracker has published that on the
+/// Effort's branch.
 async fn ticket_in_state(effort_id: i64, position: i64, wanted: &str) -> Ticket {
-    eventually(&format!("Ticket {position} to be {wanted}"), async || {
+    let ticket = eventually(&format!("Ticket {position} to be {wanted}"), async || {
         Ticket::first_where(Ticket::effort_id.eq(effort_id) & Ticket::position.eq(position))
             .await
             .unwrap()
             .filter(|ticket| ticket.state == wanted)
     })
-    .await
+    .await;
+    let effort = Effort::find_or_fail(effort_id).await.unwrap();
+    let tickets = format!("docs/efforts/{}/tickets/", effort.slug);
+    let files = git(
+        &std::fs::canonicalize(&effort.worktree_path).unwrap(),
+        &["ls-tree", "--name-only", &effort.branch, &tickets],
+    );
+    let file = files
+        .lines()
+        .find(|file| file.starts_with(&format!("{tickets}{position:02}-")))
+        .expect("the Ticket's file");
+
+    published_as(&effort, file, wanted).await;
+
+    ticket
 }
 
 async fn settled(effort_id: i64) -> Effort {
@@ -299,6 +315,22 @@ async fn a_spec_is_drafted_sent_back_and_approved(app: Application) {
         .equals("effort.spec.issue_url", Value::Null);
 }
 
+/// A Local Tracker file, once the Effort's branch has it in the given status.
+async fn published_as(effort: &Effort, file: &str, status: &str) -> String {
+    eventually(&format!("{file} to be published as {status}"), async || {
+        let published = on_branch(effort, file);
+
+        published
+            .contains(&format!(
+                "
+status: {status}
+"
+            ))
+            .then_some(published)
+    })
+    .await
+}
+
 /// A file as the Effort's branch holds it.
 fn on_branch(effort: &Effort, file: &str) -> String {
     let project = std::fs::canonicalize(&effort.worktree_path).unwrap();
@@ -463,6 +495,8 @@ async fn tickets_must_list_their_blockers_first(app: Application) {
     );
 }
 
+const TICKET_FILES: [&str; 3] = ["01-greeting-text.md", "02-greeting-page.md", "03-docs.md"];
+
 #[laravel::test]
 async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: Application) {
     let effort = start_effort(
@@ -587,6 +621,14 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
     assert_eq!(merged, "hello and hi\n");
     assert!(Path::new(&effort.worktree_path).join("page.txt").exists());
 
+    // Each Ticket's file followed it on the Effort's branch, and Loom's commits there never got in
+    // the way of a Ticket joining it.
+    for file in TICKET_FILES {
+        let path = format!("docs/efforts/{}/tickets/{file}", effort.slug);
+        let published = published_as(&effort, &path, "done").await;
+        assert!(published.contains("- [x] It works."), "{published}");
+    }
+
     let ticket_runs = GateRun::query()
         .filter(GateRun::trigger.eq("ticket"))
         .get()
@@ -673,6 +715,14 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
         "hello and hi\n"
     );
     assert!(checkout.join("farewell.txt").exists());
+    let landed = checkout.join("docs/efforts").join(&effort.slug);
+    let spec = std::fs::read_to_string(landed.join("spec.md")).unwrap();
+    assert!(spec.contains("\nstatus: merged\n"), "{spec}");
+    for file in TICKET_FILES {
+        let published = std::fs::read_to_string(landed.join("tickets").join(file)).unwrap();
+        assert!(published.contains("\nstatus: done\n"), "{published}");
+        assert!(published.contains("- [x] It works."), "{published}");
+    }
     assert_eq!(
         git(checkout, &["log", "-1", "--format=%B"]),
         "Greet the user\n\nSays hello, and bye."
@@ -1006,6 +1056,12 @@ async fn ending_an_effort_ends_its_sessions_and_removes_its_worktrees_and_branch
         "",
         "the Effort's branches are left behind"
     );
+    assert_eq!(
+        git(Path::new(&project.path), &["log", "--all", "--format=%s", "--", "docs"]),
+        "",
+        "the Effort's Spec and Ticket files reached no branch"
+    );
+    assert!(!Path::new(&project.path).join("docs").exists());
 
     let open = Session::query()
         .filter(Session::effort_id.eq(effort.id) & Session::state.ne(state::ENDED))
@@ -1648,6 +1704,36 @@ async fn one_ticket_at_a_time_runs_in_the_efforts_worktree_and_its_gates_run_the
         "only one Ticket runs at a time"
     );
 
+    // Loom publishes the Ticket's states on the branch the agent works on, without taking its
+    // staged or untracked work along.
+    let worktree = Path::new(&effort.worktree_path);
+    std::fs::write(worktree.join("staged.txt"), "staged\n").unwrap();
+    git(worktree, &["add", "staged.txt"]);
+    std::fs::write(worktree.join("scratch.txt"), "scratch\n").unwrap();
+    finish_work(&app, &first).await;
+    eventually("the uncommitted work to be sent back", async || {
+        last_message_to(first.session_id.unwrap())
+            .await
+            .contains("uncommitted changes")
+            .then_some(())
+    })
+    .await;
+    ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    assert_eq!(
+        git(worktree, &["status", "--porcelain"]),
+        "A  staged.txt\n?? scratch.txt"
+    );
+    assert_eq!(
+        git(worktree, &["log", "-1", "--format=%an %s", "--name-only"]),
+        format!(
+            "Loom docs: Ticket 1 of Greeting is stuck\n\ndocs/efforts/{}/tickets/01-greeting-text.md",
+            effort.slug
+        )
+    );
+    git(worktree, &["rm", "-q", "--cached", "staged.txt"]);
+    std::fs::remove_file(worktree.join("staged.txt")).unwrap();
+    std::fs::remove_file(worktree.join("scratch.txt")).unwrap();
+
     // Its Gate runs in the Effort's Worktree, and a failure sends the Ticket back.
     commit_file(&effort.worktree_path, "bad.txt", "bad\n");
     finish_work(&app, &first).await;
@@ -1658,6 +1744,7 @@ async fn one_ticket_at_a_time_runs_in_the_efforts_worktree_and_its_gates_run_the
             .then_some(())
     })
     .await;
+    ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
 
     git(Path::new(&effort.worktree_path), &["rm", "-q", "bad.txt"]);
     git(

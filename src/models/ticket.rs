@@ -23,6 +23,9 @@ pub struct Ticket {
     /// The patch of its Change, kept once its branch is about to go. Served instead of git's.
     #[serde(skip)]
     pub frozen_patch: Option<String>,
+    /// The Effort branch's commit the Ticket started from, when it works in the Effort's Worktree
+    /// instead of its own. Its Change is measured from here.
+    pub started_from: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -31,6 +34,11 @@ impl Ticket {
     /// The positions of the Tickets blocking this one.
     pub fn blockers(&self) -> Vec<i64> {
         serde_json::from_value(self.blocked_by.clone()).unwrap_or_default()
+    }
+
+    /// Whether the Ticket works in the Effort's Worktree, on the Effort's branch, with no branch of its own.
+    pub fn in_efforts_worktree(&self) -> bool {
+        self.started_from.is_some()
     }
 
     pub fn criteria(&self) -> Vec<String> {

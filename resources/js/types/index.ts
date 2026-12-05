@@ -453,6 +453,10 @@ export type Effort = {
     /** Waiting on the Efforts that block it, before its first Stage: it has no branch, Worktree or Session yet. */
     blocked: boolean;
     blocked_by: ListedEffort[];
+    /** Blocked, with each Effort blocking it merged or ended: the user may start it now. */
+    startable: boolean;
+    /** A line for each Effort that blocked it and was ended without merging. */
+    notices: string[];
     /** The Map that handed the Effort off, and the Decisions of it the Effort rests on. */
     map: { id: number; title: string; decisions: { id: number; title: string; gist: string | null }[] } | null;
 };

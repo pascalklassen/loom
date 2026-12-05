@@ -76,11 +76,19 @@ function HandedOffBy({ map }: { map: NonNullable<Effort['map']> }) {
 function BlockedPanel({ effort }: { effort: Effort }) {
     return (
         <div className="flex max-w-2xl flex-col gap-3 p-4 text-sm">
-            <p>
-                This Effort is Blocked. It has no branch, Worktree or Session yet: once each Effort blocking it has
-                merged or been ended, it can start at its {stageLabels[effort.stages[0]]} Stage, from the Base branch as
-                it is then.
-            </p>
+            {effort.startable ? (
+                <p>
+                    Each Effort blocking this one has merged or been ended. Start it when you are ready: Loom cuts its
+                    branch and Worktree from the Base branch as it is then, and opens its{' '}
+                    {stageLabels[effort.stages[0]]} Stage.
+                </p>
+            ) : (
+                <p>
+                    This Effort is Blocked. It has no branch, Worktree or Session yet: once each Effort blocking it has
+                    merged or been ended, you can start it at its {stageLabels[effort.stages[0]]} Stage, from the Base
+                    branch as it is then.
+                </p>
+            )}
             <ul className="flex flex-col gap-1">
                 {effort.blocked_by.map((blocker) => (
                     <li key={blocker.id} className="flex items-center gap-2">
@@ -174,6 +182,17 @@ export default function Show(props: EffortPageProps) {
     const pickedHere = picked !== null && picked.stage === next?.stage ? picked.choice : null;
     const choice = pickedHere ?? stageDefault();
 
+    const start = () =>
+        router.post(
+            `/efforts/${effort.id}/start`,
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setAdvancing(true),
+                onFinish: () => setAdvancing(false),
+            },
+        );
+
     const advance = (stage: Stage) => {
         const chosen = pickedHere ? { model: pickedHere.model, reasoning_level: pickedHere.reasoningLevel } : {};
 
@@ -248,6 +267,19 @@ export default function Show(props: EffortPageProps) {
                         <ArrowRight data-icon="inline-end" />
                     </Button>
                 )}
+                {waiting && (
+                    <Button
+                        size="sm"
+                        disabled={!effort.startable || advancing || effort.busy !== null}
+                        title={
+                            effort.startable ? undefined : 'Each Effort blocking this one must merge or be ended first'
+                        }
+                        onClick={start}
+                    >
+                        Start Effort
+                        <ArrowRight data-icon="inline-end" />
+                    </Button>
+                )}
                 {!over && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -311,6 +343,17 @@ export default function Show(props: EffortPageProps) {
             </div>
 
             {effort.map !== null && <HandedOffBy map={effort.map} />}
+
+            {effort.notices.map((notice) => (
+                <div
+                    key={notice}
+                    role="status"
+                    className="flex min-h-8 shrink-0 items-center gap-2 border-b bg-muted/40 px-4 py-1.5 text-xs"
+                >
+                    <CircleSlash aria-hidden="true" className="size-3.5 shrink-0" />
+                    {notice}
+                </div>
+            ))}
 
             {effort.ended_at !== null && (
                 <div

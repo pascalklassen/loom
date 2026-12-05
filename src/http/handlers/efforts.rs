@@ -108,6 +108,8 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "stage": effort.stage,
                 "blocked": effort.blocked,
                 "blocked_by": blockers_of(&effort).await?,
+                "startable": efforts::is_startable(&effort).await?,
+                "notices": efforts::ended_blocker_notices(&effort).await?,
                 "map": handed_off_by(&effort).await?,
                 "branch": effort.branch,
                 "busy": effort.busy,
@@ -165,16 +167,7 @@ async fn handed_off_by(effort: &Effort) -> laravel::Result<Option<serde_json::Va
 
 /// The Efforts blocking this one, and how far each has come.
 async fn blockers_of(effort: &Effort) -> laravel::Result<Vec<serde_json::Value>> {
-    let blockers = effort.blockers();
-
-    if blockers.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    Ok(Effort::query()
-        .filter(Effort::id.is_in(blockers))
-        .order_by(Effort::id.asc())
-        .get()
+    Ok(efforts::blockers_of(effort)
         .await?
         .into_iter()
         .map(|blocker| {

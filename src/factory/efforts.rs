@@ -193,6 +193,108 @@ pub(super) async fn hand_off(
     Ok(effort)
 }
 
+/// The Efforts blocking this one, each with whether it is over: merged or Ended.
+pub async fn blockers_of(effort: &Effort) -> laravel::Result<Vec<Effort>> {
+    let blockers = effort.blockers();
+
+    if blockers.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    Effort::query()
+        .filter(Effort::id.is_in(blockers))
+        .order_by(Effort::id.asc())
+        .get()
+        .await
+}
+
+/// A Blocked Effort the user may start: each Effort blocking it has merged or been Ended.
+pub async fn is_startable(effort: &Effort) -> laravel::Result<bool> {
+    if !effort.blocked || effort.is_over() {
+        return Ok(false);
+    }
+
+    Ok(blockers_of(effort).await?.iter().all(Effort::is_over))
+}
+
+/// The lines a Blocked Effort carries for blockers that were Ended rather than merged, so the user
+/// can decide whether it still makes sense.
+pub async fn ended_blocker_notices(effort: &Effort) -> laravel::Result<Vec<String>> {
+    Ok(blockers_of(effort)
+        .await?
+        .into_iter()
+        .filter(|blocker| blocker.ended_at.is_some())
+        .map(|blocker| {
+            format!(
+                "\"{}\", which this Effort waited on, was ended without merging.",
+                blocker.title
+            )
+        })
+        .collect())
+}
+
+/// Starts a Blocked Effort whose blockers have all merged or been Ended: cuts its branch and
+/// Worktree from the Base branch as it is now and opens its Route's first Stage. Only ever the
+/// user's move.
+pub async fn start_blocked(effort_id: i64) -> laravel::Result<()> {
+    let effort = Effort::find_or_fail(effort_id).await?;
+
+    if !effort.blocked || effort.is_over() {
+        laravel::abort!(409, "This Effort isn't waiting to start.");
+    }
+
+    let open: Vec<String> = blockers_of(&effort)
+        .await?
+        .into_iter()
+        .filter(|blocker| !blocker.is_over())
+        .map(|blocker| format!("\"{}\"", blocker.title))
+        .collect();
+
+    if !open.is_empty() {
+        laravel::abort!(
+            409,
+            "This Effort can start once {} has merged or been ended.",
+            open.join(", ")
+        );
+    }
+
+    let project = Project::find_or_fail(effort.project_id).await?;
+
+    if let Some(reason) = project.efforts_refused() {
+        laravel::abort!(409, "{reason}");
+    }
+
+    let config = project_config::load(&project).await;
+
+    step(effort_id, "Starting the Effort", async move {
+        let _guard = lock(effort.id).await?;
+
+        cut_from_base(&project, &config, &effort.branch, &effort.worktree_path).await?;
+        update!(Effort::query().filter(Effort::id.eq(effort.id)) { blocked: false }).await?;
+
+        open_first_stage(&Effort::find_or_fail(effort.id).await?, &config).await
+    })
+    .await
+}
+
+/// Tells the pages of the Blocked Efforts `over` blocks that it merged or was Ended, which may
+/// leave them startable. Loom never starts them itself.
+async fn unblock_dependents(over: &Effort) -> laravel::Result<()> {
+    let hub = hub().await?;
+
+    for dependent in Effort::query()
+        .filter(Effort::project_id.eq(over.project_id) & Effort::blocked.eq(true) & Effort::ended_at.is_null())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|dependent| dependent.blockers().contains(&over.id))
+    {
+        hub.changed("efforts", dependent.id);
+    }
+
+    Ok(())
+}
+
 /// A new Effort's slug, and the branch and Worktree it gets from it.
 fn place(project: &Project, title: &str) -> laravel::Result<(String, String, String)> {
     let slug = format!("{}-{}", slugify(title), laravel::str::random(4).to_lowercase());
@@ -1350,7 +1452,7 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { stage: stage::DONE }).await?;
 
-        Ok(())
+        unblock_dependents(&effort).await
     })
     .await
 }
@@ -1634,7 +1736,7 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
 
         tracker::ended(&effort, &project, &config).await;
 
-        Ok(())
+        unblock_dependents(&effort).await
     })
     .await
 }
@@ -2069,10 +2171,15 @@ pub(super) fn slugify(title: &str) -> String {
     }
 }
 
-/// How the Effort's pending Draft or stuck Ticket shows in lists: it waits on the user.
+/// How the Effort's pending Draft or stuck Ticket shows in lists: it waits on the user. So does a
+/// Blocked Effort that only the user's start holds back.
 pub async fn needs_you(effort: &Effort) -> laravel::Result<bool> {
     if effort.ended_at.is_some() {
         return Ok(false);
+    }
+
+    if is_startable(effort).await? {
+        return Ok(true);
     }
 
     let pending_drafts = Draft::query()

@@ -592,6 +592,11 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
     .to_owned();
     let quick = travelling == route::QUICK;
 
+    // Tickets are cut from the Effort's branch, and join its Worktree, as committed.
+    if moving_to == stage::TICKETS || (moving_to == stage::IMPLEMENT && !quick) {
+        commit_leftover_documents(&effort).await?;
+    }
+
     update!(effort {
         stage: moving_to,
         route: travelling,
@@ -693,6 +698,52 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
     }
 
     hub.changed("efforts", effort.id, effort.user_id);
+
+    Ok(())
+}
+
+/// Commits the glossaries and ADRs the Effort's Grill, Spec or Tickets Session wrote in its
+/// Worktree and left uncommitted. Anything else uncommitted there refuses the move: that is a
+/// Session's work, not Loom's to commit.
+async fn commit_leftover_documents(effort: &Effort) -> laravel::Result<()> {
+    let worktree = &effort.worktree_path;
+    let _writing = worktree_lock(worktree).await?;
+    let uncommitted = git::uncommitted_paths(worktree).await?;
+    let (documents, others): (Vec<&str>, Vec<&str>) = uncommitted
+        .iter()
+        .map(String::as_str)
+        .partition(|path| super::triage::is_document(path));
+
+    if !others.is_empty() {
+        laravel::abort!(
+            409,
+            "The Effort's Worktree has uncommitted changes that aren't glossaries or ADRs: {}. Commit or \
+             discard them first.",
+            others.join(", ")
+        );
+    }
+
+    if documents.is_empty() {
+        return Ok(());
+    }
+
+    git::output(worktree, &[&["add", "--all", "--"], documents.as_slice()].concat()).await?;
+    git::output_as(
+        &git::Author::of_user(effort.user_id).await?,
+        worktree,
+        &[
+            git::AS_LOOM.as_slice(),
+            &[
+                "commit",
+                "--quiet",
+                "--no-verify",
+                "--message",
+                &format!("docs: the glossary and ADRs of {}", effort.title),
+            ],
+        ]
+        .concat(),
+    )
+    .await?;
 
     Ok(())
 }

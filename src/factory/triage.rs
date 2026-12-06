@@ -822,10 +822,10 @@ async fn commit_documents(triage: &Triage, message: &str) -> laravel::Result<boo
 
     git::output(worktree, &["reset", "--quiet", "--mixed", &triage.forked_from]).await?;
 
-    let status = git::output(worktree, &["status", "--porcelain", "-z", "--untracked-files=all"]).await?;
-    let documents: Vec<&str> = status
-        .split('\0')
-        .filter_map(|entry| entry.get(3..))
+    let uncommitted = git::uncommitted_paths(worktree).await?;
+    let documents: Vec<&str> = uncommitted
+        .iter()
+        .map(String::as_str)
         .filter(|path| is_document(path))
         .collect();
 
@@ -844,8 +844,9 @@ async fn commit_documents(triage: &Triage, message: &str) -> laravel::Result<boo
     Ok(true)
 }
 
-/// A file a Triage may land: an `.out-of-scope/` record, a glossary, or an ADR.
-fn is_document(path: &str) -> bool {
+/// A document: an `.out-of-scope/` record, a glossary, or an ADR. All a Triage may land, and what
+/// Loom commits for an Effort's Sessions before its Tickets are cut.
+pub(super) fn is_document(path: &str) -> bool {
     let path = path.trim_matches('"');
     let name = path.rsplit('/').next().unwrap_or(path);
 

@@ -2,8 +2,8 @@ mod support;
 
 use std::path::PathBuf;
 
-use app::models::Profile;
 use app::models::session::state;
+use app::models::{Profile, User};
 use app::sessions::Logins;
 use app::sessions::logins::{Login, state as login};
 use laravel::model::create;
@@ -20,6 +20,7 @@ async fn profile(name: &str, logged_in: bool) -> (Profile, PathBuf) {
     }
 
     let profile = create!(Profile {
+        user_id: (User::find_implicit().await.unwrap().id),
         name: name,
         config_dir: (dir.display().to_string()),
         current: true,

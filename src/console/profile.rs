@@ -7,7 +7,7 @@ use laravel::model::{create, update};
 
 use crate::config::loom::Loom;
 use crate::console::theme;
-use crate::models::{Profile, Session, UsageSample};
+use crate::models::{Profile, Session, UsageSample, User};
 
 /// What `--from` copies into a new Profile: its setup, never its login, Sessions or history.
 const SETUP: [&str; 4] = ["settings.json", "CLAUDE.md", "skills", "plugins"];
@@ -51,6 +51,7 @@ pub async fn add(
     };
 
     let adopted = dir.is_some();
+    let user = User::find_implicit().await?;
     let first = Profile::query().count().await? == 0;
 
     let profile = match dir {
@@ -68,6 +69,7 @@ pub async fn add(
             }
 
             create!(Profile {
+                user_id: user.id,
                 name: name.as_str(),
                 config_dir: config_dir,
                 current: first,
@@ -81,6 +83,7 @@ pub async fn add(
             // its folder the Profile is never registered.
             let id = laravel::db::transaction(async |_| {
                 let profile = create!(Profile {
+                    user_id: user.id,
                     name: name.as_str(),
                     config_dir: laravel::str::uuid().to_string(),
                     current: first,

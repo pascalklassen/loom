@@ -1,7 +1,7 @@
 mod support;
 
 use app::models::session::state;
-use app::models::{ChangedFile, Project, Session, WaitingPoint};
+use app::models::{ChangedFile, Project, Session, User, WaitingPoint};
 use app::sessions::SessionHub;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -556,6 +556,7 @@ async fn a_file_too_large_to_keep_is_listed_without_its_contents(app: Applicatio
 #[laravel::test]
 async fn a_session_from_before_loom_kept_changes_says_so(app: Application) {
     let session = create!(Session {
+        user_id: (User::find_implicit().await.unwrap().id),
         kind: "chat",
         title: "Before Changes",
         cwd: "C:/somewhere",

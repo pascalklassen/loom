@@ -116,6 +116,8 @@ impl UsageState {
 }
 
 pub struct NewSession {
+    /// The User whose work the Session is.
+    pub user_id: i64,
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
@@ -207,6 +209,7 @@ impl SessionHub {
     pub async fn create(&self, new: NewSession) -> laravel::Result<Session> {
         let profile_id = Profile::current_id().await?;
         let session = create!(Session {
+            user_id: new.user_id,
             profile_id: profile_id,
             project_id: new.project_id,
             effort_id: new.effort_id,

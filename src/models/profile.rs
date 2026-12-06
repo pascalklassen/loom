@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Profile {
     pub id: i64,
+    pub user_id: i64,
     pub name: String,
     pub config_dir: String,
     /// Whether new Sessions start under this Profile. At most one Profile is current.

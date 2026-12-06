@@ -5,7 +5,7 @@ use std::path::Path;
 use app::models::effort::{route, stage};
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
-use app::models::{Draft, Effort, GateRun, Project, Session, Ticket, WaitingPoint};
+use app::models::{Draft, Effort, GateRun, Project, Session, Ticket, User, WaitingPoint};
 use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
 use laravel::model::{create, update};
@@ -779,6 +779,7 @@ async fn efforts_from_before_routes_are_full(app: Application) {
 
     // Written as Loom wrote Efforts before they had a Route: the column's default fills it in.
     let effort = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Old work",
         idea: "",

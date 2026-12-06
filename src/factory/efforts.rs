@@ -17,7 +17,7 @@ use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
 use crate::models::waiting_point::status as waiting_status;
-use crate::models::{Draft, Effort, GateRun, Profile, Project, Session, Ticket, TranscriptEvent, WaitingPoint};
+use crate::models::{Draft, Effort, GateRun, Profile, Project, Session, Ticket, TranscriptEvent, User, WaitingPoint};
 use crate::sessions::{Answer, NewSession, SessionHub};
 use crate::updates::Updates;
 
@@ -104,6 +104,7 @@ pub struct Start<'a> {
 /// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home. One
 /// started from an Issue of the Project's Tracker says so on the Issue, which closes when it merges.
 pub async fn start(
+    user: &User,
     project: &Project,
     start: Start<'_>,
     choice: Option<ModelChoice>,
@@ -128,6 +129,7 @@ pub async fn start(
     cut_from_base(project, &config, &place.branch, &place.worktree).await?;
 
     let effort = create!(Effort {
+        user_id: user.id,
         project_id: project.id,
         title: start.title,
         idea: start.idea,
@@ -166,6 +168,8 @@ pub(super) struct HandedOff<'a> {
     pub idea: &'a str,
     pub route: &'a str,
     pub map_id: i64,
+    /// The Map's User, whom the Effort belongs to.
+    pub user_id: i64,
     pub decision_ids: Vec<i64>,
     pub blocked_by: Vec<i64>,
 }
@@ -185,6 +189,7 @@ pub(super) async fn hand_off(
     }
 
     let effort = create!(Effort {
+        user_id: handed.user_id,
         project_id: project.id,
         title: handed.title,
         idea: handed.idea,
@@ -2008,6 +2013,7 @@ async fn open_session(
     };
 
     create_session(NewSession {
+        user_id: effort.user_id,
         project_id: Some(effort.project_id),
         effort_id: Some(effort.id),
         ticket_id,

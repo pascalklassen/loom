@@ -1,14 +1,15 @@
 mod support;
 
 use app::models::session::state;
-use app::models::{Profile, Session, UsageSample};
+use app::models::{Profile, Session, UsageSample, User};
 use app::sessions::SessionHub;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use support::{eventually, latest_session, session_in_state, transcript};
+use support::{database_from_before_ownership, eventually, latest_session, session_in_state, transcript};
 
 async fn profile(name: &str, current: bool) -> Profile {
     create!(Profile {
+        user_id: (User::find_implicit().await.unwrap().id),
         name: name,
         config_dir: (format!("C:/profiles/{name}")),
         current: current,
@@ -157,6 +158,7 @@ fn folder(name: &str) -> std::path::PathBuf {
 
 async fn session_from_before_profiles(claude_session_id: &str) -> Session {
     create!(Session {
+        user_id: (User::find_implicit().await.unwrap().id),
         kind: "chat",
         title: "Before Profiles",
         cwd: "C:/somewhere",
@@ -266,6 +268,27 @@ async fn a_blank_name_is_refused(app: Application) {
         .assert_invalid(&["name"]);
 }
 
+/// The terminal acts for the desktop's one User: on a Served Loom, Users add Profiles in the browser.
+#[laravel::test]
+async fn a_profile_added_in_the_terminal_belongs_to_the_implicit_user(app: Application) {
+    create!(User::factory() { name: "Ada" }).await.unwrap();
+
+    app.command_args([
+        "profile:add",
+        "personal",
+        "--dir",
+        &folder("owned").display().to_string(),
+    ])
+    .await
+    .assert_successful();
+
+    let personal = Profile::first_where(Profile::name.eq("personal"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(personal.user_id, User::find_implicit().await.unwrap().id);
+}
+
 #[laravel::test]
 async fn a_config_dir_is_adopted_by_one_profile_only(app: Application) {
     let config_dir = folder("shared").display().to_string();
@@ -313,6 +336,8 @@ async fn models_and_skills_follow_the_current_profile(app: Application) {
 
 /// Puts the database back as it was before Accounts became Profiles, with what a desktop had.
 async fn database_from_before_the_rename() {
+    database_from_before_ownership().await;
+
     let db = laravel::db::default_connection().unwrap();
     for sql in [
         "alter table profiles rename to accounts",

@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
@@ -5,7 +6,7 @@ use serde_json::json;
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{changes, efforts, estimates, maps, retros, tracker};
 use crate::models::effort::{route, stage};
-use crate::models::{Draft, Effort, GateRun, Map, Profile, Project, Session};
+use crate::models::{Draft, Effort, GateRun, Map, Profile, Project, Session, User};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -29,7 +30,11 @@ pub struct NewEffort {
 }
 
 /// Starts an Effort in the Project and opens its first Stage: Grill, or Diagnose for a bug.
-pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    Valid(input): Valid<NewEffort>,
+) -> laravel::Result<Redirect> {
     let architecture = input.architecture.unwrap_or(false);
     let title = match input.title.as_deref().map(str::trim).filter(|title| !title.is_empty()) {
         Some(title) => title,
@@ -48,6 +53,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
     });
 
     match efforts::start(
+        &user,
         &project,
         efforts::Start {
             title,

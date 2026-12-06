@@ -5,8 +5,8 @@ use std::path::Path;
 use app::models::decision::{kind as decision_kind, state as decision_state};
 use app::models::map::state as map_state;
 use app::models::session::{kind, state};
-use app::models::{Decision, Draft, Effort, Map, Project, Session};
-use laravel::model::update;
+use app::models::{Decision, Draft, Effort, Map, Project, Session, User};
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, latest_session, plain_folder, repository, session_in_state, transcript};
@@ -2174,6 +2174,31 @@ async fn approving_the_efforts_merges_the_maps_documents_into_the_base_branch_an
     assert_eq!(Effort::find_or_fail(loader.id).await.unwrap().ended_at, None);
     assert_ne!(Session::find_or_fail(grill.id).await.unwrap().state, state::ENDED);
     assert!(Path::new(&loader.worktree_path).exists());
+}
+
+#[laravel::test]
+async fn the_efforts_a_map_hands_off_and_their_sessions_are_the_maps_users(app: Application) {
+    let (map, hand_off) = handed_off(&app, "hand-over-owner").await;
+    let ada = create!(User::factory() { name: "Ada" }).await.unwrap();
+    update!(Map::query().filter(Map::id.eq(map.id)) { user_id: ada.id })
+        .await
+        .unwrap();
+
+    approve_efforts(
+        &app,
+        &map,
+        &hand_off,
+        json!([
+            proposed("Plugin loader", "quick", &["Plugin API shape"], &[]),
+            proposed("Manifest checks", "quick", &["Plugin manifest"], &[1]),
+        ]),
+    )
+    .await;
+
+    let loader = effort_titled(map.id, "Plugin loader").await;
+    let checks = effort_titled(map.id, "Manifest checks").await;
+    assert_eq!((loader.user_id, checks.user_id), (ada.id, ada.id));
+    assert_eq!(first_session_of(loader.id).await.user_id, ada.id);
 }
 
 #[laravel::test]

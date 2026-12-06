@@ -1,9 +1,10 @@
+use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::prelude::*;
 
 use crate::config::loom::Loom;
-use crate::models::Project;
 use crate::models::session::{PERMISSION_MODES, kind};
+use crate::models::{Project, User};
 use crate::sessions::{NewSession, SessionHub};
 
 #[laravel::input]
@@ -19,6 +20,7 @@ pub struct NewChat {
 }
 
 pub async fn store(
+    Authenticated(user): Authenticated<User>,
     hub: Inject<SessionHub>,
     loom: Section<Loom>,
     Valid(input): Valid<NewChat>,
@@ -60,6 +62,7 @@ pub async fn store(
 
     let session = hub
         .create(NewSession {
+            user_id: user.id,
             project_id: project.map(|project| project.id),
             effort_id: None,
             ticket_id: None,

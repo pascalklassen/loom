@@ -9,6 +9,8 @@ use super::{ChangedFile, Decision, Effort, Map, Profile, Ticket, Triage};
 #[model(table = "loom_sessions")]
 pub struct Session {
     pub id: i64,
+    /// The User whose work this is: a Chat's, or the User of the Effort, Map, Triage or Retro.
+    pub user_id: i64,
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,

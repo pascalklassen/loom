@@ -1,8 +1,9 @@
+use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
 use super::back;
 use crate::factory::triage;
-use crate::models::Project;
+use crate::models::{Project, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -12,8 +13,12 @@ pub struct NewTriage {
 }
 
 /// Triages an Issue in a Session of its own, or carries on with the one already triaging it.
-pub async fn store(project: Project, Valid(input): Valid<NewTriage>) -> laravel::Result<Redirect> {
-    match triage::start(&project, input.issue).await {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    Valid(input): Valid<NewTriage>,
+) -> laravel::Result<Redirect> {
+    match triage::start(&user, &project, input.issue).await {
         Ok(session) => Ok(Redirect::to(format!("/sessions/{}", session.id))),
         Err(error) => back(Err(error)),
     }

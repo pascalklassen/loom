@@ -158,3 +158,31 @@ pub fn plain_folder(name: &str) -> PathBuf {
 
     path
 }
+
+/// Puts the database back as it was before work belonged to a User.
+pub async fn database_from_before_ownership() {
+    let db = laravel::db::default_connection().unwrap();
+
+    for table in [
+        "profiles",
+        "loom_sessions",
+        "efforts",
+        "maps",
+        "triages",
+        "retros",
+        "releases",
+    ] {
+        db.schema()
+            .alter(table, |blueprint| {
+                blueprint.drop_index(format!("{table}_user_id_index"));
+                blueprint.drop_column("user_id");
+            })
+            .await
+            .unwrap();
+    }
+
+    db.query("delete from migrations where migration like '%add_user_id_to_work'")
+        .statement()
+        .await
+        .unwrap();
+}

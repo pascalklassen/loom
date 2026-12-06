@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use laravel::process::{Process, ProcessResult};
 
 use super::github::Identity;
+use crate::models::User;
 
 /// Arguments that make a commit Loom's own, whoever's git it runs in.
 pub const AS_LOOM: [&str; 4] = ["-c", "user.name=Loom", "-c", "user.email=loom@localhost"];
@@ -16,13 +17,57 @@ pub const QUIET: [(&str, &str); 3] = [
     ("GCM_INTERACTIVE", "never"),
 ];
 
+/// Whose name the commits a git command makes carry: the User whose work they are. The implicit
+/// User authors nothing of their own, so the desktop's commits stay as they always were: Loom's
+/// where the command says so, else the machine's own git identity.
+#[derive(Clone, Debug, Default)]
+pub struct Author(Option<(String, String)>);
+
+impl Author {
+    pub fn of(user: &User) -> Self {
+        Author((!user.implicit).then(|| (user.name.clone(), user.email.clone())))
+    }
+
+    pub async fn find(user_id: i64) -> laravel::Result<Self> {
+        Ok(Self::of(&User::find_or_fail(user_id).await?))
+    }
+
+    /// The environment that authors and commits as the User, which wins over any `user.name` and
+    /// `user.email`, `AS_LOOM`'s among them.
+    fn envs(&self) -> Vec<(&'static str, &str)> {
+        match &self.0 {
+            Some((name, email)) => vec![
+                ("GIT_AUTHOR_NAME", name.as_str()),
+                ("GIT_AUTHOR_EMAIL", email.as_str()),
+                ("GIT_COMMITTER_NAME", name.as_str()),
+                ("GIT_COMMITTER_EMAIL", email.as_str()),
+            ],
+            None => Vec::new(),
+        }
+    }
+}
+
 pub async fn run(cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
     git(cwd, arguments).run().await
 }
 
-/// Runs a git command that reads `input` on its standard input.
-pub async fn run_with_input(cwd: &str, arguments: &[&str], input: &str) -> laravel::Result<ProcessResult> {
-    git(cwd, arguments).input(input.as_bytes().to_vec()).run().await
+/// Runs a git command whose commits `author` makes.
+pub async fn run_as(author: &Author, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+    git(cwd, arguments).envs(author.envs()).run().await
+}
+
+/// Runs a git command whose commits `author` makes, reading `input` on its standard input.
+pub async fn run_with_input_as(
+    author: &Author,
+    cwd: &str,
+    arguments: &[&str],
+    input: &str,
+) -> laravel::Result<ProcessResult> {
+    git(cwd, arguments)
+        .envs(author.envs())
+        .input(input.as_bytes().to_vec())
+        .run()
+        .await
 }
 
 fn git(cwd: &str, arguments: &[&str]) -> Process {
@@ -62,9 +107,16 @@ const GITHUB_HELPER: &str = "credential.https://github.com.helper";
 
 /// Runs a git command that must succeed and returns what it printed.
 pub async fn output(cwd: &str, arguments: &[&str]) -> laravel::Result<String> {
-    let result = run(cwd, arguments).await?.ensure_successful()?;
+    output_of(run(cwd, arguments).await?)
+}
 
-    Ok(result.output().trim().to_owned())
+/// Runs a git command whose commits `author` makes, which must succeed, and returns what it printed.
+pub async fn output_as(author: &Author, cwd: &str, arguments: &[&str]) -> laravel::Result<String> {
+    output_of(run_as(author, cwd, arguments).await?)
+}
+
+fn output_of(result: ProcessResult) -> laravel::Result<String> {
+    Ok(result.ensure_successful()?.output().trim().to_owned())
 }
 
 /// The root of the repository `path` is in, if it is in one.

@@ -3880,3 +3880,52 @@ async fn a_served_user_drives_their_own_effort(app: Application) {
         .assert_redirect();
     assert!(settled(effort.id).await.ended_at.is_some());
 }
+
+#[laravel::test(app = served)]
+async fn a_served_users_effort_commits_carry_their_name_and_email(app: Application) {
+    let ada = user("Ada").await;
+    let path = repository("authored");
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().expect("a Project");
+    app.post(format!("/projects/{}/efforts", project.id))
+        .acting_as(&ada)
+        .json(json!({ "title": "Add a greeting", "idea": "Say hello.", "route": "full" }))
+        .await
+        .assert_redirect();
+    let effort = Effort::query().first().await.unwrap().expect("an Effort");
+    let grill = session_in_state(session_of(effort.id, kind::GRILL).await.id, state::IDLE).await;
+
+    app.post(format!("/efforts/{}/advance", effort.id))
+        .acting_as(&ada)
+        .json(json!({ "stage": "spec" }))
+        .await
+        .assert_redirect();
+    session_in_state(grill.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "No greeting." }),
+    )
+    .await;
+    let draft = pending_draft(effort.id, "spec").await;
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    let effort = settled(effort.id).await;
+    assert_eq!(effort.error, None);
+
+    assert_eq!(
+        git(
+            Path::new(&effort.worktree_path),
+            &["log", "-1", "--format=%an <%ae>, %cn <%ce>: %s"]
+        ),
+        "Ada <ada@example.com>, Ada <ada@example.com>: docs: publish the Spec of Greeting"
+    );
+}

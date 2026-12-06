@@ -483,7 +483,12 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
 
         if let Some(tag) = &release.tag {
             doing(release_id, "Tagging").await?;
-            git::output(&worktree, &["tag", "--force", "--annotate", tag, "--message", tag]).await?;
+            git::output_as(
+                &git::Author::find(release.user_id).await?,
+                &worktree,
+                &["tag", "--force", "--annotate", tag, "--message", tag],
+            )
+            .await?;
             git::output(&worktree, &["push", "origin", &format!("refs/tags/{tag}")]).await?;
         }
 
@@ -579,7 +584,8 @@ async fn version_commit(release: &Release, versioning: &Versioning, worktree: &s
     }
 
     git::output(worktree, &["add", "-A"]).await?;
-    git::output(
+    git::output_as(
+        &git::Author::find(release.user_id).await?,
         worktree,
         &[
             "commit",

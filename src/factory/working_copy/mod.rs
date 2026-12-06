@@ -12,6 +12,7 @@ use serde::Serialize;
 pub use git::GitCopy;
 pub use svn::SvnCopy;
 
+use crate::factory::git::Author;
 use crate::factory::github::Identity;
 use crate::folders;
 
@@ -172,10 +173,11 @@ impl WorkingCopy {
     }
 
     /// Commits exactly the given files with the message, and returns the new revision: a short
-    /// commit hash in git, `r42` in SVN. In SVN this already publishes them.
-    pub async fn commit(&self, entries: &[Entry], message: &str) -> Result<String, Unpublished> {
+    /// commit hash in git, `r42` in SVN. In SVN this already publishes them, under the server's
+    /// own svn credentials, whoever `author` is.
+    pub async fn commit(&self, author: &Author, entries: &[Entry], message: &str) -> Result<String, Unpublished> {
         match self {
-            Self::Git(git) => git.commit(entries, message).await.map_err(Unpublished::failed),
+            Self::Git(copy) => copy.commit(author, entries, message).await.map_err(Unpublished::failed),
             Self::Svn(svn) => svn.commit(entries, message).await,
         }
     }

@@ -122,7 +122,12 @@ impl GitCopy {
 
     /// Stages and commits exactly the given paths, a rename with where it came from, leaving
     /// anything else staged as it was.
-    pub(super) async fn commit(&self, entries: &[Entry], message: &str) -> Result<String, String> {
+    pub(super) async fn commit(
+        &self,
+        author: &git::Author,
+        entries: &[Entry],
+        message: &str,
+    ) -> Result<String, String> {
         let mut paths: Vec<&str> = Vec::new();
         for entry in entries {
             paths.push(&entry.path);
@@ -137,7 +142,8 @@ impl GitCopy {
             .map_err(|error| error.to_string())
             .and_then(failure)?;
 
-        let committed = git::run_with_input(
+        let committed = git::run_with_input_as(
+            author,
             &self.root,
             &[
                 "--literal-pathspecs",

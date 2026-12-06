@@ -1038,6 +1038,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
     let hub = hub().await?;
+    let author = git::Author::find(effort.user_id).await?;
 
     let (Some(worktree), Some(session_id)) = (ticket.worktree_path.clone(), ticket.session_id) else {
         return Err(laravel::Error::msg("the Ticket has no Worktree"));
@@ -1065,7 +1066,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     // Other Tickets may have landed since this one was cut, so it is brought up to date before
     // its Gates run on what will actually be merged. A Ticket on the Effort's branch already is.
     let merged = match &ticket.branch {
-        Some(_) => Some(git::run(&worktree, &["merge", "--no-edit", &effort.branch]).await?),
+        Some(_) => Some(git::run_as(&author, &worktree, &["merge", "--no-edit", &effort.branch]).await?),
         None => None,
     };
 
@@ -1111,7 +1112,8 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     if let Some(branch) = &ticket.branch {
         let _writing = worktree_lock(&effort.worktree_path).await?;
 
-        git::output(
+        git::output_as(
+            &author,
             &effort.worktree_path,
             &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", branch]].concat(),
         )
@@ -1300,6 +1302,8 @@ pub async fn change_bump(mut effort: Effort, bump: Bump) -> laravel::Result<()> 
 /// A branch on its way to the Base branch, and the Worktree it is checked out in: an Effort's, or
 /// any other branch Loom cut from the Base branch.
 pub(super) struct Landing<'a> {
+    /// Whose work the branch is, who authors the commits that land it.
+    pub user_id: i64,
     pub branch: &'a str,
     pub worktree: &'a str,
     /// Whose runs of the Merge Gates these are.
@@ -1314,6 +1318,7 @@ pub(super) struct Landing<'a> {
 
 fn landing(effort: &Effort) -> Landing<'_> {
     Landing {
+        user_id: effort.user_id,
         branch: &effort.branch,
         worktree: &effort.worktree_path,
         checked: merge_gates_of(effort.id),
@@ -1614,6 +1619,7 @@ async fn merge_pull_request(
 /// conflicts is undone, leaving the checkout as it was.
 async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     let _changing = checkout::changing(&project.path);
+    let author = git::Author::find(landing.user_id).await?;
     let message = ["-m", landing.message.as_str()];
     let branch = landing.branch;
 
@@ -1621,12 +1627,12 @@ async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &Projec
         "squash" => {
             async {
                 git::output(&project.path, &["merge", "--squash", branch]).await?;
-                git::output(&project.path, &[&["commit"], message.as_slice()].concat()).await
+                git::output_as(&author, &project.path, &[&["commit"], message.as_slice()].concat()).await
             }
             .await
         }
         "rebase" => {
-            if let Err(error) = git::output(landing.worktree, &["rebase", &config.base_branch]).await {
+            if let Err(error) = git::output_as(&author, landing.worktree, &["rebase", &config.base_branch]).await {
                 let _ = git::run(landing.worktree, &["rebase", "--abort"]).await;
 
                 return Err(conflict(branch, &config.base_branch, error));
@@ -1635,7 +1641,8 @@ async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &Projec
             git::output(&project.path, &["merge", "--ff-only", branch]).await
         }
         _ => {
-            git::output(
+            git::output_as(
+                &author,
                 &project.path,
                 &[&["merge", "--no-ff"], message.as_slice(), &[branch]].concat(),
             )
@@ -1713,7 +1720,8 @@ pub(super) async fn land_in_folder(
     let merged = {
         let _writing = worktree_lock(worktree).await?;
         let message = "Merge the folder's latest Snapshot";
-        let merged = git::run(
+        let merged = git::run_as(
+            &git::Author::find(landing.user_id).await?,
             worktree,
             &[
                 git::AS_LOOM.as_slice(),

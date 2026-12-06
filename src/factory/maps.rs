@@ -231,6 +231,7 @@ async fn hand_over(map: Map, draft: Draft) -> laravel::Result<()> {
 /// local Merge, or into a Folder Project's folder.
 async fn land_documents(map: &Map, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     let mut landing = Landing {
+        user_id: map.user_id,
         branch: &map.branch,
         worktree: &map.worktree_path,
         checked: gates::Checked::Map(map.id),
@@ -808,6 +809,7 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
     };
 
     let owner = map.user_id;
+    let author = git::Author::find(owner).await?;
     let project = Project::find_or_fail(map.project_id).await?;
     let hub = hub().await?;
     let mut note_path = None;
@@ -821,7 +823,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
 
     if !git::uncommitted(&worktree).await?.is_empty() {
         git::output(&worktree, &["add", "--all"]).await?;
-        git::output(
+        git::output_as(
+            &author,
             &worktree,
             &[git::AS_LOOM.as_slice(), &["commit", "--quiet", "--message", &message]].concat(),
         )
@@ -839,7 +842,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
     } else {
         // Other Decisions may have joined the Map's branch since this one was cut, so it is
         // brought up to date here first, where a conflict is the Decision Session's to resolve.
-        let merged = git::run(
+        let merged = git::run_as(
+            &author,
             &worktree,
             &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &map.branch]].concat(),
         )
@@ -863,7 +867,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
 
         let _writing = worktree_lock(&map.worktree_path).await?;
 
-        git::output(
+        git::output_as(
+            &author,
             &map.worktree_path,
             &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &branch]].concat(),
         )

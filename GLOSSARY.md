@@ -57,12 +57,20 @@ The locally installed Claude agent, with its own login, plugins and permissions,
 _Avoid_: The CLI, the model
 
 **Profile**:
-A Claude login that Claude Code runs under, a whole config dir with its own subscription, Usage limit, plugins and settings. Its owner names it and can rename it. A Profile *logs in*, to Claude.
+A Claude login that Claude Code runs under, with its own subscription, Usage limit, plugins and settings. The user names it and can rename it. In a Served Loom, each Profile is one User's own, and only they see it and start Sessions under it.
 _Avoid_: Account, login, user
 
 **Current Profile**:
-The Profile that new Sessions start under, in Loom and in the terminal alike. A Session keeps the Profile it started under for good.
+The Profile that new Sessions start under, in Loom and in the terminal alike. A Session keeps the Profile it started under for good. In a Served Loom, each User has a Current Profile of their own.
 _Avoid_: Active profile, default profile, current account
+
+**Served Loom**:
+Loom running headless on a server, which several Users reach from their browsers and must sign in to. The Loom installed as a desktop app has no Users and asks nobody to sign in.
+_Avoid_: Web version, hosted mode, server mode
+
+**User**:
+A person who signs in to a Served Loom, and publishes their work to GitHub as themselves. Every User sees every Project, and every Project's Issues and Releases, but only their own Profiles, Chats, Efforts, Maps, Triages and Retros. No User is above another. Signing in and out is a User's; logging in is only ever a Profile's, to Claude.
+_Avoid_: Account, member, login
 
 **Reasoning level**:
 How hard Claude Code thinks before it answers, from low to max, chosen alongside the model. Each model supports its own set of levels, and some support none.
@@ -91,7 +99,7 @@ One resumable Claude Code conversation. A Chat is one Session, and so are the Tr
 _Avoid_: Run, thread
 
 **Chat**:
-A free-form conversation with Claude Code, with no Stages. It belongs to a Project or to none.
+A free-form conversation with Claude Code, with no Stages. It belongs to a Project or to none. In a Served Loom, only the User who started it sees it.
 _Avoid_: Conversation
 
 **Effort**:
@@ -181,7 +189,7 @@ Something that waits for the user's approval before Loom acts on it: a Spec, a s
 _Avoid_: Proposal, submission
 
 **Release**:
-A numbered version of a Project that the user cuts, bundling every Effort merged into the Base branch since the previous Release. Loom tags it, writes its Release notes and publishes it with its Artifacts.
+A numbered version of a Project that the user cuts, bundling every Effort merged into the Base branch since the previous Release. Loom tags it, writes its Release notes and publishes it with its Artifacts. In a Served Loom, every User sees a Release, and only the User who cut it drives it.
 _Avoid_: Deploy, ship, publish
 
 **Version**:

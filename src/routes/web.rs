@@ -7,11 +7,22 @@ use crate::http::handlers::{
     events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, profile_logins, profiles,
     project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals, release_retries,
     releases, session_changes, session_commit_messages, session_commits, session_events, session_interrupts,
-    session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions,
+    session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions, sign_ins,
     snapshot_folders, ticket_changes, triages, update_installations, waiting_points,
 };
+use crate::http::middleware::RequireUser;
 
 pub fn routes(route: &mut Router) {
+    route
+        .get("/sign-in", sign_ins::create)
+        .without_middleware::<RequireUser>();
+    route
+        .post("/sign-in", sign_ins::store)
+        .without_middleware::<RequireUser>();
+    route
+        .delete("/sign-in", sign_ins::destroy)
+        .without_middleware::<RequireUser>();
+
     route.get("/", home::show);
     route.get("/events", events::index);
 

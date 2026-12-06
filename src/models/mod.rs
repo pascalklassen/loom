@@ -13,6 +13,7 @@ pub mod ticket;
 pub mod transcript_event;
 pub mod triage;
 pub mod usage_sample;
+pub mod user;
 pub mod waiting_point;
 
 pub use changed_file::ChangedFile;
@@ -30,4 +31,5 @@ pub use ticket::Ticket;
 pub use transcript_event::TranscriptEvent;
 pub use triage::Triage;
 pub use usage_sample::UsageSample;
+pub use user::{User, UserFactory};
 pub use waiting_point::WaitingPoint;

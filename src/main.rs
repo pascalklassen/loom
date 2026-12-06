@@ -8,7 +8,7 @@ use laravel::config::Env;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
-    let Some(installation) = Installation::of_this_cli() else {
+    let Some(installation) = Installation::of_this_cli().filter(|_| !is_served()) else {
         return app::configure().run();
     };
 
@@ -33,4 +33,9 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// A Served Loom runs headless, so it never opens or acts as the desktop app.
+fn is_served() -> bool {
+    std::env::var("LOOM_SERVED").is_ok_and(|served| matches!(served.trim(), "true" | "1"))
 }

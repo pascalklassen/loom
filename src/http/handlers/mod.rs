@@ -43,6 +43,8 @@ pub mod session_pulls;
 pub mod session_pushes;
 pub mod session_retros;
 pub mod sessions;
+pub mod settings;
+pub mod settings_passwords;
 pub mod shutdowns;
 pub mod sign_ins;
 pub mod snapshot_folders;

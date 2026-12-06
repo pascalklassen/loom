@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { FolderGit2, SquarePen } from 'lucide-react';
+import { FolderGit2, Settings, SquarePen } from 'lucide-react';
 import { LoomLogo } from '@/components/Logo';
 import { ProfileSwitcher } from '@/components/ProfileSwitcher';
 import { LoginDialog, LoginNotice } from '@/components/Login';
@@ -197,7 +197,15 @@ export function AppSidebar() {
                 </p>
                 {loom?.served && page.props.user && (
                     <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
-                        <span className="truncate">{page.props.user.name}</span>
+                        <Link
+                            href="/settings"
+                            title="Settings"
+                            aria-current={path === '/settings' ? 'page' : undefined}
+                            className="flex min-w-0 items-center gap-1.5 hover:text-foreground"
+                        >
+                            <Settings className="size-3.5 shrink-0" />
+                            <span className="truncate">{page.props.user.name}</span>
+                        </Link>
                         <Link
                             href="/sign-in"
                             method="delete"

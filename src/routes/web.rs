@@ -7,8 +7,8 @@ use crate::http::handlers::{
     events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, profile_logins, profiles,
     project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals, release_retries,
     releases, session_changes, session_commit_messages, session_commits, session_events, session_interrupts,
-    session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions, sign_ins,
-    snapshot_folders, ticket_changes, triages, update_installations, waiting_points,
+    session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions, settings,
+    settings_passwords, sign_ins, snapshot_folders, ticket_changes, triages, update_installations, waiting_points,
 };
 use crate::http::middleware::RequireUser;
 
@@ -35,6 +35,10 @@ pub fn routes(route: &mut Router) {
     route.put("/profiles/{profile}/login", profile_logins::update);
     route.delete("/profiles/{profile}/login", profile_logins::destroy);
     route.put("/current-profile", current_profiles::update);
+
+    route.get("/settings", settings::edit);
+    route.put("/settings", settings::update);
+    route.put("/settings/password", settings_passwords::update);
 
     route.post("/update/installation", update_installations::store);
     route.delete("/update/installation", update_installations::destroy);

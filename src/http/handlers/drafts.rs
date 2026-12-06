@@ -1,9 +1,10 @@
+use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
 use super::back;
 use crate::factory::{efforts, maps, retros, triage};
-use crate::models::Draft;
 use crate::models::draft::kind;
+use crate::models::{Draft, Session, SessionPolicy, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -17,7 +18,13 @@ pub struct Decision {
 
 /// Approves a Draft, of an Effort, a Map, a Triage or proposed Issues, or sends it back with the
 /// user's comment.
-pub async fn update(draft: Draft, Valid(input): Valid<Decision>) -> laravel::Result<Redirect> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    draft: Draft,
+    Valid(input): Valid<Decision>,
+) -> laravel::Result<Redirect> {
+    let session = Session::find_or_fail(draft.session_id).await?;
+    user.authorize(SessionPolicy::drive, &session).await?;
     let approve = input.decision == "approve";
 
     if !approve

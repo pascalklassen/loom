@@ -635,8 +635,8 @@ export type ListedIssue = {
 };
 
 export type IssueNeedingTriage = ListedIssue & {
-    /** Its running Triage, if one is. */
-    triage: { id: number; session_id: number | null; busy: string | null } | null;
+    /** Its running Triage, if one is. Another User's has no Session to open. */
+    triage: { mine: boolean; session_id: number | null; busy: string | null } | null;
 };
 
 export type ReadyIssue = ListedIssue & {

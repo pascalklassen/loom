@@ -340,7 +340,7 @@ async fn effort_evidence(effort: &Effort, project: &Project) -> laravel::Result<
 
 async fn sessions_text(effort: &Effort) -> laravel::Result<String> {
     let sessions = Session::query()
-        .filter(Session::effort_id.eq(effort.id))
+        .filter(Session::effort_id.eq(effort.id) & Session::user_id.eq(effort.user_id))
         .order_by(Session::id.asc())
         .get()
         .await?;

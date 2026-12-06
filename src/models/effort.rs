@@ -1,5 +1,8 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
+
+use super::User;
 
 #[model]
 pub struct Effort {
@@ -66,6 +69,20 @@ pub struct Effort {
     pub frozen_patch: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+pub struct EffortPolicy;
+
+#[policy]
+impl EffortPolicy {
+    /// Only the User whose Effort it is sees it or drives it. Anyone else is told it doesn't exist.
+    pub fn drive(user: &User, effort: &Effort) -> Access {
+        if user.id == effort.user_id {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
 }
 
 impl Effort {

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use app::models::draft::{kind as draft_kind, status as draft_status};
 use app::models::session::{kind, state};
-use app::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket};
+use app::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket, User};
 use app::sessions::SessionHub;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -805,4 +805,143 @@ async fn a_retro_started_while_the_chat_is_working_leaves_the_chat_running(app: 
     session_in_state(retro.session_id, state::WORKING).await;
 
     assert_eq!(Session::find_or_fail(chat.id).await.unwrap().state, state::WORKING);
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+        .await
+        .unwrap()
+}
+
+async fn effort_of(user: &User, project: &Project, title: &str) -> Effort {
+    create!(Effort {
+        user_id: user.id,
+        project_id: project.id,
+        title: title,
+        idea: "Say hello to the user.",
+        slug: (title.to_lowercase().replace([' ', '\x27'], "-")),
+        branch: (format!("loom/effort-{}", project.id)),
+        worktree_path: (project.path.clone()),
+        stage: "implement",
+    })
+    .await
+    .unwrap()
+}
+
+async fn session_of(user: &User, project: &Project, effort: Option<&Effort>, kind: &str, title: &str) -> Session {
+    create!(Session {
+        user_id: user.id,
+        project_id: project.id,
+        effort_id: (effort.map(|effort| effort.id)),
+        kind: kind,
+        title: title,
+        cwd: (project.path.clone()),
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(16)),
+        state: state::IDLE,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap()
+}
+
+/// A Project on (fake) GitHub, made without a request, so no User needs to register it.
+async fn project_on_github(name: &str) -> Project {
+    let repository = on_github(name, "https://github.com/acme/widgets.git", json!([]), &[]);
+
+    create!(Project {
+        name: name,
+        path: (repository.display().to_string())
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn another_users_retro_is_not_found_on_show_and_on_every_action(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = project_on_github("retro-theirs").await;
+    let effort = effort_of(&grace, &project, "Grace's greeting").await;
+    let session = session_of(&grace, &project, None, kind::RETRO, "Retro: Grace's greeting").await;
+    create!(Retro {
+        user_id: grace.id,
+        effort_id: effort.id,
+        session_id: session.id,
+    })
+    .await
+    .unwrap();
+    let draft = create!(Draft {
+        session_id: session.id,
+        kind: draft_kind::PROPOSED_ISSUES,
+        status: draft_status::PENDING,
+        payload: (json!({ "issues": [proposed("Lint is slow", "enhancement", "project")] })),
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/sessions/{}", session.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve", "ticked": [1] }))
+        .await
+        .assert_not_found();
+    app.delete(format!("/sessions/{}", session.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+
+    assert_eq!(
+        Draft::find_or_fail(draft.id).await.unwrap().status,
+        draft_status::PENDING
+    );
+    assert_eq!(Retro::find_or_fail(1).await.unwrap().filed, 0);
+}
+
+#[laravel::test(app = served)]
+async fn a_retro_cant_start_on_another_users_chat_or_effort(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = project_on_github("retro-on-theirs").await;
+    let effort = effort_of(&grace, &project, "Grace's greeting").await;
+    let chat = session_of(&grace, &project, None, kind::CHAT, "Grace's chat").await;
+
+    app.post(format!("/efforts/{}/retros", effort.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("/sessions/{}/retros", chat.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+
+    assert_eq!(Retro::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test(app = served)]
+async fn a_retros_evidence_holds_only_the_users_own_work(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = project_on_github("retro-own-evidence").await;
+    let effort = effort_of(&ada, &project, "Ada's greeting").await;
+    session_of(&ada, &project, Some(&effort), kind::GRILL, "Ada's Grill").await;
+    session_of(&grace, &project, Some(&effort), kind::GRILL, "Grace's Grill").await;
+
+    let response = app.post(format!("/efforts/{}/retros", effort.id)).acting_as(&ada).await;
+    let retro = Retro::query().first().await.unwrap().expect("a Retro");
+    response.assert_redirect_to(format!("/sessions/{}", retro.session_id));
+    assert_eq!(retro.user_id, ada.id);
+
+    let session = session_in_state(retro.session_id, state::IDLE).await;
+    assert_eq!(session.user_id, ada.id);
+    let evidence = std::fs::read_to_string(evidence_of(&prompt_of(&session).await)).unwrap();
+    assert!(evidence.contains("Ada's Grill"), "{evidence}");
+    assert!(!evidence.contains("Grace's Grill"), "{evidence}");
 }

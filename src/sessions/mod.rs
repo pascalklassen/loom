@@ -24,7 +24,7 @@ use crate::config::loom::Loom;
 use crate::factory::{handoffs, links};
 use crate::models::session::{REASONING_LEVELS, kind, state};
 use crate::models::waiting_point::{self, status};
-use crate::models::{Profile, Project, Session, TranscriptEvent, WaitingPoint};
+use crate::models::{Profile, Project, Session, TranscriptEvent, User, WaitingPoint};
 
 /// One entry of a Session's live stream: a stored Transcript event, or (without a `seq`) something
 /// passing that is never replayed, such as text still being written.
@@ -558,6 +558,33 @@ impl SessionHub {
 
     pub fn subscribe_to_changes(&self) -> broadcast::Receiver<Changed> {
         self.changes.subscribe()
+    }
+
+    /// Resolves once the User is removed, so their open streams end with their sign-in. Their
+    /// pages hear of it first, and reload into signing in.
+    pub fn removal_of(&self, user_id: i64) -> impl Future<Output = ()> + Send + 'static {
+        let mut changes = self.subscribe_to_changes();
+
+        async move {
+            loop {
+                if User::find(user_id)
+                    .await
+                    .is_ok_and(|user| user.is_none_or(|user| user.removed_at.is_some()))
+                {
+                    return;
+                }
+
+                // Only a change to the User, or one missed, can be their removal.
+                loop {
+                    match changes.recv().await {
+                        Ok(change) if change.topic == "users" && change.id == user_id => break,
+                        Ok(_) => {}
+                        Err(broadcast::error::RecvError::Lagged(_)) => break,
+                        Err(broadcast::error::RecvError::Closed) => return,
+                    }
+                }
+            }
+        }
     }
 
     pub fn changed(&self, topic: &'static str, id: i64, user_id: impl Into<Option<i64>>) {

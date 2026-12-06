@@ -1038,7 +1038,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
     let hub = hub().await?;
-    let author = git::Author::find(effort.user_id).await?;
+    let author = git::Author::of_user(effort.user_id).await?;
 
     let (Some(worktree), Some(session_id)) = (ticket.worktree_path.clone(), ticket.session_id) else {
         return Err(laravel::Error::msg("the Ticket has no Worktree"));
@@ -1619,7 +1619,7 @@ async fn merge_pull_request(
 /// conflicts is undone, leaving the checkout as it was.
 async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     let _changing = checkout::changing(&project.path);
-    let author = git::Author::find(landing.user_id).await?;
+    let author = git::Author::of_user(landing.user_id).await?;
     let message = ["-m", landing.message.as_str()];
     let branch = landing.branch;
 
@@ -1721,7 +1721,7 @@ pub(super) async fn land_in_folder(
         let _writing = worktree_lock(worktree).await?;
         let message = "Merge the folder's latest Snapshot";
         let merged = git::run_as(
-            &git::Author::find(landing.user_id).await?,
+            &git::Author::of_user(landing.user_id).await?,
             worktree,
             &[
                 git::AS_LOOM.as_slice(),

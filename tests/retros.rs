@@ -949,7 +949,7 @@ async fn a_retros_evidence_holds_only_the_users_own_work(app: Application) {
     assert!(!evidence.contains("Grace's Grill"), "{evidence}");
 }
 
-const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+const NO_TOKEN: &str = "Set a GitHub token in your settings for Loom to reach GitHub as you.";
 
 /// Each command the fake GitHub logged, as its first two words and the token it ran with: those
 /// that changed it, or those that only read from it.

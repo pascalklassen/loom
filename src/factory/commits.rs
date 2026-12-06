@@ -164,7 +164,7 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
 
     let message = approved.message.trim();
     let subject = message.lines().next().unwrap_or_default().trim().to_owned();
-    let author = git::Author::find(session.user_id).await?;
+    let author = git::Author::of_user(session.user_id).await?;
     let revision = match working_copy.commit(&author, &entries, message).await {
         Ok(revision) => revision,
         // Only a refused publish is kept: a commit that failed outright left nothing to push.

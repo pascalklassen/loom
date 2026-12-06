@@ -21,6 +21,7 @@ pub async fn index(
     user.authorize(SessionPolicy::drive, &session).await?;
     // Subscribing before reading means nothing falls between the stored events and the live ones.
     let mut live = hub.subscribe(session.id);
+    let removal = hub.removal_of(session.user_id);
 
     let stored = TranscriptEvent::query()
         .filter(TranscriptEvent::session_id.eq(session.id) & TranscriptEvent::seq.gt(since.after))
@@ -36,17 +37,25 @@ pub async fn index(
             sender.send(Json(StreamItem::from(event))).await?;
         }
 
-        // A page that fell behind is cut off here; it reconnects and asks for what it missed.
-        while let Ok(item) = live.recv().await {
-            if item.seq.is_some_and(|seq| seq <= last) {
-                continue;
+        let following = async {
+            // A page that fell behind is cut off here; it reconnects and asks for what it missed.
+            while let Ok(item) = live.recv().await {
+                if item.seq.is_some_and(|seq| seq <= last) {
+                    continue;
+                }
+
+                last = item.seq.unwrap_or(last);
+                sender.send(Json(item)).await?;
             }
 
-            last = item.seq.unwrap_or(last);
-            sender.send(Json(item)).await?;
-        }
+            Ok(())
+        };
 
-        Ok(())
+        // The stream ends with its User's sign-in.
+        tokio::select! {
+            followed = following => followed,
+            () = removal => Ok(()),
+        }
     });
 
     Ok(stream.without_end_event())

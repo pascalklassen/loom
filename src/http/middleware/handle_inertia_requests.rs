@@ -143,7 +143,7 @@ async fn sidebar(user: &User) -> laravel::Result<Value> {
         let mut project_efforts = Vec::new();
 
         for effort in Effort::query()
-            .filter(Effort::user_id.eq(user.id) & Effort::project_id.eq(project.id))
+            .filter(Effort::of_user_in(user, project.id))
             .order_by(Effort::id.desc())
             .get()
             .await?

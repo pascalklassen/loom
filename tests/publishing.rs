@@ -10,7 +10,7 @@ use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, repository, repository_with_remote, session_in_state, transcript};
 
-const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+const NO_TOKEN: &str = "Set a GitHub token in your settings for Loom to reach GitHub as you.";
 
 fn served() -> Application {
     app::testing::create_with([("LOOM_SERVED", "true".to_owned())])

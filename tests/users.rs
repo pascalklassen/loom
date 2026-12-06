@@ -421,3 +421,38 @@ async fn removing_a_user_leaves_their_idle_sessions_idle(app: Application) {
     assert!(!app.resolve::<SessionHub>().await.is_running(chat.id));
     assert_eq!(Session::find_or_fail(chat.id).await.unwrap().state, state::IDLE);
 }
+
+#[laravel::test(app = served)]
+async fn a_removed_users_open_live_updates_end_with_their_sign_in(app: Application) {
+    let ada = user("ada@example.com").await;
+    let grace = user("grace@example.com").await;
+    let chat = working_chat_of(&app, &grace).await;
+
+    let streams = async {
+        tokio::join!(
+            app.get("/events").acting_as(&grace),
+            app.get(format!("/sessions/{}/events", chat.id)).acting_as(&grace),
+        )
+    };
+    let removal = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        app.delete(format!("/users/{}", grace.id))
+            .acting_as(&ada)
+            .await
+            .assert_redirect();
+    };
+
+    let ((changes, transcript), ()) = tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        tokio::join!(streams, removal)
+    })
+    .await
+    .expect("a removed User's streams to end");
+
+    changes.assert_ok();
+    transcript.assert_ok();
+    assert!(
+        changes.text().contains("users"),
+        "her pages hear of it: {}",
+        changes.text()
+    );
+}

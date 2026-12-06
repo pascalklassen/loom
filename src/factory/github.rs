@@ -16,13 +16,13 @@ pub enum Identity {
     /// no credential helper is overridden.
     Machine,
     Token(String),
-    /// A User of a Served Loom without a token, who fetches as the machine does, but reads no
-    /// Issues and publishes nothing.
+    /// A User of a Served Loom without a token, for whom Loom neither reads from GitHub nor
+    /// publishes to it: the server's own logins aren't theirs.
     Missing,
 }
 
-/// Why a User without a token can't publish, said where their work stops.
-pub const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+/// Why a User without a token reaches GitHub not at all, said where their work stops.
+pub const NO_TOKEN: &str = "Set a GitHub token in your settings for Loom to reach GitHub as you.";
 
 impl Identity {
     pub fn of(user: &User) -> Self {
@@ -37,37 +37,26 @@ impl Identity {
         Ok(Self::of(&User::find_or_fail(user_id).await?))
     }
 
-    /// The token a read runs with, if any.
-    pub(super) fn reading(&self) -> Option<&str> {
+    /// The token any command that reaches GitHub runs with, reading or publishing: none for the
+    /// machine's own logins. A served User without one stops here.
+    pub(super) fn token(&self) -> laravel::Result<Option<&str>> {
         match self {
-            Self::Token(token) => Some(token),
-            Self::Machine | Self::Missing => None,
-        }
-    }
-
-    /// The token a publishing step runs with, if any. A User without one stops here.
-    pub(super) fn publishing(&self) -> laravel::Result<Option<&str>> {
-        match self {
+            Self::Token(token) => Ok(Some(token)),
+            Self::Machine => Ok(None),
             Self::Missing => Err(laravel::Error::msg(NO_TOKEN)),
-            identity => Ok(identity.reading()),
         }
     }
 
-    /// A served User without a token, for whom Loom reads no Issues: the server's own `gh` login
-    /// isn't theirs. A read in the background for their work is skipped.
+    /// A served User without a token, for whom Loom reaches GitHub not at all. A read in the
+    /// background for their work is skipped.
     pub fn is_missing(&self) -> bool {
         *self == Self::Missing
     }
 
     /// The `gh` command git asks for the token, as git's credential helper for GitHub.
     pub(super) fn credential_helper() -> String {
-        let config = laravel::config();
-        let loom = config.section::<Loom>();
-        let quoted = |part: &str| format!("'{}'", part.replace('\'', r"'\''"));
-        let gh: Vec<String> = std::iter::once(loom.gh_bin.as_str())
-            .chain(loom.gh_script.as_deref())
-            .map(quoted)
-            .collect();
+        let quoted = |part: String| format!("'{}'", part.replace('\'', r"'\''"));
+        let gh: Vec<String> = gh_command().into_iter().map(quoted).collect();
 
         format!("!{} auth git-credential", gh.join(" "))
     }
@@ -91,37 +80,35 @@ fn web_url(origin: &str) -> Option<String> {
     Some(format!("https://github.com/{path}"))
 }
 
-fn gh_process(arguments: &[&str]) -> Process {
+/// The `gh` CLI as Loom runs it: its binary, and the script it runs when it is one.
+fn gh_command() -> Vec<String> {
     let config = laravel::config();
-    let loom = config.section::<crate::config::loom::Loom>();
-    let command: Vec<&str> = std::iter::once(loom.gh_bin.as_str())
-        .chain(loom.gh_script.as_deref())
-        .chain(arguments.iter().copied())
+    let loom = config.section::<Loom>();
+
+    std::iter::once(loom.gh_bin.clone())
+        .chain(loom.gh_script.clone())
+        .collect()
+}
+
+fn gh_process(arguments: &[&str]) -> Process {
+    let command: Vec<String> = gh_command()
+        .into_iter()
+        .chain(arguments.iter().map(|argument| (*argument).to_owned()))
         .collect();
 
     Process::new(command).timeout(2.minutes())
 }
 
-/// Runs a `gh` command that changes something on GitHub, as `identity`.
-async fn gh(cwd: &str, identity: &Identity, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
-    run_gh(cwd, identity.publishing()?, arguments, input).await
-}
-
 /// Runs a `gh` command that only reads from GitHub, as `identity`.
 async fn gh_read(cwd: &str, identity: &Identity, arguments: &[&str]) -> laravel::Result<String> {
-    run_gh(cwd, identity.reading(), arguments, None).await
+    gh(cwd, identity, arguments, None).await
 }
 
-/// Runs a `gh` command that reads the repository's issues, as `identity`, who needs a token of
-/// their own on a Served Loom.
-async fn gh_read_issues(cwd: &str, identity: &Identity, arguments: &[&str]) -> laravel::Result<String> {
-    run_gh(cwd, identity.publishing()?, arguments, None).await
-}
-
-async fn run_gh(cwd: &str, token: Option<&str>, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
+/// Runs a `gh` command as `identity`, reading `input` on its standard input.
+async fn gh(cwd: &str, identity: &Identity, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
     let mut process = gh_process(arguments).path(cwd);
 
-    if let Some(token) = token {
+    if let Some(token) = identity.token()? {
         process = process.env("GH_TOKEN", token);
     }
 
@@ -230,7 +217,7 @@ const ISSUE_FIELDS: &str = "number,title,body,url,createdAt,labels,author,commen
 
 /// The repository's open issues, oldest first.
 pub async fn open_issues(cwd: &str, identity: &Identity) -> laravel::Result<Vec<Issue>> {
-    let listed = gh_read_issues(
+    let listed = gh_read(
         cwd,
         identity,
         &[
@@ -252,7 +239,7 @@ pub async fn open_issues(cwd: &str, identity: &Identity) -> laravel::Result<Vec<
 }
 
 pub async fn issue(cwd: &str, identity: &Identity, number: i64) -> laravel::Result<Issue> {
-    let viewed = gh_read_issues(
+    let viewed = gh_read(
         cwd,
         identity,
         &["issue", "view", &number.to_string(), "--json", ISSUE_FIELDS],

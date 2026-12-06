@@ -423,8 +423,6 @@ async fn apply(
 /// Creates whichever of Triage's labels the repository doesn't have yet. As the first step of
 /// whatever changes the Tracker, it stops a User without a token to change it with.
 async fn ensure_labels(cwd: &str, identity: &Identity) -> laravel::Result<()> {
-    identity.publishing()?;
-
     let present = github::label_names(cwd, identity).await?;
 
     for (name, color, description) in LABELS {
@@ -701,7 +699,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
 
         // Stops before anything lands for a User without a token to label the Issue with.
         let identity = Identity::of_user(triage.user_id).await?;
-        identity.publishing()?;
+        identity.token()?;
 
         if settles(&outcome) {
             // Boxed, so the step stays small enough for a debug build's stack.
@@ -837,7 +835,7 @@ async fn commit_documents(triage: &Triage, message: &str) -> laravel::Result<boo
 
     git::output(worktree, &[&["add", "--all", "--"], documents.as_slice()].concat()).await?;
     git::output_as(
-        &git::Author::find(triage.user_id).await?,
+        &git::Author::of_user(triage.user_id).await?,
         worktree,
         &[git::AS_LOOM.as_slice(), &["commit", "--quiet", "--message", message]].concat(),
     )

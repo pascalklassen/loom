@@ -809,7 +809,7 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
     };
 
     let owner = map.user_id;
-    let author = git::Author::find(owner).await?;
+    let author = git::Author::of_user(owner).await?;
     let project = Project::find_or_fail(map.project_id).await?;
     let hub = hub().await?;
     let mut note_path = None;

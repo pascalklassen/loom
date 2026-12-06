@@ -28,7 +28,7 @@ impl Author {
         Author((!user.implicit).then(|| (user.name.clone(), user.email.clone())))
     }
 
-    pub async fn find(user_id: i64) -> laravel::Result<Self> {
+    pub async fn of_user(user_id: i64) -> laravel::Result<Self> {
         Ok(Self::of(&User::find_or_fail(user_id).await?))
     }
 
@@ -78,12 +78,13 @@ fn git(cwd: &str, arguments: &[&str]) -> Process {
 
 /// Runs a git command that publishes to the remote, such as a push, as `identity`.
 pub async fn publish(identity: &Identity, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
-    as_identity(identity.publishing()?, cwd, arguments).run().await
+    as_identity(identity.token()?, cwd, arguments).run().await
 }
 
-/// Runs a git command that only reads from the remote, such as a fetch, as `identity`.
+/// Runs a git command that only reads from the remote, such as a fetch, as `identity`. For a
+/// served User without a token it doesn't run: the server's own logins aren't theirs.
 pub async fn fetch(identity: &Identity, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
-    as_identity(identity.reading(), cwd, arguments).run().await
+    as_identity(identity.token()?, cwd, arguments).run().await
 }
 
 /// git with the token, when there is one, as the only credentials it offers GitHub.

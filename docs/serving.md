@@ -104,8 +104,8 @@ docker exec -it loom loom user:password ada@example.com
 
 ## What each User sets up
 
-- **A Profile, logged in to Claude.** On the Profiles page, add a Profile and log it in: open the link Loom shows in your own browser, sign in to Claude, and paste the code it gives back into Loom. Each User's Sessions run on their own Profiles.
-- **A GitHub token.** In their settings, so that what Loom publishes for their work goes out as them. Without one, a User can Grill, Spec, Implement and run Gates, and is stopped at the first step that publishes.
+- **A Profile, logged in to Claude.** On the Profiles page, add a Profile and log it in: open the link Loom shows in your own browser, sign in to Claude, and paste the code it gives back into Loom. Each User's Sessions run on their own Profiles, and a User without one starts none: the container's own Claude login is nobody's.
+- **A GitHub token.** In their settings, so that what Loom publishes for their work goes out as them. Without one, a User can Grill, Spec, Implement and run Gates, and is stopped at the first step that publishes. Loom doesn't read from GitHub for them either, such as fetching a Project or listing its Issues: the server's own logins aren't theirs.
 
 ## Upgrading
 

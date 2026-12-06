@@ -667,7 +667,7 @@ async fn user_with_token(app: &Application, name: &str) -> User {
     User::find_or_fail(user.id).await.unwrap()
 }
 
-const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+const NO_TOKEN: &str = "Set a GitHub token in your settings for Loom to reach GitHub as you.";
 
 async fn register_as(app: &Application, user: &User, path: &Path) -> Project {
     app.post("/projects")

@@ -10,7 +10,6 @@ use crate::factory::github::Identity;
 use crate::factory::{checkout, commits, efforts, git, project_config, releases, snapshots};
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
-use crate::models::session::kind;
 use crate::models::{Effort, Map, Profile, Project, Release, Session, Triage, User};
 use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
@@ -20,11 +19,11 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     for project in Project::query().order_by(Project::name.asc()).get().await? {
         let efforts_count = Effort::query()
-            .filter(Effort::user_id.eq(user.id) & Effort::project_id.eq(project.id))
+            .filter(Effort::of_user_in(&user, project.id))
             .count()
             .await?;
         let chats_count = Session::query()
-            .filter(Session::user_id.eq(user.id) & Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
+            .filter(Session::chats_of_user_in(&user, project.id))
             .count()
             .await?;
 
@@ -117,7 +116,7 @@ pub async fn show(
     let config = project_config::load(&project).await;
 
     let chats = Session::query()
-        .filter(Session::user_id.eq(user.id) & Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
+        .filter(Session::chats_of_user_in(&user, project.id))
         .order_by(Session::updated_at.desc())
         .get()
         .await?;
@@ -125,7 +124,7 @@ pub async fn show(
     let mut listed = Vec::new();
 
     for effort in Effort::query()
-        .filter(Effort::user_id.eq(user.id) & Effort::project_id.eq(project.id))
+        .filter(Effort::of_user_in(&user, project.id))
         .order_by(Effort::id.desc())
         .get()
         .await?

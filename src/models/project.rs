@@ -28,13 +28,7 @@ impl Project {
     /// open in the Project, or any other Session not yet ended. A removed User's work never holds
     /// the Project.
     pub async fn has_open_work(&self) -> laravel::Result<bool> {
-        let users: Vec<i64> = User::query()
-            .filter(User::removed_at.is_null())
-            .get()
-            .await?
-            .into_iter()
-            .map(|user| user.id)
-            .collect();
+        let users = User::ids_not_removed().await?;
 
         let sessions = Session::query()
             .filter(

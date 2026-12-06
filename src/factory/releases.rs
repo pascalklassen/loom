@@ -64,9 +64,17 @@ fn refuse_unless_available(config: &ProjectConfig) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The Project's Release that is still under way, if there is one.
+/// The Project's Release that is still under way, if there is one. A removed User's Release holds
+/// the Project back no longer, unless it is publishing right now: only its User may end it.
 pub async fn open_release(project_id: i64) -> laravel::Result<Option<Release>> {
-    Release::first_where(Release::project_id.eq(project_id) & Release::state.is_in(state::OPEN)).await
+    let present = User::ids_not_removed().await?;
+
+    Release::first_where(
+        Release::project_id.eq(project_id)
+            & Release::state.is_in(state::OPEN)
+            & (Release::user_id.is_in(present) | Release::state.eq(state::PUBLISHING)),
+    )
+    .await
 }
 
 /// The Efforts merged since the Project's last Release, which the next one would carry.
@@ -483,7 +491,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
         if let Some(tag) = &release.tag {
             doing(release_id, "Tagging").await?;
             git::output_as(
-                &git::Author::find(release.user_id).await?,
+                &git::Author::of_user(release.user_id).await?,
                 &worktree,
                 &["tag", "--force", "--annotate", tag, "--message", tag],
             )
@@ -598,7 +606,7 @@ async fn version_commit(release: &Release, versioning: &Versioning, worktree: &s
 
     git::output(worktree, &["add", "-A"]).await?;
     git::output_as(
-        &git::Author::find(release.user_id).await?,
+        &git::Author::of_user(release.user_id).await?,
         worktree,
         &[
             "commit",

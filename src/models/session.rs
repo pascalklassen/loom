@@ -1,4 +1,5 @@
 use laravel::auth::{Access, policy};
+use laravel::db::Condition;
 use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
@@ -59,6 +60,11 @@ impl SessionPolicy {
 }
 
 impl Session {
+    /// The User's own Chats in the Project.
+    pub fn chats_of_user_in(user: &User, project_id: i64) -> Condition {
+        Session::user_id.eq(user.id) & Session::project_id.eq(project_id) & Session::kind.eq(kind::CHAT)
+    }
+
     /// The files of the Session's Change as its side panel lists them, and whether Loom kept it.
     pub async fn changed_files(&self) -> laravel::Result<Value> {
         Ok(json!({ "kept": self.change_kept, "files": ChangedFile::listed(self.id).await? }))

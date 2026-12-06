@@ -878,7 +878,7 @@ async fn write(worktree: &str, folder: &str, file: &str, contents: &str) -> lara
 /// changed needs no commit. Git refuses while the agent's own git command holds the index, so Loom
 /// tries again.
 async fn commit(user_id: i64, worktree: &str, folder: &str, message: &str) -> laravel::Result<()> {
-    let author = git::Author::find(user_id).await?;
+    let author = git::Author::of_user(user_id).await?;
     let mut attempts = 0;
 
     loop {

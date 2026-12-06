@@ -738,7 +738,31 @@ async fn a_second_release_is_refused_while_another_users_is_under_way(app: Appli
     );
 }
 
-const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+#[laravel::test(app = served)]
+async fn a_removed_users_release_holds_the_project_back_no_longer(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = shared_project(&app, "release-after-removal", &ada).await;
+    merged_effort(&project, "Greeting", Some("minor")).await;
+    let abandoned = release_of(&ada, &project, state::DRAFT).await;
+    ada.remove().await.unwrap();
+
+    app.post(format!("/projects/{}/releases", project.id))
+        .acting_as(&grace)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+
+    let cut = Release::query()
+        .filter(Release::project_id.eq(project.id) & Release::id.ne(abandoned.id))
+        .first()
+        .await
+        .unwrap()
+        .expect("Grace's Release");
+    assert_eq!(cut.user_id, grace.id);
+}
+
+const NO_TOKEN: &str = "Set a GitHub token in your settings for Loom to reach GitHub as you.";
 
 /// A versioned Project on (fake) GitHub that `by` registered, at a released 0.1.0 with a minor
 /// Effort merged since. Each push notes the `GH_TOKEN` git ran with and the config Loom gave it.

@@ -227,3 +227,49 @@ async fn a_folder_project_has_no_checkout_to_pull(app: Application) {
         .assert_redirect();
     assert_eq!(Session::query().count().await.unwrap(), 0);
 }
+
+#[laravel::test]
+async fn a_user_without_a_token_fetches_nothing_under_the_servers_own_login(_app: Application) {
+    let (project, work, remote) = project_with_remote("ff-without-token").await;
+    push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
+
+    let left = checkout::fast_forward(&project, &Identity::Missing, "main").await;
+
+    assert!(left.is_some_and(|why| why.contains("GitHub token")));
+    assert_eq!(subjects(&work, "main"), "first");
+    assert_ne!(
+        git(&work, &["rev-parse", "origin/main"]),
+        git(&remote, &["rev-parse", "main"])
+    );
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_without_a_token_neither_fetches_nor_pulls_a_project(app: Application) {
+    let ada = create!(app::models::User::factory() { name: "Ada" }).await.unwrap();
+    let (project, work, remote) = project_with_remote("pull-without-token").await;
+    push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
+
+    let page = app
+        .get(format!("/projects/{}", project.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia();
+    let error = page.load_deferred_props().await.prop("checkout.error").cloned();
+    assert!(
+        error
+            .as_ref()
+            .and_then(Value::as_str)
+            .is_some_and(|error| error.contains("GitHub token")),
+        "{error:?}"
+    );
+
+    app.post(format!("/projects/{}/pulls", project.id))
+        .acting_as(&ada)
+        .await;
+
+    assert_eq!(subjects(&work, "main"), "first");
+}

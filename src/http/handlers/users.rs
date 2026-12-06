@@ -67,6 +67,7 @@ pub async fn destroy(me: Authenticated<User>, user: User, hub: Inject<SessionHub
     me.authorize(UserPolicy::manage, &user).await?;
 
     user.remove().await?;
+    hub.changed("users", user.id, user.id);
     hub.stop_processes_of(user.id).await?;
 
     Ok(Redirect::back())

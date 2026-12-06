@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{changes, efforts, estimates, maps, retros, tracker};
 use crate::models::effort::{route, stage};
-use crate::models::{Draft, Effort, GateRun, Map, Profile, Project, Session, User};
+use crate::models::{Draft, Effort, EffortPolicy, GateRun, Map, Profile, Project, Session, User};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -75,7 +75,12 @@ pub async fn store(
     }
 }
 
-pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    effort: Effort,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Page> {
+    user.authorize(EffortPolicy::drive, &effort).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
     let next = efforts::next(&effort, &config).await?;
@@ -279,7 +284,8 @@ fn totals(patch: laravel::Result<Option<String>>) -> Option<changes::Totals> {
 }
 
 /// Ends the Effort and cleans up after it.
-pub async fn destroy(effort: Effort) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, effort: Effort) -> laravel::Result<Redirect> {
+    user.authorize(EffortPolicy::drive, &effort).await?;
     if effort.busy.is_some() {
         return super::back(Err(laravel::Error::msg("Loom is still busy with this Effort.")));
     }

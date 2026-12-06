@@ -19,7 +19,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
 
     for project in Project::query().order_by(Project::name.asc()).get().await? {
         let efforts_count = Effort::query()
-            .filter(Effort::project_id.eq(project.id))
+            .filter(Effort::user_id.eq(user.id) & Effort::project_id.eq(project.id))
             .count()
             .await?;
         let chats_count = Session::query()
@@ -124,7 +124,7 @@ pub async fn show(
     let mut listed = Vec::new();
 
     for effort in Effort::query()
-        .filter(Effort::project_id.eq(project.id))
+        .filter(Effort::user_id.eq(user.id) & Effort::project_id.eq(project.id))
         .order_by(Effort::id.desc())
         .get()
         .await?
@@ -142,7 +142,7 @@ pub async fn show(
     }
 
     let maps: Vec<_> = Map::query()
-        .filter(Map::project_id.eq(project.id))
+        .filter(Map::user_id.eq(user.id) & Map::project_id.eq(project.id))
         .order_by(Map::id.desc())
         .get()
         .await?

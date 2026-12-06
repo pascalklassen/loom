@@ -115,9 +115,10 @@ pub async fn fast_forward(project: &Project, identity: &Identity, base: &str) ->
     }
 }
 
-/// Where the Project's checkout stands against its remote, for the Project page. A Folder Project
-/// has no remote, and a folder under no version control nothing to stand against.
-pub async fn standing(project: &Project) -> Option<Standing> {
+/// Where the Project's checkout stands against its remote, for the Project page, fetched as its
+/// `viewer`. A Folder Project has no remote, and a folder under no version control nothing to
+/// stand against.
+pub async fn standing(project: &Project, viewer: &Identity) -> Option<Standing> {
     if project.is_folder() {
         return None;
     }
@@ -134,7 +135,7 @@ pub async fn standing(project: &Project) -> Option<Standing> {
         kept.changes
     };
 
-    let standing = WorkingCopy::of(&project.path)?.standing(&Identity::Machine).await;
+    let standing = WorkingCopy::of(&project.path)?.standing(viewer).await;
 
     if let Ok(mut standings) = STANDINGS.lock() {
         let kept = standings.entry(project.path.clone()).or_default();

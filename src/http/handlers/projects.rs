@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::loom::Loom;
+use crate::factory::github::Identity;
 use crate::factory::{checkout, commits, efforts, git, project_config, releases, snapshots};
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
@@ -175,6 +176,7 @@ pub async fn show(
         .await?;
 
     let project_for_checkout = project.clone();
+    let viewer = Identity::of(&user);
 
     Ok(inertia::render(
         "Projects/Show",
@@ -197,7 +199,7 @@ pub async fn show(
                 },
             }),
             checkout => inertia::defer(async move || {
-                Ok::<_, laravel::Error>(checkout::standing(&project_for_checkout).await)
+                Ok::<_, laravel::Error>(checkout::standing(&project_for_checkout, &viewer).await)
             }),
             config,
             chats,

@@ -9,6 +9,7 @@
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
+use super::github::Identity;
 use super::{efforts, handoffs, project_config, triage};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::gate_run::status as gate_status;
@@ -166,9 +167,10 @@ async fn start(
         }));
     }
 
+    let identity = Identity::of(user);
     let mut listed = Vec::with_capacity(targets.len());
     for target in &targets {
-        listed.push(target_text(target).await?);
+        listed.push(target_text(target, &identity).await?);
     }
 
     let evidence = write_evidence(slug, evidence).await?;
@@ -256,14 +258,20 @@ async fn start(
     Session::find_or_fail(session.id).await
 }
 
-/// A target as the prompt lists it, with its open Issues, which a Retro doesn't propose again.
-async fn target_text(target: &Target) -> laravel::Result<String> {
+/// A target as the prompt lists it, with its open Issues read as the Retro's User, which a Retro
+/// doesn't propose again. A User without a token to read them with gets none listed.
+async fn target_text(target: &Target, identity: &Identity) -> laravel::Result<String> {
     let what = match target.name {
         PROJECT => "this Project's Tracker, for its guidance, checks and environment",
         _ => "Loom's own Tracker, for Loom's Skills and Stage prompts",
     };
-    let issues = triage::listed_issues(&target.project).await?;
     let mut text = format!("- `{}`: {what}.", target.name);
+
+    if identity.is_missing() {
+        return Ok(text);
+    }
+
+    let issues = triage::listed_issues(&target.project, identity).await?;
 
     if issues.is_empty() {
         text.push_str(" It has no open Issues.");
@@ -805,6 +813,7 @@ async fn file_ticked(draft: &mut Draft, ticked: &[i64]) -> laravel::Result<i64> 
     positions.dedup();
 
     let count = draft.payload["issues"].as_array().map_or(0, Vec::len) as i64;
+    let identity = Identity::of_user(Session::find_or_fail(draft.session_id).await?.user_id).await?;
 
     if let Some(position) = positions.iter().find(|position| !(1..=count).contains(*position)) {
         return Err(laravel::Error::msg(format!(
@@ -830,7 +839,7 @@ async fn file_ticked(draft: &mut Draft, ticked: &[i64]) -> laravel::Result<i64> 
             field("body"),
             draft.payload["origin"].as_str().unwrap_or_default()
         );
-        let number = triage::file(&project, &field("title"), &body, &field("category")).await?;
+        let number = triage::file(&identity, &project, &field("title"), &body, &field("category")).await?;
 
         let mut payload = draft.payload.clone();
         payload["issues"][index]["number"] = json!(number);

@@ -734,3 +734,141 @@ async fn a_second_release_is_refused_while_another_users_is_under_way(app: Appli
         1
     );
 }
+
+const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+
+/// A versioned Project on (fake) GitHub that `by` registered, at a released 0.1.0 with a minor
+/// Effort merged since. Each push notes the `GH_TOKEN` git ran with and the config Loom gave it.
+async fn releasable_on_github(app: &Application, name: &str, by: &User) -> (Project, PathBuf) {
+    let project = shared_project(app, name, by).await;
+    let path = PathBuf::from(&project.path);
+    std::fs::write(
+        path.join(".git/fake-github.json"),
+        json!({ "issues": [], "labels": [], "releases": [] }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        path.join(".git/hooks/pre-push"),
+        "#!/bin/sh\necho \"token=${GH_TOKEN:-none} config=${GIT_CONFIG_PARAMETERS:-none}\" >> \"$(git rev-parse --git-common-dir)/pushes.log\"\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path.join(".git/hooks/pre-push"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    git(&path, &["tag", "v0.1.0"]);
+    git(&path, &["push", "-q", "origin", "v0.1.0"]);
+    std::fs::remove_file(path.join(".git/pushes.log")).ok();
+    merged_effort(&project, "Greeting", Some("minor")).await;
+
+    let origin = path.with_extension("origin.git");
+
+    (project, origin)
+}
+
+async fn cut_and_approve(app: &Application, user: &User, project: &Project) -> Release {
+    app.post(format!("/projects/{}/releases", project.id))
+        .acting_as(user)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+    let release = Release::query()
+        .order_by(Release::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("a Release");
+    app.post(format!("/releases/{}/approval", release.id))
+        .acting_as(user)
+        .await
+        .assert_redirect();
+
+    eventually("the Release to settle", async || {
+        Release::find(release.id).await.unwrap().filter(|release| {
+            release.busy.is_none() && [state::PUBLISHED, state::FAILED].contains(&release.state.as_str())
+        })
+    })
+    .await
+}
+
+fn pushes(path: &Path) -> Vec<String> {
+    std::fs::read_to_string(path.join(".git/pushes.log"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn published_with(path: &Path) -> Vec<(String, Value)> {
+    let github: Value =
+        serde_json::from_str(&std::fs::read_to_string(path.join(".git/fake-github.json")).unwrap()).unwrap();
+
+    github["log"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|logged| {
+            let args = logged["args"].as_array().unwrap();
+            let command = format!("{} {}", args[0].as_str().unwrap(), args[1].as_str().unwrap());
+
+            (command, logged["token"].clone())
+        })
+        .collect()
+}
+
+#[laravel::test(app = served)]
+async fn a_release_pushes_tags_and_publishes_with_the_token_of_the_user_who_cut_it(app: Application) {
+    let ada = user("Ada").await;
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada")])
+        .await
+        .assert_valid(&["github_token"]);
+    let (project, origin) = releasable_on_github(&app, "release-token", &ada).await;
+
+    let release = cut_and_approve(&app, &ada, &project).await;
+
+    assert_eq!(release.state, state::PUBLISHED, "{:?}", release.error);
+    assert_eq!(
+        release.url.as_deref(),
+        Some("https://github.com/acme/widgets/releases/tag/v0.2.0")
+    );
+    assert!(git(&origin, &["show", "main:Cargo.toml"]).contains("version = \"0.2.0\""));
+    assert_eq!(git(&origin, &["tag", "--list"]), "v0.1.0\nv0.2.0");
+    assert_eq!(
+        published_with(Path::new(&project.path)),
+        [
+            ("release create".to_owned(), json!("ghp_ada")),
+            ("release edit".to_owned(), json!("ghp_ada")),
+        ]
+    );
+
+    let pushed = pushes(Path::new(&project.path));
+    assert_eq!(pushed.len(), 2, "the version commit and its tag: {pushed:?}");
+    for push in pushed {
+        assert!(push.starts_with("token=ghp_ada "), "{push}");
+        assert!(push.contains("auth git-credential"), "{push}");
+    }
+}
+
+#[laravel::test(app = served)]
+async fn a_release_cut_by_a_user_without_a_token_stops_before_it_pushes(app: Application) {
+    let bob = user("Bob").await;
+    let (project, origin) = releasable_on_github(&app, "release-no-token", &bob).await;
+    let main_before = git(&origin, &["rev-parse", "main"]);
+
+    let release = cut_and_approve(&app, &bob, &project).await;
+
+    assert_eq!(release.state, state::FAILED);
+    assert!(
+        release.error.as_deref().unwrap_or_default().contains(NO_TOKEN),
+        "{:?}",
+        release.error
+    );
+    assert!(!release.tagged);
+    assert_eq!(git(&origin, &["rev-parse", "main"]), main_before);
+    assert!(pushes(Path::new(&project.path)).is_empty());
+    assert!(published_with(Path::new(&project.path)).is_empty());
+}

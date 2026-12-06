@@ -154,7 +154,7 @@ async fn sidebar(user: &User) -> laravel::Result<Value> {
             "id": project.id,
             "name": project.name,
             "efforts": project_efforts,
-            "needs_triage": triage_counts.get(project.id),
+            "needs_triage": triage_counts.get(project.id, user),
         }));
     }
 

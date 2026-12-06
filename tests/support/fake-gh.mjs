@@ -5,7 +5,8 @@
 // command it doesn't know, it fails as `gh` does for a repository that isn't on GitHub. Each command
 // that changes GitHub is logged in the file's `log`, with the `GH_TOKEN` it ran with, or `null` for
 // the machine's own login. One that only reads leaves the file alone, so it can't undo a change that
-// runs alongside it, as Loom's background read of the Issues might.
+// runs alongside it, as Loom's background read of the Issues might: it is logged, with its token, a
+// line of JSON each, in `fake-github-reads.log` beside it.
 //
 // `api user` needs no repository: it answers for the `GH_TOKEN` it runs with, where a token
 // `ghp_<login>` belongs to `<login>` and any other is refused, as GitHub refuses a bad one.
@@ -146,6 +147,29 @@ switch (`${noun} ${verb}`) {
         process.stdout.write(`https://github.com/acme/widgets/pull/${number}\n`);
         break;
     }
+    case 'release view': {
+        const release = (github.releases ?? []).find((release) => release.tag === rest[0]) ?? fail('release not found');
+        if (after('--json')) {
+            process.stdout.write(`https://github.com/acme/widgets/releases/tag/${release.tag}
+`);
+        }
+        break;
+    }
+    case 'release create':
+        github.releases ??= [];
+        github.releases.push({
+            tag: rest[0],
+            draft: args.includes('--draft'),
+            notes: after('--notes-file') === '-' ? fs.readFileSync(0, 'utf8') : undefined,
+        });
+        break;
+    case 'release upload':
+        break;
+    case 'release edit': {
+        const release = (github.releases ?? []).find((release) => release.tag === rest[0]) ?? fail('release not found');
+        release.draft = !args.includes('--draft=false');
+        break;
+    }
     case 'pr close':
         findPull(rest[0]).state = 'closed';
         break;
@@ -161,7 +185,10 @@ switch (`${noun} ${verb}`) {
         fail(`fake gh: unsupported command: ${args.join(' ')}`);
 }
 
-if (!['issue list', 'issue view', 'label list'].includes(`${noun} ${verb}`)) {
+if (['issue list', 'issue view', 'label list', 'release view'].includes(`${noun} ${verb}`)) {
+    fs.appendFileSync(path.join(gitDir, 'fake-github-reads.log'), `${JSON.stringify(logged)}
+`);
+} else {
     github.log.push(logged);
     save();
 }

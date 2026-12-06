@@ -945,3 +945,111 @@ async fn a_retros_evidence_holds_only_the_users_own_work(app: Application) {
     assert!(evidence.contains("Ada's Grill"), "{evidence}");
     assert!(!evidence.contains("Grace's Grill"), "{evidence}");
 }
+
+const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+
+/// Each command the fake GitHub logged, as its first two words and the token it ran with: those
+/// that changed it, or those that only read from it.
+fn ran_with(repository: &Path, reads: bool) -> Vec<(String, Value)> {
+    let logged: Vec<Value> = if reads {
+        std::fs::read_to_string(repository.join(".git/fake-github-reads.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    } else {
+        github(repository)["log"].as_array().cloned().unwrap_or_default()
+    };
+
+    logged
+        .iter()
+        .map(|logged| {
+            let args = logged["args"].as_array().unwrap();
+            let command = format!("{} {}", args[0].as_str().unwrap(), args[1].as_str().unwrap());
+
+            (command, logged["token"].clone())
+        })
+        .collect()
+}
+
+/// Starts a Retro of the User's on their Effort in the Project, and has it propose one Issue for
+/// the Project. The Retro Session and its pending Draft.
+async fn retro_proposing(app: &Application, user: &User, project: &Project) -> (Session, Draft) {
+    let effort = effort_of(user, project, "A greeting").await;
+    app.post(format!("/efforts/{}/retros", effort.id))
+        .acting_as(user)
+        .await
+        .assert_redirect();
+    let retro = Retro::query().first().await.unwrap().expect("a Retro");
+    let session = session_in_state(retro.session_id, state::IDLE).await;
+
+    let result = call_tool(
+        app,
+        &session,
+        "propose_issues",
+        json!({ "issues": [proposed("AGENTS.md doesn't name the test command", "enhancement", "project")] }),
+    )
+    .await;
+    assert_eq!(result["isError"], false, "{result}");
+    let draft = pending_draft(&session).await;
+
+    (session, draft)
+}
+
+#[laravel::test(app = served)]
+async fn a_retro_reads_and_files_its_issues_with_its_users_token(app: Application) {
+    let ada = user("Ada").await;
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada")])
+        .await
+        .assert_valid(&["github_token"]);
+    let ada = User::find_or_fail(ada.id).await.unwrap();
+    let project = project_on_github("retro-token").await;
+    let repository = PathBuf::from(&project.path);
+    let (session, draft) = retro_proposing(&app, &ada, &project).await;
+
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve", "ticked": [1] }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(github(&repository)["issues"].as_array().unwrap().len(), 1);
+    let changed = ran_with(&repository, false);
+    assert!(changed.iter().any(|(ran, _)| ran == "issue create"), "{changed:?}");
+    assert!(changed.iter().all(|(_, token)| token == "ghp_ada"), "{changed:?}");
+    let read = ran_with(&repository, true);
+    assert!(
+        read.iter().any(|(ran, _)| ran == "issue list"),
+        "the prompt's open Issues: {read:?}"
+    );
+    assert!(read.iter().all(|(_, token)| token == "ghp_ada"), "{read:?}");
+    session_in_state(session.id, state::ENDED).await;
+}
+
+#[laravel::test(app = served)]
+async fn a_retro_of_a_user_without_a_token_reads_no_issues_and_files_none(app: Application) {
+    let bob = user("Bob").await;
+    let project = project_on_github("retro-no-token").await;
+    let repository = PathBuf::from(&project.path);
+    let (session, draft) = retro_proposing(&app, &bob, &project).await;
+
+    let response = app
+        .put(format!("/drafts/{}", draft.id))
+        .acting_as(&bob)
+        .header("Referer", format!("/sessions/{}", session.id))
+        .json(json!({ "decision": "approve", "ticked": [1] }))
+        .follow_redirects()
+        .await;
+
+    let flash = Value::Object(response.assert_inertia().page().flash.clone());
+    assert!(
+        flash["error"].as_str().unwrap_or_default().contains(NO_TOKEN),
+        "{flash}"
+    );
+    assert_eq!(pending_draft(&session).await.id, draft.id);
+    assert!(github(&repository)["issues"].as_array().unwrap().is_empty());
+    assert!(ran_with(&repository, false).is_empty());
+    assert!(ran_with(&repository, true).is_empty());
+}

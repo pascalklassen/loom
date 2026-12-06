@@ -44,6 +44,13 @@ async fn session_of_kind(session_kind: &str) -> Session {
 #[laravel::test(app = served)]
 async fn work_a_served_user_starts_is_theirs_with_its_sessions(app: Application) {
     let ada = ada().await;
+    // A Triage reads its Issue with the User's own token.
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada")])
+        .await
+        .assert_valid(&["github_token"]);
+    let ada = User::find_or_fail(ada.id).await.unwrap();
     let path = repository("ownership");
     git(
         &path,

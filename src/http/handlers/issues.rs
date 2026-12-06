@@ -24,9 +24,13 @@ pub struct BugReport {
     body: String,
 }
 
-/// Files the user's Bug report as an Issue of the Project's Tracker, waiting for Triage.
-pub async fn store(project: Project, Valid(input): Valid<BugReport>) -> laravel::Result<Redirect> {
-    match triage::report(&project, input.title.trim(), input.body.trim()).await {
+/// Files the User's Bug report as an Issue of the Project's Tracker, waiting for Triage.
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    Valid(input): Valid<BugReport>,
+) -> laravel::Result<Redirect> {
+    match triage::report(&user, &project, input.title.trim(), input.body.trim()).await {
         Ok(number) => inertia::flash(
             "notice",
             format!("Filed the Bug report as #{number} in {}.", project.name),

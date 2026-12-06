@@ -1,9 +1,10 @@
+use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde::Deserialize;
 
 use super::back;
 use crate::factory::triage;
-use crate::models::Project;
+use crate::models::{Project, User};
 
 #[derive(Deserialize)]
 pub struct IssueParams {
@@ -23,14 +24,16 @@ pub struct Labels {
     comment: Option<String>,
 }
 
-/// The user triages an Issue themselves: sets its category and state, with a comment of their own.
+/// The User triages an Issue themselves: sets its category and state, with a comment of their own.
 pub async fn update(
+    Authenticated(user): Authenticated<User>,
     project: Project,
     Params(params): Params<IssueParams>,
     Valid(input): Valid<Labels>,
 ) -> laravel::Result<Redirect> {
     back(
         triage::relabel(
+            &user,
             &project,
             params.issue,
             input.category.as_deref(),

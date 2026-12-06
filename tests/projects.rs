@@ -89,6 +89,13 @@ async fn removing(app: &Application, user: &User, project: &Project) -> Value {
 async fn every_user_sees_every_project_and_its_issues(app: Application) {
     let ada = user("Ada").await;
     let grace = user("Grace").await;
+    // Each User reads a Project's Issues with their own token.
+    app.put("/settings/github-token")
+        .acting_as(&grace)
+        .form([("github_token", "ghp_grace")])
+        .await
+        .assert_valid(&["github_token"]);
+    let grace = User::find_or_fail(grace.id).await.unwrap();
     let project = registered_by(&app, &ada, &on_github("shared")).await;
 
     app.get("/projects")

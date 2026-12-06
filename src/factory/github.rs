@@ -16,7 +16,8 @@ pub enum Identity {
     /// no credential helper is overridden.
     Machine,
     Token(String),
-    /// A User of a Served Loom without a token, who reads as the machine does and publishes nothing.
+    /// A User of a Served Loom without a token, who fetches as the machine does, but reads no
+    /// Issues and publishes nothing.
     Missing,
 }
 
@@ -50,6 +51,12 @@ impl Identity {
             Self::Missing => Err(laravel::Error::msg(NO_TOKEN)),
             identity => Ok(identity.reading()),
         }
+    }
+
+    /// A served User without a token, for whom Loom reads no Issues: the server's own `gh` login
+    /// isn't theirs. A read in the background for their work is skipped.
+    pub fn is_missing(&self) -> bool {
+        *self == Self::Missing
     }
 
     /// The `gh` command git asks for the token, as git's credential helper for GitHub.
@@ -103,6 +110,12 @@ async fn gh(cwd: &str, identity: &Identity, arguments: &[&str], input: Option<&s
 /// Runs a `gh` command that only reads from GitHub, as `identity`.
 async fn gh_read(cwd: &str, identity: &Identity, arguments: &[&str]) -> laravel::Result<String> {
     run_gh(cwd, identity.reading(), arguments, None).await
+}
+
+/// Runs a `gh` command that reads the repository's issues, as `identity`, who needs a token of
+/// their own on a Served Loom.
+async fn gh_read_issues(cwd: &str, identity: &Identity, arguments: &[&str]) -> laravel::Result<String> {
+    run_gh(cwd, identity.publishing()?, arguments, None).await
 }
 
 async fn run_gh(cwd: &str, token: Option<&str>, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
@@ -217,7 +230,7 @@ const ISSUE_FIELDS: &str = "number,title,body,url,createdAt,labels,author,commen
 
 /// The repository's open issues, oldest first.
 pub async fn open_issues(cwd: &str, identity: &Identity) -> laravel::Result<Vec<Issue>> {
-    let listed = gh_read(
+    let listed = gh_read_issues(
         cwd,
         identity,
         &[
@@ -239,7 +252,7 @@ pub async fn open_issues(cwd: &str, identity: &Identity) -> laravel::Result<Vec<
 }
 
 pub async fn issue(cwd: &str, identity: &Identity, number: i64) -> laravel::Result<Issue> {
-    let viewed = gh_read(
+    let viewed = gh_read_issues(
         cwd,
         identity,
         &["issue", "view", &number.to_string(), "--json", ISSUE_FIELDS],

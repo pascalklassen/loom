@@ -2685,3 +2685,92 @@ async fn a_served_user_drives_their_own_map(app: Application) {
         .assert_redirect();
     assert!(settled(map.id).await.ended_at.is_some());
 }
+
+/// Each command the fake GitHub logged as changing it, as its first two words and the token it ran with.
+fn github_ran_with(checkout: &Path) -> Vec<(String, Value)> {
+    let github: Value =
+        serde_json::from_str(&std::fs::read_to_string(checkout.join(".git/fake-github.json")).unwrap()).unwrap();
+
+    github["log"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|logged| {
+            let args = logged["args"].as_array().unwrap();
+            let command = format!("{} {}", args[0].as_str().unwrap(), args[1].as_str().unwrap());
+
+            (command, logged["token"].clone())
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn a_maps_documents_go_out_and_merge_with_its_users_token(app: Application) {
+    let (map, hand_off) = handed_off(&app, "hand-over-token").await;
+    let ada = create!(User::factory() { name: "Ada", email: "ada@example.com" })
+        .await
+        .unwrap();
+    update!(User::query().filter(User::id.eq(ada.id)) { github_token: Some("ghp_ada") })
+        .await
+        .unwrap();
+    update!(Map::query().filter(Map::id.eq(map.id)) { user_id: ada.id })
+        .await
+        .unwrap();
+
+    // Put the Project on (fake) GitHub, so the Map's documents merge through a pull request, whose
+    // pushes land in a bare repository beside it and note the token git ran with.
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let checkout = Path::new(&project.path);
+    let origin = checkout.with_extension("origin.git");
+    git(
+        checkout,
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    let github = "git@github.com:acme/widgets.git";
+    git(checkout, &["remote", "add", "origin", github]);
+    git(
+        checkout,
+        &["config", &format!("url.{}.pushInsteadOf", origin.display()), github],
+    );
+    git(checkout, &["config", "core.sshCommand", "false"]);
+    git(checkout, &["push", "-q", "origin", "main"]);
+    std::fs::write(
+        checkout.join(".git/fake-github.json"),
+        json!({ "issues": [], "labels": [], "pulls": [] }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        checkout.join(".git/hooks/pre-push"),
+        "#!/bin/sh\necho \"token=${GH_TOKEN:-none}\" >> \"$(git rev-parse --git-common-dir)/pushes.log\"\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            checkout.join(".git/hooks/pre-push"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+
+    let map = approve_efforts(&app, &map, &hand_off, json!([])).await;
+
+    assert_eq!(map.error, None);
+    assert_eq!(map.state, map_state::DONE);
+    assert!(
+        git(&origin, &["ls-tree", "-r", "--name-only", "main"]).contains(&format!("docs/efforts/{}/map.md", map.slug))
+    );
+    assert_eq!(
+        github_ran_with(checkout),
+        [
+            ("pr create".to_owned(), json!("ghp_ada")),
+            ("pr merge".to_owned(), json!("ghp_ada")),
+        ]
+    );
+    let pushes = std::fs::read_to_string(checkout.join(".git/pushes.log")).unwrap();
+    let loom_pushes: Vec<&str> = pushes.lines().skip(1).collect();
+    assert!(!loom_pushes.is_empty());
+    assert!(loom_pushes.iter().all(|push| *push == "token=ghp_ada"), "{pushes}");
+}

@@ -1,10 +1,16 @@
+use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
 use crate::factory::efforts;
-use crate::models::{Effort, Retro, Session, Ticket};
+use crate::models::{Effort, EffortPolicy, Retro, Session, Ticket, User};
 
 /// Deletes the Effort: Ends it if it isn't over yet, then forgets it for good.
-pub async fn store(effort: Effort, request: Request) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    effort: Effort,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    user.authorize(EffortPolicy::drive, &effort).await?;
     if effort.busy.is_some() {
         return super::back(Err(laravel::Error::msg("Loom is still busy with this Effort.")));
     }

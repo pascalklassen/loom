@@ -15,13 +15,13 @@ use laravel::model::{create, update};
 use serde_json::{Value, json};
 
 use super::efforts::{self, Landing};
-use super::github::{self, Issue};
+use super::github::{self, Identity, Issue};
 use super::project_config::{self, MergeVia, ProjectConfig, Tracker};
-use super::{gates, git, releases, tracker};
+use super::{documents, gates, git, releases, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::session::{kind, state as session_state};
 use crate::models::triage::state as triage_state;
-use crate::models::{Decision, Draft, Effort, Map, Project, Session, Ticket, Triage};
+use crate::models::{Decision, Draft, Effort, Map, Project, Session, Ticket, Triage, User};
 use crate::sessions::{NewSession, SessionHub};
 
 /// The category labels: what an Issue is.
@@ -83,15 +83,17 @@ async fn triage_counts() -> laravel::Result<TriageCounts> {
 
 impl TriageCounts {
     /// The Project's count as Loom last read it. When Loom never has, or not for a while, it reads
-    /// the Tracker again in the background, and pages hear when the answer is in.
-    pub fn get(&self, project_id: i64) -> usize {
+    /// the Tracker again in the background as `viewer`, and pages hear when the answer is in. A
+    /// viewer without a token to read with leaves the count as it was.
+    pub fn get(&self, project_id: i64, viewer: &User) -> usize {
         let known = self.known.lock().expect("triage counts").get(&project_id).copied();
         let fresh = known
             .and_then(|(_, read_at)| read_at)
             .is_some_and(|read_at| read_at.elapsed() < COUNT_FRESH_FOR);
+        let identity = Identity::of(viewer);
 
-        if !fresh && self.reading.lock().expect("triage counts").insert(project_id) {
-            laravel::task::spawn(recount(project_id));
+        if !fresh && !identity.is_missing() && self.reading.lock().expect("triage counts").insert(project_id) {
+            laravel::task::spawn(recount(project_id, identity));
         }
 
         known.map_or(0, |(count, _)| count)
@@ -116,9 +118,9 @@ impl TriageCounts {
 
 /// Reads how many of the Project's Issues need triage, for the sidebar. A Project whose Tracker
 /// isn't GitHub, or that Loom couldn't read, has none.
-async fn recount(project_id: i64) {
+async fn recount(project_id: i64, identity: Identity) {
     let count = match Project::find(project_id).await {
-        Ok(Some(project)) => listed_issues(&project)
+        Ok(Some(project)) => listed_issues(&project, &identity)
             .await
             .map_or(0, |issues| issues.iter().filter(|issue| needs_triage(issue)).count()),
         _ => 0,
@@ -132,7 +134,7 @@ async fn recount(project_id: i64) {
     if counts.set(project_id, count)
         && let Ok(hub) = hub().await
     {
-        hub.changed("projects", project_id);
+        hub.changed("projects", project_id, None);
     }
 }
 
@@ -164,9 +166,10 @@ pub async fn github_tracker(project: &Project) -> laravel::Result<ProjectConfig>
 }
 
 /// The Triage view of the Project's Tracker: the open Issues that need triage, oldest first, and
-/// those ready for an Effort that no Effort has taken yet.
-pub async fn listing(project: &Project) -> laravel::Result<Value> {
-    let issues = listed_issues(project).await?;
+/// those ready for an Effort that no Effort has taken yet. Another User's Triage of an Issue shows
+/// only that it is being triaged.
+pub async fn listing(project: &Project, viewer: &User) -> laravel::Result<Value> {
+    let issues = listed_issues(project, &Identity::of(viewer)).await?;
     let taken = taken_issues(project.id).await?;
     let running: HashMap<i64, Triage> = Triage::query()
         .filter(Triage::project_id.eq(project.id) & Triage::state.eq(triage_state::RUNNING))
@@ -181,11 +184,15 @@ pub async fn listing(project: &Project) -> laravel::Result<Value> {
         .filter(|issue| needs_triage(issue))
         .map(|issue| {
             let mut shown = shown(issue);
-            shown["triage"] = json!(running.get(&issue.number).map(|triage| json!({
-                "id": triage.id,
-                "session_id": triage.session_id,
-                "busy": triage.busy,
-            })));
+            shown["triage"] = json!(running.get(&issue.number).map(|triage| {
+                let mine = triage.user_id == viewer.id;
+
+                json!({
+                    "mine": mine,
+                    "session_id": triage.session_id.filter(|_| mine),
+                    "busy": triage.busy,
+                })
+            }));
             shown
         })
         .collect();
@@ -203,18 +210,19 @@ pub async fn listing(project: &Project) -> laravel::Result<Value> {
         .await?
         .set(project.id, needs_triage.len())
     {
-        hub().await?.changed("projects", project.id);
+        hub().await?.changed("projects", project.id, None);
     }
 
     Ok(json!({ "needs_triage": needs_triage, "ready": ready }))
 }
 
-/// The open Issues of the Project's GitHub Tracker, without those Loom published itself.
-pub(super) async fn listed_issues(project: &Project) -> laravel::Result<Vec<Issue>> {
+/// The open Issues of the Project's GitHub Tracker, without those Loom published itself, read as
+/// `identity`.
+pub(super) async fn listed_issues(project: &Project, identity: &Identity) -> laravel::Result<Vec<Issue>> {
     github_tracker(project).await?;
 
     let published = published_issues(project).await?;
-    let mut issues = github::open_issues(&project.path).await?;
+    let mut issues = github::open_issues(&project.path, identity).await?;
     issues.retain(|issue| !published.contains(&issue.number));
 
     Ok(issues)
@@ -312,25 +320,32 @@ pub async fn taken_issues(project_id: i64) -> laravel::Result<HashMap<i64, Effor
         .collect())
 }
 
-/// Files the user's Bug report as an Issue of the Project's Tracker, waiting for Triage. Its number.
-pub async fn report(project: &Project, title: &str, body: &str) -> laravel::Result<i64> {
-    file(project, title, body, BUG).await
+/// Files the User's Bug report as an Issue of the Project's Tracker, waiting for Triage. Its number.
+pub async fn report(user: &User, project: &Project, title: &str, body: &str) -> laravel::Result<i64> {
+    file(&Identity::of(user), project, title, body, BUG).await
 }
 
-/// Files an Issue of `category` on the Project's Tracker, waiting for Triage. Its number.
-pub async fn file(project: &Project, title: &str, body: &str, category: &str) -> laravel::Result<i64> {
+/// Files an Issue of `category` on the Project's Tracker as `identity`, waiting for Triage. Its number.
+pub async fn file(
+    identity: &Identity,
+    project: &Project,
+    title: &str,
+    body: &str,
+    category: &str,
+) -> laravel::Result<i64> {
     github_tracker(project).await?;
-    ensure_labels(&project.path).await?;
+    ensure_labels(&project.path, identity).await?;
 
-    let number = github::create_labelled_issue(&project.path, title, body, &[category, NEEDS_TRIAGE]).await?;
+    let number = github::create_labelled_issue(&project.path, identity, title, body, &[category, NEEDS_TRIAGE]).await?;
     counted_again(project.id).await?;
 
     Ok(number)
 }
 
-/// The user's own Triage of an Issue, without a Session: its category and state, and a comment of
+/// The User's own Triage of an Issue, without a Session: its category and state, and a comment of
 /// theirs. One that settles the Issue ends its Triage, if one runs.
 pub async fn relabel(
+    user: &User,
     project: &Project,
     number: i64,
     category: Option<&str>,
@@ -339,13 +354,14 @@ pub async fn relabel(
 ) -> laravel::Result<()> {
     github_tracker(project).await?;
 
-    let issue = github::issue(&project.path, number).await?;
+    let identity = Identity::of(user);
+    let issue = github::issue(&project.path, &identity, number).await?;
     let comment = comment
         .map(str::trim)
         .filter(|comment| !comment.is_empty())
         .map(|comment| format!("{comment}\n\n{MARK}"));
 
-    apply(&project.path, &issue, category, state_label, comment).await?;
+    apply(&project.path, &identity, &issue, category, state_label, comment).await?;
     counted_again(project.id).await?;
 
     if settles(state_label)
@@ -359,7 +375,7 @@ pub async fn relabel(
         .await?;
     }
 
-    hub().await?.changed("projects", project.id);
+    hub().await?.changed("projects", project.id, None);
 
     Ok(())
 }
@@ -373,12 +389,13 @@ fn settles(state_label: &str) -> bool {
 /// posts the comment; and closes the Issue as not planned when it won't be done.
 async fn apply(
     cwd: &str,
+    identity: &Identity,
     issue: &Issue,
     category: Option<&str>,
     state_label: &str,
     comment: Option<String>,
 ) -> laravel::Result<()> {
-    ensure_labels(cwd).await?;
+    ensure_labels(cwd, identity).await?;
 
     let wanted: Vec<&str> = std::iter::once(state_label).chain(category).collect();
     let add: Vec<&str> = wanted.iter().copied().filter(|label| !issue.has_label(label)).collect();
@@ -390,26 +407,27 @@ async fn apply(
         .filter(|label| !wanted.contains(label))
         .collect();
 
-    github::edit_labels(cwd, issue.number, &add, &remove).await?;
+    github::edit_labels(cwd, identity, issue.number, &add, &remove).await?;
 
     if let Some(comment) = comment {
-        github::comment_on_issue(cwd, issue.number, &comment).await?;
+        github::comment_on_issue(cwd, identity, issue.number, &comment).await?;
     }
 
     if state_label == WONTFIX {
-        github::close_issue_not_planned(cwd, issue.number).await?;
+        github::close_issue_not_planned(cwd, identity, issue.number).await?;
     }
 
     Ok(())
 }
 
-/// Creates whichever of Triage's labels the repository doesn't have yet.
-async fn ensure_labels(cwd: &str) -> laravel::Result<()> {
-    let present = github::label_names(cwd).await?;
+/// Creates whichever of Triage's labels the repository doesn't have yet. As the first step of
+/// whatever changes the Tracker, it stops a User without a token to change it with.
+async fn ensure_labels(cwd: &str, identity: &Identity) -> laravel::Result<()> {
+    let present = github::label_names(cwd, identity).await?;
 
     for (name, color, description) in LABELS {
         if !present.iter().any(|label| label == name) {
-            github::create_label(cwd, name, color, description).await?;
+            github::create_label(cwd, identity, name, color, description).await?;
         }
     }
 
@@ -417,7 +435,7 @@ async fn ensure_labels(cwd: &str) -> laravel::Result<()> {
 }
 
 /// The Issue's running Triage, if one is.
-async fn running(project_id: i64, number: i64) -> laravel::Result<Option<Triage>> {
+pub async fn running(project_id: i64, number: i64) -> laravel::Result<Option<Triage>> {
     Triage::query()
         .filter(
             Triage::project_id.eq(project_id)
@@ -430,9 +448,10 @@ async fn running(project_id: i64, number: i64) -> laravel::Result<Option<Triage>
 
 /// Triages an Issue: continues its running Triage Session, with what the reporter has said since
 /// Loom asked them for more, or else cuts a Worktree from the Base branch and opens a new one.
-pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
+pub async fn start(user: &User, project: &Project, number: i64) -> laravel::Result<Session> {
     let config = github_tracker(project).await?;
-    let issue = github::issue(&project.path, number).await?;
+    let identity = Identity::of(user);
+    let issue = github::issue(&project.path, &identity, number).await?;
     let hub = hub().await?;
 
     if let Some(mut triage) = running(project.id, number).await? {
@@ -464,10 +483,11 @@ pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
 
     let place = efforts::place(project, &format!("triage {number} {}", issue.title), "")?;
 
-    efforts::cut_from_base(project, &config, &place.branch, &place.worktree).await?;
+    efforts::cut_from_base(project, &config, &identity, &place.branch, &place.worktree).await?;
 
     let forked_from = git::head(&place.worktree).await?;
     let triage = create!(Triage {
+        user_id: user.id,
         project_id: project.id,
         issue_number: number,
         title: &issue.title,
@@ -480,6 +500,7 @@ pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
 
     let setup = config.stage("triage");
     let session = efforts::create_session(NewSession {
+        user_id: triage.user_id,
         project_id: Some(project.id),
         effort_id: None,
         ticket_id: None,
@@ -495,8 +516,8 @@ pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
     .await?;
 
     update!(Triage::query().filter(Triage::id.eq(triage.id)) { session_id: session.id }).await?;
-    hub.changed("triages", triage.id);
-    hub.changed("projects", project.id);
+    hub.changed("triages", triage.id, triage.user_id);
+    hub.changed("projects", project.id, None);
 
     let prompt = format!(
         "/{skill} #{number} {title}\n\n\
@@ -627,8 +648,8 @@ pub async fn outcome_submitted(session: &Session, outcome: Outcome) -> laravel::
         "info",
     )
     .await?;
-    hub.changed("triages", triage.id);
-    hub.changed("projects", triage.project_id);
+    hub.changed("triages", triage.id, triage.user_id);
+    hub.changed("projects", triage.project_id, None);
 
     Ok(Ok(()))
 }
@@ -676,15 +697,27 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         let outcome = draft.payload["state"].as_str().unwrap_or(NEEDS_INFO).to_owned();
         let comment = draft.payload["comment"].as_str().unwrap_or_default().trim().to_owned();
 
+        // Stops before anything lands for a User without a token to label the Issue with.
+        let identity = Identity::of_user(triage.user_id).await?;
+        identity.token()?;
+
         if settles(&outcome) {
             // Boxed, so the step stays small enough for a debug build's stack.
             Box::pin(land_documents(&triage, &project, &config)).await?;
         }
 
-        let issue = github::issue(&project.path, triage.issue_number).await?;
+        let issue = github::issue(&project.path, &identity, triage.issue_number).await?;
         let comment = format!("{DISCLAIMER}\n\n{comment}\n\n{MARK}");
 
-        apply(&project.path, &issue, Some(&category), &outcome, Some(comment)).await?;
+        apply(
+            &project.path,
+            &identity,
+            &issue,
+            Some(&category),
+            &outcome,
+            Some(comment),
+        )
+        .await?;
         counted_again(project.id).await?;
         efforts::settle_draft(&mut draft, "Triage outcome", true, None).await?;
         update!(Triage::query().filter(Triage::id.eq(triage.id)) { outcome: &outcome }).await?;
@@ -710,7 +743,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
                     .await?;
             }
 
-            hub().await?.changed("projects", project.id);
+            hub().await?.changed("projects", project.id, None);
 
             Ok(())
         }
@@ -741,6 +774,7 @@ async fn land_documents(triage: &Triage, project: &Project, config: &ProjectConf
     }
 
     let mut landing = Landing {
+        user_id: triage.user_id,
         branch: &triage.branch,
         worktree: &triage.worktree_path,
         checked: gates::Checked::Triage(triage.id),
@@ -758,18 +792,20 @@ async fn land_documents(triage: &Triage, project: &Project, config: &ProjectConf
         )));
     }
 
+    let identity = Identity::of_user(triage.user_id).await?;
+
     if config.merge_via == MergeVia::PullRequest && landing.pr_number.is_none() {
         let body = format!(
             "The documents the Triage of #{} wrote: the glossary, ADRs and `.out-of-scope/` records.",
             triage.issue_number
         );
-        let (number, url) = efforts::open_pull_request(&landing, config, &landing.message, &body).await?;
+        let (number, url) = efforts::open_pull_request(&landing, &identity, config, &landing.message, &body).await?;
 
         update!(Triage::query().filter(Triage::id.eq(triage.id)) { pr_number: number, pr_url: url }).await?;
         landing.pr_number = Some(number);
     }
 
-    efforts::land(&landing, project, config).await
+    efforts::land(&landing, &identity, project, config).await
 }
 
 /// Leaves only the Triage's documents on its branch: whatever its Session changed since the
@@ -786,37 +822,9 @@ async fn commit_documents(triage: &Triage, message: &str) -> laravel::Result<boo
 
     git::output(worktree, &["reset", "--quiet", "--mixed", &triage.forked_from]).await?;
 
-    let status = git::output(worktree, &["status", "--porcelain", "-z", "--untracked-files=all"]).await?;
-    let documents: Vec<&str> = status
-        .split('\0')
-        .filter_map(|entry| entry.get(3..))
-        .filter(|path| is_document(path))
-        .collect();
+    let uncommitted = documents::uncommitted(worktree).await?;
 
-    if documents.is_empty() {
-        return Ok(false);
-    }
-
-    git::output(worktree, &[&["add", "--all", "--"], documents.as_slice()].concat()).await?;
-    git::output(
-        worktree,
-        &[git::AS_LOOM.as_slice(), &["commit", "--quiet", "--message", message]].concat(),
-    )
-    .await?;
-
-    Ok(true)
-}
-
-/// A file a Triage may land: an `.out-of-scope/` record, a glossary, or an ADR.
-fn is_document(path: &str) -> bool {
-    let path = path.trim_matches('"');
-    let name = path.rsplit('/').next().unwrap_or(path);
-
-    path.starts_with(".out-of-scope/")
-        || name == "GLOSSARY.md"
-        || name == "GLOSSARY-MAP.md"
-        || path.starts_with("docs/adr/")
-        || path.contains("/docs/adr/")
+    documents::commit(worktree, &uncommitted.documents, triage.user_id, message).await
 }
 
 /// Gives up a running Triage: its pending outcome is dropped, its Session ends with `notice`, and
@@ -829,7 +837,8 @@ async fn end_triage(triage: &Triage, project: &Project, notice: &str) -> laravel
     .await?;
 
     let config = project_config::load(project).await;
-    efforts::withdraw(project, &config, &triage.branch, triage.pr_number).await;
+    let identity = Identity::of_user(triage.user_id).await?;
+    efforts::withdraw(project, &identity, &config, &triage.branch, triage.pr_number).await;
 
     wind_down(triage, project, notice).await
 }
@@ -866,8 +875,8 @@ async fn wind_down(triage: &Triage, project: &Project, notice: &str) -> laravel:
     }
 
     git::remove_worktree(project.repository(), &triage.worktree_path, &triage.branch).await;
-    hub.changed("triages", triage.id);
-    hub.changed("projects", project.id);
+    hub.changed("triages", triage.id, triage.user_id);
+    hub.changed("projects", project.id, None);
 
     Ok(())
 }
@@ -879,16 +888,17 @@ async fn step(
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
+    let owner = Triage::find_or_fail(triage_id).await?.user_id;
     update!(Triage::query().filter(Triage::id.eq(triage_id)) { busy: label, error: None::<String> }).await?;
     let hub = hub().await?;
-    hub.changed("triages", triage_id);
+    hub.changed("triages", triage_id, owner);
 
     laravel::task::background(async move {
         let outcome = work.await;
         let error = outcome.as_ref().err().map(|error| format!("{label} failed: {error}"));
 
         update!(Triage::query().filter(Triage::id.eq(triage_id)) { busy: None::<String>, error: error }).await?;
-        hub.changed("triages", triage_id);
+        hub.changed("triages", triage_id, owner);
 
         outcome
     })
@@ -1000,16 +1010,5 @@ mod tests {
             brief(&issue(&[], &[&brief_comment, "Thanks!"])),
             "## Agent Brief\n\n**Category:** bug"
         );
-    }
-
-    #[test]
-    fn only_the_out_of_scope_records_glossaries_and_adrs_are_documents() {
-        assert!(is_document(".out-of-scope/dark-mode.md"));
-        assert!(is_document("GLOSSARY.md"));
-        assert!(is_document("src/billing/GLOSSARY.md"));
-        assert!(is_document("docs/adr/0010-triage.md"));
-        assert!(is_document("src/billing/docs/adr/0001-x.md"));
-        assert!(!is_document("src/main.rs"));
-        assert!(!is_document("docs/efforts/spec.md"));
     }
 }

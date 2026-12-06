@@ -7,21 +7,21 @@ use laravel::model::{create, update};
 
 use crate::config::loom::Loom;
 use crate::console::theme;
-use crate::models::{Account, Session, UsageSample};
+use crate::models::{Profile, Session, UsageSample, User};
 
-/// What `--from` copies into a new Account: its setup, never its login, Sessions or history.
+/// What `--from` copies into a new Profile: its setup, never its login, Sessions or history.
 const SETUP: [&str; 4] = ["settings.json", "CLAUDE.md", "skills", "plugins"];
 
-/// Add an Account, either in a config dir of its own or by adopting one that is already logged in.
-#[command("account:add")]
+/// Add a Profile, either in a config dir of its own or by adopting one that is already logged in.
+#[command("profile:add")]
 pub async fn add(
-    /// What to call the Account. You can rename it later.
+    /// What to call the Profile. You can rename it later.
     name: String,
     /// Adopt this existing config dir, such as ~/.claude, instead of making a new one.
     #[arg(long)]
     dir: Option<PathBuf>,
-    /// Copy settings, CLAUDE.md, skills and plugins from this Account.
-    #[arg(long, value_name = "ACCOUNT")]
+    /// Copy settings, CLAUDE.md, skills and plugins from this Profile.
+    #[arg(long, value_name = "PROFILE")]
     from: Option<String>,
     console: &mut Console,
     loom: Section<Loom>,
@@ -34,16 +34,18 @@ pub async fn add(
         return Ok(1);
     }
 
-    if Account::first_where(Account::name.eq(&name)).await?.is_some() {
-        console.error(format!("There is already an Account called {name}."));
+    let user = User::find_implicit().await?;
+
+    if Profile::named(user.id, &name).await?.is_some() {
+        console.error(format!("There is already a Profile called {name}."));
         return Ok(1);
     }
 
     let source = match &from {
-        Some(from) => match Account::first_where(Account::name.eq(from)).await? {
+        Some(from) => match Profile::named(user.id, from).await? {
             Some(source) => Some(source),
             None => {
-                console.error(format!("There is no Account called {from}."));
+                console.error(format!("There is no Profile called {from}."));
                 return Ok(1);
             }
         },
@@ -51,9 +53,9 @@ pub async fn add(
     };
 
     let adopted = dir.is_some();
-    let first = Account::query().count().await? == 0;
+    let first = Profile::of(user.id).await?.is_empty();
 
-    let account = match dir {
+    let profile = match dir {
         Some(dir) => {
             if !dir.is_dir() {
                 console.error(format!("{} is not a folder.", dir.display()));
@@ -62,58 +64,37 @@ pub async fn add(
 
             let config_dir = std::path::absolute(dir)?.display().to_string();
 
-            if let Some(owner) = Account::first_where(Account::config_dir.eq(&config_dir)).await? {
+            if let Some(owner) = Profile::first_where(Profile::config_dir.eq(&config_dir)).await? {
                 console.error(format!("{config_dir} already belongs to {}.", owner.name));
                 return Ok(1);
             }
 
-            create!(Account {
+            create!(Profile {
+                user_id: user.id,
                 name: name.as_str(),
                 config_dir: config_dir,
                 current: first,
             })
             .await?
         }
-        None => {
-            let accounts = loom.home_path().join("accounts");
-
-            // The folder is named after the id, so renaming the Account never moves it. Without
-            // its folder the Account is never registered.
-            let id = laravel::db::transaction(async |_| {
-                let account = create!(Account {
-                    name: name.as_str(),
-                    config_dir: laravel::str::uuid().to_string(),
-                    current: first,
-                })
-                .await?;
-                let dir = std::path::absolute(accounts.join(account.id.to_string()))?;
-                std::fs::create_dir_all(&dir)?;
-                update!(Account::query().filter(Account::id.eq(account.id)) { config_dir: dir.display().to_string() })
-                    .await?;
-
-                Ok(account.id)
-            })
-            .await?;
-
-            Account::find_or_fail(id).await?
-        }
+        None => Profile::add(user.id, &name, &loom.home_path().join("profiles")).await?,
     };
 
     if let Some(source) = source {
-        copy_setup(Path::new(&source.config_dir), Path::new(&account.config_dir))?;
+        copy_setup(Path::new(&source.config_dir), Path::new(&profile.config_dir))?;
     }
 
-    let claimed = claim_sessions(&account).await?;
+    let claimed = claim_sessions(&profile).await?;
 
     if first {
-        // Samples from before Accounts existed were taken under the dir Loom then ran with.
-        update!(UsageSample::query().filter(UsageSample::account_id.is_null()) { account_id: account.id }).await?;
+        // Samples from before Profiles existed were taken under the dir Loom then ran with.
+        update!(UsageSample::query().filter(UsageSample::profile_id.is_null()) { profile_id: profile.id }).await?;
     }
 
-    console.success(format!("Added {} at {}.", account.name, account.config_dir));
+    console.success(format!("Added {} at {}.", profile.name, profile.config_dir));
 
     if claimed > 0 {
-        console.info(format!("{claimed} earlier Sessions now belong to {}.", account.name));
+        console.info(format!("{claimed} earlier Sessions now belong to {}.", profile.name));
     }
 
     if !adopted
@@ -122,44 +103,46 @@ pub async fn add(
             .default(true)
             .await?
     {
-        log_in(&loom.claude_bin, &account)?;
+        log_in(&loom.claude_bin, &profile)?;
     }
 
     Ok(0)
 }
 
-/// Make an Account the one new Sessions start under, in Loom and in the terminal.
-#[command("account:use")]
-pub async fn use_account(
-    /// The Account to switch to.
+/// Make one of the desktop's Profiles the one new Sessions start under, in Loom and in the terminal.
+#[command("profile:use")]
+pub async fn use_profile(
+    /// The Profile to switch to.
     name: String,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     theme::weave(console);
 
-    let Some(account) = Account::first_where(Account::name.eq(&name)).await? else {
-        console.error(format!("There is no Account called {name}."));
+    let user = User::find_implicit().await?;
+
+    let Some(profile) = Profile::named(user.id, &name).await? else {
+        console.error(format!("There is no Profile called {name}."));
         return Ok(1);
     };
 
-    account.make_current().await?;
+    profile.make_current().await?;
     console.success(format!("New Sessions now start under {name}."));
 
     Ok(0)
 }
 
-/// List the Accounts.
-#[command("account:list")]
+/// List the desktop's Profiles.
+#[command("profile:list")]
 pub async fn list(console: &mut Console) -> laravel::Result<u8> {
-    let accounts = Account::query().order_by(Account::name.asc()).get().await?;
+    let profiles = Profile::of(User::find_implicit().await?.id).await?;
 
     console.table(
-        ["Account", "Current", "Config dir"],
-        accounts.iter().map(|account| {
+        ["Profile", "Current", "Config dir"],
+        profiles.iter().map(|profile| {
             [
-                account.name.clone(),
-                if account.current { "yes" } else { "" }.to_owned(),
-                account.config_dir.clone(),
+                profile.name.clone(),
+                if profile.current { "yes" } else { "" }.to_owned(),
+                profile.config_dir.clone(),
             ]
         }),
     );
@@ -167,36 +150,37 @@ pub async fn list(console: &mut Console) -> laravel::Result<u8> {
     Ok(0)
 }
 
-/// Print the config dir of the Current Account, or of the Account named, for CLAUDE_CONFIG_DIR.
-#[command("account:path")]
+/// Print the config dir of the Current Profile, or of the Profile named, for CLAUDE_CONFIG_DIR.
+#[command("profile:path")]
 pub async fn path(
-    /// An Account to use instead of the Current Account.
+    /// A Profile to use instead of the Current Profile.
     name: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    let account = match name.filter(|name| !name.trim().is_empty()) {
-        Some(name) => Account::first_where(Account::name.eq(name.trim())).await?,
-        None => Account::find_current().await?,
+    let user = User::find_implicit().await?;
+    let profile = match name.filter(|name| !name.trim().is_empty()) {
+        Some(name) => Profile::named(user.id, name.trim()).await?,
+        None => Profile::find_current(user.id).await?,
     };
 
-    match account {
-        Some(account) => {
-            console.line(account.config_dir);
+    match profile {
+        Some(profile) => {
+            console.line(profile.config_dir);
             Ok(0)
         }
         None => Ok(1),
     }
 }
 
-/// Gives the Account the Sessions from before Accounts existed whose conversation its config dir
+/// Gives the Profile the Sessions from before Profiles existed whose conversation its config dir
 /// holds, so they continue under it.
-async fn claim_sessions(account: &Account) -> laravel::Result<usize> {
-    let held = held_conversations(&Path::new(&account.config_dir).join("projects"));
+async fn claim_sessions(profile: &Profile) -> laravel::Result<usize> {
+    let held = held_conversations(&Path::new(&profile.config_dir).join("projects"));
     let mut claimed = 0;
 
-    for session in Session::query().filter(Session::account_id.is_null()).get().await? {
+    for session in Session::query().filter(Session::profile_id.is_null()).get().await? {
         if held.contains(&session.claude_session_id) {
-            update!(Session::query().filter(Session::id.eq(session.id)) { account_id: account.id }).await?;
+            update!(Session::query().filter(Session::id.eq(session.id)) { profile_id: profile.id }).await?;
             claimed += 1;
         }
     }
@@ -254,7 +238,7 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// Claude Code records each plugin's install path in full, so the copied records would still
-/// point into the other Account's config dir.
+/// point into the other Profile's config dir.
 fn repoint_plugins(from: &Path, to: &Path) -> std::io::Result<()> {
     let Ok(records) = std::fs::read_dir(to.join("plugins")) else {
         return Ok(());
@@ -275,10 +259,10 @@ fn repoint_plugins(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Starts Claude Code in the Account's empty config dir, where it asks the user to log in first.
-fn log_in(claude_bin: &str, account: &Account) -> std::io::Result<()> {
+/// Starts Claude Code in the Profile's empty config dir, where it asks the user to log in first.
+fn log_in(claude_bin: &str, profile: &Profile) -> std::io::Result<()> {
     std::process::Command::new(claude_bin)
-        .env("CLAUDE_CONFIG_DIR", &account.config_dir)
+        .env("CLAUDE_CONFIG_DIR", &profile.config_dir)
         .status()?;
 
     Ok(())

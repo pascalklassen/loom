@@ -9,12 +9,13 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use serde::Serialize;
 
+use super::github::Identity;
 use super::project_config::{self, Artifact, MergeVia, ProjectConfig, Versioning, timeout_seconds};
 use super::versioning::{self, Bump, FileKind, Version};
 use super::{checkout, gates, git, github};
 use crate::models::effort::stage;
 use crate::models::release::state;
-use crate::models::{Effort, Project, Release};
+use crate::models::{Effort, Project, Release, User};
 use crate::sessions::SessionHub;
 
 /// The Release the Project would cut now, as far as Loom can tell.
@@ -63,9 +64,17 @@ fn refuse_unless_available(config: &ProjectConfig) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The Project's Release that is still under way, if there is one.
+/// The Project's Release that is still under way, if there is one. A removed User's Release holds
+/// the Project back no longer, unless it is publishing right now: only its User may end it.
 pub async fn open_release(project_id: i64) -> laravel::Result<Option<Release>> {
-    Release::first_where(Release::project_id.eq(project_id) & Release::state.is_in(state::OPEN)).await
+    let present = User::ids_not_removed().await?;
+
+    Release::first_where(
+        Release::project_id.eq(project_id)
+            & Release::state.is_in(state::OPEN)
+            & (Release::user_id.is_in(present) | Release::state.eq(state::PUBLISHING)),
+    )
+    .await
 }
 
 /// The Efforts merged since the Project's last Release, which the next one would carry.
@@ -201,7 +210,7 @@ pub fn refuse_version(preview: &Preview, version: Version) -> Option<String> {
 }
 
 /// Prepares the next Release as a Draft for the user to approve.
-pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release> {
+pub async fn cut(user: &User, project: &Project, wanted: Override) -> laravel::Result<Release> {
     let config = project_config::load(project).await;
     refuse_unless_available(&config)?;
     let Some(versioning) = config.versioning.clone() else {
@@ -222,7 +231,12 @@ pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release
         laravel::abort!(409, "This Project has no `origin` remote to push a Release to.");
     }
 
-    let _ = git::run(&project.path, &["fetch", "--quiet", "--tags", "origin"]).await;
+    let _ = git::fetch(
+        &Identity::of(user),
+        &project.path,
+        &["fetch", "--quiet", "--tags", "origin"],
+    )
+    .await;
 
     let efforts = unreleased_efforts(project.id).await?;
     let preview = preview_of(project, &config, &versioning, &efforts).await?;
@@ -233,6 +247,7 @@ pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release
         .map(|format| versioning::tag_for(format, version));
 
     let release = create!(Release {
+        user_id: user.id,
         project_id: project.id,
         state: state::DRAFT,
         version: version.to_string(),
@@ -424,6 +439,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
         return Err(laravel::Error::msg("the Project no longer versions its Releases"));
     };
     let (worktree, branch) = worktree_of(&project, &release);
+    let identity = Identity::of_user(release.user_id).await?;
     let env = vec![
         ("LOOM_VERSION", release.version.clone()),
         ("LOOM_BUMP", release.bump.clone()),
@@ -433,7 +449,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
 
     if from == state::GATING {
         doing(release_id, "Making the version commit").await?;
-        let _ = git::run(&project.path, &["fetch", "--quiet", "--tags", "origin"]).await;
+        let _ = git::fetch(&identity, &project.path, &["fetch", "--quiet", "--tags", "origin"]).await;
         let base = git::base_ref(&project.path, &config.base_branch).await;
         git::add_worktree(&project.path, &worktree, &branch, &base).await?;
         version_commit(&release, &versioning, &worktree).await?;
@@ -461,28 +477,26 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
 
         update!(Release::query().filter(Release::id.eq(release_id)) { state: state::PUBLISHING }).await?;
         doing(release_id, "Pushing the version commit").await?;
-        git::output(
-            &worktree,
-            &["push", "origin", &format!("HEAD:refs/heads/{}", config.base_branch)],
-        )
-        .await?;
+        push(&identity, &worktree, &format!("HEAD:refs/heads/{}", config.base_branch)).await?;
 
         if versioning.release_branch != config.base_branch {
-            git::output(
+            push(
+                &identity,
                 &worktree,
-                &[
-                    "push",
-                    "origin",
-                    &format!("HEAD:refs/heads/{}", versioning.release_branch),
-                ],
+                &format!("HEAD:refs/heads/{}", versioning.release_branch),
             )
             .await?;
         }
 
         if let Some(tag) = &release.tag {
             doing(release_id, "Tagging").await?;
-            git::output(&worktree, &["tag", "--force", "--annotate", tag, "--message", tag]).await?;
-            git::output(&worktree, &["push", "origin", &format!("refs/tags/{tag}")]).await?;
+            git::output_as(
+                &git::Author::of_user(release.user_id).await?,
+                &worktree,
+                &["tag", "--force", "--annotate", tag, "--message", tag],
+            )
+            .await?;
+            push(&identity, &worktree, &format!("refs/tags/{tag}")).await?;
         }
 
         update!(Release::query().filter(Release::id.eq(release_id)) { tagged: true }).await?;
@@ -491,7 +505,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
             .tag
             .clone()
             .unwrap_or_else(|| format!("origin/{}", versioning.release_branch));
-        let _ = git::run(&project.path, &["fetch", "--quiet", "--tags", "origin"]).await;
+        let _ = git::fetch(&identity, &project.path, &["fetch", "--quiet", "--tags", "origin"]).await;
         git::output(&project.path, &["worktree", "add", "--detach", &worktree, &at]).await?;
     }
 
@@ -509,15 +523,26 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     let url = match (&release.tag, &config.github_url) {
         (Some(tag), Some(_)) => {
             doing(release_id, "Publishing on GitHub").await?;
-            Some(github::publish_release(&worktree, tag, &release.notes, &built).await?)
+            Some(github::publish_release(&worktree, &identity, tag, &release.notes, &built).await?)
         }
         _ => None,
     };
 
     git::remove_worktree(&project.path, &worktree, &branch).await;
-    let _ = git::run(&project.path, &["fetch", "--quiet", "--prune", "--tags", "origin"]).await;
+    let _ = git::fetch(
+        &identity,
+        &project.path,
+        &["fetch", "--quiet", "--prune", "--tags", "origin"],
+    )
+    .await;
     // Also on a retry: the run that pushed the version commit stopped before it got this far.
-    checkout::fast_forward_after(gates::Checked::Release(release_id), &project, &config.base_branch).await?;
+    checkout::fast_forward_after(
+        gates::Checked::Release(release_id),
+        &project,
+        &identity,
+        &config.base_branch,
+    )
+    .await?;
 
     update!(Release::query().filter(Release::id.eq(release_id)) {
         state: state::PUBLISHED,
@@ -527,6 +552,15 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     })
     .await?;
     announce(&Release::find_or_fail(release_id).await?).await
+}
+
+/// Pushes `refspec` to `origin` as the User who cut the Release.
+async fn push(identity: &Identity, worktree: &str, refspec: &str) -> laravel::Result<()> {
+    git::publish(identity, worktree, &["push", "origin", refspec])
+        .await?
+        .ensure_successful()?;
+
+    Ok(())
 }
 
 /// Writes the Version into the Project's version files and the Release notes into its changelog,
@@ -571,7 +605,8 @@ async fn version_commit(release: &Release, versioning: &Versioning, worktree: &s
     }
 
     git::output(worktree, &["add", "-A"]).await?;
-    git::output(
+    git::output_as(
+        &git::Author::of_user(release.user_id).await?,
         worktree,
         &[
             "commit",
@@ -762,8 +797,8 @@ async fn doing(release_id: i64, label: &str) -> laravel::Result<()> {
 
 async fn announce(release: &Release) -> laravel::Result<()> {
     let hub = laravel::resolve::<SessionHub>().await?;
-    hub.changed("releases", release.id);
-    hub.changed("projects", release.project_id);
+    hub.changed("releases", release.id, None);
+    hub.changed("projects", release.project_id, None);
 
     Ok(())
 }

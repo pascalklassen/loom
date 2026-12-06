@@ -45,7 +45,7 @@ export type NoticeEntry = EntryBase & {
     type: 'notice';
     text: string;
     level: NoticeLevel;
-    /** The Account the user must log in to before the Session can carry on. */
+    /** The Profile the user must log in to before the Session can carry on. */
     login: number | null;
 };
 

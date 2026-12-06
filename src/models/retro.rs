@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Retro {
     pub id: i64,
+    pub user_id: i64,
     /// The Effort it looks back on.
     pub effort_id: Option<i64>,
     /// The Chat Session it looks back on.

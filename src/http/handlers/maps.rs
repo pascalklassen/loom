@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
@@ -5,7 +6,7 @@ use serde_json::json;
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{maps, tracker};
 use crate::models::decision::state as decision_state;
-use crate::models::{Account, Decision, Draft, Effort, Map, Project, Session};
+use crate::models::{Decision, Draft, Effort, Map, MapPolicy, Profile, Project, Session, User};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -18,8 +19,12 @@ pub struct NewMap {
 }
 
 /// Starts a Map in the Project and opens its Charting Session.
-pub async fn store(project: Project, Valid(input): Valid<NewMap>) -> laravel::Result<Redirect> {
-    match maps::start(&project, input.title.trim(), input.idea.trim()).await {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    Valid(input): Valid<NewMap>,
+) -> laravel::Result<Redirect> {
+    match maps::start(&user, &project, input.title.trim(), input.idea.trim()).await {
         Ok(map) => Ok(Redirect::to(format!("/maps/{}", map.id))),
         Err(error) => {
             inertia::flash("error", format!("Loom couldn't start the Map: {error}"))?;
@@ -29,7 +34,12 @@ pub async fn store(project: Project, Valid(input): Valid<NewMap>) -> laravel::Re
     }
 }
 
-pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    map: Map,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Page> {
+    user.authorize(MapPolicy::drive, &map).await?;
     let project = Project::find_or_fail(map.project_id).await?;
     let config = project_config::load(&project).await;
     let drafts = Draft::query()
@@ -67,7 +77,7 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
                 "tracker": config.tracker,
                 "base_branch": config.base_branch,
             }),
-            claude => hub.info(Account::current_id().await?),
+            claude => hub.info(Profile::current_id(map.user_id).await?),
             decisions => charted(&maps::decisions_of(map.id).await?, &config),
             drafts,
             efforts => handed_off(&map).await?,
@@ -157,7 +167,8 @@ async fn sessions_of(map: &Map) -> laravel::Result<Vec<serde_json::Value>> {
 }
 
 /// Ends the Map and cleans up after it.
-pub async fn destroy(map: Map) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, map: Map) -> laravel::Result<Redirect> {
+    user.authorize(MapPolicy::drive, &map).await?;
     if map.busy.is_some() {
         return super::back(Err(laravel::Error::msg("Loom is still busy with this Map.")));
     }

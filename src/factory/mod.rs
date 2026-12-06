@@ -4,6 +4,7 @@
 pub mod changes;
 pub mod checkout;
 pub mod commits;
+pub mod documents;
 pub mod efforts;
 pub mod estimates;
 pub mod gates;

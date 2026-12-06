@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use app::models::effort::stage;
 use app::models::release::state;
-use app::models::{Effort, GateRun, Project, Release};
+use app::models::{Effort, GateRun, Project, Release, User};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -25,6 +25,19 @@ async fn versioned_project(app: &Application, name: &str, loom_files: &[(&str, &
 }
 
 async fn registered(app: &Application, name: &str, loom_files: &[(&str, &str)], on_github: bool) -> (Project, PathBuf) {
+    let (path, origin) = package_repository(name, loom_files, on_github);
+
+    app.post("/projects")
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+
+    (latest_project().await, origin)
+}
+
+/// A repository with a Cargo package at 0.1.0 pushed to its `origin`, and the bare repository its
+/// pushes land in.
+fn package_repository(name: &str, loom_files: &[(&str, &str)], on_github: bool) -> (PathBuf, PathBuf) {
     let path = repository(name);
     let origin = path.with_extension("origin.git");
 
@@ -56,23 +69,22 @@ async fn registered(app: &Application, name: &str, loom_files: &[(&str, &str)], 
     }
     git(&path, &["push", "-q", "origin", "main", "main:stable"]);
 
-    app.post("/projects")
-        .json(json!({ "path": path.display().to_string() }))
-        .await
-        .assert_redirect();
-    let project = Project::query()
+    (path, origin)
+}
+
+async fn latest_project() -> Project {
+    Project::query()
         .order_by(Project::id.desc())
         .first()
         .await
         .unwrap()
-        .unwrap();
-
-    (project, origin)
+        .expect("a Project")
 }
 
 /// An Effort that has already merged, as far as a Release is concerned.
 async fn merged_effort(project: &Project, title: &str, bump: Option<&str>) -> Effort {
     create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: title,
         idea: "",
@@ -159,6 +171,7 @@ async fn a_release_takes_the_largest_bump_of_its_efforts_and_is_tagged_on_the_re
     merged_effort(&project, "Write docs", Some("none")).await;
     merged_effort(&project, "Older work", None).await;
     let unmerged = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Still in review",
         idea: "",
@@ -256,6 +269,7 @@ async fn an_effort_without_a_spec_counts_its_bump_and_its_summary_stands_in_the_
     git(&PathBuf::from(&project.path), &["tag", "v0.1.0"]);
 
     let quick = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Greeting",
         idea: "",
@@ -330,6 +344,7 @@ async fn a_release_whose_gate_fails_holds_merges_back_until_it_is_retried(app: A
 
     // A Release under way holds the Project's merges back.
     let waiting = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Ready to merge",
         idea: "",
@@ -545,6 +560,7 @@ async fn a_failed_release_isnt_retried_once_its_project_no_longer_merges_through
     let config = "merge_via: local\nversioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n";
     let (project, origin) = github_project(&app, "retry-local", &[("config.yaml", config)]).await;
     let release = create!(Release {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         state: state::FAILED,
         version: "0.2.0",
@@ -563,4 +579,323 @@ async fn a_failed_release_isnt_retried_once_its_project_no_longer_merges_through
     let release = Release::find_or_fail(release.id).await.unwrap();
     assert_eq!((release.state.as_str(), release.busy), (state::FAILED, None));
     assert_eq!(git(&origin, &["tag", "--list"]), "");
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+#[laravel::test(app = served)]
+async fn a_release_belongs_to_the_user_who_cut_it(app: Application) {
+    let ada = create!(User::factory() { name: "Ada" }).await.unwrap();
+    let (path, _) = package_repository(
+        "release-owner",
+        &[(
+            "config.yaml",
+            "versioning:
+  files:
+    - path: Cargo.toml
+      kind: cargo
+",
+        )],
+        true,
+    );
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = latest_project().await;
+    merged_effort(&project, "Greeting", Some("minor")).await;
+
+    app.post(format!("/projects/{}/releases", project.id))
+        .acting_as(&ada)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+
+    let release = Release::query().first().await.unwrap().expect("a Release");
+    assert_eq!(release.user_id, ada.id);
+}
+
+async fn user(name: &str) -> User {
+    support::with_profile(
+        create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+            .await
+            .unwrap(),
+    )
+    .await
+}
+
+/// A versioned Project on GitHub that `by` registered.
+async fn shared_project(app: &Application, name: &str, by: &User) -> Project {
+    let (path, _) = package_repository(
+        name,
+        &[(
+            "config.yaml",
+            "versioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n",
+        )],
+        true,
+    );
+    app.post("/projects")
+        .acting_as(by)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+
+    latest_project().await
+}
+
+async fn release_of(user: &User, project: &Project, state: &str) -> Release {
+    create!(Release {
+        user_id: user.id,
+        project_id: project.id,
+        state: state,
+        version: "0.2.0",
+        bump: "minor",
+        notes: "",
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn every_user_sees_a_projects_releases_but_only_its_user_acts_on_one(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = shared_project(&app, "release-shared", &ada).await;
+    let draft = release_of(&ada, &project, state::DRAFT).await;
+
+    let page = app.get(format!("/releases/{}", draft.id)).acting_as(&grace).await;
+    page.assert_inertia().component("Releases/Show").equals("mine", false);
+    let page = app.get(format!("/projects/{}", project.id)).acting_as(&grace).await;
+    assert_eq!(
+        page.assert_inertia().page().props["releases"]["history"][0]["id"],
+        draft.id
+    );
+
+    app.post(format!("/releases/{}/approval", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    app.put(format!("/releases/{}", draft.id))
+        .acting_as(&grace)
+        .json(json!({ "notes": "Mine now" }))
+        .await
+        .assert_status(403);
+    app.delete(format!("/releases/{}", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    let mut draft = Release::find_or_fail(draft.id).await.unwrap();
+    assert_eq!((draft.state.as_str(), draft.notes.as_str()), (state::DRAFT, ""));
+
+    update!(draft { state: state::FAILED }).await.unwrap();
+    app.post(format!("/releases/{}/retry", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    app.delete(format!("/releases/{}", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    assert_eq!(Release::find_or_fail(draft.id).await.unwrap().state, state::FAILED);
+
+    app.delete(format!("/releases/{}", draft.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+    assert_eq!(Release::find_or_fail(draft.id).await.unwrap().state, state::ENDED);
+}
+
+#[laravel::test(app = served)]
+async fn a_second_release_is_refused_while_another_users_is_under_way(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = shared_project(&app, "release-race", &ada).await;
+    merged_effort(&project, "Greeting", Some("minor")).await;
+    release_of(&ada, &project, state::GATING).await;
+
+    let response = app
+        .post(format!("/projects/{}/releases", project.id))
+        .acting_as(&grace)
+        .header("Referer", format!("/projects/{}", project.id))
+        .json(json!({}))
+        .follow_redirects()
+        .await;
+
+    assert_eq!(
+        response.assert_inertia().page().flash["error"],
+        "Release 0.2.0 is still under way."
+    );
+    assert_eq!(
+        Release::query()
+            .filter(Release::project_id.eq(project.id))
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[laravel::test(app = served)]
+async fn a_removed_users_release_holds_the_project_back_no_longer(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = shared_project(&app, "release-after-removal", &ada).await;
+    merged_effort(&project, "Greeting", Some("minor")).await;
+    let abandoned = release_of(&ada, &project, state::DRAFT).await;
+    ada.remove().await.unwrap();
+
+    app.post(format!("/projects/{}/releases", project.id))
+        .acting_as(&grace)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+
+    let cut = Release::query()
+        .filter(Release::project_id.eq(project.id) & Release::id.ne(abandoned.id))
+        .first()
+        .await
+        .unwrap()
+        .expect("Grace's Release");
+    assert_eq!(cut.user_id, grace.id);
+}
+
+const NO_TOKEN: &str = "Set a GitHub token in your settings for Loom to reach GitHub as you.";
+
+/// A versioned Project on (fake) GitHub that `by` registered, at a released 0.1.0 with a minor
+/// Effort merged since. Each push notes the `GH_TOKEN` git ran with and the config Loom gave it.
+async fn releasable_on_github(app: &Application, name: &str, by: &User) -> (Project, PathBuf) {
+    let project = shared_project(app, name, by).await;
+    let path = PathBuf::from(&project.path);
+    std::fs::write(
+        path.join(".git/fake-github.json"),
+        json!({ "issues": [], "labels": [], "releases": [] }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        path.join(".git/hooks/pre-push"),
+        "#!/bin/sh\necho \"token=${GH_TOKEN:-none} config=${GIT_CONFIG_PARAMETERS:-none}\" >> \"$(git rev-parse --git-common-dir)/pushes.log\"\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path.join(".git/hooks/pre-push"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    git(&path, &["tag", "v0.1.0"]);
+    git(&path, &["push", "-q", "origin", "v0.1.0"]);
+    std::fs::remove_file(path.join(".git/pushes.log")).ok();
+    merged_effort(&project, "Greeting", Some("minor")).await;
+
+    let origin = path.with_extension("origin.git");
+
+    (project, origin)
+}
+
+async fn cut_and_approve(app: &Application, user: &User, project: &Project) -> Release {
+    app.post(format!("/projects/{}/releases", project.id))
+        .acting_as(user)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+    let release = Release::query()
+        .order_by(Release::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("a Release");
+    app.post(format!("/releases/{}/approval", release.id))
+        .acting_as(user)
+        .await
+        .assert_redirect();
+
+    eventually("the Release to settle", async || {
+        Release::find(release.id).await.unwrap().filter(|release| {
+            release.busy.is_none() && [state::PUBLISHED, state::FAILED].contains(&release.state.as_str())
+        })
+    })
+    .await
+}
+
+fn pushes(path: &Path) -> Vec<String> {
+    std::fs::read_to_string(path.join(".git/pushes.log"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn published_with(path: &Path) -> Vec<(String, Value)> {
+    let github: Value =
+        serde_json::from_str(&std::fs::read_to_string(path.join(".git/fake-github.json")).unwrap()).unwrap();
+
+    github["log"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|logged| {
+            let args = logged["args"].as_array().unwrap();
+            let command = format!("{} {}", args[0].as_str().unwrap(), args[1].as_str().unwrap());
+
+            (command, logged["token"].clone())
+        })
+        .collect()
+}
+
+#[laravel::test(app = served)]
+async fn a_release_pushes_tags_and_publishes_with_the_token_of_the_user_who_cut_it(app: Application) {
+    let ada = user("Ada").await;
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada")])
+        .await
+        .assert_valid(&["github_token"]);
+    let (project, origin) = releasable_on_github(&app, "release-token", &ada).await;
+
+    let release = cut_and_approve(&app, &ada, &project).await;
+
+    assert_eq!(release.state, state::PUBLISHED, "{:?}", release.error);
+    assert_eq!(
+        release.url.as_deref(),
+        Some("https://github.com/acme/widgets/releases/tag/v0.2.0")
+    );
+    assert!(git(&origin, &["show", "main:Cargo.toml"]).contains("version = \"0.2.0\""));
+    assert_eq!(git(&origin, &["tag", "--list"]), "v0.1.0\nv0.2.0");
+    assert_eq!(
+        published_with(Path::new(&project.path)),
+        [
+            ("release create".to_owned(), json!("ghp_ada")),
+            ("release edit".to_owned(), json!("ghp_ada")),
+        ]
+    );
+
+    let pushed = pushes(Path::new(&project.path));
+    assert_eq!(pushed.len(), 2, "the version commit and its tag: {pushed:?}");
+    for push in pushed {
+        assert!(push.starts_with("token=ghp_ada "), "{push}");
+        assert!(push.contains("auth git-credential"), "{push}");
+    }
+}
+
+#[laravel::test(app = served)]
+async fn a_release_cut_by_a_user_without_a_token_stops_before_it_pushes(app: Application) {
+    let bob = user("Bob").await;
+    let (project, origin) = releasable_on_github(&app, "release-no-token", &bob).await;
+    let main_before = git(&origin, &["rev-parse", "main"]);
+
+    let release = cut_and_approve(&app, &bob, &project).await;
+
+    assert_eq!(release.state, state::FAILED);
+    assert!(
+        release.error.as_deref().unwrap_or_default().contains(NO_TOKEN),
+        "{:?}",
+        release.error
+    );
+    assert!(!release.tagged);
+    assert_eq!(git(&origin, &["rev-parse", "main"]), main_before);
+    assert!(pushes(Path::new(&project.path)).is_empty());
+    assert!(published_with(Path::new(&project.path)).is_empty());
 }

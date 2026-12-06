@@ -3,6 +3,7 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use app::factory::checkout;
+use app::factory::github::Identity;
 use app::models::{Project, Session};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -32,7 +33,7 @@ async fn a_fast_forward_moves_the_checked_out_base_branch_and_keeps_unrelated_ed
     push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
     std::fs::write(work.join("README.md"), "# Mine, not committed\n").unwrap();
 
-    assert_eq!(checkout::fast_forward(&project, "main").await, None);
+    assert_eq!(checkout::fast_forward(&project, &Identity::Machine, "main").await, None);
 
     assert_eq!(subjects(&work, "main"), "Elsewhere\nfirst");
     assert_eq!(std::fs::read_to_string(work.join("elsewhere.txt")).unwrap(), "theirs\n");
@@ -51,7 +52,7 @@ async fn on_another_branch_only_the_base_branch_moves(_app: Application) {
     git(&work, &["commit", "-q", "-m", "Feature"]);
     push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
 
-    assert_eq!(checkout::fast_forward(&project, "main").await, None);
+    assert_eq!(checkout::fast_forward(&project, &Identity::Machine, "main").await, None);
 
     assert_eq!(git(&work, &["rev-parse", "main"]), git(&remote, &["rev-parse", "main"]));
     assert_eq!(git(&work, &["branch", "--show-current"]), "feature");
@@ -65,7 +66,9 @@ async fn uncommitted_edits_to_a_file_the_new_commits_change_leave_the_checkout_a
     push_from_elsewhere(&remote, "README.md", "# Theirs\n");
     std::fs::write(work.join("README.md"), "# Mine\n").unwrap();
 
-    let failed = checkout::fast_forward(&project, "main").await.unwrap();
+    let failed = checkout::fast_forward(&project, &Identity::Machine, "main")
+        .await
+        .unwrap();
 
     assert!(failed.contains("uncommitted changes"), "{failed}");
     assert_eq!(subjects(&work, "main"), "first");
@@ -80,7 +83,9 @@ async fn a_base_branch_with_commits_of_its_own_is_left_alone(_app: Application) 
     git(&work, &["commit", "-q", "-m", "Mine"]);
     push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
 
-    let failed = checkout::fast_forward(&project, "main").await.unwrap();
+    let failed = checkout::fast_forward(&project, &Identity::Machine, "main")
+        .await
+        .unwrap();
 
     assert!(failed.contains("commits of its own"), "{failed}");
     assert_eq!(subjects(&work, "main"), "Mine\nfirst");
@@ -221,4 +226,50 @@ async fn a_folder_project_has_no_checkout_to_pull(app: Application) {
         .await
         .assert_redirect();
     assert_eq!(Session::query().count().await.unwrap(), 0);
+}
+
+#[laravel::test]
+async fn a_user_without_a_token_fetches_nothing_under_the_servers_own_login(_app: Application) {
+    let (project, work, remote) = project_with_remote("ff-without-token").await;
+    push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
+
+    let left = checkout::fast_forward(&project, &Identity::Missing, "main").await;
+
+    assert!(left.is_some_and(|why| why.contains("GitHub token")));
+    assert_eq!(subjects(&work, "main"), "first");
+    assert_ne!(
+        git(&work, &["rev-parse", "origin/main"]),
+        git(&remote, &["rev-parse", "main"])
+    );
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_without_a_token_neither_fetches_nor_pulls_a_project(app: Application) {
+    let ada = create!(app::models::User::factory() { name: "Ada" }).await.unwrap();
+    let (project, work, remote) = project_with_remote("pull-without-token").await;
+    push_from_elsewhere(&remote, "elsewhere.txt", "theirs\n");
+
+    let page = app
+        .get(format!("/projects/{}", project.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia();
+    let error = page.load_deferred_props().await.prop("checkout.error").cloned();
+    assert!(
+        error
+            .as_ref()
+            .and_then(Value::as_str)
+            .is_some_and(|error| error.contains("GitHub token")),
+        "{error:?}"
+    );
+
+    app.post(format!("/projects/{}/pulls", project.id))
+        .acting_as(&ada)
+        .await;
+
+    assert_eq!(subjects(&work, "main"), "first");
 }

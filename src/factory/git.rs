@@ -3,6 +3,9 @@
 use laravel::prelude::*;
 use laravel::process::{Process, ProcessResult};
 
+use super::github::Identity;
+use crate::models::User;
+
 /// Arguments that make a commit Loom's own, whoever's git it runs in.
 pub const AS_LOOM: [&str; 4] = ["-c", "user.name=Loom", "-c", "user.email=loom@localhost"];
 
@@ -14,13 +17,57 @@ pub const QUIET: [(&str, &str); 3] = [
     ("GCM_INTERACTIVE", "never"),
 ];
 
+/// Whose name the commits a git command makes carry: the User whose work they are. The implicit
+/// User authors nothing of their own, so the desktop's commits stay as they always were: Loom's
+/// where the command says so, else the machine's own git identity.
+#[derive(Clone, Debug, Default)]
+pub struct Author(Option<(String, String)>);
+
+impl Author {
+    pub fn of(user: &User) -> Self {
+        Author((!user.implicit).then(|| (user.name.clone(), user.email.clone())))
+    }
+
+    pub async fn of_user(user_id: i64) -> laravel::Result<Self> {
+        Ok(Self::of(&User::find_or_fail(user_id).await?))
+    }
+
+    /// The environment that authors and commits as the User, which wins over any `user.name` and
+    /// `user.email`, `AS_LOOM`'s among them.
+    fn envs(&self) -> Vec<(&'static str, &str)> {
+        match &self.0 {
+            Some((name, email)) => vec![
+                ("GIT_AUTHOR_NAME", name.as_str()),
+                ("GIT_AUTHOR_EMAIL", email.as_str()),
+                ("GIT_COMMITTER_NAME", name.as_str()),
+                ("GIT_COMMITTER_EMAIL", email.as_str()),
+            ],
+            None => Vec::new(),
+        }
+    }
+}
+
 pub async fn run(cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
     git(cwd, arguments).run().await
 }
 
-/// Runs a git command that reads `input` on its standard input.
-pub async fn run_with_input(cwd: &str, arguments: &[&str], input: &str) -> laravel::Result<ProcessResult> {
-    git(cwd, arguments).input(input.as_bytes().to_vec()).run().await
+/// Runs a git command whose commits `author` makes.
+pub async fn run_as(author: &Author, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+    git(cwd, arguments).envs(author.envs()).run().await
+}
+
+/// Runs a git command whose commits `author` makes, reading `input` on its standard input.
+pub async fn run_with_input_as(
+    author: &Author,
+    cwd: &str,
+    arguments: &[&str],
+    input: &str,
+) -> laravel::Result<ProcessResult> {
+    git(cwd, arguments)
+        .envs(author.envs())
+        .input(input.as_bytes().to_vec())
+        .run()
+        .await
 }
 
 fn git(cwd: &str, arguments: &[&str]) -> Process {
@@ -29,11 +76,48 @@ fn git(cwd: &str, arguments: &[&str]) -> Process {
     Process::new(command).path(cwd).envs(QUIET).timeout(5.minutes())
 }
 
+/// Runs a git command that publishes to the remote, such as a push, as `identity`.
+pub async fn publish(identity: &Identity, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+    as_identity(identity.token()?, cwd, arguments).run().await
+}
+
+/// Runs a git command that only reads from the remote, such as a fetch, as `identity`. For a
+/// served User without a token it doesn't run: the server's own logins aren't theirs.
+pub async fn fetch(identity: &Identity, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+    as_identity(identity.token()?, cwd, arguments).run().await
+}
+
+/// git with the token, when there is one, as the only credentials it offers GitHub.
+fn as_identity(token: Option<&str>, cwd: &str, arguments: &[&str]) -> Process {
+    let Some(token) = token else {
+        return git(cwd, arguments);
+    };
+
+    let helper = format!("{GITHUB_HELPER}={}", Identity::credential_helper());
+    // The empty helper first drops the machine's own, so only the token is ever offered.
+    let reset = format!("{GITHUB_HELPER}=");
+    let arguments: Vec<&str> = ["-c", reset.as_str(), "-c", helper.as_str()]
+        .into_iter()
+        .chain(arguments.iter().copied())
+        .collect();
+
+    git(cwd, &arguments).env("GH_TOKEN", token)
+}
+
+const GITHUB_HELPER: &str = "credential.https://github.com.helper";
+
 /// Runs a git command that must succeed and returns what it printed.
 pub async fn output(cwd: &str, arguments: &[&str]) -> laravel::Result<String> {
-    let result = run(cwd, arguments).await?.ensure_successful()?;
+    output_of(run(cwd, arguments).await?)
+}
 
-    Ok(result.output().trim().to_owned())
+/// Runs a git command whose commits `author` makes, which must succeed, and returns what it printed.
+pub async fn output_as(author: &Author, cwd: &str, arguments: &[&str]) -> laravel::Result<String> {
+    output_of(run_as(author, cwd, arguments).await?)
+}
+
+fn output_of(result: ProcessResult) -> laravel::Result<String> {
+    Ok(result.ensure_successful()?.output().trim().to_owned())
 }
 
 /// The root of the repository `path` is in, if it is in one.
@@ -85,6 +169,32 @@ pub async fn head(cwd: &str) -> laravel::Result<String> {
 /// What `git status` lists as uncommitted or untracked, empty when the checkout is clean.
 pub async fn uncommitted(cwd: &str) -> laravel::Result<String> {
     output(cwd, &["status", "--porcelain"]).await
+}
+
+/// The paths `git status` lists as uncommitted or untracked: each untracked file on its own, and
+/// a renamed file under both its paths.
+pub async fn uncommitted_paths(cwd: &str) -> laravel::Result<Vec<String>> {
+    // Not trimmed: the first entry's status may start with a space.
+    let result = run(cwd, &["status", "--porcelain", "-z", "--untracked-files=all"])
+        .await?
+        .ensure_successful()?;
+    let status = result.output();
+
+    let mut paths = Vec::new();
+    let mut entries = status.split('\0').filter(|entry| !entry.is_empty());
+
+    while let Some(entry) = entries.next() {
+        paths.push(entry.get(3..).unwrap_or_default().to_owned());
+
+        // A rename or copy is followed by the path it came from.
+        if matches!(entry.chars().next(), Some('R' | 'C'))
+            && let Some(from) = entries.next()
+        {
+            paths.push(from.to_owned());
+        }
+    }
+
+    Ok(paths)
 }
 
 /// A file whose diff is longer than this keeps only its header and its counts.

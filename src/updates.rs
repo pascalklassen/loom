@@ -185,6 +185,6 @@ impl Updates {
 
 async fn announce() {
     if let Ok(hub) = laravel::resolve::<SessionHub>().await {
-        hub.changed("loom", 0);
+        hub.changed("loom", 0, None);
     }
 }

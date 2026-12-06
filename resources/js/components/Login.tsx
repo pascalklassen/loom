@@ -1,4 +1,4 @@
-import { Form, router, usePage } from '@inertiajs/react';
+import { Form, Link, router, usePage } from '@inertiajs/react';
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -13,18 +13,18 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import type { Login, SharedAccount, SharedProps } from '@/types';
+import type { Login, SharedProfile, SharedProps } from '@/types';
 
-/** Starts logging Claude Code in under an Account. The login dialog follows it from there. */
-export function logIn(accountId: number): void {
-    router.post(`/accounts/${accountId}/login`, {}, { preserveScroll: true });
+/** Starts logging Claude Code in under a Profile. The login dialog follows it from there. */
+export function logIn(profileId: number): void {
+    router.post(`/profiles/${profileId}/login`, {}, { preserveScroll: true });
 }
 
-function letGo(accountId: number): void {
-    router.delete(`/accounts/${accountId}/login`, { preserveScroll: true });
+function letGo(profileId: number): void {
+    router.delete(`/profiles/${profileId}/login`, { preserveScroll: true });
 }
 
-/** Who an Account is logged in as, for a line beside its name. */
+/** Who a Profile is logged in as, for a line beside its name. */
 export function loginSummary(login: Login): string {
     switch (login.state) {
         case 'logged_in':
@@ -44,13 +44,27 @@ function capitalise(text: string): string {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Says when the Current Account is logged out, where the user can't miss it. */
+/** Says when the Current Profile is logged out, where the user can't miss it. */
 export function LoginNotice() {
-    const { accounts, login } = usePage<SharedProps>().props;
-    const current = accounts?.find((account) => account.current);
+    const { profiles, login, loom } = usePage<SharedProps>().props;
+    const current = profiles?.find((profile) => profile.current);
+
+    if (current === undefined && loom.served) {
+        return (
+            <section aria-label="Login" className="flex flex-col gap-1 rounded-md border bg-card px-2.5 py-2 text-xs">
+                <p className="font-medium text-destructive">You have no Profile yet</p>
+                <p className="text-muted-foreground">
+                    <Link href="/profiles" className="underline underline-offset-2">
+                        Add a Profile
+                    </Link>{' '}
+                    and log it in to Claude to start work.
+                </p>
+            </section>
+        );
+    }
 
     if (current === undefined) {
-        if (accounts?.length || login?.state !== 'logged_out') {
+        if (profiles?.length || login?.state !== 'logged_out') {
             return null;
         }
 
@@ -58,7 +72,7 @@ export function LoginNotice() {
             <section aria-label="Login" className="flex flex-col gap-1 rounded-md border bg-card px-2.5 py-2 text-xs">
                 <p className="font-medium text-destructive">Claude Code isn’t logged in</p>
                 <p className="text-muted-foreground">
-                    Run <code className="font-mono">claude auth login</code> in a terminal, or add an Account to log in
+                    Run <code className="font-mono">claude auth login</code> in a terminal, or add a Profile to log in
                     from Loom.
                 </p>
             </section>
@@ -85,13 +99,13 @@ export function LoginNotice() {
 }
 
 /**
- * Follows a login from Loom: opened by whichever Account starts logging in, wherever the user
+ * Follows a login from Loom: opened by whichever Profile starts logging in, wherever the user
  * started it, and open until the login is done or the user lets it go.
  */
 export function LoginDialog() {
-    const { accounts } = usePage<SharedProps>().props;
+    const { profiles } = usePage<SharedProps>().props;
     const [shownId, setShownId] = useState<number | null>(null);
-    const active = accounts?.find((account) => account.login.state === 'logging_in' || account.login.failure !== null);
+    const active = profiles?.find((profile) => profile.login.state === 'logging_in' || profile.login.failure !== null);
 
     useEffect(() => {
         if (active !== undefined) {
@@ -99,33 +113,35 @@ export function LoginDialog() {
         }
     }, [active?.id]);
 
-    const account = accounts?.find((candidate) => candidate.id === shownId) ?? null;
+    const profile = profiles?.find((candidate) => candidate.id === shownId) ?? null;
 
     const close = () => {
-        if (account !== null && (account.login.state === 'logging_in' || account.login.failure !== null)) {
-            letGo(account.id);
+        if (profile !== null && (profile.login.state === 'logging_in' || profile.login.failure !== null)) {
+            letGo(profile.id);
         }
 
         setShownId(null);
     };
 
     return (
-        <Dialog open={account !== null} onOpenChange={(open) => !open && close()}>
+        <Dialog open={profile !== null} onOpenChange={(open) => !open && close()}>
             <DialogContent className="sm:max-w-md">
-                {account !== null && <LoginSteps account={account} onClose={close} />}
+                {profile !== null && <LoginSteps profile={profile} onClose={close} />}
             </DialogContent>
         </Dialog>
     );
 }
 
-function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () => void }) {
-    const { login } = account;
+function LoginSteps({ profile, onClose }: { profile: SharedProfile; onClose: () => void }) {
+    const { login } = profile;
+    // A Served Loom's Claude Code runs on another machine, which has no browser to open.
+    const served = usePage<SharedProps>().props.loom?.served ?? false;
 
     if (login.state === 'logged_in') {
         return (
             <>
                 <DialogHeader>
-                    <DialogTitle>Logged in to {account.name}</DialogTitle>
+                    <DialogTitle>Logged in to {profile.name}</DialogTitle>
                     <DialogDescription>
                         {login.email === null ? 'Claude Code' : `Claude Code is logged in as ${login.email}`}. Send a
                         message to any Session that stopped for want of a login to carry on.
@@ -142,14 +158,14 @@ function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () 
         return (
             <>
                 <DialogHeader>
-                    <DialogTitle>Couldn’t log in to {account.name}</DialogTitle>
+                    <DialogTitle>Couldn’t log in to {profile.name}</DialogTitle>
                     <DialogDescription className="text-destructive">{login.failure}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onClose}>
                         Close
                     </Button>
-                    <Button onClick={() => logIn(account.id)}>Try again</Button>
+                    <Button onClick={() => logIn(profile.id)}>Try again</Button>
                 </DialogFooter>
             </>
         );
@@ -159,7 +175,7 @@ function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () 
         return (
             <>
                 <DialogHeader>
-                    <DialogTitle>Logging in to {account.name}</DialogTitle>
+                    <DialogTitle>Logging in to {profile.name}</DialogTitle>
                     <DialogDescription>Checking the login with Claude Code…</DialogDescription>
                 </DialogHeader>
                 <Spinner className="mx-auto" />
@@ -175,9 +191,11 @@ function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () 
     return (
         <>
             <DialogHeader>
-                <DialogTitle>Log in to {account.name}</DialogTitle>
+                <DialogTitle>Log in to {profile.name}</DialogTitle>
                 <DialogDescription>
-                    Claude Code opened your browser to log in. Once you have, Loom carries on by itself.
+                    {served
+                        ? 'Open the login page in your browser and log in. Then paste the code it shows you here.'
+                        : 'Claude Code opened your browser to log in. Once you have, Loom carries on by itself.'}
                 </DialogDescription>
             </DialogHeader>
 
@@ -187,7 +205,7 @@ function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () 
                 </p>
             ) : (
                 <>
-                    <Button variant="outline" asChild className="self-start">
+                    <Button variant={served ? 'default' : 'outline'} asChild className="self-start">
                         <a href={login.url} target="_blank" rel="noreferrer noopener">
                             Open the login page
                             <ExternalLink data-icon="inline-end" />
@@ -195,7 +213,7 @@ function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () 
                     </Button>
 
                     <Form
-                        action={`/accounts/${account.id}/login`}
+                        action={`/profiles/${profile.id}/login`}
                         method="put"
                         resetOnSuccess
                         options={{ preserveScroll: true }}
@@ -203,7 +221,9 @@ function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () 
                     >
                         {({ errors, processing }) => (
                             <>
-                                <Label htmlFor="login-code">If the page shows a code instead, paste it here</Label>
+                                <Label htmlFor="login-code">
+                                    {served ? 'Code' : 'If the page shows a code instead, paste it here'}
+                                </Label>
                                 <div className="flex gap-2">
                                     <Input
                                         id="login-code"
@@ -216,7 +236,7 @@ function LoginSteps({ account, onClose }: { account: SharedAccount; onClose: () 
                                         className="font-mono"
                                     />
                                     <Button type="submit" variant="outline" disabled={processing}>
-                                        Submit
+                                        {served ? 'Log in' : 'Submit'}
                                     </Button>
                                 </div>
                                 {errors.code && <p className="text-sm text-destructive">{errors.code}</p>}

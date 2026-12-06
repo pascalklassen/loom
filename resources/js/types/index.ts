@@ -67,7 +67,7 @@ export type Usage = { windows: UsageWindow[]; on_credits: boolean };
 
 export type LoginState = 'unknown' | 'logged_in' | 'logged_out' | 'logging_in';
 
-/** What Claude Code last said of an Account's login, and a login from Loom under way. */
+/** What Claude Code last said of a Profile's login, and a login from Loom under way. */
 export type Login = {
     state: LoginState;
     email: string | null;
@@ -80,7 +80,7 @@ export type Login = {
 };
 
 /** A Claude login Claude Code runs under, with the Usage limit and login Loom last heard of for it. */
-export type SharedAccount = { id: number; name: string; current: boolean; usage: Usage; login: Login };
+export type SharedProfile = { id: number; name: string; current: boolean; usage: Usage; login: Login };
 
 /** What would be cut off if Loom installed an Update now: Sessions Working or Needing you, Gates, Releases. */
 export type UnderWay = { sessions: number; gates: number; releases: number };
@@ -100,15 +100,20 @@ export type SharedProps = {
     name: string;
     /** Whether the page is shown in the desktop app's window or in a browser. */
     shell: 'desktop' | 'browser';
-    /** The running Loom's Version, and the Update it can install. */
-    loom: { version: string; update: LoomUpdate | null };
+    /** The running Loom's Version, and the Update it can install. A Served Loom has no Updates. */
+    loom: { version: string; served: boolean; update?: LoomUpdate | null };
+    /** The User every page acts for: the signed-in User, or a Desktop Loom's implicit User. */
+    user: { name: string };
     sidebar: SidebarData;
-    /** The Current Account's Usage limit. */
-    usage?: Usage;
-    /** The Current Account's login, or with no Accounts, the login of the config dir Loom started with. */
-    login?: Login;
-    /** Every Account, for the Account switcher. */
-    accounts?: SharedAccount[];
+    /** The Current Profile's Usage limit, or null for a served User without a Profile. */
+    usage?: Usage | null;
+    /**
+     * The Current Profile's login. With no Profiles, a Desktop Loom's is the login of the config dir
+     * it started with, and a Served Loom's is null.
+     */
+    login?: Login | null;
+    /** Every Profile, for the Profile switcher. */
+    profiles?: SharedProfile[];
     errors: Record<string, string>;
 };
 
@@ -145,8 +150,8 @@ export type PaneSession = SessionSummary & {
 
 /** What a Session's side panel tells beyond the Session itself. */
 export type SessionDetails = {
-    /** The Account the Session runs under, for good. */
-    account: string | null;
+    /** The Profile the Session runs under, for good. */
+    profile: string | null;
     /** The branch of the Worktree an Effort Session works in. */
     branch: string | null;
 };
@@ -313,7 +318,7 @@ export type StreamItem =
               cost_usd: number | null;
           }
       >
-    /** `login` names the Account a Notice asks the user to log in to. */
+    /** `login` names the Profile a Notice asks the user to log in to. */
     | Item<'notice', number, { text: string; level: NoticeLevel; login?: number | null }>
     | Item<'delta', null, { text: string }>
     | Item<'state', null, { state: SessionState; permission_mode: PermissionMode }>;
@@ -641,8 +646,8 @@ export type ListedIssue = {
 };
 
 export type IssueNeedingTriage = ListedIssue & {
-    /** Its running Triage, if one is. */
-    triage: { id: number; session_id: number | null; busy: string | null } | null;
+    /** Its running Triage, if one is. Another User's has no Session to open. */
+    triage: { mine: boolean; session_id: number | null; busy: string | null } | null;
 };
 
 export type ReadyIssue = ListedIssue & {

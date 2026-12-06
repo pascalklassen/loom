@@ -1,9 +1,15 @@
+use laravel::auth::{Access, policy};
+use laravel::db::Condition;
 use laravel::model::model;
 use laravel::time::Timestamp;
+
+use super::User;
+use super::user::only_their_own;
 
 #[model]
 pub struct Effort {
     pub id: i64,
+    pub user_id: i64,
     pub project_id: i64,
     pub title: String,
     pub idea: String,
@@ -67,7 +73,23 @@ pub struct Effort {
     pub updated_at: Timestamp,
 }
 
+pub struct EffortPolicy;
+
+#[policy]
+impl EffortPolicy {
+    /// Only the User whose work an Effort is sees it or drives it, and everything under it. Anyone
+    /// else is told it doesn't exist.
+    pub fn drive(user: &User, effort: &Effort) -> Access {
+        only_their_own(user, effort.user_id)
+    }
+}
+
 impl Effort {
+    /// The User's own Efforts in the Project.
+    pub fn of_user_in(user: &User, project_id: i64) -> Condition {
+        Effort::user_id.eq(user.id) & Effort::project_id.eq(project_id)
+    }
+
     /// An Effort that merged or was ended: nothing moves it on any more.
     pub fn is_over(&self) -> bool {
         self.ended_at.is_some() || self.stage == stage::DONE

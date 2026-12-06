@@ -31,6 +31,9 @@ pub struct Loom {
     /// Set on the Loom the desktop app runs, and on the `loom` installed beside it.
     #[env("LOOM_INSTALLED", default = false)]
     pub installed: bool,
+    /// Set by the Docker image of a Served Loom, which Users sign in to. Never a user setting.
+    #[env("LOOM_SERVED", default = false)]
+    pub served: bool,
     /// How long the folder browser waits on one folder, such as a slow network drive, before giving up.
     #[env("LOOM_FOLDER_TIMEOUT_MS", default = 5000)]
     pub folder_timeout_ms: u64,

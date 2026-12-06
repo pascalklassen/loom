@@ -11,7 +11,7 @@ use crate::claude::protocol::{self, ASK_USER_QUESTION};
 use crate::claude::{Block, Claude, Incoming, Output, Role};
 use crate::models::session::state;
 use crate::models::waiting_point::{kind, status};
-use crate::models::{Account, Session, UsageSample, WaitingPoint};
+use crate::models::{Profile, Session, UsageSample, WaitingPoint};
 
 pub const INITIALIZE: &str = "loom-initialize";
 const USAGE: &str = "loom-usage";
@@ -57,7 +57,7 @@ pub async fn run(session_id: i64, claude: Arc<Claude>, mut output: UnboundedRece
 /// What Loom remembers of the turn under way, between the lines Claude Code writes.
 #[derive(Default)]
 struct Turn {
-    /// Anthropic refused the Account's login, so the turn did nothing.
+    /// Anthropic refused the Profile's login, so the turn did nothing.
     refused: bool,
 }
 
@@ -151,17 +151,17 @@ async fn handle(
             success: true,
             response,
         } if request_id == INITIALIZE => {
-            let account_id = Session::find_or_fail(session_id).await?.account_id;
-            hub.remember(account_id, claude_info(&response));
+            let session = Session::find_or_fail(session_id).await?;
+            hub.remember(session.profile_id, Some(session.user_id), claude_info(&response));
         }
         Incoming::ModeChanged { permission_mode } => {
             update!(Session::query().filter(Session::id.eq(session_id)) { permission_mode: permission_mode }).await?;
             hub.publish_state(session_id).await?;
         }
         Incoming::Usage { windows, on_credits } => {
-            let account_id = Session::find_or_fail(session_id).await?.account_id;
+            let session = Session::find_or_fail(session_id).await?;
 
-            if hub.record_usage(account_id, windows, Some(on_credits)) {
+            if hub.record_usage(session.profile_id, Some(session.user_id), windows, Some(on_credits)) {
                 hub.notice(
                     session_id,
                     "The Usage limit is reached, so this Session now runs on Usage credits.",
@@ -194,11 +194,11 @@ async fn handle(
             )
             .await?;
 
-            let account_id = Session::find_or_fail(session_id).await?.account_id;
+            let profile_id = Session::find_or_fail(session_id).await?.profile_id;
 
-            if let Some(sample) = cost_usd.and_then(|total| hub.spend(session_id, account_id, total)) {
+            if let Some(sample) = cost_usd.and_then(|total| hub.spend(session_id, profile_id, total)) {
                 create!(UsageSample {
-                    account_id: sample.account_id,
+                    profile_id: sample.profile_id,
                     window: sample.window,
                     percent: sample.percent,
                     cost_usd: sample.cost_usd,
@@ -215,11 +215,11 @@ async fn handle(
             }
 
             let session = Session::find_or_fail(session_id).await?;
-            let limited = is_error.then(|| hub.usage_resets_at(session.account_id)).flatten();
+            let limited = is_error.then(|| hub.usage_resets_at(session.profile_id)).flatten();
             let refused = std::mem::take(&mut turn.refused);
 
-            if !is_error && logins.accepted(session.account_id) {
-                hub.changed("accounts", session.account_id.unwrap_or(0));
+            if !is_error && logins.accepted(session.profile_id) {
+                hub.changed("profiles", session.profile_id.unwrap_or(0), session.user_id);
             }
 
             if session.state != state::ENDED {
@@ -246,21 +246,21 @@ async fn handle(
     Ok(())
 }
 
-/// The turn can't go on until the user logs in again, so Loom says so and marks the Account.
+/// The turn can't go on until the user logs in again, so Loom says so and marks the Profile.
 async fn refused(hub: &SessionHub, logins: &Logins, session_id: i64) -> laravel::Result<()> {
     let session = Session::find_or_fail(session_id).await?;
-    let account = match session.account_id {
-        Some(account_id) => Account::find(account_id).await?,
+    let profile = match session.profile_id {
+        Some(profile_id) => Profile::find(profile_id).await?,
         None => None,
     };
 
-    logins.refused(session.account_id);
-    hub.changed("accounts", session.account_id.unwrap_or(0));
+    logins.refused(session.profile_id);
+    hub.changed("profiles", session.profile_id.unwrap_or(0), session.user_id);
 
-    let text = match &account {
-        Some(account) => format!(
+    let text = match &profile {
+        Some(profile) => format!(
             "Claude Code isn't logged in to {}. Log in, then send a message to carry on.",
-            account.name
+            profile.name
         ),
         None => "Claude Code isn't logged in. Run `claude auth login` in a terminal, then send a message to carry on."
             .to_owned(),
@@ -269,7 +269,7 @@ async fn refused(hub: &SessionHub, logins: &Logins, session_id: i64) -> laravel:
     hub.append(
         session_id,
         "notice",
-        json!({ "text": text, "level": "error", "login": session.account_id }),
+        json!({ "text": text, "level": "error", "login": session.profile_id }),
     )
     .await?;
 
@@ -486,9 +486,9 @@ fn local_time(at: laravel::time::Timestamp) -> String {
     }
 }
 
-/// Starts Claude Code under an Account only to ask how much of its Usage limit is used, then lets
+/// Starts Claude Code under a Profile only to ask how much of its Usage limit is used, then lets
 /// it go.
-pub async fn ask_for_usage(account_id: Option<i64>, config_dir: Option<std::path::PathBuf>) {
+pub async fn ask_for_usage(profile_id: Option<i64>, config_dir: Option<std::path::PathBuf>) {
     let Ok(hub) = laravel::resolve::<SessionHub>().await else {
         return;
     };
@@ -522,20 +522,20 @@ pub async fn ask_for_usage(account_id: Option<i64>, config_dir: Option<std::path
     };
 
     if let Some(windows) = asked.await {
-        hub.record_usage(account_id, windows, None);
+        hub.record_usage(profile_id, super::owner_of(profile_id).await, windows, None);
     }
 }
 
-/// Starts Claude Code under an Account only to learn its version, models and Skills, then lets it
+/// Starts Claude Code under a Profile only to learn its version, models and Skills, then lets it
 /// go.
-pub async fn probe(account_id: Option<i64>) {
+pub async fn probe(profile_id: Option<i64>) {
     let Ok(hub) = laravel::resolve::<SessionHub>().await else {
         return;
     };
 
     let asked = async {
-        let config_dir = match account_id {
-            Some(account_id) => Some(Account::find(account_id).await.ok()??.config_dir.into()),
+        let config_dir = match profile_id {
+            Some(profile_id) => Some(Profile::find(profile_id).await.ok()??.config_dir.into()),
             None => None,
         };
         let launch = super::probe_launch(config_dir).await.ok()?;
@@ -566,8 +566,8 @@ pub async fn probe(account_id: Option<i64>) {
     };
 
     match asked.await {
-        Some(info) => hub.remember(account_id, info),
-        None => hub.probe_failed(account_id),
+        Some(info) => hub.remember(profile_id, super::owner_of(profile_id).await, info),
+        None => hub.probe_failed(profile_id),
     }
 }
 

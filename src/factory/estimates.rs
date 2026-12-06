@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Account, Ticket, TranscriptEvent, UsageSample};
+use crate::models::{Profile, Ticket, TranscriptEvent, UsageSample};
 use crate::sessions::SessionHub;
 
 /// How many finished Tickets of a size the guess looks back on.
@@ -16,7 +16,7 @@ const SAMPLES: u64 = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Estimate {
-    /// The window the range is a share of: `five_hour`, or `seven_day` for an account without one.
+    /// The window the range is a share of: `five_hour`, or `seven_day` for a profile without one.
     pub window: String,
     pub low: f64,
     pub high: f64,
@@ -65,9 +65,9 @@ pub async fn session_cost(session_id: i64) -> laravel::Result<Option<f64>> {
 }
 
 /// The Tickets as the Effort's page shows them, each with its Usage estimate.
-pub async fn shown(tickets: Vec<Ticket>, hub: &SessionHub) -> laravel::Result<Vec<Value>> {
-    let account_id = Account::current_id().await?;
-    let rate = rate(account_id, hub.estimated_window(account_id)).await?;
+pub async fn shown(user_id: i64, tickets: Vec<Ticket>, hub: &SessionHub) -> laravel::Result<Vec<Value>> {
+    let profile_id = Profile::current_id(user_id).await?;
+    let rate = rate(profile_id, hub.estimated_window(profile_id)).await?;
 
     let finished: Vec<(String, f64)> = Ticket::query()
         .filter(Ticket::state.eq(ticket_state::DONE) & Ticket::cost_usd.is_not_null() & Ticket::size.is_not_null())
@@ -94,15 +94,15 @@ pub async fn shown(tickets: Vec<Ticket>, hub: &SessionHub) -> laravel::Result<Ve
         .collect())
 }
 
-/// What a dollar of work uses of the window, learned only from the Account's own samples, since
+/// What a dollar of work uses of the window, learned only from the Profile's own samples, since
 /// each plan's window is a different size.
-async fn rate(account_id: Option<i64>, window: &str) -> laravel::Result<Option<Rate>> {
-    let account = match account_id {
-        Some(account_id) => UsageSample::account_id.eq(account_id),
-        None => UsageSample::account_id.is_null(),
+async fn rate(profile_id: Option<i64>, window: &str) -> laravel::Result<Option<Rate>> {
+    let profile = match profile_id {
+        Some(profile_id) => UsageSample::profile_id.eq(profile_id),
+        None => UsageSample::profile_id.is_null(),
     };
     let samples = UsageSample::query()
-        .filter(UsageSample::window.eq(window) & account)
+        .filter(UsageSample::window.eq(window) & profile)
         .order_by(UsageSample::id.desc())
         .limit(SAMPLES)
         .get()

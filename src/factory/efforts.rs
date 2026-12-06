@@ -9,15 +9,16 @@ use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
 
 use super::estimates;
+use super::github::Identity;
 use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
-use super::{checkout, gates, git, github, links, snapshots, tracker};
+use super::{checkout, documents, gates, git, github, links, snapshots, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
 use crate::models::waiting_point::status as waiting_status;
-use crate::models::{Account, Draft, Effort, GateRun, Project, Session, Ticket, TranscriptEvent, WaitingPoint};
+use crate::models::{Draft, Effort, GateRun, Profile, Project, Session, Ticket, TranscriptEvent, User, WaitingPoint};
 use crate::sessions::{Answer, NewSession, SessionHub};
 use crate::updates::Updates;
 
@@ -104,6 +105,7 @@ pub struct Start<'a> {
 /// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home. One
 /// started from an Issue of the Project's Tracker says so on the Issue, which closes when it merges.
 pub async fn start(
+    user: &User,
     project: &Project,
     start: Start<'_>,
     choice: Option<ModelChoice>,
@@ -124,10 +126,12 @@ pub async fn start(
 
     let config = project_config::load(project).await;
     let place = place(project, start.title, "")?;
+    let identity = Identity::of(user);
 
-    cut_from_base(project, &config, &place.branch, &place.worktree).await?;
+    cut_from_base(project, &config, &identity, &place.branch, &place.worktree).await?;
 
     let effort = create!(Effort {
+        user_id: user.id,
         project_id: project.id,
         title: start.title,
         idea: start.idea,
@@ -148,7 +152,7 @@ pub async fn start(
         let comment = format!("Loom started the Effort \"{}\" for this Issue.", effort.title);
 
         laravel::task::spawn(async move {
-            if let Err(error) = github::comment_on_issue(&cwd, number, &comment).await {
+            if let Err(error) = github::comment_on_issue(&cwd, &identity, number, &comment).await {
                 laravel::report(error);
             }
         });
@@ -166,6 +170,8 @@ pub(super) struct HandedOff<'a> {
     pub idea: &'a str,
     pub route: &'a str,
     pub map_id: i64,
+    /// The Map's User, whom the Effort belongs to.
+    pub user_id: i64,
     pub decision_ids: Vec<i64>,
     pub blocked_by: Vec<i64>,
 }
@@ -181,10 +187,12 @@ pub(super) async fn hand_off(
     let blocked = !handed.blocked_by.is_empty();
 
     if !blocked {
-        cut_from_base(project, config, &place.branch, &place.worktree).await?;
+        let identity = Identity::of_user(handed.user_id).await?;
+        cut_from_base(project, config, &identity, &place.branch, &place.worktree).await?;
     }
 
     let effort = create!(Effort {
+        user_id: handed.user_id,
         project_id: project.id,
         title: handed.title,
         idea: handed.idea,
@@ -204,7 +212,7 @@ pub(super) async fn hand_off(
         open_first_stage(&effort, config).await?;
     }
 
-    hub().await?.changed("efforts", effort.id);
+    hub().await?.changed("efforts", effort.id, effort.user_id);
 
     Ok(effort)
 }
@@ -294,7 +302,8 @@ pub async fn start_blocked(effort_id: i64) -> laravel::Result<()> {
     step(effort_id, "Starting the Effort", async move {
         let _guard = lock(effort.id).await?;
 
-        cut_from_base(&project, &config, &effort.branch, &effort.worktree_path).await?;
+        let identity = Identity::of_user(effort.user_id).await?;
+        cut_from_base(&project, &config, &identity, &effort.branch, &effort.worktree_path).await?;
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { blocked: false }).await?;
 
         open_first_stage(&Effort::find_or_fail(effort.id).await?, &config).await
@@ -314,7 +323,7 @@ async fn unblock_dependents(over: &Effort) -> laravel::Result<()> {
         .into_iter()
         .filter(|dependent| dependent.blockers().contains(&over.id))
     {
-        hub.changed("efforts", dependent.id);
+        hub.changed("efforts", dependent.id, dependent.user_id);
     }
 
     Ok(())
@@ -420,7 +429,7 @@ pub async fn carry(waiting_point: WaitingPoint, position: usize) -> laravel::Res
     }
 
     let hub = hub().await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     hub.answer(waiting_point, Answer::Carry(position)).await
 }
@@ -592,6 +601,11 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
     .to_owned();
     let quick = travelling == route::QUICK;
 
+    // Tickets are cut from the Effort's branch, and join its Worktree, as committed.
+    if moving_to == stage::TICKETS || (moving_to == stage::IMPLEMENT && !quick) {
+        commit_leftover_documents(&effort).await?;
+    }
+
     update!(effort {
         stage: moving_to,
         route: travelling,
@@ -692,7 +706,33 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
         _ => {}
     }
 
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
+
+    Ok(())
+}
+
+/// Commits the Documents the Effort's Grill, Spec or Tickets Session wrote in its Worktree and
+/// left uncommitted. Anything else uncommitted there refuses the move: that is a Session's work,
+/// not Loom's to commit.
+async fn commit_leftover_documents(effort: &Effort) -> laravel::Result<()> {
+    let worktree = &effort.worktree_path;
+    let _writing = worktree_lock(worktree).await?;
+    let uncommitted = documents::uncommitted(worktree).await?;
+
+    if !uncommitted.others.is_empty() {
+        laravel::abort!(
+            409,
+            "The Effort's Worktree has uncommitted changes that aren't glossaries, ADRs or \
+             `.out-of-scope/` records: {}. Commit or discard them first.",
+            uncommitted.others.join(", ")
+        );
+    }
+
+    let message = format!(
+        "docs: the glossaries, ADRs and out-of-scope records of {}",
+        effort.title
+    );
+    documents::commit(worktree, &uncommitted.documents, effort.user_id, &message).await?;
 
     Ok(())
 }
@@ -756,7 +796,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         step(effort.id, "Publishing the Tickets", tracker::publish_tickets(effort.id)).await?;
     }
 
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -799,14 +839,16 @@ pub(super) async fn settle_draft(
     )
     .await?;
 
+    let owner = Session::find_or_fail(draft.session_id).await?.user_id;
+
     if let Some(effort_id) = draft.effort_id {
-        hub.changed("efforts", effort_id);
+        hub.changed("efforts", effort_id, owner);
     }
     if let Some(map_id) = draft.map_id {
-        hub.changed("maps", map_id);
+        hub.changed("maps", map_id, owner);
     }
     if let Some(triage_id) = draft.triage_id {
-        hub.changed("triages", triage_id);
+        hub.changed("triages", triage_id, owner);
     }
 
     Ok(false)
@@ -826,7 +868,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         return Ok(());
     }
 
-    if work_is_held().await? {
+    if work_is_held(effort.user_id).await? {
         return Ok(());
     }
 
@@ -873,18 +915,19 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         }
     }
 
-    hub().await?.changed("efforts", effort_id);
+    hub().await?.changed("efforts", effort_id, effort.user_id);
 
     Ok(())
 }
 
-/// Whether work Loom would start by itself, a Ticket or an AFK Decision, has to wait for now.
-pub(super) async fn work_is_held() -> laravel::Result<bool> {
-    // Work started now would only stop at the Current Account's limit, so it waits for the
-    // reset, or for a switch to another Account.
-    let account_id = Account::current_id().await?;
+/// Whether work Loom would start by itself for the User, a Ticket or an AFK Decision, has to wait
+/// for now.
+pub(super) async fn work_is_held(user_id: i64) -> laravel::Result<bool> {
+    // Work started now would only stop at the User's Current Profile's limit, so it waits for the
+    // reset, or for a switch to another Profile.
+    let profile_id = Profile::current_id(user_id).await?;
 
-    if hub().await?.usage_resets_at(account_id).is_some() {
+    if hub().await?.usage_resets_at(profile_id).is_some() {
         return Ok(true);
     }
 
@@ -1004,7 +1047,8 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
 
     update!(ticket { summary: summary }).await?;
     move_ticket(ticket_id, None, ticket_state::CHECKING).await?;
-    hub().await?.changed("efforts", ticket.effort_id);
+    hub().await?.changed("efforts", ticket.effort_id, session.user_id);
+    let owner = session.user_id;
 
     laravel::task::background(async move {
         let checked = check_ticket(ticket_id).await;
@@ -1014,7 +1058,7 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
 
             move_ticket(ticket_id, None, ticket_state::STUCK).await?;
             update!(Effort::query().filter(Effort::id.eq(ticket.effort_id)) { error: message }).await?;
-            hub().await?.changed("efforts", ticket.effort_id);
+            hub().await?.changed("efforts", ticket.effort_id, owner);
         }
 
         checked
@@ -1034,6 +1078,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
     let hub = hub().await?;
+    let author = git::Author::of_user(effort.user_id).await?;
 
     let (Some(worktree), Some(session_id)) = (ticket.worktree_path.clone(), ticket.session_id) else {
         return Err(laravel::Error::msg("the Ticket has no Worktree"));
@@ -1042,7 +1087,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     let send_back = async |ticket: Ticket, message: String| -> laravel::Result<()> {
         move_ticket(ticket.id, None, ticket_state::RUNNING).await?;
         hub.send(session_id, &message).await?;
-        hub.changed("efforts", ticket.effort_id);
+        hub.changed("efforts", ticket.effort_id, effort.user_id);
 
         Ok(())
     };
@@ -1061,7 +1106,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     // Other Tickets may have landed since this one was cut, so it is brought up to date before
     // its Gates run on what will actually be merged. A Ticket on the Effort's branch already is.
     let merged = match &ticket.branch {
-        Some(_) => Some(git::run(&worktree, &["merge", "--no-edit", &effort.branch]).await?),
+        Some(_) => Some(git::run_as(&author, &worktree, &["merge", "--no-edit", &effort.branch]).await?),
         None => None,
     };
 
@@ -1107,7 +1152,8 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     if let Some(branch) = &ticket.branch {
         let _writing = worktree_lock(&effort.worktree_path).await?;
 
-        git::output(
+        git::output_as(
+            &author,
             &effort.worktree_path,
             &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", branch]].concat(),
         )
@@ -1209,7 +1255,7 @@ pub async fn fix_finished(session: &Session, _summary: &str) -> laravel::Result<
     }
 
     hub.notice(session_id, "Loom took the fixes.", "info").await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -1241,7 +1287,7 @@ pub async fn work_finished(
         "info",
     )
     .await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -1288,7 +1334,7 @@ pub async fn change_bump(mut effort: Effort, bump: Bump) -> laravel::Result<()> 
         bump_reason: "Set by the user."
     })
     .await?;
-    hub().await?.changed("efforts", effort.id);
+    hub().await?.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -1296,6 +1342,8 @@ pub async fn change_bump(mut effort: Effort, bump: Bump) -> laravel::Result<()> 
 /// A branch on its way to the Base branch, and the Worktree it is checked out in: an Effort's, or
 /// any other branch Loom cut from the Base branch.
 pub(super) struct Landing<'a> {
+    /// Whose work the branch is, who authors the commits that land it.
+    pub user_id: i64,
     pub branch: &'a str,
     pub worktree: &'a str,
     /// Whose runs of the Merge Gates these are.
@@ -1310,6 +1358,7 @@ pub(super) struct Landing<'a> {
 
 fn landing(effort: &Effort) -> Landing<'_> {
     Landing {
+        user_id: effort.user_id,
         branch: &effort.branch,
         worktree: &effort.worktree_path,
         checked: merge_gates_of(effort.id),
@@ -1364,8 +1413,15 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
             effort.pr_body.clone().unwrap_or_default(),
             closes.join("\n")
         );
-        let (number, url) =
-            open_pull_request(&landing(&effort), &config, &effort.write_up_title(), body.trim()).await?;
+        let identity = Identity::of_user(effort.user_id).await?;
+        let (number, url) = open_pull_request(
+            &landing(&effort),
+            &identity,
+            &config,
+            &effort.write_up_title(),
+            body.trim(),
+        )
+        .await?;
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { pr_number: number, pr_url: url }).await?;
 
@@ -1377,13 +1433,28 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
 /// Pushes the branch and opens its pull request against the Base branch. Its number and URL.
 pub(super) async fn open_pull_request(
     landing: &Landing<'_>,
+    identity: &Identity,
     config: &ProjectConfig,
     title: &str,
     body: &str,
 ) -> laravel::Result<(i64, String)> {
-    git::output(landing.worktree, &["push", "--set-upstream", "origin", landing.branch]).await?;
+    git::publish(
+        identity,
+        landing.worktree,
+        &["push", "--set-upstream", "origin", landing.branch],
+    )
+    .await?
+    .ensure_successful()?;
 
-    github::create_pull_request(landing.worktree, &config.base_branch, landing.branch, title, body).await
+    github::create_pull_request(
+        landing.worktree,
+        identity,
+        &config.base_branch,
+        landing.branch,
+        title,
+        body,
+    )
+    .await
 }
 
 /// What stands in the way of merging an Effort in its Merge Stage: what its route needs, an open
@@ -1498,20 +1569,22 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     }
 
     step(effort_id, "Merging", async move {
+        let identity = Identity::of_user(effort.user_id).await?;
+
         if project.is_folder() {
             // Boxed, so the Merge step stays small enough for a debug build's stack.
             Box::pin(merge_into_folder(&effort, &project, &config)).await?;
         } else {
             tracker::merging(&effort, &config).await?;
 
-            if let Err(error) = land_effort(&effort, &project, &config).await {
+            if let Err(error) = land_effort(&effort, &identity, &project, &config).await {
                 tracker::not_merged(&effort, &config).await;
 
                 return Err(error);
             }
         }
 
-        tracker::merged(&effort, &project, &config).await;
+        tracker::merged(&effort, &identity, &project, &config).await;
 
         let hub = hub().await?;
 
@@ -1531,37 +1604,54 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 }
 
 /// Lands a git Project's Effort in the Base branch by the Project's route, and keeps its Change.
-async fn land_effort(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+async fn land_effort(
+    effort: &Effort,
+    identity: &Identity,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<()> {
     // Taken before the merge, while the Base branch is still where the branch forked from, and
     // kept only once it merged: until then the branch lives on and its Change stays live.
     let change = live_change(effort).await?;
 
-    land(&landing(effort), project, config).await?;
+    land(&landing(effort), identity, project, config).await?;
 
     freeze(effort.id, change).await
 }
 
 /// Lands a branch in a git Project's Base branch by the Project's route: its pull request, or a
 /// local Merge in the Project's own checkout.
-pub(super) async fn land(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+pub(super) async fn land(
+    landing: &Landing<'_>,
+    identity: &Identity,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<()> {
     match config.merge_via {
-        MergeVia::PullRequest => merge_pull_request(landing, project, config).await,
+        MergeVia::PullRequest => merge_pull_request(landing, identity, project, config).await,
         MergeVia::Local => merge_locally(landing, project, config).await,
     }
 }
 
 /// Pushes the branch's last commits, Loom's Tracker commits among them, merges its pull request,
 /// deletes the branch from the remote and Fast-forwards the checkout's Base branch.
-async fn merge_pull_request(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+async fn merge_pull_request(
+    landing: &Landing<'_>,
+    identity: &Identity,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<()> {
     let Some(pr_number) = landing.pr_number else {
         return Err(laravel::Error::msg("The pull request isn't open yet."));
     };
 
-    git::output(landing.worktree, &["push", "origin", landing.branch]).await?;
-    github::merge_pull_request(landing.worktree, pr_number, &config.merge_method).await?;
-    let _ = git::run(&project.path, &["push", "origin", "--delete", landing.branch]).await;
+    git::publish(identity, landing.worktree, &["push", "origin", landing.branch])
+        .await?
+        .ensure_successful()?;
+    github::merge_pull_request(landing.worktree, identity, pr_number, &config.merge_method).await?;
+    let _ = git::publish(identity, &project.path, &["push", "origin", "--delete", landing.branch]).await;
 
-    checkout::fast_forward_after(landing.checked, project, &config.base_branch).await
+    checkout::fast_forward_after(landing.checked, project, identity, &config.base_branch).await
 }
 
 /// Merges the branch into the Base branch in the Project's own checkout, by the Project's merge
@@ -1569,6 +1659,7 @@ async fn merge_pull_request(landing: &Landing<'_>, project: &Project, config: &P
 /// conflicts is undone, leaving the checkout as it was.
 async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     let _changing = checkout::changing(&project.path);
+    let author = git::Author::of_user(landing.user_id).await?;
     let message = ["-m", landing.message.as_str()];
     let branch = landing.branch;
 
@@ -1576,12 +1667,12 @@ async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &Projec
         "squash" => {
             async {
                 git::output(&project.path, &["merge", "--squash", branch]).await?;
-                git::output(&project.path, &[&["commit"], message.as_slice()].concat()).await
+                git::output_as(&author, &project.path, &[&["commit"], message.as_slice()].concat()).await
             }
             .await
         }
         "rebase" => {
-            if let Err(error) = git::output(landing.worktree, &["rebase", &config.base_branch]).await {
+            if let Err(error) = git::output_as(&author, landing.worktree, &["rebase", &config.base_branch]).await {
                 let _ = git::run(landing.worktree, &["rebase", "--abort"]).await;
 
                 return Err(conflict(branch, &config.base_branch, error));
@@ -1590,7 +1681,8 @@ async fn merge_locally(landing: &Landing<'_>, project: &Project, config: &Projec
             git::output(&project.path, &["merge", "--ff-only", branch]).await
         }
         _ => {
-            git::output(
+            git::output_as(
+                &author,
                 &project.path,
                 &[&["merge", "--no-ff"], message.as_slice(), &[branch]].concat(),
             )
@@ -1668,7 +1760,8 @@ pub(super) async fn land_in_folder(
     let merged = {
         let _writing = worktree_lock(worktree).await?;
         let message = "Merge the folder's latest Snapshot";
-        let merged = git::run(
+        let merged = git::run_as(
+            &git::Author::of_user(landing.user_id).await?,
             worktree,
             &[
                 git::AS_LOOM.as_slice(),
@@ -1804,8 +1897,9 @@ async fn end_now(effort: &Effort) -> laravel::Result<()> {
     }
 
     git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
-    withdraw(&project, &config, &effort.branch, effort.pr_number).await;
-    tracker::ended(effort, &project, &config).await;
+    let identity = Identity::of_user(effort.user_id).await?;
+    withdraw(&project, &identity, &config, &effort.branch, effort.pr_number).await;
+    tracker::ended(effort, &identity, &project, &config).await;
 
     Ok(())
 }
@@ -1848,25 +1942,31 @@ async fn forget(effort: Effort) -> laravel::Result<()> {
     Effort::query().filter(Effort::id.eq(effort.id)).delete().await?;
 
     unblock_dependents(&effort).await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
 
 /// Takes work that won't merge off the remote, when the Project merges through pull requests: its
 /// pull request closes and its branch there goes.
-pub(super) async fn withdraw(project: &Project, config: &ProjectConfig, branch: &str, pr_number: Option<i64>) {
+pub(super) async fn withdraw(
+    project: &Project,
+    identity: &Identity,
+    config: &ProjectConfig,
+    branch: &str,
+    pr_number: Option<i64>,
+) {
     if config.merge_via != MergeVia::PullRequest {
         return;
     }
 
     if let Some(pr_number) = pr_number
-        && let Err(error) = github::close_pull_request(&project.path, pr_number).await
+        && let Err(error) = github::close_pull_request(&project.path, identity, pr_number).await
     {
         laravel::report(error);
     }
 
-    let _ = git::run(&project.path, &["push", "origin", "--delete", branch]).await;
+    let _ = git::publish(identity, &project.path, &["push", "origin", "--delete", branch]).await;
 }
 
 /// The patch of the Effort's Change: the copy Loom froze before its branch went, or else what
@@ -1975,7 +2075,7 @@ pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
         let stuck = move_ticket(ticket_id, Some(ticket_state::RUNNING), ticket_state::STUCK).await?;
 
         if stuck && let Some(effort_id) = session.effort_id {
-            hub().await?.changed("efforts", effort_id);
+            hub().await?.changed("efforts", effort_id, session.user_id);
         }
     }
 
@@ -2032,20 +2132,23 @@ async fn step(
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
-    if Effort::find_or_fail(effort_id).await?.ended_at.is_some() {
+    let effort = Effort::find_or_fail(effort_id).await?;
+
+    if effort.ended_at.is_some() {
         laravel::abort!(409, "This Effort has ended.");
     }
 
+    let owner = effort.user_id;
     update!(Effort::query().filter(Effort::id.eq(effort_id)) { busy: label, error: None::<String> }).await?;
     let hub = hub().await?;
-    hub.changed("efforts", effort_id);
+    hub.changed("efforts", effort_id, owner);
 
     laravel::task::background(async move {
         let outcome = work.await;
         let error = outcome.as_ref().err().map(|error| format!("{label} failed: {error}"));
 
         update!(Effort::query().filter(Effort::id.eq(effort_id)) { busy: None::<String>, error: error }).await?;
-        hub.changed("efforts", effort_id);
+        hub.changed("efforts", effort_id, owner);
 
         outcome
     })
@@ -2067,6 +2170,7 @@ async fn open_session(
     };
 
     create_session(NewSession {
+        user_id: effort.user_id,
         project_id: Some(effort.project_id),
         effort_id: Some(effort.id),
         ticket_id,
@@ -2082,15 +2186,15 @@ async fn open_session(
     .await
 }
 
-/// Creates one of the factory's Sessions, an Effort's or a Map's, at the Account's default
+/// Creates one of the factory's Sessions, an Effort's or a Map's, at the Profile's default
 /// Reasoning level for its model unless it names one.
 pub(super) async fn create_session(session: NewSession) -> laravel::Result<Session> {
     let hub = hub().await?;
-    let account_id = Account::current_id().await?;
+    let profile_id = Profile::current_id(session.user_id).await?;
     let reasoning_level = session
         .reasoning_level
         .clone()
-        .or_else(|| hub.default_reasoning_level(account_id, session.model.as_deref()));
+        .or_else(|| hub.default_reasoning_level(profile_id, session.model.as_deref()));
 
     hub.create(NewSession {
         reasoning_level,
@@ -2220,13 +2324,14 @@ pub(super) fn checklist(criteria: &[String]) -> String {
 pub(super) async fn cut_from_base(
     project: &Project,
     config: &ProjectConfig,
+    identity: &Identity,
     branch: &str,
     worktree: &str,
 ) -> laravel::Result<()> {
     if project.is_folder() {
         snapshots::take(project).await?;
     } else if config.merge_via == MergeVia::PullRequest {
-        let _ = git::run(&project.path, &["fetch", "origin", &config.base_branch]).await;
+        let _ = git::fetch(identity, &project.path, &["fetch", "origin", &config.base_branch]).await;
     }
 
     let base = base_ref(project, config).await;

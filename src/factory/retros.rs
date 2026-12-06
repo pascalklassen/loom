@@ -9,12 +9,13 @@
 use laravel::model::{create, update};
 use serde_json::{Value, json};
 
+use super::github::Identity;
 use super::{efforts, handoffs, project_config, triage};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::gate_run::status as gate_status;
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket, TranscriptEvent};
+use crate::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket, TranscriptEvent, User};
 use crate::sessions::{NewSession, SessionHub};
 
 /// The Tracker of the Project the work was done in.
@@ -107,11 +108,12 @@ impl LookedBackOn {
 
 /// Starts a Retro on the Effort, in whatever state it is: Loom writes its evidence, then opens the
 /// Retro Session in the Project's own folder. The Effort and its Sessions are left as they are.
-pub async fn start_on_effort(effort: &Effort) -> laravel::Result<Session> {
+pub async fn start_on_effort(user: &User, effort: &Effort) -> laravel::Result<Session> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let evidence = effort_evidence(effort, &project).await?;
 
     start(
+        user,
         LookedBackOn::Effort(Box::new(effort.clone())),
         Some(project),
         &effort.slug,
@@ -123,7 +125,7 @@ pub async fn start_on_effort(effort: &Effort) -> laravel::Result<Session> {
 /// Starts a Retro on the Chat, in whatever state it is: Loom writes its Transcript as the evidence,
 /// then opens the Retro Session in the Chat's Project folder, or in a scratch folder of its own when
 /// the Chat has no Project. The Chat's Session is left as it is.
-pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
+pub async fn start_on_chat(user: &User, chat: &Session) -> laravel::Result<Session> {
     if chat.kind != kind::CHAT {
         return Err(laravel::Error::msg("A Retro looks back on a Chat or an Effort."));
     }
@@ -132,6 +134,7 @@ pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
     let evidence = chat_evidence(chat, project.as_ref()).await?;
 
     start(
+        user,
         LookedBackOn::Chat(Box::new(chat.clone())),
         project,
         &format!("chat-{}", chat.id),
@@ -143,6 +146,7 @@ pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
 /// Writes the evidence, opens the Retro Session in the Project's folder or a scratch folder, records
 /// the Retro, and sends the prompt naming the evidence and the targets. Refused with no target.
 async fn start(
+    user: &User,
     looked_back_on: LookedBackOn,
     project: Option<Project>,
     slug: &str,
@@ -163,9 +167,10 @@ async fn start(
         }));
     }
 
+    let identity = Identity::of(user);
     let mut listed = Vec::with_capacity(targets.len());
     for target in &targets {
-        listed.push(target_text(target).await?);
+        listed.push(target_text(target, &identity).await?);
     }
 
     let evidence = write_evidence(slug, evidence).await?;
@@ -182,6 +187,7 @@ async fn start(
     };
     let name = looked_back_on.name();
     let session = efforts::create_session(NewSession {
+        user_id: user.id,
         project_id: project.as_ref().map(|project| project.id),
         effort_id: None,
         ticket_id: None,
@@ -201,21 +207,23 @@ async fn start(
     match &looked_back_on {
         LookedBackOn::Effort(effort) => {
             create!(Retro {
+                user_id: user.id,
                 effort_id: effort.id,
                 session_id: session.id,
                 evidence_path: (Some(evidence.display().to_string())),
             })
             .await?;
-            hub.changed("efforts", effort.id);
+            hub.changed("efforts", effort.id, effort.user_id);
         }
         LookedBackOn::Chat(chat) => {
             create!(Retro {
+                user_id: user.id,
                 chat_session_id: chat.id,
                 session_id: session.id,
                 evidence_path: (Some(evidence.display().to_string())),
             })
             .await?;
-            hub.changed("sessions", chat.id);
+            hub.changed("sessions", chat.id, chat.user_id);
         }
     }
 
@@ -252,14 +260,20 @@ async fn start(
     Session::find_or_fail(session.id).await
 }
 
-/// A target as the prompt lists it, with its open Issues, which a Retro doesn't propose again.
-async fn target_text(target: &Target) -> laravel::Result<String> {
+/// A target as the prompt lists it, with its open Issues read as the Retro's User, which a Retro
+/// doesn't propose again. A User without a token to read them with gets none listed.
+async fn target_text(target: &Target, identity: &Identity) -> laravel::Result<String> {
     let what = match target.name {
         PROJECT => "this Project's Tracker, for its guidance, checks and environment",
         _ => "Loom's own Tracker, for Loom's Skills and Stage prompts",
     };
-    let issues = triage::listed_issues(&target.project).await?;
     let mut text = format!("- `{}`: {what}.", target.name);
+
+    if identity.is_missing() {
+        return Ok(text);
+    }
+
+    let issues = triage::listed_issues(&target.project, identity).await?;
 
     if issues.is_empty() {
         text.push_str(" It has no open Issues.");
@@ -336,7 +350,7 @@ async fn effort_evidence(effort: &Effort, project: &Project) -> laravel::Result<
 
 async fn sessions_text(effort: &Effort) -> laravel::Result<String> {
     let sessions = Session::query()
-        .filter(Session::effort_id.eq(effort.id))
+        .filter(Session::effort_id.eq(effort.id) & Session::user_id.eq(effort.user_id))
         .order_by(Session::id.asc())
         .get()
         .await?;
@@ -661,10 +675,11 @@ pub async fn decide_draft(
     let Some(retro) = retro else {
         hub.notice(draft.session_id, &format!("Loom filed {}.", issue_count(filed)), "info")
             .await?;
-        hub.changed("sessions", draft.session_id);
+        let owner = Session::find_or_fail(draft.session_id).await?.user_id;
+        hub.changed("sessions", draft.session_id, owner);
 
         if let Some(effort_id) = draft.effort_id {
-            hub.changed("efforts", effort_id);
+            hub.changed("efforts", effort_id, owner);
         }
 
         return Ok(());
@@ -800,6 +815,7 @@ async fn file_ticked(draft: &mut Draft, ticked: &[i64]) -> laravel::Result<i64> 
     positions.dedup();
 
     let count = draft.payload["issues"].as_array().map_or(0, Vec::len) as i64;
+    let identity = Identity::of_user(Session::find_or_fail(draft.session_id).await?.user_id).await?;
 
     if let Some(position) = positions.iter().find(|position| !(1..=count).contains(*position)) {
         return Err(laravel::Error::msg(format!(
@@ -825,7 +841,7 @@ async fn file_ticked(draft: &mut Draft, ticked: &[i64]) -> laravel::Result<i64> 
             field("body"),
             draft.payload["origin"].as_str().unwrap_or_default()
         );
-        let number = triage::file(&project, &field("title"), &body, &field("category")).await?;
+        let number = triage::file(&identity, &project, &field("title"), &body, &field("category")).await?;
 
         let mut payload = draft.payload.clone();
         payload["issues"][index]["number"] = json!(number);
@@ -901,14 +917,14 @@ async fn supersede_pending(session_id: i64) -> laravel::Result<()> {
 }
 
 fn changed(hub: &SessionHub, retro: &Retro) {
-    hub.changed("sessions", retro.session_id);
+    hub.changed("sessions", retro.session_id, retro.user_id);
 
     if let Some(effort_id) = retro.effort_id {
-        hub.changed("efforts", effort_id);
+        hub.changed("efforts", effort_id, retro.user_id);
     }
 
     if let Some(chat_session_id) = retro.chat_session_id {
-        hub.changed("sessions", chat_session_id);
+        hub.changed("sessions", chat_session_id, retro.user_id);
     }
 }
 

@@ -2,32 +2,62 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account_logins, accounts, bug_report_projects, chats, current_accounts, decision_reopens, decision_starts, drafts,
-    effort_advances, effort_bumps, effort_changes, effort_deletions, effort_errors, effort_fixes, effort_merges,
-    effort_retros, effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps,
-    project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals, release_retries,
-    releases, session_changes, session_commit_messages, session_commits, session_events, session_interrupts,
-    session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions,
-    snapshot_folders, ticket_changes, triages, update_installations, waiting_points,
+    bug_report_projects, chats, current_profiles, decision_reopens, decision_starts, drafts, effort_advances,
+    effort_bumps, effort_changes, effort_deletions, effort_errors, effort_fixes, effort_merges, effort_retros,
+    effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, profile_logins,
+    profiles, project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals,
+    release_retries, releases, session_changes, session_commit_messages, session_commits, session_events,
+    session_interrupts, session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros,
+    sessions, settings, settings_github_tokens, settings_passwords, sign_ins, snapshot_folders, ticket_changes,
+    triages, update_installations, user_password_resets, user_restorations, users, waiting_points,
 };
+use crate::http::middleware::{RequireUser, desktop_only, served_only};
 
 pub fn routes(route: &mut Router) {
+    route
+        .get("/sign-in", sign_ins::create)
+        .without_middleware::<RequireUser>();
+    route
+        .post("/sign-in", sign_ins::store)
+        .without_middleware::<RequireUser>();
+    route
+        .delete("/sign-in", sign_ins::destroy)
+        .without_middleware::<RequireUser>();
+
     route.get("/", home::show);
+
+    route.middleware(served_only).group(|route| {
+        route.get("/users", users::index);
+        route.post("/users", users::store);
+        route.delete("/users/{user}", users::destroy);
+        route.post("/users/{user}/restoration", user_restorations::store);
+        route.put("/users/{user}/password", user_password_resets::update);
+
+        route.get("/settings", settings::edit);
+        route.put("/settings", settings::update);
+        route.put("/settings/password", settings_passwords::update);
+        route.put("/settings/github-token", settings_github_tokens::update);
+        route.delete("/settings/github-token", settings_github_tokens::destroy);
+    });
+
     route.get("/events", events::index);
 
     route.post("/chats", chats::store);
     route.delete("/chats/{session}", chats::destroy);
 
-    route.get("/accounts", accounts::index);
-    route.put("/accounts/{account}", accounts::update);
-    route.delete("/accounts/{account}", accounts::destroy);
-    route.post("/accounts/{account}/login", account_logins::store);
-    route.put("/accounts/{account}/login", account_logins::update);
-    route.delete("/accounts/{account}/login", account_logins::destroy);
-    route.put("/current-account", current_accounts::update);
+    route.get("/profiles", profiles::index);
+    route.post("/profiles", profiles::store);
+    route.put("/profiles/{profile}", profiles::update);
+    route.delete("/profiles/{profile}", profiles::destroy);
+    route.post("/profiles/{profile}/login", profile_logins::store);
+    route.put("/profiles/{profile}/login", profile_logins::update);
+    route.delete("/profiles/{profile}/login", profile_logins::destroy);
+    route.put("/current-profile", current_profiles::update);
 
-    route.post("/update/installation", update_installations::store);
-    route.delete("/update/installation", update_installations::destroy);
+    route.middleware(desktop_only).group(|route| {
+        route.post("/update/installation", update_installations::store);
+        route.delete("/update/installation", update_installations::destroy);
+    });
 
     route.get("/sessions/{session}", sessions::show);
     route.delete("/sessions/{session}", sessions::destroy);

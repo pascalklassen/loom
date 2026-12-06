@@ -12,6 +12,8 @@ use serde::Serialize;
 pub use git::GitCopy;
 pub use svn::SvnCopy;
 
+use crate::factory::git::Author;
+use crate::factory::github::Identity;
 use crate::folders;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -171,27 +173,28 @@ impl WorkingCopy {
     }
 
     /// Commits exactly the given files with the message, and returns the new revision: a short
-    /// commit hash in git, `r42` in SVN. In SVN this already publishes them.
-    pub async fn commit(&self, entries: &[Entry], message: &str) -> Result<String, Unpublished> {
+    /// commit hash in git, `r42` in SVN. In SVN this already publishes them, under the server's
+    /// own svn credentials, whoever `author` is.
+    pub async fn commit(&self, author: &Author, entries: &[Entry], message: &str) -> Result<String, Unpublished> {
         match self {
-            Self::Git(git) => git.commit(entries, message).await.map_err(Unpublished::failed),
+            Self::Git(copy) => copy.commit(author, entries, message).await.map_err(Unpublished::failed),
             Self::Svn(svn) => svn.commit(entries, message).await,
         }
     }
 
     /// Asks the remote what is new and says how far the working copy is behind and ahead of it.
-    pub async fn standing(&self) -> Standing {
+    pub async fn standing(&self, identity: &Identity) -> Standing {
         match self {
-            Self::Git(git) => git.standing().await,
+            Self::Git(git) => git.standing(identity).await,
             Self::Svn(svn) => svn.standing().await,
         }
     }
 
     /// Brings the working copy level with its remote: git rebases the branch onto it, SVN updates.
     /// Conflicts are left in place.
-    pub async fn pull(&self) -> Result<Pulled, String> {
+    pub async fn pull(&self, identity: &Identity) -> Result<Pulled, String> {
         match self {
-            Self::Git(git) => git.pull().await,
+            Self::Git(git) => git.pull(identity).await,
             Self::Svn(svn) => svn.update().await,
         }
     }

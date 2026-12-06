@@ -187,27 +187,32 @@ function NeedsTriageRow({
 }) {
     const [starting, setStarting] = useState(false);
     const running = issue.triage !== null && issue.triage.session_id !== null;
+    const theirs = issue.triage !== null && !issue.triage.mine;
 
     return (
         <li className="flex items-center gap-3 px-4 py-2 text-sm">
             <IssueTitle issue={issue} />
             <IssueLabels issue={issue} />
             <IssueLabelsDialog projectId={projectId} issue={issue} onDone={onDone} />
-            <Button
-                size="xs"
-                variant={running ? 'outline' : 'default'}
-                disabled={starting}
-                onClick={() =>
-                    router.post(
-                        `/projects/${projectId}/triages`,
-                        { issue: issue.number },
-                        { onStart: () => setStarting(true), onFinish: () => setStarting(false) },
-                    )
-                }
-            >
-                {starting && <Spinner data-icon="inline-start" />}
-                {running ? 'Continue' : 'Triage'}
-            </Button>
+            {theirs ? (
+                <span className="shrink-0 text-xs text-muted-foreground">Being triaged</span>
+            ) : (
+                <Button
+                    size="xs"
+                    variant={running ? 'outline' : 'default'}
+                    disabled={starting}
+                    onClick={() =>
+                        router.post(
+                            `/projects/${projectId}/triages`,
+                            { issue: issue.number },
+                            { onStart: () => setStarting(true), onFinish: () => setStarting(false) },
+                        )
+                    }
+                >
+                    {starting && <Spinner data-icon="inline-start" />}
+                    {running ? 'Continue' : 'Triage'}
+                </Button>
+            )}
         </li>
     );
 }

@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
@@ -5,7 +6,7 @@ use serde_json::json;
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{changes, efforts, estimates, maps, retros, tracker};
 use crate::models::effort::{route, stage};
-use crate::models::{Account, Draft, Effort, GateRun, Map, Project, Session};
+use crate::models::{Draft, Effort, EffortPolicy, GateRun, Map, Profile, Project, Session, User};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -29,7 +30,11 @@ pub struct NewEffort {
 }
 
 /// Starts an Effort in the Project and opens its first Stage: Grill, or Diagnose for a bug.
-pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    Valid(input): Valid<NewEffort>,
+) -> laravel::Result<Redirect> {
     let architecture = input.architecture.unwrap_or(false);
     let title = match input.title.as_deref().map(str::trim).filter(|title| !title.is_empty()) {
         Some(title) => title,
@@ -48,6 +53,7 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
     });
 
     match efforts::start(
+        &user,
         &project,
         efforts::Start {
             title,
@@ -69,7 +75,12 @@ pub async fn store(project: Project, Valid(input): Valid<NewEffort>) -> laravel:
     }
 }
 
-pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    effort: Effort,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Page> {
+    user.authorize(EffortPolicy::drive, &effort).await?;
     let project = Project::find_or_fail(effort.project_id).await?;
     let config = project_config::load(&project).await;
     let next = efforts::next(&effort, &config).await?;
@@ -162,7 +173,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "folder": project.is_folder(),
                 "versioned": config.versioning.is_some(),
             }),
-            claude => hub.info(Account::current_id().await?),
+            claude => hub.info(Profile::current_id(effort.user_id).await?),
             sessions => sessions_of(&effort).await?,
             drafts,
             tickets => tickets_of(&effort, &config, &hub).await?,
@@ -248,7 +259,7 @@ async fn tickets_of(
         }));
     }
 
-    Ok(estimates::shown(tickets, hub)
+    Ok(estimates::shown(effort.user_id, tickets, hub)
         .await?
         .into_iter()
         .zip(extras)
@@ -273,7 +284,8 @@ fn totals(patch: laravel::Result<Option<String>>) -> Option<changes::Totals> {
 }
 
 /// Ends the Effort and cleans up after it.
-pub async fn destroy(effort: Effort) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, effort: Effort) -> laravel::Result<Redirect> {
+    user.authorize(EffortPolicy::drive, &effort).await?;
     if effort.busy.is_some() {
         return super::back(Err(laravel::Error::msg("Loom is still busy with this Effort.")));
     }

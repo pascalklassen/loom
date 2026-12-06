@@ -1,10 +1,11 @@
+use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::prelude::*;
 
 use crate::config::loom::Loom;
 use crate::factory::retros;
 use crate::models::session::{PERMISSION_MODES, kind};
-use crate::models::{Project, Retro, Session};
+use crate::models::{Project, Retro, Session, SessionPolicy, User};
 use crate::sessions::{NewSession, SessionHub};
 
 #[laravel::input]
@@ -20,6 +21,7 @@ pub struct NewChat {
 }
 
 pub async fn store(
+    Authenticated(user): Authenticated<User>,
     hub: Inject<SessionHub>,
     loom: Section<Loom>,
     Valid(input): Valid<NewChat>,
@@ -61,6 +63,7 @@ pub async fn store(
 
     let session = hub
         .create(NewSession {
+            user_id: user.id,
             project_id: project.map(|project| project.id),
             effort_id: None,
             ticket_id: None,
@@ -88,7 +91,13 @@ pub async fn store(
 }
 
 /// Deletes the Chat: ends it if it isn't Ended yet, then forgets it, its Transcript and its Retros.
-pub async fn destroy(session: Session, hub: Inject<SessionHub>, request: Request) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    hub: Inject<SessionHub>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    user.authorize(SessionPolicy::drive, &session).await?;
     if session.kind != kind::CHAT {
         laravel::abort!(404);
     }

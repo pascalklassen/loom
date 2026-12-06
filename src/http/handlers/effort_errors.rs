@@ -13,8 +13,8 @@ pub async fn destroy(
 ) -> laravel::Result<Redirect> {
     user.authorize(EffortPolicy::drive, &effort).await?;
     update!(Effort::query().filter(Effort::id.eq(effort.id)) { error: None::<String> }).await?;
-    hub.changed("efforts", effort.id);
-    hub.changed("projects", effort.project_id);
+    hub.changed("efforts", effort.id, effort.user_id);
+    hub.changed("projects", effort.project_id, None);
 
     Ok(Redirect::back())
 }

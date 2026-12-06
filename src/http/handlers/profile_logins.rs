@@ -14,7 +14,7 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     user.authorize(ProfilePolicy::manage, &profile).await?;
     let started = logins.log_in(&profile);
-    hub.changed("profiles", profile.id);
+    hub.changed("profiles", profile.id, profile.user_id);
 
     back(started)
 }
@@ -54,7 +54,7 @@ pub async fn destroy(
 ) -> laravel::Result<Redirect> {
     user.authorize(ProfilePolicy::manage, &profile).await?;
     logins.cancel(Some(profile.id));
-    hub.changed("profiles", profile.id);
+    hub.changed("profiles", profile.id, profile.user_id);
 
     Ok(Redirect::back())
 }

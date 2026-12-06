@@ -90,7 +90,7 @@ pub fn take_in_background(mut project: Project) {
         .await;
 
         if let Ok(hub) = laravel::resolve::<SessionHub>().await {
-            hub.changed("projects", project_id);
+            hub.changed("projects", project_id, None);
         }
     });
 }

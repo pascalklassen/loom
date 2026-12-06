@@ -641,7 +641,9 @@ async fn recommend_route(session: &Session, arguments: &Value) -> laravel::Resul
         route_reason: &reason
     })
     .await?;
-    laravel::resolve::<SessionHub>().await?.changed("efforts", effort.id);
+    laravel::resolve::<SessionHub>()
+        .await?
+        .changed("efforts", effort.id, effort.user_id);
 
     Ok(Outcome::done(
         "Loom shows your recommendation next to the user's moves. End your turn now.",
@@ -785,10 +787,10 @@ async fn submit_draft(session: &Session, draft_kind: &str, payload: Value) -> la
     .await?;
 
     if let Some(effort_id) = session.effort_id {
-        hub.changed("efforts", effort_id);
+        hub.changed("efforts", effort_id, session.user_id);
     }
     if let Some(map_id) = session.map_id {
-        hub.changed("maps", map_id);
+        hub.changed("maps", map_id, session.user_id);
     }
 
     Ok(())
@@ -1234,7 +1236,7 @@ async fn submit_review(session: &Session, arguments: &Value) -> laravel::Result<
     };
 
     hub.notice(session.id, &text, "info").await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(Outcome::done("Loom has the review. End your turn now."))
 }

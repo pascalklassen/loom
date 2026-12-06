@@ -99,7 +99,7 @@ pub async fn store(
         snapshot_state: snapshot_state,
     })
     .await?;
-    hub.changed("projects", project.id);
+    hub.changed("projects", project.id, None);
 
     if project.is_folder() {
         snapshots::take_in_background(project.clone());
@@ -240,7 +240,7 @@ pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Resu
     Map::query().filter(Map::project_id.eq(project_id)).delete().await?;
     snapshots::forget(&project).await;
     project.delete().await?;
-    hub.changed("projects", project_id);
+    hub.changed("projects", project_id, None);
 
     Ok(Redirect::to("/projects"))
 }

@@ -209,7 +209,7 @@ pub(super) async fn hand_off(
         open_first_stage(&effort, config).await?;
     }
 
-    hub().await?.changed("efforts", effort.id);
+    hub().await?.changed("efforts", effort.id, effort.user_id);
 
     Ok(effort)
 }
@@ -310,7 +310,7 @@ async fn unblock_dependents(over: &Effort) -> laravel::Result<()> {
         .into_iter()
         .filter(|dependent| dependent.blockers().contains(&over.id))
     {
-        hub.changed("efforts", dependent.id);
+        hub.changed("efforts", dependent.id, dependent.user_id);
     }
 
     Ok(())
@@ -416,7 +416,7 @@ pub async fn carry(waiting_point: WaitingPoint, position: usize) -> laravel::Res
     }
 
     let hub = hub().await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     hub.answer(waiting_point, Answer::Carry(position)).await
 }
@@ -688,7 +688,7 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
         _ => {}
     }
 
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -752,7 +752,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
         step(effort.id, "Publishing the Tickets", tracker::publish_tickets(effort.id)).await?;
     }
 
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -795,14 +795,16 @@ pub(super) async fn settle_draft(
     )
     .await?;
 
+    let owner = Session::find_or_fail(draft.session_id).await?.user_id;
+
     if let Some(effort_id) = draft.effort_id {
-        hub.changed("efforts", effort_id);
+        hub.changed("efforts", effort_id, owner);
     }
     if let Some(map_id) = draft.map_id {
-        hub.changed("maps", map_id);
+        hub.changed("maps", map_id, owner);
     }
     if let Some(triage_id) = draft.triage_id {
-        hub.changed("triages", triage_id);
+        hub.changed("triages", triage_id, owner);
     }
 
     Ok(false)
@@ -869,7 +871,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         }
     }
 
-    hub().await?.changed("efforts", effort_id);
+    hub().await?.changed("efforts", effort_id, effort.user_id);
 
     Ok(())
 }
@@ -1001,7 +1003,8 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
 
     update!(ticket { summary: summary }).await?;
     move_ticket(ticket_id, None, ticket_state::CHECKING).await?;
-    hub().await?.changed("efforts", ticket.effort_id);
+    hub().await?.changed("efforts", ticket.effort_id, session.user_id);
+    let owner = session.user_id;
 
     laravel::task::background(async move {
         let checked = check_ticket(ticket_id).await;
@@ -1011,7 +1014,7 @@ pub async fn ticket_finished(session: &Session, summary: &str) -> laravel::Resul
 
             move_ticket(ticket_id, None, ticket_state::STUCK).await?;
             update!(Effort::query().filter(Effort::id.eq(ticket.effort_id)) { error: message }).await?;
-            hub().await?.changed("efforts", ticket.effort_id);
+            hub().await?.changed("efforts", ticket.effort_id, owner);
         }
 
         checked
@@ -1039,7 +1042,7 @@ async fn check_ticket(ticket_id: i64) -> laravel::Result<()> {
     let send_back = async |ticket: Ticket, message: String| -> laravel::Result<()> {
         move_ticket(ticket.id, None, ticket_state::RUNNING).await?;
         hub.send(session_id, &message).await?;
-        hub.changed("efforts", ticket.effort_id);
+        hub.changed("efforts", ticket.effort_id, effort.user_id);
 
         Ok(())
     };
@@ -1206,7 +1209,7 @@ pub async fn fix_finished(session: &Session, _summary: &str) -> laravel::Result<
     }
 
     hub.notice(session_id, "Loom took the fixes.", "info").await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -1238,7 +1241,7 @@ pub async fn work_finished(
         "info",
     )
     .await?;
-    hub.changed("efforts", effort.id);
+    hub.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -1285,7 +1288,7 @@ pub async fn change_bump(mut effort: Effort, bump: Bump) -> laravel::Result<()> 
         bump_reason: "Set by the user."
     })
     .await?;
-    hub().await?.changed("efforts", effort.id);
+    hub().await?.changed("efforts", effort.id, effort.user_id);
 
     Ok(())
 }
@@ -1922,7 +1925,7 @@ pub async fn turn_ended(session: &Session) -> laravel::Result<()> {
         let stuck = move_ticket(ticket_id, Some(ticket_state::RUNNING), ticket_state::STUCK).await?;
 
         if stuck && let Some(effort_id) = session.effort_id {
-            hub().await?.changed("efforts", effort_id);
+            hub().await?.changed("efforts", effort_id, session.user_id);
         }
     }
 
@@ -1979,20 +1982,23 @@ async fn step(
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
-    if Effort::find_or_fail(effort_id).await?.ended_at.is_some() {
+    let effort = Effort::find_or_fail(effort_id).await?;
+
+    if effort.ended_at.is_some() {
         laravel::abort!(409, "This Effort has ended.");
     }
 
+    let owner = effort.user_id;
     update!(Effort::query().filter(Effort::id.eq(effort_id)) { busy: label, error: None::<String> }).await?;
     let hub = hub().await?;
-    hub.changed("efforts", effort_id);
+    hub.changed("efforts", effort_id, owner);
 
     laravel::task::background(async move {
         let outcome = work.await;
         let error = outcome.as_ref().err().map(|error| format!("{label} failed: {error}"));
 
         update!(Effort::query().filter(Effort::id.eq(effort_id)) { busy: None::<String>, error: error }).await?;
-        hub.changed("efforts", effort_id);
+        hub.changed("efforts", effort_id, owner);
 
         outcome
     })

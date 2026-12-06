@@ -210,7 +210,7 @@ async fn start(
                 session_id: session.id,
             })
             .await?;
-            hub.changed("efforts", effort.id);
+            hub.changed("efforts", effort.id, effort.user_id);
         }
         LookedBackOn::Chat(chat) => {
             create!(Retro {
@@ -219,7 +219,7 @@ async fn start(
                 session_id: session.id,
             })
             .await?;
-            hub.changed("sessions", chat.id);
+            hub.changed("sessions", chat.id, chat.user_id);
         }
     }
 
@@ -665,10 +665,11 @@ pub async fn decide_draft(
     let Some(retro) = retro else {
         hub.notice(draft.session_id, &format!("Loom filed {}.", issue_count(filed)), "info")
             .await?;
-        hub.changed("sessions", draft.session_id);
+        let owner = Session::find_or_fail(draft.session_id).await?.user_id;
+        hub.changed("sessions", draft.session_id, owner);
 
         if let Some(effort_id) = draft.effort_id {
-            hub.changed("efforts", effort_id);
+            hub.changed("efforts", effort_id, owner);
         }
 
         return Ok(());
@@ -866,14 +867,14 @@ async fn supersede_pending(session_id: i64) -> laravel::Result<()> {
 }
 
 fn changed(hub: &SessionHub, retro: &Retro) {
-    hub.changed("sessions", retro.session_id);
+    hub.changed("sessions", retro.session_id, retro.user_id);
 
     if let Some(effort_id) = retro.effort_id {
-        hub.changed("efforts", effort_id);
+        hub.changed("efforts", effort_id, retro.user_id);
     }
 
     if let Some(chat_session_id) = retro.chat_session_id {
-        hub.changed("sessions", chat_session_id);
+        hub.changed("sessions", chat_session_id, retro.user_id);
     }
 }
 

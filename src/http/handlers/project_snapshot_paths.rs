@@ -40,7 +40,7 @@ pub async fn update(
         .await?;
     }
 
-    hub.changed("projects", project.id);
+    hub.changed("projects", project.id, None);
     snapshots::take_in_background(project);
 
     Ok(Redirect::back())

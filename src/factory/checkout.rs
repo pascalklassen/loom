@@ -50,7 +50,7 @@ pub fn changing(path: &str) -> Changing {
 pub async fn fast_forward_after(landed: Checked, project: &Project, base: &str) -> laravel::Result<()> {
     let failed = fast_forward(project, base).await;
     landed.record_fast_forward(failed).await?;
-    landed.announce(&*laravel::resolve::<SessionHub>().await?);
+    landed.announce(&*laravel::resolve::<SessionHub>().await?).await?;
 
     Ok(())
 }

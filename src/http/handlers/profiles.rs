@@ -66,7 +66,7 @@ pub async fn update(
     }
 
     update!(Profile::query().filter(Profile::id.eq(profile.id)) { name: name }).await?;
-    hub.changed("profiles", profile.id);
+    hub.changed("profiles", profile.id, profile.user_id);
 
     Ok(Redirect::back())
 }
@@ -100,9 +100,9 @@ async fn remove(profile: Profile, hub: &SessionHub) -> laravel::Result<()> {
         laravel::abort!(409, "End this Profile's Sessions before removing it.");
     }
 
-    let id = profile.id;
+    let (id, owner) = (profile.id, profile.user_id);
     profile.delete().await?;
-    hub.changed("profiles", id);
+    hub.changed("profiles", id, owner);
 
     Ok(())
 }

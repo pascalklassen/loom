@@ -54,7 +54,7 @@ pub async fn update(
         .await?;
     }
 
-    hub.changed("projects", project.id);
+    hub.changed("projects", project.id, None);
 
     Ok(Redirect::back())
 }

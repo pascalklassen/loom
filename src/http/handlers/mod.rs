@@ -3,6 +3,7 @@ pub mod chats;
 pub mod current_profiles;
 pub mod decision_reopens;
 pub mod decision_starts;
+pub mod defender_exclusions;
 pub mod drafts;
 pub mod effort_advances;
 pub mod effort_bumps;

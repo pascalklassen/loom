@@ -2,14 +2,14 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    bug_report_projects, chats, current_profiles, decision_reopens, decision_starts, drafts, effort_advances,
-    effort_bumps, effort_changes, effort_deletions, effort_errors, effort_fixes, effort_merges, effort_retros,
-    effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, profile_logins,
-    profiles, project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals,
-    release_retries, releases, session_changes, session_commit_messages, session_commits, session_events,
-    session_interrupts, session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros,
-    sessions, settings, settings_github_tokens, settings_passwords, sign_ins, snapshot_folders, ticket_changes,
-    triages, update_installations, user_password_resets, user_restorations, users, waiting_points,
+    bug_report_projects, chats, current_profiles, decision_reopens, decision_starts, defender_exclusions, drafts,
+    effort_advances, effort_bumps, effort_changes, effort_deletions, effort_errors, effort_fixes, effort_merges,
+    effort_retros, effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps,
+    profile_logins, profiles, project_commit_setups, project_pulls, project_snapshot_paths, projects,
+    release_approvals, release_retries, releases, session_changes, session_commit_messages, session_commits,
+    session_events, session_interrupts, session_messages, session_models, session_modes, session_pulls, session_pushes,
+    session_retros, sessions, settings, settings_github_tokens, settings_passwords, sign_ins, snapshot_folders,
+    ticket_changes, triages, update_installations, user_password_resets, user_restorations, users, waiting_points,
 };
 use crate::http::middleware::{RequireUser, desktop_only, served_only};
 
@@ -57,6 +57,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(desktop_only).group(|route| {
         route.post("/update/installation", update_installations::store);
         route.delete("/update/installation", update_installations::destroy);
+        route.post("/defender-exclusion", defender_exclusions::store);
+        route.delete("/defender-exclusion", defender_exclusions::destroy);
     });
 
     route.get("/sessions/{session}", sessions::show);

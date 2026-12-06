@@ -2,6 +2,7 @@ mod app;
 pub mod claude;
 pub mod config;
 mod console;
+pub mod defender;
 pub mod factory;
 pub mod folders;
 pub mod http;

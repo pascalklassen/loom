@@ -43,8 +43,38 @@ pub fn database() -> String {
     format!("sqlite://{DATABASES}/{name}?mode=rw&busy_timeout=5000")
 }
 
+/// A path of the test's own in the temp folder, for a repository or a Folder Project; not yet made.
+///
+/// A test has no hook to clean up after it, and Windows won't remove a folder that a child process
+/// still holds, so each test binary keeps its paths in a folder named after its process, and the
+/// first to ask removes the folders of binaries that have exited.
+pub fn temp_path(name: &str) -> PathBuf {
+    static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+    let folder = FOLDER.get_or_init(temp_folder_of_this_binary);
+
+    folder.join(format!("{name}-{}", laravel::str::random(8)))
+}
+
+fn temp_folder_of_this_binary() -> PathBuf {
+    let folders = std::env::temp_dir().join("loom-tests");
+
+    for entry in std::fs::read_dir(&folders).into_iter().flatten().flatten() {
+        let exited = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse().ok())
+            .is_some_and(|pid| !crate::running::is_alive(pid));
+
+        if exited {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+
+    folders.join(std::process::id().to_string())
+}
+
 /// What every test application runs with. Tests that run the `loom` binary give it these too.
-pub const ENV: [(&str, &str); 25] = [
+pub const ENV: [(&str, &str); 26] = [
     ("APP_ENV", "testing"),
     // A key of the tests' own, so they run in a checkout that has no `.env`, such as a Worktree.
     ("APP_KEY", "base64:BBs/CvuPW5/jj8XKTiPpabiunUxCGtyU9vgiAXZXa6A="),
@@ -84,6 +114,8 @@ pub const ENV: [(&str, &str); 25] = [
     ("LOOM_INSTALLED", "false"),
     // A file-system monitor daemon per test folder would outlive the tests.
     ("LOOM_FSMONITOR", "false"),
+    // Asking the real Defender would run PowerShell for every test.
+    ("LOOM_DEFENDER", "false"),
     (
         "LOOM_HOME",
         concat!(env!("CARGO_MANIFEST_DIR"), "/storage/app/testing/home"),
@@ -101,7 +133,11 @@ fn migrated_template(directory: &Path) -> PathBuf {
 
     // Databases left by test binaries that have exited.
     for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
-        if entry.path().extension().is_some_and(|extension| extension == "sqlite") {
+        if entry
+            .path()
+            .extension()
+            .is_some_and(|extension| extension == "sqlite" || extension == "sqlite-journal")
+        {
             let _ = std::fs::remove_file(entry.path());
         }
     }

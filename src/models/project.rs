@@ -19,6 +19,9 @@ pub struct Project {
     pub commit_style: Option<String>,
     /// The model that drafts a Commit's message here, over what `.loom/config.yaml` says.
     pub commit_model: Option<String>,
+    /// What the user said to excluding the Project's Worktrees from Defender's scans. None until
+    /// Loom has asked.
+    pub defender_exclusion: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -98,6 +101,11 @@ impl Project {
             ),
         }
     }
+}
+
+pub mod defender_exclusion {
+    pub const EXCLUDED: &str = "excluded";
+    pub const DECLINED: &str = "declined";
 }
 
 pub mod snapshot_state {

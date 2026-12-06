@@ -9,6 +9,7 @@ use serde::Serialize;
 use tokio::sync::OwnedMutexGuard;
 
 use super::estimates;
+use super::github::Identity;
 use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
 use super::{checkout, gates, git, github, links, snapshots, tracker};
@@ -125,8 +126,9 @@ pub async fn start(
 
     let config = project_config::load(project).await;
     let place = place(project, start.title, "")?;
+    let identity = Identity::of(user);
 
-    cut_from_base(project, &config, &place.branch, &place.worktree).await?;
+    cut_from_base(project, &config, &identity, &place.branch, &place.worktree).await?;
 
     let effort = create!(Effort {
         user_id: user.id,
@@ -150,7 +152,7 @@ pub async fn start(
         let comment = format!("Loom started the Effort \"{}\" for this Issue.", effort.title);
 
         laravel::task::spawn(async move {
-            if let Err(error) = github::comment_on_issue(&cwd, number, &comment).await {
+            if let Err(error) = github::comment_on_issue(&cwd, &identity, number, &comment).await {
                 laravel::report(error);
             }
         });
@@ -185,7 +187,8 @@ pub(super) async fn hand_off(
     let blocked = !handed.blocked_by.is_empty();
 
     if !blocked {
-        cut_from_base(project, config, &place.branch, &place.worktree).await?;
+        let identity = Identity::of_user(handed.user_id).await?;
+        cut_from_base(project, config, &identity, &place.branch, &place.worktree).await?;
     }
 
     let effort = create!(Effort {
@@ -290,7 +293,8 @@ pub async fn start_blocked(effort_id: i64) -> laravel::Result<()> {
     step(effort_id, "Starting the Effort", async move {
         let _guard = lock(effort.id).await?;
 
-        cut_from_base(&project, &config, &effort.branch, &effort.worktree_path).await?;
+        let identity = Identity::of_user(effort.user_id).await?;
+        cut_from_base(&project, &config, &identity, &effort.branch, &effort.worktree_path).await?;
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { blocked: false }).await?;
 
         open_first_stage(&Effort::find_or_fail(effort.id).await?, &config).await
@@ -1364,8 +1368,15 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
             effort.pr_body.clone().unwrap_or_default(),
             closes.join("\n")
         );
-        let (number, url) =
-            open_pull_request(&landing(&effort), &config, &effort.write_up_title(), body.trim()).await?;
+        let identity = Identity::of_user(effort.user_id).await?;
+        let (number, url) = open_pull_request(
+            &landing(&effort),
+            &identity,
+            &config,
+            &effort.write_up_title(),
+            body.trim(),
+        )
+        .await?;
 
         update!(Effort::query().filter(Effort::id.eq(effort.id)) { pr_number: number, pr_url: url }).await?;
 
@@ -1377,13 +1388,28 @@ pub async fn pull_request_written(mut effort: Effort, title: &str, body: &str) -
 /// Pushes the branch and opens its pull request against the Base branch. Its number and URL.
 pub(super) async fn open_pull_request(
     landing: &Landing<'_>,
+    identity: &Identity,
     config: &ProjectConfig,
     title: &str,
     body: &str,
 ) -> laravel::Result<(i64, String)> {
-    git::output(landing.worktree, &["push", "--set-upstream", "origin", landing.branch]).await?;
+    git::publish(
+        identity,
+        landing.worktree,
+        &["push", "--set-upstream", "origin", landing.branch],
+    )
+    .await?
+    .ensure_successful()?;
 
-    github::create_pull_request(landing.worktree, &config.base_branch, landing.branch, title, body).await
+    github::create_pull_request(
+        landing.worktree,
+        identity,
+        &config.base_branch,
+        landing.branch,
+        title,
+        body,
+    )
+    .await
 }
 
 /// What stands in the way of merging an Effort in its Merge Stage: what its route needs, an open
@@ -1498,20 +1524,22 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
     }
 
     step(effort_id, "Merging", async move {
+        let identity = Identity::of_user(effort.user_id).await?;
+
         if project.is_folder() {
             // Boxed, so the Merge step stays small enough for a debug build's stack.
             Box::pin(merge_into_folder(&effort, &project, &config)).await?;
         } else {
             tracker::merging(&effort, &config).await?;
 
-            if let Err(error) = land_effort(&effort, &project, &config).await {
+            if let Err(error) = land_effort(&effort, &identity, &project, &config).await {
                 tracker::not_merged(&effort, &config).await;
 
                 return Err(error);
             }
         }
 
-        tracker::merged(&effort, &project, &config).await;
+        tracker::merged(&effort, &identity, &project, &config).await;
 
         let hub = hub().await?;
 
@@ -1531,37 +1559,54 @@ pub async fn merge(effort_id: i64) -> laravel::Result<()> {
 }
 
 /// Lands a git Project's Effort in the Base branch by the Project's route, and keeps its Change.
-async fn land_effort(effort: &Effort, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+async fn land_effort(
+    effort: &Effort,
+    identity: &Identity,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<()> {
     // Taken before the merge, while the Base branch is still where the branch forked from, and
     // kept only once it merged: until then the branch lives on and its Change stays live.
     let change = live_change(effort).await?;
 
-    land(&landing(effort), project, config).await?;
+    land(&landing(effort), identity, project, config).await?;
 
     freeze(effort.id, change).await
 }
 
 /// Lands a branch in a git Project's Base branch by the Project's route: its pull request, or a
 /// local Merge in the Project's own checkout.
-pub(super) async fn land(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+pub(super) async fn land(
+    landing: &Landing<'_>,
+    identity: &Identity,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<()> {
     match config.merge_via {
-        MergeVia::PullRequest => merge_pull_request(landing, project, config).await,
+        MergeVia::PullRequest => merge_pull_request(landing, identity, project, config).await,
         MergeVia::Local => merge_locally(landing, project, config).await,
     }
 }
 
 /// Pushes the branch's last commits, Loom's Tracker commits among them, merges its pull request,
 /// deletes the branch from the remote and Fast-forwards the checkout's Base branch.
-async fn merge_pull_request(landing: &Landing<'_>, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
+async fn merge_pull_request(
+    landing: &Landing<'_>,
+    identity: &Identity,
+    project: &Project,
+    config: &ProjectConfig,
+) -> laravel::Result<()> {
     let Some(pr_number) = landing.pr_number else {
         return Err(laravel::Error::msg("The pull request isn't open yet."));
     };
 
-    git::output(landing.worktree, &["push", "origin", landing.branch]).await?;
-    github::merge_pull_request(landing.worktree, pr_number, &config.merge_method).await?;
-    let _ = git::run(&project.path, &["push", "origin", "--delete", landing.branch]).await;
+    git::publish(identity, landing.worktree, &["push", "origin", landing.branch])
+        .await?
+        .ensure_successful()?;
+    github::merge_pull_request(landing.worktree, identity, pr_number, &config.merge_method).await?;
+    let _ = git::publish(identity, &project.path, &["push", "origin", "--delete", landing.branch]).await;
 
-    checkout::fast_forward_after(landing.checked, project, &config.base_branch).await
+    checkout::fast_forward_after(landing.checked, project, identity, &config.base_branch).await
 }
 
 /// Merges the branch into the Base branch in the Project's own checkout, by the Project's merge
@@ -1795,8 +1840,9 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         }
 
         git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
-        withdraw(&project, &config, &effort.branch, effort.pr_number).await;
-        tracker::ended(&effort, &project, &config).await;
+        let identity = Identity::of_user(effort.user_id).await?;
+        withdraw(&project, &identity, &config, &effort.branch, effort.pr_number).await;
+        tracker::ended(&effort, &identity, &project, &config).await;
 
         unblock_dependents(&effort).await
     })
@@ -1805,18 +1851,24 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
 
 /// Takes work that won't merge off the remote, when the Project merges through pull requests: its
 /// pull request closes and its branch there goes.
-pub(super) async fn withdraw(project: &Project, config: &ProjectConfig, branch: &str, pr_number: Option<i64>) {
+pub(super) async fn withdraw(
+    project: &Project,
+    identity: &Identity,
+    config: &ProjectConfig,
+    branch: &str,
+    pr_number: Option<i64>,
+) {
     if config.merge_via != MergeVia::PullRequest {
         return;
     }
 
     if let Some(pr_number) = pr_number
-        && let Err(error) = github::close_pull_request(&project.path, pr_number).await
+        && let Err(error) = github::close_pull_request(&project.path, identity, pr_number).await
     {
         laravel::report(error);
     }
 
-    let _ = git::run(&project.path, &["push", "origin", "--delete", branch]).await;
+    let _ = git::publish(identity, &project.path, &["push", "origin", "--delete", branch]).await;
 }
 
 /// The patch of the Effort's Change: the copy Loom froze before its branch went, or else what
@@ -2174,13 +2226,14 @@ pub(super) fn checklist(criteria: &[String]) -> String {
 pub(super) async fn cut_from_base(
     project: &Project,
     config: &ProjectConfig,
+    identity: &Identity,
     branch: &str,
     worktree: &str,
 ) -> laravel::Result<()> {
     if project.is_folder() {
         snapshots::take(project).await?;
     } else if config.merge_via == MergeVia::PullRequest {
-        let _ = git::run(&project.path, &["fetch", "origin", &config.base_branch]).await;
+        let _ = git::fetch(identity, &project.path, &["fetch", "origin", &config.base_branch]).await;
     }
 
     let base = base_ref(project, config).await;

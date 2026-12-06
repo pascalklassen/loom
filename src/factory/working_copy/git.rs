@@ -9,6 +9,7 @@ use super::{
     Entry, Pulled, Standing, Status, TempFile, Unpublished, Vcs, failure, output_of, process_error, untracked_diff,
 };
 use crate::factory::git;
+use crate::factory::github::Identity;
 
 /// What the current branch tracks.
 enum Upstream {
@@ -161,7 +162,7 @@ impl GitCopy {
     /// Pushes the current branch to its upstream, or else to `origin` under its own name, which
     /// then becomes its upstream unless it tracks a branch of its own repository. Returns where it
     /// went, such as `origin/dev`.
-    pub async fn push(&self) -> Result<String, Unpublished> {
+    pub async fn push(&self, identity: &Identity) -> Result<String, Unpublished> {
         let branch = self
             .current_branch()
             .await
@@ -191,8 +192,7 @@ impl GitCopy {
         };
 
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-        let result = self
-            .run(&arguments)
+        let result = git::publish(identity, &self.root, &arguments)
             .await
             .map_err(|error| Unpublished::failed(error.to_string()))?;
 
@@ -224,11 +224,11 @@ impl GitCopy {
     }
 
     /// Fetches what the current branch tracks, then counts the commits between the two.
-    pub(super) async fn standing(&self) -> Standing {
+    pub(super) async fn standing(&self, identity: &Identity) -> Standing {
         let branch = self.current_branch().await;
         let has_remote = self.output(&["remote"]).await.is_ok_and(|remotes| !remotes.is_empty());
         let error = if has_remote {
-            match self.run(&["fetch", "--quiet", "--prune"]).await {
+            match git::fetch(identity, &self.root, &["fetch", "--quiet", "--prune"]).await {
                 Ok(result) if result.successful() => None,
                 Ok(result) => Some(process_error(&result)),
                 Err(error) => Some(error.to_string()),
@@ -266,7 +266,7 @@ impl GitCopy {
 
     /// Rebases the branch onto what it tracks on the remote, stashing the user's other edits for
     /// the rebase and bringing them back after it.
-    pub(super) async fn pull(&self) -> Result<Pulled, String> {
+    pub(super) async fn pull(&self, identity: &Identity) -> Result<Pulled, String> {
         let branch = self
             .current_branch()
             .await
@@ -278,7 +278,9 @@ impl GitCopy {
         }
 
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-        let result = self.run(&arguments).await.map_err(|error| error.to_string())?;
+        let result = git::fetch(identity, &self.root, &arguments)
+            .await
+            .map_err(|error| error.to_string())?;
         let conflicts: Vec<String> = self
             .output(&["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=U"])
             .await

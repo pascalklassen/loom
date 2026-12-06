@@ -15,7 +15,7 @@ use laravel::model::{create, update};
 use serde_json::{Value, json};
 
 use super::efforts::{self, Landing};
-use super::github::{self, Issue};
+use super::github::{self, Identity, Issue};
 use super::project_config::{self, MergeVia, ProjectConfig, Tracker};
 use super::{gates, git, releases, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
@@ -219,7 +219,7 @@ pub(super) async fn listed_issues(project: &Project) -> laravel::Result<Vec<Issu
     github_tracker(project).await?;
 
     let published = published_issues(project).await?;
-    let mut issues = github::open_issues(&project.path).await?;
+    let mut issues = github::open_issues(&project.path, &Identity::Machine).await?;
     issues.retain(|issue| !published.contains(&issue.number));
 
     Ok(issues)
@@ -327,7 +327,14 @@ pub async fn file(project: &Project, title: &str, body: &str, category: &str) ->
     github_tracker(project).await?;
     ensure_labels(&project.path).await?;
 
-    let number = github::create_labelled_issue(&project.path, title, body, &[category, NEEDS_TRIAGE]).await?;
+    let number = github::create_labelled_issue(
+        &project.path,
+        &Identity::Machine,
+        title,
+        body,
+        &[category, NEEDS_TRIAGE],
+    )
+    .await?;
     counted_again(project.id).await?;
 
     Ok(number)
@@ -344,7 +351,7 @@ pub async fn relabel(
 ) -> laravel::Result<()> {
     github_tracker(project).await?;
 
-    let issue = github::issue(&project.path, number).await?;
+    let issue = github::issue(&project.path, &Identity::Machine, number).await?;
     let comment = comment
         .map(str::trim)
         .filter(|comment| !comment.is_empty())
@@ -395,14 +402,14 @@ async fn apply(
         .filter(|label| !wanted.contains(label))
         .collect();
 
-    github::edit_labels(cwd, issue.number, &add, &remove).await?;
+    github::edit_labels(cwd, &Identity::Machine, issue.number, &add, &remove).await?;
 
     if let Some(comment) = comment {
-        github::comment_on_issue(cwd, issue.number, &comment).await?;
+        github::comment_on_issue(cwd, &Identity::Machine, issue.number, &comment).await?;
     }
 
     if state_label == WONTFIX {
-        github::close_issue_not_planned(cwd, issue.number).await?;
+        github::close_issue_not_planned(cwd, &Identity::Machine, issue.number).await?;
     }
 
     Ok(())
@@ -410,11 +417,11 @@ async fn apply(
 
 /// Creates whichever of Triage's labels the repository doesn't have yet.
 async fn ensure_labels(cwd: &str) -> laravel::Result<()> {
-    let present = github::label_names(cwd).await?;
+    let present = github::label_names(cwd, &Identity::Machine).await?;
 
     for (name, color, description) in LABELS {
         if !present.iter().any(|label| label == name) {
-            github::create_label(cwd, name, color, description).await?;
+            github::create_label(cwd, &Identity::Machine, name, color, description).await?;
         }
     }
 
@@ -437,7 +444,7 @@ pub async fn running(project_id: i64, number: i64) -> laravel::Result<Option<Tri
 /// Loom asked them for more, or else cuts a Worktree from the Base branch and opens a new one.
 pub async fn start(user: &User, project: &Project, number: i64) -> laravel::Result<Session> {
     let config = github_tracker(project).await?;
-    let issue = github::issue(&project.path, number).await?;
+    let issue = github::issue(&project.path, &Identity::Machine, number).await?;
     let hub = hub().await?;
 
     if let Some(mut triage) = running(project.id, number).await? {
@@ -469,7 +476,7 @@ pub async fn start(user: &User, project: &Project, number: i64) -> laravel::Resu
 
     let place = efforts::place(project, &format!("triage {number} {}", issue.title), "")?;
 
-    efforts::cut_from_base(project, &config, &place.branch, &place.worktree).await?;
+    efforts::cut_from_base(project, &config, &Identity::of(user), &place.branch, &place.worktree).await?;
 
     let forked_from = git::head(&place.worktree).await?;
     let triage = create!(Triage {
@@ -688,7 +695,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
             Box::pin(land_documents(&triage, &project, &config)).await?;
         }
 
-        let issue = github::issue(&project.path, triage.issue_number).await?;
+        let issue = github::issue(&project.path, &Identity::Machine, triage.issue_number).await?;
         let comment = format!("{DISCLAIMER}\n\n{comment}\n\n{MARK}");
 
         apply(&project.path, &issue, Some(&category), &outcome, Some(comment)).await?;
@@ -765,18 +772,20 @@ async fn land_documents(triage: &Triage, project: &Project, config: &ProjectConf
         )));
     }
 
+    let identity = Identity::of_user(triage.user_id).await?;
+
     if config.merge_via == MergeVia::PullRequest && landing.pr_number.is_none() {
         let body = format!(
             "The documents the Triage of #{} wrote: the glossary, ADRs and `.out-of-scope/` records.",
             triage.issue_number
         );
-        let (number, url) = efforts::open_pull_request(&landing, config, &landing.message, &body).await?;
+        let (number, url) = efforts::open_pull_request(&landing, &identity, config, &landing.message, &body).await?;
 
         update!(Triage::query().filter(Triage::id.eq(triage.id)) { pr_number: number, pr_url: url }).await?;
         landing.pr_number = Some(number);
     }
 
-    efforts::land(&landing, project, config).await
+    efforts::land(&landing, &identity, project, config).await
 }
 
 /// Leaves only the Triage's documents on its branch: whatever its Session changed since the
@@ -836,7 +845,8 @@ async fn end_triage(triage: &Triage, project: &Project, notice: &str) -> laravel
     .await?;
 
     let config = project_config::load(project).await;
-    efforts::withdraw(project, &config, &triage.branch, triage.pr_number).await;
+    let identity = Identity::of_user(triage.user_id).await?;
+    efforts::withdraw(project, &identity, &config, &triage.branch, triage.pr_number).await;
 
     wind_down(triage, project, notice).await
 }

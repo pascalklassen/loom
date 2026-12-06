@@ -3,8 +3,9 @@
 // repository's git folder, which a test writes to put a repository on GitHub:
 // `{ "issues": [], "labels": [], "pulls": [{ "number": 7, "head": "loom/x" }] }`. Without that file, or for a
 // command it doesn't know, it fails as `gh` does for a repository that isn't on GitHub. Each command
-// that changes GitHub is logged in the file's `log`. One that only reads leaves the file alone, so
-// it can't undo a change that runs alongside it, as Loom's background read of the Issues might.
+// that changes GitHub is logged in the file's `log`, with the `GH_TOKEN` it ran with, or `null` for
+// the machine's own login. One that only reads leaves the file alone, so it can't undo a change that
+// runs alongside it, as Loom's background read of the Issues might.
 //
 // `api user` needs no repository: it answers for the `GH_TOKEN` it runs with, where a token
 // `ghp_<login>` belongs to `<login>` and any other is refused, as GitHub refuses a bad one.
@@ -52,6 +53,8 @@ const all = (flag) => args.flatMap((arg, index) => (arg === flag ? [args[index +
 const stdin = () => (after('--body-file') === '-' ? fs.readFileSync(0, 'utf8') : undefined);
 const now = () => new Date(Date.UTC(2026, 11, 1, 10, 0, github.log.length)).toISOString();
 const find = (number) => github.issues.find((issue) => issue.number === Number(number)) ?? fail(`no issue ${number}`);
+const findPull = (number) =>
+    (github.pulls ?? []).find((pull) => pull.number === Number(number)) ?? fail(`no pull request ${number}`);
 const save = () => fs.writeFileSync(file, JSON.stringify(github, null, 2));
 const shown = (issue) => ({
     number: issue.number,
@@ -68,7 +71,7 @@ const shown = (issue) => ({
     })),
 });
 
-const logged = { args: [...args] };
+const logged = { args: [...args], token: process.env.GH_TOKEN ?? null };
 const [noun, verb, ...rest] = args;
 
 switch (`${noun} ${verb}`) {
@@ -129,10 +132,26 @@ switch (`${noun} ${verb}`) {
     case 'label create':
         github.labels.push(rest[0]);
         break;
+    case 'pr create': {
+        github.pulls ??= [];
+        const number =
+            Math.max(0, ...github.issues.map((issue) => issue.number), ...github.pulls.map((pull) => pull.number)) + 1;
+        github.pulls.push({
+            number,
+            head: after('--head'),
+            base: after('--base'),
+            title: after('--title'),
+            body: stdin(),
+        });
+        process.stdout.write(`https://github.com/acme/widgets/pull/${number}\n`);
+        break;
+    }
+    case 'pr close':
+        findPull(rest[0]).state = 'closed';
+        break;
     case 'pr merge': {
         // Lands the pull request's branch on its base, as a fast-forward of the remote's branch.
-        const pull =
-            (github.pulls ?? []).find((pull) => pull.number === Number(rest[0])) ?? fail(`no pull request ${rest[0]}`);
+        const pull = findPull(rest[0]);
         execFileSync('git', ['push', '-q', 'origin', `refs/heads/${pull.head}:refs/heads/${pull.base ?? 'main'}`], {
             stdio: 'ignore',
         });

@@ -10,6 +10,7 @@ use laravel::model::update;
 use serde::Serialize;
 
 use super::efforts::{checklist, slugify, tickets_of};
+use super::github::Identity;
 use super::maps::decisions_of;
 use super::project_config::{ProjectConfig, Tracker};
 use super::{git, github};
@@ -26,7 +27,8 @@ pub async fn publish_spec(effort_id: i64) -> laravel::Result<()> {
         Tracker::Github => {
             let title = effort.spec_title.clone().unwrap_or_else(|| effort.title.clone());
             let body = effort.spec_body.clone().unwrap_or_default();
-            let issue = github::create_issue(&project.path, &title, &body).await?;
+            let identity = Identity::of_user(effort.user_id).await?;
+            let issue = github::create_issue(&project.path, &identity, &title, &body).await?;
 
             update!(Effort::query().filter(Effort::id.eq(effort.id)) { spec_issue: issue }).await?;
 
@@ -46,7 +48,11 @@ pub async fn publish_tickets(effort_id: i64) -> laravel::Result<()> {
     let tickets = tickets_of(effort.id).await?;
 
     match config.tracker {
-        Tracker::Github => publish_issues(&effort, &project.path, tickets).await,
+        Tracker::Github => {
+            let identity = Identity::of_user(effort.user_id).await?;
+
+            publish_issues(&effort, &identity, &project.path, tickets).await
+        }
         Tracker::Local => {
             let message = format!("docs: publish the Tickets of {}", spec_title(&effort));
 
@@ -108,7 +114,7 @@ pub async fn not_merged(effort: &Effort, config: &ProjectConfig) {
 }
 
 /// Marks the Effort's published Spec and Tickets as finished, once it merged.
-pub async fn merged(effort: &Effort, project: &Project, config: &ProjectConfig) {
+pub async fn merged(effort: &Effort, identity: &Identity, project: &Project, config: &ProjectConfig) {
     if config.tracker != Tracker::Github {
         return;
     }
@@ -116,7 +122,7 @@ pub async fn merged(effort: &Effort, project: &Project, config: &ProjectConfig) 
     // GitHub closes linked issues only on a merge into the default branch, so Loom closes them
     // itself whatever the Base branch is.
     for issue in issues(effort).await {
-        if let Err(error) = github::close_issue(&project.path, issue).await {
+        if let Err(error) = github::close_issue(&project.path, identity, issue).await {
             laravel::report(error);
         }
     }
@@ -125,8 +131,8 @@ pub async fn merged(effort: &Effort, project: &Project, config: &ProjectConfig) 
     if let Some(number) = effort.issue_number {
         let comment = format!("Loom merged the Effort \"{}\", which settles this Issue.", effort.title);
         let closed = async {
-            github::comment_on_issue(&project.path, number, &comment).await?;
-            github::close_issue(&project.path, number).await
+            github::comment_on_issue(&project.path, identity, number, &comment).await?;
+            github::close_issue(&project.path, identity, number).await
         };
 
         if let Err(error) = closed.await {
@@ -137,13 +143,13 @@ pub async fn merged(effort: &Effort, project: &Project, config: &ProjectConfig) 
 
 /// Marks the Effort's published Spec and Tickets as abandoned. The Local Tracker's files go with
 /// the Effort's branch, so they never reach the Base branch.
-pub async fn ended(effort: &Effort, project: &Project, config: &ProjectConfig) {
+pub async fn ended(effort: &Effort, identity: &Identity, project: &Project, config: &ProjectConfig) {
     if config.tracker != Tracker::Github {
         return;
     }
 
     for issue in issues(effort).await {
-        if let Err(error) = github::close_issue_not_planned(&project.path, issue).await {
+        if let Err(error) = github::close_issue_not_planned(&project.path, identity, issue).await {
             laravel::report(error);
         }
     }
@@ -194,6 +200,7 @@ pub async fn map_over(map_id: i64) {
             let _guard = super::maps::issues_lock(map_id).await?;
             // Read again, as it stands once the changes before it reached GitHub.
             let map = Map::find_or_fail(map_id).await?;
+            let identity = Identity::of_user(map.user_id).await?;
             let done = map.ended_at.is_none() && map.state == map_state::DONE;
             let open = decisions_of(map_id)
                 .await?
@@ -203,9 +210,9 @@ pub async fn map_over(map_id: i64) {
 
             for issue in map.issue_number.into_iter().chain(open) {
                 let closed = if done && Some(issue) == map.issue_number {
-                    github::close_issue(&project.path, issue).await
+                    github::close_issue(&project.path, &identity, issue).await
                 } else {
-                    github::close_issue_not_planned(&project.path, issue).await
+                    github::close_issue_not_planned(&project.path, &identity, issue).await
                 };
 
                 if let Err(error) = closed {
@@ -295,11 +302,12 @@ async fn publish_map_issues(
         return Ok(());
     }
 
+    let identity = &Identity::of_user(map.user_id).await?;
     let map_issue = match map.issue_number {
         Some(issue) => issue,
         None => {
             let body = map_body(&map, &[], |decision| decision.title.clone());
-            let issue = github::create_issue(project_path, &map.title, &body).await?;
+            let issue = github::create_issue(project_path, identity, &map.title, &body).await?;
 
             update!(Map::query().filter(Map::id.eq(map.id)) { issue_number: issue }).await?;
 
@@ -317,13 +325,13 @@ async fn publish_map_issues(
 
         let decision = &decisions[index];
         let body = decision_issue_body(decision, &decisions, map_issue);
-        let issue = github::create_issue(project_path, &decision.title, &body).await?;
+        let issue = github::create_issue(project_path, identity, &decision.title, &body).await?;
 
         update!(Decision::query().filter(Decision::id.eq(decision.id)) { issue_number: issue }).await?;
         decisions[index].issue_number = Some(issue);
         opened.push(index);
 
-        if let Err(error) = github::add_sub_issue(project_path, map_issue, issue).await {
+        if let Err(error) = github::add_sub_issue(project_path, identity, map_issue, issue).await {
             laravel::report(error);
         }
     }
@@ -340,14 +348,14 @@ async fn publish_map_issues(
             .filter_map(|blocker| blocker.issue_number)
         {
             if let Some(issue) = decision.issue_number
-                && let Err(error) = github::add_blocker(project_path, issue, blocker).await
+                && let Err(error) = github::add_blocker(project_path, identity, issue, blocker).await
             {
                 laravel::report(error);
             }
         }
     }
 
-    if let Err(error) = tell_issues(project_path, &decisions, event).await {
+    if let Err(error) = tell_issues(project_path, identity, &decisions, event).await {
         laravel::report(error);
     }
 
@@ -358,12 +366,17 @@ async fn publish_map_issues(
         }
     });
 
-    github::edit_issue_body(project_path, map_issue, &body).await
+    github::edit_issue_body(project_path, identity, map_issue, &body).await
 }
 
 /// Posts a resolution on its Decision's issue and closes it, closes the issues of the Decisions
 /// it ruled out, or opens a Reopened Decision's issue again.
-async fn tell_issues(project_path: &str, decisions: &[Decision], event: MapEvent) -> laravel::Result<()> {
+async fn tell_issues(
+    project_path: &str,
+    identity: &Identity,
+    decisions: &[Decision],
+    event: MapEvent,
+) -> laravel::Result<()> {
     let issue_of = |decision_id: i64| {
         decisions
             .iter()
@@ -374,13 +387,13 @@ async fn tell_issues(project_path: &str, decisions: &[Decision], event: MapEvent
     match event {
         MapEvent::Changed => Ok(()),
         MapEvent::Reopened { decision_id } => match issue_of(decision_id) {
-            Some((_, issue)) => github::reopen_issue(project_path, issue).await,
+            Some((_, issue)) => github::reopen_issue(project_path, identity, issue).await,
             None => Ok(()),
         },
         MapEvent::Resolved { decision_id, ruled_out } => {
             if let Some((decision, issue)) = issue_of(decision_id) {
-                github::comment_on_issue(project_path, issue, &resolution_comment(decision)).await?;
-                github::close_issue(project_path, issue).await?;
+                github::comment_on_issue(project_path, identity, issue, &resolution_comment(decision)).await?;
+                github::close_issue(project_path, identity, issue).await?;
             }
 
             for decision in decisions
@@ -391,8 +404,8 @@ async fn tell_issues(project_path: &str, decisions: &[Decision], event: MapEvent
                     continue;
                 };
 
-                github::comment_on_issue(project_path, issue, &ruled_out_comment(decision)).await?;
-                github::close_issue_not_planned(project_path, issue).await?;
+                github::comment_on_issue(project_path, identity, issue, &ruled_out_comment(decision)).await?;
+                github::close_issue_not_planned(project_path, identity, issue).await?;
             }
 
             Ok(())
@@ -505,7 +518,12 @@ async fn issues(effort: &Effort) -> Vec<i64> {
         .collect()
 }
 
-async fn publish_issues(effort: &Effort, project_path: &str, tickets: Vec<Ticket>) -> laravel::Result<()> {
+async fn publish_issues(
+    effort: &Effort,
+    identity: &Identity,
+    project_path: &str,
+    tickets: Vec<Ticket>,
+) -> laravel::Result<()> {
     let mut issues: HashMap<i64, i64> = HashMap::new();
 
     for mut ticket in tickets {
@@ -514,7 +532,13 @@ async fn publish_issues(effort: &Effort, project_path: &str, tickets: Vec<Ticket
             .iter()
             .filter_map(|position| issues.get(position).copied())
             .collect();
-        let issue = github::create_issue(project_path, &ticket.title, &issue_body(effort, &ticket, &blockers)).await?;
+        let issue = github::create_issue(
+            project_path,
+            identity,
+            &ticket.title,
+            &issue_body(effort, &ticket, &blockers),
+        )
+        .await?;
 
         issues.insert(ticket.position, issue);
         update!(ticket { issue_number: issue }).await?;
@@ -522,13 +546,13 @@ async fn publish_issues(effort: &Effort, project_path: &str, tickets: Vec<Ticket
         // The issue body already names the parent and the blockers, so a repository without
         // sub-issues or dependencies still reads right.
         if let Some(spec_issue) = effort.spec_issue
-            && let Err(error) = github::add_sub_issue(project_path, spec_issue, issue).await
+            && let Err(error) = github::add_sub_issue(project_path, identity, spec_issue, issue).await
         {
             laravel::report(error);
         }
 
         for blocker in blockers {
-            if let Err(error) = github::add_blocker(project_path, issue, blocker).await {
+            if let Err(error) = github::add_blocker(project_path, identity, issue, blocker).await {
                 laravel::report(error);
             }
         }

@@ -3,6 +3,8 @@
 use laravel::prelude::*;
 use laravel::process::{Process, ProcessResult};
 
+use super::github::Identity;
+
 /// Arguments that make a commit Loom's own, whoever's git it runs in.
 pub const AS_LOOM: [&str; 4] = ["-c", "user.name=Loom", "-c", "user.email=loom@localhost"];
 
@@ -28,6 +30,35 @@ fn git(cwd: &str, arguments: &[&str]) -> Process {
 
     Process::new(command).path(cwd).envs(QUIET).timeout(5.minutes())
 }
+
+/// Runs a git command that publishes to the remote, such as a push, as `identity`.
+pub async fn publish(identity: &Identity, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+    as_identity(identity.publishing()?, cwd, arguments).run().await
+}
+
+/// Runs a git command that only reads from the remote, such as a fetch, as `identity`.
+pub async fn fetch(identity: &Identity, cwd: &str, arguments: &[&str]) -> laravel::Result<ProcessResult> {
+    as_identity(identity.reading(), cwd, arguments).run().await
+}
+
+/// git with the token, when there is one, as the only credentials it offers GitHub.
+fn as_identity(token: Option<&str>, cwd: &str, arguments: &[&str]) -> Process {
+    let Some(token) = token else {
+        return git(cwd, arguments);
+    };
+
+    let helper = format!("{GITHUB_HELPER}={}", Identity::credential_helper());
+    // The empty helper first drops the machine's own, so only the token is ever offered.
+    let reset = format!("{GITHUB_HELPER}=");
+    let arguments: Vec<&str> = ["-c", reset.as_str(), "-c", helper.as_str()]
+        .into_iter()
+        .chain(arguments.iter().copied())
+        .collect();
+
+    git(cwd, &arguments).env("GH_TOKEN", token)
+}
+
+const GITHUB_HELPER: &str = "credential.https://github.com.helper";
 
 /// Runs a git command that must succeed and returns what it printed.
 pub async fn output(cwd: &str, arguments: &[&str]) -> laravel::Result<String> {

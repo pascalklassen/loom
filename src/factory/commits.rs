@@ -6,6 +6,7 @@ use laravel::model::update;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::github::Identity;
 use super::project_config::{self, CommitSetup};
 use super::working_copy::{Entry, GitCopy, Pulled, Status, Unpublished, Vcs, WorkingCopy};
 use super::{checkout, git};
@@ -183,7 +184,7 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
             "info",
             None,
         ),
-        WorkingCopy::Git(git) => match git.push().await {
+        WorkingCopy::Git(git) => match git.push(&Identity::of_user(session.user_id).await?).await {
             Ok(remote) => (
                 format!("Committed {revision} “{subject}” and pushed it to {remote}."),
                 "info",
@@ -239,7 +240,7 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
 
     let target = target(session).await?;
     let working_copy = &target.working_copy;
-    let pulled = match working_copy.pull().await {
+    let pulled = match working_copy.pull(&Identity::of_user(session.user_id).await?).await {
         Ok(pulled) => pulled,
         Err(error) => laravel::abort!(409, "The pull failed: {}", first_line(&error)),
     };
@@ -273,7 +274,7 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
 }
 
 async fn push_and_tell(hub: &SessionHub, session: &Session, git: &GitCopy, done: &str) -> laravel::Result<()> {
-    match git.push().await {
+    match git.push(&Identity::of_user(session.user_id).await?).await {
         Ok(remote) => {
             hub.notice(session.id, &format!("{done} to {remote}."), "info").await?;
 

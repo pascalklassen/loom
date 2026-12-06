@@ -9,6 +9,7 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use serde::Serialize;
 
+use super::github::Identity;
 use super::project_config::{self, Artifact, MergeVia, ProjectConfig, Versioning, timeout_seconds};
 use super::versioning::{self, Bump, FileKind, Version};
 use super::{checkout, gates, git, github};
@@ -510,7 +511,7 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     let url = match (&release.tag, &config.github_url) {
         (Some(tag), Some(_)) => {
             doing(release_id, "Publishing on GitHub").await?;
-            Some(github::publish_release(&worktree, tag, &release.notes, &built).await?)
+            Some(github::publish_release(&worktree, &Identity::Machine, tag, &release.notes, &built).await?)
         }
         _ => None,
     };
@@ -518,7 +519,13 @@ async fn run(release_id: i64, from: &str) -> laravel::Result<()> {
     git::remove_worktree(&project.path, &worktree, &branch).await;
     let _ = git::run(&project.path, &["fetch", "--quiet", "--prune", "--tags", "origin"]).await;
     // Also on a retry: the run that pushed the version commit stopped before it got this far.
-    checkout::fast_forward_after(gates::Checked::Release(release_id), &project, &config.base_branch).await?;
+    checkout::fast_forward_after(
+        gates::Checked::Release(release_id),
+        &project,
+        &Identity::Machine,
+        &config.base_branch,
+    )
+    .await?;
 
     update!(Release::query().filter(Release::id.eq(release_id)) {
         state: state::PUBLISHED,

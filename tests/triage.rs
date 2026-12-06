@@ -2,6 +2,7 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
+use app::factory::github::Identity;
 use app::factory::{project_config, tracker, triage};
 use app::models::draft::{kind as draft_kind, status as draft_status};
 use app::models::session::{kind, state};
@@ -590,7 +591,7 @@ async fn an_effort_started_from_an_issue_takes_it_and_closes_it_once_merged(app:
     );
 
     let config = project_config::load(&project).await;
-    tracker::merged(&effort, &project, &config).await;
+    tracker::merged(&effort, &Identity::Machine, &project, &config).await;
 
     let merged = issue_on(&repository, 1);
     assert_eq!(merged["state"], "closed");

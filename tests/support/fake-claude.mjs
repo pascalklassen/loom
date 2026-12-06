@@ -353,6 +353,11 @@ conversation?.on('line', (line) => {
         return result();
     }
 
+    if (text.includes('which token')) {
+        assistant({ type: 'text', text: `token ${process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? 'none'}` });
+        return result();
+    }
+
     if (text.includes('which mcp')) {
         const config = JSON.parse(fs.readFileSync(after('--mcp-config'), 'utf8'));
         assistant({ type: 'text', text: `mcp ${config.mcpServers.loom.url}` });

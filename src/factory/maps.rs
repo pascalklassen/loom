@@ -16,6 +16,7 @@ use tokio::sync::OwnedMutexGuard;
 use super::efforts::{
     self, HandedOff, InFolder, Landing, Locks, acquire, cut, cut_from_base, place, slugify, worktree_lock,
 };
+use super::github::Identity;
 use super::project_config::{self, MergeVia, ProjectConfig, StageSetup};
 use super::{gates, git, releases, tracker};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
@@ -68,7 +69,7 @@ pub async fn start(user: &User, project: &Project, title: &str, idea: &str) -> l
     let config = project_config::load(project).await;
     let place = place(project, title, "map-")?;
 
-    cut_from_base(project, &config, &place.branch, &place.worktree).await?;
+    cut_from_base(project, &config, &Identity::of(user), &place.branch, &place.worktree).await?;
 
     let map = create!(Map {
         user_id: user.id,
@@ -262,6 +263,8 @@ async fn land_documents(map: &Map, project: &Project, config: &ProjectConfig) ->
         };
     }
 
+    let identity = Identity::of_user(map.user_id).await?;
+
     if config.merge_via == MergeVia::PullRequest && landing.pr_number.is_none() {
         let body = format!(
             "The documents of the Map \"{}\": the glossary, ADRs, research notes and Tracker files its Decisions \
@@ -269,13 +272,13 @@ async fn land_documents(map: &Map, project: &Project, config: &ProjectConfig) ->
             map.title,
             map.destination.as_deref().unwrap_or(&map.idea)
         );
-        let (number, url) = efforts::open_pull_request(&landing, config, &landing.message, &body).await?;
+        let (number, url) = efforts::open_pull_request(&landing, &identity, config, &landing.message, &body).await?;
 
         update!(Map::query().filter(Map::id.eq(map.id)) { pr_number: number, pr_url: url }).await?;
         landing.pr_number = Some(number);
     }
 
-    efforts::land(&landing, project, config).await
+    efforts::land(&landing, &identity, project, config).await
 }
 
 /// Asks the hand-off Session, in the Map's Worktree, to merge the folder's latest Snapshot into
@@ -1044,7 +1047,8 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
         wind_down(&map, &project, "Loom ended this Session because its Map was ended.").await?;
 
         let config = project_config::load(&project).await;
-        efforts::withdraw(&project, &config, &map.branch, map.pr_number).await;
+        let identity = Identity::of_user(map.user_id).await?;
+        efforts::withdraw(&project, &identity, &config, &map.branch, map.pr_number).await;
 
         Ok(())
     })

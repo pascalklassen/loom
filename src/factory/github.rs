@@ -5,6 +5,66 @@ use laravel::process::Process;
 use serde::{Deserialize, Serialize};
 
 use super::git;
+use crate::config::loom::Loom;
+use crate::models::User;
+
+/// Whom Loom acts as on GitHub, for a User's work: their own token, or the machine's own `gh` and
+/// git logins. Claude Code never gets the token (ADR 0002).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Identity {
+    /// The machine's own logins, as a Desktop Loom's implicit User has: no `GH_TOKEN` is set and
+    /// no credential helper is overridden.
+    Machine,
+    Token(String),
+    /// A User of a Served Loom without a token, who reads as the machine does and publishes nothing.
+    Missing,
+}
+
+/// Why a User without a token can't publish, said where their work stops.
+pub const NO_TOKEN: &str = "Set a GitHub token in your settings to publish to GitHub.";
+
+impl Identity {
+    pub fn of(user: &User) -> Self {
+        match &user.github_token {
+            Some(token) => Self::Token(token.to_string()),
+            None if laravel::config().section::<Loom>().served => Self::Missing,
+            None => Self::Machine,
+        }
+    }
+
+    pub async fn of_user(user_id: i64) -> laravel::Result<Self> {
+        Ok(Self::of(&User::find_or_fail(user_id).await?))
+    }
+
+    /// The token a read runs with, if any.
+    pub(super) fn reading(&self) -> Option<&str> {
+        match self {
+            Self::Token(token) => Some(token),
+            Self::Machine | Self::Missing => None,
+        }
+    }
+
+    /// The token a publishing step runs with, if any. A User without one stops here.
+    pub(super) fn publishing(&self) -> laravel::Result<Option<&str>> {
+        match self {
+            Self::Missing => Err(laravel::Error::msg(NO_TOKEN)),
+            identity => Ok(identity.reading()),
+        }
+    }
+
+    /// The `gh` command git asks for the token, as git's credential helper for GitHub.
+    pub(super) fn credential_helper() -> String {
+        let config = laravel::config();
+        let loom = config.section::<Loom>();
+        let quoted = |part: &str| format!("'{}'", part.replace('\'', r"'\''"));
+        let gh: Vec<String> = std::iter::once(loom.gh_bin.as_str())
+            .chain(loom.gh_script.as_deref())
+            .map(quoted)
+            .collect();
+
+        format!("!{} auth git-credential", gh.join(" "))
+    }
+}
 
 /// The Project's repository page on GitHub, when its `origin` is there.
 pub async fn repository_url(project_path: &str) -> Option<String> {
@@ -35,8 +95,22 @@ fn gh_process(arguments: &[&str]) -> Process {
     Process::new(command).timeout(2.minutes())
 }
 
-async fn gh(cwd: &str, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
+/// Runs a `gh` command that changes something on GitHub, as `identity`.
+async fn gh(cwd: &str, identity: &Identity, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
+    run_gh(cwd, identity.publishing()?, arguments, input).await
+}
+
+/// Runs a `gh` command that only reads from GitHub, as `identity`.
+async fn gh_read(cwd: &str, identity: &Identity, arguments: &[&str]) -> laravel::Result<String> {
+    run_gh(cwd, identity.reading(), arguments, None).await
+}
+
+async fn run_gh(cwd: &str, token: Option<&str>, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
     let mut process = gh_process(arguments).path(cwd);
+
+    if let Some(token) = token {
+        process = process.env("GH_TOKEN", token);
+    }
 
     if let Some(input) = input {
         process = process.input(input.to_owned());
@@ -74,19 +148,25 @@ fn created_number(url: &str) -> laravel::Result<i64> {
         .ok_or_else(|| laravel::Error::msg(format!("`gh` didn't print the URL of what it created: {url}")))
 }
 
-pub async fn create_issue(cwd: &str, title: &str, body: &str) -> laravel::Result<i64> {
-    create_labelled_issue(cwd, title, body, &[]).await
+pub async fn create_issue(cwd: &str, identity: &Identity, title: &str, body: &str) -> laravel::Result<i64> {
+    create_labelled_issue(cwd, identity, title, body, &[]).await
 }
 
 /// Creates an issue carrying `labels`, which must exist in the repository.
-pub async fn create_labelled_issue(cwd: &str, title: &str, body: &str, labels: &[&str]) -> laravel::Result<i64> {
+pub async fn create_labelled_issue(
+    cwd: &str,
+    identity: &Identity,
+    title: &str,
+    body: &str,
+    labels: &[&str],
+) -> laravel::Result<i64> {
     let mut arguments = vec!["issue", "create", "--title", title, "--body-file", "-"];
 
     for label in labels {
         arguments.extend(["--label", label]);
     }
 
-    let url = gh(cwd, &arguments, Some(body)).await?;
+    let url = gh(cwd, identity, &arguments, Some(body)).await?;
 
     created_number(&url)
 }
@@ -136,9 +216,10 @@ pub struct Comment {
 const ISSUE_FIELDS: &str = "number,title,body,url,createdAt,labels,author,comments";
 
 /// The repository's open issues, oldest first.
-pub async fn open_issues(cwd: &str) -> laravel::Result<Vec<Issue>> {
-    let listed = gh(
+pub async fn open_issues(cwd: &str, identity: &Identity) -> laravel::Result<Vec<Issue>> {
+    let listed = gh_read(
         cwd,
+        identity,
         &[
             "issue",
             "list",
@@ -149,7 +230,6 @@ pub async fn open_issues(cwd: &str) -> laravel::Result<Vec<Issue>> {
             "--json",
             ISSUE_FIELDS,
         ],
-        None,
     )
     .await?;
     let mut issues: Vec<Issue> = serde_json::from_str(&listed)?;
@@ -158,11 +238,11 @@ pub async fn open_issues(cwd: &str) -> laravel::Result<Vec<Issue>> {
     Ok(issues)
 }
 
-pub async fn issue(cwd: &str, number: i64) -> laravel::Result<Issue> {
-    let viewed = gh(
+pub async fn issue(cwd: &str, identity: &Identity, number: i64) -> laravel::Result<Issue> {
+    let viewed = gh_read(
         cwd,
+        identity,
         &["issue", "view", &number.to_string(), "--json", ISSUE_FIELDS],
-        None,
     )
     .await?;
 
@@ -170,16 +250,23 @@ pub async fn issue(cwd: &str, number: i64) -> laravel::Result<Issue> {
 }
 
 /// The names of the repository's labels.
-pub async fn label_names(cwd: &str) -> laravel::Result<Vec<String>> {
-    let listed = gh(cwd, &["label", "list", "--limit", "500", "--json", "name"], None).await?;
+pub async fn label_names(cwd: &str, identity: &Identity) -> laravel::Result<Vec<String>> {
+    let listed = gh_read(cwd, identity, &["label", "list", "--limit", "500", "--json", "name"]).await?;
     let labels: Vec<Label> = serde_json::from_str(&listed)?;
 
     Ok(labels.into_iter().map(|label| label.name).collect())
 }
 
-pub async fn create_label(cwd: &str, name: &str, color: &str, description: &str) -> laravel::Result<()> {
+pub async fn create_label(
+    cwd: &str,
+    identity: &Identity,
+    name: &str,
+    color: &str,
+    description: &str,
+) -> laravel::Result<()> {
     gh(
         cwd,
+        identity,
         &["label", "create", name, "--color", color, "--description", description],
         None,
     )
@@ -189,7 +276,13 @@ pub async fn create_label(cwd: &str, name: &str, color: &str, description: &str)
 }
 
 /// Adds `add` to the issue's labels and takes `remove` off it.
-pub async fn edit_labels(cwd: &str, number: i64, add: &[&str], remove: &[&str]) -> laravel::Result<()> {
+pub async fn edit_labels(
+    cwd: &str,
+    identity: &Identity,
+    number: i64,
+    add: &[&str],
+    remove: &[&str],
+) -> laravel::Result<()> {
     let number = number.to_string();
     let add = add.join(",");
     let remove = remove.join(",");
@@ -204,19 +297,20 @@ pub async fn edit_labels(cwd: &str, number: i64, add: &[&str], remove: &[&str]) 
     }
 
     if arguments.len() > 3 {
-        gh(cwd, &arguments, None).await?;
+        gh(cwd, identity, &arguments, None).await?;
     }
 
     Ok(())
 }
 
 /// Makes `child` a sub-issue of `parent`.
-pub async fn add_sub_issue(cwd: &str, parent: i64, child: i64) -> laravel::Result<()> {
-    let child_id = database_id(cwd, child).await?;
+pub async fn add_sub_issue(cwd: &str, identity: &Identity, parent: i64, child: i64) -> laravel::Result<()> {
+    let child_id = database_id(cwd, identity, child).await?;
     let endpoint = format!("repos/{{owner}}/{{repo}}/issues/{parent}/sub_issues");
 
     gh(
         cwd,
+        identity,
         &[
             "api",
             "--method",
@@ -233,12 +327,13 @@ pub async fn add_sub_issue(cwd: &str, parent: i64, child: i64) -> laravel::Resul
 }
 
 /// Records on GitHub that `blocker` blocks `issue`.
-pub async fn add_blocker(cwd: &str, issue: i64, blocker: i64) -> laravel::Result<()> {
-    let blocker_id = database_id(cwd, blocker).await?;
+pub async fn add_blocker(cwd: &str, identity: &Identity, issue: i64, blocker: i64) -> laravel::Result<()> {
+    let blocker_id = database_id(cwd, identity, blocker).await?;
     let endpoint = format!("repos/{{owner}}/{{repo}}/issues/{issue}/dependencies/blocked_by");
 
     gh(
         cwd,
+        identity,
         &[
             "api",
             "--method",
@@ -254,23 +349,24 @@ pub async fn add_blocker(cwd: &str, issue: i64, blocker: i64) -> laravel::Result
     Ok(())
 }
 
-async fn database_id(cwd: &str, issue: i64) -> laravel::Result<String> {
-    gh(
+async fn database_id(cwd: &str, identity: &Identity, issue: i64) -> laravel::Result<String> {
+    gh_read(
         cwd,
+        identity,
         &[
             "api",
             &format!("repos/{{owner}}/{{repo}}/issues/{issue}"),
             "--jq",
             ".id",
         ],
-        None,
     )
     .await
 }
 
-pub async fn edit_issue_body(cwd: &str, issue: i64, body: &str) -> laravel::Result<()> {
+pub async fn edit_issue_body(cwd: &str, identity: &Identity, issue: i64, body: &str) -> laravel::Result<()> {
     gh(
         cwd,
+        identity,
         &["issue", "edit", &issue.to_string(), "--body-file", "-"],
         Some(body),
     )
@@ -279,9 +375,10 @@ pub async fn edit_issue_body(cwd: &str, issue: i64, body: &str) -> laravel::Resu
     Ok(())
 }
 
-pub async fn comment_on_issue(cwd: &str, issue: i64, body: &str) -> laravel::Result<()> {
+pub async fn comment_on_issue(cwd: &str, identity: &Identity, issue: i64, body: &str) -> laravel::Result<()> {
     gh(
         cwd,
+        identity,
         &["issue", "comment", &issue.to_string(), "--body-file", "-"],
         Some(body),
     )
@@ -290,22 +387,23 @@ pub async fn comment_on_issue(cwd: &str, issue: i64, body: &str) -> laravel::Res
     Ok(())
 }
 
-pub async fn reopen_issue(cwd: &str, issue: i64) -> laravel::Result<()> {
-    gh(cwd, &["issue", "reopen", &issue.to_string()], None).await?;
+pub async fn reopen_issue(cwd: &str, identity: &Identity, issue: i64) -> laravel::Result<()> {
+    gh(cwd, identity, &["issue", "reopen", &issue.to_string()], None).await?;
 
     Ok(())
 }
 
-pub async fn close_issue(cwd: &str, issue: i64) -> laravel::Result<()> {
-    gh(cwd, &["issue", "close", &issue.to_string()], None).await?;
+pub async fn close_issue(cwd: &str, identity: &Identity, issue: i64) -> laravel::Result<()> {
+    gh(cwd, identity, &["issue", "close", &issue.to_string()], None).await?;
 
     Ok(())
 }
 
 /// Closes an issue whose work was given up.
-pub async fn close_issue_not_planned(cwd: &str, issue: i64) -> laravel::Result<()> {
+pub async fn close_issue_not_planned(cwd: &str, identity: &Identity, issue: i64) -> laravel::Result<()> {
     gh(
         cwd,
+        identity,
         &["issue", "close", &issue.to_string(), "--reason", "not planned"],
         None,
     )
@@ -314,14 +412,15 @@ pub async fn close_issue_not_planned(cwd: &str, issue: i64) -> laravel::Result<(
     Ok(())
 }
 
-pub async fn close_pull_request(cwd: &str, number: i64) -> laravel::Result<()> {
-    gh(cwd, &["pr", "close", &number.to_string()], None).await?;
+pub async fn close_pull_request(cwd: &str, identity: &Identity, number: i64) -> laravel::Result<()> {
+    gh(cwd, identity, &["pr", "close", &number.to_string()], None).await?;
 
     Ok(())
 }
 
 pub async fn create_pull_request(
     cwd: &str,
+    identity: &Identity,
     base: &str,
     head: &str,
     title: &str,
@@ -339,30 +438,37 @@ pub async fn create_pull_request(
         "--body-file",
         "-",
     ];
-    let url = gh(cwd, &arguments, Some(body)).await?;
+    let url = gh(cwd, identity, &arguments, Some(body)).await?;
     let url = url.lines().last().unwrap_or_default().trim().to_owned();
 
     Ok((created_number(&url)?, url))
 }
 
-pub async fn merge_pull_request(cwd: &str, number: i64, method: &str) -> laravel::Result<()> {
+pub async fn merge_pull_request(cwd: &str, identity: &Identity, number: i64, method: &str) -> laravel::Result<()> {
     let method = match method {
         "squash" => "--squash",
         "rebase" => "--rebase",
         _ => "--merge",
     };
 
-    gh(cwd, &["pr", "merge", &number.to_string(), method], None).await?;
+    gh(cwd, identity, &["pr", "merge", &number.to_string(), method], None).await?;
 
     Ok(())
 }
 
 /// Publishes the tag as a GitHub release with its notes and files, and returns its page. It is
 /// made as a draft first, so nobody sees it before every file is attached; a retry picks it up.
-pub async fn publish_release(cwd: &str, tag: &str, notes: &str, files: &[String]) -> laravel::Result<String> {
-    if gh(cwd, &["release", "view", tag], None).await.is_err() {
+pub async fn publish_release(
+    cwd: &str,
+    identity: &Identity,
+    tag: &str,
+    notes: &str,
+    files: &[String],
+) -> laravel::Result<String> {
+    if gh_read(cwd, identity, &["release", "view", tag]).await.is_err() {
         gh(
             cwd,
+            identity,
             &[
                 "release",
                 "create",
@@ -382,12 +488,17 @@ pub async fn publish_release(cwd: &str, tag: &str, notes: &str, files: &[String]
     if !files.is_empty() {
         let mut arguments = vec!["release", "upload", tag, "--clobber"];
         arguments.extend(files.iter().map(String::as_str));
-        gh(cwd, &arguments, None).await?;
+        gh(cwd, identity, &arguments, None).await?;
     }
 
-    gh(cwd, &["release", "edit", tag, "--draft=false"], None).await?;
+    gh(cwd, identity, &["release", "edit", tag, "--draft=false"], None).await?;
 
-    gh(cwd, &["release", "view", tag, "--json", "url", "--jq", ".url"], None).await
+    gh_read(
+        cwd,
+        identity,
+        &["release", "view", tag, "--json", "url", "--jq", ".url"],
+    )
+    .await
 }
 
 #[cfg(test)]

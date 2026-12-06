@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::efforts::{self, Landing};
 use super::github::{self, Identity, Issue};
 use super::project_config::{self, MergeVia, ProjectConfig, Tracker};
-use super::{gates, git, releases, tracker};
+use super::{documents, gates, git, releases, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::session::{kind, state as session_state};
 use crate::models::triage::state as triage_state;
@@ -822,39 +822,9 @@ async fn commit_documents(triage: &Triage, message: &str) -> laravel::Result<boo
 
     git::output(worktree, &["reset", "--quiet", "--mixed", &triage.forked_from]).await?;
 
-    let uncommitted = git::uncommitted_paths(worktree).await?;
-    let documents: Vec<&str> = uncommitted
-        .iter()
-        .map(String::as_str)
-        .filter(|path| is_document(path))
-        .collect();
+    let uncommitted = documents::uncommitted(worktree).await?;
 
-    if documents.is_empty() {
-        return Ok(false);
-    }
-
-    git::output(worktree, &[&["add", "--all", "--"], documents.as_slice()].concat()).await?;
-    git::output_as(
-        &git::Author::of_user(triage.user_id).await?,
-        worktree,
-        &[git::AS_LOOM.as_slice(), &["commit", "--quiet", "--message", message]].concat(),
-    )
-    .await?;
-
-    Ok(true)
-}
-
-/// A document: an `.out-of-scope/` record, a glossary, or an ADR. All a Triage may land, and what
-/// Loom commits for an Effort's Sessions before its Tickets are cut.
-pub(super) fn is_document(path: &str) -> bool {
-    let path = path.trim_matches('"');
-    let name = path.rsplit('/').next().unwrap_or(path);
-
-    path.starts_with(".out-of-scope/")
-        || name == "GLOSSARY.md"
-        || name == "GLOSSARY-MAP.md"
-        || path.starts_with("docs/adr/")
-        || path.contains("/docs/adr/")
+    documents::commit(worktree, &uncommitted.documents, triage.user_id, message).await
 }
 
 /// Gives up a running Triage: its pending outcome is dropped, its Session ends with `notice`, and
@@ -1040,16 +1010,5 @@ mod tests {
             brief(&issue(&[], &[&brief_comment, "Thanks!"])),
             "## Agent Brief\n\n**Category:** bug"
         );
-    }
-
-    #[test]
-    fn only_the_out_of_scope_records_glossaries_and_adrs_are_documents() {
-        assert!(is_document(".out-of-scope/dark-mode.md"));
-        assert!(is_document("GLOSSARY.md"));
-        assert!(is_document("src/billing/GLOSSARY.md"));
-        assert!(is_document("docs/adr/0010-triage.md"));
-        assert!(is_document("src/billing/docs/adr/0001-x.md"));
-        assert!(!is_document("src/main.rs"));
-        assert!(!is_document("docs/efforts/spec.md"));
     }
 }

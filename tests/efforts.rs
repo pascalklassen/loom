@@ -1932,17 +1932,12 @@ async fn tickets_run_in_parallel_and_join_the_efforts_branch_one_at_a_time(app: 
     assert!(merged.frozen_patch.is_some());
 }
 
-fn on_branch_or_none(effort: &Effort, file: &str) -> Option<String> {
-    let output = std::process::Command::new("git")
-        .args(["show", &format!("{}:{file}", effort.branch)])
-        .current_dir(&effort.worktree_path)
-        .output()
-        .unwrap();
+/// A file's contents as committed on the Effort's branch, trimmed, if it is there.
+fn committed_contents(effort: &Effort, file: &str) -> Option<String> {
+    let worktree = Path::new(&effort.worktree_path);
+    let listed = git(worktree, &["ls-tree", "--name-only", &effort.branch, "--", file]);
 
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+    (!listed.is_empty()).then(|| git(worktree, &["show", &format!("{}:{file}", effort.branch)]))
 }
 
 #[laravel::test]
@@ -1962,25 +1957,25 @@ async fn the_documents_the_grill_left_uncommitted_go_with_every_ticket_and_a_tic
         "# Glossary\n\n**Account**: who signs in.\n",
     );
 
-    // The Grill sharpens the glossary and records a decision, and commits neither.
+    // The Grill sharpens the glossary and the Spec records a decision, and neither commits.
     std::fs::write(
         worktree.join("GLOSSARY.md"),
         "# Glossary\n\n**Profile**: who signs in.\n",
     )
     .unwrap();
+    through_spec(&app, &effort).await;
     std::fs::create_dir_all(worktree.join("docs/adr")).unwrap();
     std::fs::write(worktree.join("docs/adr/0001-profiles.md"), "# Profiles\n").unwrap();
 
-    through_spec(&app, &effort).await;
     advance(&app, &effort, stage::TICKETS).await;
 
     assert_eq!(
-        on_branch_or_none(&effort, "GLOSSARY.md").as_deref(),
-        Some("# Glossary\n\n**Profile**: who signs in.\n")
+        committed_contents(&effort, "GLOSSARY.md").as_deref(),
+        Some("# Glossary\n\n**Profile**: who signs in.")
     );
     assert_eq!(
-        on_branch_or_none(&effort, "docs/adr/0001-profiles.md").as_deref(),
-        Some("# Profiles\n")
+        committed_contents(&effort, "docs/adr/0001-profiles.md").as_deref(),
+        Some("# Profiles")
     );
     assert_eq!(git(worktree, &["status", "--porcelain"]), "");
     assert_eq!(
@@ -2045,8 +2040,8 @@ async fn a_file_other_than_a_document_left_uncommitted_refuses_the_move_to_ticke
     std::fs::remove_file(worktree.join("scratch.txt")).unwrap();
     advance(&app, &effort, stage::TICKETS).await;
     assert_eq!(
-        on_branch_or_none(&effort, "GLOSSARY.md").as_deref(),
-        Some("# Glossary\n")
+        committed_contents(&effort, "GLOSSARY.md").as_deref(),
+        Some("# Glossary")
     );
 }
 
@@ -2072,14 +2067,48 @@ async fn documents_written_while_slicing_tickets_are_committed_when_implementing
     advance(&app, &effort, stage::IMPLEMENT).await;
 
     assert_eq!(
-        on_branch_or_none(&effort, "src/billing/GLOSSARY-MAP.md").as_deref(),
-        Some("# Billing\n")
+        committed_contents(&effort, "src/billing/GLOSSARY-MAP.md").as_deref(),
+        Some("# Billing")
     );
     let first = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
     assert!(
         Path::new(&first.worktree_path.unwrap())
             .join("src/billing/GLOSSARY-MAP.md")
             .exists()
+    );
+}
+
+#[laravel::test]
+async fn a_ticket_in_the_efforts_worktree_isnt_held_to_the_documents_the_grill_left_uncommitted(app: Application) {
+    let effort = start_effort(
+        &app,
+        "grill-documents-one-at-a-time",
+        &[("config.yaml", "base_branch: main\nparallel_tickets: 1\n")],
+    )
+    .await;
+    std::fs::write(Path::new(&effort.worktree_path).join("GLOSSARY.md"), "# Glossary\n").unwrap();
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let first = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    assert_eq!(first.worktree_path.as_deref(), Some(effort.worktree_path.as_str()));
+
+    // The Ticket's agent commits only its own work.
+    let worktree = Path::new(&effort.worktree_path);
+    std::fs::write(worktree.join("greeting.txt"), "Hello\n").unwrap();
+    git(worktree, &["add", "greeting.txt"]);
+    git(worktree, &["commit", "-q", "-m", "add greeting.txt"]);
+    finish_work(&app, &first).await;
+
+    ticket_in_state(effort.id, 1, ticket_state::DONE).await;
+    assert!(
+        !last_message_to(first.session_id.unwrap())
+            .await
+            .contains("uncommitted changes")
+    );
+    assert_eq!(
+        committed_contents(&effort, "GLOSSARY.md").as_deref(),
+        Some("# Glossary")
     );
 }
 
@@ -2093,7 +2122,7 @@ async fn implementing_in_grill_builds_in_place_whatever_is_left_uncommitted(app:
     implementing_in_grill(&app, &effort).await;
 
     assert_eq!(
-        on_branch_or_none(&effort, "GLOSSARY.md"),
+        committed_contents(&effort, "GLOSSARY.md"),
         None,
         "the Grill Session commits its own work"
     );

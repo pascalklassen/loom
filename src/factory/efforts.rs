@@ -12,7 +12,7 @@ use super::estimates;
 use super::github::Identity;
 use super::project_config::{self, MergeVia, ProjectConfig};
 use super::versioning::Bump;
-use super::{checkout, gates, git, github, links, snapshots, tracker};
+use super::{checkout, documents, gates, git, github, links, snapshots, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
@@ -702,48 +702,28 @@ pub async fn advance(effort_id: i64, to: Option<&str>, choice: Option<ModelChoic
     Ok(())
 }
 
-/// Commits the glossaries and ADRs the Effort's Grill, Spec or Tickets Session wrote in its
-/// Worktree and left uncommitted. Anything else uncommitted there refuses the move: that is a
-/// Session's work, not Loom's to commit.
+/// Commits the Documents the Effort's Grill, Spec or Tickets Session wrote in its Worktree and
+/// left uncommitted. Anything else uncommitted there refuses the move: that is a Session's work,
+/// not Loom's to commit.
 async fn commit_leftover_documents(effort: &Effort) -> laravel::Result<()> {
     let worktree = &effort.worktree_path;
     let _writing = worktree_lock(worktree).await?;
-    let uncommitted = git::uncommitted_paths(worktree).await?;
-    let (documents, others): (Vec<&str>, Vec<&str>) = uncommitted
-        .iter()
-        .map(String::as_str)
-        .partition(|path| super::triage::is_document(path));
+    let uncommitted = documents::uncommitted(worktree).await?;
 
-    if !others.is_empty() {
+    if !uncommitted.others.is_empty() {
         laravel::abort!(
             409,
-            "The Effort's Worktree has uncommitted changes that aren't glossaries or ADRs: {}. Commit or \
-             discard them first.",
-            others.join(", ")
+            "The Effort's Worktree has uncommitted changes that aren't glossaries, ADRs or \
+             `.out-of-scope/` records: {}. Commit or discard them first.",
+            uncommitted.others.join(", ")
         );
     }
 
-    if documents.is_empty() {
-        return Ok(());
-    }
-
-    git::output(worktree, &[&["add", "--all", "--"], documents.as_slice()].concat()).await?;
-    git::output_as(
-        &git::Author::of_user(effort.user_id).await?,
-        worktree,
-        &[
-            git::AS_LOOM.as_slice(),
-            &[
-                "commit",
-                "--quiet",
-                "--no-verify",
-                "--message",
-                &format!("docs: the glossary and ADRs of {}", effort.title),
-            ],
-        ]
-        .concat(),
-    )
-    .await?;
+    let message = format!(
+        "docs: the glossaries, ADRs and out-of-scope records of {}",
+        effort.title
+    );
+    documents::commit(worktree, &uncommitted.documents, effort.user_id, &message).await?;
 
     Ok(())
 }

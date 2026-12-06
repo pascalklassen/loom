@@ -413,6 +413,44 @@ async fn an_approved_outcome_that_settles_the_issue_lands_only_its_documents(app
 }
 
 #[laravel::test]
+async fn an_edit_to_a_glossary_already_on_the_base_branch_lands(app: Application) {
+    let repository = on_github("glossary-edit", json!([issue(1, "Dark mode", &["needs-triage"], &[])]));
+    std::fs::write(repository.join("GLOSSARY.md"), "# Glossary\n").unwrap();
+    git(&repository, &["add", "GLOSSARY.md"]);
+    git(&repository, &["commit", "-q", "-m", "docs: glossary"]);
+    let project = register(&app, &repository).await;
+    let session = triage(&app, &project, 1).await;
+    let triage = triage_of(&session).await;
+
+    // git lists it first, and with a leading space: " M GLOSSARY.md".
+    std::fs::write(
+        Path::new(&triage.worktree_path).join("GLOSSARY.md"),
+        "# Glossary\n\n**Theme**: how Loom looks.\n",
+    )
+    .unwrap();
+
+    call_tool(
+        &app,
+        &session,
+        "submit_triage",
+        json!({ "category": "enhancement", "state": "wontfix", "comment": "Theming is out of scope." }),
+    )
+    .await;
+    app.put(format!("/drafts/{}", pending_outcome(&triage).await.id))
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    let done = settled(triage.id).await;
+
+    assert_eq!(done.error, None);
+    assert_eq!(
+        std::fs::read_to_string(repository.join("GLOSSARY.md")).unwrap(),
+        "# Glossary\n\n**Theme**: how Loom looks.\n"
+    );
+    assert_eq!(git(&repository, &["log", "-1", "--format=%s"]), "docs: triage of #1");
+}
+
+#[laravel::test]
 async fn an_outcome_that_settles_nothing_and_wrote_no_documents_lands_nothing(app: Application) {
     let repository = on_github(
         "no-documents",

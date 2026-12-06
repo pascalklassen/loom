@@ -224,6 +224,10 @@ _Avoid_: Diff, patch, changeset
 A separate checkout of a Project on its own branch, which Loom creates for one Effort or for one Ticket of it.
 _Avoid_: Checkout, sandbox
 
+**Document**:
+A glossary, an ADR or an `.out-of-scope/` record: what a Session writes down about a Project's language and decisions, beside its code. Documents are all a Triage lands, and Loom commits the ones an Effort's Sessions leave uncommitted before its Tickets are cut. A Map lands its research notes and Tracker files along with its Documents.
+_Avoid_: Docs, notes
+
 ## Session states
 
 **Working**:

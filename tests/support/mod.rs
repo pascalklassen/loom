@@ -109,19 +109,23 @@ pub fn repository(name: &str) -> PathBuf {
 }
 
 pub fn git(cwd: &std::path::Path, arguments: &[&str]) -> String {
+    try_git(cwd, arguments).unwrap_or_else(|error| panic!("git {arguments:?} failed: {error}"))
+}
+
+/// Runs git, giving back what it wrote to stderr when it fails. For polling a branch Loom may be
+/// committing to: on Windows, reading a ref while git replaces it can fail as if it were missing.
+pub fn try_git(cwd: &std::path::Path, arguments: &[&str]) -> Result<String, String> {
     let output = std::process::Command::new("git")
         .args(arguments)
         .current_dir(cwd)
         .output()
         .unwrap();
 
-    assert!(
-        output.status.success(),
-        "git {arguments:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+    }
 
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 /// A git repository whose `main` tracks a bare `origin`, standing in for a remote.

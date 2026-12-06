@@ -24,7 +24,7 @@ use crate::config::loom::Loom;
 use crate::factory::{handoffs, links};
 use crate::models::session::{REASONING_LEVELS, kind, state};
 use crate::models::waiting_point::{self, status};
-use crate::models::{Profile, Project, Session, TranscriptEvent, User, WaitingPoint};
+use crate::models::{ChangedFile, Profile, Project, Session, TranscriptEvent, User, WaitingPoint};
 
 /// One entry of a Session's live stream: a stored Transcript event, or (without a `seq`) something
 /// passing that is never replayed, such as text still being written.
@@ -444,6 +444,43 @@ impl SessionHub {
         self.stop_process(session_id);
         self.cancel_waiting_points(session_id, true).await?;
         self.set_state(session_id, state::ENDED).await
+    }
+
+    /// Forgets the Session for good, its Transcript with it, after ending it if it isn't Ended
+    /// yet. The scratch folder Loom made for it in its home goes too.
+    pub async fn delete(&self, session_id: i64) -> laravel::Result<()> {
+        let Some(session) = Session::find(session_id).await? else {
+            return Ok(());
+        };
+
+        if session.state != state::ENDED {
+            self.end(session_id).await?;
+        }
+
+        TranscriptEvent::query()
+            .filter(TranscriptEvent::session_id.eq(session_id))
+            .delete()
+            .await?;
+        WaitingPoint::query()
+            .filter(WaitingPoint::session_id.eq(session_id))
+            .delete()
+            .await?;
+        ChangedFile::query()
+            .filter(ChangedFile::session_id.eq(session_id))
+            .delete()
+            .await?;
+        Session::query().filter(Session::id.eq(session_id)).delete().await?;
+
+        self.streams.lock().expect("streams").remove(&session_id);
+        self.sequences.lock().expect("sequences").remove(&session_id);
+
+        if let Some(folder) = scratch_folder(&session.cwd) {
+            remove_folder(&folder).await;
+        }
+
+        self.changed("sessions", session_id, session.user_id);
+
+        Ok(())
     }
 
     /// Lets the Session's Claude Code process go without ending the Session.
@@ -1141,6 +1178,39 @@ fn carry(position: usize, title: &str) -> String {
 
 Grill the user on this opportunity until the design is agreed, then recommend the Route."
     )
+}
+
+/// The folder of its own Loom made in its home for a Session that works in no Project: a Chat's or
+/// a Retro's. None for a Session that works in a Project or a Worktree.
+fn scratch_folder(cwd: &str) -> Option<std::path::PathBuf> {
+    let home = laravel::config().section::<Loom>().home_path();
+    let cwd = std::path::Path::new(cwd);
+
+    [home.join("chats"), home.join("retros")]
+        .iter()
+        .any(|scratch| cwd.parent() == Some(scratch.as_path()))
+        .then(|| cwd.to_path_buf())
+}
+
+/// Removes the folder, waiting a moment for a process that was just let go to stop holding it.
+async fn remove_folder(folder: &std::path::Path) {
+    let mut tries = 0;
+
+    loop {
+        match tokio::fs::remove_dir_all(folder).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                tries += 1;
+
+                if tries == 20 {
+                    laravel::report(laravel::Error::from(error));
+                    return;
+                }
+
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            _ => return,
+        }
+    }
 }
 
 #[cfg(test)]

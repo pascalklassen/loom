@@ -255,6 +255,10 @@ _Avoid_: Cancel, abort
 Closes the Session for good.
 _Avoid_: Close, delete
 
+**Delete**:
+Loom forgets a Session for good, its Transcript with it, after Ending it if it isn't Ended yet. It cannot be undone. The user Deletes a Chat this way; a Retro's or an Effort's Sessions go when it is Deleted.
+_Avoid_: Remove, archive
+
 **Reap**:
 Loom lets an Idle Session's Claude Code process go after a long quiet spell. The Session stays Idle and picks the conversation up with its next message.
 
@@ -272,6 +276,10 @@ An Effort a Map handed off that waits for the Efforts blocking it to merge or En
 **End**:
 Gives up an Effort before it merges. Loom ends its Sessions, removes its Worktrees and branches, and closes its pull request and issues. The Effort can still be read but no longer moves.
 _Avoid_: Cancel, abandon, delete
+
+**Delete**:
+Loom forgets an Effort for good, its Sessions and their Transcripts with it, after Ending it if it isn't Ended yet. It cannot be undone.
+_Avoid_: Remove, archive
 
 ## Routes
 

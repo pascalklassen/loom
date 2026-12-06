@@ -3,13 +3,13 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     bug_report_projects, chats, current_profiles, decision_reopens, decision_starts, defender_exclusions, drafts,
-    effort_advances, effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_retros,
-    effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, profile_logins,
-    profiles, project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals,
-    release_retries, releases, session_changes, session_commit_messages, session_commits, session_events,
-    session_interrupts, session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros,
-    sessions, settings, settings_github_tokens, settings_passwords, sign_ins, snapshot_folders, ticket_changes,
-    triages, update_installations, user_password_resets, user_restorations, users, waiting_points,
+    effort_advances, effort_bumps, effort_changes, effort_deletions, effort_errors, effort_fixes, effort_merges,
+    effort_retros, effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps,
+    profile_logins, profiles, project_commit_setups, project_pulls, project_snapshot_paths, projects,
+    release_approvals, release_retries, releases, session_changes, session_commit_messages, session_commits,
+    session_events, session_interrupts, session_messages, session_models, session_modes, session_pulls, session_pushes,
+    session_retros, sessions, settings, settings_github_tokens, settings_passwords, sign_ins, snapshot_folders,
+    ticket_changes, triages, update_installations, user_password_resets, user_restorations, users, waiting_points,
 };
 use crate::http::middleware::{RequireUser, desktop_only, served_only};
 
@@ -43,6 +43,7 @@ pub fn routes(route: &mut Router) {
     route.get("/events", events::index);
 
     route.post("/chats", chats::store);
+    route.delete("/chats/{session}", chats::destroy);
 
     route.get("/profiles", profiles::index);
     route.post("/profiles", profiles::store);
@@ -110,6 +111,8 @@ pub fn routes(route: &mut Router) {
     route.post("/efforts/{effort}/fixes", effort_fixes::store);
     route.post("/efforts/{effort}/merge", effort_merges::store);
     route.post("/efforts/{effort}/start", effort_starts::store);
+    // Not `DELETE /efforts/{effort}`, which Ends an Effort: Deleting it is a step further.
+    route.post("/efforts/{effort}/deletion", effort_deletions::store);
     route.post("/efforts/{effort}/retros", effort_retros::store);
     route.delete("/efforts/{effort}/error", effort_errors::destroy);
     route.get("/maps/{map}", maps::show);

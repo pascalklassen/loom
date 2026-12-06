@@ -11,7 +11,7 @@ use app::updates::{Update, Updates};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{call_tool, eventually, git, plain_folder, repository, session_in_state, transcript};
+use support::{call_tool, eventually, git, plain_folder, repository, session_in_state, transcript, try_git};
 
 /// Registers a repository with the given `.loom` files as a Project and starts an Effort in it.
 async fn start_effort(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
@@ -97,16 +97,15 @@ async fn ticket_in_state(effort_id: i64, position: i64, wanted: &str) -> Ticket 
     .await;
     let effort = Effort::find_or_fail(effort_id).await.unwrap();
     let tickets = format!("docs/efforts/{}/tickets/", effort.slug);
-    let files = git(
-        &std::fs::canonicalize(&effort.worktree_path).unwrap(),
-        &["ls-tree", "--name-only", &effort.branch, &tickets],
-    );
-    let file = files
-        .lines()
-        .find(|file| file.starts_with(&format!("{tickets}{position:02}-")))
-        .expect("the Ticket's file");
+    let file = eventually("the Ticket's file", async || {
+        try_on_branch(&effort, &["ls-tree", "--name-only", &effort.branch, &tickets])?
+            .lines()
+            .find(|file| file.starts_with(&format!("{tickets}{position:02}-")))
+            .map(str::to_owned)
+    })
+    .await;
 
-    published_as(&effort, file, wanted).await;
+    published_as(&effort, &file, wanted).await;
 
     ticket
 }
@@ -1502,7 +1501,7 @@ async fn a_spec_is_drafted_sent_back_and_approved(app: Application) {
 /// A Local Tracker file, once the Effort's branch has it in the given status.
 async fn published_as(effort: &Effort, file: &str, status: &str) -> String {
     eventually(&format!("{file} to be published as {status}"), async || {
-        let published = on_branch(effort, file);
+        let published = try_on_branch(effort, &["show", &format!("{}:{file}", effort.branch)])? + "\n";
 
         published
             .contains(&format!(
@@ -1520,6 +1519,13 @@ fn on_branch(effort: &Effort, file: &str) -> String {
     let project = std::fs::canonicalize(&effort.worktree_path).unwrap();
 
     git(&project, &["show", &format!("{}:{file}", effort.branch)]) + "\n"
+}
+
+/// What git reads of the Effort's branch, or nothing while Loom is committing to it.
+fn try_on_branch(effort: &Effort, arguments: &[&str]) -> Option<String> {
+    let project = std::fs::canonicalize(&effort.worktree_path).unwrap();
+
+    try_git(&project, arguments).ok()
 }
 
 #[laravel::test]
@@ -3835,6 +3841,184 @@ async fn dismissing_an_efforts_error_clears_it_for_good(app: Application) {
     assert_eq!(dismissed.busy, None);
 }
 
+async fn deleted(effort_id: i64) {
+    eventually("Loom to forget the Effort", async || {
+        Effort::find(effort_id).await.unwrap().is_none().then_some(())
+    })
+    .await
+}
+
+#[laravel::test]
+async fn deleting_a_live_effort_ends_it_and_forgets_it_for_good(app: Application) {
+    let effort = start_effort(&app, "delete", &[]).await;
+
+    through_tickets(&app, &effort, json!([ticket("Greeting text", &[])])).await;
+    advance(&app, &effort, stage::IMPLEMENT).await;
+    let ticket = ticket_in_state(effort.id, 1, ticket_state::STUCK).await;
+    let ticket_worktree = ticket.worktree_path.clone().unwrap();
+    let sessions: Vec<i64> = Session::query()
+        .filter(Session::effort_id.eq(effort.id))
+        .get()
+        .await
+        .unwrap()
+        .iter()
+        .map(|session| session.id)
+        .collect();
+    assert!(!sessions.is_empty());
+
+    app.post(format!("/efforts/{}/deletion", effort.id))
+        .header("Referer", format!("/tickets/{}/change", ticket.id))
+        .await
+        .assert_redirect_to(format!("/projects/{}", effort.project_id));
+    deleted(effort.id).await;
+
+    assert!(!Path::new(&effort.worktree_path).exists());
+    assert!(!Path::new(&ticket_worktree).exists());
+    let project = Project::find_or_fail(effort.project_id).await.unwrap();
+    assert_eq!(git(Path::new(&project.path), &["branch", "--list", "loom/*"]), "");
+
+    for session_id in sessions {
+        assert!(Session::find(session_id).await.unwrap().is_none());
+        assert!(transcript(session_id).await.is_empty());
+        assert!(!app.resolve::<SessionHub>().await.is_running(session_id));
+    }
+    assert_eq!(
+        Ticket::query()
+            .filter(Ticket::effort_id.eq(effort.id))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        Draft::query()
+            .filter(Draft::effort_id.eq(effort.id))
+            .count()
+            .await
+            .unwrap(),
+        0
+    );
+    app.get(format!("/efforts/{}", effort.id)).await.assert_not_found();
+
+    app.get(format!("/projects/{}", effort.project_id))
+        .await
+        .assert_inertia()
+        .equals("efforts", json!([]))
+        .equals("sidebar.projects.0.efforts", json!([]));
+}
+
+#[laravel::test]
+async fn deleting_an_ended_effort_from_another_page_stays_on_that_page(app: Application) {
+    let effort = start_effort(&app, "delete-ended", &[]).await;
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    assert!(settled(effort.id).await.ended_at.is_some());
+
+    app.post(format!("/efforts/{}/deletion", effort.id))
+        .header("Referer", format!("/projects/{}", effort.project_id))
+        .await
+        .assert_redirect_to(format!("/projects/{}", effort.project_id));
+
+    assert!(Effort::find(effort.id).await.unwrap().is_none());
+}
+
+#[laravel::test]
+async fn deleting_an_effort_from_one_of_its_sessions_goes_to_its_project(app: Application) {
+    let effort = start_effort(&app, "delete-from-session", &[]).await;
+    let grill = session_of(effort.id, kind::GRILL).await;
+    app.delete(format!("/efforts/{}", effort.id)).await.assert_redirect();
+    settled(effort.id).await;
+
+    app.post(format!("/efforts/{}/deletion", effort.id))
+        .header(
+            "Referer",
+            format!("http://localhost/sessions/{}?panel=change", grill.id),
+        )
+        .await
+        .assert_redirect_to(format!("/projects/{}", effort.project_id));
+}
+
+#[laravel::test]
+async fn a_busy_effort_is_not_deleted(app: Application) {
+    let effort = start_effort(&app, "delete-busy", &[]).await;
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { busy: "Merging" })
+        .await
+        .unwrap();
+
+    let response = app
+        .post(format!("/efforts/{}/deletion", effort.id))
+        .header("Referer", format!("/efforts/{}", effort.id))
+        .follow_redirects()
+        .await;
+
+    assert_eq!(
+        response.assert_inertia().page().flash["error"],
+        "Loom is still busy with this Effort."
+    );
+    assert!(Effort::find(effort.id).await.unwrap().is_some());
+}
+
+#[laravel::test]
+async fn a_merged_effort_waiting_for_a_release_is_flagged_and_can_be_deleted(app: Application) {
+    let started = start_effort(&app, "delete-merged", &[]).await;
+    let project = started.project_id;
+    let merged = create!(Effort {
+        user_id: started.user_id,
+        project_id: project,
+        title: "Merged",
+        idea: "",
+        slug: "merged",
+        branch: "loom/merged",
+        worktree_path: "",
+        stage: stage::DONE,
+        pr_number: 7,
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/projects/{project}"))
+        .await
+        .assert_inertia()
+        .equals("sidebar.projects.0.efforts.0.unreleased", true);
+
+    app.post(format!("/efforts/{}/deletion", merged.id))
+        .await
+        .assert_redirect();
+
+    assert!(Effort::find(merged.id).await.unwrap().is_none());
+}
+
+#[laravel::test]
+async fn a_blocked_effort_whose_blocker_is_deleted_may_start_with_a_notice(app: Application) {
+    let blocker = start_effort(&app, "delete-blocker", &[]).await;
+    let blocked = create!(Effort {
+        user_id: blocker.user_id,
+        project_id: blocker.project_id,
+        title: "Waits",
+        idea: "",
+        slug: "waits",
+        branch: "loom/waits",
+        worktree_path: "",
+        stage: stage::GRILL,
+        route: route::QUICK,
+        blocked: true,
+        blocked_by: json!([blocker.id]),
+    })
+    .await
+    .unwrap();
+
+    app.post(format!("/efforts/{}/deletion", blocker.id))
+        .await
+        .assert_redirect();
+    deleted(blocker.id).await;
+
+    app.get(format!("/efforts/{}", blocked.id))
+        .await
+        .assert_inertia()
+        .equals("effort.startable", true)
+        .equals("effort.blocked_by", json!([]))
+        .equals("effort.notices", json!(["An Effort this one waited on was deleted."]));
+}
+
 fn served() -> Application {
     app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
 }
@@ -4009,6 +4193,10 @@ async fn another_users_effort_is_not_found_on_show_and_on_every_action(app: Appl
         .await
         .assert_not_found();
     app.delete(&effort).acting_as(&ada).await.assert_not_found();
+    app.post(format!("{effort}/deletion"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
 
     let kept = Effort::find_or_fail(theirs.id).await.unwrap();
     assert_eq!(

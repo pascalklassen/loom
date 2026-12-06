@@ -3,8 +3,9 @@ use laravel::config::Section;
 use laravel::prelude::*;
 
 use crate::config::loom::Loom;
+use crate::factory::retros;
 use crate::models::session::{PERMISSION_MODES, kind};
-use crate::models::{Project, User};
+use crate::models::{Project, Retro, Session, SessionPolicy, User};
 use crate::sessions::{NewSession, SessionHub};
 
 #[laravel::input]
@@ -87,4 +88,34 @@ pub async fn store(
     }
 
     Ok(Redirect::to(format!("/sessions/{}", session.id)))
+}
+
+/// Deletes the Chat: ends it if it isn't Ended yet, then forgets it, its Transcript and its Retros.
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    hub: Inject<SessionHub>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    user.authorize(SessionPolicy::drive, &session).await?;
+    if session.kind != kind::CHAT {
+        laravel::abort!(404);
+    }
+
+    let gone: Vec<String> = std::iter::once(session.id)
+        .chain(
+            Retro::query()
+                .filter(Retro::chat_session_id.eq(session.id))
+                .get()
+                .await?
+                .into_iter()
+                .map(|retro| retro.session_id),
+        )
+        .map(|id| format!("/sessions/{id}"))
+        .collect();
+
+    retros::delete_of_chat(session.id).await?;
+    hub.delete(session.id).await?;
+
+    Ok(super::away_from(&request, &gone, "/"))
 }

@@ -210,6 +210,7 @@ async fn start(
                 user_id: user.id,
                 effort_id: effort.id,
                 session_id: session.id,
+                evidence_path: (Some(evidence.display().to_string())),
             })
             .await?;
             hub.changed("efforts", effort.id, effort.user_id);
@@ -219,6 +220,7 @@ async fn start(
                 user_id: user.id,
                 chat_session_id: chat.id,
                 session_id: session.id,
+                evidence_path: (Some(evidence.display().to_string())),
             })
             .await?;
             hub.changed("sessions", chat.id, chat.user_id);
@@ -857,6 +859,45 @@ pub async fn session_ended(session: &Session) -> laravel::Result<()> {
 
     supersede_pending(session.id).await?;
     changed(&*laravel::resolve::<SessionHub>().await?, &retro);
+
+    Ok(())
+}
+
+/// Forgets the Retros that looked back on a Chat Loom forgets, with their Sessions, their evidence
+/// and the Issues they proposed. What they filed stays in the Tracker.
+pub async fn delete_of_chat(chat_session_id: i64) -> laravel::Result<()> {
+    delete_all(
+        Retro::query()
+            .filter(Retro::chat_session_id.eq(chat_session_id))
+            .get()
+            .await?,
+    )
+    .await
+}
+
+/// Forgets the Retros that looked back on an Effort Loom forgets, as `delete_of_chat`.
+pub async fn delete_of_effort(effort_id: i64) -> laravel::Result<()> {
+    delete_all(Retro::query().filter(Retro::effort_id.eq(effort_id)).get().await?).await
+}
+
+async fn delete_all(retros: Vec<Retro>) -> laravel::Result<()> {
+    let hub = laravel::resolve::<SessionHub>().await?;
+
+    for retro in retros {
+        hub.delete(retro.session_id).await?;
+        Draft::query()
+            .filter(Draft::session_id.eq(retro.session_id))
+            .delete()
+            .await?;
+        if let Some(evidence) = &retro.evidence_path
+            && let Err(error) = tokio::fs::remove_file(evidence).await
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            laravel::report(laravel::Error::from(error));
+        }
+
+        retro.delete().await?;
+    }
 
     Ok(())
 }

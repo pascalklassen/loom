@@ -37,7 +37,15 @@ export type ReleaseState = 'draft' | 'gating' | 'publishing' | 'published' | 'fa
 /* Shared props */
 
 export type SidebarChat = { id: number; title: string; state: SessionState; project_name: string | null };
-export type SidebarEffort = { id: number; title: string; stage: Stage; ended: boolean; needs_you: boolean };
+export type SidebarEffort = {
+    id: number;
+    title: string;
+    stage: Stage;
+    ended: boolean;
+    /** Merged through a pull request, and not yet carried by a Release. */
+    unreleased: boolean;
+    needs_you: boolean;
+};
 export type SidebarProject = {
     id: number;
     name: string;
@@ -88,12 +96,15 @@ export type LoomUpdate = {
     under_way: UnderWay | null;
 };
 
+/** Loom's offer to leave Worktrees out of Microsoft Defender's scans, for the Projects not yet asked about. */
+export type DefenderOffer = { projects: string[] };
+
 export type SharedProps = {
     name: string;
     /** Whether the page is shown in the desktop app's window or in a browser. */
     shell: 'desktop' | 'browser';
-    /** The running Loom's Version, and the Update it can install. A Served Loom has no Updates. */
-    loom: { version: string; served: boolean; update?: LoomUpdate | null };
+    /** The running Loom's Version, the Update it can install and its Defender offer. A Served Loom has neither. */
+    loom: { version: string; served: boolean; update?: LoomUpdate | null; defender?: DefenderOffer | null };
     /** The User every page acts for: the signed-in User, or a Desktop Loom's implicit User. */
     user: { name: string };
     sidebar: SidebarData;

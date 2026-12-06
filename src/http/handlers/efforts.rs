@@ -145,7 +145,7 @@ pub async fn show(
                 "blocked": effort.blocked,
                 "blocked_by": blockers_of(&effort).await?,
                 "startable": efforts::is_startable(&effort).await?,
-                "notices": efforts::ended_blocker_notices(&effort).await?,
+                "notices": efforts::blocker_notices(&effort).await?,
                 "map": handed_off_by(&effort).await?,
                 "issue_number": effort.issue_number,
                 "issue_url": tracker::issue_url(&config, effort.issue_number),

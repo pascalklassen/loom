@@ -241,11 +241,12 @@ pub async fn is_startable(effort: &Effort) -> laravel::Result<bool> {
     Ok(blockers_of(effort).await?.iter().all(Effort::is_over))
 }
 
-/// The lines a Blocked Effort carries for blockers that were Ended rather than merged, so the user
-/// can decide whether it still makes sense.
-pub async fn ended_blocker_notices(effort: &Effort) -> laravel::Result<Vec<String>> {
-    Ok(blockers_of(effort)
-        .await?
+/// The lines a Blocked Effort carries for blockers that were Ended rather than merged, or Deleted,
+/// so the user can decide whether it still makes sense.
+pub async fn blocker_notices(effort: &Effort) -> laravel::Result<Vec<String>> {
+    let blockers = blockers_of(effort).await?;
+    let deleted = effort.blockers().len().saturating_sub(blockers.len());
+    let mut notices: Vec<String> = blockers
         .into_iter()
         .filter(|blocker| blocker.ended_at.is_some())
         .map(|blocker| {
@@ -254,7 +255,15 @@ pub async fn ended_blocker_notices(effort: &Effort) -> laravel::Result<Vec<Strin
                 blocker.title
             )
         })
-        .collect())
+        .collect();
+
+    match deleted {
+        0 => {}
+        1 => notices.push("An Effort this one waited on was deleted.".to_owned()),
+        _ => notices.push(format!("{deleted} Efforts this one waited on were deleted.")),
+    }
+
+    Ok(notices)
 }
 
 /// Starts a Blocked Effort whose blockers have all merged or been Ended: cuts its branch and
@@ -1829,63 +1838,113 @@ pub async fn end(effort_id: i64) -> laravel::Result<()> {
         laravel::abort!(409, "This Effort is already over.");
     }
 
-    let project = Project::find_or_fail(effort.project_id).await?;
-    let config = project_config::load(&project).await;
-
     step(effort_id, "Ending the Effort", async move {
-        // Ended first, so neither the scheduler nor a Ticket being checked starts anything new.
-        update!(Effort::query().filter(Effort::id.eq(effort.id)) { ended_at: laravel::now() }).await?;
-        let _guard = lock(effort.id).await?;
-        let hub = hub().await?;
-
-        for session in Session::query().filter(Session::effort_id.eq(effort.id)).get().await? {
-            if session.state != session_state::ENDED {
-                hub.notice(
-                    session.id,
-                    "Loom ended this Session because its Effort was ended.",
-                    "info",
-                )
-                .await?;
-                hub.end(session.id).await?;
-            }
-        }
-
-        update!(Draft::query().filter(Draft::effort_id.eq(effort.id) & Draft::status.eq(draft_status::PENDING)) {
-            status: draft_status::SUPERSEDED,
-        })
-        .await?;
-
-        // What was left, uncommitted work included, stays readable once the Worktrees are gone.
-        let tickets = tickets_of(effort.id).await?;
-
-        // A Ticket that merged has its Change kept already, and whatever is left of its Worktree
-        // no longer holds it.
-        for ticket in tickets.iter().filter(|ticket| ticket.frozen_patch.is_none()) {
-            if let Err(error) = async { freeze_ticket(ticket.id, live_ticket_change(ticket).await?).await }.await {
-                laravel::report(error);
-            }
-        }
-
-        if effort.frozen_patch.is_none()
-            && let Err(error) = async { freeze(effort.id, live_change(&effort).await?).await }.await
-        {
-            laravel::report(error);
-        }
-
-        for ticket in tickets {
-            if let (Some(worktree), Some(branch)) = (&ticket.worktree_path, &ticket.branch) {
-                git::remove_worktree(project.repository(), worktree, branch).await;
-            }
-        }
-
-        git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
-        let identity = Identity::of_user(effort.user_id).await?;
-        withdraw(&project, &identity, &config, &effort.branch, effort.pr_number).await;
-        tracker::ended(&effort, &identity, &project, &config).await;
-
+        end_now(&effort).await?;
         unblock_dependents(&effort).await
     })
     .await
+}
+
+/// Ends the Effort without asking whether it may be: the work of `end`, and of `delete` for an
+/// Effort that isn't over yet. Leaves telling its Blocked Efforts to the caller.
+async fn end_now(effort: &Effort) -> laravel::Result<()> {
+    let project = Project::find_or_fail(effort.project_id).await?;
+    let config = project_config::load(&project).await;
+
+    // Ended first, so neither the scheduler nor a Ticket being checked starts anything new.
+    update!(Effort::query().filter(Effort::id.eq(effort.id)) { ended_at: laravel::now() }).await?;
+    let _guard = lock(effort.id).await?;
+    let hub = hub().await?;
+
+    for session in Session::query().filter(Session::effort_id.eq(effort.id)).get().await? {
+        if session.state != session_state::ENDED {
+            hub.notice(
+                session.id,
+                "Loom ended this Session because its Effort was ended.",
+                "info",
+            )
+            .await?;
+            hub.end(session.id).await?;
+        }
+    }
+
+    update!(Draft::query().filter(Draft::effort_id.eq(effort.id) & Draft::status.eq(draft_status::PENDING)) {
+        status: draft_status::SUPERSEDED,
+    })
+    .await?;
+
+    // What was left, uncommitted work included, stays readable once the Worktrees are gone.
+    let tickets = tickets_of(effort.id).await?;
+
+    // A Ticket that merged has its Change kept already, and whatever is left of its Worktree
+    // no longer holds it.
+    for ticket in tickets.iter().filter(|ticket| ticket.frozen_patch.is_none()) {
+        if let Err(error) = async { freeze_ticket(ticket.id, live_ticket_change(ticket).await?).await }.await {
+            laravel::report(error);
+        }
+    }
+
+    if effort.frozen_patch.is_none()
+        && let Err(error) = async { freeze(effort.id, live_change(effort).await?).await }.await
+    {
+        laravel::report(error);
+    }
+
+    for ticket in tickets {
+        if let (Some(worktree), Some(branch)) = (&ticket.worktree_path, &ticket.branch) {
+            git::remove_worktree(project.repository(), worktree, branch).await;
+        }
+    }
+
+    git::remove_worktree(project.repository(), &effort.worktree_path, &effort.branch).await;
+    let identity = Identity::of_user(effort.user_id).await?;
+    withdraw(&project, &identity, &config, &effort.branch, effort.pr_number).await;
+    tracker::ended(effort, &identity, &project, &config).await;
+
+    Ok(())
+}
+
+/// Deletes the Effort: Ends it first unless it is over already, then forgets it for good, with
+/// its Sessions and their Transcripts, its Tickets, Drafts, Gates' results and Retros. What it
+/// merged stays merged.
+pub async fn delete(effort_id: i64) -> laravel::Result<()> {
+    let effort = Effort::find_or_fail(effort_id).await?;
+
+    if effort.is_over() {
+        return forget(effort).await;
+    }
+
+    step(effort_id, "Deleting the Effort", async move {
+        end_now(&effort).await?;
+        forget(effort).await
+    })
+    .await
+}
+
+/// Removes every trace of an Effort that is over from Loom's database, and tells its Blocked
+/// Efforts it is gone.
+async fn forget(effort: Effort) -> laravel::Result<()> {
+    let _guard = lock(effort.id).await?;
+    let hub = hub().await?;
+
+    super::retros::delete_of_effort(effort.id).await?;
+
+    for session in Session::query().filter(Session::effort_id.eq(effort.id)).get().await? {
+        hub.delete(session.id).await?;
+    }
+
+    Ticket::query().filter(Ticket::effort_id.eq(effort.id)).delete().await?;
+    Draft::query().filter(Draft::effort_id.eq(effort.id)).delete().await?;
+    GateRun::query()
+        .filter(GateRun::effort_id.eq(effort.id))
+        .delete()
+        .await?;
+    Effort::query().filter(Effort::id.eq(effort.id)).delete().await?;
+
+    unblock_dependents(&effort).await?;
+    hub.changed("efforts", effort.id, effort.user_id);
+
+    Ok(())
 }
 
 /// Takes work that won't merge off the remote, when the Project merges through pull requests: its

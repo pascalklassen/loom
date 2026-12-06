@@ -17,7 +17,7 @@ use crate::models::effort::{route, stage};
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
 use crate::models::waiting_point::status as waiting_status;
-use crate::models::{Draft, Effort, GateRun, Profile, Project, Session, Ticket, TranscriptEvent, WaitingPoint};
+use crate::models::{Draft, Effort, GateRun, Profile, Project, Session, Ticket, TranscriptEvent, User, WaitingPoint};
 use crate::sessions::{Answer, NewSession, SessionHub};
 use crate::updates::Updates;
 
@@ -104,6 +104,7 @@ pub struct Start<'a> {
 /// Project's Effort starts from a fresh Snapshot of the folder, its Worktree in Loom's home. One
 /// started from an Issue of the Project's Tracker says so on the Issue, which closes when it merges.
 pub async fn start(
+    user: &User,
     project: &Project,
     start: Start<'_>,
     choice: Option<ModelChoice>,
@@ -128,6 +129,7 @@ pub async fn start(
     cut_from_base(project, &config, &place.branch, &place.worktree).await?;
 
     let effort = create!(Effort {
+        user_id: user.id,
         project_id: project.id,
         title: start.title,
         idea: start.idea,
@@ -166,6 +168,8 @@ pub(super) struct HandedOff<'a> {
     pub idea: &'a str,
     pub route: &'a str,
     pub map_id: i64,
+    /// The Map's User, whom the Effort belongs to.
+    pub user_id: i64,
     pub decision_ids: Vec<i64>,
     pub blocked_by: Vec<i64>,
 }
@@ -185,6 +189,7 @@ pub(super) async fn hand_off(
     }
 
     let effort = create!(Effort {
+        user_id: handed.user_id,
         project_id: project.id,
         title: handed.title,
         idea: handed.idea,
@@ -817,7 +822,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         return Ok(());
     }
 
-    if work_is_held().await? {
+    if work_is_held(effort.user_id).await? {
         return Ok(());
     }
 
@@ -869,11 +874,12 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Whether work Loom would start by itself, a Ticket or an AFK Decision, has to wait for now.
-pub(super) async fn work_is_held() -> laravel::Result<bool> {
-    // Work started now would only stop at the Current Profile's limit, so it waits for the
+/// Whether work Loom would start by itself for the User, a Ticket or an AFK Decision, has to wait
+/// for now.
+pub(super) async fn work_is_held(user_id: i64) -> laravel::Result<bool> {
+    // Work started now would only stop at the User's Current Profile's limit, so it waits for the
     // reset, or for a switch to another Profile.
-    let profile_id = Profile::current_id().await?;
+    let profile_id = Profile::current_id(user_id).await?;
 
     if hub().await?.usage_resets_at(profile_id).is_some() {
         return Ok(true);
@@ -2008,6 +2014,7 @@ async fn open_session(
     };
 
     create_session(NewSession {
+        user_id: effort.user_id,
         project_id: Some(effort.project_id),
         effort_id: Some(effort.id),
         ticket_id,
@@ -2027,7 +2034,7 @@ async fn open_session(
 /// Reasoning level for its model unless it names one.
 pub(super) async fn create_session(session: NewSession) -> laravel::Result<Session> {
     let hub = hub().await?;
-    let profile_id = Profile::current_id().await?;
+    let profile_id = Profile::current_id(session.user_id).await?;
     let reasoning_level = session
         .reasoning_level
         .clone()

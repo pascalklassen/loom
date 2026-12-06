@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::OnceLock;
 
-use app::models::Session;
 use app::models::session::state;
+use app::models::{Session, User};
 use app::running::Running;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -190,6 +190,7 @@ async fn loom_starts_in_the_background_and_shuts_down_when_asked(_app: Applicati
     assert!(output.contains("already running"), "{output}");
 
     create!(Session {
+        user_id: (User::find_implicit().await.unwrap().id),
         kind: "chat".to_owned(),
         title: "Rename the greeting".to_owned(),
         cwd: loom.home.display().to_string(),

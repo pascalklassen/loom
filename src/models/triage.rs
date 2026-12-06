@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Triage {
     pub id: i64,
+    pub user_id: i64,
     pub project_id: i64,
     pub issue_number: i64,
     /// The Issue's title when the Triage started.

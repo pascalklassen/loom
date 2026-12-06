@@ -21,7 +21,7 @@ use super::{gates, git, releases, tracker};
 use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::session::{kind, state as session_state};
 use crate::models::triage::state as triage_state;
-use crate::models::{Decision, Draft, Effort, Map, Project, Session, Ticket, Triage};
+use crate::models::{Decision, Draft, Effort, Map, Project, Session, Ticket, Triage, User};
 use crate::sessions::{NewSession, SessionHub};
 
 /// The category labels: what an Issue is.
@@ -430,7 +430,7 @@ async fn running(project_id: i64, number: i64) -> laravel::Result<Option<Triage>
 
 /// Triages an Issue: continues its running Triage Session, with what the reporter has said since
 /// Loom asked them for more, or else cuts a Worktree from the Base branch and opens a new one.
-pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
+pub async fn start(user: &User, project: &Project, number: i64) -> laravel::Result<Session> {
     let config = github_tracker(project).await?;
     let issue = github::issue(&project.path, number).await?;
     let hub = hub().await?;
@@ -468,6 +468,7 @@ pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
 
     let forked_from = git::head(&place.worktree).await?;
     let triage = create!(Triage {
+        user_id: user.id,
         project_id: project.id,
         issue_number: number,
         title: &issue.title,
@@ -480,6 +481,7 @@ pub async fn start(project: &Project, number: i64) -> laravel::Result<Session> {
 
     let setup = config.stage("triage");
     let session = efforts::create_session(NewSession {
+        user_id: triage.user_id,
         project_id: Some(project.id),
         effort_id: None,
         ticket_id: None,

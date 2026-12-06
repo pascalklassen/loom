@@ -366,7 +366,7 @@ async fn hand_to_a_chat(
         return hub.send(session.id, task).await;
     }
 
-    let resolver = start_resolver(hub, project, files, Some(session)).await?;
+    let resolver = start_resolver(hub, session.user_id, project, files, Some(session)).await?;
 
     if left.is_some() {
         record_unpublished(hub, session.id, None).await?;
@@ -389,11 +389,13 @@ async fn hand_to_a_chat(
 /// the Chat it takes over from, if any. The caller sends it its task.
 pub(super) async fn start_resolver(
     hub: &SessionHub,
+    user_id: i64,
     project: &Project,
     files: &[String],
     taking_over: Option<&Session>,
 ) -> laravel::Result<Session> {
     hub.create(NewSession {
+        user_id,
         project_id: Some(project.id),
         effort_id: None,
         ticket_id: None,

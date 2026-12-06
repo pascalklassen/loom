@@ -14,7 +14,7 @@ use super::versioning::{self, Bump, FileKind, Version};
 use super::{checkout, gates, git, github};
 use crate::models::effort::stage;
 use crate::models::release::state;
-use crate::models::{Effort, Project, Release};
+use crate::models::{Effort, Project, Release, User};
 use crate::sessions::SessionHub;
 
 /// The Release the Project would cut now, as far as Loom can tell.
@@ -201,7 +201,7 @@ pub fn refuse_version(preview: &Preview, version: Version) -> Option<String> {
 }
 
 /// Prepares the next Release as a Draft for the user to approve.
-pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release> {
+pub async fn cut(user: &User, project: &Project, wanted: Override) -> laravel::Result<Release> {
     let config = project_config::load(project).await;
     refuse_unless_available(&config)?;
     let Some(versioning) = config.versioning.clone() else {
@@ -233,6 +233,7 @@ pub async fn cut(project: &Project, wanted: Override) -> laravel::Result<Release
         .map(|format| versioning::tag_for(format, version));
 
     let release = create!(Release {
+        user_id: user.id,
         project_id: project.id,
         state: state::DRAFT,
         version: version.to_string(),

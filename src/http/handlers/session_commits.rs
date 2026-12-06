@@ -1,13 +1,15 @@
+use laravel::auth::Authenticated;
 use laravel::inertia;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::factory::commits;
-use crate::models::Session;
+use crate::models::{Session, SessionPolicy, User};
 use crate::sessions::SessionHub;
 
 /// What the Commit dialog offers: every uncommitted file, with the Chat's own ticked.
-pub async fn create(session: Session) -> laravel::Result<Json<Value>> {
+pub async fn create(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Json<Value>> {
+    user.authorize(SessionPolicy::drive, &session).await?;
     Ok(Json(commits::offered(&session).await?))
 }
 
@@ -27,10 +29,12 @@ pub struct NewCommit {
 /// The Commit dialog reads what happened from the `commit` flash: the new revision, or why there is none
 /// or why it isn't published.
 pub async fn store(
+    Authenticated(user): Authenticated<User>,
     session: Session,
     hub: Inject<SessionHub>,
     Valid(input): Valid<NewCommit>,
 ) -> laravel::Result<Redirect> {
+    user.authorize(SessionPolicy::drive, &session).await?;
     if input.message.trim().is_empty() {
         laravel::validation::invalid!(message => "Write a commit message.");
     }

@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
@@ -5,13 +6,17 @@ use serde_json::json;
 
 use super::back;
 use crate::models::session::state;
-use crate::models::{Profile, Session};
+use crate::models::{Profile, ProfilePolicy, Session, User};
 use crate::sessions::{Logins, SessionHub};
 
-pub async fn index(hub: Inject<SessionHub>, logins: Inject<Logins>) -> laravel::Result<Page> {
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    hub: Inject<SessionHub>,
+    logins: Inject<Logins>,
+) -> laravel::Result<Page> {
     let mut profiles = Vec::new();
 
-    for profile in Profile::query().order_by(Profile::name.asc()).get().await? {
+    for profile in Profile::of(user.id).await? {
         let open_sessions = Session::query()
             .filter(Session::profile_id.eq(profile.id) & Session::state.ne(state::ENDED))
             .count()
@@ -39,10 +44,12 @@ pub struct NewName {
 }
 
 pub async fn update(
+    Authenticated(user): Authenticated<User>,
     profile: Profile,
     hub: Inject<SessionHub>,
     Valid(input): Valid<NewName>,
 ) -> laravel::Result<Redirect> {
+    user.authorize(ProfilePolicy::manage, &profile).await?;
     let name = input.name.trim();
 
     if name.is_empty() {
@@ -50,7 +57,7 @@ pub async fn update(
     }
 
     let taken = Profile::query()
-        .filter(Profile::name.eq(name) & Profile::id.ne(profile.id))
+        .filter(Profile::user_id.eq(user.id) & Profile::name.eq(name) & Profile::id.ne(profile.id))
         .count()
         .await?;
 
@@ -65,12 +72,20 @@ pub async fn update(
 }
 
 /// Loom forgets the Profile. Its config dir stays on disk, credentials and all.
-pub async fn destroy(profile: Profile, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    profile: Profile,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Redirect> {
+    user.authorize(ProfilePolicy::manage, &profile).await?;
     back(remove(profile, &hub).await)
 }
 
 async fn remove(profile: Profile, hub: &SessionHub) -> laravel::Result<()> {
-    let others = Profile::query().filter(Profile::id.ne(profile.id)).count().await?;
+    let others = Profile::query()
+        .filter(Profile::user_id.eq(profile.user_id) & Profile::id.ne(profile.id))
+        .count()
+        .await?;
 
     if profile.current && others > 0 {
         laravel::abort!(409, "Switch to another Profile before removing this one.");

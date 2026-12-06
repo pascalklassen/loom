@@ -10,7 +10,7 @@ use super::commits::{self, first_line};
 use super::gates::Checked;
 use super::git;
 use super::working_copy::{Pulled, Standing, WorkingCopy};
-use crate::models::{Project, Session};
+use crate::models::{Project, Session, User};
 use crate::sessions::SessionHub;
 
 /// How long the Project page shows what the remote last said. Any change anywhere reloads the
@@ -141,7 +141,7 @@ pub async fn standing(project: &Project) -> Option<Standing> {
 /// Brings the Project's checkout level with its remote, as a Chat's Pull does: git rebases the
 /// current branch onto what it tracks, SVN updates. Conflicts go to a new Chat in the Project,
 /// which is returned.
-pub async fn pull(hub: &SessionHub, project: &Project) -> laravel::Result<Option<Session>> {
+pub async fn pull(hub: &SessionHub, user: &User, project: &Project) -> laravel::Result<Option<Session>> {
     if project.is_folder() {
         laravel::abort!(409, "A Folder Project has no remote to pull from.");
     }
@@ -180,7 +180,7 @@ pub async fn pull(hub: &SessionHub, project: &Project) -> laravel::Result<Option
         Err(error) => laravel::abort!(409, "The pull failed: {}", first_line(&error)),
     };
 
-    let resolver = commits::start_resolver(hub, project, &files, None).await?;
+    let resolver = commits::start_resolver(hub, user.id, project, &files, None).await?;
     hub.send(resolver.id, &task).await?;
 
     Ok(Some(resolver))

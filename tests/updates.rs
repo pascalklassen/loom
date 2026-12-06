@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use app::models::gate_run::status as gate_status;
 use app::models::release::state as release_state;
 use app::models::session::state;
-use app::models::{GateRun, Project, Release, Session};
+use app::models::{GateRun, Project, Release, Session, User};
 use app::updates::{Update, Updates};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -125,6 +125,7 @@ async fn an_update_waits_for_a_running_gate_and_a_release_under_way(app: Applica
     .await
     .unwrap();
     let mut release = create!(Release {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         state: release_state::GATING,
         version: "0.2.0",

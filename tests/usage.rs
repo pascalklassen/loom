@@ -1,7 +1,7 @@
 mod support;
 
 use app::models::session::state;
-use app::models::{Profile, UsageSample};
+use app::models::{Profile, UsageSample, User};
 use app::sessions::SessionHub;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -18,6 +18,7 @@ async fn chat(app: &Application, prompt: &str) -> i64 {
 
 async fn profile(name: &str, current: bool) -> Profile {
     create!(Profile {
+        user_id: (User::find_implicit().await.unwrap().id),
         name: name,
         config_dir: (format!("C:/profiles/{name}")),
         current: current,

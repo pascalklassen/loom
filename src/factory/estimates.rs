@@ -65,8 +65,8 @@ pub async fn session_cost(session_id: i64) -> laravel::Result<Option<f64>> {
 }
 
 /// The Tickets as the Effort's page shows them, each with its Usage estimate.
-pub async fn shown(tickets: Vec<Ticket>, hub: &SessionHub) -> laravel::Result<Vec<Value>> {
-    let profile_id = Profile::current_id().await?;
+pub async fn shown(user_id: i64, tickets: Vec<Ticket>, hub: &SessionHub) -> laravel::Result<Vec<Value>> {
+    let profile_id = Profile::current_id(user_id).await?;
     let rate = rate(profile_id, hub.estimated_window(profile_id)).await?;
 
     let finished: Vec<(String, f64)> = Ticket::query()

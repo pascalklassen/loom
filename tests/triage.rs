@@ -6,7 +6,7 @@ use app::factory::{project_config, tracker, triage};
 use app::models::draft::{kind as draft_kind, status as draft_status};
 use app::models::session::{kind, state};
 use app::models::triage::state as triage_state;
-use app::models::{Draft, Effort, Project, Session, Triage};
+use app::models::{Draft, Effort, Project, Session, Triage, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -176,6 +176,7 @@ async fn the_triage_view_lists_the_issues_that_need_triage_and_those_ready_for_a
     );
     let project = register(&app, &repository).await;
     create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Published",
         idea: "",

@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 
+use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde_json::Value;
 
 use super::back;
 use crate::factory::efforts;
-use crate::models::WaitingPoint;
 use crate::models::waiting_point::kind;
+use crate::models::{Session, SessionPolicy, User, WaitingPoint};
 use crate::sessions::{Answer, RoundAnswer, SessionHub};
 
 #[laravel::input]
@@ -24,11 +25,14 @@ pub struct Response {
 /// Records the user's response to a Waiting point and passes it to Claude Code. Carrying one of an
 /// Architecture scan's Deepening opportunities also retitles the Effort.
 pub async fn update(
+    Authenticated(user): Authenticated<User>,
     Params(id): Params<i64>,
     hub: Inject<SessionHub>,
     Valid(input): Valid<Response>,
 ) -> laravel::Result<Redirect> {
     let waiting_point = WaitingPoint::find_or_fail(id).await?;
+    let session = Session::find_or_fail(waiting_point.session_id).await?;
+    user.authorize(SessionPolicy::drive, &session).await?;
 
     let answer = match input.decision.as_str() {
         "allow" => Answer::Allow,

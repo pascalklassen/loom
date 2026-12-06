@@ -23,7 +23,7 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::route;
 use crate::models::map::state;
 use crate::models::session::{kind, state as session_state};
-use crate::models::{Decision, Draft, Map, Project, Session};
+use crate::models::{Decision, Draft, Map, Project, Session, User};
 use crate::sessions::{NewSession, SessionHub};
 
 async fn hub() -> laravel::Result<Inject<SessionHub>> {
@@ -60,7 +60,7 @@ pub(super) async fn issues_lock(map_id: i64) -> laravel::Result<OwnedMutexGuard<
 
 /// Starts a Map in the Project: forks its branch and Worktree from the Base branch, as an Effort's
 /// are, and opens its Charting Session with the title and the idea.
-pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Result<Map> {
+pub async fn start(user: &User, project: &Project, title: &str, idea: &str) -> laravel::Result<Map> {
     if let Some(reason) = project.efforts_refused() {
         return Err(laravel::Error::msg(reason));
     }
@@ -71,6 +71,7 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
     cut_from_base(project, &config, &place.branch, &place.worktree).await?;
 
     let map = create!(Map {
+        user_id: user.id,
         project_id: project.id,
         title: title,
         idea: idea,
@@ -333,6 +334,7 @@ async fn create_efforts(
                 idea: proposed["idea"].as_str().unwrap_or_default(),
                 route: proposed["route"].as_str().unwrap_or(route::QUICK),
                 map_id: map.id,
+                user_id: map.user_id,
                 decision_ids,
                 blocked_by,
             },
@@ -452,7 +454,7 @@ async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
         return hand_off(map, &config, &decisions).await;
     }
 
-    if efforts::work_is_held().await? {
+    if efforts::work_is_held(map.user_id).await? {
         return Ok(());
     }
 
@@ -1077,6 +1079,7 @@ async fn open_session(
     decision_id: Option<i64>,
 ) -> laravel::Result<Session> {
     efforts::create_session(NewSession {
+        user_id: map.user_id,
         project_id: Some(map.project_id),
         effort_id: None,
         ticket_id: None,

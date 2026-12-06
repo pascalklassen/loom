@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use app::models::effort::stage;
 use app::models::release::state;
-use app::models::{Effort, GateRun, Project, Release};
+use app::models::{Effort, GateRun, Project, Release, User};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -25,6 +25,19 @@ async fn versioned_project(app: &Application, name: &str, loom_files: &[(&str, &
 }
 
 async fn registered(app: &Application, name: &str, loom_files: &[(&str, &str)], on_github: bool) -> (Project, PathBuf) {
+    let (path, origin) = package_repository(name, loom_files, on_github);
+
+    app.post("/projects")
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+
+    (latest_project().await, origin)
+}
+
+/// A repository with a Cargo package at 0.1.0 pushed to its `origin`, and the bare repository its
+/// pushes land in.
+fn package_repository(name: &str, loom_files: &[(&str, &str)], on_github: bool) -> (PathBuf, PathBuf) {
     let path = repository(name);
     let origin = path.with_extension("origin.git");
 
@@ -56,23 +69,22 @@ async fn registered(app: &Application, name: &str, loom_files: &[(&str, &str)], 
     }
     git(&path, &["push", "-q", "origin", "main", "main:stable"]);
 
-    app.post("/projects")
-        .json(json!({ "path": path.display().to_string() }))
-        .await
-        .assert_redirect();
-    let project = Project::query()
+    (path, origin)
+}
+
+async fn latest_project() -> Project {
+    Project::query()
         .order_by(Project::id.desc())
         .first()
         .await
         .unwrap()
-        .unwrap();
-
-    (project, origin)
+        .expect("a Project")
 }
 
 /// An Effort that has already merged, as far as a Release is concerned.
 async fn merged_effort(project: &Project, title: &str, bump: Option<&str>) -> Effort {
     create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: title,
         idea: "",
@@ -159,6 +171,7 @@ async fn a_release_takes_the_largest_bump_of_its_efforts_and_is_tagged_on_the_re
     merged_effort(&project, "Write docs", Some("none")).await;
     merged_effort(&project, "Older work", None).await;
     let unmerged = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Still in review",
         idea: "",
@@ -256,6 +269,7 @@ async fn an_effort_without_a_spec_counts_its_bump_and_its_summary_stands_in_the_
     git(&PathBuf::from(&project.path), &["tag", "v0.1.0"]);
 
     let quick = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Greeting",
         idea: "",
@@ -330,6 +344,7 @@ async fn a_release_whose_gate_fails_holds_merges_back_until_it_is_retried(app: A
 
     // A Release under way holds the Project's merges back.
     let waiting = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Ready to merge",
         idea: "",
@@ -545,6 +560,7 @@ async fn a_failed_release_isnt_retried_once_its_project_no_longer_merges_through
     let config = "merge_via: local\nversioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n";
     let (project, origin) = github_project(&app, "retry-local", &[("config.yaml", config)]).await;
     let release = create!(Release {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         state: state::FAILED,
         version: "0.2.0",
@@ -563,4 +579,41 @@ async fn a_failed_release_isnt_retried_once_its_project_no_longer_merges_through
     let release = Release::find_or_fail(release.id).await.unwrap();
     assert_eq!((release.state.as_str(), release.busy), (state::FAILED, None));
     assert_eq!(git(&origin, &["tag", "--list"]), "");
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+#[laravel::test(app = served)]
+async fn a_release_belongs_to_the_user_who_cut_it(app: Application) {
+    let ada = create!(User::factory() { name: "Ada" }).await.unwrap();
+    let (path, _) = package_repository(
+        "release-owner",
+        &[(
+            "config.yaml",
+            "versioning:
+  files:
+    - path: Cargo.toml
+      kind: cargo
+",
+        )],
+        true,
+    );
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = latest_project().await;
+    merged_effort(&project, "Greeting", Some("minor")).await;
+
+    app.post(format!("/projects/{}/releases", project.id))
+        .acting_as(&ada)
+        .json(json!({}))
+        .await
+        .assert_redirect();
+
+    let release = Release::query().first().await.unwrap().expect("a Release");
+    assert_eq!(release.user_id, ada.id);
 }

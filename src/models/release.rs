@@ -5,6 +5,7 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Release {
     pub id: i64,
+    pub user_id: i64,
     pub project_id: i64,
     pub state: String,
     pub version: String,

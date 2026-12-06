@@ -928,6 +928,7 @@ mod tests {
     fn map() -> Map {
         Map {
             id: 1,
+            user_id: 1,
             project_id: 1,
             title: "Plugins".to_owned(),
             idea: "Let others extend Loom.".to_owned(),

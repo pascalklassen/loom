@@ -1,14 +1,17 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use super::{ChangedFile, Decision, Effort, Map, Profile, Ticket, Triage};
+use super::{ChangedFile, Decision, Effort, Map, Profile, Ticket, Triage, User};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort, a Triage Session
 /// triages one Issue, and a Retro Session looks back on a Chat or an Effort.
 #[model(table = "loom_sessions")]
 pub struct Session {
     pub id: i64,
+    /// The User whose work this is: a Chat's, or the User of the Effort, Map, Triage or Retro.
+    pub user_id: i64,
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
@@ -17,9 +20,6 @@ pub struct Session {
     pub decision_id: Option<i64>,
     /// The Profile the Session started under, which it keeps for good.
     pub profile_id: Option<i64>,
-    /// The User whose work the Session is.
-    #[default]
-    pub user_id: i64,
     pub kind: String,
     pub title: String,
     pub cwd: String,
@@ -44,6 +44,21 @@ pub struct Session {
     pub unpublished_behind: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+pub struct SessionPolicy;
+
+#[policy]
+impl SessionPolicy {
+    /// Only the User whose work a Session is sees it or drives it. Anyone else is told it doesn't
+    /// exist.
+    pub fn drive(user: &User, session: &Session) -> Access {
+        if user.id == session.user_id {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
 }
 
 impl Session {

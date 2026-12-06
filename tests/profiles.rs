@@ -1,14 +1,15 @@
 mod support;
 
 use app::models::session::state;
-use app::models::{Profile, Session, UsageSample};
+use app::models::{Profile, Session, UsageSample, User};
 use app::sessions::SessionHub;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use support::{eventually, latest_session, session_in_state, transcript};
+use support::{database_from_before_ownership, eventually, latest_session, session_in_state, transcript};
 
 async fn profile(name: &str, current: bool) -> Profile {
     create!(Profile {
+        user_id: (User::find_implicit().await.unwrap().id),
         name: name,
         config_dir: (format!("C:/profiles/{name}")),
         current: current,
@@ -157,6 +158,7 @@ fn folder(name: &str) -> std::path::PathBuf {
 
 async fn session_from_before_profiles(claude_session_id: &str) -> Session {
     create!(Session {
+        user_id: (User::find_implicit().await.unwrap().id),
         kind: "chat",
         title: "Before Profiles",
         cwd: "C:/somewhere",
@@ -266,6 +268,27 @@ async fn a_blank_name_is_refused(app: Application) {
         .assert_invalid(&["name"]);
 }
 
+/// The terminal acts for the desktop's one User: on a Served Loom, Users add Profiles in the browser.
+#[laravel::test]
+async fn a_profile_added_in_the_terminal_belongs_to_the_implicit_user(app: Application) {
+    create!(User::factory() { name: "Ada" }).await.unwrap();
+
+    app.command_args([
+        "profile:add",
+        "personal",
+        "--dir",
+        &folder("owned").display().to_string(),
+    ])
+    .await
+    .assert_successful();
+
+    let personal = Profile::first_where(Profile::name.eq("personal"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(personal.user_id, User::find_implicit().await.unwrap().id);
+}
+
 #[laravel::test]
 async fn a_config_dir_is_adopted_by_one_profile_only(app: Application) {
     let config_dir = folder("shared").display().to_string();
@@ -313,6 +336,8 @@ async fn models_and_skills_follow_the_current_profile(app: Application) {
 
 /// Puts the database back as it was before Accounts became Profiles, with what a desktop had.
 async fn database_from_before_the_rename() {
+    database_from_before_ownership().await;
+
     let db = laravel::db::default_connection().unwrap();
     for sql in [
         "alter table profiles rename to accounts",
@@ -381,4 +406,175 @@ async fn accounts_are_gone_from_the_routes_and_the_commands(app: Application) {
         .assert_not_found();
     app.command("account:path").await.assert_failed();
     app.command("account:list").await.assert_failed();
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+        .await
+        .unwrap()
+}
+
+async fn profile_of(user: &User, name: &str, current: bool) -> Profile {
+    create!(Profile {
+        user_id: user.id,
+        name: name,
+        config_dir: (format!("C:/profiles/{}/{name}", user.name)),
+        current: current,
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn each_user_sees_only_their_own_profiles(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    profile_of(&ada, "personal", true).await;
+    profile_of(&grace, "personal", true).await;
+    profile_of(&grace, "work", false).await;
+
+    app.get("/profiles")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .component("Profiles/Index")
+        .has_count("profiles", 1)
+        .equals("profiles.0.config_dir", "C:/profiles/Ada/personal");
+
+    app.get("/projects")
+        .acting_as(&grace)
+        .await
+        .assert_inertia()
+        .has_count("profiles", 2)
+        .equals("profiles.0.name", "personal")
+        .equals("profiles.0.current", true)
+        .equals("profiles.1.name", "work")
+        .has("usage")
+        .has("login");
+
+    app.get("/profiles")
+        .acting_as(&grace)
+        .await
+        .assert_inertia()
+        .has_count("profiles", 2)
+        .equals("profiles.0.config_dir", "C:/profiles/Grace/personal")
+        .equals("profiles.1.config_dir", "C:/profiles/Grace/work");
+}
+
+#[laravel::test(app = served)]
+async fn switching_one_users_current_profile_leaves_the_others_alone(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let ada_personal = profile_of(&ada, "personal", true).await;
+    let ada_work = profile_of(&ada, "work", false).await;
+    let grace_personal = profile_of(&grace, "personal", true).await;
+
+    app.put("/current-profile")
+        .acting_as(&ada)
+        .json(json!({ "profile_id": ada_work.id }))
+        .await
+        .assert_redirect();
+
+    let current = async |profile: &Profile| Profile::find_or_fail(profile.id).await.unwrap().current;
+    assert!(!current(&ada_personal).await);
+    assert!(current(&ada_work).await);
+    assert!(current(&grace_personal).await, "Grace's Current Profile is hers alone");
+}
+
+#[laravel::test(app = served)]
+async fn another_users_profile_is_not_found(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    profile_of(&ada, "personal", true).await;
+    let theirs = profile_of(&grace, "personal", true).await;
+    let path = format!("/profiles/{}", theirs.id);
+    let login = format!("{path}/login");
+
+    app.put(&path)
+        .acting_as(&ada)
+        .json(json!({ "name": "mine now" }))
+        .await
+        .assert_not_found();
+    app.put("/current-profile")
+        .acting_as(&ada)
+        .json(json!({ "profile_id": theirs.id }))
+        .await
+        .assert_not_found();
+    app.post(&login).acting_as(&ada).await.assert_not_found();
+    app.put(&login)
+        .acting_as(&ada)
+        .json(json!({ "code": "abc" }))
+        .await
+        .assert_not_found();
+    app.delete(&login).acting_as(&ada).await.assert_not_found();
+    app.delete(&path).acting_as(&ada).await.assert_not_found();
+
+    let kept = Profile::find_or_fail(theirs.id).await.unwrap();
+    assert_eq!((kept.name.as_str(), kept.current), ("personal", true));
+}
+
+#[laravel::test(app = served)]
+async fn a_session_runs_under_its_users_current_profile(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    profile_of(&grace, "personal", true).await;
+    profile_of(&ada, "personal", false).await;
+    let ada_work = profile_of(&ada, "work", true).await;
+
+    app.post("/chats")
+        .acting_as(&ada)
+        .json(json!({ "prompt": "which profile" }))
+        .await
+        .assert_redirect();
+    let chat = latest_session().await;
+
+    assert_eq!(chat.profile_id, Some(ada_work.id));
+    assert_eq!(reported_config(chat.id, 0).await, "config C:/profiles/Ada/work");
+}
+
+#[laravel::test(app = served)]
+async fn two_users_may_each_name_a_profile_alike(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let ada_work = profile_of(&ada, "work", true).await;
+    profile_of(&grace, "personal", true).await;
+
+    app.put(format!("/profiles/{}", ada_work.id))
+        .acting_as(&ada)
+        .json(json!({ "name": "personal" }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(Profile::find_or_fail(ada_work.id).await.unwrap().name, "personal");
+}
+
+#[laravel::test]
+async fn the_terminal_drives_only_the_implicit_users_profiles(app: Application) {
+    let ada = user("Ada").await;
+    profile_of(&ada, "theirs", true).await;
+    profile("personal", true).await;
+    profile("work", false).await;
+
+    app.command("profile:list")
+        .await
+        .assert_successful()
+        .assert_output_contains("personal")
+        .assert_output_missing("theirs");
+    app.command("profile:use theirs").await.assert_failed();
+    app.command("profile:use work").await.assert_successful();
+    app.command("profile:path")
+        .await
+        .assert_successful()
+        .assert_output_contains("C:/profiles/work");
+    assert!(
+        Profile::first_where(Profile::name.eq("theirs"))
+            .await
+            .unwrap()
+            .unwrap()
+            .current
+    );
 }

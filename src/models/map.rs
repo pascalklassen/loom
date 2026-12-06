@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Map {
     pub id: i64,
+    pub user_id: i64,
     pub project_id: i64,
     pub title: String,
     pub idea: String,

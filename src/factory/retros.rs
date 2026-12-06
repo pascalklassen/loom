@@ -14,7 +14,7 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::gate_run::status as gate_status;
 use crate::models::session::{kind, state as session_state};
 use crate::models::ticket::state as ticket_state;
-use crate::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket, TranscriptEvent};
+use crate::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket, TranscriptEvent, User};
 use crate::sessions::{NewSession, SessionHub};
 
 /// The Tracker of the Project the work was done in.
@@ -107,11 +107,12 @@ impl LookedBackOn {
 
 /// Starts a Retro on the Effort, in whatever state it is: Loom writes its evidence, then opens the
 /// Retro Session in the Project's own folder. The Effort and its Sessions are left as they are.
-pub async fn start_on_effort(effort: &Effort) -> laravel::Result<Session> {
+pub async fn start_on_effort(user: &User, effort: &Effort) -> laravel::Result<Session> {
     let project = Project::find_or_fail(effort.project_id).await?;
     let evidence = effort_evidence(effort, &project).await?;
 
     start(
+        user,
         LookedBackOn::Effort(Box::new(effort.clone())),
         Some(project),
         &effort.slug,
@@ -123,7 +124,7 @@ pub async fn start_on_effort(effort: &Effort) -> laravel::Result<Session> {
 /// Starts a Retro on the Chat, in whatever state it is: Loom writes its Transcript as the evidence,
 /// then opens the Retro Session in the Chat's Project folder, or in a scratch folder of its own when
 /// the Chat has no Project. The Chat's Session is left as it is.
-pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
+pub async fn start_on_chat(user: &User, chat: &Session) -> laravel::Result<Session> {
     if chat.kind != kind::CHAT {
         return Err(laravel::Error::msg("A Retro looks back on a Chat or an Effort."));
     }
@@ -132,6 +133,7 @@ pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
     let evidence = chat_evidence(chat, project.as_ref()).await?;
 
     start(
+        user,
         LookedBackOn::Chat(Box::new(chat.clone())),
         project,
         &format!("chat-{}", chat.id),
@@ -143,6 +145,7 @@ pub async fn start_on_chat(chat: &Session) -> laravel::Result<Session> {
 /// Writes the evidence, opens the Retro Session in the Project's folder or a scratch folder, records
 /// the Retro, and sends the prompt naming the evidence and the targets. Refused with no target.
 async fn start(
+    user: &User,
     looked_back_on: LookedBackOn,
     project: Option<Project>,
     slug: &str,
@@ -182,6 +185,7 @@ async fn start(
     };
     let name = looked_back_on.name();
     let session = efforts::create_session(NewSession {
+        user_id: user.id,
         project_id: project.as_ref().map(|project| project.id),
         effort_id: None,
         ticket_id: None,
@@ -201,6 +205,7 @@ async fn start(
     match &looked_back_on {
         LookedBackOn::Effort(effort) => {
             create!(Retro {
+                user_id: user.id,
                 effort_id: effort.id,
                 session_id: session.id,
             })
@@ -209,6 +214,7 @@ async fn start(
         }
         LookedBackOn::Chat(chat) => {
             create!(Retro {
+                user_id: user.id,
                 chat_session_id: chat.id,
                 session_id: session.id,
             })

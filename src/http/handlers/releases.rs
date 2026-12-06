@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
@@ -7,7 +8,7 @@ use crate::factory::project_config;
 use crate::factory::releases::{self, Override};
 use crate::factory::versioning::{Bump, Version};
 use crate::models::release::state;
-use crate::models::{GateRun, Project, Release};
+use crate::models::{GateRun, Project, Release, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -53,10 +54,14 @@ async fn wanted(project: &Project, input: &Wanted) -> laravel::Result<Override> 
 }
 
 /// Prepares the Project's next Release as a Draft.
-pub async fn store(project: Project, Valid(input): Valid<Wanted>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    Valid(input): Valid<Wanted>,
+) -> laravel::Result<Redirect> {
     let wanted = wanted(&project, &input).await?;
 
-    match releases::cut(&project, wanted).await {
+    match releases::cut(&user, &project, wanted).await {
         Ok(release) => Ok(Redirect::to(format!("/releases/{}", release.id))),
         Err(error) => back(Err(error)),
     }

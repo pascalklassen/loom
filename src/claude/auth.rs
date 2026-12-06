@@ -1,5 +1,5 @@
-//! Claude Code's own login under an Account: whether it has one, and logging in. Claude Code keeps
-//! the login in the Account's config dir, so Loom only asks it and lets it log in.
+//! Claude Code's own login under a Profile: whether it has one, and logging in. Claude Code keeps
+//! the login in the Profile's config dir, so Loom only asks it and lets it log in.
 
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 
 use super::process::command;
 
-/// Where Claude Code is, and the config dir of the Account it runs under. None leaves Loom's own
+/// Where Claude Code is, and the config dir of the Profile it runs under. None leaves Loom's own
 /// environment.
 #[derive(Debug, Clone)]
 pub struct Cli {
@@ -29,7 +29,7 @@ impl Cli {
     }
 }
 
-/// What Claude Code says of the login in an Account's config dir.
+/// What Claude Code says of the login in a Profile's config dir.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Status {
     pub logged_in: bool,

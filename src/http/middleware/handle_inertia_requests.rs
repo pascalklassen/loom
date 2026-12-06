@@ -9,7 +9,7 @@ use crate::factory::efforts;
 use crate::factory::triage::TriageCounts;
 use crate::models::draft::status as draft_status;
 use crate::models::session::{kind, state};
-use crate::models::{Account, Draft, Effort, Project, Session, User};
+use crate::models::{Draft, Effort, Profile, Project, Session, User};
 use crate::sessions::{Logins, SessionHub};
 use crate::updates::Updates;
 
@@ -40,28 +40,28 @@ impl inertia::Middleware for HandleInertiaRequests {
         };
 
         let hub = laravel::resolve::<SessionHub>().await?;
-        let accounts = Account::query().order_by(Account::name.asc()).get().await?;
-        let current = accounts.iter().find(|account| account.current);
+        let profiles = Profile::query().order_by(Profile::name.asc()).get().await?;
+        let current = profiles.iter().find(|profile| profile.current);
 
         let logins = laravel::resolve::<Logins>().await?;
 
-        if accounts.is_empty() {
+        if profiles.is_empty() {
             hub.ask_for_usage(None);
             logins.ask(None);
         }
 
-        for account in &accounts {
-            hub.ask_for_usage(Some(account));
-            logins.ask(Some(account));
+        for profile in &profiles {
+            hub.ask_for_usage(Some(profile));
+            logins.ask(Some(profile));
         }
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
             shell => shell(request),
             sidebar => sidebar().await?,
-            usage => hub.usage(current.map(|account| account.id)),
-            login => logins.login(current.map(|account| account.id)),
-            accounts => switcher(&accounts, &hub, &logins),
+            usage => hub.usage(current.map(|profile| profile.id)),
+            login => logins.login(current.map(|profile| profile.id)),
+            profiles => switcher(&profiles, &hub, &logins),
             user => json!({ "name": user.name }),
             loom => loom_status(&loom).await?,
         })
@@ -93,17 +93,17 @@ fn shell(request: &Request) -> &'static str {
     }
 }
 
-/// Every Account, each with the Usage limit and login Loom last heard of, for the Account switcher.
-fn switcher(accounts: &[Account], hub: &SessionHub, logins: &Logins) -> Value {
-    accounts
+/// Every Profile, each with the Usage limit and login Loom last heard of, for the Profile switcher.
+fn switcher(profiles: &[Profile], hub: &SessionHub, logins: &Logins) -> Value {
+    profiles
         .iter()
-        .map(|account| {
+        .map(|profile| {
             json!({
-                "id": account.id,
-                "name": account.name,
-                "current": account.current,
-                "usage": hub.usage(Some(account.id)),
-                "login": logins.login(Some(account.id)),
+                "id": profile.id,
+                "name": profile.name,
+                "current": profile.current,
+                "usage": hub.usage(Some(profile.id)),
+                "login": logins.login(Some(profile.id)),
             })
         })
         .collect()

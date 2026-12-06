@@ -1,7 +1,7 @@
 mod support;
 
 use app::models::session::state;
-use app::models::{Account, UsageSample};
+use app::models::{Profile, UsageSample};
 use app::sessions::SessionHub;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -16,10 +16,10 @@ async fn chat(app: &Application, prompt: &str) -> i64 {
     latest_session().await.id
 }
 
-async fn account(name: &str, current: bool) -> Account {
-    create!(Account {
+async fn profile(name: &str, current: bool) -> Profile {
+    create!(Profile {
         name: name,
-        config_dir: (format!("C:/accounts/{name}")),
+        config_dir: (format!("C:/profiles/{name}")),
         current: current,
     })
     .await
@@ -145,21 +145,21 @@ async fn loom_learns_what_a_dollar_of_work_uses_of_the_window(app: Application) 
 }
 
 #[laravel::test]
-async fn each_account_has_its_own_usage_limit_and_pages_show_the_current_ones(app: Application) {
-    let personal = account("personal", true).await;
-    let work = account("work", false).await;
+async fn each_profile_has_its_own_usage_limit_and_pages_show_the_current_ones(app: Application) {
+    let personal = profile("personal", true).await;
+    let work = profile("work", false).await;
 
     let session_id = chat(&app, "report usage").await;
     session_in_state(session_id, state::IDLE).await;
 
-    app.put("/current-account")
-        .json(json!({ "account_id": work.id }))
+    app.put("/current-profile")
+        .json(json!({ "profile_id": work.id }))
         .await
         .assert_redirect();
     app.get("/").await.assert_ok();
 
     let hub = app.resolve::<SessionHub>().await;
-    eventually("Claude Code's answer about the work Account's usage", async || {
+    eventually("Claude Code's answer about the work Profile's usage", async || {
         hub.usage(Some(work.id))
             .windows
             .first()
@@ -172,17 +172,17 @@ async fn each_account_has_its_own_usage_limit_and_pages_show_the_current_ones(ap
         .await
         .assert_inertia()
         .equals("usage.windows.0.used", 42.0)
-        .equals("accounts.0.name", "personal")
-        .equals("accounts.0.current", false)
-        .equals("accounts.0.usage.windows.0.used", 50.0)
-        .equals("accounts.1.name", "work")
-        .equals("accounts.1.current", true);
+        .equals("profiles.0.name", "personal")
+        .equals("profiles.0.current", false)
+        .equals("profiles.0.usage.windows.0.used", 50.0)
+        .equals("profiles.1.name", "work")
+        .equals("profiles.1.current", true);
     assert_eq!(hub.usage(Some(personal.id)).windows[0].used, 50.0);
 }
 
 #[laravel::test]
-async fn a_sample_belongs_to_the_account_its_session_ran_under(app: Application) {
-    let personal = account("personal", true).await;
+async fn a_sample_belongs_to_the_profile_its_session_ran_under(app: Application) {
+    let personal = profile("personal", true).await;
 
     let session_id = chat(&app, "report usage").await;
     session_in_state(session_id, state::IDLE).await;
@@ -196,5 +196,5 @@ async fn a_sample_belongs_to_the_account_its_session_ran_under(app: Application)
     })
     .await;
 
-    assert_eq!(sample.account_id, Some(personal.id));
+    assert_eq!(sample.profile_id, Some(personal.id));
 }

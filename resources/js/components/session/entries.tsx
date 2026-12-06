@@ -231,8 +231,8 @@ const noticeStyles: Record<NoticeEntry['level'], { icon: LucideIcon; tone: strin
 
 function Notice({ entry }: { entry: NoticeEntry }) {
     const { icon: Icon, tone } = noticeStyles[entry.level];
-    const accounts = usePage<SharedProps>().props.accounts;
-    const loggedOut = accounts?.find((account) => account.id === entry.login && account.login.state === 'logged_out');
+    const profiles = usePage<SharedProps>().props.profiles;
+    const loggedOut = profiles?.find((profile) => profile.id === entry.login && profile.login.state === 'logged_out');
 
     return (
         <div data-entry="notice" className={cn('flex items-start gap-2 px-1.5 text-xs', tone)}>

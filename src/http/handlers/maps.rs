@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{maps, tracker};
 use crate::models::decision::state as decision_state;
-use crate::models::{Account, Decision, Draft, Effort, Map, Project, Session};
+use crate::models::{Decision, Draft, Effort, Map, Profile, Project, Session};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -67,7 +67,7 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
                 "tracker": config.tracker,
                 "base_branch": config.base_branch,
             }),
-            claude => hub.info(Account::current_id().await?),
+            claude => hub.info(Profile::current_id().await?),
             decisions => charted(&maps::decisions_of(map.id).await?, &config),
             drafts,
             efforts => handed_off(&map).await?,

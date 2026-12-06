@@ -5,7 +5,7 @@ use serde_json::json;
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{changes, efforts, estimates, maps, retros, tracker};
 use crate::models::effort::{route, stage};
-use crate::models::{Account, Draft, Effort, GateRun, Map, Project, Session};
+use crate::models::{Draft, Effort, GateRun, Map, Profile, Project, Session};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -162,7 +162,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "folder": project.is_folder(),
                 "versioned": config.versioning.is_some(),
             }),
-            claude => hub.info(Account::current_id().await?),
+            claude => hub.info(Profile::current_id().await?),
             sessions => sessions_of(&effort).await?,
             drafts,
             tickets => tickets_of(&effort, &config, &hub).await?,

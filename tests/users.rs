@@ -20,7 +20,7 @@ async fn user(email: &str) -> User {
 
 #[laravel::test(app = served)]
 async fn a_served_loom_sends_guests_to_sign_in(app: Application) {
-    for page in ["/", "/projects", "/accounts", "/sessions/1"] {
+    for page in ["/", "/projects", "/profiles", "/sessions/1"] {
         app.get(page).await.assert_redirect_to("/sign-in");
     }
 

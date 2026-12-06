@@ -2,9 +2,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account_logins, accounts, bug_report_projects, chats, current_accounts, decision_reopens, decision_starts, drafts,
-    effort_advances, effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_retros,
-    effort_starts, efforts, events, folders, gate_runs, home, issue_labels, issues, map_errors, maps,
+    bug_report_projects, chats, current_profiles, decision_reopens, decision_starts, drafts, effort_advances,
+    effort_bumps, effort_changes, effort_errors, effort_fixes, effort_merges, effort_retros, effort_starts, efforts,
+    events, folders, gate_runs, home, issue_labels, issues, map_errors, maps, profile_logins, profiles,
     project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals, release_retries,
     releases, session_changes, session_commit_messages, session_commits, session_events, session_interrupts,
     session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions, sign_ins,
@@ -36,13 +36,13 @@ pub fn routes(route: &mut Router) {
 
     route.post("/chats", chats::store);
 
-    route.get("/accounts", accounts::index);
-    route.put("/accounts/{account}", accounts::update);
-    route.delete("/accounts/{account}", accounts::destroy);
-    route.post("/accounts/{account}/login", account_logins::store);
-    route.put("/accounts/{account}/login", account_logins::update);
-    route.delete("/accounts/{account}/login", account_logins::destroy);
-    route.put("/current-account", current_accounts::update);
+    route.get("/profiles", profiles::index);
+    route.put("/profiles/{profile}", profiles::update);
+    route.delete("/profiles/{profile}", profiles::destroy);
+    route.post("/profiles/{profile}/login", profile_logins::store);
+    route.put("/profiles/{profile}/login", profile_logins::update);
+    route.delete("/profiles/{profile}/login", profile_logins::destroy);
+    route.put("/current-profile", current_profiles::update);
 
     route.post("/update/installation", update_installations::store);
     route.delete("/update/installation", update_installations::destroy);

@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { FolderGit2, SquarePen } from 'lucide-react';
 import { LoomLogo } from '@/components/Logo';
-import { AccountSwitcher } from '@/components/AccountSwitcher';
+import { ProfileSwitcher } from '@/components/ProfileSwitcher';
 import { LoginDialog, LoginNotice } from '@/components/Login';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
 import { UpdateNotice } from '@/components/UpdateNotice';
@@ -177,7 +177,7 @@ export function AppSidebar() {
                 <UpdateNotice />
                 <LoginNotice />
                 <LoginDialog />
-                <AccountSwitcher />
+                <ProfileSwitcher />
                 <UsageMeter />
                 <p
                     role="status"

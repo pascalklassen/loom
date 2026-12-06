@@ -11,6 +11,7 @@ pub use pump::shown;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
+use laravel::config::server::Server;
 use laravel::container::singleton;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -959,7 +960,11 @@ async fn launch(session: &Session) -> laravel::Result<Launch> {
     let mcp_directory = std::path::absolute(config.app.storage_path("app/mcp"))?;
     tokio::fs::create_dir_all(&mcp_directory).await?;
     let mcp_config = mcp_directory.join(format!("{}.json", session.id));
-    let endpoint = format!("{}/api/mcp/{}", config.app.url.trim_end_matches('/'), session.mcp_token);
+    let endpoint = format!(
+        "{}/api/mcp/{}",
+        crate::running::loopback_url(config.section::<Server>().port),
+        session.mcp_token
+    );
     tokio::fs::write(
         &mcp_config,
         json!({ "mcpServers": { "loom": { "type": "http", "url": endpoint } } }).to_string(),

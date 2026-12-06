@@ -59,7 +59,7 @@ impl Running {
     }
 
     pub fn url(&self) -> String {
-        format!("http://127.0.0.1:{}", self.port)
+        loopback_url(self.port)
     }
 
     pub async fn answers(&self) -> bool {
@@ -95,6 +95,12 @@ impl Running {
         #[cfg(unix)]
         let _ = std::process::Command::new("kill").args(["-KILL", &pid]).output();
     }
+}
+
+/// Where Loom reaches itself, and Claude Code beside it reaches Loom: on loopback, whatever host it
+/// binds and whatever public `APP_URL` a reverse proxy gives it.
+pub fn loopback_url(port: u16) -> String {
+    format!("http://127.0.0.1:{port}")
 }
 
 pub async fn record(running: Inject<Running>, loom: Section<Loom>) -> laravel::Result<()> {

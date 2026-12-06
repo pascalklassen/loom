@@ -353,6 +353,12 @@ conversation?.on('line', (line) => {
         return result();
     }
 
+    if (text.includes('which mcp')) {
+        const config = JSON.parse(fs.readFileSync(after('--mcp-config'), 'utf8'));
+        assistant({ type: 'text', text: `mcp ${config.mcpServers.loom.url}` });
+        return result();
+    }
+
     if (text.includes('write the notes')) {
         fileTool('Write', { file_path: 'notes.txt', content: 'first\nsecond\nthird\n' });
     }

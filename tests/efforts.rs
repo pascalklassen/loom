@@ -11,7 +11,7 @@ use app::updates::{Update, Updates};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
-use support::{call_tool, eventually, git, plain_folder, repository, session_in_state, transcript};
+use support::{call_tool, eventually, git, plain_folder, repository, session_in_state, transcript, try_git};
 
 /// Registers a repository with the given `.loom` files as a Project and starts an Effort in it.
 async fn start_effort(app: &Application, name: &str, loom_files: &[(&str, &str)]) -> Effort {
@@ -97,16 +97,15 @@ async fn ticket_in_state(effort_id: i64, position: i64, wanted: &str) -> Ticket 
     .await;
     let effort = Effort::find_or_fail(effort_id).await.unwrap();
     let tickets = format!("docs/efforts/{}/tickets/", effort.slug);
-    let files = git(
-        &std::fs::canonicalize(&effort.worktree_path).unwrap(),
-        &["ls-tree", "--name-only", &effort.branch, &tickets],
-    );
-    let file = files
-        .lines()
-        .find(|file| file.starts_with(&format!("{tickets}{position:02}-")))
-        .expect("the Ticket's file");
+    let file = eventually("the Ticket's file", async || {
+        try_on_branch(&effort, &["ls-tree", "--name-only", &effort.branch, &tickets])?
+            .lines()
+            .find(|file| file.starts_with(&format!("{tickets}{position:02}-")))
+            .map(str::to_owned)
+    })
+    .await;
 
-    published_as(&effort, file, wanted).await;
+    published_as(&effort, &file, wanted).await;
 
     ticket
 }
@@ -1502,7 +1501,7 @@ async fn a_spec_is_drafted_sent_back_and_approved(app: Application) {
 /// A Local Tracker file, once the Effort's branch has it in the given status.
 async fn published_as(effort: &Effort, file: &str, status: &str) -> String {
     eventually(&format!("{file} to be published as {status}"), async || {
-        let published = on_branch(effort, file);
+        let published = try_on_branch(effort, &["show", &format!("{}:{file}", effort.branch)])? + "\n";
 
         published
             .contains(&format!(
@@ -1520,6 +1519,13 @@ fn on_branch(effort: &Effort, file: &str) -> String {
     let project = std::fs::canonicalize(&effort.worktree_path).unwrap();
 
     git(&project, &["show", &format!("{}:{file}", effort.branch)]) + "\n"
+}
+
+/// What git reads of the Effort's branch, or nothing while Loom is committing to it.
+fn try_on_branch(effort: &Effort, arguments: &[&str]) -> Option<String> {
+    let project = std::fs::canonicalize(&effort.worktree_path).unwrap();
+
+    try_git(&project, arguments).ok()
 }
 
 #[laravel::test]

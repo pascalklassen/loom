@@ -171,6 +171,32 @@ pub async fn uncommitted(cwd: &str) -> laravel::Result<String> {
     output(cwd, &["status", "--porcelain"]).await
 }
 
+/// The paths `git status` lists as uncommitted or untracked: each untracked file on its own, and
+/// a renamed file under both its paths.
+pub async fn uncommitted_paths(cwd: &str) -> laravel::Result<Vec<String>> {
+    // Not trimmed: the first entry's status may start with a space.
+    let result = run(cwd, &["status", "--porcelain", "-z", "--untracked-files=all"])
+        .await?
+        .ensure_successful()?;
+    let status = result.output();
+
+    let mut paths = Vec::new();
+    let mut entries = status.split('\0').filter(|entry| !entry.is_empty());
+
+    while let Some(entry) = entries.next() {
+        paths.push(entry.get(3..).unwrap_or_default().to_owned());
+
+        // A rename or copy is followed by the path it came from.
+        if matches!(entry.chars().next(), Some('R' | 'C'))
+            && let Some(from) = entries.next()
+        {
+            paths.push(from.to_owned());
+        }
+    }
+
+    Ok(paths)
+}
+
 /// A file whose diff is longer than this keeps only its header and its counts.
 const LARGEST_FILE_DIFF: usize = 1024 * 1024;
 

@@ -1,0 +1,11 @@
+.git
+.env
+.vite
+node_modules
+target
+storage
+public/build
+public/hot
+bootstrap/ssr
+desktop/gen
+.loom/worktrees

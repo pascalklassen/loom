@@ -26,6 +26,10 @@ There is no rollback in the app, since migrations only run forward. To go back t
 
 A Loom you ran from a checkout kept its database in `storage/app/database.sqlite`. Quit it, move that file to `~/.loom/database.sqlite`, and start the app: your Projects, Efforts and Profiles come along. Then give the checkout's `.env` the lines `.env.example` now has (`APP_URL` and `SERVER_PORT` on 7421, and `LOOM_HOME=storage/app/home`), and run `cargo run -- migrate` there for a fresh database of its own.
 
+## Serving it
+
+Loom also runs on a Linux server from a Docker image, `ghcr.io/pascalklassen/loom`, where several people sign in to it from their browsers as Users. [docs/serving.md](docs/serving.md) covers running it, its volume, mounting Projects, a reverse proxy, the first User and upgrading. Users there are not isolated from each other (ADR 0010): only give access to people you would give a shell on that server.
+
 ## Running it from a checkout
 
 To work on Loom itself, run it from a checkout. It needs Rust 1.99 or later, Node 22.18 or later, git, and Claude Code (logged in). The `gh` CLI (logged in) is only needed for Projects on GitHub, Loom's own included.

@@ -617,3 +617,120 @@ async fn a_release_belongs_to_the_user_who_cut_it(app: Application) {
     let release = Release::query().first().await.unwrap().expect("a Release");
     assert_eq!(release.user_id, ada.id);
 }
+
+async fn user(name: &str) -> User {
+    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+        .await
+        .unwrap()
+}
+
+/// A versioned Project on GitHub that `by` registered.
+async fn shared_project(app: &Application, name: &str, by: &User) -> Project {
+    let (path, _) = package_repository(
+        name,
+        &[(
+            "config.yaml",
+            "versioning:\n  files:\n    - path: Cargo.toml\n      kind: cargo\n",
+        )],
+        true,
+    );
+    app.post("/projects")
+        .acting_as(by)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+
+    latest_project().await
+}
+
+async fn release_of(user: &User, project: &Project, state: &str) -> Release {
+    create!(Release {
+        user_id: user.id,
+        project_id: project.id,
+        state: state,
+        version: "0.2.0",
+        bump: "minor",
+        notes: "",
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn every_user_sees_a_projects_releases_but_only_its_user_acts_on_one(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = shared_project(&app, "release-shared", &ada).await;
+    let draft = release_of(&ada, &project, state::DRAFT).await;
+
+    let page = app.get(format!("/releases/{}", draft.id)).acting_as(&grace).await;
+    page.assert_inertia().component("Releases/Show").equals("mine", false);
+    let page = app.get(format!("/projects/{}", project.id)).acting_as(&grace).await;
+    assert_eq!(
+        page.assert_inertia().page().props["releases"]["history"][0]["id"],
+        draft.id
+    );
+
+    app.post(format!("/releases/{}/approval", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    app.put(format!("/releases/{}", draft.id))
+        .acting_as(&grace)
+        .json(json!({ "notes": "Mine now" }))
+        .await
+        .assert_status(403);
+    app.delete(format!("/releases/{}", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    let mut draft = Release::find_or_fail(draft.id).await.unwrap();
+    assert_eq!((draft.state.as_str(), draft.notes.as_str()), (state::DRAFT, ""));
+
+    update!(draft { state: state::FAILED }).await.unwrap();
+    app.post(format!("/releases/{}/retry", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    app.delete(format!("/releases/{}", draft.id))
+        .acting_as(&grace)
+        .await
+        .assert_status(403);
+    assert_eq!(Release::find_or_fail(draft.id).await.unwrap().state, state::FAILED);
+
+    app.delete(format!("/releases/{}", draft.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+    assert_eq!(Release::find_or_fail(draft.id).await.unwrap().state, state::ENDED);
+}
+
+#[laravel::test(app = served)]
+async fn a_second_release_is_refused_while_another_users_is_under_way(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = shared_project(&app, "release-race", &ada).await;
+    merged_effort(&project, "Greeting", Some("minor")).await;
+    release_of(&ada, &project, state::GATING).await;
+
+    let response = app
+        .post(format!("/projects/{}/releases", project.id))
+        .acting_as(&grace)
+        .header("Referer", format!("/projects/{}", project.id))
+        .json(json!({}))
+        .follow_redirects()
+        .await;
+
+    assert_eq!(
+        response.assert_inertia().page().flash["error"],
+        "Release 0.2.0 is still under way."
+    );
+    assert_eq!(
+        Release::query()
+            .filter(Release::project_id.eq(project.id))
+            .count()
+            .await
+            .unwrap(),
+        1
+    );
+}

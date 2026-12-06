@@ -1,5 +1,8 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
+
+use super::User;
 
 /// A numbered version of a Project, cut by the user, bundling the Efforts merged since the last.
 #[model]
@@ -24,6 +27,21 @@ pub struct Release {
     pub published_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+pub struct ReleasePolicy;
+
+#[policy]
+impl ReleasePolicy {
+    /// Every User sees a Release, but only the User who cut it approves, revises, retries or ends
+    /// it, so nobody takes over a half-done Release.
+    pub fn drive(user: &User, release: &Release) -> Access {
+        if user.id == release.user_id {
+            Access::allow()
+        } else {
+            Access::deny("Only the User who cut this Release can act on it.")
+        }
+    }
 }
 
 impl Release {

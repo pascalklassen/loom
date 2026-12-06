@@ -24,7 +24,7 @@ pub use gate_run::GateRun;
 pub use map::{Map, MapPolicy};
 pub use profile::{Profile, ProfilePolicy};
 pub use project::Project;
-pub use release::Release;
+pub use release::{Release, ReleasePolicy};
 pub use retro::Retro;
 pub use session::{Session, SessionPolicy};
 pub use ticket::Ticket;

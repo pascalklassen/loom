@@ -9,8 +9,8 @@ use crate::config::loom::Loom;
 use crate::factory::{checkout, commits, efforts, git, project_config, releases, snapshots};
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
-use crate::models::session::{kind, state};
-use crate::models::{Effort, Map, Profile, Project, Release, Session, User};
+use crate::models::session::kind;
+use crate::models::{Effort, Map, Profile, Project, Release, Session, Triage, User};
 use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
@@ -216,13 +216,11 @@ pub async fn show(
 
 /// Removes the Project from Loom. The repository or folder itself is left alone.
 pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
-    let open = Session::query()
-        .filter(Session::project_id.eq(project.id) & Session::state.ne(state::ENDED))
-        .count()
-        .await?;
-
-    if open > 0 {
-        inertia::flash("error", format!("End this Project's {open} open Sessions first."))?;
+    if project.has_open_work().await? {
+        inertia::flash(
+            "error",
+            "This Project still has open work: its Chats, Efforts, Maps, Triages and Releases must end first.",
+        )?;
 
         return Ok(Redirect::back());
     }
@@ -238,6 +236,14 @@ pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Resu
         .delete()
         .await?;
     Map::query().filter(Map::project_id.eq(project_id)).delete().await?;
+    Triage::query()
+        .filter(Triage::project_id.eq(project_id))
+        .delete()
+        .await?;
+    Release::query()
+        .filter(Release::project_id.eq(project_id))
+        .delete()
+        .await?;
     snapshots::forget(&project).await;
     project.delete().await?;
     hub.changed("projects", project_id, None);

@@ -18,11 +18,13 @@ import type { Artifact, Bump, Gate, GateRun, Release, Versioning } from '@/types
 
 type ShowProps = {
     release: Release;
+    /** Cut by the signed-in User, who alone approves, revises, retries or ends it. */
+    mine: boolean;
     project: { id: number; name: string; base_branch: string };
     versioning: Versioning | null;
     /** The Version the Project is at, while the Release is a Draft. */
     current: string | null;
-    efforts: { id: number; title: string; bump: Bump | null; pr_url: string | null }[];
+    efforts: { id: number; title: string; bump: Bump | null; pr_url: string | null; mine: boolean }[];
     /** The Release Gates and Merge Gates the version commit must pass. */
     gates: Gate[];
     artifacts: Artifact[];
@@ -116,6 +118,7 @@ function DraftEditor({ release, current }: Pick<ShowProps, 'release' | 'current'
 
 export default function Show({
     release,
+    mine,
     project,
     versioning,
     current,
@@ -127,7 +130,7 @@ export default function Show({
 }: ShowProps) {
     const [ending, setEnding] = useState(false);
     const busy = release.busy !== null;
-    const endable = !release.tagged && (release.state === 'draft' || release.state === 'failed');
+    const endable = mine && !release.tagged && (release.state === 'draft' || release.state === 'failed');
     const title = `Release ${release.tag ?? release.version}`;
 
     return (
@@ -147,7 +150,7 @@ export default function Show({
                         End Release…
                     </Button>
                 )}
-                {release.state === 'failed' && (
+                {mine && release.state === 'failed' && (
                     <Button
                         size="sm"
                         disabled={busy}
@@ -157,7 +160,7 @@ export default function Show({
                         Retry
                     </Button>
                 )}
-                {release.state === 'draft' && (
+                {mine && release.state === 'draft' && (
                     <Button
                         size="sm"
                         disabled={busy}
@@ -180,7 +183,10 @@ export default function Show({
             )}
 
             <PageBody>
-                <p className="-mb-4 text-sm text-muted-foreground">{stateDescriptions[release.state]}</p>
+                <p className="-mb-4 text-sm text-muted-foreground">
+                    {stateDescriptions[release.state]}
+                    {!mine && ' Only the User who cut this Release can approve, retry or end it.'}
+                </p>
 
                 {release.fast_forward_failed !== null && (
                     <FastForwardFailed
@@ -233,7 +239,7 @@ export default function Show({
                             : `A ${bumpLabels[release.bump].toLowerCase()} Bump.`
                     }
                 >
-                    {release.state === 'draft' ? (
+                    {mine && release.state === 'draft' ? (
                         <DraftEditor release={release} current={current} />
                     ) : (
                         <div className="rounded-xl border p-4">
@@ -251,12 +257,16 @@ export default function Show({
                         <ul className="divide-y overflow-hidden rounded-xl border">
                             {efforts.map((effort) => (
                                 <li key={effort.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                                    <Link
-                                        href={`/efforts/${effort.id}`}
-                                        className="min-w-0 flex-1 truncate hover:underline"
-                                    >
-                                        {effort.title}
-                                    </Link>
+                                    {effort.mine ? (
+                                        <Link
+                                            href={`/efforts/${effort.id}`}
+                                            className="min-w-0 flex-1 truncate hover:underline"
+                                        >
+                                            {effort.title}
+                                        </Link>
+                                    ) : (
+                                        <span className="min-w-0 flex-1 truncate">{effort.title}</span>
+                                    )}
                                     <span className="shrink-0 text-xs text-muted-foreground">
                                         {effort.bump === null ? 'Patch (no Bump set)' : bumpLabels[effort.bump]}
                                     </span>

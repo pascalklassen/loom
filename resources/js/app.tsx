@@ -6,8 +6,8 @@ import type { SharedProps } from '@/types';
 
 void createInertiaApp({
     serverHead: true,
-    // The Error page stands alone: it may be rendered without the shared props the layout needs.
-    layout: (name) => (name === 'Error' ? undefined : AppLayout),
+    // The Error and SignIn pages stand alone: they may be rendered without the shared props the layout needs.
+    layout: (name) => (name === 'Error' || name === 'SignIn' ? undefined : AppLayout),
     title: (title, page) => {
         const shared: Partial<SharedProps> = page.props;
         return withNeedsYouCount(withAppName(title), shared.sidebar?.needs_you ?? 0);

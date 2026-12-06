@@ -1,9 +1,11 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
-use laravel::{Application, inertia};
+use laravel::{Application, inertia, model};
 
+use crate::config::loom::Loom;
 use crate::factory::{efforts, maps};
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, RequireUser};
+use crate::models::User;
 use crate::sessions::SessionHub;
 use crate::updates::Updates;
 use crate::{routes, running};
@@ -12,6 +14,13 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_auth(|auth, _| {
+            auth.session::<model::Users<User>>();
+        })
+        // A User stays signed in for about a month, unless they sign out.
+        .with_config(|config, _| {
+            config.session.lifetime = 30.days().into();
+        })
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).api(routes::api::routes).health("/up");
         })
@@ -47,6 +56,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
+                web.append(RequireUser);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
@@ -57,6 +67,10 @@ pub fn create() -> Application {
 }
 
 async fn install_waiting_update(updates: Inject<Updates>) -> laravel::Result<()> {
+    if laravel::config().section::<Loom>().served {
+        return Ok(());
+    }
+
     updates.install_if_waiting_and_quiet().await
 }
 

@@ -9,7 +9,7 @@ use crate::factory::efforts;
 use crate::factory::triage::TriageCounts;
 use crate::models::draft::status as draft_status;
 use crate::models::session::{kind, state};
-use crate::models::{Account, Draft, Effort, Project, Session};
+use crate::models::{Account, Draft, Effort, Project, Session, User};
 use crate::sessions::{Logins, SessionHub};
 use crate::updates::Updates;
 
@@ -29,6 +29,15 @@ impl inertia::Middleware for HandleInertiaRequests {
                 .interrupt_all_after_restart()
                 .await?;
         }
+
+        let loom = laravel::config().section::<Loom>().clone();
+        let Some(user) = request.user::<User>().await? else {
+            return Ok(props! {
+                name => laravel::config().app.name.clone(),
+                shell => shell(request),
+                loom => json!({ "version": loom.version(), "served": loom.served }),
+            });
+        };
 
         let hub = laravel::resolve::<SessionHub>().await?;
         let accounts = Account::query().order_by(Account::name.asc()).get().await?;
@@ -53,16 +62,27 @@ impl inertia::Middleware for HandleInertiaRequests {
             usage => hub.usage(current.map(|account| account.id)),
             login => logins.login(current.map(|account| account.id)),
             accounts => switcher(&accounts, &hub, &logins),
-            loom => json!({
-                "version": laravel::config().section::<Loom>().version(),
-                "update": laravel::resolve::<Updates>().await?.shown().await?,
-            }),
+            user => json!({ "name": user.name }),
+            loom => loom_status(&loom).await?,
         })
     }
 
     fn error_page(&self) -> Option<&str> {
         Some("Error")
     }
+}
+
+/// The running Loom's Version, and the Update on offer. A Served Loom has no Updates.
+async fn loom_status(loom: &Loom) -> laravel::Result<Value> {
+    if loom.served {
+        return Ok(json!({ "version": loom.version(), "served": true }));
+    }
+
+    Ok(json!({
+        "version": loom.version(),
+        "served": false,
+        "update": laravel::resolve::<Updates>().await?.shown().await?,
+    }))
 }
 
 /// The desktop app's window marks its user agent, since any browser can open the same server.

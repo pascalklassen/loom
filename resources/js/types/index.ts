@@ -92,8 +92,10 @@ export type SharedProps = {
     name: string;
     /** Whether the page is shown in the desktop app's window or in a browser. */
     shell: 'desktop' | 'browser';
-    /** The running Loom's Version, and the Update it can install. */
-    loom: { version: string; update: LoomUpdate | null };
+    /** The running Loom's Version, and the Update it can install. A Served Loom has no Updates. */
+    loom: { version: string; served: boolean; update?: LoomUpdate | null };
+    /** The User every page acts for: the signed-in User, or a Desktop Loom's implicit User. */
+    user: { name: string };
     sidebar: SidebarData;
     /** The Current Account's Usage limit. */
     usage?: Usage;

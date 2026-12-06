@@ -195,6 +195,19 @@ export function AppSidebar() {
                         'Nothing needs you'
                     )}
                 </p>
+                {loom?.served && page.props.user && (
+                    <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
+                        <span className="truncate">{page.props.user.name}</span>
+                        <Link
+                            href="/sign-in"
+                            method="delete"
+                            as="button"
+                            className="ml-auto shrink-0 hover:text-foreground"
+                        >
+                            Sign out
+                        </Link>
+                    </div>
+                )}
                 {loom && <p className="px-2 pb-1 text-[0.6875rem] text-muted-foreground/70">Loom {loom.version}</p>}
             </SidebarFooter>
             <SidebarRail />

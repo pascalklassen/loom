@@ -90,7 +90,7 @@ impl Installation {
                     slashes(&self.database())
                 ),
             ),
-            ("SESSION_DRIVER", "cookie".to_owned()),
+            ("SESSION_DRIVER", "database".to_owned()),
             ("CACHE_STORE", "memory".to_owned()),
             ("QUEUE_CONNECTION", "sync".to_owned()),
             ("BROADCAST_CONNECTION", "log".to_owned()),

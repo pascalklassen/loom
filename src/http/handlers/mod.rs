@@ -44,6 +44,7 @@ pub mod session_pushes;
 pub mod session_retros;
 pub mod sessions;
 pub mod shutdowns;
+pub mod sign_ins;
 pub mod snapshot_folders;
 pub mod ticket_changes;
 pub mod triages;

@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::factory::project_config::{self, ProjectConfig};
 use crate::factory::{maps, tracker};
 use crate::models::decision::state as decision_state;
-use crate::models::{Decision, Draft, Effort, Map, Profile, Project, Session, User};
+use crate::models::{Decision, Draft, Effort, Map, MapPolicy, Profile, Project, Session, User};
 use crate::sessions::SessionHub;
 
 #[laravel::input]
@@ -34,7 +34,12 @@ pub async fn store(
     }
 }
 
-pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    map: Map,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Page> {
+    user.authorize(MapPolicy::drive, &map).await?;
     let project = Project::find_or_fail(map.project_id).await?;
     let config = project_config::load(&project).await;
     let drafts = Draft::query()
@@ -162,7 +167,8 @@ async fn sessions_of(map: &Map) -> laravel::Result<Vec<serde_json::Value>> {
 }
 
 /// Ends the Map and cleans up after it.
-pub async fn destroy(map: Map) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, map: Map) -> laravel::Result<Redirect> {
+    user.authorize(MapPolicy::drive, &map).await?;
     if map.busy.is_some() {
         return super::back(Err(laravel::Error::msg("Loom is still busy with this Map.")));
     }

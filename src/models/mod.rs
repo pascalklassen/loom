@@ -21,7 +21,7 @@ pub use decision::Decision;
 pub use draft::Draft;
 pub use effort::{Effort, EffortPolicy};
 pub use gate_run::GateRun;
-pub use map::Map;
+pub use map::{Map, MapPolicy};
 pub use profile::{Profile, ProfilePolicy};
 pub use project::Project;
 pub use release::Release;

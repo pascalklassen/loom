@@ -17,14 +17,14 @@ pub struct Decision {
 }
 
 /// Approves a Draft, of an Effort, a Map, a Triage or proposed Issues, or sends it back with the
-/// user's comment.
+/// user's comment. Each Draft's Session is its work's, so only that work's User decides it.
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     draft: Draft,
     Valid(input): Valid<Decision>,
 ) -> laravel::Result<Redirect> {
-    let session = Session::find_or_fail(draft.session_id).await?;
-    user.authorize(SessionPolicy::drive, &session).await?;
+    user.authorize(SessionPolicy::drive, &Session::find_or_fail(draft.session_id).await?)
+        .await?;
     let approve = input.decision == "approve";
 
     if !approve

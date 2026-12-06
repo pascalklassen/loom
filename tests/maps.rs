@@ -2502,3 +2502,186 @@ async fn dismissing_a_maps_error_clears_it_for_good(app: Application) {
     assert_eq!(dismissed.error, None);
     assert_eq!(dismissed.busy, None);
 }
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+        .await
+        .unwrap()
+}
+
+async fn map_of(user: &User, project: &Project, title: &str, slug: &str) -> Map {
+    create!(Map {
+        user_id: user.id,
+        project_id: project.id,
+        title: title,
+        idea: "",
+        slug: slug,
+        branch: (format!("loom/map-{slug}")),
+        worktree_path: "",
+        state: map_state::WAYFINDING,
+        fog: (json!([])),
+        out_of_scope: (json!([])),
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn map_lists_carry_only_the_users_own_maps(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap();
+    map_of(&ada, &project, "Ada's map", "ada").await;
+    map_of(&grace, &project, "Grace's map", "grace").await;
+
+    app.get(format!("/projects/{}", project.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .has_count("maps", 1)
+        .equals("maps.0.title", "Ada's map");
+}
+
+#[laravel::test(app = served)]
+async fn another_users_map_is_not_found_on_show_and_on_every_action(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap();
+    let theirs = map_of(&grace, &project, "Grace's map", "grace").await;
+    update!(Map::query().filter(Map::id.eq(theirs.id)) { error: "Push failed" })
+        .await
+        .unwrap();
+    let session = create!(Session {
+        user_id: grace.id,
+        project_id: project.id,
+        map_id: theirs.id,
+        kind: kind::CHART,
+        title: "Chart",
+        cwd: "C:/widgets",
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(16)),
+        state: state::NEEDS_YOU,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap();
+    let draft = create!(Draft {
+        map_id: theirs.id,
+        session_id: session.id,
+        kind: "map",
+        status: "pending",
+        payload: (json!({})),
+    })
+    .await
+    .unwrap();
+    let open = create!(Decision {
+        map_id: theirs.id,
+        position: 1,
+        title: "Which store",
+        question: "Where do plugins live?",
+        kind: decision_kind::GRILLING,
+        hitl: true,
+        blocked_by: (json!([])),
+        state: decision_state::OPEN,
+    })
+    .await
+    .unwrap();
+    let resolved = create!(Decision {
+        map_id: theirs.id,
+        position: 2,
+        title: "Which format",
+        question: "How are plugins written?",
+        kind: decision_kind::GRILLING,
+        hitl: true,
+        blocked_by: (json!([])),
+        state: decision_state::RESOLVED,
+        answer: "WebAssembly",
+    })
+    .await
+    .unwrap();
+    let map = format!("/maps/{}", theirs.id);
+
+    app.get(&map).acting_as(&ada).await.assert_not_found();
+    app.delete(format!("{map}/error"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("/decisions/{}/start", open.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("/decisions/{}/reopen", resolved.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "reject", "feedback": "Mine now" }))
+        .await
+        .assert_not_found();
+    app.delete(&map).acting_as(&ada).await.assert_not_found();
+
+    let kept = Map::find_or_fail(theirs.id).await.unwrap();
+    assert_eq!(kept.error.as_deref(), Some("Push failed"));
+    assert_eq!(kept.ended_at, None);
+    assert_eq!(Draft::find_or_fail(draft.id).await.unwrap().status, "pending");
+    assert_eq!(
+        Decision::find_or_fail(open.id).await.unwrap().state,
+        decision_state::OPEN
+    );
+    assert_eq!(
+        Decision::find_or_fail(resolved.id).await.unwrap().state,
+        decision_state::RESOLVED
+    );
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_drives_their_own_map(app: Application) {
+    let ada = user("Ada").await;
+    let path = repository("own-map");
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().expect("a Project");
+
+    app.post(format!("/projects/{}/maps", project.id))
+        .acting_as(&ada)
+        .json(json!({ "title": "Plugin system", "idea": "Let users extend Loom." }))
+        .await
+        .assert_redirect();
+    let map = Map::query().first().await.unwrap().expect("a Map");
+    let chart = session_in_state(chart_session(map.id).await.id, state::IDLE).await;
+
+    app.get(format!("/maps/{}", map.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .component("Maps/Show")
+        .equals("map.title", "Plugin system");
+    app.get(format!("/sessions/{}", chart.id))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    app.delete(format!("/maps/{}", map.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+    assert!(settled(map.id).await.ended_at.is_some());
+}

@@ -68,7 +68,7 @@ impl SessionHub {
             }
         }
 
-        self.changed("sessions", session_id);
+        self.changed("sessions", session_id, session.user_id);
 
         Ok(())
     }

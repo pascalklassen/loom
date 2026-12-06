@@ -75,7 +75,8 @@ pub struct EffortPolicy;
 
 #[policy]
 impl EffortPolicy {
-    /// Only the User whose Effort it is sees it or drives it. Anyone else is told it doesn't exist.
+    /// Only the User whose work an Effort is sees it or drives it, and everything under it. Anyone
+    /// else is told it doesn't exist.
     pub fn drive(user: &User, effort: &Effort) -> Access {
         if user.id == effort.user_id {
             Access::allow()

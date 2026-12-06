@@ -763,8 +763,8 @@ async fn doing(release_id: i64, label: &str) -> laravel::Result<()> {
 
 async fn announce(release: &Release) -> laravel::Result<()> {
     let hub = laravel::resolve::<SessionHub>().await?;
-    hub.changed("releases", release.id);
-    hub.changed("projects", release.project_id);
+    hub.changed("releases", release.id, None);
+    hub.changed("projects", release.project_id, None);
 
     Ok(())
 }

@@ -2,8 +2,9 @@ mod support;
 
 use std::path::Path;
 
-use app::models::session::kind;
-use app::models::{Effort, Map, Profile, Project, Release, Retro, Session, Triage, User};
+use app::models::session::{kind, state};
+use app::models::{Draft, Effort, Map, Profile, Project, Release, Retro, Session, Triage, User, WaitingPoint};
+use app::sessions::SessionHub;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use support::{database_from_before_ownership, eventually, git, repository};
@@ -278,4 +279,122 @@ async fn a_desktops_work_and_current_profile_become_the_implicit_users(app: Appl
         .await
         .assert_successful()
         .assert_output_contains("C:/work");
+}
+
+async fn user(name: &str) -> User {
+    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+        .await
+        .unwrap()
+}
+
+async fn widgets() -> Project {
+    create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap()
+}
+
+async fn effort_of(user: &User, project: &Project, title: &str) -> Effort {
+    create!(Effort {
+        user_id: user.id,
+        project_id: project.id,
+        title: title,
+        idea: "",
+        slug: "work",
+        branch: "loom/work",
+        worktree_path: "",
+        stage: "grill",
+    })
+    .await
+    .unwrap()
+}
+
+async fn session_of(user: &User, project: &Project, effort: Option<&Effort>, session_state: &str) -> Session {
+    create!(Session {
+        user_id: user.id,
+        project_id: project.id,
+        effort_id: (effort.map(|effort| effort.id)),
+        kind: (if effort.is_some() { kind::GRILL } else { kind::CHAT }),
+        title: "Work",
+        cwd: "C:/widgets",
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(16)),
+        state: session_state,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn needs_you_counts_only_the_users_own_sessions_waiting_points_and_drafts(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = widgets().await;
+    session_of(&ada, &project, None, state::INTERRUPTED).await;
+    let effort = effort_of(&grace, &project, "Grace's effort").await;
+    let asking = session_of(&grace, &project, Some(&effort), state::NEEDS_YOU).await;
+    create!(WaitingPoint {
+        session_id: asking.id,
+        kind: "permission",
+        status: "pending",
+        payload: (json!({})),
+    })
+    .await
+    .unwrap();
+    let drafting = session_of(&grace, &project, Some(&effort), state::IDLE).await;
+    create!(Draft {
+        effort_id: effort.id,
+        session_id: drafting.id,
+        kind: "spec",
+        status: "pending",
+        payload: (json!({ "title": "Greeting", "body": "Say hello." })),
+    })
+    .await
+    .unwrap();
+
+    app.get("/projects")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .equals("sidebar.needs_you", 1);
+    app.get("/projects")
+        .acting_as(&grace)
+        .await
+        .assert_inertia()
+        .equals("sidebar.needs_you", 2);
+}
+
+#[laravel::test(app = served)]
+async fn live_updates_carry_a_users_work_to_them_alone_and_shared_changes_to_every_user(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = widgets().await;
+    let effort = effort_of(&grace, &project, "Grace's effort").await;
+    let mut changes = app.resolve::<SessionHub>().await.subscribe_to_changes();
+
+    app.delete(format!("/efforts/{}/error", effort.id))
+        .acting_as(&grace)
+        .await
+        .assert_redirect();
+
+    let mut announced = Vec::new();
+    while let Ok(change) = changes.try_recv() {
+        announced.push(change);
+    }
+    let effort_change = announced
+        .iter()
+        .find(|change| change.topic == "efforts" && change.id == effort.id)
+        .expect("the Effort announced as changed");
+    let project_change = announced
+        .iter()
+        .find(|change| change.topic == "projects" && change.id == project.id)
+        .expect("the Project announced as changed");
+
+    assert!(effort_change.is_for(grace.id));
+    assert!(!effort_change.is_for(ada.id));
+    assert!(project_change.is_for(grace.id));
+    assert!(project_change.is_for(ada.id));
 }

@@ -132,7 +132,7 @@ async fn recount(project_id: i64) {
     if counts.set(project_id, count)
         && let Ok(hub) = hub().await
     {
-        hub.changed("projects", project_id);
+        hub.changed("projects", project_id, None);
     }
 }
 
@@ -208,7 +208,7 @@ pub async fn listing(project: &Project, viewer: &User) -> laravel::Result<Value>
         .await?
         .set(project.id, needs_triage.len())
     {
-        hub().await?.changed("projects", project.id);
+        hub().await?.changed("projects", project.id, None);
     }
 
     Ok(json!({ "needs_triage": needs_triage, "ready": ready }))
@@ -364,7 +364,7 @@ pub async fn relabel(
         .await?;
     }
 
-    hub().await?.changed("projects", project.id);
+    hub().await?.changed("projects", project.id, None);
 
     Ok(())
 }
@@ -502,8 +502,8 @@ pub async fn start(user: &User, project: &Project, number: i64) -> laravel::Resu
     .await?;
 
     update!(Triage::query().filter(Triage::id.eq(triage.id)) { session_id: session.id }).await?;
-    hub.changed("triages", triage.id);
-    hub.changed("projects", project.id);
+    hub.changed("triages", triage.id, triage.user_id);
+    hub.changed("projects", project.id, None);
 
     let prompt = format!(
         "/{skill} #{number} {title}\n\n\
@@ -634,8 +634,8 @@ pub async fn outcome_submitted(session: &Session, outcome: Outcome) -> laravel::
         "info",
     )
     .await?;
-    hub.changed("triages", triage.id);
-    hub.changed("projects", triage.project_id);
+    hub.changed("triages", triage.id, triage.user_id);
+    hub.changed("projects", triage.project_id, None);
 
     Ok(Ok(()))
 }
@@ -717,7 +717,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
                     .await?;
             }
 
-            hub().await?.changed("projects", project.id);
+            hub().await?.changed("projects", project.id, None);
 
             Ok(())
         }
@@ -873,8 +873,8 @@ async fn wind_down(triage: &Triage, project: &Project, notice: &str) -> laravel:
     }
 
     git::remove_worktree(project.repository(), &triage.worktree_path, &triage.branch).await;
-    hub.changed("triages", triage.id);
-    hub.changed("projects", project.id);
+    hub.changed("triages", triage.id, triage.user_id);
+    hub.changed("projects", project.id, None);
 
     Ok(())
 }
@@ -886,16 +886,17 @@ async fn step(
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
+    let owner = Triage::find_or_fail(triage_id).await?.user_id;
     update!(Triage::query().filter(Triage::id.eq(triage_id)) { busy: label, error: None::<String> }).await?;
     let hub = hub().await?;
-    hub.changed("triages", triage_id);
+    hub.changed("triages", triage_id, owner);
 
     laravel::task::background(async move {
         let outcome = work.await;
         let error = outcome.as_ref().err().map(|error| format!("{label} failed: {error}"));
 
         update!(Triage::query().filter(Triage::id.eq(triage_id)) { busy: None::<String>, error: error }).await?;
-        hub.changed("triages", triage_id);
+        hub.changed("triages", triage_id, owner);
 
         outcome
     })

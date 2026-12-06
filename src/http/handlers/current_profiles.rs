@@ -21,7 +21,7 @@ pub async fn update(
     user.authorize(ProfilePolicy::manage, &profile).await?;
 
     profile.make_current().await?;
-    hub.changed("profiles", profile.id);
+    hub.changed("profiles", profile.id, profile.user_id);
 
     Ok(Redirect::back())
 }

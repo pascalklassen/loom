@@ -281,6 +281,6 @@ async fn ask_claude_code(profile_id: Option<i64>, cli: &Cli) {
 
 async fn announce(profile_id: Option<i64>) {
     if let Ok(hub) = laravel::resolve::<SessionHub>().await {
-        hub.changed("profiles", profile_id.unwrap_or(0));
+        hub.changed("profiles", profile_id.unwrap_or(0), super::owner_of(profile_id).await);
     }
 }

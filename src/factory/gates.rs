@@ -35,13 +35,19 @@ pub enum Checked {
 
 impl Checked {
     /// Tells the pages that what this names changed.
-    pub fn announce(self, hub: &SessionHub) {
+    pub async fn announce(self, hub: &SessionHub) -> laravel::Result<()> {
         match self {
-            Self::Effort { effort_id, .. } => hub.changed("efforts", effort_id),
-            Self::Release(release_id) => hub.changed("releases", release_id),
-            Self::Map(map_id) => hub.changed("maps", map_id),
-            Self::Triage(triage_id) => hub.changed("triages", triage_id),
+            Self::Effort { effort_id, .. } => {
+                hub.changed("efforts", effort_id, Effort::find_or_fail(effort_id).await?.user_id);
+            }
+            Self::Release(release_id) => hub.changed("releases", release_id, None),
+            Self::Map(map_id) => hub.changed("maps", map_id, Map::find_or_fail(map_id).await?.user_id),
+            Self::Triage(triage_id) => {
+                hub.changed("triages", triage_id, Triage::find_or_fail(triage_id).await?.user_id);
+            }
         }
+
+        Ok(())
     }
 
     /// Keeps why the checkout's Base branch couldn't be Fast-forwarded after this landed, or
@@ -120,7 +126,7 @@ pub async fn run(
             head_sha: head_sha.clone(),
         })
         .await?;
-        checked.announce(&hub);
+        checked.announce(&hub).await?;
 
         let seconds = timeout_seconds(&gate.timeout).unwrap_or(600);
         let mut process = Process::shell(gate.run.clone()).path(cwd);
@@ -173,7 +179,7 @@ pub async fn run(
             finished_at: laravel::now()
         })
         .await?;
-        checked.announce(&hub);
+        checked.announce(&hub).await?;
 
         let passed = run.status == status::PASSED;
         runs.push(run);

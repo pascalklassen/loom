@@ -1,5 +1,8 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
+
+use super::User;
 
 /// Work too big and foggy for one Effort, charted as Decisions in its own branch and Worktree,
 /// and handed off as Efforts once the way is clear.
@@ -32,6 +35,21 @@ pub struct Map {
     pub fast_forward_failed: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+pub struct MapPolicy;
+
+#[policy]
+impl MapPolicy {
+    /// Only the User whose work a Map is sees it or drives it, and everything under it. Anyone
+    /// else is told it doesn't exist.
+    pub fn drive(user: &User, map: &Map) -> Access {
+        if user.id == map.user_id {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
 }
 
 impl Map {

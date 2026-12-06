@@ -136,7 +136,7 @@ async fn sidebar(user: &User) -> laravel::Result<Value> {
         let mut project_efforts = Vec::new();
 
         for effort in Effort::query()
-            .filter(Effort::project_id.eq(project.id))
+            .filter(Effort::user_id.eq(user.id) & Effort::project_id.eq(project.id))
             .order_by(Effort::id.desc())
             .get()
             .await?
@@ -158,14 +158,30 @@ async fn sidebar(user: &User) -> laravel::Result<Value> {
         }));
     }
 
-    let waiting_sessions = Session::query()
-        .filter(Session::state.is_in([state::NEEDS_YOU, state::INTERRUPTED]))
-        .count()
-        .await?;
-    let waiting_drafts = Draft::query()
-        .filter(Draft::status.eq(draft_status::PENDING))
-        .count()
-        .await?;
+    Ok(json!({ "chats": chats, "projects": listed, "needs_you": needs_you(user).await? }))
+}
 
-    Ok(json!({ "chats": chats, "projects": listed, "needs_you": waiting_sessions + waiting_drafts }))
+/// The User's own Sessions that wait on them, Waiting points and all, and their pending Drafts.
+async fn needs_you(user: &User) -> laravel::Result<usize> {
+    let waiting_sessions = Session::query()
+        .filter(Session::user_id.eq(user.id) & Session::state.is_in([state::NEEDS_YOU, state::INTERRUPTED]))
+        .count()
+        .await?;
+    let pending = Draft::query()
+        .filter(Draft::status.eq(draft_status::PENDING))
+        .get()
+        .await?;
+    let theirs: Vec<i64> = Session::query()
+        .filter(Session::user_id.eq(user.id) & Session::id.is_in(pending.iter().map(|draft| draft.session_id)))
+        .get()
+        .await?
+        .into_iter()
+        .map(|session| session.id)
+        .collect();
+    let waiting_drafts = pending
+        .iter()
+        .filter(|draft| theirs.contains(&draft.session_id))
+        .count();
+
+    Ok(waiting_sessions as usize + waiting_drafts)
 }

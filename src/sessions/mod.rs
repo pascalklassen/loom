@@ -41,6 +41,15 @@ pub struct StreamItem {
 pub struct Changed {
     pub topic: &'static str,
     pub id: i64,
+    /// Whose work changed, or none when every User may see it, as with Projects and Releases.
+    #[serde(skip)]
+    pub user_id: Option<i64>,
+}
+
+impl Changed {
+    pub fn is_for(&self, user_id: i64) -> bool {
+        self.user_id.is_none_or(|owner| owner == user_id)
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -230,7 +239,7 @@ impl SessionHub {
         })
         .await?;
 
-        self.changed("sessions", session.id);
+        self.changed("sessions", session.id, session.user_id);
 
         Ok(session)
     }
@@ -541,8 +550,12 @@ impl SessionHub {
         self.changes.subscribe()
     }
 
-    pub fn changed(&self, topic: &'static str, id: i64) {
-        let _ = self.changes.send(Changed { topic, id });
+    pub fn changed(&self, topic: &'static str, id: i64, user_id: impl Into<Option<i64>>) {
+        let _ = self.changes.send(Changed {
+            topic,
+            id,
+            user_id: user_id.into(),
+        });
     }
 
     /// What Loom knows about Claude Code under a Profile: its version, models and Skills. Until a
@@ -650,6 +663,7 @@ impl SessionHub {
     pub(crate) fn record_usage(
         &self,
         profile_id: Option<i64>,
+        owner: Option<i64>,
         windows: Vec<protocol::UsageWindow>,
         on_credits: Option<bool>,
     ) -> bool {
@@ -690,7 +704,7 @@ impl SessionHub {
         }
 
         drop(profiles);
-        self.changed("usage", 0);
+        self.changed("usage", 0, owner);
 
         on_credits == Some(true) && !was_on_credits
     }
@@ -839,10 +853,10 @@ impl SessionHub {
         Ok(())
     }
 
-    pub(crate) fn remember(&self, profile_id: Option<i64>, info: ClaudeInfo) {
+    pub(crate) fn remember(&self, profile_id: Option<i64>, owner: Option<i64>, info: ClaudeInfo) {
         self.info.lock().expect("claude info").insert(profile_id, info);
         self.probing.lock().expect("probing").remove(&profile_id);
-        self.changed("claude", 0);
+        self.changed("claude", 0, owner);
     }
 
     /// The probe found nothing, so the next page that asks may try again.
@@ -897,14 +911,14 @@ impl SessionHub {
             "state",
             json!({ "state": session.state, "permission_mode": session.permission_mode }),
         );
-        self.changed("sessions", session_id);
+        self.changed("sessions", session_id, session.user_id);
 
         if let Some(effort_id) = session.effort_id {
-            self.changed("efforts", effort_id);
+            self.changed("efforts", effort_id, session.user_id);
         }
 
         if let Some(map_id) = session.map_id {
-            self.changed("maps", map_id);
+            self.changed("maps", map_id, session.user_id);
         }
 
         Ok(())
@@ -926,6 +940,16 @@ impl From<TranscriptEvent> for StreamItem {
             at: serde_json::to_value(event.created_at).unwrap_or_default(),
         }
     }
+}
+
+/// The User whose Profile this is. No Profile means the machine's own Claude Code login, which is
+/// no one User's.
+pub(crate) async fn owner_of(profile_id: Option<i64>) -> Option<i64> {
+    Profile::find(profile_id?)
+        .await
+        .ok()
+        .flatten()
+        .map(|profile| profile.user_id)
 }
 
 fn now() -> Value {

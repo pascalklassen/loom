@@ -151,17 +151,17 @@ async fn handle(
             success: true,
             response,
         } if request_id == INITIALIZE => {
-            let profile_id = Session::find_or_fail(session_id).await?.profile_id;
-            hub.remember(profile_id, claude_info(&response));
+            let session = Session::find_or_fail(session_id).await?;
+            hub.remember(session.profile_id, Some(session.user_id), claude_info(&response));
         }
         Incoming::ModeChanged { permission_mode } => {
             update!(Session::query().filter(Session::id.eq(session_id)) { permission_mode: permission_mode }).await?;
             hub.publish_state(session_id).await?;
         }
         Incoming::Usage { windows, on_credits } => {
-            let profile_id = Session::find_or_fail(session_id).await?.profile_id;
+            let session = Session::find_or_fail(session_id).await?;
 
-            if hub.record_usage(profile_id, windows, Some(on_credits)) {
+            if hub.record_usage(session.profile_id, Some(session.user_id), windows, Some(on_credits)) {
                 hub.notice(
                     session_id,
                     "The Usage limit is reached, so this Session now runs on Usage credits.",
@@ -219,7 +219,7 @@ async fn handle(
             let refused = std::mem::take(&mut turn.refused);
 
             if !is_error && logins.accepted(session.profile_id) {
-                hub.changed("profiles", session.profile_id.unwrap_or(0));
+                hub.changed("profiles", session.profile_id.unwrap_or(0), session.user_id);
             }
 
             if session.state != state::ENDED {
@@ -255,7 +255,7 @@ async fn refused(hub: &SessionHub, logins: &Logins, session_id: i64) -> laravel:
     };
 
     logins.refused(session.profile_id);
-    hub.changed("profiles", session.profile_id.unwrap_or(0));
+    hub.changed("profiles", session.profile_id.unwrap_or(0), session.user_id);
 
     let text = match &profile {
         Some(profile) => format!(
@@ -522,7 +522,7 @@ pub async fn ask_for_usage(profile_id: Option<i64>, config_dir: Option<std::path
     };
 
     if let Some(windows) = asked.await {
-        hub.record_usage(profile_id, windows, None);
+        hub.record_usage(profile_id, super::owner_of(profile_id).await, windows, None);
     }
 }
 
@@ -566,7 +566,7 @@ pub async fn probe(profile_id: Option<i64>) {
     };
 
     match asked.await {
-        Some(info) => hub.remember(profile_id, info),
+        Some(info) => hub.remember(profile_id, super::owner_of(profile_id).await, info),
         None => hub.probe_failed(profile_id),
     }
 }

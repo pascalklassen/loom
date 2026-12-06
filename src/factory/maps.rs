@@ -85,8 +85,8 @@ pub async fn start(user: &User, project: &Project, title: &str, idea: &str) -> l
     .await?;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
-    hub.changed("projects", project.id);
+    hub.changed("maps", map.id, map.user_id);
+    hub.changed("projects", project.id, None);
 
     let session = open_session(
         &map,
@@ -167,7 +167,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
 
     // Published before any Decision is cut from the Map's branch, so each starts with the files.
     tracker::map_changed(map.id, &format!("docs: publish the Map of {}", map.title)).await;
-    hub().await?.changed("maps", map.id);
+    hub().await?.changed("maps", map.id, map.user_id);
 
     schedule(map.id).await
 }
@@ -355,8 +355,8 @@ async fn done(mut map: Map, project: &Project) -> laravel::Result<()> {
     wind_down(&map, project, "Loom handed the Map off, so it is done.").await?;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
-    hub.changed("projects", map.project_id);
+    hub.changed("maps", map.id, map.user_id);
+    hub.changed("projects", map.project_id, None);
 
     Ok(())
 }
@@ -481,7 +481,7 @@ async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
         }
     }
 
-    hub().await?.changed("maps", map_id);
+    hub().await?.changed("maps", map_id, map.user_id);
 
     Ok(())
 }
@@ -514,8 +514,8 @@ async fn hand_off(mut map: Map, config: &ProjectConfig, decisions: &[Decision]) 
     tracker::map_changed(map.id, &format!("docs: the Map of {} hands off", map.title)).await;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
-    hub.changed("projects", map.project_id);
+    hub.changed("maps", map.id, map.user_id);
+    hub.changed("projects", map.project_id, None);
 
     let resolved: Vec<String> = decisions
         .iter()
@@ -638,7 +638,7 @@ async fn begin(
     .await?;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
+    hub.changed("maps", map.id, map.user_id);
 
     let reopened = decision
         .answer
@@ -776,7 +776,9 @@ pub async fn decision_resolved(decision: &Decision, resolution: Resolution) -> l
             let message = format!("Loom couldn't resolve the Decision: {error}");
 
             update!(Map::query().filter(Map::id.eq(map_id)) { error: message }).await?;
-            hub().await?.changed("maps", map_id);
+            hub()
+                .await?
+                .changed("maps", map_id, Map::find_or_fail(map_id).await?.user_id);
         }
 
         resolved
@@ -802,6 +804,7 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
         return Err(laravel::Error::msg("the Decision has no Worktree"));
     };
 
+    let owner = map.user_id;
     let project = Project::find_or_fail(map.project_id).await?;
     let hub = hub().await?;
     let mut note_path = None;
@@ -896,7 +899,7 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
     git::remove_worktree(project.repository(), &worktree, &branch).await;
 
     // A Decision whose blockers are now all settled joins the frontier, and an AFK one starts.
-    hub.changed("maps", decision.map_id);
+    hub.changed("maps", decision.map_id, owner);
 
     schedule_locked(decision.map_id).await
 }
@@ -1008,7 +1011,7 @@ pub async fn reopen(decision_id: i64) -> laravel::Result<()> {
     })
     .await?;
     tracker::decision_reopened(&decision, &format!("docs: {} is open again", decision.title)).await;
-    hub().await?.changed("maps", map.id);
+    hub().await?.changed("maps", map.id, map.user_id);
 
     // Open again, a reopened AFK Decision starts by itself like any other on the frontier.
     schedule_locked(map.id).await
@@ -1055,16 +1058,17 @@ async fn step(
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
+    let owner = Map::find_or_fail(map_id).await?.user_id;
     update!(Map::query().filter(Map::id.eq(map_id)) { busy: label, error: None::<String> }).await?;
     let hub = hub().await?;
-    hub.changed("maps", map_id);
+    hub.changed("maps", map_id, owner);
 
     laravel::task::background(async move {
         let outcome = work.await;
         let error = outcome.as_ref().err().map(|error| format!("{label} failed: {error}"));
 
         update!(Map::query().filter(Map::id.eq(map_id)) { busy: None::<String>, error: error }).await?;
-        hub.changed("maps", map_id);
+        hub.changed("maps", map_id, owner);
 
         outcome
     })

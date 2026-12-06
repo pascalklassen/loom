@@ -38,7 +38,7 @@ function range(low: number, high: number): string {
     return from === to ? `~${from}%` : `~${from}–${to}%`;
 }
 
-/** The fullest window of an Account's Usage limit in a few characters, such as "5h 42%". */
+/** The fullest window of a Profile's Usage limit in a few characters, such as "5h 42%". */
 export function usageSummary(usage: Usage): string {
     const fullest = [...usage.windows].sort((left, right) => right.used - left.used)[0];
 
@@ -60,7 +60,7 @@ export function estimateText(estimate: UsageEstimate): string {
  * What the Tickets together are guessed to use, next to what is left of that window. Null until
  * every Ticket has an estimate, since a partial total would read as smaller than it is.
  */
-export function totalEstimateText(estimates: (UsageEstimate | null)[], usage: Usage | undefined): string | null {
+export function totalEstimateText(estimates: (UsageEstimate | null)[], usage: Usage | null | undefined): string | null {
     if (estimates.length === 0 || estimates.some((estimate) => estimate === null)) {
         return null;
     }

@@ -55,11 +55,11 @@ function WindowBar({ window }: { window: UsageWindow }) {
     );
 }
 
-/** How much of the Usage limit is used, one bar per window the account has. */
+/** How much of the Usage limit is used, one bar per window the profile has. */
 export function UsageMeter() {
     const { usage } = usePage<SharedProps>().props;
 
-    if (usage === undefined) {
+    if (usage == null) {
         return null;
     }
 
@@ -87,7 +87,7 @@ export function UsageMeter() {
 export function UsageWarning({ className }: { className?: string }) {
     const { usage } = usePage<SharedProps>().props;
     const fullest =
-        usage === undefined ? null : ([...usage.windows].sort((left, right) => right.used - left.used)[0] ?? null);
+        usage == null ? null : ([...usage.windows].sort((left, right) => right.used - left.used)[0] ?? null);
 
     if (fullest === null || fullest.used < warnAt || usage?.on_credits) {
         return null;

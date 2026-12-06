@@ -5,8 +5,8 @@ use std::path::Path;
 use app::models::decision::{kind as decision_kind, state as decision_state};
 use app::models::map::state as map_state;
 use app::models::session::{kind, state};
-use app::models::{Decision, Draft, Effort, Map, Project, Session};
-use laravel::model::update;
+use app::models::{Decision, Draft, Effort, Map, Project, Session, User};
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::{call_tool, eventually, git, latest_session, plain_folder, repository, session_in_state, transcript};
@@ -2177,6 +2177,31 @@ async fn approving_the_efforts_merges_the_maps_documents_into_the_base_branch_an
 }
 
 #[laravel::test]
+async fn the_efforts_a_map_hands_off_and_their_sessions_are_the_maps_users(app: Application) {
+    let (map, hand_off) = handed_off(&app, "hand-over-owner").await;
+    let ada = create!(User::factory() { name: "Ada" }).await.unwrap();
+    update!(Map::query().filter(Map::id.eq(map.id)) { user_id: ada.id })
+        .await
+        .unwrap();
+
+    approve_efforts(
+        &app,
+        &map,
+        &hand_off,
+        json!([
+            proposed("Plugin loader", "quick", &["Plugin API shape"], &[]),
+            proposed("Manifest checks", "quick", &["Plugin manifest"], &[1]),
+        ]),
+    )
+    .await;
+
+    let loader = effort_titled(map.id, "Plugin loader").await;
+    let checks = effort_titled(map.id, "Manifest checks").await;
+    assert_eq!((loader.user_id, checks.user_id), (ada.id, ada.id));
+    assert_eq!(first_session_of(loader.id).await.user_id, ada.id);
+}
+
+#[laravel::test]
 async fn a_failing_merge_gate_merges_nothing_and_creates_no_efforts(app: Application) {
     let (map, hand_off) = handing_off_with_every_kind(
         &app,
@@ -2476,4 +2501,279 @@ async fn dismissing_a_maps_error_clears_it_for_good(app: Application) {
     let dismissed = Map::find_or_fail(map.id).await.unwrap();
     assert_eq!(dismissed.error, None);
     assert_eq!(dismissed.busy, None);
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    support::with_profile(
+        create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+            .await
+            .unwrap(),
+    )
+    .await
+}
+
+async fn map_of(user: &User, project: &Project, title: &str, slug: &str) -> Map {
+    create!(Map {
+        user_id: user.id,
+        project_id: project.id,
+        title: title,
+        idea: "",
+        slug: slug,
+        branch: (format!("loom/map-{slug}")),
+        worktree_path: "",
+        state: map_state::WAYFINDING,
+        fog: (json!([])),
+        out_of_scope: (json!([])),
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn map_lists_carry_only_the_users_own_maps(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap();
+    map_of(&ada, &project, "Ada's map", "ada").await;
+    map_of(&grace, &project, "Grace's map", "grace").await;
+
+    app.get(format!("/projects/{}", project.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .has_count("maps", 1)
+        .equals("maps.0.title", "Ada's map");
+}
+
+#[laravel::test(app = served)]
+async fn another_users_map_is_not_found_on_show_and_on_every_action(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap();
+    let theirs = map_of(&grace, &project, "Grace's map", "grace").await;
+    update!(Map::query().filter(Map::id.eq(theirs.id)) { error: "Push failed" })
+        .await
+        .unwrap();
+    let session = create!(Session {
+        user_id: grace.id,
+        project_id: project.id,
+        map_id: theirs.id,
+        kind: kind::CHART,
+        title: "Chart",
+        cwd: "C:/widgets",
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(16)),
+        state: state::NEEDS_YOU,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap();
+    let draft = create!(Draft {
+        map_id: theirs.id,
+        session_id: session.id,
+        kind: "map",
+        status: "pending",
+        payload: (json!({})),
+    })
+    .await
+    .unwrap();
+    let open = create!(Decision {
+        map_id: theirs.id,
+        position: 1,
+        title: "Which store",
+        question: "Where do plugins live?",
+        kind: decision_kind::GRILLING,
+        hitl: true,
+        blocked_by: (json!([])),
+        state: decision_state::OPEN,
+    })
+    .await
+    .unwrap();
+    let resolved = create!(Decision {
+        map_id: theirs.id,
+        position: 2,
+        title: "Which format",
+        question: "How are plugins written?",
+        kind: decision_kind::GRILLING,
+        hitl: true,
+        blocked_by: (json!([])),
+        state: decision_state::RESOLVED,
+        answer: "WebAssembly",
+    })
+    .await
+    .unwrap();
+    let map = format!("/maps/{}", theirs.id);
+
+    app.get(&map).acting_as(&ada).await.assert_not_found();
+    app.delete(format!("{map}/error"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("/decisions/{}/start", open.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("/decisions/{}/reopen", resolved.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "reject", "feedback": "Mine now" }))
+        .await
+        .assert_not_found();
+    app.delete(&map).acting_as(&ada).await.assert_not_found();
+
+    let kept = Map::find_or_fail(theirs.id).await.unwrap();
+    assert_eq!(kept.error.as_deref(), Some("Push failed"));
+    assert_eq!(kept.ended_at, None);
+    assert_eq!(Draft::find_or_fail(draft.id).await.unwrap().status, "pending");
+    assert_eq!(
+        Decision::find_or_fail(open.id).await.unwrap().state,
+        decision_state::OPEN
+    );
+    assert_eq!(
+        Decision::find_or_fail(resolved.id).await.unwrap().state,
+        decision_state::RESOLVED
+    );
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_drives_their_own_map(app: Application) {
+    let ada = user("Ada").await;
+    let path = repository("own-map");
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().expect("a Project");
+
+    app.post(format!("/projects/{}/maps", project.id))
+        .acting_as(&ada)
+        .json(json!({ "title": "Plugin system", "idea": "Let users extend Loom." }))
+        .await
+        .assert_redirect();
+    let map = Map::query().first().await.unwrap().expect("a Map");
+    let chart = session_in_state(chart_session(map.id).await.id, state::IDLE).await;
+
+    app.get(format!("/maps/{}", map.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .component("Maps/Show")
+        .equals("map.title", "Plugin system");
+    app.get(format!("/sessions/{}", chart.id))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+
+    app.delete(format!("/maps/{}", map.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+    assert!(settled(map.id).await.ended_at.is_some());
+}
+
+/// Each command the fake GitHub logged as changing it, as its first two words and the token it ran with.
+fn github_ran_with(checkout: &Path) -> Vec<(String, Value)> {
+    let github: Value =
+        serde_json::from_str(&std::fs::read_to_string(checkout.join(".git/fake-github.json")).unwrap()).unwrap();
+
+    github["log"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|logged| {
+            let args = logged["args"].as_array().unwrap();
+            let command = format!("{} {}", args[0].as_str().unwrap(), args[1].as_str().unwrap());
+
+            (command, logged["token"].clone())
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn a_maps_documents_go_out_and_merge_with_its_users_token(app: Application) {
+    let (map, hand_off) = handed_off(&app, "hand-over-token").await;
+    let ada = create!(User::factory() { name: "Ada", email: "ada@example.com" })
+        .await
+        .unwrap();
+    update!(User::query().filter(User::id.eq(ada.id)) { github_token: Some("ghp_ada") })
+        .await
+        .unwrap();
+    update!(Map::query().filter(Map::id.eq(map.id)) { user_id: ada.id })
+        .await
+        .unwrap();
+
+    // Put the Project on (fake) GitHub, so the Map's documents merge through a pull request, whose
+    // pushes land in a bare repository beside it and note the token git ran with.
+    let project = Project::find_or_fail(map.project_id).await.unwrap();
+    let checkout = Path::new(&project.path);
+    let origin = checkout.with_extension("origin.git");
+    git(
+        checkout,
+        &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()],
+    );
+    let github = "git@github.com:acme/widgets.git";
+    git(checkout, &["remote", "add", "origin", github]);
+    git(
+        checkout,
+        &["config", &format!("url.{}.pushInsteadOf", origin.display()), github],
+    );
+    git(checkout, &["config", "core.sshCommand", "false"]);
+    git(checkout, &["push", "-q", "origin", "main"]);
+    std::fs::write(
+        checkout.join(".git/fake-github.json"),
+        json!({ "issues": [], "labels": [], "pulls": [] }).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        checkout.join(".git/hooks/pre-push"),
+        "#!/bin/sh\necho \"token=${GH_TOKEN:-none}\" >> \"$(git rev-parse --git-common-dir)/pushes.log\"\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(
+            checkout.join(".git/hooks/pre-push"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+
+    let map = approve_efforts(&app, &map, &hand_off, json!([])).await;
+
+    assert_eq!(map.error, None);
+    assert_eq!(map.state, map_state::DONE);
+    assert!(
+        git(&origin, &["ls-tree", "-r", "--name-only", "main"]).contains(&format!("docs/efforts/{}/map.md", map.slug))
+    );
+    assert_eq!(
+        github_ran_with(checkout),
+        [
+            ("pr create".to_owned(), json!("ghp_ada")),
+            ("pr merge".to_owned(), json!("ghp_ada")),
+        ]
+    );
+    let pushes = std::fs::read_to_string(checkout.join(".git/pushes.log")).unwrap();
+    let loom_pushes: Vec<&str> = pushes.lines().skip(1).collect();
+    assert!(!loom_pushes.is_empty());
+    assert!(loom_pushes.iter().all(|push| *push == "token=ghp_ada"), "{pushes}");
 }

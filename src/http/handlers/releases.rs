@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
@@ -7,7 +8,7 @@ use crate::factory::project_config;
 use crate::factory::releases::{self, Override};
 use crate::factory::versioning::{Bump, Version};
 use crate::models::release::state;
-use crate::models::{GateRun, Project, Release};
+use crate::models::{GateRun, Project, Release, ReleasePolicy, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -53,16 +54,20 @@ async fn wanted(project: &Project, input: &Wanted) -> laravel::Result<Override> 
 }
 
 /// Prepares the Project's next Release as a Draft.
-pub async fn store(project: Project, Valid(input): Valid<Wanted>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    Valid(input): Valid<Wanted>,
+) -> laravel::Result<Redirect> {
     let wanted = wanted(&project, &input).await?;
 
-    match releases::cut(&project, wanted).await {
+    match releases::cut(&user, &project, wanted).await {
         Ok(release) => Ok(Redirect::to(format!("/releases/{}", release.id))),
         Err(error) => back(Err(error)),
     }
 }
 
-pub async fn show(release: Release) -> laravel::Result<Page> {
+pub async fn show(Authenticated(user): Authenticated<User>, release: Release) -> laravel::Result<Page> {
     let project = Project::find_or_fail(release.project_id).await?;
     let config = project_config::load(&project).await;
     let efforts: Vec<_> = releases::efforts_of(release.id)
@@ -74,6 +79,7 @@ pub async fn show(release: Release) -> laravel::Result<Page> {
                 "title": effort.spec_title.unwrap_or(effort.title),
                 "bump": effort.bump,
                 "pr_url": effort.pr_url,
+                "mine": effort.user_id == user.id,
             })
         })
         .collect();
@@ -104,6 +110,7 @@ pub async fn show(release: Release) -> laravel::Result<Page> {
     Ok(inertia::render(
         "Releases/Show",
         props! {
+            mine => release.user_id == user.id,
             release,
             project => json!({
                 "id": project.id,
@@ -122,7 +129,12 @@ pub async fn show(release: Release) -> laravel::Result<Page> {
 }
 
 /// Changes a Draft's notes, or its Version through a Bump or by hand.
-pub async fn update(release: Release, Valid(input): Valid<Wanted>) -> laravel::Result<Redirect> {
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    release: Release,
+    Valid(input): Valid<Wanted>,
+) -> laravel::Result<Redirect> {
+    user.authorize(ReleasePolicy::drive, &release).await?;
     let project = Project::find_or_fail(release.project_id).await?;
     let wanted = wanted(&project, &input).await?;
 
@@ -130,6 +142,7 @@ pub async fn update(release: Release, Valid(input): Valid<Wanted>) -> laravel::R
 }
 
 /// Ends a Release that hasn't gone out.
-pub async fn destroy(release: Release) -> laravel::Result<Redirect> {
+pub async fn destroy(Authenticated(user): Authenticated<User>, release: Release) -> laravel::Result<Redirect> {
+    user.authorize(ReleasePolicy::drive, &release).await?;
     back(releases::end(release).await)
 }

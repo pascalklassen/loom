@@ -14,7 +14,7 @@ let effort = after('--effort') ?? 'unset';
 
 const out = (message) => process.stdout.write(JSON.stringify(message) + '\n');
 
-// An Account's config dir holding this file has no login. Without a config dir, Claude Code is
+// A Profile's config dir holding this file has no login. Without a config dir, Claude Code is
 // logged in.
 const loggedOutMarker = process.env.CLAUDE_CONFIG_DIR
     ? path.join(process.env.CLAUDE_CONFIG_DIR, 'fake-logged-out')
@@ -188,8 +188,8 @@ conversation?.on('line', (line) => {
             response = {
                 commands: [
                     { name: 'loom:grilling', description: 'Grill the user about a plan.' },
-                    // Each Account has Skills of its own: this one names the config dir it came from.
-                    { name: 'account', description: process.env.CLAUDE_CONFIG_DIR ?? 'inherited' },
+                    // Each Profile has Skills of its own: this one names the config dir it came from.
+                    { name: 'profile', description: process.env.CLAUDE_CONFIG_DIR ?? 'inherited' },
                 ],
                 models: [
                     {
@@ -348,8 +348,19 @@ conversation?.on('line', (line) => {
         usage('rejected', 1, true);
     }
 
-    if (text.includes('which account')) {
+    if (text.includes('which profile')) {
         assistant({ type: 'text', text: `config ${process.env.CLAUDE_CONFIG_DIR ?? 'inherited'}` });
+        return result();
+    }
+
+    if (text.includes('which token')) {
+        assistant({ type: 'text', text: `token ${process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? 'none'}` });
+        return result();
+    }
+
+    if (text.includes('which mcp')) {
+        const config = JSON.parse(fs.readFileSync(after('--mcp-config'), 'utf8'));
+        assistant({ type: 'text', text: `mcp ${config.mcpServers.loom.url}` });
         return result();
     }
 

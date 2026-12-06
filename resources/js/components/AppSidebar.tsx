@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
-import { FolderGit2, SquarePen } from 'lucide-react';
+import { FolderGit2, Settings, SquarePen } from 'lucide-react';
 import { LoomLogo } from '@/components/Logo';
-import { AccountSwitcher } from '@/components/AccountSwitcher';
+import { ProfileSwitcher } from '@/components/ProfileSwitcher';
 import { LoginDialog, LoginNotice } from '@/components/Login';
 import { attentionText, SessionStateIcon } from '@/components/SessionStateBadge';
 import { UpdateNotice } from '@/components/UpdateNotice';
@@ -177,7 +177,7 @@ export function AppSidebar() {
                 <UpdateNotice />
                 <LoginNotice />
                 <LoginDialog />
-                <AccountSwitcher />
+                <ProfileSwitcher />
                 <UsageMeter />
                 <p
                     role="status"
@@ -195,6 +195,29 @@ export function AppSidebar() {
                         'Nothing needs you'
                     )}
                 </p>
+                {loom?.served && page.props.user && (
+                    <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
+                        <Link
+                            href="/settings"
+                            title="Settings"
+                            aria-current={path === '/settings' ? 'page' : undefined}
+                            className="flex min-w-0 items-center gap-1.5 hover:text-foreground"
+                        >
+                            <Settings className="size-3.5 shrink-0" />
+                            <span className="truncate">{page.props.user.name}</span>
+                        </Link>
+                        <Link
+                            href="/users"
+                            aria-current={path === '/users' ? 'page' : undefined}
+                            className="ml-auto shrink-0 hover:text-foreground"
+                        >
+                            Users
+                        </Link>
+                        <Link href="/sign-in" method="delete" as="button" className="shrink-0 hover:text-foreground">
+                            Sign out
+                        </Link>
+                    </div>
+                )}
                 {loom && <p className="px-2 pb-1 text-[0.6875rem] text-muted-foreground/70">Loom {loom.version}</p>}
             </SidebarFooter>
             <SidebarRail />

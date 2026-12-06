@@ -1,11 +1,16 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
+
+use super::User;
+use super::user::only_their_own;
 
 /// Work too big and foggy for one Effort, charted as Decisions in its own branch and Worktree,
 /// and handed off as Efforts once the way is clear.
 #[model]
 pub struct Map {
     pub id: i64,
+    pub user_id: i64,
     pub project_id: i64,
     pub title: String,
     pub idea: String,
@@ -31,6 +36,17 @@ pub struct Map {
     pub fast_forward_failed: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+pub struct MapPolicy;
+
+#[policy]
+impl MapPolicy {
+    /// Only the User whose work a Map is sees it or drives it, and everything under it. Anyone
+    /// else is told it doesn't exist.
+    pub fn drive(user: &User, map: &Map) -> Access {
+        only_their_own(user, map.user_id)
+    }
 }
 
 impl Map {

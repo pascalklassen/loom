@@ -5,7 +5,7 @@ use std::path::Path;
 use app::models::effort::{route, stage};
 use app::models::session::{kind, state};
 use app::models::ticket::state as ticket_state;
-use app::models::{Draft, Effort, GateRun, Project, Session, Ticket, WaitingPoint};
+use app::models::{Draft, Effort, GateRun, Project, Retro, Session, Ticket, User, WaitingPoint};
 use app::sessions::SessionHub;
 use app::updates::{Update, Updates};
 use laravel::model::{create, update};
@@ -779,6 +779,7 @@ async fn efforts_from_before_routes_are_full(app: Application) {
 
     // Written as Loom wrote Efforts before they had a Route: the column's default fills it in.
     let effort = create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Old work",
         idea: "",
@@ -3628,4 +3629,306 @@ async fn dismissing_an_efforts_error_clears_it_for_good(app: Application) {
     let dismissed = Effort::find_or_fail(effort.id).await.unwrap();
     assert_eq!(dismissed.error, None);
     assert_eq!(dismissed.busy, None);
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    support::with_profile(
+        create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+            .await
+            .unwrap(),
+    )
+    .await
+}
+
+async fn effort_of(user: &User, project: &Project, title: &str) -> Effort {
+    create!(Effort {
+        user_id: user.id,
+        project_id: project.id,
+        title: title,
+        idea: "",
+        slug: (title.to_lowercase().replace(|c: char| !c.is_alphanumeric(), "-")),
+        branch: (format!(
+            "loom/{}",
+            title.to_lowercase().replace(|c: char| !c.is_alphanumeric(), "-")
+        )),
+        worktree_path: "",
+        route: route::FULL,
+        stage: stage::MERGE,
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn effort_lists_carry_only_the_users_own_efforts(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap();
+    effort_of(&ada, &project, "Ada's effort").await;
+    effort_of(&grace, &project, "Grace's effort").await;
+
+    app.get(format!("/projects/{}", project.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .has_count("sidebar.projects.0.efforts", 1)
+        .equals("sidebar.projects.0.efforts.0.title", "Ada's effort")
+        .has_count("efforts", 1)
+        .equals("efforts.0.title", "Ada's effort");
+
+    app.get("/projects")
+        .acting_as(&grace)
+        .await
+        .assert_inertia()
+        .equals("projects.0.efforts_count", 1);
+}
+
+#[laravel::test(app = served)]
+async fn another_users_effort_is_not_found_on_show_and_on_every_action(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap();
+    let theirs = effort_of(&grace, &project, "Grace's effort").await;
+    update!(Effort::query().filter(Effort::id.eq(theirs.id)) { error: "Push failed" })
+        .await
+        .unwrap();
+    let session = create!(Session {
+        user_id: grace.id,
+        project_id: project.id,
+        effort_id: theirs.id,
+        kind: kind::GRILL,
+        title: "Spec",
+        cwd: "C:/widgets",
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(16)),
+        state: state::NEEDS_YOU,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap();
+    let draft = create!(Draft {
+        effort_id: theirs.id,
+        session_id: session.id,
+        kind: "spec",
+        status: "pending",
+        payload: (json!({ "title": "Greeting", "body": "Say hello." })),
+    })
+    .await
+    .unwrap();
+    let ticket = create!(Ticket {
+        effort_id: theirs.id,
+        position: 1,
+        title: "Greet",
+        what_to_build: "",
+        acceptance_criteria: (json!([])),
+        blocked_by: (json!([])),
+        state: ticket_state::PENDING,
+    })
+    .await
+    .unwrap();
+    let waiting_point = create!(WaitingPoint {
+        session_id: session.id,
+        kind: "permission",
+        status: "pending",
+        payload: (json!({})),
+    })
+    .await
+    .unwrap();
+    let effort = format!("/efforts/{}", theirs.id);
+
+    app.get(&effort).acting_as(&ada).await.assert_not_found();
+    app.get(format!("{effort}/change"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{effort}/advance"))
+        .acting_as(&ada)
+        .json(json!({ "stage": "review" }))
+        .await
+        .assert_not_found();
+    app.put(format!("{effort}/bump"))
+        .acting_as(&ada)
+        .json(json!({ "bump": "major" }))
+        .await
+        .assert_not_found();
+    app.post(format!("{effort}/gate-runs"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{effort}/fixes"))
+        .acting_as(&ada)
+        .json(json!({ "source": "review" }))
+        .await
+        .assert_not_found();
+    app.post(format!("{effort}/merge"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{effort}/start"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{effort}/retros"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.delete(format!("{effort}/error"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_not_found();
+    app.get(format!("/tickets/{}/change", ticket.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "allow" }))
+        .await
+        .assert_not_found();
+    app.delete(&effort).acting_as(&ada).await.assert_not_found();
+
+    let kept = Effort::find_or_fail(theirs.id).await.unwrap();
+    assert_eq!(
+        (kept.stage.as_str(), kept.error.as_deref(), kept.bump),
+        (stage::MERGE, Some("Push failed"), None)
+    );
+    assert_eq!(kept.ended_at, None);
+    assert_eq!(Draft::find_or_fail(draft.id).await.unwrap().status, "pending");
+    assert!(
+        GateRun::query()
+            .filter(GateRun::effort_id.eq(theirs.id))
+            .get()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        Retro::query()
+            .filter(Retro::effort_id.eq(theirs.id))
+            .get()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_drives_their_own_effort(app: Application) {
+    let ada = user("Ada").await;
+    let path = repository("own-effort");
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().expect("a Project");
+
+    app.post(format!("/projects/{}/efforts", project.id))
+        .acting_as(&ada)
+        .json(json!({ "title": "Add a greeting", "idea": "Say hello.", "route": "full" }))
+        .await
+        .assert_redirect();
+    let effort = Effort::query().first().await.unwrap().expect("an Effort");
+    let grill = session_in_state(session_of(effort.id, kind::GRILL).await.id, state::IDLE).await;
+
+    app.get(format!("/efforts/{}", effort.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .component("Efforts/Show")
+        .equals("effort.title", "Add a greeting");
+    app.get(format!("/efforts/{}/change", effort.id))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    app.get(format!("/sessions/{}", grill.id))
+        .acting_as(&ada)
+        .await
+        .assert_ok();
+    app.put(format!("/efforts/{}/bump", effort.id))
+        .acting_as(&ada)
+        .json(json!({ "bump": "minor" }))
+        .await
+        .assert_redirect();
+    app.post(format!("/efforts/{}/advance", effort.id))
+        .acting_as(&ada)
+        .json(json!({ "stage": "spec" }))
+        .await
+        .assert_redirect();
+    assert_eq!(Effort::find_or_fail(effort.id).await.unwrap().stage, stage::SPEC);
+    assert_eq!(last_message_to(grill.id).await, "/loom:to-spec");
+
+    app.delete(format!("/efforts/{}", effort.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+    assert!(settled(effort.id).await.ended_at.is_some());
+}
+
+#[laravel::test(app = served)]
+async fn a_served_users_effort_commits_carry_their_name_and_email(app: Application) {
+    let ada = user("Ada").await;
+    let path = repository("authored");
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().expect("a Project");
+    app.post(format!("/projects/{}/efforts", project.id))
+        .acting_as(&ada)
+        .json(json!({ "title": "Add a greeting", "idea": "Say hello.", "route": "full" }))
+        .await
+        .assert_redirect();
+    let effort = Effort::query().first().await.unwrap().expect("an Effort");
+    let grill = session_in_state(session_of(effort.id, kind::GRILL).await.id, state::IDLE).await;
+
+    app.post(format!("/efforts/{}/advance", effort.id))
+        .acting_as(&ada)
+        .json(json!({ "stage": "spec" }))
+        .await
+        .assert_redirect();
+    session_in_state(grill.id, state::IDLE).await;
+    call_tool(
+        &app,
+        &grill,
+        "submit_spec",
+        json!({ "title": "Greeting", "body": "No greeting." }),
+    )
+    .await;
+    let draft = pending_draft(effort.id, "spec").await;
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    let effort = settled(effort.id).await;
+    assert_eq!(effort.error, None);
+
+    assert_eq!(
+        git(
+            Path::new(&effort.worktree_path),
+            &["log", "-1", "--format=%an <%ae>, %cn <%ce>: %s"]
+        ),
+        "Ada <ada@example.com>, Ada <ada@example.com>: docs: publish the Spec of Greeting"
+    );
 }

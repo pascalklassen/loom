@@ -16,6 +16,7 @@ use tokio::sync::OwnedMutexGuard;
 use super::efforts::{
     self, HandedOff, InFolder, Landing, Locks, acquire, cut, cut_from_base, place, slugify, worktree_lock,
 };
+use super::github::Identity;
 use super::project_config::{self, MergeVia, ProjectConfig, StageSetup};
 use super::{gates, git, releases, tracker};
 use crate::models::decision::{kind as decision_kind, state as decision_state};
@@ -23,7 +24,7 @@ use crate::models::draft::{kind as draft_kind, status as draft_status};
 use crate::models::effort::route;
 use crate::models::map::state;
 use crate::models::session::{kind, state as session_state};
-use crate::models::{Decision, Draft, Map, Project, Session};
+use crate::models::{Decision, Draft, Map, Project, Session, User};
 use crate::sessions::{NewSession, SessionHub};
 
 async fn hub() -> laravel::Result<Inject<SessionHub>> {
@@ -60,7 +61,7 @@ pub(super) async fn issues_lock(map_id: i64) -> laravel::Result<OwnedMutexGuard<
 
 /// Starts a Map in the Project: forks its branch and Worktree from the Base branch, as an Effort's
 /// are, and opens its Charting Session with the title and the idea.
-pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Result<Map> {
+pub async fn start(user: &User, project: &Project, title: &str, idea: &str) -> laravel::Result<Map> {
     if let Some(reason) = project.efforts_refused() {
         return Err(laravel::Error::msg(reason));
     }
@@ -68,9 +69,10 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
     let config = project_config::load(project).await;
     let place = place(project, title, "map-")?;
 
-    cut_from_base(project, &config, &place.branch, &place.worktree).await?;
+    cut_from_base(project, &config, &Identity::of(user), &place.branch, &place.worktree).await?;
 
     let map = create!(Map {
+        user_id: user.id,
         project_id: project.id,
         title: title,
         idea: idea,
@@ -84,8 +86,8 @@ pub async fn start(project: &Project, title: &str, idea: &str) -> laravel::Resul
     .await?;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
-    hub.changed("projects", project.id);
+    hub.changed("maps", map.id, map.user_id);
+    hub.changed("projects", project.id, None);
 
     let session = open_session(
         &map,
@@ -166,7 +168,7 @@ pub async fn decide_draft(mut draft: Draft, approve: bool, feedback: Option<Stri
 
     // Published before any Decision is cut from the Map's branch, so each starts with the files.
     tracker::map_changed(map.id, &format!("docs: publish the Map of {}", map.title)).await;
-    hub().await?.changed("maps", map.id);
+    hub().await?.changed("maps", map.id, map.user_id);
 
     schedule(map.id).await
 }
@@ -229,6 +231,7 @@ async fn hand_over(map: Map, draft: Draft) -> laravel::Result<()> {
 /// local Merge, or into a Folder Project's folder.
 async fn land_documents(map: &Map, project: &Project, config: &ProjectConfig) -> laravel::Result<()> {
     let mut landing = Landing {
+        user_id: map.user_id,
         branch: &map.branch,
         worktree: &map.worktree_path,
         checked: gates::Checked::Map(map.id),
@@ -261,6 +264,8 @@ async fn land_documents(map: &Map, project: &Project, config: &ProjectConfig) ->
         };
     }
 
+    let identity = Identity::of_user(map.user_id).await?;
+
     if config.merge_via == MergeVia::PullRequest && landing.pr_number.is_none() {
         let body = format!(
             "The documents of the Map \"{}\": the glossary, ADRs, research notes and Tracker files its Decisions \
@@ -268,13 +273,13 @@ async fn land_documents(map: &Map, project: &Project, config: &ProjectConfig) ->
             map.title,
             map.destination.as_deref().unwrap_or(&map.idea)
         );
-        let (number, url) = efforts::open_pull_request(&landing, config, &landing.message, &body).await?;
+        let (number, url) = efforts::open_pull_request(&landing, &identity, config, &landing.message, &body).await?;
 
         update!(Map::query().filter(Map::id.eq(map.id)) { pr_number: number, pr_url: url }).await?;
         landing.pr_number = Some(number);
     }
 
-    efforts::land(&landing, project, config).await
+    efforts::land(&landing, &identity, project, config).await
 }
 
 /// Asks the hand-off Session, in the Map's Worktree, to merge the folder's latest Snapshot into
@@ -333,6 +338,7 @@ async fn create_efforts(
                 idea: proposed["idea"].as_str().unwrap_or_default(),
                 route: proposed["route"].as_str().unwrap_or(route::QUICK),
                 map_id: map.id,
+                user_id: map.user_id,
                 decision_ids,
                 blocked_by,
             },
@@ -353,8 +359,8 @@ async fn done(mut map: Map, project: &Project) -> laravel::Result<()> {
     wind_down(&map, project, "Loom handed the Map off, so it is done.").await?;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
-    hub.changed("projects", map.project_id);
+    hub.changed("maps", map.id, map.user_id);
+    hub.changed("projects", map.project_id, None);
 
     Ok(())
 }
@@ -452,7 +458,7 @@ async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
         return hand_off(map, &config, &decisions).await;
     }
 
-    if efforts::work_is_held().await? {
+    if efforts::work_is_held(map.user_id).await? {
         return Ok(());
     }
 
@@ -479,7 +485,7 @@ async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
         }
     }
 
-    hub().await?.changed("maps", map_id);
+    hub().await?.changed("maps", map_id, map.user_id);
 
     Ok(())
 }
@@ -512,8 +518,8 @@ async fn hand_off(mut map: Map, config: &ProjectConfig, decisions: &[Decision]) 
     tracker::map_changed(map.id, &format!("docs: the Map of {} hands off", map.title)).await;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
-    hub.changed("projects", map.project_id);
+    hub.changed("maps", map.id, map.user_id);
+    hub.changed("projects", map.project_id, None);
 
     let resolved: Vec<String> = decisions
         .iter()
@@ -636,7 +642,7 @@ async fn begin(
     .await?;
 
     let hub = hub().await?;
-    hub.changed("maps", map.id);
+    hub.changed("maps", map.id, map.user_id);
 
     let reopened = decision
         .answer
@@ -774,7 +780,9 @@ pub async fn decision_resolved(decision: &Decision, resolution: Resolution) -> l
             let message = format!("Loom couldn't resolve the Decision: {error}");
 
             update!(Map::query().filter(Map::id.eq(map_id)) { error: message }).await?;
-            hub().await?.changed("maps", map_id);
+            hub()
+                .await?
+                .changed("maps", map_id, Map::find_or_fail(map_id).await?.user_id);
         }
 
         resolved
@@ -800,6 +808,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
         return Err(laravel::Error::msg("the Decision has no Worktree"));
     };
 
+    let owner = map.user_id;
+    let author = git::Author::of_user(owner).await?;
     let project = Project::find_or_fail(map.project_id).await?;
     let hub = hub().await?;
     let mut note_path = None;
@@ -813,7 +823,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
 
     if !git::uncommitted(&worktree).await?.is_empty() {
         git::output(&worktree, &["add", "--all"]).await?;
-        git::output(
+        git::output_as(
+            &author,
             &worktree,
             &[git::AS_LOOM.as_slice(), &["commit", "--quiet", "--message", &message]].concat(),
         )
@@ -831,7 +842,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
     } else {
         // Other Decisions may have joined the Map's branch since this one was cut, so it is
         // brought up to date here first, where a conflict is the Decision Session's to resolve.
-        let merged = git::run(
+        let merged = git::run_as(
+            &author,
             &worktree,
             &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &map.branch]].concat(),
         )
@@ -855,7 +867,8 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
 
         let _writing = worktree_lock(&map.worktree_path).await?;
 
-        git::output(
+        git::output_as(
+            &author,
             &map.worktree_path,
             &[git::AS_LOOM.as_slice(), &["merge", "--no-edit", &branch]].concat(),
         )
@@ -894,7 +907,7 @@ async fn resolve(decision_id: i64, resolution: &Resolution) -> laravel::Result<(
     git::remove_worktree(project.repository(), &worktree, &branch).await;
 
     // A Decision whose blockers are now all settled joins the frontier, and an AFK one starts.
-    hub.changed("maps", decision.map_id);
+    hub.changed("maps", decision.map_id, owner);
 
     schedule_locked(decision.map_id).await
 }
@@ -1006,7 +1019,7 @@ pub async fn reopen(decision_id: i64) -> laravel::Result<()> {
     })
     .await?;
     tracker::decision_reopened(&decision, &format!("docs: {} is open again", decision.title)).await;
-    hub().await?.changed("maps", map.id);
+    hub().await?.changed("maps", map.id, map.user_id);
 
     // Open again, a reopened AFK Decision starts by itself like any other on the frontier.
     schedule_locked(map.id).await
@@ -1039,7 +1052,8 @@ pub async fn end(map_id: i64) -> laravel::Result<()> {
         wind_down(&map, &project, "Loom ended this Session because its Map was ended.").await?;
 
         let config = project_config::load(&project).await;
-        efforts::withdraw(&project, &config, &map.branch, map.pr_number).await;
+        let identity = Identity::of_user(map.user_id).await?;
+        efforts::withdraw(&project, &identity, &config, &map.branch, map.pr_number).await;
 
         Ok(())
     })
@@ -1053,16 +1067,17 @@ async fn step(
     label: &'static str,
     work: impl Future<Output = laravel::Result<()>> + Send + 'static,
 ) -> laravel::Result<()> {
+    let owner = Map::find_or_fail(map_id).await?.user_id;
     update!(Map::query().filter(Map::id.eq(map_id)) { busy: label, error: None::<String> }).await?;
     let hub = hub().await?;
-    hub.changed("maps", map_id);
+    hub.changed("maps", map_id, owner);
 
     laravel::task::background(async move {
         let outcome = work.await;
         let error = outcome.as_ref().err().map(|error| format!("{label} failed: {error}"));
 
         update!(Map::query().filter(Map::id.eq(map_id)) { busy: None::<String>, error: error }).await?;
-        hub.changed("maps", map_id);
+        hub.changed("maps", map_id, owner);
 
         outcome
     })
@@ -1077,6 +1092,7 @@ async fn open_session(
     decision_id: Option<i64>,
 ) -> laravel::Result<Session> {
     efforts::create_session(NewSession {
+        user_id: map.user_id,
         project_id: Some(map.project_id),
         effort_id: None,
         ticket_id: None,

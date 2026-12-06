@@ -6,12 +6,13 @@ use laravel::model::update;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::github::Identity;
 use super::project_config::{self, CommitSetup};
 use super::working_copy::{Entry, GitCopy, Pulled, Status, Unpublished, Vcs, WorkingCopy};
 use super::{checkout, git};
 use crate::claude::{Block, Claude, Incoming, Output, Role, protocol};
 use crate::models::session::{kind, state};
-use crate::models::{Account, ChangedFile, Project, Session, TranscriptEvent};
+use crate::models::{ChangedFile, Profile, Project, Session, TranscriptEvent};
 use crate::sessions::{NewSession, SessionHub};
 
 /// The model that drafts a Commit's message when the Project names none.
@@ -144,7 +145,7 @@ pub async fn draft(session: &Session, paths: &[String]) -> laravel::Result<Strin
     });
     let model = setup.model.as_deref().unwrap_or(DEFAULT_MODEL);
 
-    ask_claude(session.account_id, model, &prompt).await
+    ask_claude(session.profile_id, model, &prompt).await
 }
 
 /// Commits the ticked files with the message and, in git when asked, pushes them. What happened
@@ -163,13 +164,14 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
 
     let message = approved.message.trim();
     let subject = message.lines().next().unwrap_or_default().trim().to_owned();
-    let revision = match working_copy.commit(&entries, message).await {
+    let author = git::Author::of_user(session.user_id).await?;
+    let revision = match working_copy.commit(&author, &entries, message).await {
         Ok(revision) => revision,
         // Only a refused publish is kept: a commit that failed outright left nothing to push.
         Err(unpublished) => {
             let error = unpublished.error.clone();
             if unpublished.behind {
-                record_unpublished(hub, session.id, Some(unpublished)).await?;
+                record_unpublished(hub, session, Some(unpublished)).await?;
             }
 
             return Ok(json!({ "revision": null, "error": error }));
@@ -183,7 +185,7 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
             "info",
             None,
         ),
-        WorkingCopy::Git(git) => match git.push().await {
+        WorkingCopy::Git(git) => match git.push(&Identity::of_user(session.user_id).await?).await {
             Ok(remote) => (
                 format!("Committed {revision} “{subject}” and pushed it to {remote}."),
                 "info",
@@ -210,7 +212,7 @@ pub async fn commit(hub: &SessionHub, session: &Session, approved: &Approved<'_>
 
     // A commit kept local leaves an earlier one that couldn't be pushed still waiting.
     if matches!(working_copy, WorkingCopy::Svn(_)) || approved.push {
-        record_unpublished(hub, session.id, failed).await?;
+        record_unpublished(hub, session, failed).await?;
     }
 
     Ok(json!({ "revision": revision, "error": error }))
@@ -239,7 +241,7 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
 
     let target = target(session).await?;
     let working_copy = &target.working_copy;
-    let pulled = match working_copy.pull().await {
+    let pulled = match working_copy.pull(&Identity::of_user(session.user_id).await?).await {
         Ok(pulled) => pulled,
         Err(error) => laravel::abort!(409, "The pull failed: {}", first_line(&error)),
     };
@@ -254,7 +256,7 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
             )
             .await?;
 
-            record_unpublished(hub, session.id, None).await
+            record_unpublished(hub, session, None).await
         }
         (Pulled::Conflicts(files), _) => {
             let (left, task) = conflict_task(working_copy.vcs(), &files);
@@ -273,15 +275,15 @@ pub async fn pull(hub: &SessionHub, session: &Session) -> laravel::Result<()> {
 }
 
 async fn push_and_tell(hub: &SessionHub, session: &Session, git: &GitCopy, done: &str) -> laravel::Result<()> {
-    match git.push().await {
+    match git.push(&Identity::of_user(session.user_id).await?).await {
         Ok(remote) => {
             hub.notice(session.id, &format!("{done} to {remote}."), "info").await?;
 
-            record_unpublished(hub, session.id, None).await
+            record_unpublished(hub, session, None).await
         }
         Err(unpublished) => {
             let error = unpublished.error.clone();
-            record_unpublished(hub, session.id, Some(unpublished)).await?;
+            record_unpublished(hub, session, Some(unpublished)).await?;
 
             laravel::abort!(409, "The push failed: {}", first_line(&error))
         }
@@ -354,7 +356,7 @@ async fn hand_to_a_chat(
 
     if session.state != state::ENDED {
         if left.is_some() {
-            record_unpublished(hub, session.id, left).await?;
+            record_unpublished(hub, session, left).await?;
         }
         hub.notice(
             session.id,
@@ -366,11 +368,11 @@ async fn hand_to_a_chat(
         return hub.send(session.id, task).await;
     }
 
-    let resolver = start_resolver(hub, project, files, Some(session)).await?;
+    let resolver = start_resolver(hub, session.user_id, project, files, Some(session)).await?;
 
     if left.is_some() {
-        record_unpublished(hub, session.id, None).await?;
-        record_unpublished(hub, resolver.id, left).await?;
+        record_unpublished(hub, session, None).await?;
+        record_unpublished(hub, &resolver, left).await?;
     }
     hub.notice(
         session.id,
@@ -389,11 +391,13 @@ async fn hand_to_a_chat(
 /// the Chat it takes over from, if any. The caller sends it its task.
 pub(super) async fn start_resolver(
     hub: &SessionHub,
+    user_id: i64,
     project: &Project,
     files: &[String],
     taking_over: Option<&Session>,
 ) -> laravel::Result<Session> {
     hub.create(NewSession {
+        user_id,
         project_id: Some(project.id),
         effort_id: None,
         ticket_id: None,
@@ -415,7 +419,7 @@ pub(super) async fn start_resolver(
 /// Keeps why the Chat's work isn't published yet on the Chat, or forgets it once it is.
 async fn record_unpublished(
     hub: &SessionHub,
-    session_id: i64,
+    session: &Session,
     unpublished: Option<Unpublished>,
 ) -> laravel::Result<()> {
     let (error, behind) = match unpublished {
@@ -423,12 +427,12 @@ async fn record_unpublished(
         None => (None, false),
     };
 
-    update!(Session::query().filter(Session::id.eq(session_id)) {
+    update!(Session::query().filter(Session::id.eq(session.id)) {
         unpublished: error,
         unpublished_behind: behind,
     })
     .await?;
-    hub.changed("sessions", session_id);
+    hub.changed("sessions", session.id, session.user_id);
 
     Ok(())
 }
@@ -669,13 +673,13 @@ pub(super) fn first_line(text: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// Asks Claude Code one question under the Account, on the model, without tools or a conversation
+/// Asks Claude Code one question under the Profile, on the model, without tools or a conversation
 /// to keep, and returns its answer.
-async fn ask_claude(account_id: Option<i64>, model: &str, prompt: &str) -> laravel::Result<String> {
-    let config_dir = match account_id {
-        Some(account_id) => Account::find(account_id)
+async fn ask_claude(profile_id: Option<i64>, model: &str, prompt: &str) -> laravel::Result<String> {
+    let config_dir = match profile_id {
+        Some(profile_id) => Profile::find(profile_id)
             .await?
-            .map(|account| account.config_dir.into()),
+            .map(|profile| profile.config_dir.into()),
         None => None,
     };
     let mut launch = crate::sessions::probe_launch(config_dir).await?;

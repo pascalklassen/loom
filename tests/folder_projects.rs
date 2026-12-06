@@ -2,8 +2,8 @@ mod support;
 
 use std::path::Path;
 
-use app::models::Project;
 use app::models::project::snapshot_state;
+use app::models::{Project, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -393,4 +393,31 @@ async fn a_chat_in_a_folder_project_runs_in_the_folder(app: Application) {
     .await;
     assert!(reply.ends_with(&format!(" in {}", folder.display())), "{reply}");
     assert!(!reply.contains("Edit("), "{reply}");
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+#[laravel::test(app = served)]
+async fn a_served_users_snapshots_are_still_authored_as_loom(app: Application) {
+    let ada = create!(User::factory() { name: "Ada", email: "ada@example.com" })
+        .await
+        .unwrap();
+    let folder = plain_folder("served-snapshot");
+    app.post("/projects")
+        .acting_as(&ada)
+        .json(json!({ "path": folder.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = snapshot_done(&Project::query().first().await.unwrap().expect("a Project")).await;
+    let git_dir = project.git_dir.as_deref().unwrap();
+
+    assert_eq!(
+        git(
+            Path::new(git_dir),
+            &["--git-dir", git_dir, "log", "-1", "--format=%an <%ae>", "main"]
+        ),
+        "Loom <loom@localhost>"
+    );
 }

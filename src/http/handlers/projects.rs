@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
@@ -5,24 +6,24 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::loom::Loom;
+use crate::factory::github::Identity;
 use crate::factory::{checkout, commits, efforts, git, project_config, releases, snapshots};
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
-use crate::models::session::{kind, state};
-use crate::models::{Account, Effort, Map, Project, Release, Session};
+use crate::models::{Effort, Map, Profile, Project, Release, Session, Triage, User};
 use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
-pub async fn index() -> laravel::Result<Page> {
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let mut projects = Vec::new();
 
     for project in Project::query().order_by(Project::name.asc()).get().await? {
         let efforts_count = Effort::query()
-            .filter(Effort::project_id.eq(project.id))
+            .filter(Effort::of_user_in(&user, project.id))
             .count()
             .await?;
         let chats_count = Session::query()
-            .filter(Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
+            .filter(Session::chats_of_user_in(&user, project.id))
             .count()
             .await?;
 
@@ -98,7 +99,7 @@ pub async fn store(
         snapshot_state: snapshot_state,
     })
     .await?;
-    hub.changed("projects", project.id);
+    hub.changed("projects", project.id, None);
 
     if project.is_folder() {
         snapshots::take_in_background(project.clone());
@@ -107,11 +108,15 @@ pub async fn store(
     Ok(Redirect::to(format!("/projects/{}", project.id)))
 }
 
-pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Page> {
     let config = project_config::load(&project).await;
 
     let chats = Session::query()
-        .filter(Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
+        .filter(Session::chats_of_user_in(&user, project.id))
         .order_by(Session::updated_at.desc())
         .get()
         .await?;
@@ -119,7 +124,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
     let mut listed = Vec::new();
 
     for effort in Effort::query()
-        .filter(Effort::project_id.eq(project.id))
+        .filter(Effort::of_user_in(&user, project.id))
         .order_by(Effort::id.desc())
         .get()
         .await?
@@ -137,7 +142,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
     }
 
     let maps: Vec<_> = Map::query()
-        .filter(Map::project_id.eq(project.id))
+        .filter(Map::user_id.eq(user.id) & Map::project_id.eq(project.id))
         .order_by(Map::id.desc())
         .get()
         .await?
@@ -170,6 +175,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
         .await?;
 
     let project_for_checkout = project.clone();
+    let viewer = Identity::of(&user);
 
     Ok(inertia::render(
         "Projects/Show",
@@ -192,7 +198,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
                 },
             }),
             checkout => inertia::defer(async move || {
-                Ok::<_, laravel::Error>(checkout::standing(&project_for_checkout).await)
+                Ok::<_, laravel::Error>(checkout::standing(&project_for_checkout, &viewer).await)
             }),
             config,
             chats,
@@ -204,20 +210,18 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
                 "unavailable": unavailable,
                 "history": history,
             }),
-            claude => hub.info(Account::current_id().await?),
+            claude => hub.info(Profile::current_id(user.id).await?),
         },
     ))
 }
 
 /// Removes the Project from Loom. The repository or folder itself is left alone.
 pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
-    let open = Session::query()
-        .filter(Session::project_id.eq(project.id) & Session::state.ne(state::ENDED))
-        .count()
-        .await?;
-
-    if open > 0 {
-        inertia::flash("error", format!("End this Project's {open} open Sessions first."))?;
+    if project.has_open_work().await? {
+        inertia::flash(
+            "error",
+            "This Project still has open work: its Chats, Efforts, Maps, Triages and Releases must end first.",
+        )?;
 
         return Ok(Redirect::back());
     }
@@ -233,9 +237,17 @@ pub async fn destroy(project: Project, hub: Inject<SessionHub>) -> laravel::Resu
         .delete()
         .await?;
     Map::query().filter(Map::project_id.eq(project_id)).delete().await?;
+    Triage::query()
+        .filter(Triage::project_id.eq(project_id))
+        .delete()
+        .await?;
+    Release::query()
+        .filter(Release::project_id.eq(project_id))
+        .delete()
+        .await?;
     snapshots::forget(&project).await;
     project.delete().await?;
-    hub.changed("projects", project_id);
+    hub.changed("projects", project_id, None);
 
     Ok(Redirect::to("/projects"))
 }

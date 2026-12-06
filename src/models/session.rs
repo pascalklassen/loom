@@ -1,22 +1,27 @@
+use laravel::auth::{Access, policy};
+use laravel::db::Condition;
 use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use super::{Account, ChangedFile, Decision, Effort, Map, Ticket, Triage};
+use super::user::only_their_own;
+use super::{ChangedFile, Decision, Effort, Map, Profile, Ticket, Triage, User};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort, a Triage Session
 /// triages one Issue, and a Retro Session looks back on a Chat or an Effort.
 #[model(table = "loom_sessions")]
 pub struct Session {
     pub id: i64,
+    /// The User whose work this is: a Chat's, or the User of the Effort, Map, Triage or Retro.
+    pub user_id: i64,
     pub project_id: Option<i64>,
     pub effort_id: Option<i64>,
     pub ticket_id: Option<i64>,
     pub map_id: Option<i64>,
     /// The Decision the Session resolves, for a Map's Decision Session.
     pub decision_id: Option<i64>,
-    /// The Account the Session started under, which it keeps for good.
-    pub account_id: Option<i64>,
+    /// The Profile the Session started under, which it keeps for good.
+    pub profile_id: Option<i64>,
     pub kind: String,
     pub title: String,
     pub cwd: String,
@@ -43,17 +48,33 @@ pub struct Session {
     pub updated_at: Timestamp,
 }
 
+pub struct SessionPolicy;
+
+#[policy]
+impl SessionPolicy {
+    /// Only the User whose work a Session is sees it or drives it. Anyone else is told it doesn't
+    /// exist.
+    pub fn drive(user: &User, session: &Session) -> Access {
+        only_their_own(user, session.user_id)
+    }
+}
+
 impl Session {
+    /// The User's own Chats in the Project.
+    pub fn chats_of_user_in(user: &User, project_id: i64) -> Condition {
+        Session::user_id.eq(user.id) & Session::project_id.eq(project_id) & Session::kind.eq(kind::CHAT)
+    }
+
     /// The files of the Session's Change as its side panel lists them, and whether Loom kept it.
     pub async fn changed_files(&self) -> laravel::Result<Value> {
         Ok(json!({ "kept": self.change_kept, "files": ChangedFile::listed(self.id).await? }))
     }
 
-    /// What the Session's side panel tells about it beyond the Session itself: the Account it runs
+    /// What the Session's side panel tells about it beyond the Session itself: the Profile it runs
     /// under, and the branch of the Worktree an Effort's, a Map's or a Triage's Session works in.
     pub async fn details(&self, effort: Option<&Effort>) -> laravel::Result<Value> {
-        let account = match self.account_id {
-            Some(account_id) => Account::find(account_id).await?.map(|account| account.name),
+        let profile = match self.profile_id {
+            Some(profile_id) => Profile::find(profile_id).await?.map(|profile| profile.name),
             None => None,
         };
         let ticket_branch = match self.ticket_id {
@@ -80,7 +101,7 @@ impl Session {
             .or(map_branch)
             .or(triage_branch);
 
-        Ok(json!({ "account": account, "branch": branch }))
+        Ok(json!({ "profile": profile, "branch": branch }))
     }
 }
 

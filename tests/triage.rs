@@ -2,11 +2,12 @@ mod support;
 
 use std::path::{Path, PathBuf};
 
+use app::factory::github::Identity;
 use app::factory::{project_config, tracker, triage};
 use app::models::draft::{kind as draft_kind, status as draft_status};
 use app::models::session::{kind, state};
 use app::models::triage::state as triage_state;
-use app::models::{Draft, Effort, Project, Session, Triage};
+use app::models::{Draft, Effort, Project, Session, Triage, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -107,7 +108,7 @@ async fn flashed(app: &Application, project: &Project, url: String, body: Value)
 fn numbers(listed: &Value) -> Vec<i64> {
     listed
         .as_array()
-        .unwrap()
+        .unwrap_or_else(|| panic!("no Issues listed: {listed}"))
         .iter()
         .map(|issue| issue["number"].as_i64().unwrap())
         .collect()
@@ -176,6 +177,7 @@ async fn the_triage_view_lists_the_issues_that_need_triage_and_those_ready_for_a
     );
     let project = register(&app, &repository).await;
     create!(Effort {
+        user_id: (User::find_implicit().await.unwrap().id),
         project_id: project.id,
         title: "Published",
         idea: "",
@@ -589,7 +591,7 @@ async fn an_effort_started_from_an_issue_takes_it_and_closes_it_once_merged(app:
     );
 
     let config = project_config::load(&project).await;
-    tracker::merged(&effort, &project, &config).await;
+    tracker::merged(&effort, &Identity::Machine, &project, &config).await;
 
     let merged = issue_on(&repository, 1);
     assert_eq!(merged["state"], "closed");
@@ -638,4 +640,319 @@ async fn a_bug_report_can_go_to_any_project_whose_tracker_is_github(app: Applica
         projects["projects"],
         json!([{ "id": on_github.id, "name": on_github.name, "loom": false }])
     );
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    support::with_profile(
+        create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+            .await
+            .unwrap(),
+    )
+    .await
+}
+
+/// A User with a GitHub token saved through their settings: `ghp_<name>`, which fake-gh takes.
+async fn user_with_token(app: &Application, name: &str) -> User {
+    let user = user(name).await;
+    app.put("/settings/github-token")
+        .acting_as(&user)
+        .form([("github_token", format!("ghp_{}", name.to_lowercase()))])
+        .await
+        .assert_valid(&["github_token"]);
+
+    User::find_or_fail(user.id).await.unwrap()
+}
+
+const NO_TOKEN: &str = "Set a GitHub token in your settings for Loom to reach GitHub as you.";
+
+async fn register_as(app: &Application, user: &User, path: &Path) -> Project {
+    app.post("/projects")
+        .acting_as(user)
+        .json(json!({ "path": path.display().to_string() }))
+        .await
+        .assert_redirect();
+
+    Project::query()
+        .order_by(Project::id.desc())
+        .first()
+        .await
+        .unwrap()
+        .expect("a Project")
+}
+
+/// Each command that changed the fake GitHub, as its first two words and the token it ran with.
+fn changed_with(repository: &Path) -> Vec<(String, Value)> {
+    commands_with(github(repository)["log"].as_array().cloned().unwrap_or_default())
+}
+
+/// Each command that only read from the fake GitHub, likewise.
+fn read_with(repository: &Path) -> Vec<(String, Value)> {
+    commands_with(
+        std::fs::read_to_string(repository.join(".git/fake-github-reads.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect(),
+    )
+}
+
+fn commands_with(logged: Vec<Value>) -> Vec<(String, Value)> {
+    logged
+        .iter()
+        .map(|logged| {
+            let args = logged["args"].as_array().unwrap();
+            let command = format!("{} {}", args[0].as_str().unwrap(), args[1].as_str().unwrap());
+
+            (command, logged["token"].clone())
+        })
+        .collect()
+}
+
+/// Posts or puts from the Project's page as `user`, and returns what Loom flashed.
+async fn flashed_as(app: &Application, user: &User, project: &Project, put: bool, url: String, body: Value) -> Value {
+    let request = if put { app.put(url) } else { app.post(url) };
+    let response = request
+        .acting_as(user)
+        .header("Referer", format!("/projects/{}", project.id))
+        .json(body)
+        .follow_redirects()
+        .await;
+    response.assert_ok();
+
+    Value::Object(response.assert_inertia().page().flash.clone())
+}
+
+#[laravel::test(app = served)]
+async fn a_users_triage_reads_labels_comments_and_files_issues_with_their_token(app: Application) {
+    let ada = user_with_token(&app, "Ada").await;
+    let repository = on_github(
+        "triage-token",
+        json!([
+            issue(1, "Export fails", &["needs-triage"], &[]),
+            issue(2, "Dark mode", &["needs-triage"], &[]),
+        ]),
+    );
+    let project = register_as(&app, &ada, &repository).await;
+
+    let listing = app
+        .get(format!("/projects/{}/issues", project.id))
+        .acting_as(&ada)
+        .await
+        .json();
+    assert_eq!(numbers(&listing["needs_triage"]), [1, 2]);
+
+    let filed = flashed_as(
+        &app,
+        &ada,
+        &project,
+        false,
+        format!("/projects/{}/issues", project.id),
+        json!({ "title": "Glossary conflicts", "body": "It conflicts." }),
+    )
+    .await;
+    assert_eq!(
+        filed["notice"],
+        format!("Filed the Bug report as #3 in {}.", project.name)
+    );
+
+    flashed_as(
+        &app,
+        &ada,
+        &project,
+        true,
+        format!("/projects/{}/issues/2/labels", project.id),
+        json!({ "category": "enhancement", "state": "wontfix", "comment": "Not for us." }),
+    )
+    .await;
+
+    app.post(format!("/projects/{}/triages", project.id))
+        .acting_as(&ada)
+        .json(json!({ "issue": 1 }))
+        .await
+        .assert_redirect();
+    let session = eventually("the Triage Session", async || {
+        Session::first_where(Session::kind.eq(kind::TRIAGE)).await.unwrap()
+    })
+    .await;
+    let session = session_in_state(session.id, state::IDLE).await;
+    let triage = triage_of(&session).await;
+    call_tool(
+        &app,
+        &session,
+        "submit_triage",
+        json!({ "category": "bug", "state": "ready-for-agent", "comment": "## Agent Brief\n\nFix it." }),
+    )
+    .await;
+    app.put(format!("/drafts/{}", pending_outcome(&triage).await.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_redirect();
+    let done = settled(triage.id).await;
+
+    assert_eq!(done.error, None);
+    assert_eq!(done.state, triage_state::DONE);
+    assert_eq!(issue_on(&repository, 1)["labels"], json!(["ready-for-agent", "bug"]));
+
+    let changed = changed_with(&repository);
+    for command in [
+        "label create",
+        "issue create",
+        "issue edit",
+        "issue comment",
+        "issue close",
+    ] {
+        assert!(
+            changed.iter().any(|(ran, _)| ran == command),
+            "{command} ran: {changed:?}"
+        );
+    }
+    assert!(changed.iter().all(|(_, token)| token == "ghp_ada"), "{changed:?}");
+    let read = read_with(&repository);
+    assert!(read.iter().any(|(ran, _)| ran == "issue list"), "{read:?}");
+    assert!(read.iter().any(|(ran, _)| ran == "issue view"), "{read:?}");
+    assert!(read.iter().all(|(_, token)| token == "ghp_ada"), "{read:?}");
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_without_a_token_reads_no_issues_and_changes_none(app: Application) {
+    let bob = user("Bob").await;
+    let repository = on_github(
+        "triage-no-token",
+        json!([issue(1, "Export fails", &["needs-triage"], &[])]),
+    );
+    let project = register_as(&app, &bob, &repository).await;
+
+    let listing = app
+        .get(format!("/projects/{}/issues", project.id))
+        .acting_as(&bob)
+        .await
+        .json();
+    assert!(listing["error"].as_str().unwrap().contains(NO_TOKEN), "{listing}");
+
+    let filed = flashed_as(
+        &app,
+        &bob,
+        &project,
+        false,
+        format!("/projects/{}/issues", project.id),
+        json!({ "title": "Glossary conflicts", "body": "It conflicts." }),
+    )
+    .await;
+    assert!(filed["error"].as_str().unwrap().contains(NO_TOKEN), "{filed}");
+
+    let labelled = flashed_as(
+        &app,
+        &bob,
+        &project,
+        true,
+        format!("/projects/{}/issues/1/labels", project.id),
+        json!({ "category": "bug", "state": "wontfix" }),
+    )
+    .await;
+    assert!(labelled["error"].as_str().unwrap().contains(NO_TOKEN), "{labelled}");
+
+    let triaged = flashed_as(
+        &app,
+        &bob,
+        &project,
+        false,
+        format!("/projects/{}/triages", project.id),
+        json!({ "issue": 1 }),
+    )
+    .await;
+    assert!(triaged["error"].as_str().unwrap().contains(NO_TOKEN), "{triaged}");
+    assert_eq!(Triage::query().count().await.unwrap(), 0);
+
+    // The sidebar doesn't read the Tracker for Bob either.
+    app.get(format!("/projects/{}", project.id))
+        .acting_as(&bob)
+        .await
+        .assert_ok();
+    assert!(changed_with(&repository).is_empty());
+    assert!(read_with(&repository).is_empty());
+}
+
+#[laravel::test(app = served)]
+async fn another_users_triage_is_not_found_and_its_issue_shows_only_as_being_triaged(app: Application) {
+    let ada = user_with_token(&app, "Ada").await;
+    let grace = user_with_token(&app, "Grace").await;
+    let repository = on_github(
+        "triage-private",
+        json!([issue(1, "Export fails", &["bug", "needs-triage"], &[])]),
+    );
+    app.post("/projects")
+        .acting_as(&grace)
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().expect("a Project");
+
+    app.post(format!("/projects/{}/triages", project.id))
+        .acting_as(&grace)
+        .json(json!({ "issue": 1 }))
+        .await
+        .assert_redirect();
+    let session = eventually("the Triage Session", async || {
+        Session::first_where(Session::kind.eq(kind::TRIAGE)).await.unwrap()
+    })
+    .await;
+    let session = session_in_state(session.id, state::IDLE).await;
+    let triage = triage_of(&session).await;
+    assert_eq!((triage.user_id, session.user_id), (grace.id, grace.id));
+    let draft = create!(Draft {
+        triage_id: triage.id,
+        session_id: session.id,
+        kind: draft_kind::TRIAGE,
+        status: draft_status::PENDING,
+        payload: (json!({ "category": "bug", "state": "ready-for-agent", "comment": "Mine." })),
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/sessions/{}", session.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("/projects/{}/triages", project.id))
+        .acting_as(&ada)
+        .json(json!({ "issue": 1 }))
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "request_changes", "feedback": "Not yours." }))
+        .await
+        .assert_not_found();
+
+    assert_eq!(
+        Draft::find_or_fail(draft.id).await.unwrap().status,
+        draft_status::PENDING
+    );
+    assert_eq!(Triage::query().count().await.unwrap(), 1);
+
+    let theirs = app
+        .get(format!("/projects/{}/issues", project.id))
+        .acting_as(&ada)
+        .await
+        .json();
+    assert_eq!(theirs["needs_triage"][0]["triage"]["mine"], false);
+    assert_eq!(theirs["needs_triage"][0]["triage"]["session_id"], Value::Null);
+
+    let mine = app
+        .get(format!("/projects/{}/issues", project.id))
+        .acting_as(&grace)
+        .await
+        .json();
+    assert_eq!(mine["needs_triage"][0]["triage"]["mine"], true);
+    assert_eq!(mine["needs_triage"][0]["triage"]["session_id"], session.id);
 }

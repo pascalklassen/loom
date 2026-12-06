@@ -48,7 +48,7 @@ function About({ session, details, claude }: Pick<SessionSidePanelProps, 'sessio
                         ? "Claude Code's default"
                         : choiceLabel(claude.models, { model: session.model, reasoningLevel: session.reasoning_level })}
                 </Detail>
-                {details.account && <Detail label="Account">{details.account}</Detail>}
+                {details.profile && <Detail label="Profile">{details.profile}</Detail>}
                 <Detail label="Working directory">
                     <span className="font-mono text-xs break-all">{session.cwd}</span>
                 </Detail>

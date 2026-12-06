@@ -20,7 +20,7 @@ pub const PORT: u16 = 7420;
 pub struct Installation {
     /// The folder holding the desktop app and Loom's files: `public`, `resources`, `plugin`, `bin`.
     pub dir: PathBuf,
-    /// Where it keeps its database, key, log, backups and Accounts.
+    /// Where it keeps its database, key, log, backups and Profiles.
     pub home: PathBuf,
 }
 
@@ -90,7 +90,7 @@ impl Installation {
                     slashes(&self.database())
                 ),
             ),
-            ("SESSION_DRIVER", "cookie".to_owned()),
+            ("SESSION_DRIVER", "database".to_owned()),
             ("CACHE_STORE", "memory".to_owned()),
             ("QUEUE_CONNECTION", "sync".to_owned()),
             ("BROADCAST_CONNECTION", "log".to_owned()),

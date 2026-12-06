@@ -15,24 +15,24 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui
 import { usageSummary } from '@/lib/usage';
 import type { SharedProps } from '@/types';
 
-/** Picks the Account new Sessions start under. Sessions already started keep theirs. */
-export function AccountSwitcher() {
-    const { accounts } = usePage<SharedProps>().props;
+/** Picks the Profile new Sessions start under. Sessions already started keep theirs. */
+export function ProfileSwitcher() {
+    const { profiles } = usePage<SharedProps>().props;
 
-    if (accounts === undefined || accounts.length === 0) {
+    if (profiles === undefined || profiles.length === 0) {
         return null;
     }
 
-    const current = accounts.find((account) => account.current);
+    const current = profiles.find((profile) => profile.current);
 
     return (
         <SidebarMenu>
             <SidebarMenuItem>
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                        <SidebarMenuButton size="sm" aria-label={`Account: ${current?.name ?? 'none chosen'}`}>
+                        <SidebarMenuButton size="sm" aria-label={`Profile: ${current?.name ?? 'none chosen'}`}>
                             <UserRound />
-                            <span className="truncate">{current?.name ?? 'Choose an Account'}</span>
+                            <span className="truncate">{current?.name ?? 'Choose a Profile'}</span>
                             <ChevronsUpDown className="ml-auto" />
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
@@ -43,17 +43,17 @@ export function AccountSwitcher() {
                         <DropdownMenuRadioGroup
                             value={current === undefined ? '' : String(current.id)}
                             onValueChange={(id) =>
-                                router.put('/current-account', { account_id: Number(id) }, { preserveScroll: true })
+                                router.put('/current-profile', { profile_id: Number(id) }, { preserveScroll: true })
                             }
                         >
-                            {accounts.map((account) => (
-                                <DropdownMenuRadioItem key={account.id} value={String(account.id)}>
-                                    <span className="truncate">{account.name}</span>
-                                    {account.login.state === 'logged_out' ? (
+                            {profiles.map((profile) => (
+                                <DropdownMenuRadioItem key={profile.id} value={String(profile.id)}>
+                                    <span className="truncate">{profile.name}</span>
+                                    {profile.login.state === 'logged_out' ? (
                                         <span className="ml-auto pl-2 text-xs text-destructive">Logged out</span>
                                     ) : (
                                         <span className="ml-auto pl-2 text-xs text-muted-foreground tabular-nums">
-                                            {usageSummary(account.usage)}
+                                            {usageSummary(profile.usage)}
                                         </span>
                                     )}
                                 </DropdownMenuRadioItem>
@@ -66,7 +66,7 @@ export function AccountSwitcher() {
                             </DropdownMenuItem>
                         )}
                         <DropdownMenuItem asChild>
-                            <Link href="/accounts">Manage Accounts</Link>
+                            <Link href="/profiles">Manage Profiles</Link>
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>

@@ -1,7 +1,7 @@
 mod support;
 
 use app::models::session::state;
-use app::models::{ChangedFile, Project, Session, WaitingPoint};
+use app::models::{ChangedFile, Project, Session, User, WaitingPoint};
 use app::sessions::SessionHub;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -556,6 +556,7 @@ async fn a_file_too_large_to_keep_is_listed_without_its_contents(app: Applicatio
 #[laravel::test]
 async fn a_session_from_before_loom_kept_changes_says_so(app: Application) {
     let session = create!(Session {
+        user_id: (User::find_implicit().await.unwrap().id),
         kind: "chat",
         title: "Before Changes",
         cwd: "C:/somewhere",
@@ -638,4 +639,217 @@ async fn a_sessions_change_follows_its_next_edit(app: Application) {
     .await;
     assert_eq!(file["before"], "first\nsecond\nthird\n");
     assert_eq!((&file["added"], &file["removed"]), (&json!(2), &json!(2)));
+}
+
+fn behind_a_proxy() -> Application {
+    app::testing::create_with([("APP_URL", "https://loom.example.com".to_owned())])
+}
+
+#[laravel::test(app = behind_a_proxy)]
+async fn claude_code_reaches_loom_on_loopback_whatever_its_public_url(app: Application) {
+    let chat = start_chat(&app, "which mcp").await;
+
+    let reported = eventually("Claude Code to say where Loom's MCP server is", async || {
+        transcript(chat.id)
+            .await
+            .iter()
+            .filter_map(|event| event.data["text"].as_str())
+            .find(|text| text.starts_with("mcp "))
+            .map(str::to_owned)
+    })
+    .await;
+
+    // Tests share one config and one folder of MCP configs, so neither the port nor the token is asserted.
+    assert!(reported.starts_with("mcp http://127.0.0.1:"), "{reported}");
+    assert!(reported.contains("/api/mcp/"), "{reported}");
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    support::with_profile(
+        create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+            .await
+            .unwrap(),
+    )
+    .await
+}
+
+async fn chat_of(user: &User, project: Option<&Project>, title: &str) -> Session {
+    create!(Session {
+        user_id: user.id,
+        project_id: (project.map(|project| project.id)),
+        kind: "chat",
+        title: title,
+        cwd: "C:/chats",
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(16)),
+        state: state::IDLE,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn chat_lists_carry_only_the_users_own_chats(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let project = create!(Project {
+        name: "widgets",
+        path: "C:/widgets"
+    })
+    .await
+    .unwrap();
+    chat_of(&ada, Some(&project), "Ada's chat").await;
+    chat_of(&grace, Some(&project), "Grace's chat").await;
+    chat_of(&grace, None, "Grace's loose chat").await;
+
+    app.get(format!("/projects/{}", project.id))
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .has_count("sidebar.chats", 1)
+        .equals("sidebar.chats.0.title", "Ada's chat")
+        .has_count("chats", 1)
+        .equals("chats.0.title", "Ada's chat");
+
+    app.get("/projects")
+        .acting_as(&grace)
+        .await
+        .assert_inertia()
+        .has_count("sidebar.chats", 2)
+        .equals("projects.0.chats_count", 1);
+}
+
+#[laravel::test(app = served)]
+async fn another_users_chat_is_not_found_on_show_and_on_every_action(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let theirs = chat_of(&grace, None, "Grace's chat").await;
+    let waiting_point = create!(WaitingPoint {
+        session_id: theirs.id,
+        kind: "permission",
+        status: "pending",
+        payload: (json!({})),
+    })
+    .await
+    .unwrap();
+    let session = format!("/sessions/{}", theirs.id);
+
+    app.get(&session).acting_as(&ada).await.assert_not_found();
+    app.get(format!("{session}/events"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.get(format!("{session}/change"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.get(format!("{session}/commits/create"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{session}/commits"))
+        .acting_as(&ada)
+        .json(json!({ "paths": ["a.txt"], "message": "Mine now" }))
+        .await
+        .assert_not_found();
+    app.post(format!("{session}/commit-messages"))
+        .acting_as(&ada)
+        .json(json!({ "paths": ["a.txt"] }))
+        .await
+        .assert_not_found();
+    app.post(format!("{session}/pushes"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{session}/pulls"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{session}/retros"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("{session}/messages"))
+        .acting_as(&ada)
+        .json(json!({ "text": "hello" }))
+        .await
+        .assert_not_found();
+    app.post(format!("{session}/interrupt"))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.put(format!("{session}/mode"))
+        .acting_as(&ada)
+        .json(json!({ "permission_mode": "plan" }))
+        .await
+        .assert_not_found();
+    app.put(format!("{session}/model"))
+        .acting_as(&ada)
+        .json(json!({ "model": "opus" }))
+        .await
+        .assert_not_found();
+    app.put(format!("/waiting-points/{}", waiting_point.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "allow" }))
+        .await
+        .assert_not_found();
+    app.delete(&session).acting_as(&ada).await.assert_not_found();
+
+    let kept = Session::find_or_fail(theirs.id).await.unwrap();
+    assert_eq!(
+        (kept.state.as_str(), kept.permission_mode.as_str()),
+        (state::IDLE, "default")
+    );
+    assert_eq!(kept.model, None);
+    assert_eq!(
+        WaitingPoint::find_or_fail(waiting_point.id).await.unwrap().status,
+        "pending"
+    );
+    assert!(transcript(theirs.id).await.is_empty());
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_drives_their_own_chat(app: Application) {
+    let ada = user("Ada").await;
+
+    app.post("/chats")
+        .acting_as(&ada)
+        .json(json!({ "prompt": "hello there" }))
+        .await
+        .assert_redirect();
+    let chat = session_in_state(latest_session().await.id, state::IDLE).await;
+    let session = format!("/sessions/{}", chat.id);
+
+    app.get(&session)
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .component("Sessions/Show")
+        .equals("session.title", "hello there");
+    app.get(format!("{session}/change")).acting_as(&ada).await.assert_ok();
+    app.put(format!("{session}/mode"))
+        .acting_as(&ada)
+        .json(json!({ "permission_mode": "plan" }))
+        .await
+        .assert_redirect();
+    app.post(format!("{session}/messages"))
+        .acting_as(&ada)
+        .json(json!({ "text": "again" }))
+        .await
+        .assert_redirect();
+
+    eventually("the second answer", async || {
+        transcript(chat.id)
+            .await
+            .iter()
+            .any(|event| event.data["text"] == "echo: again")
+            .then_some(())
+    })
+    .await;
+    app.delete(&session).acting_as(&ada).await.assert_redirect();
 }

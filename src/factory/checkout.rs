@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use super::commits::{self, first_line};
 use super::gates::Checked;
 use super::git;
+use super::github::Identity;
 use super::working_copy::{Pulled, Standing, WorkingCopy};
-use crate::models::{Project, Session};
+use crate::models::{Project, Session, User};
 use crate::sessions::SessionHub;
 
 /// How long the Project page shows what the remote last said. Any change anywhere reloads the
@@ -47,10 +48,15 @@ pub fn changing(path: &str) -> Changing {
 
 /// Fast-forwards the checkout after `landed` reached the remote's Base branch, and keeps why it
 /// couldn't on what landed, for its page to say.
-pub async fn fast_forward_after(landed: Checked, project: &Project, base: &str) -> laravel::Result<()> {
-    let failed = fast_forward(project, base).await;
+pub async fn fast_forward_after(
+    landed: Checked,
+    project: &Project,
+    identity: &Identity,
+    base: &str,
+) -> laravel::Result<()> {
+    let failed = fast_forward(project, identity, base).await;
     landed.record_fast_forward(failed).await?;
-    landed.announce(&*laravel::resolve::<SessionHub>().await?);
+    landed.announce(&*laravel::resolve::<SessionHub>().await?).await?;
 
     Ok(())
 }
@@ -58,14 +64,16 @@ pub async fn fast_forward_after(landed: Checked, project: &Project, base: &str) 
 /// Moves the checkout's own Base branch up to the remote's, after Loom landed work there. Only a
 /// fast-forward that git allows without touching uncommitted changes, whichever branch is
 /// checked out. Returns why the checkout was left alone, when it had to be.
-pub async fn fast_forward(project: &Project, base: &str) -> Option<String> {
+pub async fn fast_forward(project: &Project, identity: &Identity, base: &str) -> Option<String> {
     let path = project.path.as_str();
     let _changing = changing(path);
 
     let local = format!("refs/heads/{base}");
     let remote = format!("refs/remotes/origin/{base}");
 
-    if let Err(error) = git::output(path, &["fetch", "--quiet", "--prune", "origin"]).await {
+    let fetched = git::fetch(identity, path, &["fetch", "--quiet", "--prune", "origin"]).await;
+
+    if let Err(error) = fetched.and_then(|result| Ok(result.ensure_successful()?)) {
         return Some(format!(
             "Loom couldn't fetch from origin: {}",
             first_line(&error.to_string())
@@ -107,9 +115,10 @@ pub async fn fast_forward(project: &Project, base: &str) -> Option<String> {
     }
 }
 
-/// Where the Project's checkout stands against its remote, for the Project page. A Folder Project
-/// has no remote, and a folder under no version control nothing to stand against.
-pub async fn standing(project: &Project) -> Option<Standing> {
+/// Where the Project's checkout stands against its remote, for the Project page, fetched as its
+/// `viewer`. A Folder Project has no remote, and a folder under no version control nothing to
+/// stand against.
+pub async fn standing(project: &Project, viewer: &Identity) -> Option<Standing> {
     if project.is_folder() {
         return None;
     }
@@ -126,7 +135,7 @@ pub async fn standing(project: &Project) -> Option<Standing> {
         kept.changes
     };
 
-    let standing = WorkingCopy::of(&project.path)?.standing().await;
+    let standing = WorkingCopy::of(&project.path)?.standing(viewer).await;
 
     if let Ok(mut standings) = STANDINGS.lock() {
         let kept = standings.entry(project.path.clone()).or_default();
@@ -141,7 +150,7 @@ pub async fn standing(project: &Project) -> Option<Standing> {
 /// Brings the Project's checkout level with its remote, as a Chat's Pull does: git rebases the
 /// current branch onto what it tracks, SVN updates. Conflicts go to a new Chat in the Project,
 /// which is returned.
-pub async fn pull(hub: &SessionHub, project: &Project) -> laravel::Result<Option<Session>> {
+pub async fn pull(hub: &SessionHub, user: &User, project: &Project) -> laravel::Result<Option<Session>> {
     if project.is_folder() {
         laravel::abort!(409, "A Folder Project has no remote to pull from.");
     }
@@ -159,7 +168,7 @@ pub async fn pull(hub: &SessionHub, project: &Project) -> laravel::Result<Option
 
     let pulled = {
         let _changing = changing(&project.path);
-        working_copy.pull().await
+        working_copy.pull(&Identity::of(user)).await
     };
 
     let (files, task) = match pulled {
@@ -180,7 +189,7 @@ pub async fn pull(hub: &SessionHub, project: &Project) -> laravel::Result<Option
         Err(error) => laravel::abort!(409, "The pull failed: {}", first_line(&error)),
     };
 
-    let resolver = commits::start_resolver(hub, project, &files, None).await?;
+    let resolver = commits::start_resolver(hub, user.id, project, &files, None).await?;
     hub.send(resolver.id, &task).await?;
 
     Ok(Some(resolver))

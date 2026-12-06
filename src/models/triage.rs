@@ -1,11 +1,16 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
+
+use super::User;
+use super::user::only_their_own;
 
 /// The Triage of one Issue of a Project's Tracker: its Session, which works in a Worktree of its
 /// own, cut from the Base branch, until the user approves an outcome that settles the Issue.
 #[model]
 pub struct Triage {
     pub id: i64,
+    pub user_id: i64,
     pub project_id: i64,
     pub issue_number: i64,
     /// The Issue's title when the Triage started.
@@ -27,6 +32,16 @@ pub struct Triage {
     pub fast_forward_failed: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+pub struct TriagePolicy;
+
+#[policy]
+impl TriagePolicy {
+    /// Only the User triaging an Issue drives its Triage. Anyone else is told it doesn't exist.
+    pub fn drive(user: &User, triage: &Triage) -> Access {
+        only_their_own(user, triage.user_id)
+    }
 }
 
 impl Triage {

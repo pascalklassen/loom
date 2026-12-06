@@ -3,7 +3,7 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use app::models::session::state;
-use app::models::{Project, Session};
+use app::models::{Project, Session, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -252,6 +252,62 @@ async fn a_commit_without_the_push_stays_local(app: Application) {
             .ends_with("“Add the notes” without pushing it.")
     );
     assert_eq!(outcome["error"], Value::Null);
+    assert_eq!(
+        git(&work, &["log", "-1", "--format=%an <%ae>"]),
+        "Loom Tests <loom@example.test>",
+        "the desktop's Commits are authored by the machine's own git identity, as before"
+    );
+}
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+#[laravel::test(app = served)]
+async fn a_served_chats_commit_carries_its_users_name_and_email(app: Application) {
+    let ada = create!(User::factory() { name: "Ada", email: "ada@example.com" })
+        .await
+        .unwrap();
+    let work = repository("served-commit");
+    let project = create!(Project {
+        name: "project",
+        path: (work.display().to_string()),
+    })
+    .await
+    .unwrap();
+    let chat = create!(Session {
+        user_id: ada.id,
+        project_id: project.id,
+        kind: "chat",
+        title: "Notes",
+        cwd: (work.display().to_string()),
+        claude_session_id: (laravel::str::uuid().to_string()),
+        mcp_token: (laravel::str::random(16)),
+        state: state::IDLE,
+        permission_mode: "default",
+    })
+    .await
+    .unwrap();
+    std::fs::write(
+        work.join("notes.txt"),
+        "notes
+",
+    )
+    .unwrap();
+
+    let response = app
+        .post(format!("/sessions/{}/commits", chat.id))
+        .acting_as(&ada)
+        .header("Referer", format!("/sessions/{}", chat.id))
+        .json(json!({ "paths": ["notes.txt"], "message": "Add the notes", "push": false }))
+        .follow_redirects()
+        .await;
+
+    assert_eq!(response.assert_inertia().page().flash["commit"]["error"], Value::Null);
+    assert_eq!(
+        git(&work, &["log", "-1", "--format=%an <%ae>, %cn <%ce>: %s"]),
+        "Ada <ada@example.com>, Ada <ada@example.com>: Add the notes"
+    );
 }
 
 #[laravel::test]

@@ -1,10 +1,12 @@
 use laravel::auth::Authenticated;
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::json;
 
 use super::back;
+use crate::config::loom::Loom;
 use crate::models::session::state;
 use crate::models::{Profile, ProfilePolicy, Session, User};
 use crate::sessions::{Logins, SessionHub};
@@ -34,6 +36,36 @@ pub async fn index(
     }
 
     Ok(inertia::render("Profiles/Index", props! { profiles }))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct NewProfile {
+    #[validate(required, max_length(255))]
+    name: String,
+}
+
+/// Adds a Profile of the User's own, in a config dir of its own, for them to log in to Claude.
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    loom: Section<Loom>,
+    hub: Inject<SessionHub>,
+    Valid(input): Valid<NewProfile>,
+) -> laravel::Result<Redirect> {
+    let name = input.name.trim();
+
+    if name.is_empty() {
+        laravel::validation::invalid!(name => "Give the Profile a name.");
+    }
+
+    if Profile::named(user.id, name).await?.is_some() {
+        laravel::validation::invalid!(name => "Another Profile already has this name.");
+    }
+
+    let profile = Profile::add(user.id, name, &loom.home_path().join("profiles")).await?;
+    hub.changed("profiles", profile.id, profile.user_id);
+
+    Ok(Redirect::back())
 }
 
 #[laravel::input]

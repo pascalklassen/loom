@@ -1,4 +1,4 @@
-import { Form, Head, router } from '@inertiajs/react';
+import { Form, Head, router, usePage } from '@inertiajs/react';
 import { Trash2, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { plural } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { usageSummary } from '@/lib/usage';
-import type { Login, Usage } from '@/types';
+import type { Login, SharedProps, Usage } from '@/types';
 
 type Profile = {
     id: number;
@@ -56,7 +56,41 @@ function RenameForm({ profile }: { profile: Profile }) {
     );
 }
 
+function AddForm() {
+    return (
+        <Form
+            action="/profiles"
+            method="post"
+            resetOnSuccess
+            options={{ preserveScroll: true }}
+            className="flex flex-col gap-1"
+        >
+            {({ errors, processing }) => (
+                <>
+                    <div className="flex gap-2">
+                        <Input
+                            name="name"
+                            required
+                            autoComplete="off"
+                            placeholder="work"
+                            aria-label="Name of the new Profile"
+                            aria-invalid={errors.name ? true : undefined}
+                            disabled={processing}
+                            className="max-w-56"
+                        />
+                        <Button type="submit" disabled={processing}>
+                            Add Profile
+                        </Button>
+                    </div>
+                    {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
+                </>
+            )}
+        </Form>
+    );
+}
+
 export default function Index({ profiles }: IndexProps) {
+    const { loom } = usePage<SharedProps>().props;
     const [removing, setRemoving] = useState<Profile | null>(null);
     const removeButton = useRef<HTMLButtonElement | null>(null);
 
@@ -77,7 +111,9 @@ export default function Index({ profiles }: IndexProps) {
                                 </EmptyMedia>
                                 <EmptyTitle>No Profiles yet</EmptyTitle>
                                 <EmptyDescription>
-                                    Until you add one, Claude Code runs under whatever config dir Loom was started with.
+                                    {loom.served
+                                        ? 'Add a Profile and log it in to Claude to start work.'
+                                        : 'Until you add one, Claude Code runs under whatever config dir Loom was started with.'}
                                 </EmptyDescription>
                             </EmptyHeader>
                         </Empty>
@@ -149,13 +185,23 @@ export default function Index({ profiles }: IndexProps) {
 
                 <Section
                     title="Add a Profile"
-                    description="Adding a Profile happens in a terminal. Run one of these where Loom is installed; once it's added, you can log it in again from here."
+                    description="A new Profile gets a config dir of its own. Log it in to Claude once it's added."
                 >
-                    <pre className="overflow-x-auto rounded-xl border bg-muted/40 p-4 font-mono text-xs leading-6">
-                        {'loom profile:add work                   # a new config dir, then log in\n'}
-                        {"loom profile:add work --from personal   # …with personal's settings, skills and plugins\n"}
-                        {'loom profile:add personal --dir ~\\.claude # adopt a dir that is already logged in'}
-                    </pre>
+                    <AddForm />
+                    {!loom.served && (
+                        <>
+                            <p className="text-sm text-muted-foreground">
+                                To adopt a config dir that is already logged in, or to copy another Profile's settings,
+                                skills and plugins, run one of these where Loom is installed:
+                            </p>
+                            <pre className="overflow-x-auto rounded-xl border bg-muted/40 p-4 font-mono text-xs leading-6">
+                                {
+                                    "loom profile:add work --from personal   # …with personal's settings, skills and plugins\n"
+                                }
+                                {'loom profile:add personal --dir ~\\.claude # adopt a dir that is already logged in'}
+                            </pre>
+                        </>
+                    )}
                 </Section>
             </PageBody>
 

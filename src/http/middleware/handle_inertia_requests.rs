@@ -45,22 +45,29 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         let logins = laravel::resolve::<Logins>().await?;
 
-        if profiles.is_empty() {
-            hub.ask_for_usage(None);
-            logins.ask(None);
-        }
-
         for profile in &profiles {
             hub.ask_for_usage(Some(profile));
             logins.ask(Some(profile));
         }
 
+        // Without a Current Profile a Desktop Loom runs Claude Code under the config dir it started
+        // with. A Served Loom runs nothing then, and the server's own login is none of the User's.
+        let shown = match current {
+            Some(profile) => Some(Some(profile.id)),
+            None if loom.served => None,
+            None => {
+                hub.ask_for_usage(None);
+                logins.ask(None);
+                Some(None)
+            }
+        };
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
             shell => shell(request),
             sidebar => sidebar(&user).await?,
-            usage => hub.usage(current.map(|profile| profile.id)),
-            login => logins.login(current.map(|profile| profile.id)),
+            usage => shown.map(|profile_id| hub.usage(profile_id)),
+            login => shown.map(|profile_id| logins.login(profile_id)),
             profiles => switcher(&profiles, &hub, &logins),
             user => json!({ "name": user.name }),
             loom => loom_status(&loom).await?,

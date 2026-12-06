@@ -3,6 +3,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 
 use super::User;
+use super::user::only_their_own;
 
 /// The Triage of one Issue of a Project's Tracker: its Session, which works in a Worktree of its
 /// own, cut from the Base branch, until the user approves an outcome that settles the Issue.
@@ -39,11 +40,7 @@ pub struct TriagePolicy;
 impl TriagePolicy {
     /// Only the User triaging an Issue drives its Triage. Anyone else is told it doesn't exist.
     pub fn drive(user: &User, triage: &Triage) -> Access {
-        if user.id == triage.user_id {
-            Access::allow()
-        } else {
-            Access::deny_as_not_found()
-        }
+        only_their_own(user, triage.user_id)
     }
 }
 

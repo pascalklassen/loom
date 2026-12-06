@@ -97,10 +97,13 @@ export type SharedProps = {
     /** The User every page acts for: the signed-in User, or a Desktop Loom's implicit User. */
     user: { name: string };
     sidebar: SidebarData;
-    /** The Current Profile's Usage limit. */
-    usage?: Usage;
-    /** The Current Profile's login, or with no Profiles, the login of the config dir Loom started with. */
-    login?: Login;
+    /** The Current Profile's Usage limit, or null for a served User without a Profile. */
+    usage?: Usage | null;
+    /**
+     * The Current Profile's login. With no Profiles, a Desktop Loom's is the login of the config dir
+     * it started with, and a Served Loom's is null.
+     */
+    login?: Login | null;
     /** Every Profile, for the Profile switcher. */
     profiles?: SharedProfile[];
     errors: Record<string, string>;

@@ -619,9 +619,12 @@ async fn a_release_belongs_to_the_user_who_cut_it(app: Application) {
 }
 
 async fn user(name: &str) -> User {
-    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
-        .await
-        .unwrap()
+    support::with_profile(
+        create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+            .await
+            .unwrap(),
+    )
+    .await
 }
 
 /// A versioned Project on GitHub that `by` registered.

@@ -188,6 +188,9 @@ async fn session_hub() -> laravel::Result<SessionHub> {
     })
 }
 
+/// Why a User of a Served Loom without a Profile can't start a Session.
+pub const NO_PROFILE: &str = "Add a Profile on the Profiles page and log it in to Claude to start work.";
+
 /// What Loom shows before Claude Code has said what it offers under a Profile.
 fn assumed_info() -> ClaudeInfo {
     ClaudeInfo {
@@ -216,8 +219,15 @@ fn assumed_info() -> ClaudeInfo {
 }
 
 impl SessionHub {
+    /// A new Session of the User's work, under their Current Profile. On a Served Loom a User
+    /// without one starts nothing: the server's own Claude login isn't theirs to spend.
     pub async fn create(&self, new: NewSession) -> laravel::Result<Session> {
         let profile_id = Profile::current_id(new.user_id).await?;
+
+        if profile_id.is_none() && laravel::config().section::<Loom>().served {
+            laravel::abort!(409, "{NO_PROFILE}");
+        }
+
         let session = create!(Session {
             user_id: new.user_id,
             profile_id: profile_id,

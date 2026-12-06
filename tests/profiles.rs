@@ -578,3 +578,86 @@ async fn the_terminal_drives_only_the_implicit_users_profiles(app: Application) 
             .current
     );
 }
+
+#[laravel::test(app = served)]
+async fn a_user_adds_profiles_of_their_own_in_the_browser(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+
+    app.post("/profiles")
+        .acting_as(&ada)
+        .json(json!({ "name": " work " }))
+        .await
+        .assert_redirect();
+    app.post("/profiles")
+        .acting_as(&ada)
+        .json(json!({ "name": "personal" }))
+        .await
+        .assert_redirect();
+
+    let work = Profile::named(ada.id, "work").await.unwrap().expect("work added");
+    let personal = Profile::named(ada.id, "personal")
+        .await
+        .unwrap()
+        .expect("personal added");
+    assert!(work.current, "a User's first Profile is their Current Profile");
+    assert!(!personal.current);
+    let work_dir = std::path::PathBuf::from(&work.config_dir);
+    assert!(work_dir.ends_with(format!("profiles/{}", work.id)), "{work_dir:?}");
+    assert!(work_dir.is_dir());
+    assert_ne!(work.config_dir, personal.config_dir);
+
+    app.get("/profiles")
+        .acting_as(&grace)
+        .await
+        .assert_inertia()
+        .has_count("profiles", 0);
+}
+
+#[laravel::test(app = served)]
+async fn a_profile_added_in_the_browser_needs_a_name_of_its_own(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    profile_of(&ada, "work", true).await;
+    profile_of(&grace, "personal", true).await;
+
+    app.post("/profiles")
+        .acting_as(&ada)
+        .json(json!({ "name": "work" }))
+        .await
+        .assert_invalid(&["name"]);
+    app.post("/profiles")
+        .acting_as(&ada)
+        .json(json!({ "name": "  " }))
+        .await
+        .assert_invalid(&["name"]);
+    app.post("/profiles")
+        .acting_as(&ada)
+        .json(json!({ "name": "personal" }))
+        .await
+        .assert_redirect();
+
+    assert_eq!(Profile::of(ada.id).await.unwrap().len(), 2);
+}
+
+#[laravel::test(app = served)]
+async fn a_served_user_without_a_profile_starts_no_session(app: Application) {
+    let ada = user("Ada").await;
+
+    app.post("/chats")
+        .acting_as(&ada)
+        .json(json!({ "prompt": "which profile" }))
+        .await
+        .assert_status(409)
+        .assert_see("Add a Profile");
+
+    assert_eq!(Session::query().count().await.unwrap(), 0);
+
+    app.get("/projects")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .has_count("profiles", 0)
+        .equals("usage", serde_json::Value::Null)
+        .equals("login", serde_json::Value::Null);
+}

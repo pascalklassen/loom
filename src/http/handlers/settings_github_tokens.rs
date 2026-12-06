@@ -1,24 +1,16 @@
 use laravel::auth::Authenticated;
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::validation::{ValidatesRequest, invalid};
+use laravel::validation::invalid;
 
-use super::settings::served_only;
 use crate::factory::github;
 use crate::models::User;
 
 #[laravel::input]
+#[validate(authenticated)]
 pub struct GitHubToken {
     #[validate(required, max_length(255))]
     github_token: String,
-}
-
-impl ValidatesRequest for GitHubToken {
-    async fn authorize(_: &Request) -> laravel::Result<bool> {
-        served_only()?;
-
-        Ok(true)
-    }
 }
 
 /// Saves the token the signed-in User publishes to GitHub with, once GitHub says whose it is.
@@ -42,8 +34,6 @@ pub async fn update(
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
-    served_only()?;
-
     update!(User::query().filter(User::id.eq(user.id)) {
         github_token: None::<String>,
         github_login: None::<String>,

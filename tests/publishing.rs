@@ -17,9 +17,12 @@ fn served() -> Application {
 }
 
 async fn ada() -> User {
-    create!(User::factory() { name: "Ada", email: "ada@example.com" })
-        .await
-        .unwrap()
+    support::with_profile(
+        create!(User::factory() { name: "Ada", email: "ada@example.com" })
+            .await
+            .unwrap(),
+    )
+    .await
 }
 
 /// Saves the User's GitHub token through their settings; fake-gh takes `ghp_<login>` as valid.

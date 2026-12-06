@@ -3,8 +3,7 @@ use laravel::hash::Password;
 use laravel::model::update;
 use laravel::prelude::*;
 
-use super::users::{refuse_unless_other, refuse_unless_served};
-use crate::models::User;
+use crate::models::{User, UserPolicy};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -20,8 +19,7 @@ pub async fn update(
     user: User,
     Valid(input): Valid<NewPassword>,
 ) -> laravel::Result<Redirect> {
-    refuse_unless_served()?;
-    refuse_unless_other(&me, &user)?;
+    me.authorize(UserPolicy::manage, &user).await?;
 
     update!(User::query().filter(User::id.eq(user.id)) { password: input.password }).await?;
 

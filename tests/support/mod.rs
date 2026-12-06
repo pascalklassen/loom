@@ -3,9 +3,24 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use app::models::{Session, TranscriptEvent};
+use app::models::{Profile, Session, TranscriptEvent, User};
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+
+/// Gives the User a Current Profile, without which a served User starts no Session.
+pub async fn with_profile(user: User) -> User {
+    create!(Profile {
+        user_id: user.id,
+        name: "personal",
+        config_dir: (format!("C:/profiles/{}", user.email)),
+        current: true,
+    })
+    .await
+    .unwrap();
+
+    user
+}
 
 /// Waits until `ready` holds, since Claude Code and Loom's own steps run beside the test.
 pub async fn eventually<T, F>(what: &str, mut ready: F) -> T

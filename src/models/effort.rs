@@ -3,6 +3,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 
 use super::User;
+use super::user::only_their_own;
 
 #[model]
 pub struct Effort {
@@ -78,11 +79,7 @@ impl EffortPolicy {
     /// Only the User whose work an Effort is sees it or drives it, and everything under it. Anyone
     /// else is told it doesn't exist.
     pub fn drive(user: &User, effort: &Effort) -> Access {
-        if user.id == effort.user_id {
-            Access::allow()
-        } else {
-            Access::deny_as_not_found()
-        }
+        only_their_own(user, effort.user_id)
     }
 }
 

@@ -1,4 +1,4 @@
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Access, Authenticatable, RememberToken, policy};
 use laravel::crypt::Encrypted;
 use laravel::db::{self, col};
 use laravel::hash::PasswordHash;
@@ -62,6 +62,41 @@ impl User {
         update!(User::query().filter(User::id.eq(self.id)) { removed_at: None::<Timestamp> }).await?;
 
         Ok(())
+    }
+
+    /// The ids of the Users who haven't been removed, whose work still holds a Project.
+    pub async fn ids_not_removed() -> laravel::Result<Vec<i64>> {
+        Ok(User::query()
+            .filter(User::removed_at.is_null())
+            .get()
+            .await?
+            .into_iter()
+            .map(|user| user.id)
+            .collect())
+    }
+}
+
+pub struct UserPolicy;
+
+#[policy]
+impl UserPolicy {
+    /// The Users page manages the other Users. The implicit User isn't one, and a User's own
+    /// details are their settings.
+    pub fn manage(me: &User, user: &User) -> Access {
+        if user.implicit || user.id == me.id {
+            Access::deny_as_not_found()
+        } else {
+            Access::allow()
+        }
+    }
+}
+
+/// Private work is its User's alone: anyone else is told it doesn't exist.
+pub fn only_their_own(user: &User, owner_id: i64) -> Access {
+    if user.id == owner_id {
+        Access::allow()
+    } else {
+        Access::deny_as_not_found()
     }
 }
 

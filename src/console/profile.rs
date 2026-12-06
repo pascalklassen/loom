@@ -77,30 +77,7 @@ pub async fn add(
             })
             .await?
         }
-        None => {
-            let profiles = loom.home_path().join("profiles");
-
-            // The folder is named after the id, so renaming the Profile never moves it. Without
-            // its folder the Profile is never registered.
-            let id = laravel::db::transaction(async |_| {
-                let profile = create!(Profile {
-                    user_id: user.id,
-                    name: name.as_str(),
-                    config_dir: laravel::str::uuid().to_string(),
-                    current: first,
-                })
-                .await?;
-                let dir = std::path::absolute(profiles.join(profile.id.to_string()))?;
-                std::fs::create_dir_all(&dir)?;
-                update!(Profile::query().filter(Profile::id.eq(profile.id)) { config_dir: dir.display().to_string() })
-                    .await?;
-
-                Ok(profile.id)
-            })
-            .await?;
-
-            Profile::find_or_fail(id).await?
-        }
+        None => Profile::add(user.id, &name, &loom.home_path().join("profiles")).await?,
     };
 
     if let Some(source) = source {

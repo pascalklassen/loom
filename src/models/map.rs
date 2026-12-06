@@ -3,6 +3,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 
 use super::User;
+use super::user::only_their_own;
 
 /// Work too big and foggy for one Effort, charted as Decisions in its own branch and Worktree,
 /// and handed off as Efforts once the way is clear.
@@ -44,11 +45,7 @@ impl MapPolicy {
     /// Only the User whose work a Map is sees it or drives it, and everything under it. Anyone
     /// else is told it doesn't exist.
     pub fn drive(user: &User, map: &Map) -> Access {
-        if user.id == map.user_id {
-            Access::allow()
-        } else {
-            Access::deny_as_not_found()
-        }
+        only_their_own(user, map.user_id)
     }
 }
 

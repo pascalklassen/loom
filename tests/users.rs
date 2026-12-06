@@ -13,9 +13,12 @@ fn served() -> Application {
 }
 
 async fn user(email: &str) -> User {
-    create!(User::factory() { email: email, password: "a long password" })
-        .await
-        .unwrap()
+    support::with_profile(
+        create!(User::factory() { email: email, password: "a long password" })
+            .await
+            .unwrap(),
+    )
+    .await
 }
 
 #[laravel::test(app = served)]

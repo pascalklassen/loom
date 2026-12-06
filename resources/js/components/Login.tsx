@@ -1,4 +1,4 @@
-import { Form, router, usePage } from '@inertiajs/react';
+import { Form, Link, router, usePage } from '@inertiajs/react';
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -46,8 +46,22 @@ function capitalise(text: string): string {
 
 /** Says when the Current Profile is logged out, where the user can't miss it. */
 export function LoginNotice() {
-    const { profiles, login } = usePage<SharedProps>().props;
+    const { profiles, login, loom } = usePage<SharedProps>().props;
     const current = profiles?.find((profile) => profile.current);
+
+    if (current === undefined && loom.served) {
+        return (
+            <section aria-label="Login" className="flex flex-col gap-1 rounded-md border bg-card px-2.5 py-2 text-xs">
+                <p className="font-medium text-destructive">You have no Profile yet</p>
+                <p className="text-muted-foreground">
+                    <Link href="/profiles" className="underline underline-offset-2">
+                        Add a Profile
+                    </Link>{' '}
+                    and log it in to Claude to start work.
+                </p>
+            </section>
+        );
+    }
 
     if (current === undefined) {
         if (profiles?.length || login?.state !== 'logged_out') {

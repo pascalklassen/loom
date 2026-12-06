@@ -186,8 +186,11 @@ switch (`${noun} ${verb}`) {
 }
 
 if (['issue list', 'issue view', 'label list', 'release view'].includes(`${noun} ${verb}`)) {
-    fs.appendFileSync(path.join(gitDir, 'fake-github-reads.log'), `${JSON.stringify(logged)}
-`);
+    fs.appendFileSync(
+        path.join(gitDir, 'fake-github-reads.log'),
+        `${JSON.stringify(logged)}
+`,
+    );
 } else {
     github.log.push(logged);
     save();

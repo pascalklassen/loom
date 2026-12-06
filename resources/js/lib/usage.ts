@@ -60,7 +60,7 @@ export function estimateText(estimate: UsageEstimate): string {
  * What the Tickets together are guessed to use, next to what is left of that window. Null until
  * every Ticket has an estimate, since a partial total would read as smaller than it is.
  */
-export function totalEstimateText(estimates: (UsageEstimate | null)[], usage: Usage | undefined): string | null {
+export function totalEstimateText(estimates: (UsageEstimate | null)[], usage: Usage | null | undefined): string | null {
     if (estimates.length === 0 || estimates.some((estimate) => estimate === null)) {
         return null;
     }

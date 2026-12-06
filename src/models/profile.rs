@@ -1,8 +1,11 @@
+use std::path::Path;
+
 use laravel::auth::{Access, policy};
-use laravel::model::{model, update};
+use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 
 use crate::models::User;
+use crate::models::user::only_their_own;
 
 /// A Claude login that Claude Code runs under: its whole config dir, credentials and all. It is one
 /// User's own.
@@ -45,6 +48,33 @@ impl Profile {
         Ok(Self::find_current(user_id).await?.map(|profile| profile.id))
     }
 
+    /// Adds a Profile of the User's in a new config dir of its own under `profiles`, for Claude Code
+    /// to log in to. A User's first Profile is their Current Profile.
+    pub async fn add(user_id: i64, name: &str, profiles: &Path) -> laravel::Result<Profile> {
+        let first = Profile::query().filter(Profile::user_id.eq(user_id)).count().await? == 0;
+
+        // The folder is named after the id, so renaming the Profile never moves it. Without its
+        // folder the Profile is never registered...
+        let id = laravel::db::transaction(async |_| {
+            let profile = create!(Profile {
+                user_id: user_id,
+                name: name,
+                config_dir: laravel::str::uuid().to_string(),
+                current: first,
+            })
+            .await?;
+            let dir = std::path::absolute(profiles.join(profile.id.to_string()))?;
+            std::fs::create_dir_all(&dir)?;
+            update!(Profile::query().filter(Profile::id.eq(profile.id)) { config_dir: dir.display().to_string() })
+                .await?;
+
+            Ok(profile.id)
+        })
+        .await?;
+
+        Profile::find_or_fail(id).await
+    }
+
     /// Makes this the Profile its User's new Sessions start under, in Loom and in the terminal.
     pub async fn make_current(&self) -> laravel::Result<()> {
         let (id, user_id) = (self.id, self.user_id);
@@ -65,10 +95,6 @@ pub struct ProfilePolicy;
 impl ProfilePolicy {
     /// Only a Profile's User sees it or uses it. Anyone else is told it doesn't exist.
     pub fn manage(user: &User, profile: &Profile) -> Access {
-        if user.id == profile.user_id {
-            Access::allow()
-        } else {
-            Access::deny_as_not_found()
-        }
+        only_their_own(user, profile.user_id)
     }
 }

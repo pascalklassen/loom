@@ -43,7 +43,7 @@ async fn session_of_kind(session_kind: &str) -> Session {
 
 #[laravel::test(app = served)]
 async fn work_a_served_user_starts_is_theirs_with_its_sessions(app: Application) {
-    let ada = ada().await;
+    let ada = support::with_profile(ada().await).await;
     // A Triage reads its Issue with the User's own token.
     app.put("/settings/github-token")
         .acting_as(&ada)
@@ -289,9 +289,12 @@ async fn a_desktops_work_and_current_profile_become_the_implicit_users(app: Appl
 }
 
 async fn user(name: &str) -> User {
-    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
-        .await
-        .unwrap()
+    support::with_profile(
+        create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+            .await
+            .unwrap(),
+    )
+    .await
 }
 
 async fn widgets() -> Project {

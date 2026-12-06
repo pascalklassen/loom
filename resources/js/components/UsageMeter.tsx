@@ -59,7 +59,7 @@ function WindowBar({ window }: { window: UsageWindow }) {
 export function UsageMeter() {
     const { usage } = usePage<SharedProps>().props;
 
-    if (usage === undefined) {
+    if (usage == null) {
         return null;
     }
 
@@ -87,7 +87,7 @@ export function UsageMeter() {
 export function UsageWarning({ className }: { className?: string }) {
     const { usage } = usePage<SharedProps>().props;
     const fullest =
-        usage === undefined ? null : ([...usage.windows].sort((left, right) => right.used - left.used)[0] ?? null);
+        usage == null ? null : ([...usage.windows].sort((left, right) => right.used - left.used)[0] ?? null);
 
     if (fullest === null || fullest.used < warnAt || usage?.on_credits) {
         return null;

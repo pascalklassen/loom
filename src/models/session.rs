@@ -3,6 +3,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
+use super::user::only_their_own;
 use super::{ChangedFile, Decision, Effort, Map, Profile, Ticket, Triage, User};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort, a Triage Session
@@ -53,11 +54,7 @@ impl SessionPolicy {
     /// Only the User whose work a Session is sees it or drives it. Anyone else is told it doesn't
     /// exist.
     pub fn drive(user: &User, session: &Session) -> Access {
-        if user.id == session.user_id {
-            Access::allow()
-        } else {
-            Access::deny_as_not_found()
-        }
+        only_their_own(user, session.user_id)
     }
 }
 

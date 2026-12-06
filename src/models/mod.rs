@@ -26,7 +26,7 @@ pub use profile::{Profile, ProfilePolicy};
 pub use project::Project;
 pub use release::Release;
 pub use retro::Retro;
-pub use session::Session;
+pub use session::{Session, SessionPolicy};
 pub use ticket::Ticket;
 pub use transcript_event::TranscriptEvent;
 pub use triage::Triage;

@@ -1,8 +1,9 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use super::{ChangedFile, Decision, Effort, Map, Profile, Ticket, Triage};
+use super::{ChangedFile, Decision, Effort, Map, Profile, Ticket, Triage, User};
 
 /// One resumable Claude Code conversation. A Chat is a Session with no Effort, a Triage Session
 /// triages one Issue, and a Retro Session looks back on a Chat or an Effort.
@@ -43,6 +44,21 @@ pub struct Session {
     pub unpublished_behind: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+pub struct SessionPolicy;
+
+#[policy]
+impl SessionPolicy {
+    /// Only the User whose work a Session is sees it or drives it. Anyone else is told it doesn't
+    /// exist.
+    pub fn drive(user: &User, session: &Session) -> Access {
+        if user.id == session.user_id {
+            Access::allow()
+        } else {
+            Access::deny_as_not_found()
+        }
+    }
 }
 
 impl Session {

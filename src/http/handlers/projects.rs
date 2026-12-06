@@ -14,7 +14,7 @@ use crate::models::{Effort, Map, Profile, Project, Release, Session, User};
 use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
-pub async fn index() -> laravel::Result<Page> {
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let mut projects = Vec::new();
 
     for project in Project::query().order_by(Project::name.asc()).get().await? {
@@ -23,7 +23,7 @@ pub async fn index() -> laravel::Result<Page> {
             .count()
             .await?;
         let chats_count = Session::query()
-            .filter(Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
+            .filter(Session::user_id.eq(user.id) & Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
             .count()
             .await?;
 
@@ -116,7 +116,7 @@ pub async fn show(
     let config = project_config::load(&project).await;
 
     let chats = Session::query()
-        .filter(Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
+        .filter(Session::user_id.eq(user.id) & Session::project_id.eq(project.id) & Session::kind.eq(kind::CHAT))
         .order_by(Session::updated_at.desc())
         .get()
         .await?;

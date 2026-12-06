@@ -1,7 +1,8 @@
+use laravel::auth::Authenticated;
 use laravel::http::sse::EventStream;
 use laravel::prelude::*;
 
-use crate::models::{Session, TranscriptEvent};
+use crate::models::{Session, SessionPolicy, TranscriptEvent, User};
 use crate::sessions::{SessionHub, StreamItem};
 
 #[laravel::query]
@@ -12,10 +13,12 @@ pub struct Since {
 
 /// Streams a Session's Transcript: first what is stored after `after`, then whatever happens.
 pub async fn index(
+    Authenticated(user): Authenticated<User>,
     session: Session,
     hub: Inject<SessionHub>,
     Query(since): Query<Since>,
 ) -> laravel::Result<EventStream> {
+    user.authorize(SessionPolicy::drive, &session).await?;
     // Subscribing before reading means nothing falls between the stored events and the live ones.
     let mut live = hub.subscribe(session.id);
 

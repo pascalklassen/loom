@@ -58,7 +58,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             name => laravel::config().app.name.clone(),
             shell => shell(request),
-            sidebar => sidebar().await?,
+            sidebar => sidebar(&user).await?,
             usage => hub.usage(current.map(|profile| profile.id)),
             login => logins.login(current.map(|profile| profile.id)),
             profiles => switcher(&profiles, &hub, &logins),
@@ -109,14 +109,14 @@ fn switcher(profiles: &[Profile], hub: &SessionHub, logins: &Logins) -> Value {
         .collect()
 }
 
-async fn sidebar() -> laravel::Result<Value> {
+async fn sidebar(user: &User) -> laravel::Result<Value> {
     let projects = Project::query().order_by(Project::name.asc()).get().await?;
     let triage_counts = laravel::resolve::<TriageCounts>().await?;
 
     let mut chats = Vec::new();
 
     for chat in Session::query()
-        .filter(Session::kind.eq(kind::CHAT))
+        .filter(Session::user_id.eq(user.id) & Session::kind.eq(kind::CHAT))
         .order_by(Session::updated_at.desc())
         .limit(30)
         .get()

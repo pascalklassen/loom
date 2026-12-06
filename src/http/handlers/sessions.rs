@@ -1,13 +1,19 @@
+use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::factory::{commits, retros, triage};
 use crate::models::session::kind;
-use crate::models::{Effort, Map, Project, Session};
+use crate::models::{Effort, Map, Project, Session, SessionPolicy, User};
 use crate::sessions::SessionHub;
 
-pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Page> {
+    user.authorize(SessionPolicy::drive, &session).await?;
     let project = match session.project_id {
         Some(project_id) => Project::find(project_id)
             .await?
@@ -43,7 +49,12 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
 
 /// Ends the Session. A Triage Session's Triage ends with it, and a Retro's proposed Issues no
 /// longer wait.
-pub async fn destroy(session: Session, hub: Inject<SessionHub>) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Redirect> {
+    user.authorize(SessionPolicy::drive, &session).await?;
     hub.end(session.id).await?;
     triage::session_ended(&session).await?;
     retros::session_ended(&session).await?;

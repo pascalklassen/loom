@@ -31,7 +31,7 @@ const STDERR_TAIL: usize = 4_000;
 pub struct Launch {
     pub program: String,
     pub script: Option<String>,
-    /// The config dir of the Account Claude Code runs under. None leaves Loom's own environment.
+    /// The config dir of the Profile Claude Code runs under. None leaves Loom's own environment.
     pub config_dir: Option<PathBuf>,
     pub cwd: PathBuf,
     pub session_id: String,
@@ -123,7 +123,7 @@ pub struct Claude {
     kill: Arc<Notify>,
 }
 
-/// Claude Code under an Account's config dir, with its stdio piped and none of the variables that
+/// Claude Code under a Profile's config dir, with its stdio piped and none of the variables that
 /// would make it part of another session. Killed when dropped.
 pub(crate) fn command(program: &str, config_dir: Option<&std::path::Path>) -> Command {
     let mut command = Command::new(program);

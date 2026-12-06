@@ -55,7 +55,7 @@ function WindowBar({ window }: { window: UsageWindow }) {
     );
 }
 
-/** How much of the Usage limit is used, one bar per window the account has. */
+/** How much of the Usage limit is used, one bar per window the profile has. */
 export function UsageMeter() {
     const { usage } = usePage<SharedProps>().props;
 

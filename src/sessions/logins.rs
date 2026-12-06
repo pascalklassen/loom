@@ -1,4 +1,4 @@
-//! Each Account's login: what Claude Code last said of it, what Anthropic made of it during a turn,
+//! Each Profile's login: what Claude Code last said of it, what Anthropic made of it during a turn,
 //! and logging in from Loom so the user never has to go to a terminal for it.
 
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use serde::Serialize;
 use super::SessionHub;
 use crate::claude::auth::{self, Cli, LoginEvent};
 use crate::config::loom::Loom;
-use crate::models::Account;
+use crate::models::Profile;
 
 /// How long an answer about a login stands before a page asks Claude Code again, so a login made
 /// in a terminal shows up by itself.
@@ -26,7 +26,7 @@ pub mod state {
     pub const LOGGING_IN: &str = "logging_in";
 }
 
-/// What a page shows of an Account's login.
+/// What a page shows of a Profile's login.
 #[derive(Debug, Clone, Serialize)]
 pub struct Login {
     pub state: &'static str,
@@ -58,22 +58,22 @@ struct LoggingIn {
 }
 
 pub struct Logins {
-    accounts: Mutex<HashMap<Option<i64>, Known>>,
+    profiles: Mutex<HashMap<Option<i64>, Known>>,
 }
 
 #[singleton]
 async fn logins() -> laravel::Result<Logins> {
     Ok(Logins {
-        accounts: Mutex::default(),
+        profiles: Mutex::default(),
     })
 }
 
 impl Logins {
-    /// An Account's login, as far as Loom knows. With no Account, the login of whatever config
+    /// A Profile's login, as far as Loom knows. With no Profile, the login of whatever config
     /// dir Loom was started with.
-    pub fn login(&self, account_id: Option<i64>) -> Login {
-        let accounts = self.accounts.lock().expect("logins");
-        let Some(known) = accounts.get(&account_id) else {
+    pub fn login(&self, profile_id: Option<i64>) -> Login {
+        let profiles = self.profiles.lock().expect("logins");
+        let Some(known) = profiles.get(&profile_id) else {
             return Login {
                 state: state::UNKNOWN,
                 email: None,
@@ -110,13 +110,13 @@ impl Logins {
         }
     }
 
-    /// Asks Claude Code about an Account's login in the background, unless it answered a moment
+    /// Asks Claude Code about a Profile's login in the background, unless it answered a moment
     /// ago. Pages hear when the answer is in.
-    pub fn ask(&self, account: Option<&Account>) {
-        let account_id = account.map(|account| account.id);
+    pub fn ask(&self, profile: Option<&Profile>) {
+        let profile_id = profile.map(|profile| profile.id);
         let ask = {
-            let mut accounts = self.accounts.lock().expect("logins");
-            let known = accounts.entry(account_id).or_default();
+            let mut profiles = self.profiles.lock().expect("logins");
+            let known = profiles.entry(profile_id).or_default();
             let stale = known.asked_at.is_none_or(|at| at.elapsed() >= FRESH_FOR);
 
             if stale {
@@ -127,19 +127,19 @@ impl Logins {
         };
 
         if ask {
-            let cli = cli(account);
-            laravel::task::spawn(async move { ask_claude_code(account_id, &cli).await });
+            let cli = cli(profile);
+            laravel::task::spawn(async move { ask_claude_code(profile_id, &cli).await });
         }
     }
 
-    /// Starts logging Claude Code in under the Account. Claude Code opens the browser itself.
-    pub fn log_in(&self, account: &Account) -> laravel::Result<()> {
-        let account_id = Some(account.id);
-        let (login, mut events) = auth::Login::start(&cli(Some(account)))?;
+    /// Starts logging Claude Code in under the Profile. Claude Code opens the browser itself.
+    pub fn log_in(&self, profile: &Profile) -> laravel::Result<()> {
+        let profile_id = Some(profile.id);
+        let (login, mut events) = auth::Login::start(&cli(Some(profile)))?;
 
         let attempt = {
-            let mut accounts = self.accounts.lock().expect("logins");
-            let known = accounts.entry(account_id).or_default();
+            let mut profiles = self.profiles.lock().expect("logins");
+            let known = profiles.entry(profile_id).or_default();
             known.attempt += 1;
             known.failure = None;
             // Replacing a login under way ends it.
@@ -151,7 +151,7 @@ impl Logins {
             known.attempt
         };
 
-        let cli = cli(Some(account));
+        let cli = cli(Some(profile));
 
         laravel::task::spawn(async move {
             while let Some(event) = events.recv().await {
@@ -159,13 +159,13 @@ impl Logins {
                     return;
                 };
 
-                let finished = logins.heard(account_id, attempt, event);
+                let finished = logins.heard(profile_id, attempt, event);
 
                 if finished {
-                    ask_claude_code(account_id, &cli).await;
+                    ask_claude_code(profile_id, &cli).await;
                 }
 
-                announce(account_id).await;
+                announce(profile_id).await;
             }
         });
 
@@ -174,9 +174,9 @@ impl Logins {
 
     /// Hands Claude Code the code the login page showed. Says whether a login was under way to
     /// take it.
-    pub fn paste(&self, account_id: Option<i64>, code: &str) -> bool {
-        let accounts = self.accounts.lock().expect("logins");
-        let logging_in = accounts.get(&account_id).and_then(|known| known.logging_in.as_ref());
+    pub fn paste(&self, profile_id: Option<i64>, code: &str) -> bool {
+        let profiles = self.profiles.lock().expect("logins");
+        let logging_in = profiles.get(&profile_id).and_then(|known| known.logging_in.as_ref());
 
         if let Some(logging_in) = logging_in {
             logging_in.login.paste(code);
@@ -186,36 +186,36 @@ impl Logins {
     }
 
     /// Ends a login under way, and lets go of why the last one failed.
-    pub fn cancel(&self, account_id: Option<i64>) {
-        if let Some(known) = self.accounts.lock().expect("logins").get_mut(&account_id) {
+    pub fn cancel(&self, profile_id: Option<i64>) {
+        if let Some(known) = self.profiles.lock().expect("logins").get_mut(&profile_id) {
             known.logging_in = None;
             known.failure = None;
         }
     }
 
-    /// Anthropic refused the Account's login during a turn.
-    pub fn refused(&self, account_id: Option<i64>) {
-        self.accounts
+    /// Anthropic refused the Profile's login during a turn.
+    pub fn refused(&self, profile_id: Option<i64>) {
+        self.profiles
             .lock()
             .expect("logins")
-            .entry(account_id)
+            .entry(profile_id)
             .or_default()
             .refused = true;
     }
 
-    /// A turn went through under the Account, so its login works, wherever it came from.
-    pub fn accepted(&self, account_id: Option<i64>) -> bool {
-        self.accounts
+    /// A turn went through under the Profile, so its login works, wherever it came from.
+    pub fn accepted(&self, profile_id: Option<i64>) -> bool {
+        self.profiles
             .lock()
             .expect("logins")
-            .get_mut(&account_id)
+            .get_mut(&profile_id)
             .is_some_and(|known| std::mem::replace(&mut known.refused, false))
     }
 
     /// Takes in what a login under way said. Says whether it has finished.
-    fn heard(&self, account_id: Option<i64>, attempt: u64, event: LoginEvent) -> bool {
-        let mut accounts = self.accounts.lock().expect("logins");
-        let Some(known) = accounts.get_mut(&account_id) else {
+    fn heard(&self, profile_id: Option<i64>, attempt: u64, event: LoginEvent) -> bool {
+        let mut profiles = self.profiles.lock().expect("logins");
+        let Some(known) = profiles.get_mut(&profile_id) else {
             return false;
         };
         let Some(logging_in) = known
@@ -244,9 +244,9 @@ impl Logins {
         }
     }
 
-    fn record(&self, account_id: Option<i64>, status: auth::Status) {
-        let mut accounts = self.accounts.lock().expect("logins");
-        let known = accounts.entry(account_id).or_default();
+    fn record(&self, profile_id: Option<i64>, status: auth::Status) {
+        let mut profiles = self.profiles.lock().expect("logins");
+        let known = profiles.entry(profile_id).or_default();
 
         // Only a new login, made since a turn was refused, can be one Anthropic accepts again.
         if status.logged_in && known.status.as_ref() != Some(&status) && known.status.is_some() {
@@ -257,30 +257,30 @@ impl Logins {
     }
 }
 
-fn cli(account: Option<&Account>) -> Cli {
+fn cli(profile: Option<&Profile>) -> Cli {
     let config = laravel::config();
     let loom = config.section::<Loom>();
 
     Cli {
         program: loom.claude_bin.clone(),
         script: loom.claude_script.clone(),
-        config_dir: account.map(|account| account.config_dir.clone().into()),
+        config_dir: profile.map(|profile| profile.config_dir.clone().into()),
     }
 }
 
-async fn ask_claude_code(account_id: Option<i64>, cli: &Cli) {
+async fn ask_claude_code(profile_id: Option<i64>, cli: &Cli) {
     let Some(status) = auth::status(cli).await else {
         return;
     };
 
     if let Ok(logins) = laravel::resolve::<Logins>().await {
-        logins.record(account_id, status);
-        announce(account_id).await;
+        logins.record(profile_id, status);
+        announce(profile_id).await;
     }
 }
 
-async fn announce(account_id: Option<i64>) {
+async fn announce(profile_id: Option<i64>) {
     if let Ok(hub) = laravel::resolve::<SessionHub>().await {
-        hub.changed("accounts", account_id.unwrap_or(0));
+        hub.changed("profiles", profile_id.unwrap_or(0));
     }
 }

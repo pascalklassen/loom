@@ -38,7 +38,7 @@ function range(low: number, high: number): string {
     return from === to ? `~${from}%` : `~${from}–${to}%`;
 }
 
-/** The fullest window of an Account's Usage limit in a few characters, such as "5h 42%". */
+/** The fullest window of a Profile's Usage limit in a few characters, such as "5h 42%". */
 export function usageSummary(usage: Usage): string {
     const fullest = [...usage.windows].sort((left, right) => right.used - left.used)[0];
 

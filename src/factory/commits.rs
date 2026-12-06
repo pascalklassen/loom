@@ -11,7 +11,7 @@ use super::working_copy::{Entry, GitCopy, Pulled, Status, Unpublished, Vcs, Work
 use super::{checkout, git};
 use crate::claude::{Block, Claude, Incoming, Output, Role, protocol};
 use crate::models::session::{kind, state};
-use crate::models::{Account, ChangedFile, Project, Session, TranscriptEvent};
+use crate::models::{ChangedFile, Profile, Project, Session, TranscriptEvent};
 use crate::sessions::{NewSession, SessionHub};
 
 /// The model that drafts a Commit's message when the Project names none.
@@ -144,7 +144,7 @@ pub async fn draft(session: &Session, paths: &[String]) -> laravel::Result<Strin
     });
     let model = setup.model.as_deref().unwrap_or(DEFAULT_MODEL);
 
-    ask_claude(session.account_id, model, &prompt).await
+    ask_claude(session.profile_id, model, &prompt).await
 }
 
 /// Commits the ticked files with the message and, in git when asked, pushes them. What happened
@@ -669,13 +669,13 @@ pub(super) fn first_line(text: &str) -> &str {
         .unwrap_or_default()
 }
 
-/// Asks Claude Code one question under the Account, on the model, without tools or a conversation
+/// Asks Claude Code one question under the Profile, on the model, without tools or a conversation
 /// to keep, and returns its answer.
-async fn ask_claude(account_id: Option<i64>, model: &str, prompt: &str) -> laravel::Result<String> {
-    let config_dir = match account_id {
-        Some(account_id) => Account::find(account_id)
+async fn ask_claude(profile_id: Option<i64>, model: &str, prompt: &str) -> laravel::Result<String> {
+    let config_dir = match profile_id {
+        Some(profile_id) => Profile::find(profile_id)
             .await?
-            .map(|account| account.config_dir.into()),
+            .map(|profile| profile.config_dir.into()),
         None => None,
     };
     let mut launch = crate::sessions::probe_launch(config_dir).await?;

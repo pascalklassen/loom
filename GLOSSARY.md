@@ -56,20 +56,20 @@ _Avoid_: Spec, description
 The locally installed Claude agent, with its own login, plugins and permissions, that Loom drives rather than reimplements.
 _Avoid_: The CLI, the model
 
-**Account**:
-A Claude login that Claude Code runs under, with its own subscription, Usage limit, plugins and settings. The user names it and can rename it.
-_Avoid_: Profile, login, user
+**Profile**:
+A Claude login that Claude Code runs under, a whole config dir with its own subscription, Usage limit, plugins and settings. Its owner names it and can rename it. A Profile *logs in*, to Claude.
+_Avoid_: Account, login, user
 
-**Current Account**:
-The Account that new Sessions start under, in Loom and in the terminal alike. A Session keeps the Account it started under for good.
-_Avoid_: Active account, default account
+**Current Profile**:
+The Profile that new Sessions start under, in Loom and in the terminal alike. A Session keeps the Profile it started under for good.
+_Avoid_: Active profile, default profile, current account
 
 **Reasoning level**:
 How hard Claude Code thinks before it answers, from low to max, chosen alongside the model. Each model supports its own set of levels, and some support none.
 _Avoid_: Effort, thinking, thinking budget
 
 **Usage limit**:
-How much of an Account's Claude subscription Claude Code may spend before Anthropic stops it, measured as the share used of each window the Account has: a 5-hour window, a Weekly limit, and on some plans a weekly limit for Fable models alone.
+How much of a Profile's Claude subscription Claude Code may spend before Anthropic stops it, measured as the share used of each window the Profile has: a 5-hour window, a Weekly limit, and on some plans a weekly limit for Fable models alone.
 _Avoid_: Rate limit, quota
 
 **5-hour window**:
@@ -83,7 +83,7 @@ Paid usage that lets Claude Code carry on past a Usage limit instead of stopping
 _Avoid_: Overage, extra usage
 
 **Usage estimate**:
-Loom's guess, as a range, at how much of the 5-hour window a Ticket will use, or of the Weekly limit for an Account without one, from the size Claude Code gave it and what earlier Tickets of that size used.
+Loom's guess, as a range, at how much of the 5-hour window a Ticket will use, or of the Weekly limit for a Profile without one, from the size Claude Code gave it and what earlier Tickets of that size used.
 _Avoid_: Cost, budget
 
 **Session**:

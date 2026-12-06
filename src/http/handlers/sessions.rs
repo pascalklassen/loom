@@ -36,7 +36,7 @@ pub async fn show(session: Session, hub: Inject<SessionHub>) -> laravel::Result<
         "Sessions/Show",
         props! {
             session, project, effort, map, triage, retro, retros, can_retro, details, changes, commit,
-            claude => hub.info(session.account_id),
+            claude => hub.info(session.profile_id),
         },
     ))
 }

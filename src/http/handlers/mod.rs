@@ -1,8 +1,6 @@
-pub mod account_logins;
-pub mod accounts;
 pub mod bug_report_projects;
 pub mod chats;
-pub mod current_accounts;
+pub mod current_profiles;
 pub mod decision_reopens;
 pub mod decision_starts;
 pub mod drafts;
@@ -24,6 +22,8 @@ pub mod issues;
 pub mod map_errors;
 pub mod maps;
 pub mod mcp;
+pub mod profile_logins;
+pub mod profiles;
 pub mod project_commit_setups;
 pub mod project_pulls;
 pub mod project_snapshot_paths;

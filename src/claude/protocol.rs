@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 /// request, and its answer goes back as the tool's updated input.
 pub const ASK_USER_QUESTION: &str = "AskUserQuestion";
 
-/// The API error an assistant message carries when its Account has no login Anthropic accepts.
+/// The API error an assistant message carries when its Profile has no login Anthropic accepts.
 pub const AUTHENTICATION_FAILED: &str = "authentication_failed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,7 +52,7 @@ pub struct Hunk {
     pub lines: Vec<String>,
 }
 
-/// One window of the account's Usage limit: `five_hour`, `seven_day`, or a model's own weekly
+/// One window of the profile's Usage limit: `five_hour`, `seven_day`, or a model's own weekly
 /// limit such as `seven_day_fable`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UsageWindow {
@@ -121,7 +121,7 @@ pub enum Incoming {
     ModeChanged {
         permission_mode: String,
     },
-    /// How much of the account's Usage limit is used, for the windows that changed.
+    /// How much of the profile's Usage limit is used, for the windows that changed.
     Usage {
         windows: Vec<UsageWindow>,
         /// Whether Claude Code carries on past a limit on Usage credits.
@@ -205,11 +205,11 @@ fn parse_usage(info: &Value) -> Incoming {
             .iter()
             .filter(|(kind, _)| kind.starts_with("five_hour") || kind.starts_with("seven_day"))
             .filter(|(kind, _)| !NOT_A_WINDOW.contains(&kind.as_str()))
-            // A window with no share used is one the account doesn't have.
+            // A window with no share used is one the profile doesn't have.
             .filter(|(_, window)| window["utilization"].is_number() || window["status"] == "rejected")
             .map(|(kind, value)| window(kind, value))
             .collect(),
-        // An older Claude Code reports only the window that limits the account now.
+        // An older Claude Code reports only the window that limits the profile now.
         None => match info["rateLimitType"].as_str() {
             Some(kind) if !NOT_A_WINDOW.contains(&kind) && kind != "overage" => {
                 let mut limiting = window(kind, info);

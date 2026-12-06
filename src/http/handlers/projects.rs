@@ -9,7 +9,7 @@ use crate::factory::{checkout, commits, efforts, git, project_config, releases, 
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
-use crate::models::{Account, Effort, Map, Project, Release, Session};
+use crate::models::{Effort, Map, Profile, Project, Release, Session};
 use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
@@ -204,7 +204,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
                 "unavailable": unavailable,
                 "history": history,
             }),
-            claude => hub.info(Account::current_id().await?),
+            claude => hub.info(Profile::current_id().await?),
         },
     ))
 }

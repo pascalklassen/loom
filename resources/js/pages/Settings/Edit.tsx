@@ -1,11 +1,11 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, router } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { PageBody, PageHeader, Section } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-type EditProps = { settings: { name: string; email: string } };
+type EditProps = { settings: { name: string; email: string; github_login: string | null } };
 
 function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: ReactNode }) {
     return (
@@ -127,7 +127,73 @@ export default function Edit({ settings }: EditProps) {
                         )}
                     </Form>
                 </Section>
+
+                <GitHubToken login={settings.github_login} />
             </PageBody>
         </>
+    );
+}
+
+/** The token the User publishes to GitHub with. Loom shows whose it is, never the token itself. */
+function GitHubToken({ login }: { login: string | null }) {
+    return (
+        <Section
+            title="GitHub"
+            description="What you push, open and merge on GitHub goes out with your own token. Loom never shows it again."
+        >
+            <Form
+                action="/settings/github-token"
+                method="put"
+                options={{ preserveScroll: true }}
+                resetOnError
+                resetOnSuccess
+                className="flex flex-col gap-4 rounded-xl border p-4"
+            >
+                {({ errors, processing, recentlySuccessful }) => (
+                    <>
+                        <p className="text-sm">
+                            {login ? (
+                                <>
+                                    Your token belongs to <span className="font-medium">{login}</span>.
+                                </>
+                            ) : (
+                                <span className="text-muted-foreground">You haven't set a GitHub token.</span>
+                            )}
+                        </p>
+                        <Field
+                            id="github_token"
+                            label={login ? 'Replace it with a new token' : 'Token'}
+                            error={errors.github_token}
+                        >
+                            <Input
+                                id="github_token"
+                                name="github_token"
+                                type="password"
+                                required
+                                autoComplete="off"
+                                spellCheck={false}
+                                aria-invalid={errors.github_token ? true : undefined}
+                            />
+                        </Field>
+                        <div className="flex items-center gap-3">
+                            <Button type="submit" disabled={processing}>
+                                {login ? 'Replace token' : 'Save token'}
+                            </Button>
+                            {login && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    disabled={processing}
+                                    onClick={() => router.delete('/settings/github-token', { preserveScroll: true })}
+                                >
+                                    Remove token
+                                </Button>
+                            )}
+                            <Saved shown={recentlySuccessful}>Saved.</Saved>
+                        </div>
+                    </>
+                )}
+            </Form>
+        </Section>
     );
 }

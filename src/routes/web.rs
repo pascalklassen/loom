@@ -8,7 +8,8 @@ use crate::http::handlers::{
     project_commit_setups, project_pulls, project_snapshot_paths, projects, release_approvals, release_retries,
     releases, session_changes, session_commit_messages, session_commits, session_events, session_interrupts,
     session_messages, session_models, session_modes, session_pulls, session_pushes, session_retros, sessions, settings,
-    settings_passwords, sign_ins, snapshot_folders, ticket_changes, triages, update_installations, waiting_points,
+    settings_github_tokens, settings_passwords, sign_ins, snapshot_folders, ticket_changes, triages,
+    update_installations, user_password_resets, user_restorations, users, waiting_points,
 };
 use crate::http::middleware::RequireUser;
 
@@ -24,6 +25,13 @@ pub fn routes(route: &mut Router) {
         .without_middleware::<RequireUser>();
 
     route.get("/", home::show);
+
+    route.get("/users", users::index);
+    route.post("/users", users::store);
+    route.delete("/users/{user}", users::destroy);
+    route.post("/users/{user}/restoration", user_restorations::store);
+    route.put("/users/{user}/password", user_password_resets::update);
+
     route.get("/events", events::index);
 
     route.post("/chats", chats::store);
@@ -39,6 +47,8 @@ pub fn routes(route: &mut Router) {
     route.get("/settings", settings::edit);
     route.put("/settings", settings::update);
     route.put("/settings/password", settings_passwords::update);
+    route.put("/settings/github-token", settings_github_tokens::update);
+    route.delete("/settings/github-token", settings_github_tokens::destroy);
 
     route.post("/update/installation", update_installations::store);
     route.delete("/update/installation", update_installations::destroy);

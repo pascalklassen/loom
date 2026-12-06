@@ -207,11 +207,13 @@ export function AppSidebar() {
                             <span className="truncate">{page.props.user.name}</span>
                         </Link>
                         <Link
-                            href="/sign-in"
-                            method="delete"
-                            as="button"
+                            href="/users"
+                            aria-current={path === '/users' ? 'page' : undefined}
                             className="ml-auto shrink-0 hover:text-foreground"
                         >
+                            Users
+                        </Link>
+                        <Link href="/sign-in" method="delete" as="button" className="shrink-0 hover:text-foreground">
                             Sign out
                         </Link>
                     </div>

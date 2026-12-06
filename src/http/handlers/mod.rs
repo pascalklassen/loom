@@ -44,6 +44,7 @@ pub mod session_pushes;
 pub mod session_retros;
 pub mod sessions;
 pub mod settings;
+pub mod settings_github_tokens;
 pub mod settings_passwords;
 pub mod shutdowns;
 pub mod sign_ins;
@@ -51,6 +52,9 @@ pub mod snapshot_folders;
 pub mod ticket_changes;
 pub mod triages;
 pub mod update_installations;
+pub mod user_password_resets;
+pub mod user_restorations;
+pub mod users;
 pub mod waiting_points;
 
 use laravel::inertia;

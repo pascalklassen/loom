@@ -14,7 +14,11 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<P
 
     Ok(inertia::render(
         "Settings/Edit",
-        props! { settings => json!({ "name": user.name, "email": user.email }) },
+        props! { settings => json!({
+            "name": user.name,
+            "email": user.email,
+            "github_login": user.github_login,
+        }) },
     ))
 }
 

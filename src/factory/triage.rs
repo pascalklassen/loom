@@ -748,6 +748,7 @@ async fn land_documents(triage: &Triage, project: &Project, config: &ProjectConf
     }
 
     let mut landing = Landing {
+        user_id: triage.user_id,
         branch: &triage.branch,
         worktree: &triage.worktree_path,
         checked: gates::Checked::Triage(triage.id),
@@ -805,7 +806,8 @@ async fn commit_documents(triage: &Triage, message: &str) -> laravel::Result<boo
     }
 
     git::output(worktree, &[&["add", "--all", "--"], documents.as_slice()].concat()).await?;
-    git::output(
+    git::output_as(
+        &git::Author::find(triage.user_id).await?,
         worktree,
         &[git::AS_LOOM.as_slice(), &["commit", "--quiet", "--message", message]].concat(),
     )

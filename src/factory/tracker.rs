@@ -585,7 +585,7 @@ async fn publish_files(
     }
 
     write_spec(effort, config, &tickets, status).await?;
-    commit(&effort.worktree_path, &folder(effort, config), message).await
+    commit(effort.user_id, &effort.worktree_path, &folder(effort, config), message).await
 }
 
 #[derive(Serialize)]
@@ -672,7 +672,7 @@ async fn publish_map_files(map: &Map, config: &ProjectConfig, message: &str) -> 
     }
 
     write(&map.worktree_path, &folder, "map.md", &map_document(map, &decisions)?).await?;
-    commit(&map.worktree_path, &folder, message).await
+    commit(map.user_id, &map.worktree_path, &folder, message).await
 }
 
 #[derive(Serialize)]
@@ -849,14 +849,16 @@ async fn write(worktree: &str, folder: &str, file: &str, contents: &str) -> lara
     Ok(())
 }
 
-/// Commits the Tracker files in the folder as Loom's own commit, leaving anything else in the
-/// Worktree alone, staged or not: an agent may be working there. Nothing changed needs no commit.
-/// Git refuses while the agent's own git command holds the index, so Loom tries again.
-async fn commit(worktree: &str, folder: &str, message: &str) -> laravel::Result<()> {
+/// Commits the Tracker files in the folder as the commit of the User whose work they are, leaving
+/// anything else in the Worktree alone, staged or not: an agent may be working there. Nothing
+/// changed needs no commit. Git refuses while the agent's own git command holds the index, so Loom
+/// tries again.
+async fn commit(user_id: i64, worktree: &str, folder: &str, message: &str) -> laravel::Result<()> {
+    let author = git::Author::find(user_id).await?;
     let mut attempts = 0;
 
     loop {
-        match commit_once(worktree, folder, message).await {
+        match commit_once(&author, worktree, folder, message).await {
             Err(error) if attempts < 10 && error.to_string().contains("index.lock") => {
                 attempts += 1;
                 tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -866,7 +868,7 @@ async fn commit(worktree: &str, folder: &str, message: &str) -> laravel::Result<
     }
 }
 
-async fn commit_once(worktree: &str, folder: &str, message: &str) -> laravel::Result<()> {
+async fn commit_once(author: &git::Author, worktree: &str, folder: &str, message: &str) -> laravel::Result<()> {
     git::output(worktree, &["add", "--", folder]).await?;
 
     if git::output(worktree, &["diff", "--cached", "--name-only", "--", folder])
@@ -876,7 +878,8 @@ async fn commit_once(worktree: &str, folder: &str, message: &str) -> laravel::Re
         return Ok(());
     }
 
-    git::output(
+    git::output_as(
+        author,
         worktree,
         &[
             git::AS_LOOM.as_slice(),

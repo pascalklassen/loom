@@ -72,7 +72,7 @@ pub async fn show(map: Map, hub: Inject<SessionHub>) -> laravel::Result<Page> {
                 "tracker": config.tracker,
                 "base_branch": config.base_branch,
             }),
-            claude => hub.info(Profile::current_id().await?),
+            claude => hub.info(Profile::current_id(map.user_id).await?),
             decisions => charted(&maps::decisions_of(map.id).await?, &config),
             drafts,
             efforts => handed_off(&map).await?,

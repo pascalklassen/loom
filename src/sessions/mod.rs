@@ -207,7 +207,7 @@ fn assumed_info() -> ClaudeInfo {
 
 impl SessionHub {
     pub async fn create(&self, new: NewSession) -> laravel::Result<Session> {
-        let profile_id = Profile::current_id().await?;
+        let profile_id = Profile::current_id(new.user_id).await?;
         let session = create!(Session {
             user_id: new.user_id,
             profile_id: profile_id,

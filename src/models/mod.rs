@@ -22,7 +22,7 @@ pub use draft::Draft;
 pub use effort::Effort;
 pub use gate_run::GateRun;
 pub use map::Map;
-pub use profile::Profile;
+pub use profile::{Profile, ProfilePolicy};
 pub use project::Project;
 pub use release::Release;
 pub use retro::Retro;

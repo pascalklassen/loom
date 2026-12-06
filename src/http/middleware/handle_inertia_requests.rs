@@ -40,7 +40,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         };
 
         let hub = laravel::resolve::<SessionHub>().await?;
-        let profiles = Profile::query().order_by(Profile::name.asc()).get().await?;
+        let profiles = Profile::of(user.id).await?;
         let current = profiles.iter().find(|profile| profile.current);
 
         let logins = laravel::resolve::<Logins>().await?;
@@ -93,7 +93,7 @@ fn shell(request: &Request) -> &'static str {
     }
 }
 
-/// Every Profile, each with the Usage limit and login Loom last heard of, for the Profile switcher.
+/// The User's Profiles, each with the Usage limit and login Loom last heard of, for the Profile switcher.
 fn switcher(profiles: &[Profile], hub: &SessionHub, logins: &Logins) -> Value {
     profiles
         .iter()

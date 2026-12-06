@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::model::create;
@@ -9,7 +10,7 @@ use crate::factory::{checkout, commits, efforts, git, project_config, releases, 
 use crate::models::project::snapshot_state;
 use crate::models::release::state as release_state;
 use crate::models::session::{kind, state};
-use crate::models::{Effort, Map, Profile, Project, Release, Session};
+use crate::models::{Effort, Map, Profile, Project, Release, Session, User};
 use crate::rules::PathsInsideTheFolder;
 use crate::sessions::SessionHub;
 
@@ -107,7 +108,11 @@ pub async fn store(
     Ok(Redirect::to(format!("/projects/{}", project.id)))
 }
 
-pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    project: Project,
+    hub: Inject<SessionHub>,
+) -> laravel::Result<Page> {
     let config = project_config::load(&project).await;
 
     let chats = Session::query()
@@ -204,7 +209,7 @@ pub async fn show(project: Project, hub: Inject<SessionHub>) -> laravel::Result<
                 "unavailable": unavailable,
                 "history": history,
             }),
-            claude => hub.info(Profile::current_id().await?),
+            claude => hub.info(Profile::current_id(user.id).await?),
         },
     ))
 }

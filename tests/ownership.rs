@@ -268,7 +268,10 @@ async fn a_desktops_work_and_current_profile_become_the_implicit_users(app: Appl
         ]
     );
     assert_eq!(
-        Profile::find_current().await.unwrap().map(|profile| profile.name),
+        Profile::find_current(implicit)
+            .await
+            .unwrap()
+            .map(|profile| profile.name),
         Some("work".to_owned())
     );
     app.command("profile:path")

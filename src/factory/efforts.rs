@@ -822,7 +822,7 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
         return Ok(());
     }
 
-    if work_is_held().await? {
+    if work_is_held(effort.user_id).await? {
         return Ok(());
     }
 
@@ -874,11 +874,12 @@ async fn schedule_locked(effort_id: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Whether work Loom would start by itself, a Ticket or an AFK Decision, has to wait for now.
-pub(super) async fn work_is_held() -> laravel::Result<bool> {
-    // Work started now would only stop at the Current Profile's limit, so it waits for the
+/// Whether work Loom would start by itself for the User, a Ticket or an AFK Decision, has to wait
+/// for now.
+pub(super) async fn work_is_held(user_id: i64) -> laravel::Result<bool> {
+    // Work started now would only stop at the User's Current Profile's limit, so it waits for the
     // reset, or for a switch to another Profile.
-    let profile_id = Profile::current_id().await?;
+    let profile_id = Profile::current_id(user_id).await?;
 
     if hub().await?.usage_resets_at(profile_id).is_some() {
         return Ok(true);
@@ -2033,7 +2034,7 @@ async fn open_session(
 /// Reasoning level for its model unless it names one.
 pub(super) async fn create_session(session: NewSession) -> laravel::Result<Session> {
     let hub = hub().await?;
-    let profile_id = Profile::current_id().await?;
+    let profile_id = Profile::current_id(session.user_id).await?;
     let reasoning_level = session
         .reasoning_level
         .clone()

@@ -34,13 +34,15 @@ pub async fn add(
         return Ok(1);
     }
 
-    if Profile::first_where(Profile::name.eq(&name)).await?.is_some() {
+    let user = User::find_implicit().await?;
+
+    if Profile::named(user.id, &name).await?.is_some() {
         console.error(format!("There is already a Profile called {name}."));
         return Ok(1);
     }
 
     let source = match &from {
-        Some(from) => match Profile::first_where(Profile::name.eq(from)).await? {
+        Some(from) => match Profile::named(user.id, from).await? {
             Some(source) => Some(source),
             None => {
                 console.error(format!("There is no Profile called {from}."));
@@ -51,8 +53,7 @@ pub async fn add(
     };
 
     let adopted = dir.is_some();
-    let user = User::find_implicit().await?;
-    let first = Profile::query().count().await? == 0;
+    let first = Profile::of(user.id).await?.is_empty();
 
     let profile = match dir {
         Some(dir) => {
@@ -131,7 +132,7 @@ pub async fn add(
     Ok(0)
 }
 
-/// Make a Profile the one new Sessions start under, in Loom and in the terminal.
+/// Make one of the desktop's Profiles the one new Sessions start under, in Loom and in the terminal.
 #[command("profile:use")]
 pub async fn use_profile(
     /// The Profile to switch to.
@@ -140,7 +141,9 @@ pub async fn use_profile(
 ) -> laravel::Result<u8> {
     theme::weave(console);
 
-    let Some(profile) = Profile::first_where(Profile::name.eq(&name)).await? else {
+    let user = User::find_implicit().await?;
+
+    let Some(profile) = Profile::named(user.id, &name).await? else {
         console.error(format!("There is no Profile called {name}."));
         return Ok(1);
     };
@@ -151,10 +154,10 @@ pub async fn use_profile(
     Ok(0)
 }
 
-/// List the Profiles.
+/// List the desktop's Profiles.
 #[command("profile:list")]
 pub async fn list(console: &mut Console) -> laravel::Result<u8> {
-    let profiles = Profile::query().order_by(Profile::name.asc()).get().await?;
+    let profiles = Profile::of(User::find_implicit().await?.id).await?;
 
     console.table(
         ["Profile", "Current", "Config dir"],
@@ -177,9 +180,10 @@ pub async fn path(
     name: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
+    let user = User::find_implicit().await?;
     let profile = match name.filter(|name| !name.trim().is_empty()) {
-        Some(name) => Profile::first_where(Profile::name.eq(name.trim())).await?,
-        None => Profile::find_current().await?,
+        Some(name) => Profile::named(user.id, name.trim()).await?,
+        None => Profile::find_current(user.id).await?,
     };
 
     match profile {

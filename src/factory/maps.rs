@@ -454,7 +454,7 @@ async fn schedule_locked(map_id: i64) -> laravel::Result<()> {
         return hand_off(map, &config, &decisions).await;
     }
 
-    if efforts::work_is_held().await? {
+    if efforts::work_is_held(map.user_id).await? {
         return Ok(());
     }
 

@@ -163,6 +163,14 @@ pub fn plain_folder(name: &str) -> PathBuf {
 pub async fn database_from_before_ownership() {
     let db = laravel::db::default_connection().unwrap();
 
+    for sql in [
+        "drop index profiles_user_id_name_unique",
+        "create unique index profiles_name_unique on profiles (name)",
+        "delete from migrations where migration like '%profile_names_per_user'",
+    ] {
+        db.query(sql).statement().await.unwrap();
+    }
+
     for table in [
         "profiles",
         "loom_sessions",

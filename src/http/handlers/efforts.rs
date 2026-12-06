@@ -168,7 +168,7 @@ pub async fn show(effort: Effort, hub: Inject<SessionHub>) -> laravel::Result<Pa
                 "folder": project.is_folder(),
                 "versioned": config.versioning.is_some(),
             }),
-            claude => hub.info(Profile::current_id().await?),
+            claude => hub.info(Profile::current_id(effort.user_id).await?),
             sessions => sessions_of(&effort).await?,
             drafts,
             tickets => tickets_of(&effort, &config, &hub).await?,
@@ -254,7 +254,7 @@ async fn tickets_of(
         }));
     }
 
-    Ok(estimates::shown(tickets, hub)
+    Ok(estimates::shown(effort.user_id, tickets, hub)
         .await?
         .into_iter()
         .zip(extras)

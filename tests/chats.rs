@@ -641,6 +641,29 @@ async fn a_sessions_change_follows_its_next_edit(app: Application) {
     assert_eq!((&file["added"], &file["removed"]), (&json!(2), &json!(2)));
 }
 
+fn behind_a_proxy() -> Application {
+    app::testing::create_with([("APP_URL", "https://loom.example.com".to_owned())])
+}
+
+#[laravel::test(app = behind_a_proxy)]
+async fn claude_code_reaches_loom_on_loopback_whatever_its_public_url(app: Application) {
+    let chat = start_chat(&app, "which mcp").await;
+
+    let reported = eventually("Claude Code to say where Loom's MCP server is", async || {
+        transcript(chat.id)
+            .await
+            .iter()
+            .filter_map(|event| event.data["text"].as_str())
+            .find(|text| text.starts_with("mcp "))
+            .map(str::to_owned)
+    })
+    .await;
+
+    // Tests share one config and one folder of MCP configs, so neither the port nor the token is asserted.
+    assert!(reported.starts_with("mcp http://127.0.0.1:"), "{reported}");
+    assert!(reported.contains("/api/mcp/"), "{reported}");
+}
+
 fn served() -> Application {
     app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
 }

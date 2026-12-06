@@ -157,3 +157,151 @@ async fn any_other_loom_offers_no_settings(app: Application) {
 
     assert_eq!(User::find_implicit().await.unwrap().name, "Loom");
 }
+
+async fn stored_token(user: &User) -> Option<String> {
+    laravel::db::table("users")
+        .filter(laravel::db::col("id").eq(user.id))
+        .value::<Option<String>>("github_token")
+        .await
+        .unwrap()
+        .flatten()
+}
+
+#[laravel::test(app = served)]
+async fn a_valid_github_token_shows_its_login_and_is_never_shown_again(app: Application) {
+    let ada = user("ada@example.com").await;
+
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada-lovelace")])
+        .await
+        .assert_redirect()
+        .assert_valid(&["github_token"]);
+
+    let ada = User::find(ada.id).await.unwrap().unwrap();
+    app.get("/settings")
+        .acting_as(&ada)
+        .await
+        .assert_dont_see("ghp_ada-lovelace")
+        .assert_inertia()
+        .equals("settings.github_login", "ada-lovelace")
+        .missing("settings.github_token");
+
+    assert_eq!(ada.github_login.as_deref(), Some("ada-lovelace"));
+    assert_eq!(
+        ada.github_token.as_deref().map(String::as_str),
+        Some("ghp_ada-lovelace")
+    );
+}
+
+#[laravel::test(app = served)]
+async fn the_github_token_is_stored_encrypted(app: Application) {
+    let ada = user("ada@example.com").await;
+
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada-lovelace")])
+        .await
+        .assert_valid(&["github_token"]);
+
+    let stored = stored_token(&ada).await.unwrap();
+    assert!(!stored.contains("ghp_ada-lovelace"), "stored in plain text: {stored}");
+}
+
+#[laravel::test(app = served)]
+async fn an_invalid_github_token_is_refused_and_nothing_is_stored(app: Application) {
+    let ada = user("ada@example.com").await;
+
+    let refused = app
+        .put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "not-a-token")])
+        .await;
+    refused.assert_invalid(&["github_token"]);
+
+    app.get("/settings")
+        .acting_as(&ada)
+        .with_cookies_from(&refused)
+        .await
+        .assert_dont_see("not-a-token")
+        .assert_inertia()
+        .equals("settings.github_login", serde_json::Value::Null);
+
+    assert_eq!(stored_token(&ada).await, None);
+    assert_eq!(User::find(ada.id).await.unwrap().unwrap().github_login, None);
+}
+
+#[laravel::test(app = served)]
+async fn an_invalid_github_token_keeps_the_one_already_saved(app: Application) {
+    let ada = user("ada@example.com").await;
+
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada-lovelace")])
+        .await;
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "not-a-token")])
+        .await
+        .assert_invalid(&["github_token"]);
+
+    let ada = User::find(ada.id).await.unwrap().unwrap();
+    assert_eq!(ada.github_login.as_deref(), Some("ada-lovelace"));
+    assert_eq!(
+        ada.github_token.as_deref().map(String::as_str),
+        Some("ghp_ada-lovelace")
+    );
+}
+
+#[laravel::test(app = served)]
+async fn a_user_replaces_their_github_token(app: Application) {
+    let ada = user("ada@example.com").await;
+
+    for token in ["ghp_ada-lovelace", "ghp_countess"] {
+        app.put("/settings/github-token")
+            .acting_as(&ada)
+            .form([("github_token", token)])
+            .await
+            .assert_valid(&["github_token"]);
+    }
+
+    let ada = User::find(ada.id).await.unwrap().unwrap();
+    assert_eq!(ada.github_login.as_deref(), Some("countess"));
+    assert_eq!(ada.github_token.as_deref().map(String::as_str), Some("ghp_countess"));
+}
+
+#[laravel::test(app = served)]
+async fn a_user_removes_their_github_token(app: Application) {
+    let ada = user("ada@example.com").await;
+
+    app.put("/settings/github-token")
+        .acting_as(&ada)
+        .form([("github_token", "ghp_ada-lovelace")])
+        .await;
+    app.delete("/settings/github-token")
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+
+    let ada = User::find(ada.id).await.unwrap().unwrap();
+    app.get("/settings")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .equals("settings.github_login", serde_json::Value::Null);
+
+    assert_eq!(stored_token(&ada).await, None);
+}
+
+#[laravel::test]
+async fn any_other_loom_takes_no_github_token(app: Application) {
+    app.put("/settings/github-token")
+        .form([("github_token", "ghp_ada-lovelace")])
+        .await
+        .assert_not_found();
+    app.delete("/settings/github-token").await.assert_not_found();
+
+    let implicit = User::find_implicit().await.unwrap();
+    assert_eq!(implicit.github_login, None);
+    assert_eq!(stored_token(&implicit).await, None);
+}

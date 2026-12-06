@@ -24,14 +24,19 @@ fn web_url(origin: &str) -> Option<String> {
     Some(format!("https://github.com/{path}"))
 }
 
-async fn gh(cwd: &str, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
+fn gh_process(arguments: &[&str]) -> Process {
     let config = laravel::config();
     let loom = config.section::<crate::config::loom::Loom>();
     let command: Vec<&str> = std::iter::once(loom.gh_bin.as_str())
         .chain(loom.gh_script.as_deref())
         .chain(arguments.iter().copied())
         .collect();
-    let mut process = Process::new(command).path(cwd).timeout(2.minutes());
+
+    Process::new(command).timeout(2.minutes())
+}
+
+async fn gh(cwd: &str, arguments: &[&str], input: Option<&str>) -> laravel::Result<String> {
+    let mut process = gh_process(arguments).path(cwd);
 
     if let Some(input) = input {
         process = process.input(input.to_owned());
@@ -40,6 +45,24 @@ async fn gh(cwd: &str, arguments: &[&str], input: Option<&str>) -> laravel::Resu
     let result = process.run().await?.ensure_successful()?;
 
     Ok(result.output().trim().to_owned())
+}
+
+/// The GitHub login `token` belongs to, or `None` when GitHub refuses it.
+pub async fn token_login(token: &str) -> laravel::Result<Option<String>> {
+    #[derive(Deserialize)]
+    struct GitHubUser {
+        login: String,
+    }
+
+    let result = gh_process(&["api", "user"]).env("GH_TOKEN", token).run().await?;
+
+    if !result.successful() {
+        return Ok(None);
+    }
+
+    let user: GitHubUser = serde_json::from_str(result.output().trim())?;
+
+    Ok(Some(user.login))
 }
 
 /// The number at the end of the URL `gh` prints for what it created.

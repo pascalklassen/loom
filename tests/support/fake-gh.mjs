@@ -5,6 +5,9 @@
 // command it doesn't know, it fails as `gh` does for a repository that isn't on GitHub. Each command
 // that changes GitHub is logged in the file's `log`. One that only reads leaves the file alone, so
 // it can't undo a change that runs alongside it, as Loom's background read of the Issues might.
+//
+// `api user` needs no repository: it answers for the `GH_TOKEN` it runs with, where a token
+// `ghp_<login>` belongs to `<login>` and any other is refused, as GitHub refuses a bad one.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +17,15 @@ const fail = (message) => {
     process.stderr.write(`${message}\n`);
     process.exit(1);
 };
+
+if (args[0] === 'api' && args[1] === 'user') {
+    const login = (process.env.GH_TOKEN ?? '').match(/^ghp_([\w-]+)$/)?.[1];
+    if (!login) {
+        fail('HTTP 401: Bad credentials (https://api.github.com/user)');
+    }
+    process.stdout.write(JSON.stringify({ login, id: 1 }));
+    process.exit(0);
+}
 
 let gitDir;
 try {

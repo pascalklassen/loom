@@ -54,6 +54,9 @@ pub fn configure() -> ApplicationBuilder {
                 .when(|host| host.is_server())
                 .run_on_shutdown();
         })
+        .with_errors(|errors, _| {
+            errors.dont_flash(["github_token"]);
+        })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(RequireUser);

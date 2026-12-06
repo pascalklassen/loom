@@ -198,12 +198,10 @@ export function AppSidebar() {
                 {loom?.served && page.props.user && (
                     <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
                         <span className="truncate">{page.props.user.name}</span>
-                        <Link
-                            href="/sign-in"
-                            method="delete"
-                            as="button"
-                            className="ml-auto shrink-0 hover:text-foreground"
-                        >
+                        <Link href="/users" className="ml-auto shrink-0 hover:text-foreground">
+                            Users
+                        </Link>
+                        <Link href="/sign-in" method="delete" as="button" className="shrink-0 hover:text-foreground">
                             Sign out
                         </Link>
                     </div>

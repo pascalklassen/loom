@@ -430,6 +430,34 @@ impl SessionHub {
         }
     }
 
+    /// Stops the Claude Code processes of a removed User's Sessions. A Session cut off mid-turn is
+    /// Interrupted, as when its process stops unexpectedly; the others stay Idle.
+    pub async fn stop_processes_of(&self, user_id: i64) -> laravel::Result<()> {
+        let running: Vec<i64> = self.live.lock().expect("live sessions").keys().copied().collect();
+        let sessions = Session::query()
+            .filter(Session::user_id.eq(user_id) & Session::id.is_in(running))
+            .get()
+            .await?;
+
+        for session in sessions {
+            self.stop_process(session.id);
+
+            if session.state == state::WORKING || session.state == state::NEEDS_YOU {
+                self.cancel_waiting_points(session.id, false).await?;
+                self.notice(
+                    session.id,
+                    "Claude Code stopped because its User was removed.",
+                    "warning",
+                )
+                .await?;
+                self.set_state(session.id, state::INTERRUPTED).await?;
+                crate::factory::turn_ended(&session).await?;
+            }
+        }
+
+        Ok(())
+    }
+
     /// Lets go of the Claude Code processes of Sessions that have sat Idle for half an hour. Such a
     /// Session stays Idle, and Claude Code picks the conversation up again with its next message.
     pub async fn reap_idle(&self) -> laravel::Result<()> {

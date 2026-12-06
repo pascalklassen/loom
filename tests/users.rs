@@ -1,7 +1,12 @@
-use app::models::User;
-use laravel::model::create;
+mod support;
+
+use app::models::session::state;
+use app::models::{Session, User};
+use app::sessions::SessionHub;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use support::{latest_session, session_in_state, transcript};
 
 fn served() -> Application {
     app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
@@ -201,4 +206,215 @@ async fn a_sign_in_lasts_about_a_month(app: Application) {
         .with_cookies_from(&later)
         .await
         .assert_redirect_to("/sign-in");
+}
+
+#[laravel::test(app = served)]
+async fn a_user_adds_a_user_who_can_then_sign_in(app: Application) {
+    let ada = user("ada@example.com").await;
+
+    app.post("/users")
+        .acting_as(&ada)
+        .form([
+            ("name", "Grace"),
+            ("email", "Grace@example.com"),
+            ("password", "a starting password"),
+        ])
+        .await
+        .assert_redirect();
+
+    app.get("/users")
+        .acting_as(&ada)
+        .await
+        .assert_inertia()
+        .component("Users/Index")
+        .equals("users.0.name", "Grace")
+        .equals("users.0.email", "grace@example.com");
+
+    app.post("/sign-in")
+        .form([("email", "grace@example.com"), ("password", "a starting password")])
+        .await
+        .assert_authenticated();
+}
+
+#[laravel::test(app = served)]
+async fn adding_a_user_with_a_removed_users_email_is_refused(app: Application) {
+    let ada = user("ada@example.com").await;
+    create!(User::factory().removed() { email: "gone@example.com" })
+        .await
+        .unwrap();
+
+    app.post("/users")
+        .acting_as(&ada)
+        .form([
+            ("name", "Someone"),
+            ("email", "Gone@example.com"),
+            ("password", "a starting password"),
+        ])
+        .await
+        .assert_invalid(&["email"]);
+}
+
+#[laravel::test(app = served)]
+async fn the_users_page_never_shows_the_implicit_user_or_the_signed_in_user(app: Application) {
+    let ada = user("ada@example.com").await;
+    user("grace@example.com").await;
+    let implicit = User::find_implicit().await.unwrap();
+
+    let page = app.get("/users").acting_as(&ada).await;
+    let page = page.assert_inertia();
+    let users = page.prop("users").expect("the users prop");
+    let emails: Vec<_> = users
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|user| user["email"].clone())
+        .collect();
+
+    assert_eq!(emails, [json!("grace@example.com")]);
+
+    for action in [
+        app.delete(format!("/users/{}", implicit.id)).acting_as(&ada).await,
+        app.post(format!("/users/{}/restoration", implicit.id))
+            .acting_as(&ada)
+            .await,
+        app.put(format!("/users/{}/password", implicit.id))
+            .acting_as(&ada)
+            .form([("password", "a new password")])
+            .await,
+    ] {
+        action.assert_not_found();
+    }
+}
+
+#[laravel::test]
+async fn a_desktop_loom_has_no_users_page(app: Application) {
+    app.get("/users").await.assert_not_found();
+}
+
+#[laravel::test(app = served)]
+async fn resetting_another_users_password_lets_them_sign_in_with_the_new_one(app: Application) {
+    let ada = user("ada@example.com").await;
+    let grace = user("grace@example.com").await;
+
+    app.put(format!("/users/{}/password", grace.id))
+        .acting_as(&ada)
+        .form([("password", "a new password")])
+        .await
+        .assert_redirect();
+
+    app.post("/sign-in")
+        .form([("email", "grace@example.com"), ("password", "a long password")])
+        .await
+        .assert_guest();
+    app.post("/sign-in")
+        .form([("email", "grace@example.com"), ("password", "a new password")])
+        .await
+        .assert_authenticated_as(&grace);
+}
+
+fn served_with_database_sessions() -> Application {
+    app::testing::create_with([
+        ("LOOM_SERVED", "true".to_owned()),
+        ("SESSION_DRIVER", "database".to_owned()),
+    ])
+}
+
+/// Grace's Chat, whose turn is still working.
+async fn working_chat_of(app: &Application, grace: &User) -> Session {
+    app.post("/chats")
+        .acting_as(grace)
+        .json(json!({ "prompt": "hang forever" }))
+        .await
+        .assert_redirect();
+    let chat = latest_session().await;
+    update!(Session::query().filter(Session::id.eq(chat.id)) { user_id: grace.id })
+        .await
+        .unwrap();
+
+    session_in_state(chat.id, state::WORKING).await
+}
+
+#[laravel::test(app = served_with_database_sessions)]
+async fn removing_a_user_stops_their_processes_and_signs_them_out_but_keeps_their_work(app: Application) {
+    let ada = user("ada@example.com").await;
+    let grace = user("grace@example.com").await;
+    let chat = working_chat_of(&app, &grace).await;
+    let said = transcript(chat.id).await.len();
+
+    let signed_in = app
+        .post("/sign-in")
+        .form([("email", "grace@example.com"), ("password", "a long password")])
+        .await;
+    signed_in.assert_authenticated_as(&grace);
+
+    app.delete(format!("/users/{}", grace.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+
+    let hub = app.resolve::<SessionHub>().await;
+    assert!(!hub.is_running(chat.id));
+    let chat = session_in_state(chat.id, state::INTERRUPTED).await;
+    assert_eq!(chat.title, "hang forever");
+    assert!(
+        transcript(chat.id).await.len() > said,
+        "the Transcript says why it stopped"
+    );
+
+    app.get("/")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_redirect_to("/sign-in");
+    app.post("/sign-in")
+        .form([("email", "grace@example.com"), ("password", "a long password")])
+        .await
+        .assert_guest();
+
+    let page = app.get("/users").acting_as(&ada).await;
+    page.assert_inertia().equals("users.0.removed", true);
+
+    app.post(format!("/users/{}/restoration", grace.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+
+    app.get("/")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_redirect_to("/sign-in");
+
+    let back = app
+        .post("/sign-in")
+        .form([("email", "grace@example.com"), ("password", "a long password")])
+        .await;
+    back.assert_authenticated_as(&grace);
+    app.get(format!("/sessions/{}", chat.id))
+        .with_cookies_from(&back)
+        .await
+        .assert_inertia()
+        .equals("session.title", "hang forever");
+}
+
+#[laravel::test(app = served)]
+async fn removing_a_user_leaves_their_idle_sessions_idle(app: Application) {
+    let ada = user("ada@example.com").await;
+    let grace = user("grace@example.com").await;
+    app.post("/chats")
+        .acting_as(&grace)
+        .json(json!({ "prompt": "hello" }))
+        .await
+        .assert_redirect();
+    let chat = latest_session().await;
+    update!(Session::query().filter(Session::id.eq(chat.id)) { user_id: grace.id })
+        .await
+        .unwrap();
+    session_in_state(chat.id, state::IDLE).await;
+
+    app.delete(format!("/users/{}", grace.id))
+        .acting_as(&ada)
+        .await
+        .assert_redirect();
+
+    assert!(!app.resolve::<SessionHub>().await.is_running(chat.id));
+    assert_eq!(Session::find_or_fail(chat.id).await.unwrap().state, state::IDLE);
 }

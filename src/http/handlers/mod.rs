@@ -49,6 +49,9 @@ pub mod snapshot_folders;
 pub mod ticket_changes;
 pub mod triages;
 pub mod update_installations;
+pub mod user_password_resets;
+pub mod user_restorations;
+pub mod users;
 pub mod waiting_points;
 
 use laravel::inertia;

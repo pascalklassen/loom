@@ -17,6 +17,9 @@ pub struct Session {
     pub decision_id: Option<i64>,
     /// The Account the Session started under, which it keeps for good.
     pub account_id: Option<i64>,
+    /// The User whose work the Session is.
+    #[default]
+    pub user_id: i64,
     pub kind: String,
     pub title: String,
     pub cwd: String,

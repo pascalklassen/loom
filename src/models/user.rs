@@ -1,7 +1,8 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::crypt::Encrypted;
+use laravel::db::{self, col};
 use laravel::hash::PasswordHash;
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{Faker, IntoCreate, create, factory, model, update};
 use laravel::time::Timestamp;
 
 /// Someone who signs in to a Served Loom. A Desktop Loom has only the implicit User, which every
@@ -38,6 +39,29 @@ impl User {
     /// Whether the User may sign in: neither removed nor the implicit User.
     pub fn can_sign_in(&self) -> bool {
         self.removed_at.is_none() && !self.implicit
+    }
+
+    /// Takes the User's sign-in away, wherever they are signed in. Nothing else of theirs changes.
+    pub async fn remove(&self) -> laravel::Result<()> {
+        update!(User::query().filter(User::id.eq(self.id)) {
+            removed_at: Some(Timestamp::now()),
+            remember_token: None::<RememberToken>,
+        })
+        .await?;
+
+        db::table(laravel::config().session.table.as_str())
+            .filter(col("user_id").eq(self.id))
+            .delete()
+            .await?;
+
+        Ok(())
+    }
+
+    /// Lets a removed User sign in again.
+    pub async fn restore(&self) -> laravel::Result<()> {
+        update!(User::query().filter(User::id.eq(self.id)) { removed_at: None::<Timestamp> }).await?;
+
+        Ok(())
     }
 }
 

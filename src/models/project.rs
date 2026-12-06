@@ -1,6 +1,8 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
 
+use super::{Effort, Map, Release, Session, Triage, User, effort, map, release, session, triage};
+
 #[model]
 pub struct Project {
     pub id: i64,
@@ -22,6 +24,64 @@ pub struct Project {
 }
 
 impl Project {
+    /// Whether any User who hasn't been removed still has a Chat, Effort, Map, Triage or Release
+    /// open in the Project, or any other Session not yet ended. A removed User's work never holds
+    /// the Project.
+    pub async fn has_open_work(&self) -> laravel::Result<bool> {
+        let users: Vec<i64> = User::query()
+            .filter(User::removed_at.is_null())
+            .get()
+            .await?
+            .into_iter()
+            .map(|user| user.id)
+            .collect();
+
+        let sessions = Session::query()
+            .filter(
+                Session::project_id.eq(self.id)
+                    & Session::user_id.is_in(users.clone())
+                    & Session::state.ne(session::state::ENDED),
+            )
+            .count()
+            .await?;
+        let efforts = Effort::query()
+            .filter(
+                Effort::project_id.eq(self.id)
+                    & Effort::user_id.is_in(users.clone())
+                    & Effort::ended_at.is_null()
+                    & Effort::stage.ne(effort::stage::DONE),
+            )
+            .count()
+            .await?;
+        let maps = Map::query()
+            .filter(
+                Map::project_id.eq(self.id)
+                    & Map::user_id.is_in(users.clone())
+                    & Map::ended_at.is_null()
+                    & Map::state.ne(map::state::DONE),
+            )
+            .count()
+            .await?;
+        let triages = Triage::query()
+            .filter(
+                Triage::project_id.eq(self.id)
+                    & Triage::user_id.is_in(users.clone())
+                    & Triage::state.eq(triage::state::RUNNING),
+            )
+            .count()
+            .await?;
+        let releases = Release::query()
+            .filter(
+                Release::project_id.eq(self.id)
+                    & Release::user_id.is_in(users)
+                    & Release::state.is_in(release::state::OPEN),
+            )
+            .count()
+            .await?;
+
+        Ok(sessions + efforts + maps + triages + releases > 0)
+    }
+
     pub fn is_folder(&self) -> bool {
         self.git_dir.is_some()
     }

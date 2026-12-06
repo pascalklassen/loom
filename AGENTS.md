@@ -18,6 +18,7 @@ Read `GLOSSARY.md` before naming anything, and use its terms in code, tests and 
 - `src/factory/retros.rs` — Retros: a Session that looks back on a Chat or an Effort from the Project's own folder (or a scratch folder for a Chat with no Project), with the evidence Loom gathers into one file outside the Project, the Trackers it may file Issues to, and the proposed Issues Draft, a Retro's or the Deepening opportunities an Architecture scan's pick left over, whose ticked Issues Loom files through Triage's GitHub helpers.
 - `src/factory/maps.rs` — Maps: work too big for one Effort, on a branch and Worktree of their own. Starting, charting, handing off and Ending a Map, with the Effort module's git, Worktree, Gate and Merge helpers.
 - `src/updates.rs` — Updates of Loom itself: what the desktop app offers, and when one installs.
+- `src/defender.rs` — Defender exclusions: the desktop app's offer to leave Worktrees out of Microsoft Defender's scans (ADR 0011), run through `resources/scripts/defender.ps1`.
 - `src/installation.rs` — An installed Loom's folder, home and environment, shared by the desktop app and the installed `loom`.
 - `desktop/` — The Tauri app the installer ships, which runs Loom's server in-process (ADR 0005), and the script that builds its installer.
 - `plugin/` — Loom's skills, loaded into every Session it starts. Adapted from Matt Pocock's skills; see `plugin/CREDITS.md`.

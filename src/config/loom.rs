@@ -41,6 +41,17 @@ pub struct Loom {
     /// per folder so a Snapshot only reads files that changed.
     #[env("LOOM_FSMONITOR", default = true)]
     pub fsmonitor: bool,
+    /// Whether Loom offers to exclude its folders from Microsoft Defender's scans. Tests turn it
+    /// off, but for those of the offer itself.
+    #[env("LOOM_DEFENDER", default = true)]
+    pub defender: bool,
+    /// The PowerShell Loom asks Defender through.
+    #[env("LOOM_DEFENDER_BIN", default = "powershell.exe")]
+    pub defender_bin: String,
+    /// A script run in place of Loom's own Defender script, for standing in for Defender in tests.
+    /// Loom runs it without asking Windows for an administrator.
+    #[env("LOOM_DEFENDER_SCRIPT")]
+    pub defender_script: Option<String>,
 }
 
 impl Loom {

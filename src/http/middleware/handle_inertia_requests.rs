@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::config::loom::Loom;
+use crate::defender::Defender;
 use crate::factory::efforts;
 use crate::factory::triage::TriageCounts;
 use crate::models::draft::status as draft_status;
@@ -79,7 +80,8 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 }
 
-/// The running Loom's Version, and the Update on offer. A Served Loom has no Updates.
+/// The running Loom's Version, the Update on offer, and the Defender exclusions Loom offers. A
+/// Served Loom has neither.
 async fn loom_status(loom: &Loom) -> laravel::Result<Value> {
     if loom.served {
         return Ok(json!({ "version": loom.version(), "served": true }));
@@ -89,6 +91,7 @@ async fn loom_status(loom: &Loom) -> laravel::Result<Value> {
         "version": loom.version(),
         "served": false,
         "update": laravel::resolve::<Updates>().await?.shown().await?,
+        "defender": laravel::resolve::<Defender>().await?.shown().await?,
     }))
 }
 

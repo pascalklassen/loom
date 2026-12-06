@@ -29,7 +29,7 @@ pub use retro::Retro;
 pub use session::{Session, SessionPolicy};
 pub use ticket::Ticket;
 pub use transcript_event::TranscriptEvent;
-pub use triage::Triage;
+pub use triage::{Triage, TriagePolicy};
 pub use usage_sample::UsageSample;
 pub use user::{User, UserFactory};
 pub use waiting_point::WaitingPoint;

@@ -164,8 +164,9 @@ pub async fn github_tracker(project: &Project) -> laravel::Result<ProjectConfig>
 }
 
 /// The Triage view of the Project's Tracker: the open Issues that need triage, oldest first, and
-/// those ready for an Effort that no Effort has taken yet.
-pub async fn listing(project: &Project) -> laravel::Result<Value> {
+/// those ready for an Effort that no Effort has taken yet. Another User's Triage of an Issue shows
+/// only that it is being triaged.
+pub async fn listing(project: &Project, viewer: &User) -> laravel::Result<Value> {
     let issues = listed_issues(project).await?;
     let taken = taken_issues(project.id).await?;
     let running: HashMap<i64, Triage> = Triage::query()
@@ -181,11 +182,15 @@ pub async fn listing(project: &Project) -> laravel::Result<Value> {
         .filter(|issue| needs_triage(issue))
         .map(|issue| {
             let mut shown = shown(issue);
-            shown["triage"] = json!(running.get(&issue.number).map(|triage| json!({
-                "id": triage.id,
-                "session_id": triage.session_id,
-                "busy": triage.busy,
-            })));
+            shown["triage"] = json!(running.get(&issue.number).map(|triage| {
+                let mine = triage.user_id == viewer.id;
+
+                json!({
+                    "mine": mine,
+                    "session_id": triage.session_id.filter(|_| mine),
+                    "busy": triage.busy,
+                })
+            }));
             shown
         })
         .collect();
@@ -417,7 +422,7 @@ async fn ensure_labels(cwd: &str) -> laravel::Result<()> {
 }
 
 /// The Issue's running Triage, if one is.
-async fn running(project_id: i64, number: i64) -> laravel::Result<Option<Triage>> {
+pub async fn running(project_id: i64, number: i64) -> laravel::Result<Option<Triage>> {
     Triage::query()
         .filter(
             Triage::project_id.eq(project_id)

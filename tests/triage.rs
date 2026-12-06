@@ -640,3 +640,93 @@ async fn a_bug_report_can_go_to_any_project_whose_tracker_is_github(app: Applica
         json!([{ "id": on_github.id, "name": on_github.name, "loom": false }])
     );
 }
+
+fn served() -> Application {
+    app::testing::create_with([("LOOM_SERVED", "true".to_owned())])
+}
+
+async fn user(name: &str) -> User {
+    create!(User::factory() { name: name, email: (format!("{}@example.com", name.to_lowercase())) })
+        .await
+        .unwrap()
+}
+
+#[laravel::test(app = served)]
+async fn another_users_triage_is_not_found_and_its_issue_shows_only_as_being_triaged(app: Application) {
+    let ada = user("Ada").await;
+    let grace = user("Grace").await;
+    let repository = on_github(
+        "triage-private",
+        json!([issue(1, "Export fails", &["bug", "needs-triage"], &[])]),
+    );
+    app.post("/projects")
+        .acting_as(&grace)
+        .json(json!({ "path": repository.display().to_string() }))
+        .await
+        .assert_redirect();
+    let project = Project::query().first().await.unwrap().expect("a Project");
+
+    app.post(format!("/projects/{}/triages", project.id))
+        .acting_as(&grace)
+        .json(json!({ "issue": 1 }))
+        .await
+        .assert_redirect();
+    let session = eventually("the Triage Session", async || {
+        Session::first_where(Session::kind.eq(kind::TRIAGE)).await.unwrap()
+    })
+    .await;
+    let session = session_in_state(session.id, state::IDLE).await;
+    let triage = triage_of(&session).await;
+    assert_eq!((triage.user_id, session.user_id), (grace.id, grace.id));
+    let draft = create!(Draft {
+        triage_id: triage.id,
+        session_id: session.id,
+        kind: draft_kind::TRIAGE,
+        status: draft_status::PENDING,
+        payload: (json!({ "category": "bug", "state": "ready-for-agent", "comment": "Mine." })),
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/sessions/{}", session.id))
+        .acting_as(&ada)
+        .await
+        .assert_not_found();
+    app.post(format!("/projects/{}/triages", project.id))
+        .acting_as(&ada)
+        .json(json!({ "issue": 1 }))
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "approve" }))
+        .await
+        .assert_not_found();
+    app.put(format!("/drafts/{}", draft.id))
+        .acting_as(&ada)
+        .json(json!({ "decision": "request_changes", "feedback": "Not yours." }))
+        .await
+        .assert_not_found();
+
+    assert_eq!(
+        Draft::find_or_fail(draft.id).await.unwrap().status,
+        draft_status::PENDING
+    );
+    assert_eq!(Triage::query().count().await.unwrap(), 1);
+
+    let theirs = app
+        .get(format!("/projects/{}/issues", project.id))
+        .acting_as(&ada)
+        .await
+        .json();
+    assert_eq!(theirs["needs_triage"][0]["triage"]["mine"], false);
+    assert_eq!(theirs["needs_triage"][0]["triage"]["session_id"], Value::Null);
+
+    let mine = app
+        .get(format!("/projects/{}/issues", project.id))
+        .acting_as(&grace)
+        .await
+        .json();
+    assert_eq!(mine["needs_triage"][0]["triage"]["mine"], true);
+    assert_eq!(mine["needs_triage"][0]["triage"]["session_id"], session.id);
+}

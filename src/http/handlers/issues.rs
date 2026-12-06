@@ -1,14 +1,15 @@
+use laravel::auth::Authenticated;
 use laravel::inertia;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::factory::triage;
-use crate::models::Project;
+use crate::models::{Project, User};
 
 /// The Triage view of the Project's Tracker, read from GitHub: the Issues that need triage and
 /// those ready for an Effort. What went wrong reading them, if anything.
-pub async fn index(project: Project) -> laravel::Result<Json<Value>> {
-    Ok(Json(match triage::listing(&project).await {
+pub async fn index(Authenticated(user): Authenticated<User>, project: Project) -> laravel::Result<Json<Value>> {
+    Ok(Json(match triage::listing(&project, &user).await {
         Ok(listing) => listing,
         Err(error) => json!({ "error": error.to_string() }),
     }))

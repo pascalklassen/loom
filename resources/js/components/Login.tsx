@@ -120,6 +120,8 @@ export function LoginDialog() {
 
 function LoginSteps({ profile, onClose }: { profile: SharedProfile; onClose: () => void }) {
     const { login } = profile;
+    // A Served Loom's Claude Code runs on another machine, which has no browser to open.
+    const served = usePage<SharedProps>().props.loom?.served ?? false;
 
     if (login.state === 'logged_in') {
         return (
@@ -177,7 +179,9 @@ function LoginSteps({ profile, onClose }: { profile: SharedProfile; onClose: () 
             <DialogHeader>
                 <DialogTitle>Log in to {profile.name}</DialogTitle>
                 <DialogDescription>
-                    Claude Code opened your browser to log in. Once you have, Loom carries on by itself.
+                    {served
+                        ? 'Open the login page in your browser and log in. Then paste the code it shows you here.'
+                        : 'Claude Code opened your browser to log in. Once you have, Loom carries on by itself.'}
                 </DialogDescription>
             </DialogHeader>
 
@@ -187,7 +191,7 @@ function LoginSteps({ profile, onClose }: { profile: SharedProfile; onClose: () 
                 </p>
             ) : (
                 <>
-                    <Button variant="outline" asChild className="self-start">
+                    <Button variant={served ? 'default' : 'outline'} asChild className="self-start">
                         <a href={login.url} target="_blank" rel="noreferrer noopener">
                             Open the login page
                             <ExternalLink data-icon="inline-end" />
@@ -203,7 +207,9 @@ function LoginSteps({ profile, onClose }: { profile: SharedProfile; onClose: () 
                     >
                         {({ errors, processing }) => (
                             <>
-                                <Label htmlFor="login-code">If the page shows a code instead, paste it here</Label>
+                                <Label htmlFor="login-code">
+                                    {served ? 'Code' : 'If the page shows a code instead, paste it here'}
+                                </Label>
                                 <div className="flex gap-2">
                                     <Input
                                         id="login-code"
@@ -216,7 +222,7 @@ function LoginSteps({ profile, onClose }: { profile: SharedProfile; onClose: () 
                                         className="font-mono"
                                     />
                                     <Button type="submit" variant="outline" disabled={processing}>
-                                        Submit
+                                        {served ? 'Log in' : 'Submit'}
                                     </Button>
                                 </div>
                                 {errors.code && <p className="text-sm text-destructive">{errors.code}</p>}

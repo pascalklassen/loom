@@ -3,28 +3,20 @@
 // nothing else.
 
 import { cn } from "@loom/ui/lib/class-names";
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleSlash,
-  CircleX,
-  Hand,
-  LoaderCircle,
-  MessageCircleQuestion,
-  Wrench,
-} from "lucide-react";
+import { CircleAlert, CircleCheck, CircleSlash, CircleX, LoaderCircle, Wrench } from "lucide-react";
 import { Markdown } from "../code/markdown.tsx";
 import { EditDiff } from "./edit-diff.tsx";
 import type { TranscriptRow } from "./transcript.ts";
+import { WaitingCard } from "./waiting-card.tsx";
 import { useTranscriptRow } from "./transcript-store.ts";
 
 export function TranscriptRowView({ sessionId, rowId }: { sessionId: string; rowId: string }) {
   const row = useTranscriptRow(sessionId, rowId);
   if (!row) return null;
-  return <Row row={row} />;
+  return <Row sessionId={sessionId} row={row} />;
 }
 
-export function Row({ row }: { row: TranscriptRow }) {
+export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow }) {
   switch (row.kind) {
     case "user":
       return (
@@ -46,7 +38,7 @@ export function Row({ row }: { row: TranscriptRow }) {
     case "tool":
       return <ToolCard row={row} />;
     case "waiting":
-      return <WaitingCard row={row} />;
+      return <WaitingCard sessionId={sessionId} row={row} />;
     case "turn-end":
       return <TurnEnd row={row} />;
     case "notice":
@@ -113,45 +105,6 @@ function ToolCard({ row }: { row: Extract<TranscriptRow, { kind: "tool" }> }) {
           </pre>
         </details>
       )}
-    </section>
-  );
-}
-
-function WaitingCard({ row }: { row: Extract<TranscriptRow, { kind: "waiting" }> }) {
-  const { point } = row;
-  const heading = point.kind === "approval" ? point.title : "A question for you";
-  return (
-    <section
-      aria-label={point.kind === "approval" ? "Approval" : "Question"}
-      className={cn(
-        "flex flex-col gap-2 rounded-lg border p-3 text-sm",
-        row.withdrawn ? "text-muted-foreground" : "border-primary",
-      )}
-    >
-      <header className="flex items-center gap-2 font-medium">
-        {point.kind === "approval" ? (
-          <Hand className="size-4 shrink-0" />
-        ) : (
-          <MessageCircleQuestion className="size-4 shrink-0" />
-        )}
-        <span className="min-w-0 truncate">{heading}</span>
-      </header>
-      {point.kind === "question" &&
-        point.questions.map((question) => (
-          <div key={question.question} className="flex flex-col gap-1">
-            <p>{question.question}</p>
-            <ul className="flex flex-wrap gap-2 text-row text-muted-foreground">
-              {question.options.map((option) => (
-                <li key={option.label} className="rounded-md border px-2 py-0.5">
-                  {option.label}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      <p className="text-row text-muted-foreground">
-        {row.withdrawn ? "No longer waiting: the turn ended." : "Waiting for you."}
-      </p>
     </section>
   );
 }

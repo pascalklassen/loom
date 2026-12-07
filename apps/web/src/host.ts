@@ -12,6 +12,8 @@ interface LoomHost {
 const loomHost = (globalThis as { loomHost?: LoomHost }).loomHost;
 
 export const host = {
+  /** Which kind of client this page is, as a Waiting point's answer names it. */
+  kind: loomHost ? ("desktop" as const) : ("browser" as const),
   has(capability: Capability): boolean {
     return loomHost?.capabilities().includes(capability) ?? false;
   },

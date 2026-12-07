@@ -162,3 +162,57 @@ test("a Session that isn't there is NOT_FOUND", async () => {
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   actor.close();
 });
+
+test("the first answer wins across clients, and a second is refused with CONFLICT", async () => {
+  const desktop = await connectClient(server);
+  const browser = await connectClient(server);
+  const projectEvents = await desktop.client.project.list();
+  const projects = await next(projectEvents);
+  await projectEvents.return?.();
+  const projectId = projects.type === "snapshot" ? projects.data[0]!.id : "";
+  const session = await desktop.client.session.create({ projectId, text: "approve the write" });
+
+  // The desktop follows the Chat until its Waiting point opens.
+  const events = await desktop.client.session.subscribe({ sessionId: session.id });
+  let waitingId: string | undefined;
+  while (!waitingId) {
+    const event = await next(events);
+    const entries =
+      event.type === "snapshot"
+        ? event.data.entries
+        : event.data.type === "entry"
+          ? [event.data.entry]
+          : [];
+    for (const { event: transcriptEvent } of entries) {
+      if (transcriptEvent.type === "waiting") waitingId = transcriptEvent.waitingPoint.id;
+    }
+  }
+
+  const allow = { kind: "option", optionId: "allow" } as const;
+  await browser.client.session.answer({
+    sessionId: session.id,
+    waitingId,
+    answer: allow,
+    client: "browser",
+  });
+  // The desktop's stream carries the browser's answer.
+  for (;;) {
+    const event = await next(events);
+    if (event.type !== "delta" || event.data.type !== "entry") continue;
+    const answered = event.data.entry.event;
+    if (answered.type !== "waiting-answered") continue;
+    expect(answered).toEqual({ type: "waiting-answered", waitingId, answer: allow, by: "browser" });
+    break;
+  }
+  await expect(
+    desktop.client.session.answer({
+      sessionId: session.id,
+      waitingId,
+      answer: allow,
+      client: "desktop",
+    }),
+  ).rejects.toMatchObject({ code: "CONFLICT", message: "This was already answered." });
+  await events.return?.();
+  desktop.close();
+  browser.close();
+});

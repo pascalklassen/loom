@@ -178,3 +178,104 @@ test("titles are the first line, shortened", () => {
   expect(titleFrom("  Fix the login bug\nDetails…")).toBe("Fix the login bug");
   expect(titleFrom("x".repeat(100))).toHaveLength(80);
 });
+
+/** The id of the Session's open Waiting point, once there is one. */
+async function openWaitingId(id: string): Promise<string> {
+  for (let tries = 0; tries < 400; tries++) {
+    const row = stores.db.get<{ id: string }>(
+      "SELECT id FROM waiting_points WHERE session_id = ? AND state = 'open'",
+      id,
+    );
+    if (row) return row.id;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("No Waiting point opened.");
+}
+
+const allow = { kind: "option", optionId: "allow" } as const;
+
+test("the first answer to a Waiting point wins, and a second is refused", async () => {
+  const list = open();
+  const created = await list.create({ projectId, text: "approve" });
+  const waitingId = await openWaitingId(created.id);
+
+  await list.answer(created.id, waitingId, allow, "browser");
+  await expect(list.answer(created.id, waitingId, allow, "desktop")).rejects.toMatchObject({
+    reason: "conflict",
+    message: "This was already answered.",
+  });
+  const done = await settled(list, created.id, (session) => session.lastTurn !== null);
+  expect(done.lastTurn?.verdict).toBe("success");
+
+  const iterator = list.follow(created.id, undefined);
+  const snapshot = (await iterator.next()).value;
+  await iterator.return();
+  const events = snapshot?.type === "snapshot" ? snapshot.data.entries.map((e) => e.event) : [];
+  expect(events).toContainEqual({
+    type: "waiting-answered",
+    waitingId,
+    answer: allow,
+    by: "browser",
+  });
+  expect(
+    stores.db.get("SELECT state, answered_by FROM waiting_points WHERE id = ?", waitingId),
+  ).toEqual({ state: "answered", answered_by: "browser" });
+});
+
+test("an answer that doesn't fit is refused, and the point stays open", async () => {
+  const list = open();
+  const created = await list.create({ projectId, text: "approve" });
+  const waitingId = await openWaitingId(created.id);
+  await expect(
+    list.answer(created.id, waitingId, { kind: "answers", answers: { a: "b" } }, "desktop"),
+  ).rejects.toMatchObject({ reason: "invalid" });
+  await list.answer(created.id, waitingId, allow, "desktop");
+  await settled(list, created.id, (session) => session.lastTurn !== null);
+});
+
+test("full access still waits for the person's answer to a question", async () => {
+  const list = open();
+  const created = await list.create({ projectId, text: "ask", permissionMode: "full-access" });
+  await settled(list, created.id, inState("needs-you"));
+  const waitingId = await openWaitingId(created.id);
+  await list.answer(
+    created.id,
+    waitingId,
+    { kind: "answers", answers: { "Which fruit do you prefer?": "Pear" } },
+    "desktop",
+  );
+  const done = await settled(list, created.id, (session) => session.lastTurn !== null);
+  expect(done.lastTurn?.verdict).toBe("success");
+});
+
+test("nothing times out: a Session waits on its Waiting point past the idle close", async () => {
+  const list = open(fakeAdapter({ chunkDelayMs: 1 }), 20);
+  const created = await list.create({ projectId, text: "approve" });
+  const waitingId = await openWaitingId(created.id);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(list.get(created.id)?.state).toBe("needs-you");
+  await list.answer(created.id, waitingId, allow, "desktop");
+  const done = await settled(list, created.id, (session) => session.lastTurn !== null);
+  expect(done.lastTurn?.verdict).toBe("success");
+});
+
+test("a Waiting point left open by a restart is withdrawn and can't be answered", async () => {
+  const list = open();
+  const created = await list.create({ projectId, text: "approve" });
+  const waitingId = await openWaitingId(created.id);
+  // A server that died: nothing closed, the point still open in the database.
+  // Let its last buffered entries reach the table; then it writes no more.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  sessions = undefined;
+  const restarted = open();
+  expect(restarted.get(created.id)?.state).toBe("interrupted");
+  await expect(restarted.answer(created.id, waitingId, allow, "desktop")).rejects.toMatchObject({
+    reason: "conflict",
+    message: "This is no longer waiting.",
+  });
+  const iterator = restarted.follow(created.id, undefined);
+  const snapshot = (await iterator.next()).value;
+  await iterator.return();
+  const events = snapshot?.type === "snapshot" ? snapshot.data.entries.map((e) => e.event) : [];
+  expect(events).toContainEqual({ type: "waiting-withdrawn", waitingId, reason: "process-ended" });
+});

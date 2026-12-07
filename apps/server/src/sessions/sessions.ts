@@ -9,7 +9,9 @@
 import { randomUUID } from "node:crypto";
 import {
   providerHandle,
+  waitingPoint,
   type AgentEvent,
+  type AnsweringClient,
   type PermissionMode,
   type ProviderHandle,
   type Session,
@@ -18,8 +20,16 @@ import {
   type SessionState,
   type TranscriptEvent,
   type TurnVerdict,
+  type WaitingAnswer,
+  type WaitingPoint,
 } from "@loom/contract";
-import { AgentStartError, type AgentAdapter, type AgentSession } from "../agents/agent.ts";
+import {
+  AgentAnswerError,
+  AgentStartError,
+  type AgentAdapter,
+  type AgentSession,
+} from "../agents/agent.ts";
+import { checkAnswer } from "../agents/waiting-points.ts";
 import type { Database } from "../db/database.ts";
 import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
@@ -29,7 +39,7 @@ import { TranscriptStore } from "./transcript-store.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
 export class SessionError extends Error {
-  readonly reason: "invalid" | "not-found";
+  readonly reason: "invalid" | "not-found" | "conflict";
 
   constructor(reason: SessionError["reason"], message: string) {
     super(message);
@@ -210,6 +220,72 @@ export class Sessions {
     return this.#require(id);
   }
 
+  /**
+   * Answers a Waiting point. The first answer wins: the point moves from open
+   * to answered by compare-and-set before the agent hears anything, so a
+   * second answer, from this client or another, is refused. Nothing times out.
+   */
+  async answer(
+    id: string,
+    waitingId: string,
+    answer: WaitingAnswer,
+    by: AnsweringClient,
+  ): Promise<Session> {
+    this.#require(id);
+    const row = this.#db.get<{ point: string; state: string }>(
+      "SELECT point, state FROM waiting_points WHERE session_id = ? AND id = ?",
+      id,
+      waitingId,
+    );
+    if (!row) throw new SessionError("not-found", "There's no such Waiting point.");
+    const point = waitingPoint.parse(JSON.parse(row.point));
+    try {
+      checkAnswer(point, answer);
+    } catch (error) {
+      if (error instanceof AgentAnswerError) throw new SessionError("invalid", error.message);
+      throw error;
+    }
+    const won = this.#db.write((tx) => {
+      const current = tx.get<{ state: string }>(
+        "SELECT state FROM waiting_points WHERE session_id = ? AND id = ?",
+        id,
+        waitingId,
+      );
+      if (current?.state !== "open") return current?.state ?? "gone";
+      tx.run(
+        `UPDATE waiting_points SET state = 'answered', answer = ?, answered_by = ?, closed_at = ?
+         WHERE session_id = ? AND id = ? AND state = 'open'`,
+        JSON.stringify(answer),
+        by,
+        this.#now(),
+        id,
+        waitingId,
+      );
+      return "won";
+    });
+    if (won !== "won") {
+      throw new SessionError(
+        "conflict",
+        won === "answered" ? "This was already answered." : "This is no longer waiting.",
+      );
+    }
+    this.#record(id, { type: "waiting-answered", waitingId, answer, by });
+
+    const runtime = this.#runtime(id);
+    runtime.openWaiting.delete(waitingId);
+    const outcome = runtime.agent ? await runtime.agent.answer(waitingId, answer) : "not-open";
+    if (outcome === "not-open") {
+      this.#record(id, {
+        type: "agent-error",
+        text: "The agent had stopped waiting, so the answer didn't reach it.",
+      });
+    }
+    if (runtime.openWaiting.size === 0 && this.get(id)?.state === "needs-you") {
+      this.#setState(id, "working");
+    }
+    return this.#require(id);
+  }
+
   /** The Session and its Transcript, then each change; see LiveStream.follow. */
   follow(id: string, resumeFrom: string | undefined, signal?: AbortSignal) {
     this.#require(id);
@@ -292,16 +368,19 @@ export class Sessions {
         return;
       case "waiting":
         runtime.openWaiting.add(event.waitingPoint.id);
+        this.#openWaitingPoint(id, event.waitingPoint);
         this.#setState(id, "needs-you");
         return;
       case "waiting-withdrawn":
         runtime.openWaiting.delete(event.waitingId);
+        this.#closeWaitingPoints(id, event.waitingId);
         if (runtime.openWaiting.size === 0 && this.get(id)?.state === "needs-you") {
           this.#setState(id, "working");
         }
         return;
       case "turn-ended": {
         runtime.openWaiting.clear();
+        this.#closeWaitingPoints(id);
         // A turn the server's own shutdown ended was cut off, not stopped.
         const verdict =
           this.#closing && event.verdict === "cancelled" ? "interrupted" : event.verdict;
@@ -312,6 +391,7 @@ export class Sessions {
       case "ended": {
         runtime.agent = null;
         runtime.openWaiting.clear();
+        this.#closeWaitingPoints(id);
         this.#clearIdleTimer(runtime);
         const state = this.get(id)?.state;
         if (state === "working" || state === "needs-you") this.#setState(id, "interrupted");
@@ -320,6 +400,38 @@ export class Sessions {
       default:
         return;
     }
+  }
+
+  #openWaitingPoint(id: string, point: WaitingPoint): void {
+    this.#db.write((tx) =>
+      tx.run(
+        `INSERT INTO waiting_points (session_id, id, kind, point, state, opened_at)
+         VALUES (?, ?, ?, ?, 'open', ?) ON CONFLICT DO NOTHING`,
+        id,
+        point.id,
+        point.kind,
+        JSON.stringify(point),
+        this.#now(),
+      ),
+    );
+  }
+
+  /** Marks one open Waiting point withdrawn, or every one of the Session's. */
+  #closeWaitingPoints(id: string, waitingId?: string): void {
+    this.#db.write((tx) =>
+      waitingId === undefined
+        ? tx.run(
+            "UPDATE waiting_points SET state = 'withdrawn', closed_at = ? WHERE session_id = ? AND state = 'open'",
+            this.#now(),
+            id,
+          )
+        : tx.run(
+            "UPDATE waiting_points SET state = 'withdrawn', closed_at = ? WHERE session_id = ? AND id = ? AND state = 'open'",
+            this.#now(),
+            id,
+            waitingId,
+          ),
+    );
   }
 
   #finishTurn(id: string, verdict: TurnVerdict, error?: string): void {
@@ -384,15 +496,34 @@ export class Sessions {
     runtime.idleTimer = null;
   }
 
-  /** After a restart no agent runs, so a turn left running was cut off. */
+  /**
+   * After a restart no agent runs: a turn left running was cut off, and a
+   * Waiting point left open can no longer be answered (the agent asks again
+   * when resumed; docs/decisions/agent-processes.md).
+   */
   #interruptLeftovers(): void {
     try {
-      this.#db.write((tx) =>
+      const orphaned = this.#db.write((tx) => {
+        const open = tx.all<{ session_id: string; id: string }>(
+          "SELECT session_id, id FROM waiting_points WHERE state = 'open'",
+        );
+        tx.run(
+          "UPDATE waiting_points SET state = 'withdrawn', closed_at = ? WHERE state = 'open'",
+          this.#now(),
+        );
         tx.run(
           "UPDATE sessions SET state = 'interrupted', updated_at = ? WHERE state IN ('working', 'needs-you')",
           this.#now(),
-        ),
-      );
+        );
+        return open;
+      });
+      for (const point of orphaned) {
+        this.#transcripts.append(
+          point.session_id,
+          { type: "waiting-withdrawn", waitingId: point.id, reason: "process-ended" },
+          this.#now(),
+        );
+      }
     } catch (error) {
       if (!(error instanceof ReadOnlyDatabaseError)) throw error;
     }

@@ -4,7 +4,15 @@
 // a turn ended, or a notice. Entries that only move state (a turn starting)
 // make no row.
 
-import type { Session, ToolEdit, TranscriptEntry, TurnVerdict, WaitingPoint } from "@loom/contract";
+import type {
+  AnsweringClient,
+  Session,
+  ToolEdit,
+  TranscriptEntry,
+  TurnVerdict,
+  WaitingAnswer,
+  WaitingPoint,
+} from "@loom/contract";
 
 export type TranscriptRow =
   | { kind: "user"; id: string; text: string }
@@ -26,6 +34,8 @@ export type TranscriptRow =
       point: WaitingPoint;
       /** Why it can no longer be answered, or null while it waits. */
       withdrawn: "turn-ended" | "process-ended" | null;
+      /** The answer that won it, and where it was given. */
+      answered: { answer: WaitingAnswer; by: AnsweringClient } | null;
     }
   | { kind: "turn-end"; id: string; verdict: Exclude<TurnVerdict, "success">; error?: string }
   | { kind: "notice"; id: string; level: "info" | "warning" | "error"; text: string };
@@ -103,7 +113,13 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
         id: `waiting:${event.waitingPoint.id}`,
         point: event.waitingPoint,
         withdrawn: null,
+        answered: null,
       });
+    case "waiting-answered": {
+      const row = state.rows.get(`waiting:${event.waitingId}`);
+      if (row?.kind !== "waiting") return none;
+      return put({ ...row, answered: { answer: event.answer, by: event.by } });
+    }
     case "waiting-withdrawn": {
       const row = state.rows.get(`waiting:${event.waitingId}`);
       if (row?.kind !== "waiting") return none;

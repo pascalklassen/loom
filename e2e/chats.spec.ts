@@ -3,7 +3,7 @@
 // diff on its card.
 
 import type { Page } from "@playwright/test";
-import { addProject, expect, startChat, test } from "./fixtures.ts";
+import { addProject, expect, openBrowserTab, startChat, test } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const chatState = (page: Page) => page.getByRole("main").getByTestId("chat-state");
@@ -61,4 +61,42 @@ test("a message is answered, the Chat is listed, and an edit shows its diff", as
   await window.getByRole("button", { name: "Stop" }).click();
   await expect(approval).toContainText("No longer waiting");
   await expect(chatState(window)).toHaveText("Idle");
+});
+
+test("approving in a browser tab resolves the same card in the desktop window", async ({
+  app,
+  window,
+  repo,
+}) => {
+  await addProject(window, await repo("answering"));
+  await startChat(window, "answering", "approve the write");
+  const desktopCard = transcript(window).getByRole("region", { name: "Approval" });
+  await expect(desktopCard.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
+
+  const { browser, tab } = await openBrowserTab(app);
+  try {
+    await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+    const tabCard = transcript(tab).getByRole("region", { name: "Approval" });
+    await tabCard.getByRole("button", { name: "Allow", exact: true }).click();
+
+    // The desktop's card resolves without a reload, and offers nothing more to answer.
+    await expect(desktopCard.getByRole("status")).toHaveText("Allow. Answered in a browser.");
+    await expect(desktopCard.getByRole("button")).toHaveCount(0);
+    await expect(transcript(window).getByText("Done.")).toBeVisible();
+    await expect(chatState(window)).toHaveText("Idle");
+
+    // A question answered on the desktop resolves the browser's card too.
+    const composer = window.getByRole("form", { name: "Send a message" });
+    await composer.getByRole("textbox", { name: "Message" }).fill("ask me something");
+    await composer.getByRole("textbox", { name: "Message" }).press("Enter");
+    const question = transcript(window).getByRole("region", { name: "Question" });
+    await question.getByRole("button", { name: "Pear" }).click();
+    await question.getByRole("button", { name: "Answer" }).click();
+    await expect(transcript(window).getByText("You chose Pear.")).toBeVisible();
+    await expect(
+      transcript(tab).getByRole("region", { name: "Question" }).getByRole("status"),
+    ).toHaveText("Pear. Answered on the desktop.");
+  } finally {
+    await browser.close();
+  }
 });

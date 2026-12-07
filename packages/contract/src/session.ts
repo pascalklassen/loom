@@ -3,7 +3,7 @@
 // starts in a Project.
 
 import { z } from "zod";
-import { agentEvent, permissionMode, turnVerdict } from "./agent.ts";
+import { agentEvent, permissionMode, turnVerdict, waitingAnswer, waitingId } from "./agent.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
@@ -46,6 +46,10 @@ export const session = z.object({
 });
 export type Session = z.infer<typeof session>;
 
+/** Which kind of client answered a Waiting point. */
+export const answeringClient = z.enum(["desktop", "browser"]);
+export type AnsweringClient = z.infer<typeof answeringClient>;
+
 /** What a Transcript holds: the agent's events, and Loom's own. */
 export const transcriptEvent = z.discriminatedUnion("type", [
   ...agentEvent.options,
@@ -53,6 +57,13 @@ export const transcriptEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("user-message"), text: z.string() }),
   /** Loom couldn't start or reach the agent. */
   z.object({ type: z.literal("agent-error"), text: z.string().min(1) }),
+  /** A Waiting point's first answer, which won it; the agent hears it next. */
+  z.object({
+    type: z.literal("waiting-answered"),
+    waitingId,
+    answer: waitingAnswer,
+    by: answeringClient,
+  }),
 ]);
 export type TranscriptEvent = z.infer<typeof transcriptEvent>;
 
@@ -91,6 +102,14 @@ export const sessionCreateInput = z.object({
 export const sessionSendInput = z.object({ sessionId, text: messageText });
 export const sessionRef = z.object({ sessionId });
 
+export const sessionAnswerInput = z.object({
+  sessionId,
+  waitingId,
+  answer: waitingAnswer,
+  /** Where the person answered, shown on the card. */
+  client: answeringClient,
+});
+
 export const sessionContract = defineContract({
   /** Every Session, kept live, newest first. */
   list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
@@ -107,6 +126,14 @@ export const sessionContract = defineContract({
   /** Sends the person's message. While a turn runs it waits for it. */
   send: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionSendInput)
+    .output(session),
+  /**
+   * Answers a Waiting point. The first answer wins; a later one, or one to a
+   * point that was withdrawn, fails with CONFLICT. An answer that doesn't fit
+   * the point fails with BAD_REQUEST.
+   */
+  answer: procedure({ permission: "operate", callers: ["person"] })
+    .input(sessionAnswerInput)
     .output(session),
   /** Stops the running turn. The Session stays, idle. */
   stop: procedure({ permission: "operate", callers: ["person"] })

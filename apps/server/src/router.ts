@@ -33,7 +33,11 @@ const projectErrorCodes = {
   "not-found": "NOT_FOUND",
 } as const;
 
-const sessionErrorCodes = { invalid: "BAD_REQUEST", "not-found": "NOT_FOUND" } as const;
+const sessionErrorCodes = {
+  invalid: "BAD_REQUEST",
+  "not-found": "NOT_FOUND",
+  conflict: "CONFLICT",
+} as const;
 
 const base = implement(contract)
   .$context<RpcContext>()
@@ -88,6 +92,9 @@ export function createRouter({ ticker, projects, sessions, settings, startedAt }
       ),
       create: base.session.create.handler(({ input }) => sessions.create(input)),
       send: base.session.send.handler(({ input }) => sessions.send(input.sessionId, input.text)),
+      answer: base.session.answer.handler(({ input }) =>
+        sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
+      ),
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
     },
     settings: {

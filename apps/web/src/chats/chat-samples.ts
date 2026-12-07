@@ -76,7 +76,12 @@ const events: TranscriptEvent[] = [
       toolName: "Edit",
       title: "Edit: README.md",
       input: {},
-      options: [{ id: "allow", label: "Allow", intent: "allow_once" }],
+      options: [
+        { id: "allow", label: "Allow", intent: "allow_once" },
+        { id: "allow-always", label: "Allow for this Session", intent: "allow_always" },
+        { id: "deny", label: "Deny", intent: "reject_once" },
+        { id: "deny-always", label: "Deny for this Session", intent: "reject_always" },
+      ],
     },
   },
   {
@@ -94,7 +99,12 @@ const events: TranscriptEvent[] = [
       ],
     },
   },
-  { type: "waiting-withdrawn", waitingId: "w2", reason: "turn-ended" },
+  {
+    type: "waiting-answered",
+    waitingId: "w2",
+    answer: { kind: "answers", answers: { "Keep the badge row?": "Keep it" } },
+    by: "browser",
+  },
   { type: "turn-ended", verdict: "cancelled" },
   { type: "agent-error", text: "Claude Code 2.1.300 is too old: Loom needs 2.1.326 or newer." },
   { type: "text-delta", blockId: "m2:0", kind: "text", text: "Still streaming: 1 2 3 4" },

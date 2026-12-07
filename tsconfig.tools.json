@@ -12,5 +12,6 @@
     "e2e/**/*.ts",
     "apps/*/*.config.ts",
     "packages/*/*.config.ts"
-  ]
+  ],
+  "references": [{ "path": "apps/server" }]
 }

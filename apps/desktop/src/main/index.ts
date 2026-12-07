@@ -5,6 +5,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { app, BrowserWindow, session, shell } from "electron";
+import { installHostCapabilities } from "./host-capabilities.ts";
 import { mayNavigate, opensExternally } from "./navigation.ts";
 import { ServerHost, type ServerInfo } from "./server-host.ts";
 import { installShellUi } from "./shell-ui.ts";
@@ -56,6 +57,7 @@ async function run(): Promise<void> {
   app.on("before-quit", () => server.stop());
 
   await server.run();
+  installHostCapabilities(() => appOrigin);
   window = createWindow(() => appOrigin);
   window.on("closed", () => (window = null));
 

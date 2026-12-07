@@ -1,34 +1,68 @@
-// Launches the built desktop app with its own profile.
+// Launches the built desktop app with its own profile, and makes the git
+// repositories journeys add as Projects.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { _electron, test as base, type ElectronApplication, type Page } from "@playwright/test";
+import { dirname, join } from "node:path";
+import {
+  _electron,
+  chromium,
+  expect,
+  test as base,
+  type Browser,
+  type ElectronApplication,
+  type Page,
+} from "@playwright/test";
+import { makeRepo } from "../apps/server/src/testing/git-repo.ts";
 
 const desktopDir = join(import.meta.dirname, "..", "apps", "desktop");
 const electronPath = createRequire(join(desktopDir, "package.json"))("electron") as string;
 
-export const test = base.extend<{ app: ElectronApplication; window: Page }>({
+export const test = base.extend<{
+  userData: string;
+  app: ElectronApplication;
+  window: Page;
+  /** Makes a git repository named `name`; deleted after the test. */
+  repo: (name?: string) => Promise<string>;
+}>({
   // Playwright reads a fixture's dependencies from this pattern; none here.
   // oxlint-disable-next-line no-empty-pattern
-  app: async ({}, use) => {
+  userData: async ({}, use) => {
     const userData = mkdtempSync(join(tmpdir(), "loom-e2e-"));
-    const app = await _electron.launch({
-      executablePath: electronPath,
-      args: [desktopDir],
-      env: { ...productionEnv(), LOOM_USER_DATA_DIR: userData },
-    });
+    await use(userData);
+    rmSync(userData, { recursive: true, force: true });
+  },
+  app: async ({ userData }, use) => {
+    const app = await launchApp(userData);
     await use(app);
     await app.close();
-    rmSync(userData, { recursive: true, force: true });
   },
   window: async ({ app }, use) => {
     await use(await app.firstWindow());
   },
+  // oxlint-disable-next-line no-empty-pattern
+  repo: async ({}, use) => {
+    const made: string[] = [];
+    await use(async (name) => {
+      const path = await makeRepo(name);
+      made.push(dirname(path));
+      return path;
+    });
+    for (const dir of made) rmSync(dir, { recursive: true, force: true });
+  },
 });
 
-export { expect } from "@playwright/test";
+/** Starts the built desktop app on the profile in `userData`. */
+export function launchApp(userData: string): Promise<ElectronApplication> {
+  return _electron.launch({
+    executablePath: electronPath,
+    args: [desktopDir],
+    env: { ...productionEnv(), LOOM_USER_DATA_DIR: userData },
+  });
+}
+
+export { expect };
 
 /** This environment without the variables `pnpm dev` sets. */
 function productionEnv(): Record<string, string> {
@@ -64,4 +98,46 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
   );
   if (pid === undefined) throw new Error("No Loom server process");
   return pid;
+}
+
+/** Adds a Project by typing its path on the Projects page, as a browser does. */
+export async function addProject(page: Page, path: string): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "Projects" })
+    .click();
+  const form = page.getByRole("form", { name: "Add a Project" });
+  await form.getByRole("textbox").fill(path);
+  await form.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("list", { name: "Projects" }).getByText(path).waitFor();
+}
+
+/**
+ * A browser tab signed in to the app's server through "Open in browser".
+ * Close the returned browser when done.
+ */
+export async function openBrowserTab(
+  app: ElectronApplication,
+): Promise<{ browser: Browser; tab: Page }> {
+  // Stand in for the default browser: record the URL main hands to the OS.
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    (globalThis as { opened?: string[] }).opened = opened;
+    shell.openExternal = async (url) => void opened.push(url);
+  });
+  await app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu()?.getMenuItemById("open-in-browser")?.click(),
+  );
+  let url = "";
+  await expect
+    .poll(async () => {
+      url = await app.evaluate(() => (globalThis as { opened?: string[] }).opened?.[0] ?? "");
+      return url;
+    })
+    .not.toBe("");
+  const browser = await chromium.launch();
+  const tab = await (await browser.newContext()).newPage();
+  await tab.goto(url);
+  await tab.waitForURL((u) => u.pathname === "/projects");
+  return { browser, tab };
 }

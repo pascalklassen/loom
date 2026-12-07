@@ -1,26 +1,25 @@
 import { Button } from "@loom/ui/components/button";
-import { Link } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { Maximize2, X } from "lucide-react";
 import type { BesideTarget } from "../search.ts";
-import { findChat, placeholderProjects } from "./placeholder-data.ts";
+import { findChat } from "./placeholder-data.ts";
 
 /** What `?beside=` names, next to the main pane. Back closes it again. */
 export function BesidePane({ target }: { target: BesideTarget }) {
   const chatId = target.slice("chat:".length);
   const chat = findChat(chatId);
-  const project = placeholderProjects.find((candidate) =>
-    candidate.chats.some((candidateChat) => candidateChat.id === chatId),
-  );
+  // Placeholder Chats belong to every Project; open it in the current one.
+  const { projectId } = useParams({ strict: false });
 
   return (
     <section aria-label="Beside" className="flex h-full flex-col bg-card text-card-foreground">
       <header className="flex h-11 items-center gap-1 border-b px-3">
         <h2 className="flex-1 truncate text-row font-medium">{chat?.title ?? "Chat not found"}</h2>
-        {project && chat && (
+        {projectId && chat && (
           <Button variant="ghost" size="icon-sm" asChild>
             <Link
               to="/projects/$projectId/chats/$chatId"
-              params={{ projectId: project.id, chatId: chat.id }}
+              params={{ projectId, chatId: chat.id }}
               search={(prev) => ({ ...prev, beside: undefined })}
               aria-label="Open in the main pane"
             >

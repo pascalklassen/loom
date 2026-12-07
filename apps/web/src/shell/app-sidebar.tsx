@@ -1,10 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { FolderGit2, MessageSquare, Settings } from "lucide-react";
 import type { ReactNode } from "react";
-import { placeholderProjects } from "./placeholder-data.ts";
+import { useProjects } from "../projects/projects-query.ts";
+import { placeholderChats } from "./placeholder-data.ts";
 import { ServerStatus } from "./server-status.tsx";
 
 export function AppSidebar() {
+  const projects = useProjects() ?? [];
   return (
     <nav
       aria-label="Places"
@@ -15,7 +17,7 @@ export function AppSidebar() {
         <SidebarLink to="/projects" icon={<FolderGit2 />} exact>
           Projects
         </SidebarLink>
-        {placeholderProjects.map((project) => (
+        {projects.map((project) => (
           <div key={project.id} className="flex flex-col gap-0.5">
             <Link
               to="/projects/$projectId"
@@ -25,7 +27,7 @@ export function AppSidebar() {
             >
               {project.name}
             </Link>
-            {project.chats.map((chat) => (
+            {placeholderChats.map((chat) => (
               <Link
                 key={chat.id}
                 to="/projects/$projectId/chats/$chatId"

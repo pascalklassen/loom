@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 
 /** The whole app at `url`, with no server: health is seeded and never fetched. */
@@ -15,6 +16,22 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
     contractVersion: 0,
     uptimeMs: 0,
   });
+  queryClient.setQueryData(projectsQuery.queryKey, [
+    {
+      id: "loom",
+      name: "loom-reimagined",
+      path: "D:\\loom-reimagined",
+      baseBranch: "main",
+      addedAt: 0,
+    },
+    {
+      id: "docs",
+      name: "loom-docs",
+      path: "D:\\loom-docs",
+      baseBranch: "main",
+      addedAt: 1,
+    },
+  ]);
   const router = createAppRouter({
     queryClient,
     history: createMemoryHistory({ initialEntries: [url] }),

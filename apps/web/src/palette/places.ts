@@ -3,8 +3,9 @@
 // reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
+import type { Project } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
-import { placeholderProjects } from "../shell/placeholder-data.ts";
+import { placeholderChats } from "../shell/placeholder-data.ts";
 
 type RoutePath = keyof FileRoutesByTo;
 
@@ -20,23 +21,28 @@ export interface Place {
   shortcutOf?: string;
 }
 
-const placesByRoute: { [Path in RoutePath]: () => Place[] } = {
+/** What places are made from. */
+export interface PlaceData {
+  projects: readonly Project[];
+}
+
+const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   // Redirects to /projects, which is listed.
   "/": () => [],
   "/projects": () => [
     { id: "projects", title: "Projects", keywords: ["home"], link: { to: "/projects" } },
   ],
-  "/projects/$projectId": () =>
-    placeholderProjects.map((project) => ({
+  "/projects/$projectId": ({ projects }) =>
+    projects.map((project) => ({
       id: `project:${project.id}`,
       title: project.name,
       detail: "Project",
       link: { to: "/projects/$projectId", params: { projectId: project.id } },
     })),
-  "/projects/$projectId/chats/$chatId": () =>
-    placeholderProjects.flatMap((project) =>
-      project.chats.map((chat) => ({
-        id: `chat:${chat.id}`,
+  "/projects/$projectId/chats/$chatId": ({ projects }) =>
+    projects.flatMap((project) =>
+      placeholderChats.map((chat) => ({
+        id: `chat:${project.id}:${chat.id}`,
         title: chat.title,
         detail: project.name,
         keywords: ["chat"],
@@ -75,6 +81,6 @@ const placesByRoute: { [Path in RoutePath]: () => Place[] } = {
   ],
 };
 
-export function allPlaces(): Place[] {
-  return Object.values(placesByRoute).flatMap((places) => places());
+export function allPlaces(data: PlaceData): Place[] {
+  return Object.values(placesByRoute).flatMap((places) => places(data));
 }

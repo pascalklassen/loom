@@ -14,6 +14,7 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import { type Action, actions } from "../keyboard/actions.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
+import { useProjects } from "../projects/projects-query.ts";
 import { usePaletteStore } from "./palette-store.ts";
 import { allPlaces } from "./places.ts";
 
@@ -23,6 +24,7 @@ export function CommandPalette() {
   const open = usePaletteStore((state) => state.open);
   const setOpen = usePaletteStore((state) => state.setOpen);
   const router = useRouter();
+  const projects = useProjects() ?? [];
 
   // Close first, so focus returns before the action moves it.
   const choose = (run: () => void) => {
@@ -45,7 +47,7 @@ export function CommandPalette() {
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Places">
-            {allPlaces().map((place) => (
+            {allPlaces({ projects }).map((place) => (
               <CommandItem
                 key={place.id}
                 value={place.id}

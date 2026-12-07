@@ -25,7 +25,7 @@ test("the window holds no Node and no secret", async ({ window }) => {
     };
   });
   expect(exposed).toEqual({
-    hostKeys: ["capabilities"],
+    hostKeys: ["capabilities", "pickFolder"],
     require: "undefined",
     process: "undefined",
     cookie: "",

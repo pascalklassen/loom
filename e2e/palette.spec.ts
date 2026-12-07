@@ -2,7 +2,7 @@
 // for the platform.
 
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { addProject, expect, test } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 const heading = (page: Page) => page.getByRole("main").getByRole("heading", { level: 1 });
@@ -19,8 +19,12 @@ async function openPalette(page: Page) {
   await expect(palette(page)).toBeVisible();
 }
 
-test("every place in the palette opens that place, and survives a reload", async ({ window }) => {
+test("every place in the palette opens that place, and survives a reload", async ({
+  window,
+  repo,
+}) => {
   await ready(window);
+  await addProject(window, await repo("sample-repo"));
   await openPalette(window);
   const options = palette(window).getByRole("option");
   // Places come first, and each one's title is its page's heading.
@@ -30,7 +34,8 @@ test("every place in the palette opens that place, and survives a reload", async
     if ((await option.getAttribute("data-value"))?.startsWith("theme.")) break;
     titles.push(await option.locator("span").first().innerText());
   }
-  expect(titles).toHaveLength(9);
+  // Projects, the Project, its three Chats, Settings and two diagnostics.
+  expect(titles).toHaveLength(8);
   await window.keyboard.press("Escape");
 
   for (const title of titles) {

@@ -1,12 +1,14 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { findChat, findProject } from "../../../../shell/placeholder-data.ts";
+import { projectsQuery } from "../../../../projects/projects-query.ts";
+import { findChat } from "../../../../shell/placeholder-data.ts";
 import { PlaceholderPage } from "../../../../shell/placeholder-page.tsx";
 
 export const Route = createFileRoute("/projects/$projectId/chats/$chatId")({
-  loader: ({ params }) => {
-    const project = findProject(params.projectId);
+  loader: async ({ params, context }) => {
+    const projects = await context.queryClient.ensureQueryData(projectsQuery);
+    const project = projects.find((candidate) => candidate.id === params.projectId);
     const chat = findChat(params.chatId);
-    if (!project || !chat || !project.chats.includes(chat)) throw notFound();
+    if (!project || !chat) throw notFound();
     return { project, chat };
   },
   component: Chat,

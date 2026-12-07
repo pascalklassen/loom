@@ -8,7 +8,8 @@
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ratchets": "node tools/ratchets/run.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

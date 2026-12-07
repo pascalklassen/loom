@@ -2,7 +2,7 @@
 //   /fixtures                          the index
 //   /fixtures?id=<id>&theme=dark       one fixture alone, as fixtures:shot sees it
 // The page sets data-fixture-ready (or data-fixture-error) on <body> once the
-// fixture has painted and its animations have finished.
+// fixture has painted, nothing is aria-busy, and its animations have finished.
 
 import "../zod-config.ts";
 import "@loom/ui/styles.css";
@@ -61,9 +61,20 @@ function FixtureFrame({ fixture }: { fixture: Fixture }) {
   );
 }
 
-/** Two frames for layout and paint, then every running animation (dialogs zoom in). */
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
+/**
+ * Settled: nothing marked aria-busy (a component still loading, such as an
+ * editor), two frames for layout and paint, then every running animation
+ * (dialogs zoom in).
+ */
 async function settle() {
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const deadline = performance.now() + 10_000;
+  while (document.querySelector("[aria-busy='true']") && performance.now() < deadline) {
+    await nextFrame();
+  }
+  await nextFrame();
+  await nextFrame();
   await Promise.all(document.getAnimations().map((animation) => animation.finished));
 }
 

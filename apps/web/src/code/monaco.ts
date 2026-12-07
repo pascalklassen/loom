@@ -1,0 +1,65 @@
+// Monaco, set up once (docs/decisions/ui-and-editor.md): the bundled module,
+// never a CDN; workers from Vite `?worker` imports; TS and JS diagnostics off,
+// since a sandboxed worker can't resolve project imports; and Shiki as the
+// tokenizer and theme source.
+
+import { loader } from "@monaco-editor/react";
+import { shikiToMonaco } from "@shikijs/monaco";
+import * as monaco from "monaco-editor";
+// Vite turns `?worker` into a default-exported Worker constructor, which the
+// linter can't see in the source module.
+// oxlint-disable-next-line import/default
+import EditorWorkerConstructor from "monaco-editor/editor/editor.worker?worker";
+// oxlint-disable-next-line import/default
+import TsWorkerConstructor from "monaco-editor/language/typescript/ts.worker?worker";
+import { loadHighlighter } from "./highlighter.ts";
+
+self.MonacoEnvironment = {
+  getWorker: (_workerId, label) =>
+    label === "typescript" || label === "javascript"
+      ? new TsWorkerConstructor()
+      : new EditorWorkerConstructor(),
+};
+
+const noDiagnostics = {
+  noSemanticValidation: true,
+  noSyntaxValidation: true,
+  noSuggestionDiagnostics: true,
+};
+monaco.typescript.typescriptDefaults.setDiagnosticsOptions(noDiagnostics);
+monaco.typescript.javascriptDefaults.setDiagnosticsOptions(noDiagnostics);
+
+loader.config({ monaco });
+
+/** The editor font, also used by code blocks. */
+export const editorFont = {
+  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
+  fontSize: 13,
+  lineHeight: 20,
+};
+
+async function setUp(): Promise<typeof monaco> {
+  const highlighter = await loadHighlighter();
+  for (const id of highlighter.getLoadedLanguages()) monaco.languages.register({ id });
+  // @shikijs/monaco is typed against monaco-editor-core, the same API.
+  shikiToMonaco(highlighter, monaco as never);
+  // Monaco measures glyphs once; measure after the font is in.
+  await document.fonts.load(`${editorFont.fontSize}px ${editorFont.fontFamily}`);
+  monaco.editor.remeasureFonts();
+  return monaco;
+}
+
+let ready: Promise<typeof monaco> | null = null;
+let readyMonaco: typeof monaco | null = null;
+
+/** Resolves once Monaco highlights with Loom's themes. */
+export function monacoReady(): Promise<typeof monaco> {
+  ready ??= setUp().then((instance) => (readyMonaco = instance));
+  return ready;
+}
+
+/** Monaco if it is set up, else null (and setting up starts). */
+export function peekMonaco(): typeof monaco | null {
+  if (!readyMonaco) void monacoReady();
+  return readyMonaco;
+}

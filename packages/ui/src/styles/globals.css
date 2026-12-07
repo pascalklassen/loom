@@ -80,3 +80,27 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/*
+ * Shiki's dual-theme output (apps/web/src/code/code-block.tsx): each token
+ * carries its light and dark colour and font style as variables, so a theme
+ * switch is CSS only.
+ */
+.shiki {
+  background-color: var(--shiki-light-bg);
+}
+.shiki,
+.shiki span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+.dark .shiki {
+  background-color: var(--shiki-dark-bg);
+}
+.dark .shiki,
+.dark .shiki span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}

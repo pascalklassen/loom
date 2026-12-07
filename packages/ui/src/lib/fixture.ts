@@ -1,6 +1,8 @@
 // A component fixture: one component rendered alone, for the dev explorer at
 // /fixtures and for `pnpm fixtures:shot`. Each named export of a
-// `*.fixture.tsx` file built with defineFixture is one fixture.
+// `*.fixture.tsx` file built with defineFixture is one fixture. A component
+// that loads asynchronously (an editor, a highlighter) marks itself
+// aria-busy="true" until it is ready; the frame waits for that before a shot.
 
 import type { ReactNode } from "react";
 

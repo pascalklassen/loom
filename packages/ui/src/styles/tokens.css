@@ -1,6 +1,7 @@
 /*
- * Layer 1: raw colour tokens for light and dark. The only place colour values
- * live. Every surface token X with an X-foreground partner must meet WCAG AA
+ * Layer 1: raw colour tokens for light and dark. Colour values live only here
+ * and, for code (Monaco takes only literal colours), in lib/syntax-palette.ts.
+ * Every surface token X with an X-foreground partner must meet WCAG AA
  * (tokens.test.ts checks it). Make tints with
  * color-mix(in srgb, var(--token) N%, var(--background)); never add a value.
  *

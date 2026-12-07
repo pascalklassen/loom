@@ -22,9 +22,18 @@ const webDir = join(repoRoot, "apps", "web");
 
 const frameWidth = `Math.ceil(document.querySelector("[data-fixture-frame]").getBoundingClientRect().width)`;
 
-/** The lowest edge of any element, so fixed dialogs count too. */
-const contentHeight = `Math.ceil(Math.max(0, ...[...document.body.querySelectorAll("*")].map(
-  (element) => element.getBoundingClientRect().bottom))) + 16`;
+/**
+ * The frame's bottom, or lower if something fixed was portaled to <body> (a
+ * dialog, a toast). Not every element: an editor's virtual content is clipped
+ * but reports its full height.
+ */
+const contentHeight = `Math.ceil(Math.max(
+  document.querySelector("[data-fixture-frame]").getBoundingClientRect().bottom,
+  ...[...document.body.children]
+    .filter((portal) => portal.id !== "root" && portal.tagName !== "SCRIPT")
+    .flatMap((portal) => [portal, ...portal.querySelectorAll("*")])
+    .filter((element) => getComputedStyle(element).position === "fixed")
+    .map((element) => element.getBoundingClientRect().bottom))) + 16`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

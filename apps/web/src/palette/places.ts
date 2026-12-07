@@ -55,6 +55,15 @@ const placesByRoute: { [Path in RoutePath]: () => Place[] } = {
       shortcutOf: "go.settings",
     },
   ],
+  "/code": () => [
+    {
+      id: "code",
+      title: "Code views",
+      detail: "Diagnostics",
+      keywords: ["monaco", "shiki", "diff", "highlight"],
+      link: { to: "/code" },
+    },
+  ],
   "/ticks": () => [
     {
       id: "ticks",

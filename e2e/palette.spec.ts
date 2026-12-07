@@ -30,7 +30,7 @@ test("every place in the palette opens that place", async ({ window }) => {
     if ((await option.getAttribute("data-value"))?.startsWith("theme.")) break;
     titles.push(await option.locator("span").first().innerText());
   }
-  expect(titles).toHaveLength(8);
+  expect(titles).toHaveLength(9);
   await window.keyboard.press("Escape");
 
   for (const title of titles) {

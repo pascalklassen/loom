@@ -1,58 +1,47 @@
-// Every text-on-surface pair the kit uses meets WCAG AA (4.5:1) in both themes,
-// read from tokens.css itself so the check can't drift from the values.
+// Every text-on-surface pair meets WCAG AA (4.5:1) in both themes, read from
+// tokens.css itself so the check can't drift from the values. The syntax
+// palette is held to the same bar and to the tokens it mirrors.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import {
+  contrastRatio,
+  type LinearRgb,
+  linearSrgbOf,
+  oklchToHex,
+  parseOklch,
+} from "../lib/oklch.ts";
+import { mirroredTokens, syntaxPalettes, textRoles } from "../lib/syntax-palette.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 
-type Rgb = readonly [number, number, number];
-
-/** `--name: oklch(L C H)` declarations inside the block opened by `selector {`. */
-function tokens(selector: string): Map<string, Rgb> {
+/** `--name: oklch(...)` declarations inside the block opened by `selector {`, as written. */
+function tokenValues(selector: string): Map<string, string> {
   const start = css.indexOf(`${selector} {`);
   if (start < 0) throw new Error(`no ${selector} block in tokens.css`);
   const block = css.slice(start, css.indexOf("}", start));
-  const found = new Map<string, Rgb>();
-  for (const match of block.matchAll(/--([\w-]+):\s*oklch\(([^)]+)\)/g)) {
-    const [, name, args] = match;
-    const [l, c, h, alpha] = args!.split(/[\s/]+/).map((part: string) => Number.parseFloat(part));
-    // Translucent tokens (borders, inputs) are never a text pair.
-    if (alpha !== undefined) continue;
-    found.set(name!, oklchToLinearSrgb(l!, c!, h!));
-  }
-  return found;
+  return new Map(
+    [...block.matchAll(/--([\w-]+):\s*(oklch\([^)]+\))/g)].map(([, name, value]) => [
+      name!,
+      value!,
+    ]),
+  );
 }
 
-const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const lightValues = tokenValues(":root");
+const values = { light: lightValues, dark: new Map([...lightValues, ...tokenValues(".dark")]) };
 
-/** OKLCH to linear sRGB (Björn Ottosson's OKLab matrices), clamped to gamut. */
-function oklchToLinearSrgb(l: number, c: number, hue: number): Rgb {
-  const a = c * Math.cos((hue * Math.PI) / 180);
-  const b = c * Math.sin((hue * Math.PI) / 180);
-  const lms = [
-    (l + 0.3963377774 * a + 0.2158037573 * b) ** 3,
-    (l - 0.1055613458 * a - 0.0638541728 * b) ** 3,
-    (l - 0.0894841775 * a - 1.291485548 * b) ** 3,
-  ] as const;
-  return [
-    clamp(4.0767416621 * lms[0] - 3.3077115913 * lms[1] + 0.2309699292 * lms[2]),
-    clamp(-1.2684380046 * lms[0] + 2.6097574011 * lms[1] - 0.3413193965 * lms[2]),
-    clamp(-0.0041960863 * lms[0] - 0.7034186147 * lms[1] + 1.707614701 * lms[2]),
-  ];
+/** Opaque tokens only: translucent ones (borders, inputs) are never a text pair. */
+function opaque(theme: Map<string, string>): Map<string, LinearRgb> {
+  return new Map(
+    [...theme]
+      .filter(([, value]) => parseOklch(value).alpha === undefined)
+      .map(([name, value]) => [name, linearSrgbOf(value)]),
+  );
 }
-
-function contrast(x: Rgb, y: Rgb): number {
-  const luminance = ([r, g, b]: Rgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const [hi, lo] = [luminance(x), luminance(y)].toSorted((p, q) => q - p) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-const light = tokens(":root");
-const themes = { light, dark: new Map([...light, ...tokens(".dark")]) };
 
 /** Every X / X-foreground pair, plus text tokens the kit puts on several surfaces. */
-function pairs(theme: Map<string, Rgb>): [text: string, surface: string][] {
+function pairs(theme: Map<string, LinearRgb>): [text: string, surface: string][] {
   const partnered = [...theme.keys()]
     .filter((name) => name.endsWith("-foreground"))
     .map((name): [string, string] => [name, name.replace(/-foreground$/, "")])
@@ -63,13 +52,30 @@ function pairs(theme: Map<string, Rgb>): [text: string, surface: string][] {
   return [...partnered, ["foreground", "background"], ["destructive", "background"], ...mutedText];
 }
 
-describe.each(Object.entries(themes))("%s theme", (_name, theme) => {
-  test.each(pairs(theme))("--%s on --%s meets AA", (text, surface) => {
-    const ratio = contrast(theme.get(text)!, theme.get(surface)!);
+describe.each(Object.entries(values))("%s theme", (name, theme) => {
+  const colours = opaque(theme);
+  const palette = syntaxPalettes[name as "light" | "dark"];
+
+  test.each(pairs(colours))("--%s on --%s meets AA", (text, surface) => {
+    const ratio = contrastRatio(colours.get(text)!, colours.get(surface)!);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test.each(Object.entries(mirroredTokens))("syntax %s mirrors --%s", (key, token) => {
+    expect(palette[key as keyof typeof mirroredTokens]).toBe(theme.get(token));
+  });
+
+  test.each(textRoles)("syntax %s meets AA on the background", (role) => {
+    const ratio = contrastRatio(linearSrgbOf(palette[role]), linearSrgbOf(palette.background));
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
   });
 });
 
 test("the contrast maths matches WCAG for black on white", () => {
-  expect(contrast([0, 0, 0], [1, 1, 1])).toBeCloseTo(21);
+  expect(contrastRatio([0, 0, 0], [1, 1, 1])).toBeCloseTo(21);
+});
+
+test("oklch converts to hex", () => {
+  expect(oklchToHex("oklch(1 0 0)")).toBe("#ffffff");
+  expect(oklchToHex("oklch(0 0 0 / 50%)")).toBe("#00000080");
 });

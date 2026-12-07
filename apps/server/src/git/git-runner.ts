@@ -3,10 +3,12 @@
 //
 // Every call runs with an English locale, so messages parse the same on every
 // machine; with every credential prompt off, so a call fails instead of
-// waiting for a person who can't see it; and with a timeout for its kind. A
-// call that times out is killed with its whole process tree.
+// waiting for a person who can't see it; and with a timeout for its kind. Every
+// call runs as a process tree (processes/process-tree.ts), so one that times out
+// is ended with everything it started: sh, ssh, a credential helper.
 
-import { spawn, spawnSync } from "node:child_process";
+import { cleanEnvironment } from "../processes/process-tree.ts";
+import { systemProcessTree } from "../processes/system-process-tree.ts";
 
 /** What a call does, which sets its timeout. */
 export type CallKind =
@@ -105,7 +107,7 @@ export function runGh(args: readonly string[], options: RunOptions): Promise<Run
 /** The environment every call gets, on top of the server's own. */
 function gitEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...cleanEnvironment(),
     LC_ALL: "C",
     LANG: "C",
     GIT_TERMINAL_PROMPT: "0",
@@ -132,12 +134,7 @@ function run(
       reject(new CommandError({ command, args, failure, exitCode, stderr, cause }));
 
     if (options.signal?.aborted) return fail("aborted", null);
-    const child = spawn(command, args, {
-      cwd: options.cwd,
-      env,
-      windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
+    const child = systemProcessTree().spawn({ command, args, cwd: options.cwd, env });
 
     const stdout: Buffer[] = [];
     let stderr = "";
@@ -148,9 +145,9 @@ function run(
     const stop = (why: CallFailure) => {
       if (stopped) return;
       stopped = why;
-      killTree(child.pid);
-      // A grandchild that ignores the kill could hold the pipes open; give up
-      // on it after a moment rather than waiting for `close`.
+      child.terminate();
+      // Should a pipe outlive the tree, give up on it after a moment rather
+      // than waiting for `close`.
       setTimeout(() => finish(null), 2000).unref();
     };
     const timer = setTimeout(() => stop("timeout"), timeoutMs);
@@ -187,29 +184,6 @@ function run(
       fail("spawn", null, error);
     });
     child.on("close", (code) => finish(code));
-    // A child that exits before reading its input closes the pipe under us.
-    child.stdin.on("error", () => {});
     child.stdin.end(options.input);
   });
-}
-
-/**
- * Ends a process and everything it started. On Windows a plain kill leaves
- * the children (sh, ssh, a credential helper) running. Elsewhere this kills
- * only the child until plan step 4.2's ProcessTree gives git a process group.
- */
-function killTree(pid: number | undefined): void {
-  if (pid === undefined) return;
-  if (process.platform === "win32") {
-    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], {
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    return;
-  }
-  try {
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Already gone.
-  }
 }

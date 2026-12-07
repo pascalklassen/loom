@@ -1,11 +1,14 @@
 // Bundles the server into one ESM file, dist/main.mjs, with its dependencies
 // inlined. Electron's utilityProcess and plain Node both run that file.
 // `--mode development` keeps dev-only flags such as --dev-origin. The SQL
-// migrations are copied to dist/migrations, where src/db/stores.ts looks.
+// migrations are copied to dist/migrations, where src/db/stores.ts looks. On
+// Windows, native/loom-job is built and copied to dist/loom-job.exe, where
+// src/processes/windows-process-tree.ts looks.
 
 import { cpSync, globSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import { buildLoomJob } from "../../tools/scripts/loom-job.mjs";
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -20,8 +23,20 @@ const migrations: Plugin = {
   },
 };
 
+let loomJobExe: string | null | undefined;
+const loomJob: Plugin = {
+  name: "loom-job",
+  buildStart() {
+    // Once per run: watch-mode rebuilds don't rebuild the launcher.
+    loomJobExe ??= buildLoomJob();
+  },
+  writeBundle() {
+    if (loomJobExe) cpSync(loomJobExe, here("dist/loom-job.exe"));
+  },
+};
+
 export default defineConfig(({ mode }) => ({
-  plugins: [migrations],
+  plugins: [migrations, loomJob],
   define: { LOOM_DEV_BUILD: JSON.stringify(mode === "development") },
   ssr: { noExternal: true, target: "node" },
   build: {

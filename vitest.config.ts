@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 
 // One project per workspace package, named after the package.
@@ -21,6 +21,8 @@ export default defineConfig({
           root,
           environment: "node",
           include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+          // The server starts every child through native/loom-job.
+          globalSetup: name === "@loom/server" ? [resolve("tools/scripts/loom-job.mjs")] : [],
         },
       };
     }),

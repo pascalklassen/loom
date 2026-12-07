@@ -5,17 +5,32 @@
 // - a child_process call whose command is git or gh;
 // - a child_process call whose command is computed, which could be either
 //   (a module that spawns computed commands joins `spawners` below);
-// - an import of a library that runs git or spawns for you.
+// - an import of a library that runs git or spawns for you;
+// - an import of a ProcessTree implementation (apps/server/src/processes),
+//   which spawns whatever it is given, from a module outside `spawners`.
 //
 // `fork` is left alone: it always runs a Node module.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseSync, Visitor } from "oxc-parser";
 import { repoPath } from "./module-specifiers.mjs";
 
-/** Modules allowed to spawn commands they compute. */
-const spawners = new Set(["apps/server/src/git/git-runner.ts"]);
+/** Modules allowed to spawn commands they compute, directly or through a ProcessTree. */
+const spawners = new Set([
+  "apps/server/src/agents/claude/claude-spawn.test.ts",
+  "apps/server/src/git/git-runner.ts",
+  "apps/server/src/processes/posix-process-tree.ts",
+  "apps/server/src/processes/system-process-tree.ts",
+  "apps/server/src/processes/windows-process-tree.ts",
+  "apps/server/src/processes/windows-process-tree.test.ts",
+]);
+/** The ProcessTree implementations: importing one is spawning. */
+const processTrees = new Set([
+  "apps/server/src/processes/posix-process-tree.ts",
+  "apps/server/src/processes/system-process-tree.ts",
+  "apps/server/src/processes/windows-process-tree.ts",
+]);
 const childProcess = new Set(["child_process", "node:child_process"]);
 const spawnFunctions = new Set([
   "spawn",
@@ -52,7 +67,8 @@ export default function gitSpawns({ repoRoot }) {
   return roots.flatMap((root) =>
     sourceFiles(root).flatMap((file) => {
       const shown = repoPath(repoRoot, file);
-      return spawnsIn(file, spawners.has(shown)).map((problem) => `${shown} ${problem}`);
+      const mayCompute = spawners.has(shown);
+      return spawnsIn(file, mayCompute, repoRoot).map((problem) => `${shown} ${problem}`);
     }),
   );
 }
@@ -78,9 +94,10 @@ function sourceFiles(dir) {
 /**
  * @param {string} file
  * @param {boolean} mayCompute
+ * @param {string} repoRoot
  * @returns {string[]}
  */
-function spawnsIn(file, mayCompute) {
+function spawnsIn(file, mayCompute, repoRoot) {
   const result = parseSync(file, readFileSync(file, "utf8"));
   /** Local name → child_process function, for named imports. */
   /** @type {Map<string, string>} */
@@ -94,6 +111,10 @@ function spawnsIn(file, mayCompute) {
     ImportDeclaration: (node) => {
       const source = node.source.value;
       if (forbiddenModules.has(source)) found.push(`imports "${source}"`);
+      if (!mayCompute && source.startsWith(".")) {
+        const target = repoPath(repoRoot, join(dirname(file), source));
+        if (processTrees.has(target)) found.push(`imports the process tree "${source}"`);
+      }
       if (!childProcess.has(source)) return;
       for (const specifier of node.specifiers) {
         if (specifier.type === "ImportSpecifier") {

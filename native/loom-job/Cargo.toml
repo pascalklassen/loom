@@ -1,0 +1,20 @@
+[package]
+name = "loom-job"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Runs one command inside a kill-on-close Windows Job Object (docs/decisions/agent-processes.md)."
+
+[dependencies]
+windows-sys = { version = "=0.101.0", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

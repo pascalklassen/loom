@@ -10,3 +10,4 @@ export type Contract = typeof contract;
 export * from "./live.ts";
 export * from "./procedure.ts";
 export * from "./system.ts";
+export * from "./host.ts";

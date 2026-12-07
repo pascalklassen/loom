@@ -1,0 +1,23 @@
+// Bundles the server into one ESM file, dist/main.mjs, with its dependencies
+// inlined. Electron's utilityProcess and plain Node both run that file.
+// `--mode development` keeps dev-only flags such as --dev-origin.
+
+import { defineConfig } from "vite";
+
+export default defineConfig(({ mode }) => ({
+  define: { LOOM_DEV_BUILD: JSON.stringify(mode === "development") },
+  ssr: { noExternal: true, target: "node" },
+  build: {
+    ssr: "src/main.ts",
+    outDir: "dist",
+    emptyOutDir: true,
+    target: "node22",
+    sourcemap: true,
+    minify: false,
+    rollupOptions: {
+      // ws loads these native speedups when present; it works without them.
+      external: ["bufferutil", "utf-8-validate"],
+      output: { format: "es", entryFileNames: "main.mjs" },
+    },
+  },
+}));

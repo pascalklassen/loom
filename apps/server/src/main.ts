@@ -1,0 +1,90 @@
+// The one entry of the Loom server, the same under Electron's utilityProcess
+// and plain Node.
+//
+//   main [--port <n>] [--web-root <dir>] [--dev-origin <origin>]...
+//
+// Under a parent (Electron `parentPort`, or Node IPC) it reports
+// `{type: "ready", port, secret}` and answers login-code requests. Without one
+// it prints a sign-in link.
+
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { hostToServer, type ServerToHost } from "@loom/contract";
+import { startLoomServer } from "./server.ts";
+
+/** Replaced with `false` in production builds; source runs count as dev. */
+declare const LOOM_DEV_BUILD: boolean | undefined;
+const devBuild = typeof LOOM_DEV_BUILD === "undefined" ? true : LOOM_DEV_BUILD;
+
+interface ElectronParentPort {
+  postMessage(message: unknown): void;
+  on(event: "message", listener: (event: { data: unknown }) => void): void;
+}
+
+const { values } = parseArgs({
+  options: {
+    port: { type: "string", default: "0" },
+    "web-root": { type: "string" },
+    "dev-origin": { type: "string", multiple: true, default: [] },
+  },
+  strict: true,
+});
+
+const port = Number(values.port);
+if (!Number.isInteger(port) || port < 0 || port > 65_535) fail(`Bad --port: ${values.port}`);
+const devOrigins = values["dev-origin"];
+if (devOrigins.length > 0 && !devBuild) fail("--dev-origin exists only in dev builds.");
+for (const origin of devOrigins) {
+  const url = URL.canParse(origin) ? new URL(origin) : null;
+  if (url?.origin !== origin || url.protocol !== "http:") fail(`Bad --dev-origin: ${origin}`);
+}
+
+const server = await startLoomServer({
+  port,
+  webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
+  extraOrigins: devOrigins,
+});
+
+const parentPort = (process as { parentPort?: ElectronParentPort }).parentPort;
+const send = parentPort
+  ? // Electron's parentPort, not window.postMessage: it has no target origin.
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin
+    (message: ServerToHost) => parentPort.postMessage(message)
+  : process.send
+    ? (message: ServerToHost) => process.send?.(message)
+    : null;
+
+const onHostMessage = (data: unknown) => {
+  const message = hostToServer.safeParse(data);
+  if (!message.success || !send) return;
+  if (message.data.type === "login-code") {
+    const code = server.credentials.issueLoginCode();
+    send({ type: "login-code", requestId: message.data.requestId, code });
+  }
+};
+
+if (send) {
+  parentPort?.on("message", (event) => onHostMessage(event.data));
+  process.on("message", onHostMessage);
+  // A Node parent that goes away takes the server with it.
+  process.on("disconnect", () => void shutdown());
+  send({ type: "ready", port: server.port, secret: server.credentials.secret });
+} else {
+  const code = server.credentials.issueLoginCode();
+  const origin = devOrigins[0] ?? `http://127.0.0.1:${server.port}`;
+  console.log(`Loom server listening on http://127.0.0.1:${server.port}`);
+  console.log(`Sign in within 60 s: ${origin}/login#${code}`);
+}
+
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
+
+async function shutdown(): Promise<never> {
+  await server.close();
+  process.exit(0);
+}
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(2);
+}

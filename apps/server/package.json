@@ -4,9 +4,26 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    "./package.json": "./package.json",
+    "./main": "./dist/main.mjs"
+  },
+  "scripts": {
+    "build": "vite build",
+    "build:dev": "vite build --mode development",
+    "dev": "vite build --mode development --watch"
   },
   "dependencies": {
-    "@loom/contract": "workspace:*"
+    "@hono/node-server": "^2.1.11",
+    "@loom/contract": "workspace:*",
+    "@orpc/contract": "^1.17.3",
+    "@orpc/server": "^1.17.3",
+    "hono": "^4.13.23",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@orpc/client": "^1.17.3",
+    "@types/ws": "^8.18.2",
+    "vite": "^8.4.1"
   }
 }

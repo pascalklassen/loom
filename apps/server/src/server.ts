@@ -1,0 +1,108 @@
+// Assembles the Loom server: guards, then routes for oRPC over HTTP (/rpc) and
+// WebSocket (/ws), sign-in, and the web build. Listens on 127.0.0.1 only.
+
+import type { AddressInfo } from "node:net";
+import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
+import { RPCHandler as FetchRpcHandler } from "@orpc/server/fetch";
+import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
+import { Hono } from "hono";
+import { WebSocketServer, type WebSocket } from "ws";
+import { z } from "zod";
+import { Credentials } from "./credentials.ts";
+import { guards, type GuardEnv } from "./guards.ts";
+import { createRouter, type RpcContext } from "./router.ts";
+import { Ticker } from "./ticker.ts";
+import { loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
+
+export interface LoomServerOptions {
+  /** 0 picks a free port. */
+  port: number;
+  /** The web build to serve. */
+  webRoot: string;
+  /** Origins accepted besides the server's own, such as a Vite dev server. Dev builds only. */
+  extraOrigins?: readonly string[];
+}
+
+export interface LoomServer {
+  readonly port: number;
+  readonly credentials: Credentials;
+  close(): Promise<void>;
+}
+
+const publicRoutes = new Set(["GET /login", "HEAD /login", "GET /login.js", "POST /auth/exchange"]);
+
+export async function startLoomServer(options: LoomServerOptions): Promise<LoomServer> {
+  const startedAt = performance.now();
+  const credentials = new Credentials();
+  const ticker = new Ticker();
+  const router = createRouter({ ticker, startedAt });
+  const httpRpc = new FetchRpcHandler(router);
+  const wsRpc = new WsRpcHandler(router);
+  let port = 0;
+
+  const app = new Hono<GuardEnv>();
+  app.use(securityHeaders);
+  app.use(
+    guards({
+      port: () => port,
+      extraOrigins: options.extraOrigins ?? [],
+      credentials,
+      isPublic: (method, path) => publicRoutes.has(`${method} ${path}`),
+    }),
+  );
+
+  app.get("/login", (c) => c.html(loginPage));
+  app.get("/login.js", (c) =>
+    c.body(loginScript, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
+  );
+  app.post("/auth/exchange", async (c) => {
+    const body = z.object({ code: z.string() }).safeParse(await c.req.json().catch(() => null));
+    if (!body.success || !credentials.redeemLoginCode(body.data.code)) {
+      return c.text("Invalid or expired code", 401);
+    }
+    c.header("Set-Cookie", credentials.sessionCookie(port));
+    return c.body(null, 204);
+  });
+
+  app.all("/rpc/*", async (c) => {
+    const context: RpcContext = { caller: c.get("caller")! };
+    const { matched, response } = await httpRpc.handle(c.req.raw, { prefix: "/rpc", context });
+    return matched ? response : c.notFound();
+  });
+
+  app.get(
+    "/ws",
+    upgradeWebSocket((c) => {
+      const context: RpcContext = { caller: c.get("caller")! };
+      return {
+        onOpen: (_event, ws) => void wsRpc.upgrade(ws.raw as WebSocket, { context }),
+      };
+    }),
+  );
+
+  app.use(serveWeb(options.webRoot));
+
+  const wss = new WebSocketServer({ noServer: true });
+  const server = createAdaptorServer({ fetch: app.fetch, websocket: { server: wss } });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(options.port, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  port = (server.address() as AddressInfo).port;
+
+  return {
+    port,
+    credentials,
+    close: async () => {
+      ticker.close();
+      for (const client of wss.clients) client.terminate();
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        if ("closeAllConnections" in server) server.closeAllConnections();
+      });
+    },
+  };
+}

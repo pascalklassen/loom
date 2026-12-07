@@ -1,0 +1,86 @@
+// Serves the web build, the sign-in page, and the security headers on every
+// response.
+
+import { readFile, stat } from "node:fs/promises";
+import { extname, join, resolve, sep } from "node:path";
+import type { MiddlewareHandler } from "hono";
+
+/** Starts at `default-src 'self'`. Each widening is recorded in loopback-security.md. */
+export const contentSecurityPolicy =
+  "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
+
+export const securityHeaders: MiddlewareHandler = async (c, next) => {
+  await next();
+  c.header("Content-Security-Policy", contentSecurityPolicy);
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("Referrer-Policy", "no-referrer");
+};
+
+const contentTypes: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".wasm": "application/wasm",
+  ".map": "application/json",
+};
+
+/**
+ * Files from `root`. A path without an extension gets `index.html`, so client
+ * routes such as `/ticks` load the app.
+ */
+export function serveWeb(root: string): MiddlewareHandler {
+  const base = resolve(root);
+  return async (c, next) => {
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") return next();
+    const path = decodeURIComponent(c.req.path);
+    const wanted = resolve(join(base, path));
+    if (wanted !== base && !wanted.startsWith(base + sep)) return c.notFound();
+
+    const file = extname(path) === "" ? join(base, "index.html") : wanted;
+    const info = await stat(file).catch(() => null);
+    if (!info?.isFile()) {
+      return extname(path) === "" ? c.text("The web app is not built.", 503) : c.notFound();
+    }
+    const body = await readFile(file);
+    const immutable = path.startsWith("/assets/");
+    return c.body(body, 200, {
+      "Content-Type": contentTypes[extname(file)] ?? "application/octet-stream",
+      "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
+    });
+  };
+}
+
+/** `/login#<code>`: posts the code to `/auth/exchange`, then opens the app. */
+export const loginPage = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loom: signing in</title>
+    <script type="module" src="/login.js"></script>
+  </head>
+  <body>
+    <p id="status">Signing in…</p>
+  </body>
+</html>
+`;
+
+export const loginScript = `const code = location.hash.slice(1);
+history.replaceState(null, "", "/login");
+const response = await fetch("/auth/exchange", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ code }),
+});
+if (response.ok) {
+  location.replace("/");
+} else {
+  document.getElementById("status").textContent =
+    "This sign-in link was already used or has expired. Open a new one from Loom.";
+}
+`;

@@ -6,4 +6,5 @@ to a merged change. This repository is where Loom is being rebuilt on
 TypeScript, Node, Electron, React, Tailwind and shadcn/ui, so it runs as a
 desktop app and serves the same UI to a browser.
 
-**Stage: research.** There is no application code yet.
+**Stage: architecture decided, nothing scaffolded.** There is no application
+code yet. `docs/decisions/` records the architecture and stack.

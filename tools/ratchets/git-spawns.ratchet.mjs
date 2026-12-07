@@ -18,6 +18,7 @@ import { repoPath } from "./module-specifiers.mjs";
 
 /** Modules allowed to spawn commands they compute, directly or through a ProcessTree. */
 const spawners = new Set([
+  "apps/server/src/agents/claude/claude-adapter.test.ts",
   "apps/server/src/agents/claude/claude-spawn.test.ts",
   "apps/server/src/git/git-runner.ts",
   "apps/server/src/processes/posix-process-tree.ts",

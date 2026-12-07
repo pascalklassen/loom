@@ -1,0 +1,45 @@
+// What adapters share about Waiting points: the options a tool approval
+// offers, and the check that an answer fits the point it answers.
+
+import type { ApprovalWaitingPoint, WaitingAnswer, WaitingPoint } from "@loom/contract";
+import { AgentAnswerError } from "./agent.ts";
+
+export const approvalOptionIds = {
+  allow: "allow",
+  allowAlways: "allow-always",
+  deny: "deny",
+  denyAlways: "deny-always",
+} as const;
+
+/** The options a tool approval offers, one per intent. */
+export const approvalOptions: ApprovalWaitingPoint["options"] = [
+  { id: approvalOptionIds.allow, label: "Allow", intent: "allow_once" },
+  { id: approvalOptionIds.allowAlways, label: "Allow for this Session", intent: "allow_always" },
+  { id: approvalOptionIds.deny, label: "Deny", intent: "reject_once" },
+  { id: approvalOptionIds.denyAlways, label: "Deny for this Session", intent: "reject_always" },
+];
+
+/**
+ * The chosen option of an approval, or the answers to a question. Throws
+ * `AgentAnswerError` when the answer doesn't fit: an option the point doesn't
+ * offer, answers to an approval, a question left unanswered.
+ */
+export function checkAnswer(
+  point: WaitingPoint,
+  answer: WaitingAnswer,
+): ApprovalWaitingPoint["options"][number] | Record<string, string> {
+  if (point.kind === "approval") {
+    if (answer.kind !== "option")
+      throw new AgentAnswerError("An approval takes one of its options.");
+    const option = point.options.find((candidate) => candidate.id === answer.optionId);
+    if (!option) throw new AgentAnswerError(`This approval has no option "${answer.optionId}".`);
+    return option;
+  }
+  if (answer.kind !== "answers") throw new AgentAnswerError("A question takes answers.");
+  for (const { question } of point.questions) {
+    if (!answer.answers[question]?.trim()) {
+      throw new AgentAnswerError(`"${question}" has no answer.`);
+    }
+  }
+  return answer.answers;
+}

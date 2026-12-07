@@ -13,6 +13,7 @@ export const contract = defineContract({
 });
 export type Contract = typeof contract;
 
+export * from "./agent.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./procedure.ts";

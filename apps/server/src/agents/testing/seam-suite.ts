@@ -1,0 +1,330 @@
+// The tests every agent adapter passes (plan step 4.3). They drive a session
+// through the scripted turns in fake/scenarios.ts, so an adapter runs them
+// against something that replays those scripts: the fake adapter itself, or
+// the Claude adapter over the stand-in CLI.
+
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type {
+  AgentEvent,
+  AgentEventType,
+  ApprovalIntent,
+  PermissionMode,
+  ProviderHandle,
+  WaitingPoint,
+} from "@loom/contract";
+import { agentEvent } from "@loom/contract";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import {
+  AgentAnswerError,
+  declinedWithoutWords,
+  type AgentAdapter,
+  type AgentSession,
+} from "../agent.ts";
+import { fakeFailure } from "../fake/scenarios.ts";
+
+type EventOf<T extends AgentEventType> = Extract<AgentEvent, { type: T }>;
+
+/** Every event a session emitted, and a way to wait for one. */
+export class EventLog {
+  readonly events: AgentEvent[] = [];
+  #waiters = new Set<() => void>();
+
+  readonly emit = (event: AgentEvent): void => {
+    // Every event must survive the wire as it is.
+    assert.deepStrictEqual(agentEvent.parse(event), event);
+    this.events.push(event);
+    for (const wake of this.#waiters) wake();
+  };
+
+  /** The events of one type. */
+  all<T extends AgentEventType>(type: T): EventOf<T>[] {
+    return this.events.filter((event): event is EventOf<T> => event.type === type);
+  }
+
+  /** The first event of `type` at index `from` or later that `match` accepts. */
+  until<T extends AgentEventType>(
+    type: T,
+    match: (event: EventOf<T>) => boolean = () => true,
+    from = 0,
+    timeoutMs = 10_000,
+  ): Promise<EventOf<T>> {
+    const find = () =>
+      this.events
+        .slice(from)
+        .find((event): event is EventOf<T> => event.type === type && match(event as EventOf<T>));
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        const found = find();
+        if (!found) return;
+        cleanup();
+        resolve(found);
+      };
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(
+          new Error(
+            `No ${type} event within ${timeoutMs} ms. Events: ${this.events
+              .map((event) => event.type)
+              .join(", ")}`,
+          ),
+        );
+      }, timeoutMs);
+      const cleanup = () => {
+        clearTimeout(timer);
+        this.#waiters.delete(check);
+      };
+      this.#waiters.add(check);
+      check();
+    });
+  }
+}
+
+function optionFor(point: WaitingPoint, intent: ApprovalIntent): string {
+  if (point.kind !== "approval") throw new Error(`Expected an approval, got a ${point.kind}.`);
+  const option = point.options.find((candidate) => candidate.intent === intent);
+  if (!option) throw new Error(`No ${intent} option.`);
+  return option.id;
+}
+
+/** Text that a turn streamed, block by block, as its final `text` events say it. */
+function finalTexts(log: EventLog): string[] {
+  return log.all("text").map((event) => event.text);
+}
+
+export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): void {
+  describe(`the agent seam: ${label}`, () => {
+    let adapter: AgentAdapter;
+    let cwd: string;
+    let sessions: AgentSession[];
+
+    beforeEach(() => {
+      adapter = makeAdapter();
+      cwd = mkdtempSync(join(tmpdir(), "loom-seam-"));
+      sessions = [];
+    });
+    afterEach(async () => {
+      await Promise.all(sessions.map((session) => session.close()));
+      rmSync(cwd, { recursive: true, force: true });
+    });
+
+    const open = async (permissionMode: PermissionMode = "ask", resume?: ProviderHandle) => {
+      const log = new EventLog();
+      const session = await adapter.start(
+        { cwd, permissionMode, ...(resume ? { resume } : {}) },
+        log.emit,
+      );
+      sessions.push(session);
+      return { session, log };
+    };
+
+    test("a message streams its answer and ends the turn in success", async () => {
+      const { session, log } = await open();
+      expect(session.handle.agent).toBe(adapter.definition.id);
+      expect(session.handle.transport).toBe(adapter.definition.transport);
+      expect(await session.send("hello there")).toBe("accepted");
+
+      const ended = await log.until("turn-ended");
+      expect(ended.verdict).toBe("success");
+      expect(log.events[0]?.type).toBe("turn-started");
+      const text = await log.until("text", (event) => event.kind === "text");
+      expect(text.text).toBe("You said: hello there");
+      const streamed = log
+        .all("text-delta")
+        .filter((delta) => delta.blockId === text.blockId)
+        .map((delta) => delta.text)
+        .join("");
+      expect(streamed).toBe(text.text);
+      expect(log.events.indexOf(text)).toBeLessThan(log.events.indexOf(ended));
+    });
+
+    test("an approval waits, and allowing it runs the tool", async () => {
+      const { session, log } = await open();
+      await session.send("approve the write");
+
+      const { waitingPoint } = await log.until("waiting");
+      expect(waitingPoint.kind).toBe("approval");
+      if (waitingPoint.kind !== "approval") return;
+      expect(waitingPoint.toolName).toBe("Write");
+      expect(waitingPoint.title).toBeTruthy();
+      expect(waitingPoint.options.map((option) => option.intent)).toEqual(
+        expect.arrayContaining(["allow_once", "reject_once"]),
+      );
+      const call = await log.until("tool-call");
+      expect(call.name).toBe("Write");
+      expect(call.edits).toEqual([{ path: "notes.txt", oldText: "", newText: "hello\n" }]);
+      expect(waitingPoint.toolCallId).toBe(call.toolCallId);
+
+      const answer = { kind: "option", optionId: optionFor(waitingPoint, "allow_once") } as const;
+      expect(await session.answer(waitingPoint.id, answer)).toBe("answered");
+      const result = await log.until("tool-result");
+      expect(result).toMatchObject({ toolCallId: call.toolCallId, isError: false });
+      expect((await log.until("turn-ended")).verdict).toBe("success");
+      expect(finalTexts(log)).toContain("Done.");
+      // The first answer won; there is nothing left to answer.
+      expect(await session.answer(waitingPoint.id, answer)).toBe("not-open");
+    });
+
+    test("declining an approval tells the agent, with the person's words", async () => {
+      const { session, log } = await open();
+      await session.send("approve");
+      const { waitingPoint } = await log.until("waiting");
+      await session.answer(waitingPoint.id, {
+        kind: "option",
+        optionId: optionFor(waitingPoint, "reject_once"),
+        feedback: "Not that file.",
+      });
+      const result = await log.until("tool-result");
+      expect(result.isError).toBe(true);
+      expect(result.output).toContain("Not that file.");
+      expect((await log.until("turn-ended")).verdict).toBe("success");
+    });
+
+    test("declining without words tells the agent to stop and wait", async () => {
+      const { session, log } = await open();
+      await session.send("approve");
+      const { waitingPoint } = await log.until("waiting");
+      await session.answer(waitingPoint.id, {
+        kind: "option",
+        optionId: optionFor(waitingPoint, "reject_once"),
+      });
+      expect((await log.until("tool-result")).output).toContain(declinedWithoutWords);
+    });
+
+    test("a question waits for the person's answers", async () => {
+      const { session, log } = await open();
+      await session.send("ask me");
+      const { waitingPoint } = await log.until("waiting");
+      expect(waitingPoint.kind).toBe("question");
+      if (waitingPoint.kind !== "question") return;
+      const [question] = waitingPoint.questions;
+      expect(question?.options.map((option) => option.label)).toEqual(["Apple", "Pear"]);
+
+      const answers = { [question?.question ?? ""]: "Pear" };
+      expect(await session.answer(waitingPoint.id, { kind: "answers", answers })).toBe("answered");
+      expect((await log.until("turn-ended")).verdict).toBe("success");
+      expect(finalTexts(log)).toContain("You chose Pear.");
+    });
+
+    test("an answer that doesn't fit its Waiting point is refused, and the point stays open", async () => {
+      const { session, log } = await open();
+      await session.send("approve");
+      const { waitingPoint } = await log.until("waiting");
+      await expect(
+        session.answer(waitingPoint.id, { kind: "answers", answers: { a: "b" } }),
+      ).rejects.toBeInstanceOf(AgentAnswerError);
+      await expect(
+        session.answer(waitingPoint.id, { kind: "option", optionId: "no-such-option" }),
+      ).rejects.toBeInstanceOf(AgentAnswerError);
+      const allow = { kind: "option", optionId: optionFor(waitingPoint, "allow_once") } as const;
+      expect(await session.answer(waitingPoint.id, allow)).toBe("answered");
+      expect((await log.until("turn-ended")).verdict).toBe("success");
+    });
+
+    test("full access runs tools without asking, but still asks questions", async () => {
+      const { session, log } = await open("full-access");
+      await session.send("approve");
+      expect((await log.until("turn-ended")).verdict).toBe("success");
+      expect(log.all("waiting")).toEqual([]);
+      expect((await log.until("tool-result")).isError).toBe(false);
+
+      const mark = log.events.length;
+      await session.send("ask");
+      const { waitingPoint } = await log.until("waiting", () => true, mark);
+      expect(waitingPoint.kind).toBe("question");
+    });
+
+    test("a permission mode set mid-session applies to the next tool call", async () => {
+      const { session, log } = await open("ask");
+      await session.setOption({ key: "permissionMode", value: "full-access" });
+      await session.send("approve");
+      expect((await log.until("turn-ended")).verdict).toBe("success");
+      expect(log.all("waiting")).toEqual([]);
+    });
+
+    test("stop ends a running turn as cancelled, and the session goes on", async () => {
+      const { session, log } = await open();
+      await session.send("hang");
+      await log.until("text-delta");
+      await session.stop();
+      expect((await log.until("turn-ended")).verdict).toBe("cancelled");
+
+      const mark = log.events.length;
+      await session.send("still there?");
+      const ended = await log.until("turn-ended", () => true, mark);
+      expect(ended.verdict).toBe("success");
+      expect(finalTexts(log)).toContain("You said: still there?");
+    });
+
+    test("stop withdraws an open Waiting point", async () => {
+      const { session, log } = await open();
+      await session.send("approve");
+      const { waitingPoint } = await log.until("waiting");
+      await session.stop();
+      expect(await log.until("waiting-withdrawn")).toEqual({
+        type: "waiting-withdrawn",
+        waitingId: waitingPoint.id,
+        reason: "turn-ended",
+      });
+      expect((await log.until("turn-ended")).verdict).toBe("cancelled");
+      const allow = { kind: "option", optionId: optionFor(waitingPoint, "allow_once") } as const;
+      expect(await session.answer(waitingPoint.id, allow)).toBe("not-open");
+    });
+
+    test("a failing turn ends in failure, with the reason", async () => {
+      const { session, log } = await open();
+      await session.send("fail");
+      const ended = await log.until("turn-ended");
+      expect(ended.verdict).toBe("failure");
+      expect(ended.error).toContain(fakeFailure);
+    });
+
+    test("messages sent during a turn wait for it", async () => {
+      if (adapter.definition.capabilities.steering !== "queue") return;
+      const { session, log } = await open();
+      expect(await session.send("hello one")).toBe("accepted");
+      expect(await session.send("hello two")).toBe("accepted");
+      const second = await log.until("text", (event) => event.text === "You said: hello two");
+      const ended = await log.until("turn-ended", () => true, log.events.indexOf(second));
+      expect(ended.verdict).toBe("success");
+      expect(finalTexts(log)).toContain("You said: hello one");
+      expect(log.all("turn-started")).toHaveLength(log.all("turn-ended").length);
+    });
+
+    test("close ends the session, which then takes nothing more", async () => {
+      const { session, log } = await open();
+      await session.send("hello");
+      await log.until("turn-ended");
+      await session.close();
+      expect(log.events.at(-1)?.type).toBe("ended");
+      expect(await session.send("anyone?")).toBe("rejected");
+    });
+
+    test("close during a turn withdraws its Waiting points and ends the turn", async () => {
+      const { session, log } = await open();
+      await session.send("approve");
+      const { waitingPoint } = await log.until("waiting");
+      await session.close();
+      expect(log.all("waiting-withdrawn")).toEqual([
+        { type: "waiting-withdrawn", waitingId: waitingPoint.id, reason: "process-ended" },
+      ]);
+      expect(log.all("turn-ended").at(-1)?.verdict).toBe("cancelled");
+      expect(log.events.at(-1)?.type).toBe("ended");
+    });
+
+    test("a closed conversation resumes from its handle", async () => {
+      if (!adapter.definition.capabilities.resume) return;
+      const first = await open();
+      await first.session.send("hello");
+      await first.log.until("turn-ended");
+      await first.session.close();
+
+      const second = await open("ask", first.session.handle);
+      expect(second.session.handle.nativeId).toBe(first.session.handle.nativeId);
+      await second.session.send("again");
+      expect((await second.log.until("turn-ended")).verdict).toBe("success");
+    });
+  });
+}

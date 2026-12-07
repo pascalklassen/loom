@@ -1,0 +1,285 @@
+// The fake agent: plays the scripted turns of scenarios.ts in-process, as
+// neutral events. Tests and end-to-end runs use it in place of Claude Code
+// (plan step 4.3); it passes the same seam tests as the Claude adapter.
+
+import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { AgentEvent, PermissionMode, WaitingAnswer, WaitingPoint } from "@loom/contract";
+import {
+  declinedWithoutWords,
+  type AgentAdapter,
+  type AgentDefinition,
+  type AgentOption,
+  type AgentSession,
+  type AnswerOutcome,
+  type SendOutcome,
+  type StartSpec,
+} from "../agent.ts";
+import { approvalTitle, toolEdits } from "../tool-calls.ts";
+import { approvalOptions, checkAnswer } from "../waiting-points.ts";
+import { chunks, fakeTurn, type FakeStep } from "./scenarios.ts";
+
+export const fakeAgentDefinition: AgentDefinition = {
+  id: "fake",
+  transport: "fake",
+  label: "Fake agent",
+  capabilities: { steering: "queue", imagePrompts: false, resume: true },
+};
+
+export interface FakeAdapterOptions {
+  /** The pause between streamed chunks. */
+  chunkDelayMs?: number;
+}
+
+export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): AgentAdapter {
+  return {
+    definition: fakeAgentDefinition,
+    start: async (spec, emit) => new FakeSession(spec, emit, chunkDelayMs),
+  };
+}
+
+/** Why a turn was aborted. */
+type AbortCause = "stop" | "close";
+
+interface Pending {
+  point: WaitingPoint;
+  settle(answer: WaitingAnswer): void;
+}
+
+class FakeSession implements AgentSession {
+  readonly handle;
+  readonly #emit: (event: AgentEvent) => void;
+  readonly #chunkDelayMs: number;
+  #mode: PermissionMode;
+  #queue: string[] = [];
+  #draining: Promise<void> | null = null;
+  #turn: { controller: AbortController; ended: Promise<void> } | null = null;
+  #pending = new Map<string, Pending>();
+  /** Tools allowed or denied for the rest of the Session. */
+  #ruled = new Map<string, "allow" | "deny">();
+  #lastAnswer = "";
+  #closed = false;
+
+  constructor(spec: StartSpec, emit: (event: AgentEvent) => void, chunkDelayMs: number) {
+    this.handle = {
+      transport: fakeAgentDefinition.transport,
+      agent: fakeAgentDefinition.id,
+      nativeId: spec.resume?.nativeId ?? randomUUID(),
+    };
+    this.#emit = emit;
+    this.#chunkDelayMs = chunkDelayMs;
+    this.#mode = spec.permissionMode;
+  }
+
+  async send(text: string): Promise<SendOutcome> {
+    if (this.#closed) return "rejected";
+    this.#queue.push(text);
+    this.#draining ??= this.#drain();
+    return "accepted";
+  }
+
+  async answer(waitingId: string, answer: WaitingAnswer): Promise<AnswerOutcome> {
+    const pending = this.#pending.get(waitingId);
+    if (!pending) return "not-open";
+    checkAnswer(pending.point, answer);
+    pending.settle(answer);
+    return "answered";
+  }
+
+  async setOption(option: AgentOption): Promise<void> {
+    if (option.key === "permissionMode") this.#mode = option.value;
+  }
+
+  async stop(): Promise<void> {
+    const turn = this.#turn;
+    if (!turn) return;
+    turn.controller.abort("stop" satisfies AbortCause);
+    await turn.ended;
+  }
+
+  async close(): Promise<void> {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#queue = [];
+    this.#turn?.controller.abort("close" satisfies AbortCause);
+    await this.#draining;
+    this.#emit({ type: "ended" });
+  }
+
+  async #drain(): Promise<void> {
+    for (let message = this.#queue.shift(); message !== undefined; message = this.#queue.shift()) {
+      const controller = new AbortController();
+      const ended = Promise.withResolvers<void>();
+      this.#turn = { controller, ended: ended.promise };
+      this.#emit({ type: "turn-started" });
+      try {
+        const error = await this.#play(message, controller.signal);
+        this.#emit(
+          error === null
+            ? { type: "turn-ended", verdict: "success" }
+            : { type: "turn-ended", verdict: "failure", error },
+        );
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
+        this.#emit({ type: "turn-ended", verdict: "cancelled" });
+      }
+      this.#turn = null;
+      ended.resolve();
+    }
+    this.#draining = null;
+  }
+
+  /** Plays one message's turn; returns the failure it ends in, or null. */
+  async #play(message: string, signal: AbortSignal): Promise<string | null> {
+    const turnId = randomUUID();
+    for (const [index, step] of fakeTurn(message).entries()) {
+      const blockId = `${turnId}:${index}`;
+      const failure = await this.#step(step, blockId, signal);
+      if (failure !== null) return failure;
+    }
+    return null;
+  }
+
+  async #step(step: FakeStep, blockId: string, signal: AbortSignal): Promise<string | null> {
+    switch (step.kind) {
+      case "say":
+        await this.#say(blockId, step.text, signal);
+        return null;
+      case "say-answer":
+        await this.#say(blockId, `You chose ${this.#lastAnswer}.`, signal);
+        return null;
+      case "stream-until-stopped":
+        for (;;) {
+          await sleep(this.#chunkDelayMs, undefined, { signal });
+          this.#emit({ type: "text-delta", blockId, kind: "text", text: "tick " });
+        }
+      case "fail":
+        return step.error;
+      case "tool":
+        await this.#tool(step, signal);
+        return null;
+      case "question":
+        await this.#question(step, signal);
+        return null;
+    }
+  }
+
+  async #say(blockId: string, text: string, signal: AbortSignal): Promise<void> {
+    for (const part of chunks(text)) {
+      await sleep(this.#chunkDelayMs, undefined, { signal });
+      this.#emit({ type: "text-delta", blockId, kind: "text", text: part });
+    }
+    this.#emit({ type: "text", blockId, kind: "text", text });
+  }
+
+  async #tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSignal): Promise<void> {
+    const toolCallId = randomUUID();
+    const edits = toolEdits(step.name, step.input);
+    this.#emit({
+      type: "tool-call",
+      toolCallId,
+      name: step.name,
+      input: step.input,
+      ...(edits ? { edits } : {}),
+    });
+
+    let ruling = this.#ruled.get(step.name) ?? null;
+    let feedback: string | undefined;
+    if (ruling === null && (!step.needsApproval || this.#mode === "full-access")) ruling = "allow";
+    if (ruling === null) {
+      const answer = await this.#wait(
+        {
+          kind: "approval",
+          id: randomUUID(),
+          toolCallId,
+          toolName: step.name,
+          title: approvalTitle(step.name, step.input),
+          input: step.input,
+          options: approvalOptions,
+        },
+        signal,
+      );
+      const option = approvalOptions.find(
+        (candidate) => answer.kind === "option" && candidate.id === answer.optionId,
+      );
+      const allowed = option?.intent === "allow_once" || option?.intent === "allow_always";
+      ruling = allowed ? "allow" : "deny";
+      if (option?.intent === "allow_always") this.#ruled.set(step.name, "allow");
+      if (option?.intent === "reject_always") this.#ruled.set(step.name, "deny");
+      if (answer.kind === "option") feedback = answer.feedback;
+    }
+
+    this.#emit(
+      ruling === "allow"
+        ? { type: "tool-result", toolCallId, isError: false, output: step.output }
+        : {
+            type: "tool-result",
+            toolCallId,
+            isError: true,
+            output: feedback ?? declinedWithoutWords,
+          },
+    );
+  }
+
+  async #question(
+    step: Extract<FakeStep, { kind: "question" }>,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const toolCallId = randomUUID();
+    const question = {
+      question: step.question,
+      header: step.header,
+      multiSelect: false,
+      options: step.options.map((label) => ({ label })),
+    };
+    this.#emit({
+      type: "tool-call",
+      toolCallId,
+      name: "AskUserQuestion",
+      input: { questions: [question] },
+    });
+    const answer = await this.#wait(
+      { kind: "question", id: randomUUID(), toolCallId, questions: [question] },
+      signal,
+    );
+    const answers = answer.kind === "answers" ? answer.answers : {};
+    this.#lastAnswer = Object.values(answers).join(", ");
+    const said = Object.entries(answers)
+      .map(([asked, given]) => `"${asked}"="${given}"`)
+      .join(", ");
+    this.#emit({
+      type: "tool-result",
+      toolCallId,
+      isError: false,
+      output: `Your questions have been answered: ${said}.`,
+    });
+  }
+
+  /** Opens a Waiting point and settles with its answer; rejects when the turn
+   * is aborted, withdrawing the point first. */
+  #wait(point: WaitingPoint, signal: AbortSignal): Promise<WaitingAnswer> {
+    return new Promise((resolve, reject) => {
+      const withdraw = () => {
+        this.#pending.delete(point.id);
+        const cause = signal.reason as AbortCause;
+        this.#emit({
+          type: "waiting-withdrawn",
+          waitingId: point.id,
+          reason: cause === "close" ? "process-ended" : "turn-ended",
+        });
+        reject(new Error(`The turn was aborted (${cause}).`));
+      };
+      if (signal.aborted) return withdraw();
+      signal.addEventListener("abort", withdraw, { once: true });
+      this.#pending.set(point.id, {
+        point,
+        settle: (answer) => {
+          signal.removeEventListener("abort", withdraw);
+          this.#pending.delete(point.id);
+          resolve(answer);
+        },
+      });
+      this.#emit({ type: "waiting", waitingPoint: point });
+    });
+  }
+}

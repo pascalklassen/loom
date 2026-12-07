@@ -1,0 +1,460 @@
+// The Claude adapter: Claude Code through the Agent SDK, behind the neutral
+// agent seam (docs/decisions/agent-processes.md). This directory is the only
+// place the SDK may be imported; the agent-sdk ratchet holds that.
+//
+// Each session is one SDK query with streamed input, running the user's own
+// CLI as the root of a process tree. The SDK's messages become neutral events;
+// its `canUseTool` callbacks become Waiting points.
+
+import { randomUUID } from "node:crypto";
+import {
+  query,
+  type CanUseTool,
+  type PermissionMode as ClaudePermissionMode,
+  type PermissionResult,
+  type PermissionUpdate,
+  type Query,
+  type SDKMessage,
+  type SDKUserMessage,
+} from "@anthropic-ai/claude-agent-sdk";
+import {
+  questionWaitingPoint,
+  type AgentEvent,
+  type PermissionMode,
+  type ProviderHandle,
+  type WaitingAnswer,
+  type WaitingPoint,
+} from "@loom/contract";
+import {
+  declinedWithoutWords,
+  type AgentAdapter,
+  type AgentDefinition,
+  type AgentOption,
+  type AgentSession,
+  type AnswerOutcome,
+  type SendOutcome,
+  type StartSpec,
+} from "../agent.ts";
+import { approvalTitle, toolEdits } from "../tool-calls.ts";
+import { approvalOptions, checkAnswer } from "../waiting-points.ts";
+import {
+  cleanEnvironment,
+  type ProcessTree,
+  type TreeProcess,
+} from "../../processes/process-tree.ts";
+import { checkClaudeVersion } from "./claude-cli.ts";
+import { claudeSpawner } from "./claude-spawn.ts";
+
+export const claudeAgentDefinition: AgentDefinition = {
+  id: "claude",
+  transport: "claude-sdk",
+  label: "Claude Code",
+  capabilities: { steering: "queue", imagePrompts: false, resume: true },
+};
+
+export interface ClaudeAdapterOptions {
+  /** The user's installed CLI (see `findClaudeExecutable`). */
+  executable: string;
+  tree: ProcessTree;
+  /** How long a closing CLI gets to run its `SessionEnd` hooks. */
+  graceMs?: number;
+  /** Added to the CLI's cleaned environment. */
+  env?: Record<string, string>;
+}
+
+export function claudeAdapter(options: ClaudeAdapterOptions): AgentAdapter {
+  let versionChecked: Promise<string> | undefined;
+  return {
+    definition: claudeAgentDefinition,
+    async start(spec, emit) {
+      // Once per adapter; a failed check is tried again next time.
+      versionChecked ??= checkClaudeVersion(options.executable, options.tree, options.env);
+      try {
+        await versionChecked;
+      } catch (error) {
+        versionChecked = undefined;
+        throw error;
+      }
+      return new ClaudeSession(spec, emit, options);
+    },
+  };
+}
+
+/** Tools that need the person's own answer, which full access never gives. */
+const interactiveTools = new Set(["AskUserQuestion", "ExitPlanMode"]);
+
+function claudeMode(mode: PermissionMode): ClaudePermissionMode | undefined {
+  switch (mode) {
+    case "own":
+      return undefined;
+    case "ask":
+      return "default";
+    case "accept-edits":
+      return "acceptEdits";
+    case "auto":
+      return "auto";
+    case "full-access":
+      return "bypassPermissions";
+  }
+}
+
+/** The person's messages, as the SDK's streamed input. */
+class Inbox implements AsyncIterable<SDKUserMessage> {
+  #queued: SDKUserMessage[] = [];
+  #waiting: ((result: IteratorResult<SDKUserMessage>) => void) | null = null;
+
+  push(text: string): void {
+    const message: SDKUserMessage = {
+      type: "user",
+      message: { role: "user", content: text },
+      parent_tool_use_id: null,
+      origin: { kind: "human" },
+    };
+    const waiting = this.#waiting;
+    this.#waiting = null;
+    if (waiting) waiting({ value: message, done: false });
+    else this.#queued.push(message);
+  }
+
+  [Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
+    return {
+      next: () => {
+        const message = this.#queued.shift();
+        if (message) return Promise.resolve({ value: message, done: false });
+        return new Promise((resolve) => (this.#waiting = resolve));
+      },
+    };
+  }
+}
+
+interface Pending {
+  point: WaitingPoint;
+  toolName: string;
+  input: Record<string, unknown>;
+  suggestions: PermissionUpdate[] | undefined;
+  settle(result: PermissionResult): void;
+}
+
+/** A tool result's content as text. */
+function resultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((part: { type?: string; text?: string }) =>
+      part.type === "text" ? (part.text ?? "") : `[${part.type ?? "content"}]`,
+    )
+    .join("\n");
+}
+
+class ClaudeSession implements AgentSession {
+  readonly handle: ProviderHandle;
+  readonly #emitEvent: (event: AgentEvent) => void;
+  readonly #inbox = new Inbox();
+  readonly #query: Query;
+  readonly #pump: Promise<void>;
+  #root: TreeProcess | undefined;
+  #mode: PermissionMode;
+  #busy = false;
+  #stopRequested = false;
+  #closing = false;
+  #ended = false;
+  #turnEndWaiters: (() => void)[] = [];
+  #pending = new Map<string, Pending>();
+  #deniedTools = new Set<string>();
+  /** The streaming message and block, which name the blocks of `assistant` messages. */
+  #stream = { messageId: "", index: 0 };
+
+  constructor(spec: StartSpec, emit: (event: AgentEvent) => void, options: ClaudeAdapterOptions) {
+    const nativeId = spec.resume?.nativeId ?? randomUUID();
+    this.handle = {
+      transport: claudeAgentDefinition.transport,
+      agent: claudeAgentDefinition.id,
+      nativeId,
+    };
+    this.#emitEvent = emit;
+    this.#mode = spec.permissionMode;
+    const spawn = claudeSpawner(options.tree, options.graceMs);
+    const permissionMode = claudeMode(spec.permissionMode);
+    this.#query = query({
+      prompt: this.#inbox,
+      options: {
+        pathToClaudeCodeExecutable: options.executable,
+        cwd: spec.cwd,
+        env: { ...cleanEnvironment(), ...options.env },
+        includePartialMessages: true,
+        // Lets a later setOption switch to full access.
+        allowDangerouslySkipPermissions: true,
+        ...(permissionMode ? { permissionMode } : {}),
+        ...(spec.model ? { model: spec.model } : {}),
+        // Loom picks the id of a new conversation, so it is known before the CLI runs.
+        ...(spec.resume ? { resume: nativeId } : { sessionId: nativeId }),
+        canUseTool: this.#canUseTool,
+        spawnClaudeCodeProcess: (spawnOptions) => {
+          const child = spawn(spawnOptions);
+          this.#root = child;
+          return child;
+        },
+      },
+    });
+    this.#pump = this.#run();
+  }
+
+  async send(text: string): Promise<SendOutcome> {
+    if (this.#closing || this.#ended) return "rejected";
+    this.#inbox.push(text);
+    this.#startTurn();
+    return "accepted";
+  }
+
+  async answer(waitingId: string, answer: WaitingAnswer): Promise<AnswerOutcome> {
+    const pending = this.#pending.get(waitingId);
+    if (!pending) return "not-open";
+    const chosen = checkAnswer(pending.point, answer);
+    this.#pending.delete(waitingId);
+    pending.settle(this.#reply(pending, chosen, answer));
+    return "answered";
+  }
+
+  async setOption(option: AgentOption): Promise<void> {
+    if (option.key === "model") return this.#query.setModel(option.value);
+    this.#mode = option.value;
+    await this.#query.setPermissionMode(claudeMode(option.value) ?? "default");
+  }
+
+  async stop(): Promise<void> {
+    if (!this.#busy || this.#ended) return;
+    this.#stopRequested = true;
+    const ended = new Promise<void>((resolve) => this.#turnEndWaiters.push(resolve));
+    await this.#query.interrupt();
+    await ended;
+  }
+
+  async close(): Promise<void> {
+    if (!this.#closing) {
+      this.#closing = true;
+      this.#withdrawAll("process-ended");
+      this.#query.close();
+    }
+    await this.#pump;
+    await this.#root?.exited;
+  }
+
+  #emit(event: AgentEvent): void {
+    if (!this.#ended) this.#emitEvent(event);
+  }
+
+  /** Marks a turn as running; any output while idle means one began. */
+  #startTurn(): void {
+    if (this.#busy) return;
+    this.#busy = true;
+    this.#emit({ type: "turn-started" });
+  }
+
+  #endTurn(event: Extract<AgentEvent, { type: "turn-ended" }>, anotherFollows = false): void {
+    if (!this.#busy) return;
+    this.#withdrawAll("turn-ended");
+    this.#emit(event);
+    this.#stopRequested = false;
+    this.#busy = false;
+    for (const wake of this.#turnEndWaiters.splice(0)) wake();
+    if (anotherFollows) this.#startTurn();
+  }
+
+  #withdrawAll(reason: "turn-ended" | "process-ended"): void {
+    for (const [id, pending] of this.#pending) {
+      this.#pending.delete(id);
+      this.#emit({ type: "waiting-withdrawn", waitingId: id, reason });
+      pending.settle({ behavior: "deny", message: "Withdrawn.", interrupt: true });
+    }
+  }
+
+  async #run(): Promise<void> {
+    let error: string | undefined;
+    try {
+      for await (const message of this.#query) this.#translate(message);
+    } catch (failure) {
+      if (!this.#closing) error = failure instanceof Error ? failure.message : String(failure);
+    }
+    this.#withdrawAll("process-ended");
+    this.#endTurn({ type: "turn-ended", verdict: this.#closing ? "cancelled" : "interrupted" });
+    this.#emit(error === undefined ? { type: "ended" } : { type: "ended", error });
+    this.#ended = true;
+  }
+
+  #translate(message: SDKMessage): void {
+    switch (message.type) {
+      case "stream_event": {
+        if (message.parent_tool_use_id) return;
+        const event = message.event;
+        if (event.type === "message_start")
+          this.#stream = { messageId: event.message.id, index: 0 };
+        else if (event.type === "content_block_start") this.#stream.index = event.index;
+        else if (event.type === "content_block_delta") {
+          this.#startTurn();
+          const blockId = `${this.#stream.messageId}:${event.index}`;
+          if (event.delta.type === "text_delta") {
+            this.#emit({ type: "text-delta", blockId, kind: "text", text: event.delta.text });
+          } else if (event.delta.type === "thinking_delta" && event.delta.thinking) {
+            this.#emit({
+              type: "text-delta",
+              blockId,
+              kind: "thinking",
+              text: event.delta.thinking,
+            });
+          }
+        }
+        return;
+      }
+      case "assistant": {
+        this.#startTurn();
+        const { id, content } = message.message;
+        const parent = message.parent_tool_use_id;
+        for (const [position, block] of content.entries()) {
+          // A streamed message arrives one block at a time, inside its block's stream events.
+          const index =
+            content.length === 1 && id === this.#stream.messageId ? this.#stream.index : position;
+          const blockId = `${id}:${index}`;
+          if (block.type === "text" && !parent) {
+            this.#emit({ type: "text", blockId, kind: "text", text: block.text });
+          } else if (block.type === "thinking" && block.thinking && !parent) {
+            this.#emit({ type: "text", blockId, kind: "thinking", text: block.thinking });
+          } else if (block.type === "tool_use") {
+            const input = (block.input ?? {}) as Record<string, unknown>;
+            const edits = toolEdits(block.name, input);
+            this.#emit({
+              type: "tool-call",
+              toolCallId: block.id,
+              name: block.name,
+              input,
+              ...(parent ? { parentToolCallId: parent } : {}),
+              ...(edits ? { edits } : {}),
+            });
+          }
+        }
+        return;
+      }
+      case "user": {
+        const content = message.message.content;
+        if (!Array.isArray(content)) return;
+        for (const block of content) {
+          if (block.type !== "tool_result") continue;
+          this.#emit({
+            type: "tool-result",
+            toolCallId: block.tool_use_id,
+            isError: block.is_error === true,
+            output: resultText(block.content),
+          });
+        }
+        return;
+      }
+      case "result": {
+        const anotherFollows = (message.queued_turn_count ?? 0) > 0;
+        if (this.#stopRequested) {
+          this.#endTurn({ type: "turn-ended", verdict: "cancelled" }, anotherFollows);
+        } else if (message.is_error) {
+          const reason =
+            ("errors" in message && message.errors.length > 0
+              ? message.errors.join("\n")
+              : "result" in message
+                ? message.result
+                : "") || `Claude Code ended the turn with ${message.subtype}.`;
+          this.#endTurn({ type: "turn-ended", verdict: "failure", error: reason }, anotherFollows);
+        } else {
+          this.#endTurn({ type: "turn-ended", verdict: "success" }, anotherFollows);
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  readonly #canUseTool: CanUseTool = (toolName, input, options) => {
+    if (this.#deniedTools.has(toolName)) {
+      return Promise.resolve({ behavior: "deny", message: declinedWithoutWords });
+    }
+    const interactive =
+      interactiveTools.has(toolName) ||
+      (options as { requiresUserInteraction?: boolean }).requiresUserInteraction === true;
+    if (!interactive && this.#mode === "full-access") {
+      return Promise.resolve({ behavior: "allow", updatedInput: input });
+    }
+    if (this.#closing || this.#ended) {
+      return Promise.resolve({ behavior: "deny", message: "The Session is closing." });
+    }
+    this.#startTurn();
+
+    const id = randomUUID();
+    const questions =
+      toolName === "AskUserQuestion"
+        ? questionWaitingPoint.shape.questions.safeParse(input.questions)
+        : null;
+    const point: WaitingPoint = questions?.success
+      ? { kind: "question", id, toolCallId: options.toolUseID, questions: questions.data }
+      : {
+          kind: "approval",
+          id,
+          toolCallId: options.toolUseID,
+          toolName,
+          title: options.title ?? approvalTitle(options.displayName ?? toolName, input),
+          input,
+          options: approvalOptions,
+        };
+
+    return new Promise<PermissionResult>((resolve) => {
+      const withdraw = () => {
+        if (!this.#pending.delete(id)) return;
+        this.#emit({ type: "waiting-withdrawn", waitingId: id, reason: "turn-ended" });
+        resolve({ behavior: "deny", message: "Withdrawn." });
+      };
+      options.signal.addEventListener("abort", withdraw, { once: true });
+      this.#pending.set(id, {
+        point,
+        toolName,
+        input,
+        suggestions: options.suggestions,
+        settle: (result) => {
+          options.signal.removeEventListener("abort", withdraw);
+          resolve(result);
+        },
+      });
+      this.#emit({ type: "waiting", waitingPoint: point });
+    });
+  };
+
+  #reply(
+    pending: Pending,
+    chosen: ReturnType<typeof checkAnswer>,
+    answer: WaitingAnswer,
+  ): PermissionResult {
+    if (pending.point.kind === "question") {
+      return { behavior: "allow", updatedInput: { ...pending.input, answers: chosen } };
+    }
+    const feedback = answer.kind === "option" ? answer.feedback : undefined;
+    const intent = "intent" in chosen ? chosen.intent : "reject_once";
+    switch (intent) {
+      case "allow_once":
+        return { behavior: "allow", updatedInput: pending.input };
+      case "allow_always":
+        return {
+          behavior: "allow",
+          updatedInput: pending.input,
+          updatedPermissions: pending.suggestions?.length
+            ? pending.suggestions
+            : [
+                {
+                  type: "addRules",
+                  rules: [{ toolName: pending.toolName }],
+                  behavior: "allow",
+                  destination: "session",
+                },
+              ],
+        };
+      case "reject_always":
+        this.#deniedTools.add(pending.toolName);
+        return { behavior: "deny", message: feedback ?? declinedWithoutWords };
+      default:
+        return { behavior: "deny", message: feedback ?? declinedWithoutWords };
+    }
+  }
+}

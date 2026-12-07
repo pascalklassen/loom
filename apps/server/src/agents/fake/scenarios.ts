@@ -1,0 +1,84 @@
+// Scripted agent turns, shared by the fake adapter (fake-adapter.ts) and the
+// stand-in Claude Code CLI the Claude adapter is tested against
+// (claude/testing/fake-claude.ts). A message's first word picks its turn:
+//
+//   approve …   a Write that asks for approval, then "Done."
+//   edit …      an Edit that asks for approval, then "Edited."
+//   ask …       a question with two options, then "You chose <answer>."
+//   hang …      text that streams until the turn is stopped
+//   fail …      a turn that fails
+//   anything else is echoed: "You said: <message>"
+//
+// The stand-in CLI runs this file under Node's type stripping, so it may use
+// only erasable TypeScript and must import nothing.
+
+export type FakeStep =
+  | { kind: "say"; text: string }
+  | {
+      kind: "tool";
+      name: string;
+      input: Record<string, unknown>;
+      /** What the tool reports when allowed. */
+      output: string;
+      /** Asks for approval unless the Session has full access. */
+      needsApproval: boolean;
+    }
+  | { kind: "question"; question: string; header: string; options: string[] }
+  /** Says "You chose <answer>." for the last question's answer. */
+  | { kind: "say-answer" }
+  /** Streams text until the turn is stopped. */
+  | { kind: "stream-until-stopped" }
+  | { kind: "fail"; error: string };
+
+export const fakeFailure = "The fake model is unavailable.";
+
+export function fakeTurn(message: string): FakeStep[] {
+  const word = message.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+  switch (word) {
+    case "approve":
+      return [
+        {
+          kind: "tool",
+          name: "Write",
+          input: { file_path: "notes.txt", content: "hello\n" },
+          output: "File created successfully at: notes.txt",
+          needsApproval: true,
+        },
+        { kind: "say", text: "Done." },
+      ];
+    case "edit":
+      return [
+        {
+          kind: "tool",
+          name: "Edit",
+          input: { file_path: "README.md", old_string: "Hello", new_string: "Hello, Loom" },
+          output: "The file README.md has been updated.",
+          needsApproval: true,
+        },
+        { kind: "say", text: "Edited." },
+      ];
+    case "ask":
+      return [
+        {
+          kind: "question",
+          question: "Which fruit do you prefer?",
+          header: "Fruit",
+          options: ["Apple", "Pear"],
+        },
+        { kind: "say-answer" },
+      ];
+    case "hang":
+      return [{ kind: "stream-until-stopped" }];
+    case "fail":
+      return [{ kind: "fail", error: fakeFailure }];
+    default:
+      return [{ kind: "say", text: `You said: ${message}` }];
+  }
+}
+
+/** Splits text the way a model streams it: a few characters at a time. */
+export function chunks(text: string, size = 4): string[] {
+  const parts: string[] = [];
+  for (let at = 0; at < text.length; at += size) parts.push(text.slice(at, at + size));
+  return parts;
+}

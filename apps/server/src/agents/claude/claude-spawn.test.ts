@@ -27,7 +27,7 @@ describe.runIf(process.platform === "win32")("Claude Code through the process tr
         env: { ...cleanEnvironment(), ...fixture.rootEnv("linger") },
         spawnClaudeCodeProcess: (options) => {
           const child = spawnRoot(options);
-          root = child as TreeProcess;
+          root = child;
           return child;
         },
       },

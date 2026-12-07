@@ -6,5 +6,5 @@
     "checkJs": true,
     "tsBuildInfoFile": "${configDir}/.tsbuild/tools.tsbuildinfo"
   },
-  "include": ["*.ts", "tools/**/*.mjs"]
+  "include": ["*.ts", "tools/**/*.mjs", "apps/*/*.config.ts", "packages/*/*.config.ts"]
 }

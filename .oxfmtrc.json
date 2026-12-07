@@ -1,5 +1,5 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "endOfLine": "lf",
-  "ignorePatterns": ["pnpm-lock.yaml", "docs/**", "**/*.md"]
+  "ignorePatterns": ["pnpm-lock.yaml", "docs/**", "**/*.md", "**/routeTree.gen.ts"]
 }

@@ -46,11 +46,14 @@ const server = await startLoomServer({
 });
 
 const parentPort = (process as { parentPort?: ElectronParentPort }).parentPort;
+// `node --watch` also runs its child with IPC (to collect dependencies); that
+// parent is no host, so the server prints its sign-in link instead.
+const nodeHost = process.send !== undefined && process.env.WATCH_REPORT_DEPENDENCIES === undefined;
 const send = parentPort
   ? // Electron's parentPort, not window.postMessage: it has no target origin.
     // oxlint-disable-next-line unicorn/require-post-message-target-origin
     (message: ServerToHost) => parentPort.postMessage(message)
-  : process.send
+  : nodeHost
     ? (message: ServerToHost) => process.send?.(message)
     : null;
 

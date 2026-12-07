@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node tools/scripts/dev.mjs desktop",
+    "dev:web": "node tools/scripts/dev.mjs web",
+    "build": "pnpm --filter @loom/web build && pnpm --filter @loom/server build",
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",

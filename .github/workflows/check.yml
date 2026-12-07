@@ -24,9 +24,9 @@ jobs:
           node-version: 24
 
       # Installs the pnpm version named by packageManager in package.json.
+      # No store cache: the action caches a store on C:, the checkout is on D:,
+      # and pnpm ignores a store it cannot hard-link from.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: true
 
       - run: pnpm install --frozen-lockfile
 

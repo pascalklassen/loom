@@ -110,8 +110,10 @@ export async function followLive<S, D>(
     } catch {
       // The connection or the call failed; retry below.
     } finally {
+      // Not attemptAbort.abort(): an attempt that ended needs no cancel, and
+      // its transport may already be closed. A `break` cancels through the
+      // iterator's return().
       signal?.removeEventListener("abort", stopAttempt);
-      attemptAbort.abort();
     }
     if (signal?.aborted) return;
     setStatus("reconnecting");

@@ -149,9 +149,9 @@ class FakeSession implements AgentSession {
         await this.#say(blockId, `You chose ${this.#lastAnswer}.`, signal);
         return null;
       case "stream-until-stopped":
-        for (;;) {
+        for (let count = 1; ; count++) {
           await sleep(this.#chunkDelayMs, undefined, { signal });
-          this.#emit({ type: "text-delta", blockId, kind: "text", text: "tick " });
+          this.#emit({ type: "text-delta", blockId, kind: "text", text: `${count} ` });
         }
       case "fail":
         return step.error;

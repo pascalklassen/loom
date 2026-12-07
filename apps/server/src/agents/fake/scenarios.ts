@@ -5,7 +5,7 @@
 //   approve …   a Write that asks for approval, then "Done."
 //   edit …      an Edit that asks for approval, then "Edited."
 //   ask …       a question with two options, then "You chose <answer>."
-//   hang …      text that streams until the turn is stopped
+//   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
 //   anything else is echoed: "You said: <message>"
 //
@@ -26,7 +26,7 @@ export type FakeStep =
   | { kind: "question"; question: string; header: string; options: string[] }
   /** Says "You chose <answer>." for the last question's answer. */
   | { kind: "say-answer" }
-  /** Streams text until the turn is stopped. */
+  /** Streams "1 2 3 …" until the turn is stopped. */
   | { kind: "stream-until-stopped" }
   | { kind: "fail"; error: string };
 

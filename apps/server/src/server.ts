@@ -11,7 +11,9 @@ import { z } from "zod";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
 import { guards, type GuardEnv } from "./guards.ts";
+import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
+import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { Ticker } from "./ticker.ts";
@@ -26,6 +28,8 @@ export interface LoomServerOptions {
   webRoot: string;
   /** Origins accepted besides the server's own, such as a Vite dev server. Dev builds only. */
   extraOrigins?: readonly string[];
+  /** The agent Sessions run. Default: Claude Code. */
+  agent?: AgentChoice;
 }
 
 export interface LoomServer {
@@ -46,7 +50,12 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
-  const router = createRouter({ ticker, projects, settings, startedAt });
+  const sessions = new Sessions({
+    db: stores.db,
+    projects,
+    adapter: createAgentAdapter(options.agent ?? "claude"),
+  });
+  const router = createRouter({ ticker, projects, sessions, settings, startedAt });
   const httpRpc = new FetchRpcHandler(router);
   const wsRpc = new WsRpcHandler(router);
   let port = 0;
@@ -109,6 +118,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     credentials,
     close: async () => {
       ticker.close();
+      await sessions.close();
       for (const client of wss.clients) client.terminate();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

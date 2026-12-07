@@ -6,6 +6,7 @@ import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
+import { SessionError, type Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
 import type { Ticker } from "./ticker.ts";
 
@@ -21,6 +22,7 @@ export interface RpcContext {
 export interface RouterDeps {
   ticker: Ticker;
   projects: Projects;
+  sessions: Sessions;
   settings: SettingsStore;
   startedAt: number;
 }
@@ -30,6 +32,8 @@ const projectErrorCodes = {
   conflict: "CONFLICT",
   "not-found": "NOT_FOUND",
 } as const;
+
+const sessionErrorCodes = { invalid: "BAD_REQUEST", "not-found": "NOT_FOUND" } as const;
 
 const base = implement(contract)
   .$context<RpcContext>()
@@ -43,6 +47,9 @@ const base = implement(contract)
       if (error instanceof ProjectError) {
         throw new ORPCError(projectErrorCodes[error.reason], { message: error.message });
       }
+      if (error instanceof SessionError) {
+        throw new ORPCError(sessionErrorCodes[error.reason], { message: error.message });
+      }
       if (error instanceof ReadOnlyDatabaseError) {
         throw new ORPCError("PRECONDITION_FAILED", { message: error.message });
       }
@@ -50,7 +57,7 @@ const base = implement(contract)
     }
   });
 
-export function createRouter({ ticker, projects, settings, startedAt }: RouterDeps) {
+export function createRouter({ ticker, projects, sessions, settings, startedAt }: RouterDeps) {
   return base.router({
     system: {
       health: base.system.health.handler(() => ({
@@ -71,6 +78,17 @@ export function createRouter({ ticker, projects, settings, startedAt }: RouterDe
         projects.remove(input.id);
         return { id: input.id };
       }),
+    },
+    session: {
+      list: base.session.list.handler(({ lastEventId, signal }) =>
+        sessions.live.follow(lastEventId, signal),
+      ),
+      subscribe: base.session.subscribe.handler(({ input, lastEventId, signal }) =>
+        sessions.follow(input.sessionId, lastEventId, signal),
+      ),
+      create: base.session.create.handler(({ input }) => sessions.create(input)),
+      send: base.session.send.handler(({ input }) => sessions.send(input.sessionId, input.text)),
+      stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
     },
     settings: {
       get: base.settings.get.handler(({ lastEventId, signal }) =>

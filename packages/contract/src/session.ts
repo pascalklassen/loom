@@ -1,0 +1,115 @@
+// Sessions and their Transcripts (plan step 4.4,
+// docs/decisions/sessions-and-transcripts.md). A Chat is a Session a person
+// starts in a Project.
+
+import { z } from "zod";
+import { agentEvent, permissionMode, turnVerdict } from "./agent.ts";
+import { liveListOutput } from "./live-list.ts";
+import { liveOutput } from "./live.ts";
+import { defineContract, procedure } from "./procedure.ts";
+import { projectId } from "./project.ts";
+
+export const sessionId = z.uuid();
+
+/** Kept apart from how the last turn ended (`lastTurn`). */
+export const sessionState = z.enum([
+  /** No turn is running. */
+  "idle",
+  /** A turn runs. */
+  "working",
+  /** A turn waits on a Waiting point. */
+  "needs-you",
+  /** A turn was cut off by a restart or a crash; it can be resumed. */
+  "interrupted",
+]);
+export type SessionState = z.infer<typeof sessionState>;
+
+export const session = z.object({
+  id: sessionId,
+  projectId,
+  kind: z.literal("chat"),
+  /** The first message, shortened, until the person names it. */
+  title: z.string(),
+  /** The agent it runs, as its definition names it: `claude`, `fake`. */
+  agent: z.string().min(1),
+  state: sessionState,
+  permissionMode,
+  /** The model asked for; the agent's default when absent. */
+  model: z.string().min(1).optional(),
+  /** How the last turn ended; null before the first one ends. */
+  lastTurn: z
+    .object({ verdict: turnVerdict, error: z.string().optional(), at: z.int().nonnegative() })
+    .nullable(),
+  /** Milliseconds since the epoch. */
+  createdAt: z.int().nonnegative(),
+  updatedAt: z.int().nonnegative(),
+});
+export type Session = z.infer<typeof session>;
+
+/** What a Transcript holds: the agent's events, and Loom's own. */
+export const transcriptEvent = z.discriminatedUnion("type", [
+  ...agentEvent.options,
+  /** The person's message. */
+  z.object({ type: z.literal("user-message"), text: z.string() }),
+  /** Loom couldn't start or reach the agent. */
+  z.object({ type: z.literal("agent-error"), text: z.string().min(1) }),
+]);
+export type TranscriptEvent = z.infer<typeof transcriptEvent>;
+
+export const transcriptEntry = z.object({
+  /** The entry's place in its Session's Transcript; increases, with gaps. */
+  seq: z.int().positive(),
+  /** Milliseconds since the epoch. */
+  at: z.int().nonnegative(),
+  event: transcriptEvent,
+});
+export type TranscriptEntry = z.infer<typeof transcriptEntry>;
+
+/** A Session and its whole Transcript, a streaming block's deltas folded into one. */
+export const sessionSnapshot = z.object({
+  session,
+  entries: z.array(transcriptEntry),
+});
+export type SessionSnapshot = z.infer<typeof sessionSnapshot>;
+
+export const sessionDelta = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("entry"), entry: transcriptEntry }),
+  z.object({ type: z.literal("session"), session }),
+]);
+export type SessionDelta = z.infer<typeof sessionDelta>;
+
+const messageText = z.string().trim().min(1).max(100_000);
+
+export const sessionCreateInput = z.object({
+  projectId,
+  /** The first message; the Session starts working on it at once. */
+  text: messageText,
+  permissionMode: permissionMode.optional(),
+  model: z.string().min(1).optional(),
+});
+
+export const sessionSendInput = z.object({ sessionId, text: messageText });
+export const sessionRef = z.object({ sessionId });
+
+export const sessionContract = defineContract({
+  /** Every Session, kept live, newest first. */
+  list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
+    liveListOutput(session),
+  ),
+  /** One Session and its Transcript, kept live. */
+  subscribe: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(sessionRef)
+    .output(liveOutput(sessionSnapshot, sessionDelta)),
+  /** Starts a Chat in a Project with its first message. */
+  create: procedure({ permission: "operate", callers: ["person"] })
+    .input(sessionCreateInput)
+    .output(session),
+  /** Sends the person's message. While a turn runs it waits for it. */
+  send: procedure({ permission: "operate", callers: ["person"] })
+    .input(sessionSendInput)
+    .output(session),
+  /** Stops the running turn. The Session stays, idle. */
+  stop: procedure({ permission: "operate", callers: ["person"] })
+    .input(sessionRef)
+    .output(session),
+});

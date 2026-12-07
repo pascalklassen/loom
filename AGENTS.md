@@ -28,6 +28,8 @@ Before building or changing a screen, a component or its copy, read
   `docs/decisions/ui-and-editor.md`
 - Spawning, stopping or resuming Claude Code; the Agent SDK →
   `docs/decisions/agent-processes.md`
+- Sessions, Chats, Transcripts, Session states →
+  `docs/decisions/sessions-and-transcripts.md`
 - Dependencies, build, persistence, lint, tests, packaging →
   `docs/decisions/stack-and-tooling.md`
 

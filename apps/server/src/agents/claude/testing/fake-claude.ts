@@ -209,9 +209,9 @@ async function play(
     }
     case "stream-until-stopped": {
       const id = startMessage({ type: "text", text: "" });
-      for (;;) {
+      for (let count = 1; ; count++) {
         await pause(signal);
-        delta(id, { type: "text_delta", text: "tick " });
+        delta(id, { type: "text_delta", text: `${count} ` });
       }
     }
     case "fail":

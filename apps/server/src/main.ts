@@ -2,8 +2,11 @@
 // and plain Node.
 //
 //   main [--port <n>] [--data-dir <dir>] [--web-root <dir>] [--dev-origin <origin>]...
+//        [--agent claude|fake]
 //
 // The data folder holds loom.db and cache.db; it defaults to the desktop app's.
+// `--agent fake` runs Sessions with the scripted fake agent, for tests and
+// end-to-end runs; LOOM_AGENT sets the same where flags can't be passed.
 //
 // Under a parent (Electron `parentPort`, or Node IPC) it reports
 // `{type: "ready", port, secret}` and answers login-code requests. Without one
@@ -12,6 +15,7 @@
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { hostToServer, type ServerToHost } from "@loom/contract";
+import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
 import { defaultDataDir } from "./data-dir.ts";
 import { startLoomServer } from "./server.ts";
 
@@ -30,6 +34,7 @@ const { values } = parseArgs({
     "data-dir": { type: "string" },
     "web-root": { type: "string" },
     "dev-origin": { type: "string", multiple: true, default: [] },
+    agent: { type: "string" },
   },
   strict: true,
 });
@@ -43,11 +48,15 @@ for (const origin of devOrigins) {
   if (url?.origin !== origin || url.protocol !== "http:") fail(`Bad --dev-origin: ${origin}`);
 }
 
+const agent = values.agent ?? process.env.LOOM_AGENT ?? "claude";
+if (!agentChoices.includes(agent as AgentChoice)) fail(`Bad --agent: ${agent}`);
+
 const server = await startLoomServer({
   port,
   dataDir: values["data-dir"] ?? defaultDataDir(),
   webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
   extraOrigins: devOrigins,
+  agent: agent as AgentChoice,
 });
 
 const parentPort = (process as { parentPort?: ElectronParentPort }).parentPort;

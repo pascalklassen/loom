@@ -53,13 +53,19 @@ export const test = base.extend<{
   },
 });
 
-/** Starts the built desktop app on the profile in `userData`. */
-export function launchApp(userData: string): Promise<ElectronApplication> {
+/**
+ * Starts the built desktop app on the profile in `userData`. Sessions run the
+ * scripted fake agent (apps/server/src/agents/fake/scenarios.ts) unless
+ * `agent` says `claude`, the installed CLI.
+ */
+export function launchApp(
+  userData: string,
+  { agent = "fake" }: { agent?: "fake" | "claude" } = {},
+): Promise<ElectronApplication> {
   return _electron.launch({
     executablePath: electronPath,
     args: [desktopDir],
-    // Sessions run the scripted fake agent (apps/server/src/agents/fake/scenarios.ts).
-    env: { ...productionEnv(), LOOM_USER_DATA_DIR: userData, LOOM_AGENT: "fake" },
+    env: { ...productionEnv(), LOOM_USER_DATA_DIR: userData, LOOM_AGENT: agent },
   });
 }
 

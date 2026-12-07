@@ -1,0 +1,83 @@
+// Phase 4's exit check, against the installed Claude Code CLI rather than the
+// fake agent: a real Chat works from the desktop and from a browser, and no
+// Claude process outlives the app. It costs real usage, so it runs only when
+// asked: `LOOM_LIVE_CLAUDE=1 pnpm e2e live-claude`.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import type { Page } from "@playwright/test";
+import { makeRepo } from "../apps/server/src/testing/git-repo.ts";
+import { addProject, expect, launchApp, openBrowserTab, startChat, test } from "./fixtures.ts";
+
+test.skip(
+  !process.env.LOOM_LIVE_CLAUDE,
+  "Set LOOM_LIVE_CLAUDE=1 to run against the installed CLI.",
+);
+test.setTimeout(300_000);
+
+const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
+const chatState = (page: Page) => page.getByRole("main").getByTestId("chat-state");
+
+/** Running claude.exe processes, by pid. */
+function claudeProcesses(): Set<string> {
+  const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq claude.exe", "/NH", "/FO", "CSV"], {
+    encoding: "utf8",
+  });
+  return new Set(
+    out
+      .split("\n")
+      .filter((line) => line.includes("claude.exe"))
+      .map((line) => line.split(",")[1] ?? ""),
+  );
+}
+
+test("a real Chat works from the desktop and from a browser, and leaves no process behind", async () => {
+  const before = claudeProcesses();
+  const userData = mkdtempSync(join(tmpdir(), "loom-live-"));
+  const repo = await makeRepo("live-chat");
+  const app = await launchApp(userData, { agent: "claude" });
+  const ours = new Set<string>();
+  try {
+    const window = await app.firstWindow();
+    await addProject(window, repo);
+    await startChat(window, "live-chat", "Reply with the single word READY and nothing else.");
+    await expect(transcript(window).getByText("READY", { exact: true })).toBeVisible({
+      timeout: 120_000,
+    });
+    await expect(chatState(window)).toHaveText("Idle");
+    for (const pid of claudeProcesses()) if (!before.has(pid)) ours.add(pid);
+
+    // The browser asks for a file; the desktop allows it.
+    const { browser, tab } = await openBrowserTab(app);
+    try {
+      await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+      const composer = tab.getByRole("form", { name: "Send a message" });
+      await composer
+        .getByRole("textbox", { name: "Message" })
+        .fill("Use the Write tool to create hello.txt containing hi. Then reply DONE.");
+      await composer.getByRole("button", { name: "Send" }).click();
+      const approval = transcript(window).getByRole("region", { name: "Approval" });
+      await approval
+        .getByRole("button", { name: "Allow", exact: true })
+        .click({ timeout: 120_000 });
+      await expect(
+        transcript(tab).getByRole("region", { name: "Approval" }).getByRole("status"),
+      ).toHaveText("Allow. Answered on the desktop.");
+      await expect(transcript(tab).getByText("DONE", { exact: true })).toBeVisible({
+        timeout: 120_000,
+      });
+      expect(existsSync(join(repo, "hello.txt"))).toBe(true);
+      for (const pid of claudeProcesses()) if (!before.has(pid)) ours.add(pid);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await app.close();
+    rmSync(userData, { recursive: true, force: true });
+    rmSync(dirname(repo), { recursive: true, force: true });
+  }
+  expect(ours.size).toBeGreaterThan(0);
+  await expect.poll(() => [...ours].filter((pid) => claudeProcesses().has(pid))).toEqual([]);
+});

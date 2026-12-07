@@ -2,7 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { FolderGit2, MessageSquare, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { useProjects } from "../projects/projects-query.ts";
-import { placeholderChats } from "./placeholder-data.ts";
+import type { Project } from "@loom/contract";
+import { SessionStateIcon } from "../chats/chat-view.tsx";
+import { useProjectChats } from "../chats/sessions-query.ts";
 import { ServerStatus } from "./server-status.tsx";
 
 export function AppSidebar() {
@@ -27,17 +29,7 @@ export function AppSidebar() {
             >
               {project.name}
             </Link>
-            {placeholderChats.map((chat) => (
-              <Link
-                key={chat.id}
-                to="/projects/$projectId/chats/$chatId"
-                params={{ projectId: project.id, chatId: chat.id }}
-                className={`${linkClasses} pl-8 text-muted-foreground`}
-              >
-                <MessageSquare />
-                <span className="truncate">{chat.title}</span>
-              </Link>
-            ))}
+            <ProjectChats project={project} />
           </div>
         ))}
       </div>
@@ -49,6 +41,22 @@ export function AppSidebar() {
       </div>
     </nav>
   );
+}
+
+/** A Project's Chats under it, newest first. */
+function ProjectChats({ project }: { project: Project }) {
+  const chats = useProjectChats(project.id);
+  return chats.map((chat) => (
+    <Link
+      key={chat.id}
+      to="/projects/$projectId/chats/$chatId"
+      params={{ projectId: project.id, chatId: chat.id }}
+      className={`${linkClasses} pl-8 text-muted-foreground`}
+    >
+      {chat.state === "idle" ? <MessageSquare /> : <SessionStateIcon session={chat} />}
+      <span className="truncate">{chat.title}</span>
+    </Link>
+  ));
 }
 
 const linkClasses =

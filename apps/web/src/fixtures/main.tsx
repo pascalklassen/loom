@@ -65,8 +65,8 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 /**
  * Settled: nothing marked aria-busy (a component still loading, such as an
- * editor), two frames for layout and paint, then every running animation
- * (dialogs zoom in).
+ * editor), two frames for layout and paint, then every running animation that
+ * ends (dialogs zoom in; a spinner never ends).
  */
 async function settle() {
   const deadline = performance.now() + 10_000;
@@ -75,7 +75,10 @@ async function settle() {
   }
   await nextFrame();
   await nextFrame();
-  await Promise.all(document.getAnimations().map((animation) => animation.finished));
+  const ending = document
+    .getAnimations()
+    .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+  await Promise.all(ending.map((animation) => animation.finished));
 }
 
 function FixtureIndex({ ids }: { ids: string[] }) {

@@ -1,0 +1,164 @@
+// Where the person writes to a Chat. The draft lives in zustand, so it
+// survives moving around; the composer reads only its draft and the Session's
+// record, never the streaming Transcript.
+
+import { Button } from "@loom/ui/components/button";
+import { toast } from "@loom/ui/components/sonner";
+import { Textarea } from "@loom/ui/components/textarea";
+import { applyListDelta, type Session } from "@loom/contract";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { LoaderCircle, SendHorizontal, Square } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { orpc } from "../rpc/client.ts";
+import { newChatDraftKey, useComposerStore } from "./composer-store.ts";
+import { sessionsQuery } from "./sessions-query.ts";
+import { useChatSession } from "./transcript-store.ts";
+
+/** True once `active` has held for `ms`: a spinner after a short wait. */
+function useAfter(active: boolean, ms: number): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setLate(false);
+      return;
+    }
+    const timer = setTimeout(() => setLate(true), ms);
+    return () => clearTimeout(timer);
+  }, [active, ms]);
+  return active && late;
+}
+
+function ComposerBox({
+  draftKey,
+  label,
+  placeholder,
+  sending,
+  onSend,
+  children,
+}: {
+  draftKey: string;
+  label: string;
+  placeholder: string;
+  sending: boolean;
+  onSend: (text: string) => void;
+  children?: ReactNode;
+}) {
+  const text = useComposerStore((state) => state.drafts[draftKey] ?? "");
+  const setDraft = useComposerStore((state) => state.setDraft);
+  const spinner = useAfter(sending, 200);
+  const send = () => {
+    const message = text.trim();
+    if (message && !sending) onSend(message);
+  };
+  return (
+    <form
+      aria-label={label}
+      className="flex flex-col gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        send();
+      }}
+    >
+      <Textarea
+        aria-label="Message"
+        placeholder={placeholder}
+        value={text}
+        className="max-h-48"
+        onChange={(event) => setDraft(draftKey, event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            send();
+          }
+        }}
+      />
+      <div className="flex items-center justify-end gap-2">
+        {children}
+        <Button type="submit" size="sm" disabled={sending || !text.trim()}>
+          {spinner ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
+          Send
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** The composer under an open Chat, with Stop while a turn runs. */
+export function ChatComposer({ sessionId }: { sessionId: string }) {
+  const session = useChatSession(sessionId);
+  const clearDraft = useComposerStore((state) => state.clearDraft);
+  const setDraft = useComposerStore((state) => state.setDraft);
+  const send = useMutation({
+    ...orpc.session.send.mutationOptions(),
+    onError: (_error, input) => {
+      setDraft(sessionId, input.text);
+      toast.error("Couldn't send the message");
+    },
+  });
+  const stop = useMutation({
+    ...orpc.session.stop.mutationOptions(),
+    onError: () => toast.error("Couldn't stop the turn"),
+  });
+  const running = session?.state === "working" || session?.state === "needs-you";
+
+  return (
+    <div className="mx-auto w-full max-w-3xl px-6 pt-2 pb-4">
+      <ComposerBox
+        draftKey={sessionId}
+        label="Send a message"
+        placeholder={running ? "Send a message; it waits for the turn" : "Send a message"}
+        sending={send.isPending}
+        onSend={(text) => {
+          clearDraft(sessionId);
+          send.mutate({ sessionId, text });
+        }}
+      >
+        {running && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={stop.isPending}
+            onClick={() => stop.mutate({ sessionId })}
+          >
+            <Square />
+            Stop
+          </Button>
+        )}
+      </ComposerBox>
+    </div>
+  );
+}
+
+/** Starts a Chat in a Project, then opens it. */
+export function NewChatComposer({ projectId }: { projectId: string }) {
+  const draftKey = newChatDraftKey(projectId);
+  const clearDraft = useComposerStore((state) => state.clearDraft);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const create = useMutation({
+    ...orpc.session.create.mutationOptions(),
+    onSuccess: (session) => {
+      clearDraft(draftKey);
+      // The Chat's page checks the list, which the server's delta may not have reached yet.
+      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
+        sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
+      );
+      void navigate({
+        to: "/projects/$projectId/chats/$chatId",
+        params: { projectId, chatId: session.id },
+      });
+    },
+    onError: () => toast.error("Couldn't start the Chat"),
+  });
+  return (
+    <ComposerBox
+      draftKey={draftKey}
+      label="Start a Chat"
+      placeholder="What should Claude work on?"
+      sending={create.isPending}
+      onSend={(text) => create.mutate({ projectId, text })}
+    />
+  );
+}

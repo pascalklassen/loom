@@ -1,0 +1,122 @@
+// Sample Chats for fixtures: Sessions, and a Transcript that shows every kind
+// of row, served by a transcript store that needs no server.
+
+import type { Session, SessionSnapshot, TranscriptEntry, TranscriptEvent } from "@loom/contract";
+import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
+
+const base = {
+  projectId: "loom",
+  kind: "chat",
+  agent: "claude",
+  permissionMode: "ask",
+  createdAt: 0,
+  updatedAt: 0,
+} as const;
+
+export const sampleSessions: Session[] = [
+  {
+    ...base,
+    id: "5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11",
+    title: "Tidy the README",
+    state: "needs-you",
+    lastTurn: null,
+  },
+  {
+    ...base,
+    id: "7b1e2d3c-4f5a-4b6c-8d9e-0f1a2b3c4d55",
+    title: "Explain the live stream",
+    state: "idle",
+    lastTurn: { verdict: "success", at: 0 },
+  },
+  {
+    ...base,
+    id: "9c8d7e6f-5a4b-4c3d-8e2f-1a0b9c8d7e66",
+    title: "Run the flaky test",
+    state: "idle",
+    lastTurn: { verdict: "failure", error: "Claude Code ended the turn early.", at: 0 },
+  },
+];
+
+const events: TranscriptEvent[] = [
+  { type: "user-message", text: "Tidy the README's opening and show me the change." },
+  { type: "turn-started" },
+  {
+    type: "text",
+    blockId: "m1:0",
+    kind: "text",
+    text: "I'll read it first. The opening uses `LoomServer` before saying what it is:\n\n```ts\nconst server = await startLoomServer({ port: 0 });\n```",
+  },
+  {
+    type: "tool-call",
+    toolCallId: "t1",
+    name: "Read",
+    input: { file_path: "README.md" },
+  },
+  { type: "tool-result", toolCallId: "t1", isError: false, output: "# Loom, reimagined\n…" },
+  {
+    type: "tool-call",
+    toolCallId: "t2",
+    name: "Edit",
+    input: { file_path: "README.md", old_string: "", new_string: "" },
+    edits: [
+      {
+        path: "README.md",
+        oldText: "# Loom, reimagined\n\nLoom is a personal software factory.\n",
+        newText:
+          "# Loom, reimagined\n\nLoom is a personal software factory: it drives Claude Code for you.\n",
+      },
+    ],
+  },
+  {
+    type: "waiting",
+    waitingPoint: {
+      kind: "approval",
+      id: "w1",
+      toolCallId: "t2",
+      toolName: "Edit",
+      title: "Edit: README.md",
+      input: {},
+      options: [{ id: "allow", label: "Allow", intent: "allow_once" }],
+    },
+  },
+  {
+    type: "waiting",
+    waitingPoint: {
+      kind: "question",
+      id: "w2",
+      questions: [
+        {
+          question: "Keep the badge row?",
+          header: "Badges",
+          multiSelect: false,
+          options: [{ label: "Keep it" }, { label: "Drop it" }],
+        },
+      ],
+    },
+  },
+  { type: "waiting-withdrawn", waitingId: "w2", reason: "turn-ended" },
+  { type: "turn-ended", verdict: "cancelled" },
+  { type: "agent-error", text: "Claude Code 2.1.300 is too old: Loom needs 2.1.326 or newer." },
+  { type: "text-delta", blockId: "m2:0", kind: "text", text: "Still streaming: 1 2 3 4" },
+];
+
+export const sampleEntries: TranscriptEntry[] = events.map((event, index) => ({
+  seq: index + 1,
+  at: 0,
+  event,
+}));
+
+/** A transcript store that serves the sample Sessions, the first with the sample Transcript. */
+export function sampleTranscripts(): TranscriptStore {
+  return createTranscriptStore(async function* (sessionId) {
+    const session = sampleSessions.find((candidate) => candidate.id === sessionId);
+    if (!session) return;
+    const data: SessionSnapshot = {
+      session,
+      entries: session === sampleSessions[0] ? sampleEntries : [],
+    };
+    yield { type: "snapshot", stream: "sample", seq: 0, data };
+    // Live, with nothing more to say.
+    await new Promise(() => {});
+  });
+}

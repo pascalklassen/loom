@@ -3,9 +3,8 @@
 // reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
-import type { Project } from "@loom/contract";
+import type { Project, Session } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
-import { placeholderChats } from "../shell/placeholder-data.ts";
 
 type RoutePath = keyof FileRoutesByTo;
 
@@ -24,6 +23,7 @@ export interface Place {
 /** What places are made from. */
 export interface PlaceData {
   projects: readonly Project[];
+  sessions: readonly Session[];
 }
 
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
@@ -39,10 +39,12 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       detail: "Project",
       link: { to: "/projects/$projectId", params: { projectId: project.id } },
     })),
-  "/projects/$projectId/chats/$chatId": ({ projects }) =>
-    projects.flatMap((project) =>
-      placeholderChats.map((chat) => ({
-        id: `chat:${project.id}:${chat.id}`,
+  "/projects/$projectId/chats/$chatId": ({ projects, sessions }) =>
+    sessions.flatMap((chat) => {
+      const project = projects.find((candidate) => candidate.id === chat.projectId);
+      if (!project) return [];
+      return {
+        id: `chat:${chat.id}`,
         title: chat.title,
         detail: project.name,
         keywords: ["chat"],
@@ -50,8 +52,8 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
           to: "/projects/$projectId/chats/$chatId",
           params: { projectId: project.id, chatId: chat.id },
         },
-      })),
-    ),
+      };
+    }),
   "/settings": () => [
     {
       id: "settings",

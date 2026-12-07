@@ -7,6 +7,9 @@ import { defaultSettings } from "@loom/contract";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { settingsQuery } from "../settings/settings-query.ts";
 import { orpc } from "../rpc/client.ts";
+import { sampleSessions, sampleTranscripts } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
+import { TranscriptStoreContext } from "../chats/transcript-store.ts";
 
 /** The whole app at `url`, with no server: health is seeded and never fetched. */
 function shellAt(url: string, width: number, options: { paletteOpen?: boolean } = {}) {
@@ -35,6 +38,8 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
       addedAt: 1,
     },
   ]);
+  queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
+  const transcripts = sampleTranscripts();
   const router = createAppRouter({
     queryClient,
     history: createMemoryHistory({ initialEntries: [url] }),
@@ -48,13 +53,17 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
     },
     render: () => (
       <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
+        <TranscriptStoreContext value={transcripts}>
+          <RouterProvider router={router} />
+        </TranscriptStoreContext>
       </QueryClientProvider>
     ),
   });
 }
 
 export const projects = shellAt("/projects", 1000);
-export const projectWithBeside = shellAt("/projects/loom?beside=chat:c1", 1200);
-export const paletteOpen = shellAt("/projects/loom?beside=chat:c1", 1200, { paletteOpen: true });
+const beside = `beside=chat:${sampleSessions[1]!.id}`;
+export const projectWithBeside = shellAt(`/projects/loom?${beside}`, 1200);
+export const paletteOpen = shellAt(`/projects/loom?${beside}`, 1200, { paletteOpen: true });
+export const chat = shellAt(`/projects/loom/chats/${sampleSessions[0]!.id}`, 1200);
 export const settings = shellAt("/settings", 1000);

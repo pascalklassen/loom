@@ -58,7 +58,8 @@ export function launchApp(userData: string): Promise<ElectronApplication> {
   return _electron.launch({
     executablePath: electronPath,
     args: [desktopDir],
-    env: { ...productionEnv(), LOOM_USER_DATA_DIR: userData },
+    // Sessions run the scripted fake agent (apps/server/src/agents/fake/scenarios.ts).
+    env: { ...productionEnv(), LOOM_USER_DATA_DIR: userData, LOOM_AGENT: "fake" },
   });
 }
 
@@ -110,6 +111,18 @@ export async function addProject(page: Page, path: string): Promise<void> {
   await form.getByRole("textbox").fill(path);
   await form.getByRole("button", { name: "Add" }).click();
   await page.getByRole("list", { name: "Projects" }).getByText(path).waitFor();
+}
+
+/** Starts a Chat on a Project's page with its first message, and waits for the Chat to open. */
+export async function startChat(page: Page, projectName: string, text: string): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: projectName, exact: true })
+    .click();
+  const form = page.getByRole("form", { name: "Start a Chat" });
+  await form.getByRole("textbox", { name: "Message" }).fill(text);
+  await form.getByRole("button", { name: "Send" }).click();
+  await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
 }
 
 /**

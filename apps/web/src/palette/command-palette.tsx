@@ -15,6 +15,7 @@ import { useRouter } from "@tanstack/react-router";
 import { type Action, actions } from "../keyboard/actions.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
+import { useSessions } from "../chats/sessions-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { usePaletteStore } from "./palette-store.ts";
@@ -27,6 +28,7 @@ export function CommandPalette() {
   const setOpen = usePaletteStore((state) => state.setOpen);
   const router = useRouter();
   const projects = useProjects() ?? [];
+  const sessions = useSessions() ?? [];
   const keybindings = useSettings()?.keybindings ?? noOverrides;
 
   // Close first, so focus returns before the action moves it.
@@ -50,7 +52,7 @@ export function CommandPalette() {
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Places">
-            {allPlaces({ projects }).map((place) => (
+            {allPlaces({ projects, sessions }).map((place) => (
               <CommandItem
                 key={place.id}
                 value={place.id}

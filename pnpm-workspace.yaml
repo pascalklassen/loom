@@ -1,3 +1,15 @@
 packages:
   - apps/*
   - packages/*
+
+# A version must be this many minutes old before pnpm installs it (3 days).
+minimumReleaseAge: 4320
+
+# The only packages allowed to run install scripts. Nothing else may grant them:
+# no dangerouslyAllowAllBuilds, no `permissions`, no --allow-build.
+allowBuilds:
+  electron: true
+  esbuild: true
+
+# A dependency with install scripts that is not listed above fails the install.
+strictDepBuilds: true

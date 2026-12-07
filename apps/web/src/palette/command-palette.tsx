@@ -14,7 +14,9 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import { type Action, actions } from "../keyboard/actions.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
+import type { Keybindings } from "../keyboard/keyboard-router.ts";
 import { useProjects } from "../projects/projects-query.ts";
+import { useSettings } from "../settings/settings-query.ts";
 import { usePaletteStore } from "./palette-store.ts";
 import { allPlaces } from "./places.ts";
 
@@ -25,6 +27,7 @@ export function CommandPalette() {
   const setOpen = usePaletteStore((state) => state.setOpen);
   const router = useRouter();
   const projects = useProjects() ?? [];
+  const keybindings = useSettings()?.keybindings ?? noOverrides;
 
   // Close first, so focus returns before the action moves it.
   const choose = (run: () => void) => {
@@ -58,7 +61,9 @@ export function CommandPalette() {
                 {place.detail && (
                   <span className="text-row text-muted-foreground">{place.detail}</span>
                 )}
-                {place.shortcutOf && <Shortcut actionId={place.shortcutOf} />}
+                {place.shortcutOf && (
+                  <Shortcut actionId={place.shortcutOf} overrides={keybindings} />
+                )}
               </CommandItem>
             ))}
           </CommandGroup>
@@ -75,7 +80,7 @@ export function CommandPalette() {
                     onSelect={() => choose(() => action.run({ router }))}
                   >
                     <span>{action.title}</span>
-                    <Shortcut actionId={action.id} />
+                    <Shortcut actionId={action.id} overrides={keybindings} />
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -87,8 +92,10 @@ export function CommandPalette() {
   );
 }
 
-function Shortcut({ actionId }: { actionId: string }) {
-  const label = shortcutLabel(actionId);
+const noOverrides: Keybindings = {};
+
+function Shortcut({ actionId, overrides }: { actionId: string; overrides: Keybindings }) {
+  const label = shortcutLabel(actionId, overrides);
   return label ? (
     <CommandShortcut>
       <Kbd>{label}</Kbd>

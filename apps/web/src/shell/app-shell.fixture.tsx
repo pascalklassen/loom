@@ -3,7 +3,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
+import { defaultSettings } from "@loom/contract";
 import { projectsQuery } from "../projects/projects-query.ts";
+import { settingsQuery } from "../settings/settings-query.ts";
 import { orpc } from "../rpc/client.ts";
 
 /** The whole app at `url`, with no server: health is seeded and never fetched. */
@@ -16,6 +18,7 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
     contractVersion: 0,
     uptimeMs: 0,
   });
+  queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);
   queryClient.setQueryData(projectsQuery.queryKey, [
     {
       id: "loom",
@@ -54,3 +57,4 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
 export const projects = shellAt("/projects", 1000);
 export const projectWithBeside = shellAt("/projects/loom?beside=chat:c1", 1200);
 export const paletteOpen = shellAt("/projects/loom?beside=chat:c1", 1200, { paletteOpen: true });
+export const settings = shellAt("/settings", 1000);

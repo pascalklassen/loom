@@ -12,6 +12,7 @@ import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
 import { guards, type GuardEnv } from "./guards.ts";
 import { Projects } from "./projects/projects.ts";
+import { SettingsStore } from "./settings/settings.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { Ticker } from "./ticker.ts";
 import { loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
@@ -44,7 +45,8 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   const credentials = new Credentials();
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
-  const router = createRouter({ ticker, projects, startedAt });
+  const settings = new SettingsStore(stores.db);
+  const router = createRouter({ ticker, projects, settings, startedAt });
   const httpRpc = new FetchRpcHandler(router);
   const wsRpc = new WsRpcHandler(router);
   let port = 0;

@@ -2,17 +2,22 @@ import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import type { Project } from "@loom/contract";
 import { AddProjectForm } from "../../projects/add-project-form.tsx";
+import { moveProject } from "../../projects/project-order.ts";
 import { useProjects } from "../../projects/projects-query.ts";
 import { orpc } from "../../rpc/client.ts";
+import { useSaveSettings } from "../../settings/settings-query.ts";
 import { PlaceholderPage } from "../../shell/placeholder-page.tsx";
 
 export const Route = createFileRoute("/projects/")({ component: Projects });
 
 function Projects() {
   const projects = useProjects();
+  const save = useSaveSettings();
+  const move = (id: string, by: -1 | 1) =>
+    projects && save({ projectOrder: moveProject(projects, id, by) });
   return (
     <PlaceholderPage
       title="Projects"
@@ -27,8 +32,14 @@ function Projects() {
         <p className="text-sm text-muted-foreground">No Projects yet.</p>
       ) : (
         <ul aria-label="Projects" className="flex flex-col divide-y rounded-lg border">
-          {projects.map((project) => (
-            <ProjectRow key={project.id} project={project} />
+          {projects.map((project, index) => (
+            <ProjectRow
+              key={project.id}
+              project={project}
+              onMove={projects.length > 1 ? move : undefined}
+              first={index === 0}
+              last={index === projects.length - 1}
+            />
           ))}
         </ul>
       )}
@@ -36,7 +47,17 @@ function Projects() {
   );
 }
 
-function ProjectRow({ project }: { project: Project }) {
+function ProjectRow({
+  project,
+  onMove,
+  first,
+  last,
+}: {
+  project: Project;
+  onMove?: (id: string, by: -1 | 1) => void;
+  first: boolean;
+  last: boolean;
+}) {
   const add = useMutation(orpc.project.add.mutationOptions());
   const remove = useMutation({
     ...orpc.project.remove.mutationOptions(),
@@ -59,6 +80,28 @@ function ProjectRow({ project }: { project: Project }) {
         <span className="truncate font-mono text-2xs text-muted-foreground">{project.path}</span>
       </Link>
       <span className="text-2xs text-muted-foreground">{project.baseBranch}</span>
+      {onMove && (
+        <div className="flex">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Move ${project.name} up`}
+            disabled={first}
+            onClick={() => onMove(project.id, -1)}
+          >
+            <ArrowUp />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Move ${project.name} down`}
+            disabled={last}
+            onClick={() => onMove(project.id, 1)}
+          >
+            <ArrowDown />
+          </Button>
+        </div>
+      )}
       <Button
         variant="ghost"
         size="icon-sm"

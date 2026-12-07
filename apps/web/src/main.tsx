@@ -8,14 +8,21 @@ import { createRoot } from "react-dom/client";
 import { installKeyboardRouter } from "./keyboard/keyboard-router.ts";
 import { detectPlatform } from "./keyboard/platform.ts";
 import { createAppRouter } from "./router.ts";
-import { followThemePreference } from "./shell/theme-preference.ts";
-
-// Before the first render, so the first paint is in the right theme.
-followThemePreference();
+import { registerSettingsMutation, settingsQuery } from "./settings/settings-query.ts";
+import { followThemeSetting } from "./settings/theme.ts";
 
 const queryClient = new QueryClient();
+registerSettingsMutation(queryClient);
+// Before the first render, so the first paint is in the right theme.
+followThemeSetting(queryClient);
 const router = createAppRouter({ queryClient });
-installKeyboardRouter({ router }, detectPlatform());
+installKeyboardRouter(
+  { router },
+  detectPlatform(),
+  () => queryClient.getQueryData(settingsQuery.queryKey)?.keybindings ?? noOverrides,
+);
+
+const noOverrides = {};
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

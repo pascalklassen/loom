@@ -6,6 +6,7 @@ import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
+import type { SettingsStore } from "./settings/settings.ts";
 import type { Ticker } from "./ticker.ts";
 
 /** Who is calling. Set from the credential, never from params. */
@@ -20,6 +21,7 @@ export interface RpcContext {
 export interface RouterDeps {
   ticker: Ticker;
   projects: Projects;
+  settings: SettingsStore;
   startedAt: number;
 }
 
@@ -48,7 +50,7 @@ const base = implement(contract)
     }
   });
 
-export function createRouter({ ticker, projects, startedAt }: RouterDeps) {
+export function createRouter({ ticker, projects, settings, startedAt }: RouterDeps) {
   return base.router({
     system: {
       health: base.system.health.handler(() => ({
@@ -69,6 +71,12 @@ export function createRouter({ ticker, projects, startedAt }: RouterDeps) {
         projects.remove(input.id);
         return { id: input.id };
       }),
+    },
+    settings: {
+      get: base.settings.get.handler(({ lastEventId, signal }) =>
+        settings.live.follow(lastEventId, signal),
+      ),
+      update: base.settings.update.handler(({ input }) => settings.update(input)),
     },
   });
 }

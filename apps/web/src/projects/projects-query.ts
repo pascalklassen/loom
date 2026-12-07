@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { applyListDelta, type ListDelta, type Project } from "@loom/contract";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client } from "../rpc/client.ts";
+import { useSettings } from "../settings/settings-query.ts";
+import { orderProjects } from "./project-order.ts";
 
 export const projectsQuery = liveQueryOptions<Project[], ListDelta<Project>>({
   queryKey: ["project", "list"],
@@ -12,7 +14,10 @@ export const projectsQuery = liveQueryOptions<Project[], ListDelta<Project>>({
   apply: applyListDelta,
 });
 
-/** Every Project, or undefined until the first snapshot. */
+/** Every Project in the person's order, or undefined until the first snapshot. */
 export function useProjects(): Project[] | undefined {
-  return useQuery(projectsQuery).data;
+  const projects = useQuery(projectsQuery).data;
+  const order = useSettings()?.projectOrder;
+  if (!projects) return undefined;
+  return order ? orderProjects(projects, order) : projects;
 }

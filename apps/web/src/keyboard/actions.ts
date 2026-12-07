@@ -1,11 +1,11 @@
 // Every app action with a default shortcut or a palette entry: one typed list,
-// dispatched by the keyboard router and listed by the palette. Shortcut
-// overrides arrive with settings (plan step 3.6) and key on `id`.
+// dispatched by the keyboard router and listed by the palette. The
+// `keybindings` setting overrides shortcuts by `id`.
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
-import { useThemePreference } from "../shell/theme-preference.ts";
+import { saveSettings } from "../settings/save-settings.ts";
 import type { Chord } from "./chords.ts";
 import type { Platform } from "./platform.ts";
 
@@ -30,8 +30,10 @@ function everywhere(...chords: Chord[]): Record<Platform, Chord[]> {
   return { mac: chords, windows: chords, linux: chords };
 }
 
-const theme = (preference: ThemePreference) => () =>
-  useThemePreference.getState().setPreference(preference);
+const theme =
+  (preference: ThemePreference) =>
+  ({ router }: ActionContext) =>
+    saveSettings(router.options.context.queryClient, { theme: preference });
 
 export const actions: readonly Action[] = [
   {

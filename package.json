@@ -9,7 +9,9 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "vitest run",
-    "ratchets": "node tools/ratchets/run.mjs"
+    "ratchets": "node tools/ratchets/run.mjs",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run ratchets",
+    "check:changed": "node tools/scripts/check-changed.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { app, BrowserWindow, session, shell } from "electron";
 import { mayNavigate, opensExternally } from "./navigation.ts";
 import { ServerHost, type ServerInfo } from "./server-host.ts";
+import { installShellUi } from "./shell-ui.ts";
 
 /** Set by `pnpm dev`: the Vite dev server that proxies to the server. */
 const devOrigin = process.env.LOOM_DEV_ORIGIN;
@@ -43,10 +44,37 @@ async function run(): Promise<void> {
 
   await server.run();
   window = createWindow(() => appOrigin);
-  await loadWithRetry(window, appOrigin);
   window.on("closed", () => (window = null));
 
+  // Kept referenced: a collected Tray disappears.
+  const tray = installShellUi({
+    showWindow: () => {
+      if (!window) return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    },
+    openInBrowser: () => void openInBrowser(server, appOrigin),
+  });
+  app.on("before-quit", () => tray.destroy());
+
+  await loadWithRetry(window, appOrigin);
+
   app.on("window-all-closed", () => app.quit());
+}
+
+/**
+ * Signs the default browser in with a one-time code. The code sits in the URL
+ * fragment, so it reaches neither server logs nor the browser's request
+ * history (loopback-security.md, "Opening a browser on the same machine").
+ */
+async function openInBrowser(server: ServerHost, origin: string): Promise<void> {
+  try {
+    const code = await server.loginCode();
+    await shell.openExternal(`${origin}/login#${code}`);
+  } catch (error) {
+    console.error("[desktop] Open in browser failed:", error);
+  }
 }
 
 /** The launch secret as the session cookie, set before the window loads, so no URL carries it. */

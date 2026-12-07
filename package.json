@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node tools/scripts/dev.mjs desktop",
     "dev:web": "node tools/scripts/dev.mjs web",
-    "build": "pnpm --filter @loom/web build && pnpm --filter @loom/server build",
+    "build": "pnpm --filter @loom/web build && pnpm --filter @loom/server build && pnpm --filter @loom/desktop build",
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",
@@ -14,7 +14,8 @@
     "test": "vitest run",
     "ratchets": "node tools/ratchets/run.mjs",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run ratchets",
-    "check:changed": "node tools/scripts/check-changed.mjs"
+    "check:changed": "node tools/scripts/check-changed.mjs",
+    "e2e": "pnpm run build && playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

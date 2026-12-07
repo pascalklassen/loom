@@ -10,8 +10,12 @@ import { ServerHost, type ServerInfo } from "./server-host.ts";
 import { installShellUi } from "./shell-ui.ts";
 
 /** Set by `pnpm dev`: the Vite dev server that proxies to the server. */
-const devOrigin = process.env.LOOM_DEV_ORIGIN;
+const devOrigin = process.env.LOOM_DEV_ORIGIN || undefined;
 const devServerPort = Number(process.env.LOOM_SERVER_PORT ?? 7420);
+
+// A separate profile, and with it a separate single-instance lock, for tests
+// that run beside a dev or installed Loom.
+if (process.env.LOOM_USER_DATA_DIR) app.setPath("userData", process.env.LOOM_USER_DATA_DIR);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

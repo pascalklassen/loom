@@ -2,6 +2,7 @@
 // server started with `--dev-origin http://localhost:5173`, so the server's
 // Host and Origin guards accept the proxied requests.
 
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -13,6 +14,7 @@ export default defineConfig({
   plugins: [
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react({ compiler: { target: "19" } }),
+    tailwindcss(),
   ],
   server: {
     host: "localhost",

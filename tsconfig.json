@@ -3,6 +3,7 @@
   "references": [
     { "path": "packages/contract" },
     { "path": "packages/ui" },
+    { "path": "packages/ui/tsconfig.test.json" },
     { "path": "apps/server" },
     { "path": "apps/web" },
     { "path": "apps/desktop" },

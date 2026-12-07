@@ -97,6 +97,9 @@ const fromRow = (row: SessionRow): Session => ({
   updatedAt: row.updated_at,
 });
 
+/** What Resume tells an agent that was cut off. */
+export const resumeMessage = "Continue.";
+
 /** The first line of a message, short enough for a sidebar. */
 export function titleFrom(text: string): string {
   const line = text.trim().split(/\r?\n/, 1)[0] ?? "";
@@ -206,6 +209,18 @@ export class Sessions {
       this.#finishTurn(id, "failure", message);
     }
     return this.#require(id);
+  }
+
+  /**
+   * Continues a Session cut off by a restart. Its agent resumes from the
+   * provider handle and hears "Continue.": a resumed agent says nothing until
+   * it gets a message (docs/decisions/agent-processes.md).
+   */
+  async resume(id: string): Promise<Session> {
+    if (this.#require(id).state !== "interrupted") {
+      throw new SessionError("conflict", "This Session isn't interrupted.");
+    }
+    return this.send(id, resumeMessage);
   }
 
   /** Stops the running turn. An interrupted Session is set back to idle. */
@@ -511,16 +526,28 @@ export class Sessions {
           "UPDATE waiting_points SET state = 'withdrawn', closed_at = ? WHERE state = 'open'",
           this.#now(),
         );
+        const cutOff = tx.all<{ id: string }>(
+          "SELECT id FROM sessions WHERE state IN ('working', 'needs-you')",
+        );
         tx.run(
-          "UPDATE sessions SET state = 'interrupted', updated_at = ? WHERE state IN ('working', 'needs-you')",
+          `UPDATE sessions SET state = 'interrupted', last_verdict = 'interrupted', last_error = NULL,
+             last_turn_at = ?, updated_at = ? WHERE state IN ('working', 'needs-you')`,
+          this.#now(),
           this.#now(),
         );
-        return open;
+        return { open, cutOff };
       });
-      for (const point of orphaned) {
+      for (const point of orphaned.open) {
         this.#transcripts.append(
           point.session_id,
           { type: "waiting-withdrawn", waitingId: point.id, reason: "process-ended" },
+          this.#now(),
+        );
+      }
+      for (const session of orphaned.cutOff) {
+        this.#transcripts.append(
+          session.id,
+          { type: "turn-ended", verdict: "interrupted" },
           this.#now(),
         );
       }

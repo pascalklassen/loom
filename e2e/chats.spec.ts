@@ -3,7 +3,7 @@
 // diff on its card.
 
 import type { Page } from "@playwright/test";
-import { addProject, expect, openBrowserTab, startChat, test } from "./fixtures.ts";
+import { addProject, expect, openBrowserTab, serverPid, startChat, test } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const chatState = (page: Page) => page.getByRole("main").getByTestId("chat-state");
@@ -99,4 +99,27 @@ test("approving in a browser tab resolves the same card in the desktop window", 
   } finally {
     await browser.close();
   }
+});
+
+test("killing the server mid-Session, then pressing Resume, continues the same conversation", async ({
+  app,
+  window,
+  repo,
+}) => {
+  await addProject(window, await repo("resuming"));
+  await startChat(window, "resuming", "hang on");
+  await expect.poll(() => counted(window)).toBeGreaterThanOrEqual(10);
+
+  process.kill(await serverPid(app));
+  // Electron starts the server again; the Chat comes back cut off.
+  const banner = window.getByRole("status", { name: "Interrupted" });
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await expect(chatState(window)).toHaveText("Interrupted");
+  await expect(transcript(window).getByText("Cut off when Loom stopped.")).toBeVisible();
+  await expect(transcript(window).getByText("hang on")).toHaveCount(1);
+
+  await banner.getByRole("button", { name: "Resume" }).click();
+  await expect(transcript(window).getByText("You said: Continue.")).toBeVisible();
+  await expect(banner).toBeHidden();
+  await expect(chatState(window)).toHaveText("Idle");
 });

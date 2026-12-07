@@ -95,6 +95,7 @@ export function createRouter({ ticker, projects, sessions, settings, startedAt }
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
       ),
+      resume: base.session.resume.handler(({ input }) => sessions.resume(input.sessionId)),
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
     },
     settings: {

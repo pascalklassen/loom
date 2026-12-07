@@ -135,6 +135,13 @@ export const sessionContract = defineContract({
   answer: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionAnswerInput)
     .output(session),
+  /**
+   * Continues an interrupted Session: its agent resumes the conversation and
+   * is told to carry on. CONFLICT when the Session isn't interrupted.
+   */
+  resume: procedure({ permission: "operate", callers: ["person"] })
+    .input(sessionRef)
+    .output(session),
   /** Stops the running turn. The Session stays, idle. */
   stop: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionRef)

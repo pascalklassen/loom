@@ -81,7 +81,8 @@ export async function spawnServer(
       }
     },
     async stop() {
-      if (child.exitCode === null) {
+      // A child killed by a signal has a signalCode and no exitCode.
+      if (child.exitCode === null && child.signalCode === null) {
         const exited = new Promise((resolve) => child.once("exit", resolve));
         child.kill();
         await exited;

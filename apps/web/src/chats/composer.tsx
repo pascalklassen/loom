@@ -8,7 +8,7 @@ import { Textarea } from "@loom/ui/components/textarea";
 import { applyListDelta, type Session } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { LoaderCircle, SendHorizontal, Square } from "lucide-react";
+import { LoaderCircle, PauseCircle, Play, SendHorizontal, Square } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { orpc } from "../rpc/client.ts";
 import { newChatDraftKey, useComposerStore } from "./composer-store.ts";
@@ -100,10 +100,42 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
     ...orpc.session.stop.mutationOptions(),
     onError: () => toast.error("Couldn't stop the turn"),
   });
+  const resume = useMutation({
+    ...orpc.session.resume.mutationOptions(),
+    onError: () => toast.error("Couldn't resume the Chat"),
+  });
   const running = session?.state === "working" || session?.state === "needs-you";
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 pt-2 pb-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-6 pt-2 pb-4">
+      {session?.state === "interrupted" && (
+        <div
+          role="status"
+          aria-label="Interrupted"
+          className="flex flex-wrap items-center gap-2 rounded-lg border p-2 pl-3 text-sm"
+        >
+          <PauseCircle className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1">
+            Interrupted. Resume picks the conversation up where it left off.
+          </span>
+          <Button
+            size="sm"
+            disabled={resume.isPending}
+            onClick={() => resume.mutate({ sessionId })}
+          >
+            <Play />
+            Resume
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={stop.isPending}
+            onClick={() => stop.mutate({ sessionId })}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
       <ComposerBox
         draftKey={sessionId}
         label="Send a message"

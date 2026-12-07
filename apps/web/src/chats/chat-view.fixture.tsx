@@ -19,3 +19,17 @@ export const chatView = defineFixture({
     </QueryClientProvider>
   ),
 });
+
+/** A Chat cut off by a restart, offering Resume. */
+export const interruptedChat = defineFixture({
+  width: 900,
+  render: () => (
+    <QueryClientProvider client={new QueryClient()}>
+      <TranscriptStoreContext value={sampleTranscripts()}>
+        <div className="flex h-[420px] flex-col overflow-hidden rounded-lg border">
+          <ChatView sessionId={sampleSessions[2]!.id} />
+        </div>
+      </TranscriptStoreContext>
+    </QueryClientProvider>
+  ),
+});

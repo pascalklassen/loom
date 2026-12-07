@@ -30,6 +30,13 @@ export const sampleSessions: Session[] = [
   },
   {
     ...base,
+    id: "3d4e5f60-7182-4394-a5b6-c7d8e9f0a177",
+    title: "Run the migration",
+    state: "interrupted",
+    lastTurn: { verdict: "interrupted", at: 0 },
+  },
+  {
+    ...base,
     id: "9c8d7e6f-5a4b-4c3d-8e2f-1a0b9c8d7e66",
     title: "Run the flaky test",
     state: "idle",
@@ -116,14 +123,27 @@ export const sampleEntries: TranscriptEntry[] = events.map((event, index) => ({
   event,
 }));
 
-/** A transcript store that serves the sample Sessions, the first with the sample Transcript. */
+/** What the interrupted sample Chat holds. */
+const interruptedEntries: TranscriptEntry[] = [
+  { type: "user-message", text: "Run the migration on a copy of the database." },
+  { type: "turn-started" },
+  { type: "text-delta", blockId: "m9:0", kind: "text", text: "Copying the database first, then" },
+  { type: "turn-ended", verdict: "interrupted" },
+].map((event, index) => ({ seq: index + 1, at: 0, event: event as TranscriptEvent }));
+
+const entriesBySession = new Map([
+  ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
+  ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
+]);
+
+/** A transcript store that serves the sample Sessions and their Transcripts. */
 export function sampleTranscripts(): TranscriptStore {
   return createTranscriptStore(async function* (sessionId) {
     const session = sampleSessions.find((candidate) => candidate.id === sessionId);
     if (!session) return;
     const data: SessionSnapshot = {
       session,
-      entries: session === sampleSessions[0] ? sampleEntries : [],
+      entries: entriesBySession.get(session.id)?.() ?? [],
     };
     yield { type: "snapshot", stream: "sample", seq: 0, data };
     // Live, with nothing more to say.

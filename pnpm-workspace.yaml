@@ -18,5 +18,7 @@ strictDepBuilds: true
 # node_modules, so they follow the installed version). This grants skills only,
 # never install scripts.
 permissions:
+  "@tanstack/react-router":
+    skills: true
   "@tanstack/router-plugin":
     skills: true

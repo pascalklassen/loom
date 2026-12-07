@@ -33,3 +33,17 @@ decision file first, in the same commit.
 
 Add `docs/decisions/<subject>.md` in the same shape (Status, Decision, Why, and
 Open or Revisit when if there are any), and add one pointer line above.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on pascalklassen/loom-reimagined, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md`, decisions in `docs/decisions/`. See `docs/agents/domain.md`.

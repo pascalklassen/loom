@@ -1,0 +1,30 @@
+// Demo procedures for the tracer bullet: a query and a live subscription.
+
+import { z } from "zod";
+import { liveOutput } from "./live.ts";
+import { defineContract, procedure } from "./procedure.ts";
+
+export const health = z.object({
+  status: z.literal("ok"),
+  contractVersion: z.int(),
+  /** Milliseconds since the server started. */
+  uptimeMs: z.number().nonnegative(),
+});
+export type Health = z.infer<typeof health>;
+
+export const tickRate = z.int().min(1).max(20);
+export const ticksInput = z.object({ rate: tickRate });
+
+export const ticksSnapshot = z.object({ rate: tickRate, count: z.int().nonnegative() });
+export type TicksSnapshot = z.infer<typeof ticksSnapshot>;
+
+export const tick = z.object({ count: z.int().positive(), at: z.number() });
+export type Tick = z.infer<typeof tick>;
+
+export const system = defineContract({
+  health: procedure({ permission: "read", callers: ["person", "agent"] }).output(health),
+  /** Counts up `rate` times a second. */
+  ticks: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(ticksInput)
+    .output(liveOutput(ticksSnapshot, tick)),
+});

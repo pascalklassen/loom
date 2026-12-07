@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": {},
+  "compilerOptions": {
+    // For AbortSignal and timers, which Node and the browser both provide.
+    // Not "dom": with the Node types that Vitest pulls into the tests, TS 7
+    // fails to resolve AbortSignal when both are loaded.
+    "types": ["node"]
+  },
   "include": ["src"]
 }

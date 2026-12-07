@@ -8,6 +8,13 @@
   "env": {
     "builtin": true
   },
-  "rules": {},
+  "rules": {
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": ["**/*.css", "**/zod-config.ts"]
+      }
+    ]
+  },
   "ignorePatterns": ["**/routeTree.gen.ts"]
 }

@@ -1,11 +1,10 @@
+// First: configures zod before any imported module builds a schema.
+import "./zod-config.ts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { routeTree } from "./routeTree.gen.ts";
-import { configureZod } from "./zod-config.ts";
-
-configureZod();
 
 const queryClient = new QueryClient();
 const router = createRouter({ routeTree, context: { queryClient } });

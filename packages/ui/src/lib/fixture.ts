@@ -1,0 +1,25 @@
+// A component fixture: one component rendered alone, for the dev explorer at
+// /fixtures and for `pnpm fixtures:shot`. Each named export of a
+// `*.fixture.tsx` file built with defineFixture is one fixture.
+
+import type { ReactNode } from "react";
+
+export interface Fixture {
+  /** Frame width in CSS pixels. The height fits the content. */
+  width: number;
+  render: () => ReactNode;
+}
+
+const fixtureBrand = Symbol.for("loom.fixture");
+
+type BrandedFixture = Fixture & { readonly [fixtureBrand]: true };
+
+export function defineFixture(fixture: Fixture): Fixture {
+  const branded: BrandedFixture = { ...fixture, [fixtureBrand]: true };
+  return branded;
+}
+
+/** Whether a module export was built with defineFixture. */
+export function isFixture(value: unknown): value is Fixture {
+  return typeof value === "object" && value !== null && fixtureBrand in value;
+}

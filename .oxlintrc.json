@@ -14,6 +14,17 @@
       {
         "allow": ["**/*.css", "**/zod-config.ts"]
       }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["**/*.fixture", "**/*.fixture.tsx"],
+            "message": "Fixtures are dev-only; the explorer finds them with import.meta.glob."
+          }
+        ]
+      }
     ]
   },
   "ignorePatterns": ["**/routeTree.gen.ts"],

@@ -1,0 +1,97 @@
+// The dev-only fixture explorer (fixtures.html, served at /fixtures).
+//   /fixtures                          the index
+//   /fixtures?id=<id>&theme=dark       one fixture alone, as fixtures:shot sees it
+// The page sets data-fixture-ready (or data-fixture-error) on <body> once the
+// fixture has painted and its animations have finished.
+
+import "../zod-config.ts";
+import "@loom/ui/styles.css";
+import { applyDocumentTheme } from "@loom/ui/lib/document-theme";
+import type { Fixture } from "@loom/ui/lib/fixture";
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { listFixtureIds, loadFixture } from "./registry.ts";
+
+declare global {
+  interface Window {
+    /** Read by tools/scripts/fixtures-shot.mjs. */
+    loomFixtureIds?: Promise<string[]>;
+  }
+}
+
+const params = new URLSearchParams(location.search);
+const id = params.get("id");
+const theme = params.get("theme");
+applyDocumentTheme(theme === "light" || theme === "dark" ? theme : "system");
+
+function reportError(error: unknown) {
+  document.body.dataset.fixtureError = error instanceof Error ? error.message : String(error);
+  console.error(error);
+}
+
+const root = createRoot(document.getElementById("root")!, { onUncaughtError: reportError });
+
+if (id === null) {
+  window.loomFixtureIds = listFixtureIds();
+  root.render(<FixtureIndex ids={await window.loomFixtureIds} />);
+} else {
+  try {
+    root.render(<FixtureFrame fixture={await loadFixture(id)} />);
+  } catch (error) {
+    reportError(error);
+  }
+}
+
+function FixtureFrame({ fixture }: { fixture: Fixture }) {
+  useEffect(() => {
+    void settle().then(() => {
+      if (document.body.dataset.fixtureError === undefined) document.body.dataset.fixtureReady = "";
+    });
+  }, []);
+  return (
+    <div data-fixture-frame className="bg-background p-4" style={{ width: fixture.width }}>
+      {fixture.render()}
+    </div>
+  );
+}
+
+/** Two frames for layout and paint, then every running animation (dialogs zoom in). */
+async function settle() {
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await Promise.all(document.getAnimations().map((animation) => animation.finished));
+}
+
+function FixtureIndex({ ids }: { ids: string[] }) {
+  const [filter, setFilter] = useState("");
+  const shown = ids.filter((fixtureId) => fixtureId.includes(filter));
+  return (
+    <main className="flex max-w-3xl flex-col gap-4 p-6">
+      <h1 className="text-xl font-semibold">Fixtures</h1>
+      <input
+        className="rounded-md border px-2 py-1 text-sm"
+        placeholder="Filter"
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+      />
+      <ul className="flex flex-col gap-1 text-row">
+        {shown.map((fixtureId) => (
+          <li key={fixtureId} className="flex gap-3">
+            <span className="font-mono">{fixtureId}</span>
+            <a
+              className="underline"
+              href={`/fixtures?id=${encodeURIComponent(fixtureId)}&theme=light`}
+            >
+              light
+            </a>
+            <a
+              className="underline"
+              href={`/fixtures?id=${encodeURIComponent(fixtureId)}&theme=dark`}
+            >
+              dark
+            </a>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}

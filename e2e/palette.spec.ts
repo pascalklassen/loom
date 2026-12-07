@@ -19,7 +19,7 @@ async function openPalette(page: Page) {
   await expect(palette(page)).toBeVisible();
 }
 
-test("every place in the palette opens that place", async ({ window }) => {
+test("every place in the palette opens that place, and survives a reload", async ({ window }) => {
   await ready(window);
   await openPalette(window);
   const options = palette(window).getByRole("option");
@@ -38,6 +38,10 @@ test("every place in the palette opens that place", async ({ window }) => {
     await palette(window).getByRole("option").filter({ hasText: title }).first().click();
     await expect(palette(window)).toBeHidden();
     await expect(heading(window)).toHaveText(title);
+    // Every place has a URL that survives a reload.
+    await window.reload();
+    await expect(heading(window)).toHaveText(title);
+    await expect.poll(() => window.evaluate("document.hasFocus()")).toBe(true);
   }
 });
 

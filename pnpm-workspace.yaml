@@ -13,3 +13,10 @@ allowBuilds:
 
 # A dependency with install scripts that is not listed above fails the install.
 strictDepBuilds: true
+
+# Packages that may install agent skills into .claude/skills (linked from
+# node_modules, so they follow the installed version). This grants skills only,
+# never install scripts.
+permissions:
+  "@tanstack/router-plugin":
+    skills: true

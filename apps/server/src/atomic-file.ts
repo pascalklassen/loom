@@ -1,0 +1,72 @@
+// The one way Loom writes a file outside SQLite (docs/decisions/
+// stack-and-tooling.md, "Persistence"): write a temp file beside the target,
+// fsync it, then rename it over the target. A crash at any point leaves either
+// the old file or the new one, never a torn mix. The `file-writes` ratchet
+// keeps other fs writes out of the server and the desktop shell.
+
+import { randomBytes } from "node:crypto";
+import { open, rename, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+
+export interface AtomicWriteOptions {
+  /** File mode for a new file, e.g. 0o600 for a secret. */
+  mode?: number;
+  /** Test seam: runs after the temp file is durable and before the rename. */
+  beforeRename?: (tempPath: string) => void | Promise<void>;
+}
+
+// Windows antivirus, indexers and editors hold files briefly; a rename onto a
+// held file fails with one of these and works a moment later.
+const transientRenameErrors = new Set(["EPERM", "EACCES", "EBUSY"]);
+const renameRetryDelaysMs = [25, 50, 100, 150, 200, 250];
+
+export async function writeFileAtomic(
+  path: string,
+  data: string | Uint8Array,
+  options: AtomicWriteOptions = {},
+): Promise<void> {
+  const tempPath = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
+  try {
+    const handle = await open(tempPath, "wx", options.mode ?? 0o666);
+    try {
+      await handle.writeFile(data);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await options.beforeRename?.(tempPath);
+    await renameWithRetry(tempPath, path);
+  } catch (error) {
+    await rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
+  await syncDirectory(dirname(path));
+}
+
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const delay = renameRetryDelaysMs[attempt];
+      const code = (error as NodeJS.ErrnoException).code;
+      if (delay === undefined || !code || !transientRenameErrors.has(code)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+/**
+ * Makes the rename itself durable. Windows can't open a directory for fsync,
+ * and NTFS journals the rename, so it is skipped there.
+ */
+async function syncDirectory(dir: string): Promise<void> {
+  if (process.platform === "win32") return;
+  const handle = await open(dir, "r");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}

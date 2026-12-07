@@ -1,0 +1,23 @@
+# Store and check out every text file with LF, whatever core.autocrlf says.
+* text=auto eol=lf
+
+# cmd.exe misreads labels and multi-line commands in LF files.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: no line-ending conversion, no textual diff.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.exe binary

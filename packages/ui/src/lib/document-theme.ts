@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 /** The user's choice. `system` follows `prefers-color-scheme`. */
 export type ThemePreference = "system" | "light" | "dark";
 
@@ -31,4 +33,19 @@ function setThemeClass(theme: "dark" | "light") {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => root.classList.remove("theme-transition-disabled")),
   );
+}
+
+/** The theme on `<html>` now, kept current while mounted. */
+export function useDocumentTheme(): "dark" | "light" {
+  return useSyncExternalStore(subscribeToThemeClass, readThemeClass);
+}
+
+function readThemeClass(): "dark" | "light" {
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+function subscribeToThemeClass(listener: () => void): () => void {
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
 }

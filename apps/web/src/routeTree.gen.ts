@@ -10,11 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TicksRouteImport } from './routes/ticks'
+import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
+import { Route as ProjectsProjectIdChatsChatIdRouteImport } from './routes/projects/$projectId/chats/$chatId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TicksRoute = TicksRouteImport.update({
@@ -22,31 +31,82 @@ const TicksRoute = TicksRouteImport.update({
   path: '/ticks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsProjectIdIndexRoute = ProjectsProjectIdIndexRouteImport.update({
+  id: '/projects/$projectId/',
+  path: '/projects/$projectId/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsProjectIdChatsChatIdRoute =
+  ProjectsProjectIdChatsChatIdRouteImport.update({
+    id: '/projects/$projectId/chats/$chatId',
+    path: '/projects/$projectId/chats/$chatId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRoute
   '/ticks': typeof TicksRoute
+  '/projects/': typeof ProjectsIndexRoute
+  '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRoute
   '/ticks': typeof TicksRoute
+  '/projects': typeof ProjectsIndexRoute
+  '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
+  '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/settings': typeof SettingsRoute
   '/ticks': typeof TicksRoute
+  '/projects/': typeof ProjectsIndexRoute
+  '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/ticks'
+  fullPaths:
+    | '/'
+    | '/settings'
+    | '/ticks'
+    | '/projects/'
+    | '/projects/$projectId/'
+    | '/projects/$projectId/chats/$chatId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/ticks'
-  id: '__root__' | '/' | '/ticks'
+  to:
+    | '/'
+    | '/settings'
+    | '/ticks'
+    | '/projects'
+    | '/projects/$projectId'
+    | '/projects/$projectId/chats/$chatId'
+  id:
+    | '__root__'
+    | '/'
+    | '/settings'
+    | '/ticks'
+    | '/projects/'
+    | '/projects/$projectId/'
+    | '/projects/$projectId/chats/$chatId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SettingsRoute: typeof SettingsRoute
   TicksRoute: typeof TicksRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
+  ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
+  ProjectsProjectIdChatsChatIdRoute: typeof ProjectsProjectIdChatsChatIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -58,6 +118,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ticks': {
       id: '/ticks'
       path: '/ticks'
@@ -65,12 +132,37 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TicksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/': {
+      id: '/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId/': {
+      id: '/projects/$projectId/'
+      path: '/projects/$projectId'
+      fullPath: '/projects/$projectId/'
+      preLoaderRoute: typeof ProjectsProjectIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId/chats/$chatId': {
+      id: '/projects/$projectId/chats/$chatId'
+      path: '/projects/$projectId/chats/$chatId'
+      fullPath: '/projects/$projectId/chats/$chatId'
+      preLoaderRoute: typeof ProjectsProjectIdChatsChatIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SettingsRoute: SettingsRoute,
   TicksRoute: TicksRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
+  ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
+  ProjectsProjectIdChatsChatIdRoute: ProjectsProjectIdChatsChatIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

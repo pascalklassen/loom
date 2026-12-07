@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { TicksView } from "../live/ticks-view.tsx";
 import { ticksSearch } from "../search.ts";
+import { PlaceholderPage } from "../shell/placeholder-page.tsx";
 
+// Diagnostics: the phase 1 live stream, kept for the e2e journeys.
 export const Route = createFileRoute("/ticks")({
   validateSearch: ticksSearch,
   component: Ticks,
@@ -10,19 +12,24 @@ export const Route = createFileRoute("/ticks")({
 function Ticks() {
   const { rate } = Route.useSearch();
   return (
-    <>
-      <h1>Ticks</h1>
-      <p>
-        Rate:{" "}
+    <PlaceholderPage title="Ticks" note="A live stream from the server, for diagnostics.">
+      <p className="flex gap-3 text-sm">
+        Rate:
         {[1, 2, 5, 10, 20].map((r) => (
-          <span key={r}>
-            <Link to="/ticks" search={{ rate: r }}>
-              {r}/s
-            </Link>{" "}
-          </span>
+          <Link
+            key={r}
+            to="/ticks"
+            search={(prev) => ({ ...prev, rate: r })}
+            className="underline-offset-4 hover:underline data-[status=active]:font-semibold"
+            activeOptions={{ includeSearch: true }}
+          >
+            {r}/s
+          </Link>
         ))}
       </p>
-      <TicksView rate={rate} />
-    </>
+      <div className="text-sm">
+        <TicksView rate={rate} />
+      </div>
+    </PlaceholderPage>
   );
 }

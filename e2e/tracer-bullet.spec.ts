@@ -1,11 +1,12 @@
-// Phase 1 journeys: the window shows live ticks, survives a server crash, and
+// Phase 1 journeys: the window shows live ticks (on /ticks), survives a server crash, and
 // "Open in browser" signs a browser in to the same page.
 
 import { chromium } from "@playwright/test";
-import { expect, serverPid, test, tickCount } from "./fixtures.ts";
+import { expect, openTicks, serverPid, test, tickCount } from "./fixtures.ts";
 
 test("the window shows the server's health and ticks that advance", async ({ window }) => {
   await expect(window.getByTestId("health")).toHaveText(/ok/);
+  await openTicks(window);
   const first = await tickCount(window);
   await expect.poll(() => tickCount(window), { timeout: 5000 }).toBeGreaterThan(first);
   expect(new URL(window.url()).hostname).toBe("127.0.0.1");
@@ -32,6 +33,7 @@ test("the window holds no Node and no secret", async ({ window }) => {
 });
 
 test("a crashed server comes back and the window reconnects", async ({ app, window }) => {
+  await openTicks(window);
   await expect.poll(() => tickCount(window)).toBeGreaterThan(0);
   process.kill(await serverPid(app));
   await expect(window.getByTestId("live-status")).toHaveText("reconnecting…");
@@ -64,8 +66,9 @@ test("Open in browser signs a browser in to the same ticking page, once", async 
   try {
     const tab = await (await browser.newContext()).newPage();
     await tab.goto(url);
-    await tab.waitForURL((u) => u.pathname === "/");
+    await tab.waitForURL((u) => u.pathname === "/projects");
     await expect(tab.getByTestId("health")).toHaveText(/ok/);
+    await openTicks(tab);
     const first = await tickCount(tab);
     await expect.poll(() => tickCount(tab), { timeout: 5000 }).toBeGreaterThan(first);
 

@@ -36,7 +36,9 @@ if (id === null) {
   root.render(<FixtureIndex ids={await window.loomFixtureIds} />);
 } else {
   try {
-    root.render(<FixtureFrame fixture={await loadFixture(id)} />);
+    const fixture = await loadFixture(id);
+    await fixture.setup?.();
+    root.render(<FixtureFrame fixture={fixture} />);
   } catch (error) {
     reportError(error);
   }
@@ -49,7 +51,11 @@ function FixtureFrame({ fixture }: { fixture: Fixture }) {
     });
   }, []);
   return (
-    <div data-fixture-frame className="bg-background p-4" style={{ width: fixture.width }}>
+    <div
+      data-fixture-frame
+      className={fixture.bleed ? "bg-background" : "bg-background p-4"}
+      style={{ width: fixture.width }}
+    >
       {fixture.render()}
     </div>
   );

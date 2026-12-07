@@ -41,6 +41,14 @@ function productionEnv(): Record<string, string> {
   return env;
 }
 
+/** Opens the ticks diagnostics page, which shows a live stream from the server. */
+export async function openTicks(page: Page): Promise<void> {
+  // Wait for the first load, whose redirect from / would otherwise win.
+  await page.getByTestId("health").waitFor();
+  await page.goto(new URL("/ticks?rate=5", page.url()).href);
+  await page.getByRole("heading", { name: "Ticks" }).waitFor();
+}
+
 /** The tick count on the page, once one is shown. */
 export async function tickCount(page: Page): Promise<number> {
   const output = page.getByTestId("tick-count");

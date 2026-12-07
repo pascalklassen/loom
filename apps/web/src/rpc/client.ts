@@ -11,10 +11,17 @@ import { ReconnectingSocket } from "./reconnecting-socket.ts";
 
 const httpLink = new HttpLink({ url: new URL("/rpc", location.href).href });
 
-const socket = new ReconnectingSocket(
-  `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
-);
-const webSocketLink = new WebSocketLink({ websocket: socket });
+// Opened by the first subscription, so a page that never subscribes (a
+// fixture, say) never connects.
+let webSocketLink: WebSocketLink<object> | undefined;
+function subscriptionLink(): WebSocketLink<object> {
+  webSocketLink ??= new WebSocketLink({
+    websocket: new ReconnectingSocket(
+      `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
+    ),
+  });
+  return webSocketLink;
+}
 
 /** Whether the procedure at `path` streams (its output is an event iterator). */
 function isSubscription(path: readonly string[]): boolean {
@@ -25,7 +32,7 @@ function isSubscription(path: readonly string[]): boolean {
 }
 
 export const client: ContractRouterClient<Contract> = createORPCClient(
-  new DynamicLink((_options, path) => (isSubscription(path) ? webSocketLink : httpLink)),
+  new DynamicLink((_options, path) => (isSubscription(path) ? subscriptionLink() : httpLink)),
 );
 
 /** Query and mutation options for TanStack Query. */

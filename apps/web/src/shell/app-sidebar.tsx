@@ -1,0 +1,72 @@
+import { Link } from "@tanstack/react-router";
+import { FolderGit2, MessageSquare, Settings } from "lucide-react";
+import type { ReactNode } from "react";
+import { placeholderProjects } from "./placeholder-data.ts";
+import { ServerStatus } from "./server-status.tsx";
+
+export function AppSidebar() {
+  return (
+    <nav
+      aria-label="Places"
+      className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+    >
+      <div className="px-4 pt-4 pb-3 text-sm font-semibold">Loom</div>
+      <div className="flex flex-1 flex-col gap-0.5 overflow-auto px-2">
+        <SidebarLink to="/projects" icon={<FolderGit2 />} exact>
+          Projects
+        </SidebarLink>
+        {placeholderProjects.map((project) => (
+          <div key={project.id} className="flex flex-col gap-0.5">
+            <Link
+              to="/projects/$projectId"
+              params={{ projectId: project.id }}
+              activeOptions={{ exact: true }}
+              className={`${linkClasses} pl-8`}
+            >
+              {project.name}
+            </Link>
+            {project.chats.map((chat) => (
+              <Link
+                key={chat.id}
+                to="/projects/$projectId/chats/$chatId"
+                params={{ projectId: project.id, chatId: chat.id }}
+                className={`${linkClasses} pl-8 text-muted-foreground`}
+              >
+                <MessageSquare />
+                <span className="truncate">{chat.title}</span>
+              </Link>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2 border-t border-sidebar-border p-2">
+        <SidebarLink to="/settings" icon={<Settings />}>
+          Settings
+        </SidebarLink>
+        <ServerStatus />
+      </div>
+    </nav>
+  );
+}
+
+const linkClasses =
+  "flex h-8 items-center gap-2 rounded-md px-2 text-row outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0";
+
+function SidebarLink({
+  to,
+  icon,
+  exact = false,
+  children,
+}: {
+  to: "/projects" | "/settings";
+  icon: ReactNode;
+  exact?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Link to={to} activeOptions={{ exact }} className={linkClasses}>
+      {icon}
+      {children}
+    </Link>
+  );
+}

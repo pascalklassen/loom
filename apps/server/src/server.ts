@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import { Credentials } from "./credentials.ts";
+import { openStores } from "./db/stores.ts";
 import { guards, type GuardEnv } from "./guards.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { Ticker } from "./ticker.ts";
@@ -17,6 +18,8 @@ import { loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
 export interface LoomServerOptions {
   /** 0 picks a free port. */
   port: number;
+  /** Holds loom.db and cache.db; created when missing. */
+  dataDir: string;
   /** The web build to serve. */
   webRoot: string;
   /** Origins accepted besides the server's own, such as a Vite dev server. Dev builds only. */
@@ -33,6 +36,10 @@ const publicRoutes = new Set(["GET /login", "HEAD /login", "GET /login.js", "POS
 
 export async function startLoomServer(options: LoomServerOptions): Promise<LoomServer> {
   const startedAt = performance.now();
+  const stores = openStores(options.dataDir);
+  if (stores.db.readOnly) {
+    console.error(`[server] ${stores.db.path} is from a newer Loom; opened read-only.`);
+  }
   const credentials = new Credentials();
   const ticker = new Ticker();
   const router = createRouter({ ticker, startedAt });
@@ -103,6 +110,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
         server.close(() => resolve());
         if ("closeAllConnections" in server) server.closeAllConnections();
       });
+      stores.close();
     },
   };
 }

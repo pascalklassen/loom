@@ -1,10 +1,27 @@
 // Bundles the server into one ESM file, dist/main.mjs, with its dependencies
 // inlined. Electron's utilityProcess and plain Node both run that file.
-// `--mode development` keeps dev-only flags such as --dev-origin.
+// `--mode development` keeps dev-only flags such as --dev-origin. The SQL
+// migrations are copied to dist/migrations, where src/db/stores.ts looks.
 
-import { defineConfig } from "vite";
+import { cpSync, globSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { defineConfig, type Plugin } from "vite";
+
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+const migrations: Plugin = {
+  name: "loom-migrations",
+  buildStart() {
+    for (const file of globSync("*.sql", { cwd: here("src/db/migrations/") }))
+      this.addWatchFile(here(`src/db/migrations/${file}`));
+  },
+  writeBundle() {
+    cpSync(here("src/db/migrations"), here("dist/migrations"), { recursive: true });
+  },
+};
 
 export default defineConfig(({ mode }) => ({
+  plugins: [migrations],
   define: { LOOM_DEV_BUILD: JSON.stringify(mode === "development") },
   ssr: { noExternal: true, target: "node" },
   build: {

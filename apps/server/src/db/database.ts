@@ -1,0 +1,209 @@
+// Loom's one wrapper around `node:sqlite` (docs/decisions/stack-and-tooling.md,
+// "Persistence"). It opens an authoritative database so that an older build
+// never damages a file a newer build wrote:
+//
+// - `user_version` is read before any other PRAGMA, because even turning on
+//   WAL changes a file;
+// - migrations are numbered SQL files that only add, each applied in a
+//   transaction that also raises `user_version`;
+// - a migration that an older build could not live with (it says
+//   `-- raises-write-floor`) raises the write floor in `loom_meta`. A build
+//   that meets a newer file keeps writing rows to it while it knows the
+//   floor, and opens it read-only once it doesn't.
+
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+
+export interface Migration {
+  /** 1, 2, 3, … with no gaps. It becomes `user_version`. */
+  version: number;
+  name: string;
+  sql: string;
+  /** Older builds may no longer write once this has run. */
+  raisesWriteFloor: boolean;
+}
+
+/** How a database was opened. */
+export type DatabaseMode =
+  /** Up to date with this build. */
+  | "current"
+  /** Written by a newer build whose write floor this build meets. */
+  | "newer-writable"
+  /** Written by a newer build this build must not write to. */
+  | "newer-read-only";
+
+export class ReadOnlyDatabaseError extends Error {
+  constructor(path: string) {
+    super(
+      `${path} was written by a newer version of Loom. This version can read it but not change it.`,
+    );
+    this.name = "ReadOnlyDatabaseError";
+  }
+}
+
+const migrationFile = /^(\d{4})-([a-z0-9-]+)\.sql$/;
+const floorMarker = /^--\s*raises-write-floor\s*$/m;
+
+/** Reads `NNNN-name.sql` files from `dir`, in order. Throws on a gap or a stray file. */
+export function readMigrations(dir: string): Migration[] {
+  const migrations = readdirSync(dir)
+    .filter((file) => file.endsWith(".sql"))
+    .toSorted()
+    .map((file, index): Migration => {
+      const match = migrationFile.exec(file);
+      if (!match) throw new Error(`Migration file names are NNNN-name.sql: ${file}`);
+      const version = Number(match[1]);
+      if (version !== index + 1) throw new Error(`Migration ${file} should be number ${index + 1}`);
+      const sql = readFileSync(join(dir, file), "utf8");
+      return { version, name: match[2]!, sql, raisesWriteFloor: floorMarker.test(sql) };
+    });
+  return migrations;
+}
+
+export interface OpenDatabaseOptions {
+  path: string;
+  migrations: readonly Migration[];
+}
+
+export class Database {
+  readonly path: string;
+  readonly mode: DatabaseMode;
+  /** The schema version in the file, which may be above this build's. */
+  readonly fileVersion: number;
+  readonly #db: DatabaseSync;
+
+  constructor(path: string, db: DatabaseSync, mode: DatabaseMode, fileVersion: number) {
+    this.path = path;
+    this.#db = db;
+    this.mode = mode;
+    this.fileVersion = fileVersion;
+  }
+
+  get readOnly(): boolean {
+    return this.mode === "newer-read-only";
+  }
+
+  all<T>(sql: string, ...params: SQLInputValue[]): T[] {
+    return this.#db.prepare(sql).all(...params) as T[];
+  }
+
+  get<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
+    return this.#db.prepare(sql).get(...params) as T | undefined;
+  }
+
+  /**
+   * Runs `fn` in one write transaction. Throws `ReadOnlyDatabaseError` without
+   * calling `fn` when this build must not write.
+   */
+  write<T>(fn: (tx: WriteTransaction) => T): T {
+    if (this.readOnly) throw new ReadOnlyDatabaseError(this.path);
+    return transaction(this.#db, () =>
+      fn({
+        run: (sql, ...params) => {
+          this.#db.prepare(sql).run(...params);
+        },
+        all: (sql, ...params) => this.all(sql, ...params),
+        get: (sql, ...params) => this.get(sql, ...params),
+      }),
+    );
+  }
+
+  close(): void {
+    if (this.#db.isOpen) this.#db.close();
+  }
+}
+
+export interface WriteTransaction {
+  run(sql: string, ...params: SQLInputValue[]): void;
+  all<T>(sql: string, ...params: SQLInputValue[]): T[];
+  get<T>(sql: string, ...params: SQLInputValue[]): T | undefined;
+}
+
+/** Opens (creating if missing) and migrates an authoritative database. */
+export function openDatabase({ path, migrations }: OpenDatabaseOptions): Database {
+  const known = migrations.length;
+  migrations.forEach((migration, index) => {
+    if (migration.version !== index + 1) throw new Error("Migrations must be numbered 1, 2, 3, …");
+  });
+
+  let db = new DatabaseSync(path);
+  let fileVersion: number;
+  let floor: number;
+  try {
+    // First, before any PRAGMA that could change the file.
+    fileVersion = readUserVersion(db);
+    floor = readWriteFloor(db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+
+  if (fileVersion > known && floor > known) {
+    db.close();
+    db = new DatabaseSync(path, { readOnly: true });
+    applyConnectionPragmas(db);
+    return new Database(path, db, "newer-read-only", fileVersion);
+  }
+
+  try {
+    // Changes the file, so only now. Already WAL in any file Loom wrote.
+    db.exec("PRAGMA journal_mode = WAL");
+    db.exec("PRAGMA synchronous = FULL");
+    applyConnectionPragmas(db);
+    if (fileVersion > known) return new Database(path, db, "newer-writable", fileVersion);
+
+    for (const migration of migrations.slice(fileVersion)) {
+      transaction(db, () => {
+        db.exec(migration.sql);
+        if (migration.raisesWriteFloor) writeWriteFloor(db, migration.version);
+        db.exec(`PRAGMA user_version = ${migration.version}`);
+      });
+    }
+    return new Database(path, db, "current", Math.max(fileVersion, known));
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+/** Settings of this connection only; none of them changes the file. */
+function applyConnectionPragmas(db: DatabaseSync): void {
+  db.exec("PRAGMA busy_timeout = 5000");
+  db.exec("PRAGMA foreign_keys = ON");
+}
+
+function readUserVersion(db: DatabaseSync): number {
+  const row = db.prepare("PRAGMA user_version").get() as { user_version: number } | undefined;
+  return row?.user_version ?? 0;
+}
+
+function readWriteFloor(db: DatabaseSync): number {
+  const table = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'loom_meta'")
+    .get();
+  if (!table) return 0;
+  const row = db.prepare("SELECT value FROM loom_meta WHERE key = 'write_floor'").get() as
+    | { value: string }
+    | undefined;
+  return row ? Number(row.value) : 0;
+}
+
+function writeWriteFloor(db: DatabaseSync, floor: number): void {
+  db.exec("CREATE TABLE IF NOT EXISTS loom_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+  db.prepare(
+    "INSERT INTO loom_meta (key, value) VALUES ('write_floor', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+  ).run(String(floor));
+}
+
+function transaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}

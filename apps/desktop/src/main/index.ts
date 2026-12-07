@@ -13,9 +13,14 @@ import { installShellUi } from "./shell-ui.ts";
 const devOrigin = process.env.LOOM_DEV_ORIGIN || undefined;
 const devServerPort = Number(process.env.LOOM_SERVER_PORT ?? 7420);
 
-// A separate profile, and with it a separate single-instance lock, for tests
-// that run beside a dev or installed Loom.
-if (process.env.LOOM_USER_DATA_DIR) app.setPath("userData", process.env.LOOM_USER_DATA_DIR);
+// The profile: Electron's own data and the server's databases. A dev build
+// keeps its own, so it never touches the installed app's Projects, and tests
+// name a fresh one. A separate profile also means a separate single-instance
+// lock, so each can run beside the others.
+app.setPath(
+  "userData",
+  process.env.LOOM_USER_DATA_DIR || join(app.getPath("appData"), devOrigin ? "Loom Dev" : "Loom"),
+);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -38,7 +43,11 @@ async function run(): Promise<void> {
   const server = new ServerHost({
     entry: createRequire(import.meta.url).resolve("@loom/server/main"),
     port: devOrigin ? devServerPort : 0,
-    extraArgs: devOrigin ? ["--dev-origin", devOrigin] : [],
+    extraArgs: [
+      "--data-dir",
+      app.getPath("userData"),
+      ...(devOrigin ? ["--dev-origin", devOrigin] : []),
+    ],
     onReady: async (info) => {
       appOrigin = devOrigin ?? `http://127.0.0.1:${info.port}`;
       await setSessionCookie(appOrigin, info);

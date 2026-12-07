@@ -9,6 +9,7 @@
 //                                        e.g. `pnpm dev --remoteDebuggingPort 9222`.
 
 import { spawn, spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
@@ -20,7 +21,8 @@ const sets = {
   web: [
     {
       name: "server",
-      command: `node --watch apps/server/src/main.ts --port ${serverPort} --dev-origin ${devOrigin}`,
+      // The data folder `pnpm dev` uses too (apps/desktop, main/index.ts).
+      command: `node --watch apps/server/src/main.ts --port ${serverPort} --dev-origin ${devOrigin} --data-dir "${devDataDir()}"`,
     },
     { name: "web", command: "pnpm --filter @loom/web dev" },
   ],
@@ -33,6 +35,18 @@ const sets = {
     },
   ],
 };
+
+/** Electron's appData folder, plus "Loom Dev". */
+function devDataDir() {
+  const home = homedir();
+  const appData =
+    process.platform === "win32"
+      ? (process.env.APPDATA ?? join(home, "AppData", "Roaming"))
+      : process.platform === "darwin"
+        ? join(home, "Library", "Application Support")
+        : (process.env.XDG_CONFIG_HOME ?? join(home, ".config"));
+  return join(appData, "Loom Dev");
+}
 
 const which = process.argv[2] ?? "web";
 const set = sets[which];

@@ -2,7 +2,10 @@
 // HTTP requests whose Host and Origin headers a test controls.
 
 import { fork, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serverToHost, type ServerToHost } from "@loom/contract";
 
@@ -12,6 +15,8 @@ export interface SpawnedServer {
   origin: string;
   cookie: string;
   child: ChildProcess;
+  /** The server's data folder. */
+  dataDir: string;
   /** Asks the server for a login code, as Electron main does. */
   loginCode(): Promise<string>;
   stop(): Promise<void>;
@@ -19,8 +24,19 @@ export interface SpawnedServer {
 
 const entry = fileURLToPath(new URL("../main.ts", import.meta.url));
 
-export async function spawnServer(args: string[] = []): Promise<SpawnedServer> {
-  const child = fork(entry, ["--port", "0", ...args], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
+/**
+ * Starts the server with a new, empty data folder unless `dataDir` names one.
+ * `stop()` deletes a folder it made.
+ */
+export async function spawnServer(
+  args: string[] = [],
+  options: { dataDir?: string } = {},
+): Promise<SpawnedServer> {
+  const ownsDataDir = options.dataDir === undefined;
+  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "loom-server-"));
+  const child = fork(entry, ["--port", "0", "--data-dir", dataDir, ...args], {
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+  });
   let stderr = "";
   child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
   const messages = (async function* () {
@@ -53,6 +69,7 @@ export async function spawnServer(args: string[] = []): Promise<SpawnedServer> {
     origin: `http://127.0.0.1:${port}`,
     cookie: `loom_session_${port}=${secret}`,
     child,
+    dataDir,
     async loginCode() {
       const requestId = String((requests += 1));
       child.send({ type: "login-code", requestId });
@@ -64,10 +81,12 @@ export async function spawnServer(args: string[] = []): Promise<SpawnedServer> {
       }
     },
     async stop() {
-      if (child.exitCode !== null) return;
-      const exited = new Promise((resolve) => child.once("exit", resolve));
-      child.kill();
-      await exited;
+      if (child.exitCode === null) {
+        const exited = new Promise((resolve) => child.once("exit", resolve));
+        child.kill();
+        await exited;
+      }
+      if (ownsDataDir) rmSync(dataDir, { recursive: true, force: true });
     },
   };
 }

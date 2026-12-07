@@ -1,0 +1,166 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { openCacheDatabase } from "./cache-database.ts";
+import { openDatabase, ReadOnlyDatabaseError, type Migration } from "./database.ts";
+import { loomMigrations, openStores } from "./stores.ts";
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "loom-db-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const v1: Migration = {
+  version: 1,
+  name: "notes",
+  sql: "CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL);",
+  raisesWriteFloor: false,
+};
+const v2: Migration = {
+  version: 2,
+  name: "notes-pinned",
+  sql: "ALTER TABLE notes ADD COLUMN pinned INTEGER;",
+  raisesWriteFloor: false,
+};
+const v3Floor: Migration = {
+  version: 3,
+  name: "notes-owner",
+  sql: "-- raises-write-floor\nCREATE TABLE owners (id INTEGER PRIMARY KEY);",
+  raisesWriteFloor: true,
+};
+
+/** Every table, column and the version, to compare whole schemas. */
+function schemaOf(path: string): unknown {
+  const raw = new DatabaseSync(path, { readOnly: true });
+  const result = {
+    version: raw.prepare("PRAGMA user_version").get(),
+    tables: raw.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all(),
+  };
+  raw.close();
+  return result;
+}
+
+test("a new file is migrated to the latest version, in WAL", () => {
+  const path = join(dir, "loom.db");
+  const db = openDatabase({ path, migrations: [v1, v2] });
+  expect(db.mode).toBe("current");
+  db.write((tx) => tx.run("INSERT INTO notes (body, pinned) VALUES (?, ?)", "hi", 1));
+  expect(db.all("SELECT body, pinned FROM notes")).toEqual([{ body: "hi", pinned: 1 }]);
+  expect(db.get("PRAGMA journal_mode")).toEqual({ journal_mode: "wal" });
+  db.close();
+  expect(schemaOf(path)).toMatchObject({ version: { user_version: 2 } });
+});
+
+test("running migrations twice changes nothing", () => {
+  const path = join(dir, "loom.db");
+  openDatabase({ path, migrations: [v1, v2] }).close();
+  const before = schemaOf(path);
+  const again = openDatabase({ path, migrations: [v1, v2] });
+  expect(again.mode).toBe("current");
+  again.close();
+  expect(schemaOf(path)).toEqual(before);
+});
+
+test("an older file is brought up to date and keeps its rows", () => {
+  const path = join(dir, "loom.db");
+  const old = openDatabase({ path, migrations: [v1] });
+  old.write((tx) => tx.run("INSERT INTO notes (body) VALUES ('kept')"));
+  old.close();
+  const db = openDatabase({ path, migrations: [v1, v2] });
+  expect(db.all("SELECT body, pinned FROM notes")).toEqual([{ body: "kept", pinned: null }]);
+  db.close();
+});
+
+test("a file stamped with a newer version opens read-only", () => {
+  const path = join(dir, "loom.db");
+  openDatabase({ path, migrations: [v1, v2, v3Floor] }).close();
+  const before = readFileSync(path);
+
+  const older = openDatabase({ path, migrations: [v1, v2] });
+  expect(older.mode).toBe("newer-read-only");
+  expect(older.fileVersion).toBe(3);
+  expect(older.all("SELECT * FROM notes")).toEqual([]);
+  expect(() => older.write((tx) => tx.run("INSERT INTO notes (body) VALUES ('x')"))).toThrow(
+    ReadOnlyDatabaseError,
+  );
+  older.close();
+  // Nothing about the file changed, not even its journal mode.
+  expect(readFileSync(path).equals(before)).toBe(true);
+});
+
+test("a newer file whose write floor this build meets stays writable", () => {
+  const path = join(dir, "loom.db");
+  openDatabase({ path, migrations: [v1, v2] }).close();
+  // A build that knows only v1 meets a v2 file whose floor is still 0.
+  const older = openDatabase({ path, migrations: [v1] });
+  expect(older.mode).toBe("newer-writable");
+  older.write((tx) => tx.run("INSERT INTO notes (body) VALUES ('from the older build')"));
+  older.close();
+  const newer = openDatabase({ path, migrations: [v1, v2] });
+  expect(newer.all("SELECT body FROM notes")).toEqual([{ body: "from the older build" }]);
+  expect(newer.fileVersion).toBe(2);
+  newer.close();
+});
+
+test("a failed migration leaves the file at the last good version", () => {
+  const path = join(dir, "loom.db");
+  const broken: Migration = { ...v2, sql: "ALTER TABLE nope ADD COLUMN x INTEGER;" };
+  expect(() => openDatabase({ path, migrations: [v1, broken] })).toThrow(/no such table/);
+  expect(schemaOf(path)).toMatchObject({ version: { user_version: 1 } });
+});
+
+test("deleting the cache database loses no data", () => {
+  const first = openStores(dir);
+  first.db.write((tx) =>
+    tx.run(
+      "INSERT INTO projects (id, name, path, path_key, base_branch, added_at) VALUES ('p', 'p', 'C:/p', 'c:/p', 'main', 1)",
+    ),
+  );
+  first.cache.write((tx) =>
+    tx.run("INSERT INTO cache_entries (key, value, updated_at) VALUES ('k', 'v', 1)"),
+  );
+  first.close();
+
+  for (const file of readdirSync(dir).filter((name) => name.startsWith("cache.db"))) {
+    rmSync(join(dir, file));
+  }
+  const second = openStores(dir);
+  expect(second.db.all("SELECT id FROM projects")).toEqual([{ id: "p" }]);
+  expect(second.cache.all("SELECT * FROM cache_entries")).toEqual([]);
+  second.close();
+  expect(existsSync(join(dir, "cache.db"))).toBe(true);
+});
+
+test("a cache from another version or a damaged cache starts empty", () => {
+  const path = join(dir, "cache.db");
+  const schema = "CREATE TABLE things (id TEXT PRIMARY KEY);";
+  const v1Cache = openCacheDatabase({ path, version: 1, schema });
+  v1Cache.write((tx) => tx.run("INSERT INTO things VALUES ('a')"));
+  v1Cache.close();
+
+  const v2Cache = openCacheDatabase({ path, version: 2, schema });
+  expect(v2Cache.all("SELECT * FROM things")).toEqual([]);
+  v2Cache.close();
+
+  rmSync(path + "-wal", { force: true });
+  rmSync(path + "-shm", { force: true });
+  writeFileSync(
+    path,
+    "this is not a database, it is a sentence of more than 100 bytes. ".repeat(4),
+  );
+  const repaired = openCacheDatabase({ path, version: 2, schema });
+  expect(repaired.all("SELECT * FROM things")).toEqual([]);
+  repaired.close();
+});
+
+test("Loom's own migrations only add", () => {
+  const removing = loomMigrations()
+    .filter((migration) => /\b(DROP|RENAME)\b/i.test(migration.sql.replaceAll(/--.*$/gm, "")))
+    .map((migration) => migration.name);
+  expect(removing).toEqual([]);
+});

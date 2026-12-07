@@ -1,7 +1,9 @@
 // The one entry of the Loom server, the same under Electron's utilityProcess
 // and plain Node.
 //
-//   main [--port <n>] [--web-root <dir>] [--dev-origin <origin>]...
+//   main [--port <n>] [--data-dir <dir>] [--web-root <dir>] [--dev-origin <origin>]...
+//
+// The data folder holds loom.db and cache.db; it defaults to the desktop app's.
 //
 // Under a parent (Electron `parentPort`, or Node IPC) it reports
 // `{type: "ready", port, secret}` and answers login-code requests. Without one
@@ -10,6 +12,7 @@
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { hostToServer, type ServerToHost } from "@loom/contract";
+import { defaultDataDir } from "./data-dir.ts";
 import { startLoomServer } from "./server.ts";
 
 /** Replaced with `false` in production builds; source runs count as dev. */
@@ -24,6 +27,7 @@ interface ElectronParentPort {
 const { values } = parseArgs({
   options: {
     port: { type: "string", default: "0" },
+    "data-dir": { type: "string" },
     "web-root": { type: "string" },
     "dev-origin": { type: "string", multiple: true, default: [] },
   },
@@ -41,6 +45,7 @@ for (const origin of devOrigins) {
 
 const server = await startLoomServer({
   port,
+  dataDir: values["data-dir"] ?? defaultDataDir(),
   webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
   extraOrigins: devOrigins,
 });

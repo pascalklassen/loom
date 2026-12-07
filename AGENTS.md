@@ -11,6 +11,11 @@ retired and is not a source.
 To start or continue build work, open `docs/plan/README.md`. It names the
 current phase and how to work it.
 
+## UI work
+
+Before building or changing a screen, a component or its copy, read
+`docs/STYLEGUIDE.md`.
+
 ## Before you change something, read its decision
 
 - Processes, packages, the server entry, the contract, transport →

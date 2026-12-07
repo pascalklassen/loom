@@ -16,5 +16,33 @@
       }
     ]
   },
-  "ignorePatterns": ["**/routeTree.gen.ts"]
+  "ignorePatterns": ["**/routeTree.gen.ts"],
+  "jsPlugins": ["@shadcn/lint"],
+  "settings": {
+    "shadcn": {
+      "ui": "@loom/ui/components",
+      "themeImports": ["^@loom/ui/"],
+      "note": "Restyle a primitive by adding a named variant in packages/ui/src/components, with a comment naming the one place it is for (docs/decisions/ui-and-editor.md). Colour values live only in packages/ui/src/styles/tokens.css."
+    }
+  },
+  "overrides": [
+    {
+      "files": ["apps/web/src/**/*.tsx", "packages/ui/src/**/*.tsx"],
+      "rules": {
+        "shadcn/no-restyle": [
+          "error",
+          {
+            "allow": ["layout"]
+          }
+        ],
+        "shadcn/no-raw-colors": "error"
+      }
+    },
+    {
+      "files": ["packages/ui/src/components/**"],
+      "rules": {
+        "shadcn/no-restyle": "off"
+      }
+    }
+  ]
 }

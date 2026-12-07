@@ -1,0 +1,128 @@
+// Runs the Loom server in a utilityProcess: start it, learn its port and
+// launch secret, restart it with backoff when it dies, stop it on quit
+// (docs/decisions/one-wire.md). Main holds no domain logic; it only keeps the
+// server alive and hands its credential to the window.
+
+import { randomUUID } from "node:crypto";
+import { utilityProcess, type UtilityProcess } from "electron";
+import { serverToHost, type HostToServer, type ServerToHost } from "@loom/contract";
+
+export interface ServerInfo {
+  port: number;
+  secret: string;
+}
+
+export interface ServerHostOptions {
+  /** The server's built entry. */
+  entry: string;
+  /** 0 picks a free port; restarts reuse the port the first start got. */
+  port: number;
+  extraArgs: readonly string[];
+  /** Called after every start, the first included, before anything else talks to it. */
+  onReady: (info: ServerInfo) => Promise<void> | void;
+}
+
+export class ServerHost {
+  readonly #options: ServerHostOptions;
+  #child: UtilityProcess | null = null;
+  #port: number;
+  #stopping = false;
+  #failures = 0;
+  #firstReady: ((info: ServerInfo) => void) | null = null;
+  readonly #pending = new Map<string, (message: ServerToHost) => void>();
+
+  constructor(options: ServerHostOptions) {
+    this.#options = options;
+    this.#port = options.port;
+  }
+
+  /**
+   * Starts the server, retrying with backoff until one start succeeds.
+   * Resolves at the first ready; later crashes restart it in the background.
+   */
+  run(): Promise<ServerInfo> {
+    return new Promise((resolve) => {
+      this.#firstReady = resolve;
+      this.#start().catch(() => {
+        // The exit handler logs the failure and schedules the retry.
+      });
+    });
+  }
+
+  #start(): Promise<ServerInfo> {
+    return new Promise((resolve, reject) => {
+      const child = utilityProcess.fork(
+        this.#options.entry,
+        ["--port", String(this.#port), ...this.#options.extraArgs],
+        { serviceName: "Loom server", stdio: "pipe" },
+      );
+      this.#child = child;
+      child.stdout?.on("data", (chunk) => process.stdout.write(`[server] ${chunk}`));
+      child.stderr?.on("data", (chunk) => process.stderr.write(`[server] ${chunk}`));
+
+      let ready = false;
+      child.on("message", (data: unknown) => {
+        const message = serverToHost.safeParse(data);
+        if (!message.success) return;
+        if (message.data.type === "ready") {
+          ready = true;
+          this.#port = message.data.port;
+          const info = { port: message.data.port, secret: message.data.secret };
+          void Promise.resolve(this.#options.onReady(info)).then(() => {
+            this.#failures = 0;
+            this.#firstReady?.(info);
+            this.#firstReady = null;
+            resolve(info);
+          }, reject);
+        } else {
+          this.#pending.get(message.data.requestId)?.(message.data);
+        }
+      });
+      child.on("exit", (code) => {
+        if (this.#child === child) this.#child = null;
+        if (!ready) reject(new Error(`The server exited with ${code} before it was ready`));
+        if (!this.#stopping) this.#restartLater(code);
+      });
+    });
+  }
+
+  /** A one-time login code for "Open in browser". */
+  loginCode(): Promise<string> {
+    const child = this.#child;
+    if (!child) return Promise.reject(new Error("The server is not running"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#pending.delete(requestId);
+        reject(new Error("The server did not answer"));
+      }, 5000);
+      this.#pending.set(requestId, (message) => {
+        clearTimeout(timer);
+        this.#pending.delete(requestId);
+        if (message.type === "login-code") resolve(message.code);
+      });
+      const request: HostToServer = { type: "login-code", requestId };
+      // A UtilityProcess port, not a window: there is no target origin.
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin
+      child.postMessage(request);
+    });
+  }
+
+  stop(): void {
+    this.#stopping = true;
+    this.#child?.kill();
+    this.#child = null;
+  }
+
+  #restartLater(code: number): void {
+    const delay = Math.min(250 * 2 ** this.#failures, 10_000);
+    this.#failures += 1;
+    console.error(`[desktop] The server exited with ${code}; restarting in ${delay} ms`);
+    setTimeout(() => {
+      if (this.#stopping) return;
+      this.#start().catch(() => {
+        // As in run(): the exit handler has it.
+      });
+    }, delay);
+  }
+}

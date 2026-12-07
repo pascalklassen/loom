@@ -4,10 +4,11 @@
 //   node tools/scripts/dev.mjs web       server (from source) + Vite; sign in
 //                                        with the link the server prints
 //   node tools/scripts/dev.mjs desktop   server dev build (watch) + Vite +
-//                                        Electron, which starts the server
+//                                        Electron, which starts the server.
+//                                        Further arguments go to electron-vite,
+//                                        e.g. `pnpm dev --remoteDebuggingPort 9222`.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
@@ -26,7 +27,10 @@ const sets = {
   desktop: [
     { name: "server", command: "pnpm --filter @loom/server dev" },
     { name: "web", command: "pnpm --filter @loom/web dev" },
-    { name: "desktop", command: "pnpm --filter @loom/desktop dev" },
+    {
+      name: "desktop",
+      command: ["pnpm --filter @loom/desktop dev", ...process.argv.slice(3)].join(" "),
+    },
   ],
 };
 
@@ -38,16 +42,14 @@ if (!set) {
 }
 
 if (which === "desktop") {
-  // Electron forks the server's dev build; build it once before watching.
-  const built = join(repoRoot, "apps", "server", "dist", "main.mjs");
-  if (!existsSync(built)) {
-    const result = spawnSync("pnpm --filter @loom/server build:dev", {
-      cwd: repoRoot,
-      stdio: "inherit",
-      shell: true,
-    });
-    if (result.status !== 0) process.exit(result.status ?? 1);
-  }
+  // Electron forks the server's built entry. Build it in dev mode before
+  // Electron starts; a production build would refuse --dev-origin.
+  const result = spawnSync("pnpm --filter @loom/server build:dev", {
+    cwd: repoRoot,
+    stdio: "inherit",
+    shell: true,
+  });
+  if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
 const env = { ...process.env, LOOM_SERVER_PORT: serverPort, LOOM_DEV_ORIGIN: devOrigin };

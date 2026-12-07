@@ -2,10 +2,11 @@ import { defineFixture } from "@loom/ui/lib/fixture";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { createAppRouter } from "../router.ts";
+import { usePaletteStore } from "../palette/palette-store.ts";
 import { orpc } from "../rpc/client.ts";
 
 /** The whole app at `url`, with no server: health is seeded and never fetched. */
-function shellAt(url: string, width: number) {
+function shellAt(url: string, width: number, options: { paletteOpen?: boolean } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
   });
@@ -21,7 +22,10 @@ function shellAt(url: string, width: number) {
   return defineFixture({
     width,
     bleed: true,
-    setup: () => router.load(),
+    setup: async () => {
+      await router.load();
+      usePaletteStore.getState().setOpen(options.paletteOpen ?? false);
+    },
     render: () => (
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
@@ -32,3 +36,4 @@ function shellAt(url: string, width: number) {
 
 export const projects = shellAt("/projects", 1000);
 export const projectWithBeside = shellAt("/projects/loom?beside=chat:c1", 1200);
+export const paletteOpen = shellAt("/projects/loom?beside=chat:c1", 1200, { paletteOpen: true });

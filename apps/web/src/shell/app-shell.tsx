@@ -8,6 +8,7 @@ import {
 } from "@loom/ui/components/resizable";
 import { Toaster } from "@loom/ui/components/sonner";
 import type { ReactNode } from "react";
+import { CommandPalette } from "../palette/command-palette.tsx";
 import type { BesideTarget } from "../search.ts";
 import { AppSidebar } from "./app-sidebar.tsx";
 import { BesidePane } from "./beside-pane.tsx";
@@ -41,6 +42,7 @@ export function AppShell({ beside, children }: { beside?: BesideTarget; children
           </>
         )}
       </ResizablePanelGroup>
+      <CommandPalette />
       <Toaster />
     </div>
   );

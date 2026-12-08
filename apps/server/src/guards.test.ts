@@ -90,6 +90,19 @@ describe("credential", () => {
     expect((await rawRequest(server.port, { path: "/ws", headers: upgrade })).status).toBe(401);
   });
 
+  test("a page load without one gets 401 with a page that checks from inside the site", async () => {
+    const page = await rawRequest(server.port, {
+      path: "/needs-you",
+      headers: { "sec-fetch-dest": "document", accept: "text/html" },
+    });
+    expect(page.status).toBe(401);
+    expect(page.headers["content-type"]).toMatch(/^text\/html/);
+    expect(page.body).toContain('<script type="module" src="/relaunch.js">');
+    const script = await rawRequest(server.port, { path: "/relaunch.js" });
+    expect(script.status).toBe(200);
+    expect(script.body).toContain('fetch("/auth/status")');
+  });
+
   test("a wrong cookie or token gets 401", async () => {
     const origin = server.origin;
     const wrongCookie = { origin, cookie: `loom_session_${server.port}=nope` };

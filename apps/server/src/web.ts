@@ -113,3 +113,46 @@ if (said.signedIn) {
   }
 }
 `;
+
+/**
+ * A page load without a credential (loopback-security.md, "Arriving from
+ * outside"). Opened from outside the site, such as the installed app's icon,
+ * the page arrives without the SameSite=Strict cookie; asked from here, the
+ * server sees it. Signed in after all, the page opens itself again from
+ * inside, with the cookie. Otherwise it says so.
+ */
+export const notSignedInPage = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Loom</title>
+    <script type="module" src="/relaunch.js"></script>
+  </head>
+  <body>
+    <p id="status">Not signed in.</p>
+  </body>
+</html>
+`;
+
+export const relaunchScript = `const status = document.getElementById("status");
+const said = await fetch("/auth/status")
+  .then((response) => response.json())
+  .catch(() => null);
+const key = "loom-relaunched-at";
+let last = 0;
+try {
+  last = Number(sessionStorage.getItem(key) ?? 0);
+} catch {}
+// Once in ten seconds at most, so a cookie that still doesn't come can't loop.
+if (said?.signedIn && Date.now() - last > 10000) {
+  try {
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch {}
+  location.replace(location.href);
+} else {
+  status.textContent = said?.signedIn
+    ? "Loom couldn't open this page. Reload to try again."
+    : "Not signed in. Open a new sign-in link from Loom: Settings, then Devices.";
+}
+`;

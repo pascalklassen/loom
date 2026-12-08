@@ -104,3 +104,27 @@ test("Chrome finds Loom installable, and its service worker caches nothing", asy
     await browser.close();
   }
 });
+
+test("a page opened from outside the site, as the installed app's icon does, opens signed in", async ({
+  app,
+  window,
+}) => {
+  await window.getByTestId("health").filter({ hasText: "Server ok" }).waitFor();
+  const { browser, tab } = await openBrowserTab(app, phone);
+  try {
+    // A link on a page of no site: following it is a cross-site navigation,
+    // so the SameSite=Strict cookie stays behind, as on an Android launch.
+    const target = new URL("/needs-you", tab.url()).href;
+    await tab.goto("about:blank");
+    await tab.setContent(`<a href="${target}">Loom</a>`);
+    await tab.getByRole("link", { name: "Loom" }).tap();
+    await expect(tab.getByRole("heading", { name: "Needs you", level: 1 })).toBeVisible();
+
+    // A browser that isn't signed in still hears so.
+    const stranger = await (await browser.newContext(phone)).newPage();
+    await stranger.goto(target);
+    await expect(stranger.getByText(/^Not signed in\. Open a new sign-in link/)).toBeVisible();
+  } finally {
+    await browser.close();
+  }
+});

@@ -6,6 +6,7 @@ import type { MiddlewareHandler } from "hono";
 import type { Credentials } from "./credentials.ts";
 import type { Caller } from "./router.ts";
 import { sourceOf } from "./source-class.ts";
+import { notSignedInPage } from "./web.ts";
 
 export interface GuardEnv {
   Variables: { caller: Caller | null };
@@ -62,6 +63,11 @@ export function guards(options: GuardOptions): MiddlewareHandler<GuardEnv> {
       from,
     );
     if (!caller && !options.isPublic(c.req.method, c.req.path)) {
+      // A page load may only lack the cookie because it came from outside
+      // the site; its page finds out (web.ts, notSignedInPage).
+      if (c.req.method === "GET" && c.req.header("sec-fetch-dest") === "document") {
+        return c.html(notSignedInPage, 401);
+      }
       return c.text("Not signed in", 401);
     }
     c.set("caller", caller);

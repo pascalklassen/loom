@@ -34,7 +34,14 @@ import { createRouter, type RpcContext } from "./router.ts";
 import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
 import { Ticker } from "./ticker.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
-import { installFiles, loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
+import {
+  installFiles,
+  loginPage,
+  loginScript,
+  relaunchScript,
+  securityHeaders,
+  serveWeb,
+} from "./web.ts";
 
 export interface LoomServerOptions {
   /** 0 picks a free port. */
@@ -75,6 +82,7 @@ const publicRoutes = new Set([
   "GET /login",
   "HEAD /login",
   "GET /login.js",
+  "GET /relaunch.js",
   "GET /auth/status",
   "POST /auth/exchange",
   // The installable app's own files (loopback-security.md): a browser fetches
@@ -200,6 +208,9 @@ async function startClaimed(
   app.get("/login", (c) => c.html(loginPage));
   app.get("/login.js", (c) =>
     c.body(loginScript, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
+  );
+  app.get("/relaunch.js", (c) =>
+    c.body(relaunchScript, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
   );
   // The sign-in page asks this first: a browser already signed in keeps its
   // Device and leaves the code unspent.

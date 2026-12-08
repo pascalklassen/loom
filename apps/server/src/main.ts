@@ -95,10 +95,10 @@ if (send) {
   process.on("disconnect", () => void shutdown());
   send({ type: "ready", port: server.port, secret: server.credentials.secret });
 } else {
-  const code = server.credentials.issueLoginCode();
+  const { code } = server.credentials.issueLinkCode();
   const origin = devOrigins[0] ?? `http://127.0.0.1:${server.port}`;
   console.log(`Loom server listening on http://127.0.0.1:${server.port}`);
-  console.log(`Sign in within 60 s: ${origin}/login#${code}`);
+  console.log(`Sign in within 10 minutes: ${origin}/login#${code}`);
 }
 
 process.on("SIGINT", () => void shutdown());

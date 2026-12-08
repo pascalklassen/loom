@@ -4,7 +4,9 @@
 
 import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
+import type { Credentials } from "./credentials.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
+import { DeviceError, type Devices } from "./devices/devices.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
@@ -15,6 +17,8 @@ import type { Ticker } from "./ticker.ts";
 /** Who is calling. Set from the credential, never from params. */
 export interface Caller {
   kind: CallerKind;
+  /** The Device a browser signed in as; absent for the desktop window and the CLI. */
+  deviceId?: string;
 }
 
 export interface RpcContext {
@@ -28,6 +32,10 @@ export interface RouterDeps {
   settings: SettingsStore;
   tasks: Tasks;
   doctor: Doctor;
+  devices: Devices;
+  credentials: Credentials;
+  /** Where sign-in links point: the first public origin, else the server's own. */
+  linkOrigin: () => string;
   startedAt: number;
 }
 
@@ -67,6 +75,9 @@ const base = implement(contract)
       if (error instanceof TaskError) {
         throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });
       }
+      if (error instanceof DeviceError) {
+        throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });
+      }
       if (error instanceof ReadOnlyDatabaseError) {
         throw new ORPCError("PRECONDITION_FAILED", { message: error.message });
       }
@@ -81,6 +92,9 @@ export function createRouter({
   settings,
   tasks,
   doctor,
+  devices,
+  credentials,
+  linkOrigin,
   startedAt,
 }: RouterDeps) {
   return base.router({
@@ -97,6 +111,23 @@ export function createRouter({
     doctor: {
       run: base.doctor.run.handler(() => doctor.run()),
       fix: base.doctor.fix.handler(({ input }) => doctor.fix(input.action)),
+    },
+    device: {
+      list: base.device.list.handler(({ lastEventId, signal }) =>
+        devices.live.follow(lastEventId, signal),
+      ),
+      self: base.device.self.handler(({ context }) => ({
+        deviceId: context.caller.deviceId ?? null,
+      })),
+      rename: base.device.rename.handler(({ input }) => devices.rename(input.id, input.name)),
+      revoke: base.device.revoke.handler(({ input }) => {
+        devices.revoke(input.id);
+        return { id: input.id };
+      }),
+      link: base.device.link.handler(() => {
+        const { code, expiresAt } = credentials.issueLinkCode();
+        return { url: `${linkOrigin()}/login#${code}`, expiresAt };
+      }),
     },
     project: {
       list: base.project.list.handler(({ lastEventId, signal }) =>

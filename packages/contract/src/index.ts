@@ -1,3 +1,4 @@
+import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
@@ -12,6 +13,7 @@ export const contractVersion = 0;
 export const contract = defineContract({
   system,
   doctor: doctorContract,
+  device: deviceContract,
   project: projectContract,
   session: sessionContract,
   settings: settingsContract,
@@ -20,6 +22,7 @@ export const contract = defineContract({
 export type Contract = typeof contract;
 
 export * from "./agent.ts";
+export * from "./device.ts";
 export * from "./doctor.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";

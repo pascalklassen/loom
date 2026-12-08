@@ -3,6 +3,7 @@ import { Input } from "@loom/ui/components/input";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import type { Settings } from "@loom/contract";
+import { DevicesSection } from "../settings/devices-section.tsx";
 import { KeybindingsEditor } from "../settings/keybindings-editor.tsx";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
 import { PlaceholderPage } from "../shell/placeholder-page.tsx";
@@ -61,6 +62,7 @@ function SettingsPage() {
               onChange={(keybindings) => save({ keybindings })}
             />
           </section>
+          <DevicesSection />
         </>
       )}
     </PlaceholderPage>

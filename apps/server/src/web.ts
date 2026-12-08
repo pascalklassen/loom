@@ -55,7 +55,11 @@ export function serveWeb(root: string): MiddlewareHandler {
   };
 }
 
-/** `/login#<code>`: posts the code to `/auth/exchange`, then opens the app. */
+/**
+ * `/login#<code>`: names the server, then posts the code to `/auth/exchange`
+ * and opens the app. A browser already signed in opens the app at once and
+ * leaves the code unspent.
+ */
 export const loginPage = `<!doctype html>
 <html lang="en">
   <head>
@@ -72,15 +76,26 @@ export const loginPage = `<!doctype html>
 
 export const loginScript = `const code = location.hash.slice(1);
 history.replaceState(null, "", "/login");
-const response = await fetch("/auth/exchange", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ code }),
-});
-if (response.ok) {
+const status = document.getElementById("status");
+const said = await fetch("/auth/status")
+  .then((response) => response.json())
+  .catch(() => ({ server: "Loom", signedIn: false }));
+if (said.signedIn) {
+  status.textContent = "This browser is already signed in to " + said.server + ". Opening it…";
   location.replace("/");
 } else {
-  document.getElementById("status").textContent =
-    "This sign-in link was already used or has expired. Open a new one from Loom.";
+  status.textContent = "Signing in to " + said.server + "…";
+  const response = await fetch("/auth/exchange", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  if (response.ok) {
+    location.replace("/");
+  } else {
+    status.textContent =
+      "This sign-in link for " + said.server + " was already used or has expired. " +
+      "Make a new one in Loom: Settings, then Devices.";
+  }
 }
 `;

@@ -1,0 +1,168 @@
+// Devices (plan step 6.2, docs/decisions/loopback-security.md, "Credentials"):
+// every browser sign-in makes one. The cookie carries a 256-bit token; the
+// table keeps only its SHA-256 hash, so a copy of loom.db signs nobody in.
+// Revoking or expiring a Device deletes its row and tells listeners, which
+// close its sockets.
+
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { deviceExpiryMs, type Device } from "@loom/contract";
+import type { Database } from "../db/database.ts";
+import { LiveList } from "../live-list.ts";
+
+/** A request the server refuses, with a message fit to show the person. */
+export class DeviceError extends Error {
+  readonly reason: "not-found";
+
+  constructor(reason: DeviceError["reason"], message: string) {
+    super(message);
+    this.name = "DeviceError";
+    this.reason = reason;
+  }
+}
+
+interface DeviceRow {
+  id: string;
+  name: string;
+  token_hash: string;
+  signed_in_at: number;
+  last_seen_at: number;
+  last_seen_from: string | null;
+}
+
+const fromRow = (row: DeviceRow): Device => ({
+  id: row.id,
+  name: row.name,
+  signedInAt: row.signed_in_at,
+  lastSeenAt: row.last_seen_at,
+  lastSeenFrom: row.last_seen_from,
+});
+
+/** Last-seen times move in steps this coarse, so a busy Device doesn't write on every call. */
+const touchIntervalMs = 60_000;
+
+export class Devices {
+  readonly #db: Database;
+  readonly #now: () => number;
+  readonly #removedListeners = new Set<(id: string) => void>();
+  readonly live: LiveList<Device>;
+
+  constructor(db: Database, options: { now?: () => number } = {}) {
+    this.#db = db;
+    this.#now = options.now ?? Date.now;
+    this.live = new LiveList(() => this.list());
+  }
+
+  list(): Device[] {
+    return this.#db.all<DeviceRow>("SELECT * FROM devices ORDER BY signed_in_at, id").map(fromRow);
+  }
+
+  /** A new Device and the token its cookie carries. The token is never stored. */
+  create(name: string): { device: Device; token: string } {
+    const token = randomBytes(32).toString("base64url");
+    const now = this.#now();
+    const row: DeviceRow = {
+      id: randomUUID(),
+      name: name.slice(0, 80) || "Browser",
+      token_hash: hashToken(token),
+      signed_in_at: now,
+      last_seen_at: now,
+      last_seen_from: null,
+    };
+    this.#db.write((tx) =>
+      tx.run(
+        "INSERT INTO devices (id, name, token_hash, signed_in_at, last_seen_at, last_seen_from) VALUES (?, ?, ?, ?, ?, ?)",
+        row.id,
+        row.name,
+        row.token_hash,
+        row.signed_in_at,
+        row.last_seen_at,
+        row.last_seen_from,
+      ),
+    );
+    const device = fromRow(row);
+    this.live.upserted(device);
+    return { device, token };
+  }
+
+  /**
+   * The Device whose token this is, or null. Notes when it was seen; one not
+   * seen for `deviceExpiryMs` is removed instead.
+   */
+  authenticate(token: string, from: string | null = null): Device | null {
+    const hash = hashToken(token);
+    const row = this.#db.get<DeviceRow>("SELECT * FROM devices WHERE token_hash = ?", hash);
+    if (!row || !timingSafeEqual(Buffer.from(row.token_hash), Buffer.from(hash))) return null;
+    const now = this.#now();
+    if (now - row.last_seen_at >= deviceExpiryMs) {
+      if (!this.#db.readOnly) this.#remove(row.id);
+      return null;
+    }
+    const moved = from !== null && from !== row.last_seen_from;
+    if ((now - row.last_seen_at >= touchIntervalMs || moved) && !this.#db.readOnly) {
+      row.last_seen_at = now;
+      if (from !== null) row.last_seen_from = from;
+      this.#db.write((tx) =>
+        tx.run(
+          "UPDATE devices SET last_seen_at = ?, last_seen_from = ? WHERE id = ?",
+          row.last_seen_at,
+          row.last_seen_from,
+          row.id,
+        ),
+      );
+      this.live.upserted(fromRow(row));
+    }
+    return fromRow(row);
+  }
+
+  rename(id: string, name: string): Device {
+    const row = this.#db.write((tx) => {
+      tx.run("UPDATE devices SET name = ? WHERE id = ?", name, id);
+      return tx.get<DeviceRow>("SELECT * FROM devices WHERE id = ?", id);
+    });
+    if (!row) throw new DeviceError("not-found", "That device is no longer signed in.");
+    const device = fromRow(row);
+    this.live.upserted(device);
+    return device;
+  }
+
+  /** Signs the Device out: its row goes, and listeners close its sockets. */
+  revoke(id: string): void {
+    if (!this.#remove(id)) {
+      throw new DeviceError("not-found", "That device is no longer signed in.");
+    }
+  }
+
+  /** Removes every Device not seen for `deviceExpiryMs`. Returns how many. */
+  prune(): number {
+    if (this.#db.readOnly) return 0;
+    const cutoff = this.#now() - deviceExpiryMs;
+    const stale = this.#db.all<{ id: string }>(
+      "SELECT id FROM devices WHERE last_seen_at <= ?",
+      cutoff,
+    );
+    for (const { id } of stale) this.#remove(id);
+    return stale.length;
+  }
+
+  /** Calls `listener` with the id of each Device revoked or expired. */
+  onRemoved(listener: (id: string) => void): () => void {
+    this.#removedListeners.add(listener);
+    return () => this.#removedListeners.delete(listener);
+  }
+
+  #remove(id: string): boolean {
+    const existed = this.#db.write((tx) => {
+      const row = tx.get<{ id: string }>("SELECT id FROM devices WHERE id = ?", id);
+      if (row) tx.run("DELETE FROM devices WHERE id = ?", id);
+      return row !== undefined;
+    });
+    if (!existed) return false;
+    this.live.removed(id);
+    for (const listener of this.#removedListeners) listener(id);
+    return true;
+  }
+}
+
+function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}

@@ -1,0 +1,53 @@
+// Devices: the browsers signed in to this Loom, and the sign-in links that add
+// them (plan step 6.2, docs/decisions/loopback-security.md).
+
+import { z } from "zod";
+import { liveListOutput } from "./live-list.ts";
+import { defineContract, procedure } from "./procedure.ts";
+
+export const deviceId = z.string().min(1);
+
+export const deviceName = z.string().trim().min(1).max(80);
+
+export const device = z.object({
+  id: deviceId,
+  /** From the browser at sign-in, until the person renames it. */
+  name: deviceName,
+  /** Milliseconds since the epoch. */
+  signedInAt: z.int().nonnegative(),
+  lastSeenAt: z.int().nonnegative(),
+  /** Where it was last seen from, when the server can tell; shown, never trusted. */
+  lastSeenFrom: z.string().nullable(),
+});
+export type Device = z.infer<typeof device>;
+
+/** A Device not seen for this long is removed, as if revoked. */
+export const deviceExpiryMs = 30 * 24 * 60 * 60 * 1000;
+
+/** How long a sign-in link for another device works. */
+export const signInLinkTtlMs = 10 * 60 * 1000;
+
+export const signInLink = z.object({
+  /** `<origin>/login#<code>`. Works once. */
+  url: z.string().min(1),
+  expiresAt: z.int().nonnegative(),
+});
+export type SignInLink = z.infer<typeof signInLink>;
+
+export const deviceContract = defineContract({
+  /** Every Device, kept live, oldest sign-in first. */
+  list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(device)),
+  /** The Device making this call; null for the desktop window or the CLI. */
+  self: procedure({ permission: "read", callers: ["person"] }).output(
+    z.object({ deviceId: deviceId.nullable() }),
+  ),
+  rename: procedure({ permission: "admin", callers: ["person"] })
+    .input(z.object({ id: deviceId, name: deviceName }))
+    .output(device),
+  /** Signs a Device out at once: its calls get 401 and its sockets close. */
+  revoke: procedure({ permission: "admin", callers: ["person"] })
+    .input(z.object({ id: deviceId }))
+    .output(z.object({ id: deviceId })),
+  /** A new sign-in link. It spends the previous one if that is still unused. */
+  link: procedure({ permission: "admin", callers: ["person"] }).output(signInLink),
+});

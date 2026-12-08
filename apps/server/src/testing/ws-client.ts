@@ -1,5 +1,6 @@
 // Test helper: a Loom client over its own WebSocket, signed in with the
-// server's cookie, as a browser tab or the desktop window has.
+// server's cookie, as a browser tab or the desktop window has. Pass another
+// cookie to connect as a Device.
 
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/websocket";
@@ -14,9 +15,12 @@ export interface WsClient {
   close(): void;
 }
 
-export async function connectClient(server: SpawnedServer): Promise<WsClient> {
+export async function connectClient(
+  server: SpawnedServer,
+  options: { cookie?: string } = {},
+): Promise<WsClient> {
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`, {
-    headers: { origin: server.origin, cookie: server.cookie },
+    headers: { origin: server.origin, cookie: options.cookie ?? server.cookie },
   });
   socket.binaryType = "arraybuffer";
   await new Promise((resolve, reject) => {

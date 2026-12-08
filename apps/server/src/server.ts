@@ -2,6 +2,7 @@
 // WebSocket (/ws), sign-in, and the web build. Listens on 127.0.0.1 only.
 
 import type { AddressInfo } from "node:net";
+import { hostname } from "node:os";
 import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
 import { RPCHandler as FetchRpcHandler } from "@orpc/server/fetch";
 import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
@@ -10,6 +11,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
+import { deviceNameFrom } from "./devices/device-name.ts";
+import { Devices } from "./devices/devices.ts";
 import { guards, type GuardEnv } from "./guards.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
@@ -48,7 +51,16 @@ export interface LoomServer {
   close(): Promise<void>;
 }
 
-const publicRoutes = new Set(["GET /login", "HEAD /login", "GET /login.js", "POST /auth/exchange"]);
+const publicRoutes = new Set([
+  "GET /login",
+  "HEAD /login",
+  "GET /login.js",
+  "GET /auth/status",
+  "POST /auth/exchange",
+]);
+
+/** How often to look for Devices not seen for 30 days. */
+const pruneIntervalMs = 60 * 60 * 1000;
 
 export async function startLoomServer(options: LoomServerOptions): Promise<LoomServer> {
   const startedAt = performance.now();
@@ -56,7 +68,11 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   if (stores.db.readOnly) {
     console.error(`[server] ${stores.db.path} is from a newer Loom; opened read-only.`);
   }
-  const credentials = new Credentials();
+  const devices = new Devices(stores.db);
+  devices.prune();
+  const pruneTimer = setInterval(() => devices.prune(), pruneIntervalMs);
+  pruneTimer.unref();
+  const credentials = new Credentials({ devices });
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
@@ -85,6 +101,9 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     settings,
     tasks,
     doctor,
+    devices,
+    credentials,
+    linkOrigin: () => options.extraOrigins?.[0] ?? `http://127.0.0.1:${port}`,
     startedAt,
   });
   const httpRpc = new FetchRpcHandler(router);
@@ -106,12 +125,20 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   app.get("/login.js", (c) =>
     c.body(loginScript, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
   );
+  // The sign-in page asks this first: a browser already signed in keeps its
+  // Device and leaves the code unspent.
+  app.get("/auth/status", (c) =>
+    c.json({ server: `Loom on ${hostname()}`, signedIn: c.get("caller") !== null }),
+  );
   app.post("/auth/exchange", async (c) => {
     const body = z.object({ code: z.string() }).safeParse(await c.req.json().catch(() => null));
     if (!body.success || !credentials.redeemLoginCode(body.data.code)) {
       return c.text("Invalid or expired code", 401);
     }
-    c.header("Set-Cookie", credentials.sessionCookie(port));
+    const replaced = c.get("caller")?.deviceId;
+    const { token } = devices.create(deviceNameFrom(c.req.header("user-agent")));
+    if (replaced !== undefined) devices.revoke(replaced);
+    c.header("Set-Cookie", credentials.deviceCookie(port, token));
     return c.body(null, 204);
   });
 
@@ -121,12 +148,29 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     return matched ? response : c.notFound();
   });
 
+  // A revoked or expired Device loses its open sockets at once.
+  const deviceSockets = new Map<string, Set<WebSocket>>();
+  devices.onRemoved((id) => {
+    for (const socket of deviceSockets.get(id) ?? []) socket.terminate();
+    deviceSockets.delete(id);
+  });
+
   app.get(
     "/ws",
     upgradeWebSocket((c) => {
-      const context: RpcContext = { caller: c.get("caller")! };
+      const caller = c.get("caller")!;
+      const context: RpcContext = { caller };
       return {
-        onOpen: (_event, ws) => void wsRpc.upgrade(ws.raw as WebSocket, { context }),
+        onOpen: (_event, ws) => {
+          const socket = ws.raw as WebSocket;
+          const id = caller.deviceId;
+          if (id !== undefined) {
+            const sockets = deviceSockets.get(id) ?? new Set<WebSocket>();
+            deviceSockets.set(id, sockets.add(socket));
+            socket.once("close", () => sockets.delete(socket));
+          }
+          void wsRpc.upgrade(socket, { context });
+        },
       };
     }),
   );
@@ -164,6 +208,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
       return task ? `The task “${task.title}” is ${task.state.replace("-", " ")}.` : null;
     },
     close: async () => {
+      clearInterval(pruneTimer);
       ticker.close();
       await sessions.close();
       for (const client of wss.clients) client.terminate();

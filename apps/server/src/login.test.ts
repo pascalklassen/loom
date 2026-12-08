@@ -27,7 +27,9 @@ test("a code from the host signs a browser in, once", async () => {
   const first = await exchange(code);
   expect(first.status).toBe(204);
   const cookie = String(first.headers["set-cookie"]);
-  expect(cookie).toContain(`loom_session_${server.port}=${server.secret}`);
+  // A Device's own token, never the launch secret (loopback-security.md).
+  expect(cookie).toMatch(new RegExp(`^loom_session_${server.port}=[\\w-]{43};`));
+  expect(cookie).not.toContain(server.secret);
   expect(cookie).toMatch(/HttpOnly/);
   expect(cookie).toMatch(/SameSite=Strict/);
   expect(cookie).toMatch(/Path=\//);

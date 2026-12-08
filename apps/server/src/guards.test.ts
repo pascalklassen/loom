@@ -50,6 +50,25 @@ describe("Origin", () => {
     expect((await rawRequest(server.port, { ...healthCall(), headers })).status).toBe(403);
   });
 
+  test("a bearer token with no cookie needs no Origin, as the CLI sends none", async () => {
+    const bearer = { authorization: `Bearer ${server.secret}` };
+    expect((await rawRequest(server.port, { ...healthCall(), headers: bearer })).status).toBe(200);
+    const upgrade = { ...bearer, upgrade: "websocket" };
+    expect((await rawRequest(server.port, { path: "/ws", headers: upgrade })).status).toBe(101);
+  });
+
+  test("a cookie with a foreign Origin is still refused, with or without a bearer token", async () => {
+    const foreign = { origin: "http://evil.example", cookie: server.cookie };
+    expect((await rawRequest(server.port, { ...healthCall(), headers: foreign })).status).toBe(403);
+    const both = { ...foreign, authorization: `Bearer ${server.secret}` };
+    expect((await rawRequest(server.port, { ...healthCall(), headers: both })).status).toBe(403);
+  });
+
+  test("a wrong bearer token with no Origin gets 401, not through", async () => {
+    const headers = { authorization: "Bearer nope" };
+    expect((await rawRequest(server.port, { ...healthCall(), headers })).status).toBe(401);
+  });
+
   test.each([
     ["a foreign origin", "http://evil.example"],
     ["missing", null],

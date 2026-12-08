@@ -9,13 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { confirmWindowMs, InterruptPolicy } from "./interrupt.ts";
-import {
-  claimServerFile,
-  DataDirInUseError,
-  readServerFile,
-  serverFileName,
-  type ServerFile,
-} from "./server-file.ts";
+import { serverFileName, type ServerFile } from "@loom/contract";
+import { claimServerFile, DataDirInUseError, readServerFile } from "./server-file.ts";
 import { spawnServer } from "./testing/spawn-server.ts";
 
 let dataDir: string;

@@ -8,23 +8,8 @@
 import { readFile, rm } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
-import { z } from "zod";
-import { contractVersion } from "@loom/contract";
+import { contractVersion, serverFile, serverFileName, type ServerFile } from "@loom/contract";
 import { createFileExclusive, writeFileAtomic } from "./atomic-file.ts";
-
-export const serverFileName = "server.json";
-
-export const serverFile = z.object({
-  pid: z.int().positive(),
-  /** 0 while the server is starting. */
-  port: z.int().nonnegative(),
-  contractVersion: z.int(),
-  /** The launch secret: the owner's bearer token. Empty while starting. */
-  secret: z.string(),
-  /** Milliseconds since the epoch. */
-  startedAt: z.int().nonnegative(),
-});
-export type ServerFile = z.infer<typeof serverFile>;
 
 /** Another live server holds the data folder. */
 export class DataDirInUseError extends Error {

@@ -41,7 +41,13 @@ export function guards(options: GuardOptions): MiddlewareHandler<GuardEnv> {
     const origin = c.req.header("origin");
     const isPublicOrigin = origin !== undefined && options.publicOrigins.includes(origin);
     const isUpgrade = c.req.header("upgrade")?.toLowerCase() === "websocket";
-    if (isUpgrade || !safeMethods.has(c.req.method)) {
+    // A bearer caller (the CLI) sends no Origin. A cross-site page can't set
+    // Authorization without a CORS preflight, which Loom never grants, so a
+    // request with a bearer token and no cookie skips the check.
+    const bearerOnly =
+      (c.req.header("authorization") ?? "").startsWith("Bearer ") &&
+      c.req.header("cookie") === undefined;
+    if (!bearerOnly && (isUpgrade || !safeMethods.has(c.req.method))) {
       const ownOrigin = `${isPublicHost ? "https" : "http"}://${host}`;
       if (origin !== ownOrigin && !isPublicOrigin) return c.text("Forbidden origin", 403);
     }

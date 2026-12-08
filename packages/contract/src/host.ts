@@ -21,3 +21,22 @@ export const hostToServer = z.discriminatedUnion("type", [
   z.object({ type: z.literal("busy"), requestId: z.string() }),
 ]);
 export type HostToServer = z.infer<typeof hostToServer>;
+
+/**
+ * `server.json` in the data folder (docs/decisions/loopback-security.md,
+ * "Credentials"): the server that holds the folder. The server writes it; the
+ * `loom` command reads it to find the server and its owner token.
+ */
+export const serverFile = z.object({
+  pid: z.int().positive(),
+  /** 0 while the server is starting. */
+  port: z.int().nonnegative(),
+  contractVersion: z.int(),
+  /** The launch secret: the owner's bearer token. Empty while starting. */
+  secret: z.string(),
+  /** Milliseconds since the epoch. */
+  startedAt: z.int().nonnegative(),
+});
+export type ServerFile = z.infer<typeof serverFile>;
+
+export const serverFileName = "server.json";

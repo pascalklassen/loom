@@ -1,0 +1,177 @@
+// The Notifier (docs/decisions/notifications.md, plan step 6.9): decides which
+// Devices get a push for a Waiting point, and sends it.
+//
+// - A new Waiting point is pushed only while the owner is away. One still
+//   open when the owner turns away is pushed then.
+// - Not to a Device that shows its Session on screen.
+// - Once per Device and Waiting point, and at most once per Device and
+//   Session in 5 seconds; one held back by that is pushed at the next turn
+//   to away, if still open.
+// - Each push names the Waiting points still open, so the phone closes the
+//   notifications for the others. A test push goes out whatever the presence.
+// - A push service that no longer knows a subscription (404, 410) turns that
+//   Device's push off.
+//
+// Logs carry a Device's id and the push service's status, never a payload.
+
+import type { PushMessage, PushSubscription, Session, WaitingPoint } from "@loom/contract";
+
+export interface NotifierDeps {
+  sessions: {
+    get(id: string): Session | undefined;
+    onWaitingOpened(listener: (sessionId: string, point: WaitingPoint) => void): () => void;
+    openWaitingPoints(): { sessionId: string; point: WaitingPoint }[];
+  };
+  projects: { get(id: string): { name: string } | undefined };
+  presence: {
+    readonly present: boolean;
+    showing(deviceId: string): ReadonlySet<string>;
+    onChange(listener: (present: boolean) => void): () => void;
+  };
+  devices: {
+    pushTargets(): { id: string; subscription: PushSubscription }[];
+    pushSubscription(id: string): PushSubscription | null;
+    setPush(id: string, subscription: null): unknown;
+  };
+  /** Sends one payload; resolves to the push service's status. */
+  send(subscription: PushSubscription, payload: string): Promise<number>;
+  log?: (line: string) => void;
+  cooldownMs?: number;
+}
+
+/** Tags of open Waiting points a push names, newest first. */
+const openTagLimit = 20;
+const titleLimit = 80;
+const bodyLimit = 180;
+
+export class Notifier {
+  readonly #deps: NotifierDeps;
+  readonly #log: (line: string) => void;
+  readonly #cooldownMs: number;
+  /** `<device> <waiting point>` pairs already pushed. */
+  readonly #pushed = new Set<string>();
+  /** `<device> <session>` → when it was last pushed. */
+  readonly #lastPush = new Map<string, number>();
+  readonly #stops: (() => void)[];
+  /** Sends in flight, for tests and a clean close. */
+  #sending: Promise<unknown> = Promise.resolve();
+
+  constructor(deps: NotifierDeps) {
+    this.#deps = deps;
+    this.#log = deps.log ?? ((line) => console.warn(line));
+    this.#cooldownMs = deps.cooldownMs ?? 5000;
+    this.#stops = [
+      deps.sessions.onWaitingOpened((sessionId, point) => {
+        if (!deps.presence.present) this.#track(this.#pushPoint(sessionId, point));
+      }),
+      deps.presence.onChange((present) => {
+        if (!present) this.#track(this.#pushStillOpen());
+      }),
+    ];
+  }
+
+  /** Resolves once every push started so far has been answered. */
+  settled(): Promise<void> {
+    return this.#sending.then(() => undefined);
+  }
+
+  close(): void {
+    for (const stop of this.#stops) stop();
+  }
+
+  /** Sends Device `deviceId` a test notification. False when it wasn't delivered. */
+  async test(deviceId: string): Promise<boolean> {
+    const subscription = this.#deps.devices.pushSubscription(deviceId);
+    if (!subscription) return false;
+    return this.#deliver(deviceId, subscription, {
+      title: "Loom",
+      body: "Notifications from Loom reach this device.",
+      tag: "test",
+      path: "/settings",
+      open: this.#openTags(),
+    });
+  }
+
+  /** Never rejects: a failure to notify must not take the server down. */
+  #track(work: Promise<unknown>): void {
+    const settled = work.catch((error: unknown) =>
+      this.#log(`[push] not sent: ${(error as Error).name}: ${(error as Error).message}`),
+    );
+    this.#sending = Promise.all([this.#sending, settled]);
+  }
+
+  /** Oldest first, so the newest ends up on top of the phone's list. */
+  async #pushStillOpen(): Promise<void> {
+    for (const { sessionId, point } of this.#deps.sessions.openWaitingPoints().toReversed()) {
+      await this.#pushPoint(sessionId, point);
+    }
+  }
+
+  async #pushPoint(sessionId: string, point: WaitingPoint): Promise<void> {
+    const message = this.#message(sessionId, point);
+    if (!message) return;
+    const now = Date.now();
+    const sends = this.#deps.devices.pushTargets().map(({ id, subscription }) => {
+      const pair = `${id} ${point.id}`;
+      const subject = `${id} ${sessionId}`;
+      if (this.#pushed.has(pair)) return null;
+      if (this.#deps.presence.showing(id).has(sessionId)) return null;
+      if (now - (this.#lastPush.get(subject) ?? -Infinity) < this.#cooldownMs) return null;
+      this.#pushed.add(pair);
+      this.#lastPush.set(subject, now);
+      return this.#deliver(id, subscription, message);
+    });
+    await Promise.all(sends);
+  }
+
+  #message(sessionId: string, point: WaitingPoint): PushMessage | null {
+    const session = this.#deps.sessions.get(sessionId);
+    if (!session) return null;
+    const project = this.#deps.projects.get(session.projectId)?.name ?? "Loom";
+    const body =
+      point.kind === "approval" ? point.title : (point.questions[0]?.question ?? "A question");
+    return {
+      title: shorten(`${project}: ${session.title}`, titleLimit),
+      body: shorten(body, bodyLimit),
+      tag: `waiting:${point.id}`,
+      path: session.taskId
+        ? `/projects/${session.projectId}/tasks/${session.taskId}`
+        : `/projects/${session.projectId}/chats/${session.id}`,
+      open: this.#openTags(),
+    };
+  }
+
+  #openTags(): string[] {
+    return this.#deps.sessions
+      .openWaitingPoints()
+      .slice(0, openTagLimit)
+      .map(({ point }) => `waiting:${point.id}`);
+  }
+
+  async #deliver(
+    deviceId: string,
+    subscription: PushSubscription,
+    message: PushMessage,
+  ): Promise<boolean> {
+    let status: number;
+    try {
+      status = await this.#deps.send(subscription, JSON.stringify(message));
+    } catch (error) {
+      this.#log(`[push] device ${deviceId}: not sent (${(error as Error).name})`);
+      return false;
+    }
+    if (status >= 200 && status < 300) return true;
+    if (status === 404 || status === 410) {
+      this.#deps.devices.setPush(deviceId, null);
+      this.#log(`[push] device ${deviceId}: subscription gone (${status}); push turned off`);
+    } else {
+      this.#log(`[push] device ${deviceId}: refused (${status})`);
+    }
+    return false;
+  }
+}
+
+function shorten(text: string, limit: number): string {
+  const line = text.replaceAll(/\s+/g, " ").trim();
+  return line.length <= limit ? line : `${line.slice(0, limit - 1)}…`;
+}

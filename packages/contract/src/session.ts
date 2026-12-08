@@ -117,6 +117,13 @@ export const sessionContract = defineContract({
   list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
     liveListOutput(session),
   ),
+  /**
+   * The Waiting points open now, across Sessions. The app closes notifications
+   * for any others when it opens (docs/decisions/notifications.md).
+   */
+  openWaiting: procedure({ permission: "read", callers: ["person"] }).output(
+    z.array(z.object({ sessionId, waitingId })),
+  ),
   /** One Session and its Transcript, kept live. */
   subscribe: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(sessionRef)

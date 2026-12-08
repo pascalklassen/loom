@@ -1,6 +1,8 @@
 // Settings → Devices (plan step 6.2, docs/decisions/loopback-security.md):
 // the browsers signed in to this Loom, with Rename and Revoke, and a sign-in
-// link for another device.
+// link for another device. Each can get notifications (plan step 6.9,
+// docs/decisions/notifications.md): turned on in that browser, sent a test,
+// or turned off from anywhere.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -18,9 +20,15 @@ import { QrCode } from "@loom/ui/components/qr-code";
 import { toast } from "@loom/ui/components/sonner";
 import type { Device, SignInLink } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
-import { Loader2, Pencil, Smartphone } from "lucide-react";
+import { Bell, Loader2, Pencil, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
-import { orpc } from "../rpc/client.ts";
+import {
+  pushSupport,
+  subscribeThisBrowser,
+  unsubscribeThisBrowser,
+  type PushSupport,
+} from "../install/push.ts";
+import { client, orpc } from "../rpc/client.ts";
 import { useDevices, useSelfDeviceId } from "./devices-query.ts";
 
 export function DevicesSection() {
@@ -74,6 +82,7 @@ function DeviceRow({ device, isSelf }: { device: Device; isSelf: boolean }) {
           Signed in {formatDay(device.signedInAt)} · last seen {formatAgo(device.lastSeenAt)}
           {device.lastSeenFrom ? ` from ${device.lastSeenFrom}` : ""}
         </span>
+        <PushControls device={device} isSelf={isSelf} />
       </div>
       {!renaming && (
         <Button
@@ -87,6 +96,84 @@ function DeviceRow({ device, isSelf }: { device: Device; isSelf: boolean }) {
       )}
       <RevokeButton device={device} isSelf={isSelf} />
     </li>
+  );
+}
+
+const supportNote: Record<Exclude<PushSupport, "ok" | "desktop">, string> = {
+  insecure: "Notifications need Loom's https address; this page is on http.",
+  unsupported: "This browser can't get notifications from Loom.",
+  blocked: "Notifications are blocked for this site in the browser's settings.",
+};
+
+/** Notifications for one Device: on or off, and a test. */
+function PushControls({ device, isSelf }: { device: Device; isSelf: boolean }) {
+  const support = isSelf ? pushSupport() : "ok";
+  const turnOn = useMutation({
+    mutationFn: async () => {
+      const { publicKey } = await client.device.pushKey();
+      return client.device.subscribePush(await subscribeThisBrowser(publicKey));
+    },
+    onError: (error) => toast.error(`Couldn't turn notifications on: ${error.message}`),
+  });
+  const turnOff = useMutation({
+    mutationFn: async () => {
+      if (isSelf) await unsubscribeThisBrowser();
+      return client.device.unsubscribePush({ id: device.id });
+    },
+    onError: (error) => toast.error(`Couldn't turn notifications off: ${error.message}`),
+  });
+  const test = useMutation({
+    ...orpc.device.testPush.mutationOptions(),
+    onSuccess: ({ delivered }) =>
+      delivered
+        ? toast.success(`Test notification sent to ${device.name}`)
+        : toast.error(`The push service didn't take the test for ${device.name}`),
+    onError: (error) => toast.error(`Couldn't send the test: ${error.message}`),
+  });
+
+  if (device.push) {
+    return (
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1 text-2xs text-muted-foreground">
+          <Bell className="size-3" />
+          Notifications on
+        </span>
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={test.isPending}
+          onClick={() => test.mutate({ id: device.id })}
+        >
+          {test.isPending ? "Sending…" : "Send a test"}
+        </Button>
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={turnOff.isPending}
+          onClick={() => turnOff.mutate()}
+        >
+          {turnOff.isPending ? "Turning off…" : "Turn off"}
+        </Button>
+      </div>
+    );
+  }
+  // Only the browser itself can subscribe; other rows just say it's off.
+  if (!isSelf) return null;
+  if (support !== "ok" && support !== "desktop") {
+    return <span className="mt-1 text-2xs text-muted-foreground">{supportNote[support]}</span>;
+  }
+  return (
+    <div className="mt-1">
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={turnOn.isPending}
+        onClick={() => turnOn.mutate()}
+      >
+        <Bell />
+        {turnOn.isPending ? "Turning on…" : "Get notifications here"}
+      </Button>
+    </div>
   );
 }
 

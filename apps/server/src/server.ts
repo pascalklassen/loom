@@ -16,7 +16,10 @@ import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
 import { deviceNameFrom } from "./devices/device-name.ts";
 import { Devices } from "./devices/devices.ts";
+import { Notifier } from "./notifications/notifier.ts";
 import { Presence } from "./notifications/presence.ts";
+import { loadVapidKeys } from "./notifications/vapid.ts";
+import { acceptableEndpoint, sendPush } from "./notifications/web-push.ts";
 import { guards, type GuardEnv } from "./guards.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
@@ -140,6 +143,23 @@ async function startClaimed(
     adapter: createAgentAdapter(options.agent ?? "claude"),
   });
   const tasks = new Tasks({ db: stores.db, projects, sessions, worktrees });
+  const vapidKeys = await loadVapidKeys(options.dataDir);
+  const notifier = new Notifier({
+    sessions,
+    projects,
+    presence,
+    devices,
+    send: (subscription, payload) => {
+      if (!acceptableEndpoint(subscription.endpoint)) return Promise.resolve(400);
+      return sendPush(subscription, payload, {
+        keys: vapidKeys,
+        // Push services want a contact; this names none, by choice.
+        subject: "mailto:loom@localhost",
+        ttlSeconds: 300,
+        urgency: "high",
+      });
+    },
+  });
   if (!stores.db.readOnly) {
     void tasks.recover().catch((error: unknown) => console.error("[tasks] recover:", error));
   }
@@ -152,6 +172,8 @@ async function startClaimed(
     doctor,
     devices,
     presence,
+    notifier,
+    vapidPublicKey: vapidKeys.publicKey,
     credentials,
     linkOrigin,
     startedAt,
@@ -268,6 +290,7 @@ async function startClaimed(
     },
     close: async () => {
       clearInterval(pruneTimer);
+      notifier.close();
       presence.close();
       ticker.close();
       await sessions.close();

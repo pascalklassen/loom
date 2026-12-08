@@ -48,6 +48,17 @@ your agents are waiting on, across Projects, ready to answer.
 
 Install works over the `https://` address only, not over a plain `http://` one.
 
+## Notifications on the phone
+
+On the phone, in Loom's Settings, Devices, choose **Get notifications here**
+on the row marked "This browser", and allow notifications when Chrome asks.
+**Send a test** checks the way through.
+
+Loom then notifies the phone when an agent waits on you and you are away: no
+Loom window on a screen with input in the last three minutes, or the computer
+locked. A click opens that Chat or task. The rules are in
+`docs/decisions/notifications.md`.
+
 ## Turning it off
 
 ```

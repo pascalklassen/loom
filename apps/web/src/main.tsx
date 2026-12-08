@@ -28,7 +28,10 @@ installKeyboardRouter(
 );
 
 const noOverrides = {};
-registerServiceWorker((path) => void router.navigate({ href: path }));
+registerServiceWorker(
+  (path) => void router.navigate({ href: path }),
+  () => client.session.openWaiting(),
+);
 startPresenceReporter({
   send: (report) => client.presence.report(report),
   onReconnect: onSocketOpen,

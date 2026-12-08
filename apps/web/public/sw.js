@@ -1,20 +1,30 @@
 // Loom's service worker (plan step 6.7, docs/decisions/loopback-security.md).
 // It handles push and notification clicks only. It has no fetch handler and
-// caches nothing, so a tab never runs a stale bundle. Plan step 6.9 sends the
-// pushes: { title, body, tag, path }.
+// caches nothing, so a tab never runs a stale bundle.
+//
+// Each push (plan step 6.9, docs/decisions/notifications.md) is a PushMessage
+// from @loom/contract: { title, body, tag, path, open }. `open` lists the
+// Waiting points still open; notifications for any others are closed here,
+// since Loom sends no silent pushes to retract them.
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
   const message = event.data?.json() ?? {};
+  const open = new Set(message.open ?? []);
   event.waitUntil(
-    self.registration.showNotification(message.title ?? "Loom", {
-      body: message.body,
-      tag: message.tag,
-      icon: "/icons/icon-192.png",
-      data: { path: message.path ?? "/needs-you" },
-    }),
+    (async () => {
+      for (const shown of await self.registration.getNotifications()) {
+        if (shown.tag.startsWith("waiting:") && !open.has(shown.tag)) shown.close();
+      }
+      await self.registration.showNotification(message.title ?? "Loom", {
+        body: message.body,
+        tag: message.tag,
+        icon: "/icons/icon-192.png",
+        data: { path: message.path ?? "/needs-you" },
+      });
+    })(),
   );
 });
 

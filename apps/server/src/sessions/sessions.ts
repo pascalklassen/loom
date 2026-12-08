@@ -137,6 +137,7 @@ export class Sessions {
   readonly #idleCloseMs: number;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
+  readonly #waitingListeners = new Set<(sessionId: string, point: WaitingPoint) => void>();
   #closing = false;
 
   constructor(options: SessionsOptions) {
@@ -148,6 +149,24 @@ export class Sessions {
     this.#now = options.now ?? Date.now;
     this.live = new LiveList(() => this.list());
     this.#interruptLeftovers();
+  }
+
+  /** Calls `listener` each time an agent opens a Waiting point. */
+  onWaitingOpened(listener: (sessionId: string, point: WaitingPoint) => void): () => void {
+    this.#waitingListeners.add(listener);
+    return () => this.#waitingListeners.delete(listener);
+  }
+
+  /** The Waiting points open now, newest first. */
+  openWaitingPoints(): { sessionId: string; point: WaitingPoint }[] {
+    return this.#db
+      .all<{ session_id: string; point: string }>(
+        "SELECT session_id, point FROM waiting_points WHERE state = 'open' ORDER BY opened_at DESC, id DESC",
+      )
+      .map((row) => ({
+        sessionId: row.session_id,
+        point: waitingPoint.parse(JSON.parse(row.point)),
+      }));
   }
 
   /** Newest first. */
@@ -421,6 +440,7 @@ export class Sessions {
         runtime.openWaiting.add(event.waitingPoint.id);
         this.#openWaitingPoint(id, event.waitingPoint);
         this.#setState(id, "needs-you");
+        for (const listener of this.#waitingListeners) listener(id, event.waitingPoint);
         return;
       case "waiting-withdrawn":
         runtime.openWaiting.delete(event.waitingId);

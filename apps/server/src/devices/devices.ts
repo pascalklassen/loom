@@ -5,7 +5,7 @@
 // close its sockets.
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { deviceExpiryMs, type Device } from "@loom/contract";
+import { deviceExpiryMs, type Device, type PushSubscription } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 
@@ -27,6 +27,9 @@ interface DeviceRow {
   signed_in_at: number;
   last_seen_at: number;
   last_seen_from: string | null;
+  push_endpoint?: string | null;
+  push_p256dh?: string | null;
+  push_auth?: string | null;
 }
 
 const fromRow = (row: DeviceRow): Device => ({
@@ -35,7 +38,13 @@ const fromRow = (row: DeviceRow): Device => ({
   signedInAt: row.signed_in_at,
   lastSeenAt: row.last_seen_at,
   lastSeenFrom: row.last_seen_from,
+  push: Boolean(row.push_endpoint),
 });
+
+const subscriptionOf = (row: DeviceRow): PushSubscription | null =>
+  row.push_endpoint && row.push_p256dh && row.push_auth
+    ? { endpoint: row.push_endpoint, keys: { p256dh: row.push_p256dh, auth: row.push_auth } }
+    : null;
 
 /** Last-seen times move in steps this coarse, so a busy Device doesn't write on every call. */
 const touchIntervalMs = 60_000;
@@ -123,6 +132,45 @@ export class Devices {
     const device = fromRow(row);
     this.live.upserted(device);
     return device;
+  }
+
+  /**
+   * Turns push on with a browser's subscription, or off with null. The
+   * subscription lives on the row, so revoking the Device drops it too.
+   */
+  setPush(id: string, subscription: PushSubscription | null): Device {
+    const row = this.#db.write((tx) => {
+      tx.run(
+        "UPDATE devices SET push_endpoint = ?, push_p256dh = ?, push_auth = ? WHERE id = ?",
+        subscription?.endpoint ?? null,
+        subscription?.keys.p256dh ?? null,
+        subscription?.keys.auth ?? null,
+        id,
+      );
+      return tx.get<DeviceRow>("SELECT * FROM devices WHERE id = ?", id);
+    });
+    if (!row) throw new DeviceError("not-found", "That device is no longer signed in.");
+    const device = fromRow(row);
+    this.live.upserted(device);
+    return device;
+  }
+
+  /** The Device's push subscription, or null when push is off or it is gone. */
+  pushSubscription(id: string): PushSubscription | null {
+    const row = this.#db.get<DeviceRow>("SELECT * FROM devices WHERE id = ?", id);
+    return row ? subscriptionOf(row) : null;
+  }
+
+  /** Every Device with push on, and its subscription. */
+  pushTargets(): { id: string; subscription: PushSubscription }[] {
+    return this.#db
+      .all<DeviceRow>(
+        "SELECT * FROM devices WHERE push_endpoint IS NOT NULL ORDER BY signed_in_at, id",
+      )
+      .flatMap((row) => {
+        const subscription = subscriptionOf(row);
+        return subscription ? [{ id: row.id, subscription }] : [];
+      });
   }
 
   /** Signs the Device out: its row goes, and listeners close its sockets. */

@@ -7,7 +7,9 @@ import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom
 import type { Credentials } from "./credentials.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { DeviceError, type Devices } from "./devices/devices.ts";
+import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
+import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
@@ -37,6 +39,9 @@ export interface RouterDeps {
   doctor: Doctor;
   devices: Devices;
   presence: Presence;
+  notifier: Notifier;
+  /** The VAPID public key browsers subscribe with. */
+  vapidPublicKey: string;
   credentials: Credentials;
   /** Where sign-in links point: the first public origin, else the server's own. */
   linkOrigin: () => string;
@@ -98,6 +103,8 @@ export function createRouter({
   doctor,
   devices,
   presence,
+  notifier,
+  vapidPublicKey,
   credentials,
   linkOrigin,
   startedAt,
@@ -133,6 +140,25 @@ export function createRouter({
         const { code, expiresAt } = credentials.issueLinkCode();
         return { url: `${linkOrigin()}/login#${code}`, expiresAt };
       }),
+      pushKey: base.device.pushKey.handler(() => ({ publicKey: vapidPublicKey })),
+      subscribePush: base.device.subscribePush.handler(({ input, context }) => {
+        const id = context.caller.deviceId;
+        if (id === undefined) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "Only a browser signed in as a device can get notifications.",
+          });
+        }
+        if (!acceptableEndpoint(input.endpoint)) {
+          throw new ORPCError("BAD_REQUEST", { message: "That push service isn't on https." });
+        }
+        return devices.setPush(id, input);
+      }),
+      unsubscribePush: base.device.unsubscribePush.handler(({ input }) =>
+        devices.setPush(input.id, null),
+      ),
+      testPush: base.device.testPush.handler(async ({ input }) => ({
+        delivered: await notifier.test(input.id),
+      })),
     },
     presence: {
       report: base.presence.report.handler(({ input, context }) => {
@@ -159,6 +185,11 @@ export function createRouter({
     session: {
       list: base.session.list.handler(({ lastEventId, signal }) =>
         sessions.live.follow(lastEventId, signal),
+      ),
+      openWaiting: base.session.openWaiting.handler(() =>
+        sessions
+          .openWaitingPoints()
+          .map(({ sessionId, point }) => ({ sessionId, waitingId: point.id })),
       ),
       subscribe: base.session.subscribe.handler(({ input, lastEventId, signal }) =>
         sessions.follow(input.sessionId, lastEventId, signal),

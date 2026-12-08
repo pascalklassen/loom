@@ -10,7 +10,12 @@ interface WindowClient {
   postMessage: (message: unknown) => void;
 }
 
-function load(windows: { url: string }[] = []) {
+interface Shown {
+  tag: string;
+  close: () => void;
+}
+
+function load(windows: { url: string }[] = [], shown: Shown[] = []) {
   const listeners = new Map<string, Listener>();
   const self = {
     location: { origin: "https://loom.example.ts.net" },
@@ -18,6 +23,7 @@ function load(windows: { url: string }[] = []) {
     skipWaiting: vi.fn<() => void>(),
     registration: {
       showNotification: vi.fn<(title: string, options: object) => Promise<void>>(async () => {}),
+      getNotifications: vi.fn<() => Promise<Shown[]>>(async () => shown),
     },
     clients: {
       claim: vi.fn<() => Promise<void>>(async () => {}),
@@ -76,4 +82,21 @@ test("a click opens its place in a Loom window that is open, or in a new one", a
   const closed = load([{ url: "https://elsewhere.example/" }]);
   await closed.fire("notificationclick", { notification });
   expect(closed.self.clients.openWindow).toHaveBeenCalledWith("/needs-you");
+});
+
+test("a push closes the notifications of Waiting points no longer open", async () => {
+  const shown = ["waiting:w1", "waiting:w2", "test"].map((tag) => ({
+    tag,
+    close: vi.fn<() => void>(),
+  }));
+  const { fire } = load([], shown);
+  const message = {
+    title: "t",
+    body: "b",
+    tag: "waiting:w3",
+    path: "/",
+    open: ["waiting:w2", "waiting:w3"],
+  };
+  await fire("push", { data: { json: () => message } });
+  expect(shown.map((notification) => notification.close.mock.calls.length)).toEqual([1, 0, 0]);
 });

@@ -1,0 +1,137 @@
+name: release
+
+# A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 (plan steps 5.8 and 5.9):
+#
+# 1. pnpm check, then package the NSIS installer.
+# 2. Install it silently and run the golden journey against the installed
+#    build. A red journey stops here: nothing is released.
+# 3. Create the release as a draft, with the installer, its blockmap and
+#    latest.yml, which electron-updater reads.
+# 4. Download the draft's assets and check them against latest.yml.
+# 5. Only then publish the release, which is when installed copies see it.
+#
+# Run by hand with dry_run, it does steps 1 and 2 only.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Package, install and run the golden journey; release nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dry-run' }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - run: pnpm install --frozen-lockfile
+
+      # Landing commits a task's files with the person's git identity.
+      - run: |
+          git config --global user.name "Loom CI"
+          git config --global user.email "ci@loom.invalid"
+
+      - name: Version from the tag
+        shell: pwsh
+        run: |
+          $version = $env:VERSION -replace '^v', ''
+          if ($env:DRY_RUN -ne 'true' -and $version -notmatch '^\d+\.\d+\.\d+$') {
+            throw "A release tag is vX.Y.Z, not $env:VERSION"
+          }
+          "LOOM_VERSION=$version" >> $env:GITHUB_ENV
+
+      - run: pnpm check
+
+      - name: Package
+        run: pnpm package --version ${{ env.LOOM_VERSION }}
+
+      - name: Install the build
+        shell: pwsh
+        run: |
+          $installer = "apps\desktop\release\Loom-Setup-$env:LOOM_VERSION.exe"
+          $target = Join-Path $env:RUNNER_TEMP "loom-installed"
+          $p = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer exited with $($p.ExitCode)" }
+          if (-not (Test-Path "$target\Loom.exe")) { throw "No Loom.exe in $target" }
+          if (-not (Test-Path "$target\resources\server\loom-job.exe")) {
+            throw "loom-job.exe isn't beside the server, outside the archive"
+          }
+          "LOOM_E2E_APP=$target\Loom.exe" >> $env:GITHUB_ENV
+
+      - name: Golden journey against the installed build
+        run: pnpm exec playwright test e2e/golden-journey.spec.ts
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-journey-results
+          path: test-results/
+          retention-days: 7
+
+      - name: Draft the release
+        if: env.DRY_RUN != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = "apps\desktop\release"
+          gh release create "v$env:LOOM_VERSION" --draft --verify-tag `
+            --title "Loom $env:LOOM_VERSION" --generate-notes `
+            "$dir\Loom-Setup-$env:LOOM_VERSION.exe" `
+            "$dir\Loom-Setup-$env:LOOM_VERSION.exe.blockmap" `
+            "$dir\latest.yml"
+
+      - name: Verify the draft's assets
+        if: env.DRY_RUN != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $check = Join-Path $env:RUNNER_TEMP "release-check"
+          gh release download "v$env:LOOM_VERSION" --dir $check
+          $installer = "Loom-Setup-$env:LOOM_VERSION.exe"
+          foreach ($name in @($installer, "$installer.blockmap", "latest.yml")) {
+            if (-not (Test-Path "$check\$name")) { throw "The draft lacks $name" }
+          }
+          $latest = Get-Content "$check\latest.yml" -Raw
+          if ($latest -notmatch "(?m)^version: $([regex]::Escape($env:LOOM_VERSION))\s*$") {
+            throw "latest.yml names another version"
+          }
+          $bytes = [IO.File]::ReadAllBytes("$check\$installer")
+          $sha = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash($bytes))
+          if ($latest -notmatch "(?m)^sha512: $([regex]::Escape($sha))\s*$") {
+            throw "The downloaded installer's sha512 doesn't match latest.yml"
+          }
+          if ($latest -notmatch "(?m)size: $($bytes.Length)\s*$") {
+            throw "The downloaded installer's size doesn't match latest.yml"
+          }
+          "Verified $installer ($($bytes.Length) bytes) against latest.yml"
+
+      - name: Publish the release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "v${{ env.LOOM_VERSION }}" --draft=false

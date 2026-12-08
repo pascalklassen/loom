@@ -1,7 +1,9 @@
 // The Doctor (plan step 5.7): what Loom needs on this machine, checked, with
-// a fix in plain words for each failure. Checks run in parallel; none changes
-// anything. The one fix Loom makes itself, the Defender exclusion, asks for
-// the person's approval through Windows' own prompt.
+// a fix in plain words for each failure. Checks run in parallel. They change
+// nothing, except that the root check makes the Worktree root when it is
+// missing, as the first task would. The one fix Loom makes itself, the
+// Defender exclusion, asks for the person's approval through Windows' own
+// prompt.
 
 import { mkdir, mkdtemp, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";

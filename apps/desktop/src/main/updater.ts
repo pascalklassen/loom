@@ -43,6 +43,8 @@ export function startUpdater(hooks: UpdaterHooks): Updater | null {
     });
   }
   autoUpdater.autoDownload = true;
+  // Releases ship the full installer, never a web installer.
+  autoUpdater.disableWebInstaller = true;
   // Quitting is the person's own choice, so an update may go in then.
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = {

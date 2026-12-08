@@ -29,33 +29,39 @@ export function installShellUi(actions: ShellActions): ShellUi {
     click: () => actions.openInBrowser(),
   };
 
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate([
-      { label: "&File", submenu: [openInBrowser, { type: "separator" }, { role: "quit" }] },
-      { role: "editMenu" },
-      { role: "viewMenu" },
-      { role: "windowMenu" },
-    ]),
-  );
+  let updateVersion: string | null = null;
+  const restartToUpdate = (): MenuItemConstructorOptions[] =>
+    updateVersion
+      ? [
+          {
+            id: menuIds.restartToUpdate,
+            label: `Restart to Update to ${updateVersion}`,
+            click: () => actions.restartToUpdate(),
+          },
+        ]
+      : [];
+  const buildAppMenu = () =>
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: "&File",
+          submenu: [openInBrowser, ...restartToUpdate(), { type: "separator" }, { role: "quit" }],
+        },
+        { role: "editMenu" },
+        { role: "viewMenu" },
+        { role: "windowMenu" },
+      ]),
+    );
+  buildAppMenu();
 
   const tray = new Tray(placeholderIcon());
   tray.setToolTip("Loom");
-  let updateVersion: string | null = null;
   const buildTrayMenu = () =>
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: "Show Loom", click: () => actions.showWindow() },
         { ...openInBrowser, id: undefined, accelerator: undefined },
-        ...(updateVersion
-          ? [
-              { type: "separator" as const },
-              {
-                id: menuIds.restartToUpdate,
-                label: `Restart to update to ${updateVersion}`,
-                click: () => actions.restartToUpdate(),
-              },
-            ]
-          : []),
+        ...restartToUpdate().map((item) => ({ ...item, id: undefined })),
         { type: "separator" },
         { role: "quit" },
       ]),
@@ -67,6 +73,7 @@ export function installShellUi(actions: ShellActions): ShellUi {
     setUpdateReady: (version) => {
       if (version === updateVersion) return;
       updateVersion = version;
+      buildAppMenu();
       buildTrayMenu();
     },
   };

@@ -10,6 +10,8 @@ minimumReleaseAge: 4320
 allowBuilds:
   electron: true
   esbuild: true
+  # electron-builder's Squirrel support; Loom builds NSIS installers only.
+  electron-winstaller: false
 
 # A dependency with install scripts that is not listed above fails the install.
 strictDepBuilds: true

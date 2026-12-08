@@ -7,14 +7,17 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "start": "electron-vite preview"
+    "start": "electron-vite preview",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "@loom/contract": "workspace:*",
-    "@loom/server": "workspace:*"
+    "@loom/server": "workspace:*",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "electron": "45.6.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "vite": "^8.4.1"
   }

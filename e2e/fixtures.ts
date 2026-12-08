@@ -62,15 +62,20 @@ export function launchApp(
   userData: string,
   { agent = "fake" }: { agent?: "fake" | "claude" } = {},
 ): Promise<ElectronApplication> {
+  // LOOM_E2E_APP names an installed Loom.exe: the journeys then run against
+  // the installed build instead of the source checkout's (plan step 5.9).
+  const installed = process.env.LOOM_E2E_APP;
   return _electron.launch({
-    executablePath: electronPath,
-    args: [desktopDir],
+    executablePath: installed ?? electronPath,
+    args: installed ? [] : [desktopDir],
     env: {
       ...productionEnv(),
       LOOM_USER_DATA_DIR: userData,
       LOOM_AGENT: agent,
       // Worktrees go beside the profile, never into the real home.
       LOOM_WORKTREE_ROOT: join(userData, "worktrees"),
+      // An installed build would otherwise look for updates on GitHub.
+      LOOM_DISABLE_UPDATES: "1",
     },
   });
 }

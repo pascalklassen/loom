@@ -83,6 +83,8 @@ const onHostMessage = (data: unknown) => {
   if (message.data.type === "login-code") {
     const code = server.credentials.issueLoginCode();
     send({ type: "login-code", requestId: message.data.requestId, code });
+  } else if (message.data.type === "busy") {
+    send({ type: "busy", requestId: message.data.requestId, reason: server.busy() });
   }
 };
 

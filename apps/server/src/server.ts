@@ -40,6 +40,11 @@ export interface LoomServerOptions {
 export interface LoomServer {
   readonly port: number;
   readonly credentials: Credentials;
+  /**
+   * Why a restart now would cut work off (an agent working or waiting on the
+   * person, a task being set up, landed or closed), or null.
+   */
+  busy(): string | null;
   close(): Promise<void>;
 }
 
@@ -142,6 +147,22 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   return {
     port,
     credentials,
+    busy: () => {
+      const working = sessions
+        .list()
+        .filter((session) => session.state === "working" || session.state === "needs-you");
+      if (working.length > 0) {
+        return working.length === 1
+          ? `An agent is working on “${working[0]!.title}”.`
+          : `${working.length} agents are working.`;
+      }
+      const task = tasks
+        .list()
+        .find((candidate) =>
+          ["creating", "setting-up", "landing", "closing"].includes(candidate.state),
+        );
+      return task ? `The task “${task.title}” is ${task.state.replace("-", " ")}.` : null;
+    },
     close: async () => {
       ticker.close();
       await sessions.close();

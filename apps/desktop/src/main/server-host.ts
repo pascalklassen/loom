@@ -87,7 +87,20 @@ export class ServerHost {
   }
 
   /** A one-time login code for "Open in browser". */
-  loginCode(): Promise<string> {
+  async loginCode(): Promise<string> {
+    const reply = await this.#request("login-code");
+    if (reply.type !== "login-code") throw new Error("The server answered something else");
+    return reply.code;
+  }
+
+  /** Why restarting now would cut work off, or null. */
+  async busy(): Promise<string | null> {
+    const reply = await this.#request("busy");
+    if (reply.type !== "busy") throw new Error("The server answered something else");
+    return reply.reason;
+  }
+
+  #request(type: HostToServer["type"]): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));
     const requestId = randomUUID();
@@ -99,9 +112,9 @@ export class ServerHost {
       this.#pending.set(requestId, (message) => {
         clearTimeout(timer);
         this.#pending.delete(requestId);
-        if (message.type === "login-code") resolve(message.code);
+        resolve(message);
       });
-      const request: HostToServer = { type: "login-code", requestId };
+      const request: HostToServer = { type, requestId };
       // A UtilityProcess port, not a window: there is no target origin.
       // oxlint-disable-next-line unicorn/require-post-message-target-origin
       child.postMessage(request);

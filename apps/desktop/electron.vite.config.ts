@@ -8,7 +8,8 @@ export default defineConfig({
     build: {
       // @loom/contract ships TypeScript source; bundle it. @loom/server stays
       // external: main only resolves the path of its built entry.
-      externalizeDeps: { exclude: ["@loom/contract"] },
+      // electron-updater is bundled too, so the installed app needs no node_modules.
+      externalizeDeps: { exclude: ["@loom/contract", "electron-updater"] },
     },
   },
   preload: {

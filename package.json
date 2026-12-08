@@ -16,6 +16,7 @@
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run ratchets",
     "check:changed": "node tools/scripts/check-changed.mjs",
     "e2e": "pnpm run build && playwright test",
+    "package": "pnpm --filter @loom/desktop run package",
     "fixtures:shot": "node tools/scripts/fixtures-shot.mjs"
   },
   "devDependencies": {

@@ -6,12 +6,22 @@ import { Menu, nativeImage, Tray, type MenuItemConstructorOptions } from "electr
 export interface ShellActions {
   showWindow(): void;
   openInBrowser(): void;
+  restartToUpdate(): void;
+}
+
+export interface ShellUi {
+  readonly tray: Tray;
+  /** Shows "Restart to update" for `version`, or hides it with null. */
+  setUpdateReady(version: string | null): void;
 }
 
 /** Menu item ids, for tests that click them. */
-export const menuIds = { openInBrowser: "open-in-browser" } as const;
+export const menuIds = {
+  openInBrowser: "open-in-browser",
+  restartToUpdate: "restart-to-update",
+} as const;
 
-export function installShellUi(actions: ShellActions): Tray {
+export function installShellUi(actions: ShellActions): ShellUi {
   const openInBrowser: MenuItemConstructorOptions = {
     id: menuIds.openInBrowser,
     label: "Open in Browser",
@@ -30,16 +40,36 @@ export function installShellUi(actions: ShellActions): Tray {
 
   const tray = new Tray(placeholderIcon());
   tray.setToolTip("Loom");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "Show Loom", click: () => actions.showWindow() },
-      { ...openInBrowser, id: undefined, accelerator: undefined },
-      { type: "separator" },
-      { role: "quit" },
-    ]),
-  );
+  let updateVersion: string | null = null;
+  const buildTrayMenu = () =>
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Show Loom", click: () => actions.showWindow() },
+        { ...openInBrowser, id: undefined, accelerator: undefined },
+        ...(updateVersion
+          ? [
+              { type: "separator" as const },
+              {
+                id: menuIds.restartToUpdate,
+                label: `Restart to update to ${updateVersion}`,
+                click: () => actions.restartToUpdate(),
+              },
+            ]
+          : []),
+        { type: "separator" },
+        { role: "quit" },
+      ]),
+    );
+  buildTrayMenu();
   tray.on("click", () => actions.showWindow());
-  return tray;
+  return {
+    tray,
+    setUpdateReady: (version) => {
+      if (version === updateVersion) return;
+      updateVersion = version;
+      buildTrayMenu();
+    },
+  };
 }
 
 /** A plain 16×16 square until the app has an icon. */

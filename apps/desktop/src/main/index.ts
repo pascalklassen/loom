@@ -4,11 +4,12 @@
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { app, BrowserWindow, session, shell } from "electron";
+import { app, BrowserWindow, dialog, session, shell } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { mayNavigate, opensExternally } from "./navigation.ts";
 import { ServerHost, type ServerInfo } from "./server-host.ts";
 import { installShellUi } from "./shell-ui.ts";
+import { startUpdater, type Updater } from "./updater.ts";
 
 /** Set by `pnpm dev`: the Vite dev server that proxies to the server. */
 const devOrigin = process.env.LOOM_DEV_ORIGIN || undefined;
@@ -42,11 +43,12 @@ async function run(): Promise<void> {
   await app.whenReady();
 
   const server = new ServerHost({
-    entry: createRequire(import.meta.url).resolve("@loom/server/main"),
+    entry: serverEntry(),
     port: devOrigin ? devServerPort : 0,
     extraArgs: [
       "--data-dir",
       app.getPath("userData"),
+      ...(app.isPackaged ? ["--web-root", join(process.resourcesPath, "web")] : []),
       ...(devOrigin ? ["--dev-origin", devOrigin] : []),
     ],
     onReady: async (info) => {
@@ -61,8 +63,9 @@ async function run(): Promise<void> {
   window = createWindow(() => appOrigin);
   window.on("closed", () => (window = null));
 
+  let updater: Updater | null = null;
   // Kept referenced: a collected Tray disappears.
-  const tray = installShellUi({
+  const shellUi = installShellUi({
     showWindow: () => {
       if (!window) return;
       if (window.isMinimized()) window.restore();
@@ -70,12 +73,31 @@ async function run(): Promise<void> {
       window.focus();
     },
     openInBrowser: () => void openInBrowser(server, appOrigin),
+    restartToUpdate: () =>
+      void updater?.restartToUpdate().then((why) => {
+        if (why) void dialog.showMessageBox({ type: "info", message: "Not yet", detail: why });
+      }),
   });
-  app.on("before-quit", () => tray.destroy());
+  app.on("before-quit", () => shellUi.tray.destroy());
+  updater = startUpdater({
+    busy: () => server.busy(),
+    onReady: (version) => shellUi.setUpdateReady(version),
+  });
 
   await loadWithRetry(window, appOrigin);
 
   app.on("window-all-closed", () => app.quit());
+}
+
+/**
+ * The server's built entry. Installed, it sits outside the asar archive in
+ * resources/server, beside loom-job.exe, which Windows can't run from inside
+ * an archive; in a source checkout it is the @loom/server package's build.
+ */
+function serverEntry(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, "server", "main.mjs")
+    : createRequire(import.meta.url).resolve("@loom/server/main");
 }
 
 /**

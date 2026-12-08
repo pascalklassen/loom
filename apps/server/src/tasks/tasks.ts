@@ -8,7 +8,11 @@
 import { randomUUID } from "node:crypto";
 import type {
   CommandRun,
+  FileDiff,
   PermissionMode,
+  ReviewNote,
+  Session,
+  TaskChanges,
   Task,
   TaskDelta,
   TaskSnapshot,
@@ -20,7 +24,8 @@ import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
 import { titleFrom, type Sessions } from "../sessions/sessions.ts";
-import { WorktreeError, type Worktrees } from "../worktrees/worktrees.ts";
+import { WorktreeError, type Worktree, type Worktrees } from "../worktrees/worktrees.ts";
+import { changedFiles, fileDiff, forkPoint, notesMessage } from "./task-changes.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
 export class TaskError extends Error {
@@ -148,6 +153,36 @@ export class Tasks {
     this.#expect(id, ["setup-failed"], "Only a task whose setup failed can start anyway.");
     this.#inBackground(id, () => this.#startSession(id));
     return this.#require(id);
+  }
+
+  /** The files the task changed, against where it forked from the base branch. */
+  async changes(id: string): Promise<TaskChanges> {
+    const worktree = this.#liveWorktree(id);
+    const base = await forkPoint(worktree.path, worktree.baseBranch);
+    return { base, files: await changedFiles(worktree.path, base) };
+  }
+
+  /** One changed file, before and now. NOT_FOUND when the task didn't change it. */
+  async fileDiff(id: string, path: string): Promise<FileDiff> {
+    const worktree = this.#liveWorktree(id);
+    const base = await forkPoint(worktree.path, worktree.baseBranch);
+    const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
+    if (!file) throw new TaskError("not-found", `The task didn't change ${path}`);
+    return fileDiff(worktree.path, base, file);
+  }
+
+  /** Sends review notes to the task's Session as one message. */
+  async sendNotes(id: string, notes: readonly ReviewNote[]): Promise<Session> {
+    const row = this.#requireRow(id);
+    if (row.state !== "open" || !row.session_id) {
+      throw new TaskError("conflict", "Notes can go only to a task whose agent has started.");
+    }
+    for (const note of notes) {
+      if (note.endLine < note.startLine) {
+        throw new TaskError("invalid", `A note on ${note.path} ends before it starts`);
+      }
+    }
+    return this.#sessions.send(row.session_id, notesMessage(notes));
   }
 
   /**
@@ -308,6 +343,16 @@ export class Tasks {
         if (runtime.step === run) runtime.step = null;
       });
     runtime.step = run;
+  }
+
+  /** The task's Worktree while it exists. */
+  #liveWorktree(id: string): Worktree {
+    const row = this.#requireRow(id);
+    const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    if (!worktree || worktree.state !== "ready") {
+      throw new TaskError("conflict", "The task has no Worktree to review.");
+    }
+    return worktree;
   }
 
   #expect(id: string, states: TaskState[], message: string): TaskRow {

@@ -7,7 +7,7 @@ import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
-import { sessionId } from "./session.ts";
+import { session, sessionId } from "./session.ts";
 
 export const taskId = z.uuid();
 
@@ -102,6 +102,54 @@ export const taskCloseInput = z.object({
   discard: z.boolean().optional(),
 });
 
+export const changedFile = z.object({
+  /** Relative to the repository root, with forward slashes. */
+  path: z.string(),
+  /** A renamed file's earlier path. */
+  oldPath: z.string().optional(),
+  status: z.enum(["added", "modified", "deleted", "renamed"]),
+  additions: z.int().nonnegative(),
+  deletions: z.int().nonnegative(),
+  binary: z.boolean(),
+});
+export type ChangedFile = z.infer<typeof changedFile>;
+
+/** A task's change: its Worktree against where it forked from the base branch. */
+export const taskChanges = z.object({
+  /** The commit the change is measured from. */
+  base: z.string(),
+  files: z.array(changedFile),
+});
+export type TaskChanges = z.infer<typeof taskChanges>;
+
+export const fileDiff = z.object({
+  path: z.string(),
+  /** Null when the file is new. */
+  original: z.string().nullable(),
+  /** Null when the file was deleted. */
+  modified: z.string().nullable(),
+  /** Why the text isn't shown, when it isn't. */
+  unshown: z.enum(["binary", "too-large"]).nullable(),
+});
+export type FileDiff = z.infer<typeof fileDiff>;
+
+/** A person's note on lines of the changed file, for the agent. */
+export const reviewNote = z.object({
+  path: z.string().min(1),
+  /** Lines of the file as it is now, from 1. */
+  startLine: z.int().positive(),
+  endLine: z.int().positive(),
+  comment: z.string().trim().min(1).max(10_000),
+});
+export type ReviewNote = z.infer<typeof reviewNote>;
+
+export const taskFileInput = z.object({ taskId, path: z.string().min(1) });
+
+export const taskNotesInput = z.object({
+  taskId,
+  notes: z.array(reviewNote).min(1).max(200),
+});
+
 export const taskContract = defineContract({
   /** Every task, kept live, newest first. */
   list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
@@ -123,6 +171,21 @@ export const taskContract = defineContract({
   startAnyway: procedure({ permission: "operate", callers: ["person"] })
     .input(taskRef)
     .output(task),
+  /** The files the task changed. CONFLICT once its Worktree is gone. */
+  changes: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(taskRef)
+    .output(taskChanges),
+  /** One changed file, before and now. */
+  fileDiff: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(taskFileInput)
+    .output(fileDiff),
+  /**
+   * Sends review notes to the task's Session as one message of `File:`,
+   * `Lines:` and `User comment:` blocks.
+   */
+  sendNotes: procedure({ permission: "operate", callers: ["person"] })
+    .input(taskNotesInput)
+    .output(session),
   /**
    * Stops the Session and removes the Worktree, keeping its branch if the work
    * isn't in the base branch. CONFLICT when the Worktree has uncommitted

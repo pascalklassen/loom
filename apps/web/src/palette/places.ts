@@ -72,6 +72,21 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         },
       };
     }),
+  "/projects/$projectId/tasks/$taskId/changes": ({ projects, tasks }) =>
+    tasks.flatMap((task) => {
+      const project = projects.find((candidate) => candidate.id === task.projectId);
+      if (!project || task.state !== "open") return [];
+      return {
+        id: `changes:${task.id}`,
+        title: `Changes: ${task.title}`,
+        detail: project.name,
+        keywords: ["review", "diff"],
+        link: {
+          to: "/projects/$projectId/tasks/$taskId/changes",
+          params: { projectId: project.id, taskId: task.id },
+        },
+      };
+    }),
   "/settings": () => [
     {
       id: "settings",

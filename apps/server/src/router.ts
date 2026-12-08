@@ -127,6 +127,11 @@ export function createRouter({
       create: base.task.create.handler(({ input }) => tasks.create(input)),
       retrySetup: base.task.retrySetup.handler(({ input }) => tasks.retrySetup(input.taskId)),
       startAnyway: base.task.startAnyway.handler(({ input }) => tasks.startAnyway(input.taskId)),
+      changes: base.task.changes.handler(({ input }) => tasks.changes(input.taskId)),
+      fileDiff: base.task.fileDiff.handler(({ input }) => tasks.fileDiff(input.taskId, input.path)),
+      sendNotes: base.task.sendNotes.handler(({ input }) =>
+        tasks.sendNotes(input.taskId, input.notes),
+      ),
       close: base.task.close.handler(({ input }) =>
         tasks.close(input.taskId, input.discard ? { discard: true } : {}),
       ),

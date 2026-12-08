@@ -15,7 +15,8 @@ import { toast } from "@loom/ui/components/sonner";
 import type { Task } from "@loom/contract";
 import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
-import { Play, RotateCcw, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { FileDiff, Play, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChatView } from "../chats/chat-view.tsx";
 import { useSession } from "../chats/sessions-query.ts";
@@ -53,6 +54,17 @@ export function TaskView({ taskId, actions }: { taskId: string; actions?: ReactN
           {taskStateLabel(task, session)}
         </span>
         {actions}
+        {(task.state === "open" || task.state === "setup-failed") && (
+          <Button size="sm" variant="outline" asChild>
+            <Link
+              to="/projects/$projectId/tasks/$taskId/changes"
+              params={{ projectId: task.projectId, taskId: task.id }}
+            >
+              <FileDiff />
+              Changes
+            </Link>
+          </Button>
+        )}
         {task.state !== "closed" && task.state !== "failed" && <CloseTaskButton task={task} />}
       </header>
       {task.state === "closed" && <ClosedNote task={task} />}

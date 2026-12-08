@@ -86,3 +86,49 @@ test("setup output shows on the task, and closing asks before discarding changes
   await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible();
   expect(existsSync(worktree)).toBe(false);
 });
+
+test("a note on a line reaches the agent's next turn, and the next diff shows the fix", async ({
+  window,
+  repo,
+}) => {
+  await addProject(window, await repo("reviewing"));
+  await writingTask(window, "reviewing", "notes.txt", "first draft");
+
+  await window.getByRole("link", { name: "Changes" }).click();
+  const files = window.getByRole("navigation", { name: "Changed files" });
+  await expect(files.getByRole("link")).toHaveText(["Anotes.txt+1 −0"]);
+  const diff = window.locator('[data-code-surface="review-diff"]');
+  await expect(diff).toHaveAttribute("aria-busy", "false");
+  await expect(
+    diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)"),
+  ).toContainText("first draft");
+
+  // Select line 1 on the changed side and leave a note the fake agent acts on.
+  await diff
+    .locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete) .view-line")
+    .first()
+    .click();
+  const note = window.getByRole("form", { name: "Add a note" });
+  await expect(note.getByRole("textbox", { name: "Note" })).toHaveAttribute(
+    "placeholder",
+    "A note on line 1 of notes.txt",
+  );
+  await note.getByRole("textbox", { name: "Note" }).fill("write notes.txt second draft");
+  await note.getByRole("button", { name: "Add note" }).click();
+  const notes = window.getByRole("region", { name: "Notes" });
+  await expect(notes).toContainText("notes.txt:1");
+  await notes.getByRole("button", { name: "Send the note to the agent" }).click();
+  await expect(notes).toBeHidden();
+
+  // The agent's next turn got the note as File, Lines and User comment blocks.
+  await expect(taskState(window)).toHaveText("Needs you");
+  await window.getByRole("link", { name: "Back to the task" }).click();
+  await expect(transcript(window)).toContainText("File: notes.txt");
+  await expect(transcript(window)).toContainText("User comment: write notes.txt second draft");
+  await allowWrite(window, "notes.txt");
+
+  await window.getByRole("link", { name: "Changes" }).click();
+  await expect(
+    diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)"),
+  ).toContainText("second draft");
+});

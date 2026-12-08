@@ -37,3 +37,13 @@ export function useSession(sessionId: string | null | undefined): Session | unde
     select: (sessions) => sessions.find((session) => session.id === sessionId),
   }).data;
 }
+
+/** How many Sessions wait on the person; 0 until the first snapshot. */
+export function useNeedsYouCount(): number {
+  return (
+    useQuery({
+      ...sessionsQuery,
+      select: (sessions) => sessions.filter((session) => session.state === "needs-you").length,
+    }).data ?? 0
+  );
+}

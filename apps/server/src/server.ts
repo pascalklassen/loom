@@ -26,7 +26,7 @@ import { createRouter, type RpcContext } from "./router.ts";
 import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
 import { Ticker } from "./ticker.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
-import { loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
+import { installFiles, loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
 
 export interface LoomServerOptions {
   /** 0 picks a free port. */
@@ -69,6 +69,9 @@ const publicRoutes = new Set([
   "GET /login.js",
   "GET /auth/status",
   "POST /auth/exchange",
+  // The installable app's own files (loopback-security.md): a browser fetches
+  // the manifest without cookies.
+  ...installFiles.map((path) => `GET ${path}`),
 ]);
 
 /** How often to look for Devices not seen for 30 days. */

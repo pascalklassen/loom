@@ -87,7 +87,10 @@ function ChatHeader({ sessionId, actions }: { sessionId: string; actions?: React
     <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
       <SessionStateIcon session={session} />
       <h1 className="min-w-0 flex-1 truncate text-row font-medium">{session.title}</h1>
-      <span data-testid="chat-state" className="text-2xs text-muted-foreground">
+      <span
+        data-testid="chat-state"
+        className="shrink-0 text-2xs whitespace-nowrap text-muted-foreground"
+      >
         {status === "reconnecting" ? "Reconnecting…" : stateLabel(session)}
       </span>
       {actions}

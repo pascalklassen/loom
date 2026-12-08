@@ -39,6 +39,15 @@ with the phone, or send it the link. The link works once, for 10 minutes. The
 phone then stays signed in until you revoke it there, or until it goes unused
 for 30 days.
 
+## Installing Loom on the phone
+
+Loom is a web app the phone can install. In Chrome on Android, once signed in,
+open the menu and choose **Install app** (or **Add to Home screen**). Loom then
+opens from its icon without the browser's address bar, on **Needs you**: what
+your agents are waiting on, across Projects, ready to answer.
+
+Install works over the `https://` address only, not over a plain `http://` one.
+
 ## Turning it off
 
 ```

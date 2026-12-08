@@ -37,6 +37,13 @@ export const sampleSessions: Session[] = [
   },
   {
     ...base,
+    id: "2e4f6a8c-0b1d-4e3f-a5b7-c9d1e3f5a799",
+    title: "Make the Chat view fit a phone",
+    state: "working",
+    lastTurn: null,
+  },
+  {
+    ...base,
     id: "9c8d7e6f-5a4b-4c3d-8e2f-1a0b9c8d7e66",
     title: "Run the flaky test",
     state: "idle",

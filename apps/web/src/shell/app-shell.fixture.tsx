@@ -10,6 +10,7 @@ import { orpc } from "../rpc/client.ts";
 import { sampleSessions, sampleTranscripts } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { TranscriptStoreContext } from "../chats/transcript-store.ts";
+import { tasksQuery } from "../tasks/tasks-query.ts";
 
 /** The whole app at `url`, with no server: health is seeded and never fetched. */
 function shellAt(url: string, width: number, options: { paletteOpen?: boolean } = {}) {
@@ -43,6 +44,7 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
     },
   ]);
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
+  queryClient.setQueryData(tasksQuery.queryKey, []);
   const transcripts = sampleTranscripts();
   const router = createAppRouter({
     queryClient,
@@ -71,3 +73,6 @@ export const projectWithBeside = shellAt(`/projects/loom?${beside}`, 1200);
 export const paletteOpen = shellAt(`/projects/loom?${beside}`, 1200, { paletteOpen: true });
 export const chat = shellAt(`/projects/loom/chats/${sampleSessions[0]!.id}`, 1200);
 export const settings = shellAt("/settings", 1000);
+// A phone's width (plan step 6.7): the top bar, and the sidebar in a drawer.
+export const needsYouOnAPhone = shellAt("/needs-you", 360);
+export const chatOnAPhone = shellAt(`/projects/loom/chats/${sampleSessions[0]!.id}`, 360);

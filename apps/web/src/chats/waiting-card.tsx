@@ -124,13 +124,14 @@ function ApprovalBody({
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />
-      <div className="flex flex-wrap gap-2">
+      {/* On a phone the answers stack, each the width of the card. */}
+      <div className="flex flex-wrap gap-2 max-sm:flex-col">
         {point.options.map((option) => {
           const rejecting = option.intent.startsWith("reject");
           return (
             <Button
               key={option.id}
-              size="sm"
+              size="answer"
               variant={option.intent === "allow_once" ? "default" : "outline"}
               disabled={answer.isPending}
               onClick={() => send(option.id, rejecting)}
@@ -203,7 +204,7 @@ function QuestionBody({
                   <Button
                     key={option.label}
                     type="button"
-                    size="sm"
+                    size="answer"
                     variant={selected ? "default" : "outline"}
                     aria-pressed={selected}
                     title={option.description}
@@ -227,7 +228,7 @@ function QuestionBody({
       ))}
       {open && (
         <div>
-          <Button type="submit" size="sm" disabled={!complete || answer.isPending}>
+          <Button type="submit" size="answer" disabled={!complete || answer.isPending}>
             Answer
           </Button>
         </div>

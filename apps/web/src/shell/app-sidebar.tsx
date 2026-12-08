@@ -1,23 +1,32 @@
 import { Link } from "@tanstack/react-router";
-import { FolderGit2, MessageSquare, Settings, Stethoscope } from "lucide-react";
+import { cn } from "@loom/ui/lib/class-names";
+import { FolderGit2, Inbox, MessageSquare, Settings, Stethoscope } from "lucide-react";
 import type { ReactNode } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import type { Project } from "@loom/contract";
 import { SessionStateIcon } from "../chats/chat-view.tsx";
-import { useProjectChats, useSessions } from "../chats/sessions-query.ts";
+import { useNeedsYouCount, useProjectChats, useSessions } from "../chats/sessions-query.ts";
 import { TaskStateIcon } from "../tasks/task-state.tsx";
 import { useProjectTasks } from "../tasks/tasks-query.ts";
 import { ServerStatus } from "./server-status.tsx";
 
-export function AppSidebar() {
+/** The places; `drawer` when it fills the phone's drawer rather than a column. */
+export function AppSidebar({ drawer = false }: { drawer?: boolean }) {
   const projects = useProjects() ?? [];
   return (
     <nav
       aria-label="Places"
-      className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground"
+      className={cn(
+        "flex flex-col bg-sidebar text-sidebar-foreground",
+        drawer ? "min-h-0 flex-1" : "w-56 shrink-0 border-r border-sidebar-border",
+      )}
     >
       <div className="px-4 pt-4 pb-3 text-sm font-semibold">Loom</div>
       <div className="flex flex-1 flex-col gap-0.5 overflow-auto px-2">
+        <SidebarLink to="/needs-you" icon={<Inbox />}>
+          Needs you
+          <NeedsYouCount />
+        </SidebarLink>
         <SidebarLink to="/projects" icon={<FolderGit2 />} exact>
           Projects
         </SidebarLink>
@@ -96,7 +105,7 @@ function SidebarLink({
   exact = false,
   children,
 }: {
-  to: "/projects" | "/doctor" | "/settings";
+  to: "/needs-you" | "/projects" | "/doctor" | "/settings";
   icon: ReactNode;
   exact?: boolean;
   children: ReactNode;
@@ -106,5 +115,22 @@ function SidebarLink({
       {icon}
       {children}
     </Link>
+  );
+}
+
+/** How many Sessions wait on the person, as a chip; nothing when none do. */
+export function NeedsYouCount() {
+  const count = useNeedsYouCount();
+  if (count === 0) return null;
+  return (
+    <>
+      <span
+        aria-hidden
+        className="ml-auto min-w-5 rounded-full bg-primary px-1.5 text-center text-2xs font-medium text-primary-foreground"
+      >
+        {count}
+      </span>
+      <span className="sr-only">({count} waiting)</span>
+    </>
   );
 }

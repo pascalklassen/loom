@@ -45,15 +45,21 @@ export function TaskView({ taskId, actions }: { taskId: string; actions?: ReactN
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
+      {/* On a phone the title keeps the first row, and the actions wrap below it. */}
+      <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-1.5">
         <TaskStateIcon task={task} session={session} />
-        <h1 className="min-w-0 flex-1 truncate text-row font-medium">{task.title}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-row font-medium max-sm:basis-[calc(100%-8rem)]">
+          {task.title}
+        </h1>
         {task.worktree && (
           <span className="hidden max-w-60 truncate font-mono text-2xs text-muted-foreground sm:inline">
             {task.worktree.branch}
           </span>
         )}
-        <span data-testid="task-state" className="text-2xs text-muted-foreground">
+        <span
+          data-testid="task-state"
+          className="shrink-0 text-2xs whitespace-nowrap text-muted-foreground"
+        >
           {taskStateLabel(task, session)}
         </span>
         {actions}

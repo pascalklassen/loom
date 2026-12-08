@@ -35,8 +35,9 @@ test("every place in the palette opens that place, and survives a reload", async
     if ((await option.getAttribute("data-value"))?.startsWith("theme.")) break;
     titles.push(await option.locator("span").first().innerText());
   }
-  // Projects, the Project, its Chat, the Doctor, Settings and two diagnostics.
-  expect(titles).toHaveLength(7);
+  // Needs you, Projects, the Project, its Chat, the Doctor, Settings and two
+  // diagnostics.
+  expect(titles).toHaveLength(8);
   await window.keyboard.press("Escape");
 
   for (const title of titles) {

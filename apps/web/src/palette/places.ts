@@ -30,6 +30,14 @@ export interface PlaceData {
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   // Redirects to /projects, which is listed.
   "/": () => [],
+  "/needs-you": () => [
+    {
+      id: "needs-you",
+      title: "Needs you",
+      keywords: ["waiting", "working", "inbox", "approvals", "questions"],
+      link: { to: "/needs-you" },
+    },
+  ],
   "/projects": () => [
     { id: "projects", title: "Projects", keywords: ["home"], link: { to: "/projects" } },
   ],

@@ -3,7 +3,7 @@ import { GitBranch, Plus, Trash2 } from "lucide-react";
 import { Button } from "./button.tsx";
 
 const variants = ["default", "secondary", "outline", "ghost", "destructive", "link"] as const;
-const sizes = ["xs", "sm", "default", "lg"] as const;
+const sizes = ["xs", "sm", "answer", "default", "lg"] as const;
 
 export const allVariants = defineFixture({
   width: 560,

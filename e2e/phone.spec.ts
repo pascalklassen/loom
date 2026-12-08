@@ -1,0 +1,106 @@
+// Plan step 6.7: on a phone's screen, "Needs you" lists what waits on the
+// person across Projects, and a Waiting point is answered there with a thumb.
+
+import type { Page } from "@playwright/test";
+import { addProject, expect, openBrowserTab, startChat, test } from "./fixtures.ts";
+
+const phone = {
+  viewport: { width: 360, height: 780 },
+  deviceScaleFactor: 3,
+  isMobile: true,
+  hasTouch: true,
+  userAgent:
+    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+};
+
+/** Nothing on the page is wider than the screen. */
+const pageWidth = (page: Page) => page.evaluate<number>("document.documentElement.scrollWidth");
+
+test("a phone answers a Waiting point from Needs you", async ({ app, window, repo }) => {
+  await addProject(window, await repo("shop"));
+  await addProject(window, await repo("blog"));
+  await startChat(window, "shop", "approve the write");
+  await startChat(window, "blog", "hang on");
+
+  const { browser, tab } = await openBrowserTab(app, phone);
+  try {
+    // The sidebar sits behind the menu button; the top bar leads to Needs you.
+    await expect(tab.getByRole("navigation", { name: "Places" })).toBeHidden();
+    await tab.getByRole("link", { name: "Needs you (1 waiting)" }).tap();
+    await expect(tab).toHaveURL(/\/needs-you$/);
+
+    const waiting = tab.getByRole("region", { name: "Waiting for you" });
+    const shop = waiting.getByRole("article", { name: "approve the write" });
+    await expect(shop.getByRole("link")).toContainText("shop");
+    await expect(tab.getByRole("region", { name: "Working" }).getByRole("link")).toContainText(
+      "hang on",
+    );
+
+    const allow = shop
+      .getByRole("region", { name: "Approval" })
+      .getByRole("button", { name: "Allow", exact: true });
+    const box = await allow.boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+
+    await allow.tap();
+    // The card stays, with its outcome, while the Session finishes.
+    await expect(shop.getByRole("status")).toHaveText("Allow. Answered in a browser.");
+    // The desktop shows the same answer.
+    await window
+      .getByRole("navigation", { name: "Places" })
+      .getByRole("link", { name: "approve the write" })
+      .click();
+    await expect(
+      window.getByRole("log", { name: "Transcript" }).getByRole("region", { name: "Approval" }),
+    ).toContainText("Answered in a browser");
+    await expect(tab.getByRole("link", { name: /^Needs you/ })).toHaveText("Needs you");
+
+    // The Chat itself fits the screen too.
+    await shop.getByRole("link").tap();
+    await expect(tab).toHaveURL(/\/chats\/[0-9a-f-]{36}$/);
+    await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
+    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+
+    // Places open in a drawer, which a link closes.
+    await tab.getByRole("button", { name: "Places" }).tap();
+    const places = tab.getByRole("navigation", { name: "Places" });
+    await places.getByRole("link", { name: "hang on" }).tap();
+    await expect(places).toBeHidden();
+    await expect(tab.getByTestId("chat-state")).toHaveText("Working");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Chrome finds Loom installable, and its service worker caches nothing", async ({
+  app,
+  window,
+}) => {
+  // "Open in browser" works once the server answers.
+  await window.getByTestId("health").filter({ hasText: "Server ok" }).waitFor();
+  const { browser, tab } = await openBrowserTab(app, phone);
+  try {
+    const scope = await tab.evaluate<string>("navigator.serviceWorker.ready.then((r) => r.scope)");
+    expect(new URL(scope).pathname).toBe("/");
+
+    const devtools = await tab.context().newCDPSession(tab);
+    const { errors, manifest } = (await devtools.send("Page.getAppManifest")) as {
+      errors: unknown[];
+      manifest?: { name?: string; display?: string; startUrl?: string };
+    };
+    expect(errors).toEqual([]);
+    expect(manifest).toMatchObject({ name: "Loom", display: "kStandalone" });
+    expect(new URL(manifest?.startUrl ?? "").pathname).toBe("/needs-you");
+    const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
+    expect(installabilityErrors).toEqual([]);
+
+    // Nothing is cached, even after a reload under the worker's control.
+    await tab.reload();
+    await tab.getByRole("heading", { name: "Projects" }).waitFor();
+    expect(await tab.evaluate("navigator.serviceWorker.controller !== null")).toBe(true);
+    expect(await tab.evaluate("caches.keys()")).toEqual([]);
+  } finally {
+    await browser.close();
+  }
+});

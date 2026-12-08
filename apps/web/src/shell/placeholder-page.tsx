@@ -11,7 +11,7 @@ export function PlaceholderPage({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex max-w-2xl flex-col gap-4 p-6">
+    <div className="flex max-w-2xl flex-col gap-4 p-4 sm:p-6">
       <h1 className="text-xl font-semibold">{title}</h1>
       <p className="text-sm text-muted-foreground">{note}</p>
       {children}

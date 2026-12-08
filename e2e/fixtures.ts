@@ -16,6 +16,7 @@ import {
   expect,
   test as base,
   type Browser,
+  type BrowserContextOptions,
   type ElectronApplication,
   type Page,
 } from "@playwright/test";
@@ -181,11 +182,13 @@ export async function startTask(page: Page, projectName: string, text: string): 
 }
 
 /**
- * A browser tab signed in to the app's server through "Open in browser".
- * Close the returned browser when done.
+ * A browser tab signed in to the app's server through "Open in browser",
+ * made with `context` (a phone's viewport, say). Close the returned browser
+ * when done.
  */
 export async function openBrowserTab(
   app: ElectronApplication,
+  context: BrowserContextOptions = {},
 ): Promise<{ browser: Browser; tab: Page }> {
   // Stand in for the default browser: record the URL main hands to the OS.
   await app.evaluate(({ shell }) => {
@@ -204,7 +207,7 @@ export async function openBrowserTab(
     })
     .not.toBe("");
   const browser = await chromium.launch();
-  const tab = await (await browser.newContext()).newPage();
+  const tab = await (await browser.newContext(context)).newPage();
   await tab.goto(url);
   await tab.waitForURL((u) => u.pathname === "/projects");
   return { browser, tab };

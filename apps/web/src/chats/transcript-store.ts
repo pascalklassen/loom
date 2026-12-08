@@ -42,12 +42,16 @@ export interface TranscriptStore {
   subscribe(sessionId: string, key: string, listener: Listener): () => void;
   session(sessionId: string): Session | undefined;
   order(sessionId: string): readonly string[];
+  /** The Waiting point rows' ids, in order; the same array until a row is added. */
+  waiting(sessionId: string): readonly string[];
   row(sessionId: string, rowId: string): TranscriptRow | undefined;
   status(sessionId: string): LiveStatus;
 }
 
 export function createTranscriptStore(open: OpenSession): TranscriptStore {
   const followed = new Map<string, Followed>();
+  /** Row order → its Waiting point rows, so a read returns the same array. */
+  const waitingByOrder = new WeakMap<readonly string[], readonly string[]>();
 
   const notify = (entry: Followed, key: string) => {
     for (const listener of entry.listeners.get(key) ?? []) listener();
@@ -117,6 +121,16 @@ export function createTranscriptStore(open: OpenSession): TranscriptStore {
     },
     session: (sessionId) => followed.get(sessionId)?.state?.session,
     order: (sessionId) => followed.get(sessionId)?.state?.order ?? noRows,
+    waiting: (sessionId) => {
+      const state = followed.get(sessionId)?.state;
+      if (!state) return noRows;
+      let ids = waitingByOrder.get(state.order);
+      if (!ids) {
+        ids = state.order.filter((id) => state.rows.get(id)?.kind === "waiting");
+        waitingByOrder.set(state.order, ids);
+      }
+      return ids;
+    },
     row: (sessionId, rowId) => followed.get(sessionId)?.state?.rows.get(rowId),
     status: (sessionId) => followed.get(sessionId)?.status ?? "connecting",
   };
@@ -145,6 +159,11 @@ export function useChatSession(sessionId: string): Session | undefined {
 /** Row ids in order; a new array only when a row is added. */
 export function useTranscriptOrder(sessionId: string): readonly string[] {
   return useKey(sessionId, "order", (store) => store.order(sessionId));
+}
+
+/** A Session's Waiting point rows, answered and withdrawn ones included. */
+export function useWaitingRows(sessionId: string): readonly string[] {
+  return useKey(sessionId, "order", (store) => store.waiting(sessionId));
 }
 
 export function useTranscriptRow(sessionId: string, rowId: string): TranscriptRow | undefined {

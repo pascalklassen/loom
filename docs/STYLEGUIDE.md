@@ -66,6 +66,18 @@ Every action has a quiet way back:
 The way back is quiet: a `ghost` or `outline` button, no shortcut chip, never
 the destructive style, never the default focus of a destructive choice.
 
+## Small screens
+
+Below Tailwind's `md` (48rem) Loom lays out for a phone: a top bar, the sidebar
+in a drawer, and the main pane alone (`apps/web/src/shell/app-shell.tsx`).
+
+- Every place fits 360 px wide with no sideways scroll. Let a header wrap its
+  actions below the title rather than squeeze the title.
+- What a thumb answers is at least 44 px tall on a touch screen. Make it a
+  named size whose `pointer-coarse:` classes grow it, as Button's `answer`
+  does; a mouse keeps the dense size.
+- Check it at a phone viewport, as `e2e/phone.spec.ts` does.
+
 ## Keyboard
 
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with

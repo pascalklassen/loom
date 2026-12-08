@@ -21,6 +21,7 @@ const contentTypes: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -28,6 +29,19 @@ const contentTypes: Record<string, string> = {
   ".wasm": "application/wasm",
   ".map": "application/json",
 };
+
+/**
+ * The web app manifest, its icons and the service worker (plan step 6.7),
+ * served without a credential. They are in the web build's root.
+ */
+export const installFiles = [
+  "/manifest.webmanifest",
+  "/sw.js",
+  "/icons/icon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+] as const;
 
 /**
  * Files from `root`. A path without an extension gets `index.html`, so client

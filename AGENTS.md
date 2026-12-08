@@ -2,9 +2,7 @@
 
 Loom is a personal software factory: a local, single-user app that drives the
 installed Claude Code CLI. It runs as an Electron desktop app and serves the same
-UI to any browser. This repository is a clean rebuild. Design comes from
-`docs/decisions/`; the earlier Loom in `D:\loom` is
-retired and is not a source.
+UI to any browser. Design comes from `docs/decisions/`.
 
 ## Building
 

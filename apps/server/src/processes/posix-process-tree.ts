@@ -1,5 +1,5 @@
 // The POSIX ProcessTree: each tree is a process group led by its root. Plan
-// phase 8 hardens it for macOS and Linux; until then it keeps the git runner
+// phase 7 hardens it for macOS and Linux; until then it keeps the git runner
 // working off Windows.
 
 import { spawn } from "node:child_process";

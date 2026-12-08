@@ -73,6 +73,7 @@ export async function landLocally(spec: LandSpec): Promise<Landed> {
 
 /** Lands the task branch through a GitHub pull request into the base branch. */
 export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
+  await refuseUnpushedBase(spec);
   const tip = await commitAll(spec.worktreePath, spec.title);
   try {
     await git(
@@ -171,6 +172,37 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
     note = `Landed on GitHub, but Loom couldn't update the local ${spec.baseBranch}: ${said(error)}`;
   }
   return { commit, tip, prUrl: pr.url, note };
+}
+
+/**
+ * Refuses a PR landing whose task started from base-branch commits origin
+ * doesn't have (landing.md, "Through a PR"): pushed with the task branch,
+ * they would be squashed into the PR under its title.
+ */
+async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
+  try {
+    await git(spec.repoPath, ["fetch", "origin", spec.baseBranch], "network");
+  } catch (error) {
+    throw new LandingError(`Loom couldn't fetch ${spec.baseBranch} from origin: ${said(error)}`);
+  }
+  const startedFrom = await git(spec.repoPath, [
+    "merge-base",
+    `refs/heads/${spec.branch}`,
+    `refs/heads/${spec.baseBranch}`,
+  ]);
+  const unpushed = Number(
+    await git(spec.repoPath, [
+      "rev-list",
+      "--count",
+      startedFrom,
+      `^refs/remotes/origin/${spec.baseBranch}`,
+    ]),
+  );
+  if (unpushed === 0) return;
+  const commits = unpushed === 1 ? "1 commit" : `${unpushed} commits`;
+  throw new LandingError(
+    `This task started from ${commits} on ${spec.baseBranch} that origin doesn't have, and a pull request would carry ${unpushed === 1 ? "it" : "them"} along. Push ${spec.baseBranch} first (git push origin ${spec.baseBranch}), then land again, or choose Merge here.`,
+  );
 }
 
 /** One commit on `baseTip` with the merged files of `baseTip` and `tip`. */

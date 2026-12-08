@@ -1,6 +1,6 @@
 // Landing a task (plan step 5.6, docs/decisions/landing.md): one squash commit
-// on the base branch, made here or through a PR. Without a green check the
-// person says why they land anyway.
+// on the base branch, made here or through a PR, under a title the person
+// confirms. Without a green check the person says why they land anyway.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@loom/ui/components/dialog";
+import { Input } from "@loom/ui/components/input";
 import { Textarea } from "@loom/ui/components/textarea";
 import type { LandingRoute, Task } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ export function LandButton({ task, disabled }: { task: Task; disabled: boolean }
   const green = task.check?.state === "passed";
   const [needsOverride, setNeedsOverride] = useState(false);
   const [override, setOverride] = useState("");
+  const [title, setTitle] = useState(task.title);
   const land = useMutation({
     ...orpc.task.land.mutationOptions(),
     onSuccess: () => setOpen(false),
@@ -45,6 +47,7 @@ export function LandButton({ task, disabled }: { task: Task; disabled: boolean }
         if (next) {
           land.reset();
           setNeedsOverride(false);
+          setTitle(task.title);
         }
       }}
     >
@@ -58,10 +61,19 @@ export function LandButton({ task, disabled }: { task: Task; disabled: boolean }
         <DialogHeader>
           <DialogTitle>Land on {base}</DialogTitle>
           <DialogDescription>
-            The change goes onto {base} as one commit, “{task.title}”. Then the task closes and its
-            Worktree is removed.
+            The change goes onto {base} as one commit. Then the task closes and its Worktree is
+            removed.
           </DialogDescription>
         </DialogHeader>
+        <label className="flex flex-col gap-1 text-sm">
+          Commit title
+          <Input
+            value={title}
+            maxLength={200}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Say what the change does"
+          />
+        </label>
         <fieldset className="flex flex-col gap-2 text-sm">
           <legend className="sr-only">How to land</legend>
           <label className="flex items-start gap-2">
@@ -118,11 +130,12 @@ export function LandButton({ task, disabled }: { task: Task; disabled: boolean }
             <Button variant="outline">Cancel</Button>
           </DialogClose>
           <Button
-            disabled={land.isPending || (askOverride && !override.trim())}
+            disabled={land.isPending || !title.trim() || (askOverride && !override.trim())}
             onClick={() =>
               land.mutate({
                 taskId: task.id,
                 route,
+                title: title.trim(),
                 ...(askOverride && override.trim() ? { checkOverride: override.trim() } : {}),
               })
             }

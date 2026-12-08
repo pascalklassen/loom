@@ -207,7 +207,10 @@ export class Tasks {
    * closes the task (docs/decisions/landing.md). Needs a green check, or the
    * person's words in `checkOverride`.
    */
-  async land(id: string, input: { route: LandingRoute; checkOverride?: string }): Promise<Task> {
+  async land(
+    id: string,
+    input: { route: LandingRoute; checkOverride?: string; title?: string },
+  ): Promise<Task> {
     const row = this.#expect(id, ["open"], "Only an open task can land.");
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.get(row.project_id);
@@ -233,7 +236,7 @@ export class Tasks {
         worktreePath: worktree.path,
         branch: worktree.branch,
         baseBranch: worktree.baseBranch,
-        title: row.title,
+        title: input.title ?? row.title,
       };
       const landed =
         input.route === "local" ? await landLocally(spec) : await landByPullRequest(spec);

@@ -209,6 +209,42 @@ test("a task lands through a pull request, and the local base branch catches up"
   expect(landed.worktree!.branchKept).toBe(false);
 });
 
+test("a pull request is refused while the task started from commits origin lacks", async () => {
+  const state = useFakeGh();
+  // Landed here earlier and never pushed: origin's main is behind.
+  writeFileSync(join(repo, "local.txt"), "only here\n");
+  await git(repo, "add", "local.txt");
+  await git(repo, "commit", "-m", "an earlier landing, not pushed");
+  const task = await taskThatWrote("feature.txt", "on top");
+
+  await expect(
+    tasks.land(task.id, { route: "pr", checkOverride: "No check here." }),
+  ).rejects.toThrow(
+    "This task started from 1 commit on main that origin doesn't have, and a pull request would carry it along. Push main first (git push origin main), then land again, or choose Merge here.",
+  );
+  expect(tasks.get(task.id)).toMatchObject({ state: "open", landing: null });
+  expect(await git(origin, "branch", "--list", task.worktree!.branch)).toBe("");
+  expect(existsSync(state)).toBe(false);
+
+  // Once main is pushed, the same task lands with only its own change.
+  await git(repo, "push", "origin", "main");
+  const landed = await tasks.land(task.id, { route: "pr", checkOverride: "No check here." });
+  expect(landed.state).toBe("closed");
+  const changed = await git(origin, "show", "--name-only", "--format=", "main");
+  expect(changed.split("\n")).toEqual(["feature.txt"]);
+});
+
+test("the person's commit title names the squash commit and the pull request", async () => {
+  useFakeGh();
+  const task = await taskThatWrote("feature.txt", "titled");
+  await tasks.land(task.id, {
+    route: "pr",
+    checkOverride: "No check here.",
+    title: "Add the feature file",
+  });
+  expect(await git(origin, "log", "-1", "--format=%s", "main")).toBe("Add the feature file");
+});
+
 test("an open pull request from the task's branch is used, not a second one", async () => {
   const state = useFakeGh();
   const task = await taskThatWrote("feature.txt", "again");

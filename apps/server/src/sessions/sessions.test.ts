@@ -174,9 +174,15 @@ test("unknown Projects and Sessions are refused", async () => {
   );
 });
 
-test("titles are the first line, shortened", () => {
+test("titles are the first line, shortened at a word", () => {
   expect(titleFrom("  Fix the login bug\nDetails…")).toBe("Fix the login bug");
   expect(titleFrom("x".repeat(100))).toHaveLength(80);
+  // The owner's second task, whose title was cut to "…, unlike th…".
+  const long =
+    "In docs/plan/README.md, phase 6's status starts with a bold **done**, unlike the other rows. Make it read like them.";
+  expect(titleFrom(long)).toBe(
+    "In docs/plan/README.md, phase 6's status starts with a bold **done**, unlike…",
+  );
 });
 
 /** The id of the Session's open Waiting point, once there is one. */

@@ -70,7 +70,9 @@ test("golden journey: prompt, edit, review, note, fix, check, land", async ({
   // Land: green, so no override is asked for.
   await window.getByRole("button", { name: "Land", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Land on main" });
-  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("textbox", { name: "Why land without a green check" })).toHaveCount(
+    0,
+  );
   await dialog.getByRole("button", { name: "Land on main" }).click();
   await expect(taskState(window)).toHaveText("Landed");
   expect(readFileSync(join(path, "notes.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(

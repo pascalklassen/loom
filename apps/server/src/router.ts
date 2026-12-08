@@ -224,6 +224,7 @@ export function createRouter({
         tasks.land(input.taskId, {
           route: input.route,
           ...(input.checkOverride ? { checkOverride: input.checkOverride } : {}),
+          ...(input.title ? { title: input.title } : {}),
         }),
       ),
       close: base.task.close.handler(({ input }) =>

@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { runGit } from "../apps/server/src/git/git-runner.ts";
 import { addProject, expect, startTask, test } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
@@ -182,6 +183,12 @@ test("a task lands on the base branch from the Land dialog, and closes", async (
   await dialog
     .getByRole("textbox", { name: "Why land without a green check" })
     .fill("A one-line file; nothing to check.");
+  // The commit title starts as the task's title, and the person may reword it.
+  const title = dialog.getByRole("textbox", { name: "Commit title" });
+  await expect(title).toHaveValue("write feature.txt landed from Loom");
+  await title.fill(" ");
+  await expect(land).toBeDisabled();
+  await title.fill("Add feature.txt");
   await land.click();
 
   await expect(taskState(window)).toHaveText("Landed");
@@ -191,4 +198,9 @@ test("a task lands on the base branch from the Land dialog, and closes", async (
   expect(readFileSync(join(path, "feature.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "landed from Loom\n",
   );
+  const { stdout } = await runGit(["log", "-1", "--format=%s", "main"], {
+    cwd: path,
+    kind: "read",
+  });
+  expect(stdout.trim()).toBe("Add feature.txt");
 });

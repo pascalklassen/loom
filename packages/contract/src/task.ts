@@ -137,6 +137,8 @@ export const taskLandInput = z.object({
   route: landingRoute,
   /** Lands without a green check; the person's reason, stored with the task. */
   checkOverride: z.string().trim().min(1).max(2000).optional(),
+  /** The squash commit's title, and the PR's; the task's title when absent. */
+  title: z.string().trim().min(1).max(200).optional(),
 });
 
 export const taskCloseInput = z.object({

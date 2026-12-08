@@ -113,10 +113,17 @@ export interface NewSession {
 /** What Resume tells an agent that was cut off. */
 export const resumeMessage = "Continue.";
 
-/** The first line of a message, short enough for a sidebar. */
+/**
+ * The first line of a message, short enough for a sidebar: at most 80
+ * characters, cut at a word when one ends late enough, never mid-word.
+ */
 export function titleFrom(text: string): string {
   const line = text.trim().split(/\r?\n/, 1)[0] ?? "";
-  return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
+  if (line.length <= 80) return line;
+  const cut = line.slice(0, 79);
+  const space = cut.lastIndexOf(" ");
+  const kept = space >= 40 ? cut.slice(0, space) : cut;
+  return `${kept.replace(/[\s,;:.]+$/, "")}…`;
 }
 
 /** What a Session holds while the server runs. */

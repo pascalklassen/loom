@@ -112,9 +112,9 @@ export function launchApp(
 export { expect };
 
 /**
- * The app's window. Hidden, it never gets the system's focus, so Chromium is
- * told to act focused: keyboard events and `document.hasFocus()` then behave
- * as in a window in front.
+ * The app's window, once the web app has rendered. Hidden, it never gets the
+ * system's focus, so Chromium is told to act focused: keyboard events and
+ * `document.hasFocus()` then behave as in a window in front.
  */
 export async function desktopWindow(app: ElectronApplication): Promise<Page> {
   const window = await app.firstWindow();
@@ -122,6 +122,10 @@ export async function desktopWindow(app: ElectronApplication): Promise<Page> {
     const devtools = await window.context().newCDPSession(window);
     await devtools.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   }
+  // Starting the app is the fixture's wait, not the test's: on a busy CI
+  // runner the server and the bundle together took longer than the 5 s a
+  // test's first check allows (CI run 48163190465).
+  await window.locator("#root > *").first().waitFor({ timeout: 60_000 });
   return window;
 }
 

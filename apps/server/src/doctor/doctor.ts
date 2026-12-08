@@ -7,7 +7,17 @@
 
 import { mkdir, mkdtemp, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import type { DoctorAction, DoctorCheck, DoctorReport, Project } from "@loom/contract";
+import {
+  doctorCheckId,
+  type DoctorAction,
+  type DoctorCheck,
+  type DoctorCheckId,
+  type DoctorReport,
+  type Project,
+} from "@loom/contract";
+
+/** The checks, in the order the Doctor shows them. */
+const doctorCheckIds = doctorCheckId.options;
 import { claudeCommand, findClaudeExecutable } from "../agents/claude/claude-cli.ts";
 import { CommandError, runGh, runGit } from "../git/git-runner.ts";
 import { isInsideOrSame } from "../paths.ts";
@@ -59,16 +69,28 @@ export class Doctor {
   }
 
   async run(): Promise<DoctorReport> {
-    const checks = await Promise.all([
-      this.#claude(),
-      this.#claudeSignIn(),
-      this.#gh(),
-      this.#git(),
-      this.#longPaths(),
-      this.#worktreeRoot(),
-      this.#defender(),
-    ]);
+    const checks = await Promise.all(doctorCheckIds.map((id) => this.runOne(id)));
     return { checks, ranAt: (this.#deps.now ?? Date.now)() };
+  }
+
+  /** One check alone. */
+  runOne(id: DoctorCheckId): Promise<DoctorCheck> {
+    switch (id) {
+      case "claude":
+        return this.#claude();
+      case "claude-sign-in":
+        return this.#claudeSignIn();
+      case "gh":
+        return this.#gh();
+      case "git":
+        return this.#git();
+      case "long-paths":
+        return this.#longPaths();
+      case "worktree-root":
+        return this.#worktreeRoot();
+      case "defender":
+        return this.#defender();
+    }
   }
 
   async fix(action: DoctorAction): Promise<DoctorCheck> {

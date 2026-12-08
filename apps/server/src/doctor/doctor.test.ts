@@ -77,16 +77,16 @@ test("PowerShell scripts are passed encoded as UTF-16LE", () => {
 });
 
 test("a Worktree root inside a Project fails, with a fix", async () => {
-  const report = await doctor(join(dir, "shop", "worktrees"), [project(join(dir, "shop"))]).run();
-  const root = report.checks.find((check) => check.id === "worktree-root")!;
+  const root = await doctor(join(dir, "shop", "worktrees"), [project(join(dir, "shop"))]).runOne(
+    "worktree-root",
+  );
   expect(root).toMatchObject({ status: "fail" });
   expect(root.detail).toContain("shop");
   expect(root.fix).toMatch(/outside every Project/);
 });
 
 test("a usable root passes, and is made if missing", async () => {
-  const report = await doctor(join(dir, "loom", "worktrees")).run();
-  expect(report.checks.find((check) => check.id === "worktree-root")).toMatchObject({
+  expect(await doctor(join(dir, "loom", "worktrees")).runOne("worktree-root")).toMatchObject({
     status: "pass",
   });
 });

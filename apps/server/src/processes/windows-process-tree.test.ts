@@ -5,7 +5,9 @@ import { isRunning, treeFixture, type TreeFixture } from "../testing/process-fix
 import { cleanEnvironment, type ProcessTree, type TreeProcess } from "./process-tree.ts";
 import { windowsProcessTree } from "./windows-process-tree.ts";
 
-describe.runIf(process.platform === "win32")("Windows process tree", () => {
+// Each test starts Node twice (a root and a grandchild), which takes seconds
+// when the rest of the suite keeps the machine busy.
+describe.runIf(process.platform === "win32")("Windows process tree", { timeout: 15_000 }, () => {
   // Made in a hook, since a skipped describe still runs its body.
   let tree: ProcessTree;
   let fixture: TreeFixture;

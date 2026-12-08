@@ -10,7 +10,8 @@
 //   pr view <number|branch> --json <fields>
 //   pr merge <number> --squash --match-head-commit <sha> --subject <t>
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { writeFileAtomic } from "../atomic-file.ts";
 import { runGit } from "../git/git-runner.ts";
 
 interface PullRequest {
@@ -28,7 +29,7 @@ if (!statePath) fail("LOOM_FAKE_GH_STATE isn't set");
 const prs: PullRequest[] = existsSync(statePath)
   ? (JSON.parse(readFileSync(statePath, "utf8")) as PullRequest[])
   : [];
-const save = () => writeFileSync(statePath, JSON.stringify(prs, null, 2));
+const save = () => writeFileAtomic(statePath, JSON.stringify(prs, null, 2));
 
 const [noun, verb, ...rest] = process.argv.slice(2);
 if (noun !== "pr") fail(`fake gh knows only "pr", not ${noun}`);
@@ -67,7 +68,7 @@ switch (verb) {
       mergeCommit: null,
     };
     prs.push(pr);
-    save();
+    await save();
     process.stdout.write(`${pr.url}\n`);
     break;
   }
@@ -100,7 +101,7 @@ switch (verb) {
     await git("update-ref", `refs/heads/${pr.base}`, commit, baseTip);
     pr.state = "merged";
     pr.mergeCommit = commit;
-    save();
+    await save();
     break;
   }
   default:

@@ -30,6 +30,8 @@ Before building or changing a screen, a component or its copy, read
   `docs/decisions/agent-processes.md`
 - Sessions, Chats, Transcripts, Session states →
   `docs/decisions/sessions-and-transcripts.md`
+- Worktrees: where they live, setup, `.worktreeinclude`, removal, branches →
+  `docs/decisions/worktrees.md`
 - Dependencies, build, persistence, lint, tests, packaging →
   `docs/decisions/stack-and-tooling.md`
 

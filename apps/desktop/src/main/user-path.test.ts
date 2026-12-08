@@ -41,9 +41,11 @@ function seed(value: string, kind: "String" | "ExpandString") {
   );
 }
 
-describe.runIf(process.platform === "win32")("user-path.ps1", () => {
-  afterEach(() =>
-    powershell(`Remove-Item -Path 'HKCU:\\${key}' -Recurse -ErrorAction SilentlyContinue`),
+// Each step starts PowerShell, whose first start on a CI runner takes seconds.
+describe.runIf(process.platform === "win32")("user-path.ps1", { timeout: 60_000 }, () => {
+  afterEach(
+    () => powershell(`Remove-Item -Path 'HKCU:\\${key}' -Recurse -ErrorAction SilentlyContinue`),
+    60_000,
   );
 
   test("adds the folder once, after the entries already there, keeping %VARIABLES%", () => {

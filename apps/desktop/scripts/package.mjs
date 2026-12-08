@@ -8,7 +8,10 @@
 // is staged by hand (apps/desktop/stage): main, preload and a package.json.
 // The server's build (with loom-job.exe and the migrations) and the web build
 // go beside the archive as extra resources, never inside it: Windows can't
-// start an exe from inside an asar archive.
+// start an exe from inside an asar archive. The `loom` command goes there too
+// (plan step 6.4): its bundle in resources/cli, and resources/bin with
+// loom.cmd, which the installer puts on the user's PATH
+// (apps/desktop/installer/loom.nsh).
 //
 // Output: apps/desktop/release/, with the installer, its blockmap and
 // latest.yml, which electron-updater reads. Nothing is published from here;
@@ -45,11 +48,13 @@ if (!values["no-build"]) {
 
 const serverDist = join(root, "apps", "server", "dist");
 const webDist = join(root, "apps", "web", "dist");
+const cliDist = join(root, "apps", "cli", "dist");
 for (const needed of [
   join(desktop, "out", "main", "index.js"),
   join(serverDist, "main.mjs"),
   join(serverDist, "loom-job.exe"),
   join(webDist, "index.html"),
+  join(cliDist, "loom.mjs"),
 ]) {
   if (!existsSync(needed)) fail(`Missing ${needed}. Run pnpm build first.`);
 }
@@ -96,6 +101,8 @@ await build({
     extraResources: [
       { from: serverDist, to: "server", filter: ["**/*", "!**/*.map"] },
       { from: webDist, to: "web" },
+      { from: cliDist, to: "cli", filter: ["**/*", "!**/*.map"] },
+      { from: join(desktop, "resources", "bin"), to: "bin" },
     ],
     win: {
       target: [{ target: "nsis", arch: ["x64"] }],
@@ -106,6 +113,7 @@ await build({
       oneClick: true,
       perMachine: false,
       deleteAppDataOnUninstall: false,
+      include: join(desktop, "installer", "loom.nsh"),
       artifactName: "Loom-Setup-${version}.${ext}",
     },
     // electron-updater reads this from the installed app (app-update.yml).

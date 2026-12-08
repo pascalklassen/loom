@@ -15,14 +15,17 @@
 //
 // Under a parent (Electron `parentPort`, or Node IPC) it reports
 // `{type: "ready", port, secret}` and answers login-code requests. Without one
-// it prints a sign-in link.
+// it prints a sign-in link. When another live server holds the data folder it
+// reports `{type: "refused", reason}` (or prints the reason) and exits with 3.
 
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { hostToServer, publicOriginProblem, type ServerToHost } from "@loom/contract";
 import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
 import { defaultDataDir } from "./data-dir.ts";
+import { InterruptPolicy } from "./interrupt.ts";
 import { startLoomServer } from "./server.ts";
+import { DataDirInUseError } from "./server-file.ts";
 
 /** Replaced with `false` in production builds; source runs count as dev. */
 declare const LOOM_DEV_BUILD: boolean | undefined;
@@ -72,16 +75,6 @@ for (const origin of publicOrigins) {
   if (problem) fail(`Bad --public-origin ${origin}: ${problem}`);
 }
 
-const server = await startLoomServer({
-  port,
-  dataDir: values["data-dir"] ?? defaultDataDir(),
-  webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
-  extraOrigins: devOrigins,
-  agent: agent as AgentChoice,
-  ...(worktreeRoot ? { worktreeRoot } : {}),
-  publicOrigins,
-});
-
 const parentPort = (process as { parentPort?: ElectronParentPort }).parentPort;
 // `node --watch` also runs its child with IPC (to collect dependencies); that
 // parent is no host, so the server prints its sign-in link instead.
@@ -93,6 +86,22 @@ const send = parentPort
   : nodeHost
     ? (message: ServerToHost) => process.send?.(message)
     : null;
+
+const server = await startLoomServer({
+  port,
+  dataDir: values["data-dir"] ?? defaultDataDir(),
+  webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
+  extraOrigins: devOrigins,
+  agent: agent as AgentChoice,
+  ...(worktreeRoot ? { worktreeRoot } : {}),
+  publicOrigins,
+}).catch((error: unknown) => {
+  if (!(error instanceof DataDirInUseError)) throw error;
+  // Final: the host must not restart a server that can't have its folder.
+  send?.({ type: "refused", reason: error.message });
+  console.error(error.message);
+  process.exit(3);
+});
 
 const onHostMessage = (data: unknown) => {
   const message = hostToServer.safeParse(data);
@@ -118,7 +127,15 @@ if (send) {
   console.log(`Sign in within 10 minutes: ${server.linkOrigin()}/login#${code}`);
 }
 
-process.on("SIGINT", () => void shutdown());
+// Ctrl+C in a terminal warns first when stopping would cut work off
+// (interrupt.ts). A host stops the server its own way; SIGTERM (docker stop,
+// a service manager) always stops it.
+const interrupts = new InterruptPolicy();
+process.on("SIGINT", () => {
+  const decision = interrupts.decide(send ? null : server.busy());
+  if (decision.stop) void shutdown();
+  else console.log(decision.warning);
+});
 process.on("SIGTERM", () => void shutdown());
 
 async function shutdown(): Promise<never> {

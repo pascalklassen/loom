@@ -59,6 +59,9 @@ export async function spawnServer(
       child.once("exit", (code) => reject(new Error(`server exited ${code}: ${stderr}`))),
     ),
   ]);
+  if (!ready.done && ready.value.type === "refused") {
+    throw new Error(`server refused: ${ready.value.reason}`);
+  }
   if (ready.done || ready.value.type !== "ready") throw new Error("expected ready");
   const { port, secret } = ready.value;
   let requests = 0;

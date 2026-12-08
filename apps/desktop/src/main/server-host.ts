@@ -22,6 +22,14 @@ export interface ServerHostOptions {
   onReady: (info: ServerInfo) => Promise<void> | void;
 }
 
+/** The server refused to start, and restarting won't help (its data folder is in use). */
+export class ServerRefusedError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = "ServerRefusedError";
+  }
+}
+
 export class ServerHost {
   readonly #options: ServerHostOptions;
   #child: UtilityProcess | null = null;
@@ -29,6 +37,7 @@ export class ServerHost {
   #stopping = false;
   #failures = 0;
   #firstReady: ((info: ServerInfo) => void) | null = null;
+  #firstRefused: ((error: ServerRefusedError) => void) | null = null;
   readonly #pending = new Map<string, (message: ServerToHost) => void>();
 
   constructor(options: ServerHostOptions) {
@@ -39,10 +48,12 @@ export class ServerHost {
   /**
    * Starts the server, retrying with backoff until one start succeeds.
    * Resolves at the first ready; later crashes restart it in the background.
+   * Rejects with ServerRefusedError when the server refuses to start at all.
    */
   run(): Promise<ServerInfo> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       this.#firstReady = resolve;
+      this.#firstRefused = reject;
       this.#start().catch(() => {
         // The exit handler logs the failure and schedules the retry.
       });
@@ -74,6 +85,12 @@ export class ServerHost {
             this.#firstReady = null;
             resolve(info);
           }, reject);
+        } else if (message.data.type === "refused") {
+          this.#stopping = true;
+          const error = new ServerRefusedError(message.data.reason);
+          this.#firstRefused?.(error);
+          this.#firstRefused = null;
+          reject(error);
         } else {
           this.#pending.get(message.data.requestId)?.(message.data);
         }

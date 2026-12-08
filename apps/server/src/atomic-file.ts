@@ -70,3 +70,30 @@ async function syncDirectory(dir: string): Promise<void> {
     await handle.close();
   }
 }
+
+/**
+ * Creates `path` with `data`, durably, only if nothing is there. Resolves
+ * false when the file already exists. The data folder's `server.json` is
+ * claimed this way, so two servers can't both win.
+ */
+export async function createFileExclusive(
+  path: string,
+  data: string,
+  options: { mode?: number } = {},
+): Promise<boolean> {
+  let handle;
+  try {
+    handle = await open(path, "wx", options.mode ?? 0o666);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    throw error;
+  }
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+  await syncDirectory(dirname(path));
+  return true;
+}

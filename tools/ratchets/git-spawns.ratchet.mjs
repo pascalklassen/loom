@@ -18,6 +18,12 @@ import { repoPath } from "./module-specifiers.mjs";
 
 /** Modules allowed to spawn commands they compute, directly or through a ProcessTree. */
 const spawners = new Set([
+  // `loom serve` runs the server's entry under this same Node (process.execPath),
+  // without the IPC channel `fork` would add, so the server prints its own link.
+  "apps/cli/src/serve.ts",
+  "apps/cli/src/serve.test.ts",
+  // Starts and ends `node -e ""` to get a pid nothing runs under.
+  "apps/server/src/server-file.test.ts",
   "apps/server/src/agents/agent-choice.ts",
   "apps/server/src/agents/claude/claude-adapter.test.ts",
   "apps/server/src/agents/claude/claude-spawn.test.ts",

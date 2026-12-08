@@ -7,6 +7,8 @@ export const serverToHost = z.discriminatedUnion("type", [
   /** Sent once, when the server listens. */
   z.object({ type: z.literal("ready"), port: z.int().positive(), secret: z.string().min(1) }),
   z.object({ type: z.literal("login-code"), requestId: z.string(), code: z.string() }),
+  /** The server can't start, and starting it again won't help: another server holds its data folder. */
+  z.object({ type: z.literal("refused"), reason: z.string() }),
   /** Why a restart now would cut work off, or null when nothing would be. */
   z.object({ type: z.literal("busy"), requestId: z.string(), reason: z.string().nullable() }),
 ]);

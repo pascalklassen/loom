@@ -1,6 +1,7 @@
 // The server runs under plain Node as well as Electron, so it never depends on
 // or imports `electron`. Desktop lists @loom/server only to find the server's
 // built entry; it never imports server modules (docs/decisions/one-wire.md).
+// The `loom` command (apps/cli) imports neither the server nor electron.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +12,12 @@ export default function processBoundaries({ repoRoot }) {
   return [
     ...violations(repoRoot, "apps/server", (specifier) => isPackage(specifier, "electron")),
     ...violations(repoRoot, "apps/desktop", (specifier) => isPackage(specifier, "@loom/server")),
+    // The `loom` command runs the server's built entry and talks HTTP to it.
+    ...violations(
+      repoRoot,
+      "apps/cli",
+      (specifier) => isPackage(specifier, "@loom/server") || isPackage(specifier, "electron"),
+    ),
   ];
 }
 

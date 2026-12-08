@@ -1,6 +1,7 @@
 // Assembles the Loom server: guards, then routes for oRPC over HTTP (/rpc) and
 // WebSocket (/ws), sign-in, and the web build. Listens on 127.0.0.1 only.
 
+import { mkdirSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { hostname } from "node:os";
 import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
@@ -22,6 +23,7 @@ import { SettingsStore } from "./settings/settings.ts";
 import { Doctor } from "./doctor/doctor.ts";
 import { Tasks } from "./tasks/tasks.ts";
 import { createRouter, type RpcContext } from "./router.ts";
+import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
 import { Ticker } from "./ticker.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
 import { loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
@@ -72,12 +74,30 @@ const publicRoutes = new Set([
 /** How often to look for Devices not seen for 30 days. */
 const pruneIntervalMs = 60 * 60 * 1000;
 
+/**
+ * Starts the server on its data folder. Throws DataDirInUseError while
+ * another live server holds that folder (see server-file.ts).
+ */
 export async function startLoomServer(options: LoomServerOptions): Promise<LoomServer> {
-  const startedAt = performance.now();
   for (const origin of options.publicOrigins ?? []) {
     const problem = publicOriginProblem(origin);
     if (problem) throw new Error(`Bad public origin ${origin}: ${problem}`);
   }
+  mkdirSync(options.dataDir, { recursive: true });
+  const claim = await claimServerFile(options.dataDir);
+  try {
+    return await startClaimed(options, claim);
+  } catch (error) {
+    await claim.release();
+    throw error;
+  }
+}
+
+async function startClaimed(
+  options: LoomServerOptions,
+  claim: ServerFileClaim,
+): Promise<LoomServer> {
+  const startedAt = performance.now();
   const stores = openStores(options.dataDir);
   if (stores.db.readOnly) {
     console.error(`[server] ${stores.db.path} is from a newer Loom; opened read-only.`);
@@ -213,6 +233,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     });
   });
   port = (server.address() as AddressInfo).port;
+  await claim.publish(port, credentials.secret);
 
   return {
     port,
@@ -245,6 +266,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
         if ("closeAllConnections" in server) server.closeAllConnections();
       });
       stores.close();
+      await claim.release();
     },
   };
 }

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { app, BrowserWindow, dialog, session, shell } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { mayNavigate, opensExternally } from "./navigation.ts";
-import { ServerHost, type ServerInfo } from "./server-host.ts";
+import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { installShellUi } from "./shell-ui.ts";
 import { startUpdater, type Updater } from "./updater.ts";
 
@@ -58,7 +58,15 @@ async function run(): Promise<void> {
   });
   app.on("before-quit", () => server.stop());
 
-  await server.run();
+  try {
+    await server.run();
+  } catch (error) {
+    if (!(error instanceof ServerRefusedError)) throw error;
+    // Another server, such as `loom serve`, holds this profile's data folder.
+    dialog.showErrorBox("Loom can't start", error.message);
+    app.quit();
+    return;
+  }
   installHostCapabilities(() => appOrigin);
   window = createWindow(() => appOrigin);
   window.on("closed", () => (window = null));

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node tools/scripts/dev.mjs desktop",
     "dev:web": "node tools/scripts/dev.mjs web",
-    "build": "pnpm --filter @loom/web build && pnpm --filter @loom/server build && pnpm --filter @loom/desktop build",
+    "build": "pnpm --filter @loom/web build && pnpm --filter @loom/server build && pnpm --filter @loom/cli build && pnpm --filter @loom/desktop build",
     "typecheck": "tsc -b",
     "lint": "oxlint --deny-warnings",
     "format": "oxfmt",

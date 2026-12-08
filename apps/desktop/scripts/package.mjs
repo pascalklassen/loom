@@ -32,7 +32,7 @@ const { values } = parseArgs({
 });
 const rootPackage = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const version = values.version ?? rootPackage.version;
-if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version)) fail(`Bad version: ${version}`);
+if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) fail(`Bad version: ${version}`);
 
 if (!values["no-build"]) {
   const result = spawnSync("pnpm", ["run", "build"], {

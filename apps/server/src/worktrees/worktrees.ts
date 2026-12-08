@@ -1,0 +1,582 @@
+// Worktrees (plan step 5.2, docs/decisions/worktrees.md): one git worktree per
+// task, on its own branch, under one root outside every Project.
+//
+// - A path is handed out once, ever: every row stays, and removal only marks
+//   it `removed`.
+// - Creating adds the worktree from the base branch and copies what
+//   `.worktreeinclude` lists. Setup is a separate step, so the caller can
+//   show its output and start the first Session after it.
+// - Removing never loses work. It refuses uncommitted changes unless the
+//   person chose to discard them, and keeps a branch whose work isn't in the
+//   base branch.
+// - After a restart, `recover()` rolls back creates and finishes removals that
+//   were cut off.
+
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+import type { Project } from "@loom/contract";
+import { OutputCollector } from "../commands/output-tail.ts";
+import { runShellCommand } from "../commands/shell-command.ts";
+import type { Database } from "../db/database.ts";
+import { CommandError, runGit, type CallKind } from "../git/git-runner.ts";
+import { isInsideOrSame, pathKey } from "../paths.ts";
+import type { Projects } from "../projects/projects.ts";
+import { removeBranchIfLanded, revParse } from "./branch-removal.ts";
+import { removeTree } from "./remove-tree.ts";
+import { copyIncludes } from "./worktree-include.ts";
+
+export type WorktreeState = "creating" | "ready" | "removing" | "removed";
+
+export interface Worktree {
+  id: string;
+  projectId: string;
+  path: string;
+  /** `loom/<slug>`. */
+  branch: string;
+  baseBranch: string;
+  /** The base branch's commit the Worktree started from. */
+  baseCommit: string;
+  state: WorktreeState;
+  /** Set by removal: whether the branch held work that isn't in the base branch. */
+  branchKept: boolean | null;
+  /** Lines about the create, such as the files `.worktreeinclude` copied. */
+  notes: string[];
+  /** Why the last create or removal failed. */
+  lastError: string | null;
+  createdAt: number;
+  removedAt: number | null;
+}
+
+export type CommandRunKind = "setup" | "check";
+export type CommandRunState = "running" | "passed" | "failed" | "stopped";
+
+export interface CommandRun {
+  id: string;
+  worktreeId: string;
+  kind: CommandRunKind;
+  command: string;
+  state: CommandRunState;
+  exitCode: number | null;
+  /** The trimmed tail of the output (commands/output-tail.ts). */
+  output: string;
+  startedAt: number;
+  endedAt: number | null;
+}
+
+/** A request the server refuses, with a message fit to show the person. */
+export class WorktreeError extends Error {
+  readonly reason: "invalid" | "not-found" | "conflict";
+
+  constructor(reason: WorktreeError["reason"], message: string) {
+    super(message);
+    this.name = "WorktreeError";
+    this.reason = reason;
+  }
+}
+
+/** `<home>/loom/worktrees`: short, so deep paths stay under Windows' limit. */
+export function defaultWorktreeRoot(): string {
+  return join(homedir(), "loom", "worktrees");
+}
+
+export interface WorktreesOptions {
+  db: Database;
+  projects: Projects;
+  /** The root new Worktrees go under, read at each create. */
+  root: () => string;
+  now?: () => number;
+}
+
+export interface RemoveOptions {
+  /** The person chose "Discard changes": uncommitted work is thrown away. */
+  discard?: boolean;
+  /** Ends every process working in the Worktree, before its folder goes. */
+  stopProcesses?: () => Promise<void>;
+}
+
+interface WorktreeRow {
+  id: string;
+  project_id: string;
+  path: string;
+  branch: string;
+  base_branch: string;
+  base_commit: string;
+  state: WorktreeState;
+  branch_kept: number | null;
+  notes: string;
+  last_error: string | null;
+  created_at: number;
+  removed_at: number | null;
+}
+
+const fromRow = (row: WorktreeRow): Worktree => ({
+  id: row.id,
+  projectId: row.project_id,
+  path: row.path,
+  branch: row.branch,
+  baseBranch: row.base_branch,
+  baseCommit: row.base_commit,
+  state: row.state,
+  branchKept: row.branch_kept === null ? null : row.branch_kept === 1,
+  notes: JSON.parse(row.notes) as string[],
+  lastError: row.last_error,
+  createdAt: row.created_at,
+  removedAt: row.removed_at,
+});
+
+interface CommandRunRow {
+  id: string;
+  worktree_id: string;
+  kind: CommandRunKind;
+  command: string;
+  state: CommandRunState;
+  exit_code: number | null;
+  output: string;
+  started_at: number;
+  ended_at: number | null;
+}
+
+const runFromRow = (row: CommandRunRow): CommandRun => ({
+  id: row.id,
+  worktreeId: row.worktree_id,
+  kind: row.kind,
+  command: row.command,
+  state: row.state,
+  exitCode: row.exit_code,
+  output: row.output,
+  startedAt: row.started_at,
+  endedAt: row.ended_at,
+});
+
+/** At most this many characters of a title go into a slug. */
+const slugLength = 40;
+
+/** The slug for a title: lower-case ASCII words joined by `-`. */
+export function slugFrom(title: string): string {
+  const words = title
+    .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
+  const cut = words.slice(0, slugLength).replace(/-+$/, "");
+  return cut || "task";
+}
+
+/** Long paths on Windows, per call, without touching the person's config. */
+const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
+
+function git(cwd: string, args: string[], kind: CallKind = "read") {
+  return runGit([...longPaths, ...args], { cwd, kind });
+}
+
+export class Worktrees {
+  readonly #db: Database;
+  readonly #projects: Projects;
+  readonly #root: () => string;
+  readonly #now: () => number;
+  readonly #busy = new Set<string>();
+  readonly #listeners = new Set<(worktree: Worktree) => void>();
+
+  constructor(options: WorktreesOptions) {
+    this.#db = options.db;
+    this.#projects = options.projects;
+    this.#root = options.root;
+    this.#now = options.now ?? Date.now;
+  }
+
+  /** Calls `listener` with every Worktree whose row changes. Returns an unsubscribe. */
+  onChange(listener: (worktree: Worktree) => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  get(id: string): Worktree | undefined {
+    const row = this.#db.get<WorktreeRow>("SELECT * FROM worktrees WHERE id = ?", id);
+    return row && fromRow(row);
+  }
+
+  /** Oldest first. */
+  list(projectId?: string): Worktree[] {
+    const rows =
+      projectId === undefined
+        ? this.#db.all<WorktreeRow>("SELECT * FROM worktrees ORDER BY created_at, id")
+        : this.#db.all<WorktreeRow>(
+            "SELECT * FROM worktrees WHERE project_id = ? ORDER BY created_at, id",
+            projectId,
+          );
+    return rows.map(fromRow);
+  }
+
+  /** The latest run of a kind in a Worktree. */
+  lastRun(worktreeId: string, kind: CommandRunKind): CommandRun | undefined {
+    const row = this.#db.get<CommandRunRow>(
+      "SELECT * FROM command_runs WHERE worktree_id = ? AND kind = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
+      worktreeId,
+      kind,
+    );
+    return row && runFromRow(row);
+  }
+
+  /** Adds a Worktree for a task called `title`, ready for setup. */
+  async create(input: { projectId: string; title: string }): Promise<Worktree> {
+    const project = this.#project(input.projectId);
+    const root = this.#checkedRoot(project);
+    const baseCommit = await revParse(project.path, `refs/heads/${project.baseBranch}`);
+    if (!baseCommit) {
+      throw new WorktreeError(
+        "invalid",
+        `${project.name} has no branch ${project.baseBranch} to start from`,
+      );
+    }
+
+    const reserved = await this.#reserve(project, root, slugFrom(input.title), baseCommit);
+    try {
+      await mkdir(join(root, project.id), { recursive: true });
+      await git(
+        project.path,
+        ["worktree", "add", "-b", reserved.branch, reserved.path, baseCommit],
+        "write",
+      );
+      const notes = await copyIncludes(project.path, reserved.path).catch((error: unknown) => [
+        `Couldn't read .worktreeinclude: ${(error as Error).message}`,
+      ]);
+      return this.#update(reserved.id, { state: "ready", notes: JSON.stringify(notes) });
+    } catch (error) {
+      await this.#rollBack(this.get(reserved.id)!, project);
+      const message =
+        error instanceof CommandError ? error.stderr.trim() || error.message : String(error);
+      this.#update(reserved.id, {
+        state: "removed",
+        last_error: message,
+        removed_at: this.#now(),
+        branch_kept: 0,
+      });
+      throw new WorktreeError("invalid", `Loom couldn't create the Worktree: ${message}`);
+    }
+  }
+
+  /**
+   * Runs the Project's setup command in the Worktree, if it has one. Output
+   * goes to `onOutput` as it arrives; the trimmed tail is stored.
+   */
+  async runSetup(
+    worktreeId: string,
+    options: { onOutput?: (text: string) => void; signal?: AbortSignal } = {},
+  ): Promise<CommandRun | null> {
+    const worktree = this.#ready(worktreeId);
+    const project = this.#project(worktree.projectId);
+    if (!project.setupCommand) return null;
+    return this.runCommand(worktree, project, "setup", project.setupCommand, options);
+  }
+
+  /** Runs `command` in the Worktree and stores the run. */
+  async runCommand(
+    worktree: Worktree,
+    project: Project,
+    kind: CommandRunKind,
+    command: string,
+    options: { onOutput?: (text: string) => void; signal?: AbortSignal; timeoutMs?: number } = {},
+  ): Promise<CommandRun> {
+    const id = randomUUID();
+    const startedAt = this.#now();
+    this.#db.write((tx) =>
+      tx.run(
+        "INSERT INTO command_runs (id, worktree_id, kind, command, state, output, started_at) VALUES (?, ?, ?, ?, 'running', '', ?)",
+        id,
+        worktree.id,
+        kind,
+        command,
+        startedAt,
+      ),
+    );
+    const output = new OutputCollector();
+    const gitDir = (await git(worktree.path, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
+    const outcome = await runShellCommand({
+      command,
+      cwd: worktree.path,
+      scriptDir: join(gitDir, "loom"),
+      name: kind,
+      env: {
+        LOOM_WORKTREE_PATH: worktree.path,
+        LOOM_PROJECT_PATH: project.path,
+        LOOM_BRANCH: worktree.branch,
+      },
+      onOutput: (text) => {
+        output.push(text);
+        options.onOutput?.(text);
+      },
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    });
+    if (outcome.kind === "spawn-failed")
+      output.push(`\nLoom couldn't start the shell: ${outcome.message}\n`);
+    if (outcome.kind === "stopped" && outcome.why === "timeout")
+      output.push("\nStopped: it ran too long.\n");
+    const state: CommandRunState =
+      outcome.kind === "stopped"
+        ? "stopped"
+        : outcome.kind === "exited" && outcome.exitCode === 0
+          ? "passed"
+          : "failed";
+    const exitCode = outcome.kind === "exited" ? outcome.exitCode : null;
+    const endedAt = this.#now();
+    const trimmed = output.trimmed();
+    this.#db.write((tx) =>
+      tx.run(
+        "UPDATE command_runs SET state = ?, exit_code = ?, output = ?, ended_at = ? WHERE id = ?",
+        state,
+        exitCode,
+        trimmed,
+        endedAt,
+        id,
+      ),
+    );
+    return {
+      id,
+      worktreeId: worktree.id,
+      kind,
+      command,
+      state,
+      exitCode,
+      output: trimmed,
+      startedAt,
+      endedAt,
+    };
+  }
+
+  /** Uncommitted changes in the Worktree, as `git status` paths. */
+  async uncommittedChanges(worktreeId: string): Promise<string[]> {
+    const worktree = this.#require(worktreeId);
+    if (!existsSync(worktree.path)) return [];
+    const { stdout } = await git(worktree.path, [
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+    ]);
+    return stdout
+      .split("\0")
+      .filter(Boolean)
+      .filter((entry) => /^.. /.test(entry))
+      .map((entry) => entry.slice(3));
+  }
+
+  /**
+   * Removes the Worktree's folder, and its branch if the branch's work is in
+   * the base branch. Refuses uncommitted changes unless `discard` is set.
+   * A removal that fails stays `removing`; calling again retries it.
+   */
+  async remove(worktreeId: string, options: RemoveOptions = {}): Promise<Worktree> {
+    const worktree = this.#require(worktreeId);
+    if (worktree.state === "removed") return worktree;
+    if (worktree.state === "creating") {
+      throw new WorktreeError("conflict", "The Worktree is still being created");
+    }
+    if (this.#busy.has(worktreeId)) {
+      throw new WorktreeError("conflict", "The Worktree is already being removed");
+    }
+    this.#busy.add(worktreeId);
+    try {
+      if (worktree.state === "ready") {
+        const changes = await this.uncommittedChanges(worktreeId);
+        if (changes.length > 0 && !options.discard) {
+          const shown = changes.slice(0, 5).join(", ");
+          const more = changes.length > 5 ? ` and ${changes.length - 5} more` : "";
+          throw new WorktreeError(
+            "conflict",
+            `The Worktree has uncommitted changes (${shown}${more}). Choose "Discard changes" to remove it anyway.`,
+          );
+        }
+        this.#update(worktreeId, { state: "removing", last_error: null });
+      }
+      await options.stopProcesses?.();
+      return await this.#finishRemoval(this.#require(worktreeId), options.discard ?? false);
+    } finally {
+      this.#busy.delete(worktreeId);
+    }
+  }
+
+  /** Rolls back creates and finishes removals that a restart cut off. */
+  async recover(): Promise<void> {
+    for (const worktree of this.list()) {
+      try {
+        if (worktree.state === "creating") {
+          const project = this.#projects.get(worktree.projectId);
+          if (project) await this.#rollBack(worktree, project);
+          this.#update(worktree.id, {
+            state: "removed",
+            last_error: "Loom stopped while creating it",
+            removed_at: this.#now(),
+            branch_kept: 0,
+          });
+        } else if (worktree.state === "removing") {
+          await this.#finishRemoval(worktree, true);
+        }
+      } catch (error) {
+        console.error(`[worktrees] couldn't recover ${worktree.path}:`, error);
+      }
+    }
+  }
+
+  async #finishRemoval(worktree: Worktree, force: boolean): Promise<Worktree> {
+    const project = this.#project(worktree.projectId);
+    try {
+      if (existsSync(worktree.path)) {
+        const args = ["worktree", "remove", ...(force ? ["--force"] : []), worktree.path];
+        await git(project.path, args, "write").catch(async () => {
+          // A held file stops git part way; finish the folder ourselves.
+          await removeTree(worktree.path);
+        });
+        if (existsSync(worktree.path)) await removeTree(worktree.path);
+      }
+      await git(project.path, ["worktree", "prune"], "write");
+    } catch (error) {
+      this.#update(worktree.id, { last_error: (error as Error).message });
+      throw new WorktreeError("conflict", (error as Error).message);
+    }
+    const fate = await removeBranchIfLanded(project.path, worktree.branch, worktree.baseBranch);
+    return this.#update(worktree.id, {
+      state: "removed",
+      branch_kept: fate.kind === "kept" ? 1 : 0,
+      last_error: null,
+      removed_at: this.#now(),
+    });
+  }
+
+  /** Undoes a create that did no work: the folder, git's record, the new branch. */
+  async #rollBack(worktree: Worktree, project: Project): Promise<void> {
+    if (existsSync(worktree.path)) await removeTree(worktree.path).catch(() => {});
+    await git(project.path, ["worktree", "prune"], "write").catch(() => {});
+    // Only while the branch still points where it started: then it holds no work.
+    await runGit(["update-ref", "-d", `refs/heads/${worktree.branch}`, worktree.baseCommit], {
+      cwd: project.path,
+      kind: "write",
+    }).catch(() => {});
+  }
+
+  /** Finds a free slug and records its path, so no other create can take it. */
+  async #reserve(
+    project: Project,
+    root: string,
+    base: string,
+    baseCommit: string,
+  ): Promise<Worktree> {
+    const listed = await this.#gitWorktreePaths(project.path);
+    for (let n = 1; n < 10_000; n += 1) {
+      const slug = n === 1 ? base : `${base}-${n}`;
+      const path = resolve(root, project.id, slug);
+      const branch = `loom/${slug}`;
+      if (existsSync(path) || listed.has(pathKey(path))) continue;
+      if (await revParse(project.path, `refs/heads/${branch}`)) continue;
+      const row: WorktreeRow = {
+        id: randomUUID(),
+        project_id: project.id,
+        path,
+        branch,
+        base_branch: project.baseBranch,
+        base_commit: baseCommit,
+        state: "creating",
+        branch_kept: null,
+        notes: "[]",
+        last_error: null,
+        created_at: this.#now(),
+        removed_at: null,
+      };
+      const inserted = this.#db.write((tx) => {
+        if (tx.get("SELECT 1 FROM worktrees WHERE path_key = ?", pathKey(path))) return false;
+        tx.run(
+          "INSERT INTO worktrees (id, project_id, path, path_key, branch, base_branch, base_commit, state, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          row.id,
+          row.project_id,
+          row.path,
+          pathKey(path),
+          row.branch,
+          row.base_branch,
+          row.base_commit,
+          row.state,
+          row.notes,
+          row.created_at,
+        );
+        return true;
+      });
+      if (inserted) {
+        const worktree = fromRow(row);
+        this.#emit(worktree);
+        return worktree;
+      }
+    }
+    throw new WorktreeError("conflict", `Every name for ${base} is taken`);
+  }
+
+  async #gitWorktreePaths(repoPath: string): Promise<Set<string>> {
+    const { stdout } = await git(repoPath, ["worktree", "list", "--porcelain", "-z"]);
+    return new Set(
+      stdout
+        .split("\0")
+        .filter((line) => line.startsWith("worktree "))
+        .map((line) => pathKey(resolve(line.slice("worktree ".length)))),
+    );
+  }
+
+  #checkedRoot(project: Project): string {
+    const root = this.#root();
+    if (!isAbsolute(root)) {
+      throw new WorktreeError("invalid", `The Worktree root must be a full path, not ${root}`);
+    }
+    if (isInsideOrSame(project.path, root)) {
+      throw new WorktreeError(
+        "invalid",
+        `The Worktree root ${root} is inside ${project.name}. Choose a root outside every Project.`,
+      );
+    }
+    if (isInsideOrSame(root, project.path)) {
+      throw new WorktreeError(
+        "invalid",
+        `${project.name} is inside the Worktree root ${root}. Choose a root outside every Project.`,
+      );
+    }
+    return resolve(root);
+  }
+
+  #project(id: string): Project {
+    const project = this.#projects.get(id);
+    if (!project) throw new WorktreeError("not-found", `There's no Project ${id}`);
+    return project;
+  }
+
+  #require(id: string): Worktree {
+    const worktree = this.get(id);
+    if (!worktree) throw new WorktreeError("not-found", `There's no Worktree ${id}`);
+    return worktree;
+  }
+
+  #ready(id: string): Worktree {
+    const worktree = this.#require(id);
+    if (worktree.state !== "ready") {
+      throw new WorktreeError("conflict", `The Worktree is ${worktree.state}`);
+    }
+    return worktree;
+  }
+
+  #update(id: string, fields: Partial<WorktreeRow>): Worktree {
+    const entries = Object.entries(fields);
+    const worktree = this.#db.write((tx) => {
+      tx.run(
+        `UPDATE worktrees SET ${entries.map(([key]) => `${key} = ?`).join(", ")} WHERE id = ?`,
+        ...entries.map(([, value]) => value as string | number | null),
+        id,
+      );
+      return fromRow(tx.get<WorktreeRow>("SELECT * FROM worktrees WHERE id = ?", id)!);
+    });
+    this.#emit(worktree);
+    return worktree;
+  }
+
+  #emit(worktree: Worktree): void {
+    for (const listener of this.#listeners) listener(worktree);
+  }
+}

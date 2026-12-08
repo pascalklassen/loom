@@ -73,6 +73,8 @@ const project: Project = {
   path: "C:\\demo",
   baseBranch: "main",
   addedAt: 0,
+  setupCommand: null,
+  checkCommand: null,
 };
 const session: Session = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -126,6 +128,7 @@ test("streaming deltas re-render the streaming row, not the composer or the side
     theme: "system",
     keybindings: {},
     projectOrder: [],
+    worktreeRoot: null,
   });
   queryClient.setQueryData(orpc.system.health.queryKey(), {
     status: "ok",

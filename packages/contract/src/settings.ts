@@ -21,6 +21,11 @@ export const settings = z.object({
   keybindings: z.record(z.string().min(1), z.array(chord)),
   /** Project ids as the person ordered them; Projects not listed follow, oldest first. */
   projectOrder: z.array(projectId),
+  /**
+   * Where new Worktrees go, as an absolute path on the server. Null is the
+   * default, `<home>/loom/worktrees` (docs/decisions/worktrees.md).
+   */
+  worktreeRoot: z.string().min(1).nullable(),
 });
 export type Settings = z.infer<typeof settings>;
 
@@ -32,6 +37,7 @@ export const defaultSettings: Settings = {
   theme: "system",
   keybindings: {},
   projectOrder: [],
+  worktreeRoot: null,
 };
 
 export const settingsContract = defineContract({

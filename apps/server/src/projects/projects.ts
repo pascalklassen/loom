@@ -4,10 +4,11 @@
 
 import { stat } from "node:fs/promises";
 import { basename, isAbsolute, resolve } from "node:path";
-import type { Project } from "@loom/contract";
+import type { Project, ProjectUpdateInput } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import { CommandError, runGit } from "../git/git-runner.ts";
 import { LiveList } from "../live-list.ts";
+import { pathKey } from "../paths.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
 export class ProjectError extends Error {
@@ -26,6 +27,8 @@ interface ProjectRow {
   path: string;
   base_branch: string;
   added_at: number;
+  setup_command: string | null;
+  check_command: string | null;
 }
 
 const fromRow = (row: ProjectRow): Project => ({
@@ -34,6 +37,8 @@ const fromRow = (row: ProjectRow): Project => ({
   path: row.path,
   baseBranch: row.base_branch,
   addedAt: row.added_at,
+  setupCommand: row.setup_command,
+  checkCommand: row.check_command,
 });
 
 export class Projects {
@@ -77,7 +82,15 @@ export class Projects {
       }
       const taken = new Set(tx.all<{ id: string }>("SELECT id FROM projects").map((r) => r.id));
       const id = uniqueId(slug(name), taken);
-      const added: Project = { id, name, path, baseBranch, addedAt: now };
+      const added: Project = {
+        id,
+        name,
+        path,
+        baseBranch,
+        addedAt: now,
+        setupCommand: null,
+        checkCommand: null,
+      };
       tx.run(
         "INSERT INTO projects (id, name, path, path_key, base_branch, added_at) VALUES (?, ?, ?, ?, ?, ?)",
         id,
@@ -88,6 +101,28 @@ export class Projects {
         now,
       );
       return added;
+    });
+    this.live.upserted(project);
+    return project;
+  }
+
+  /** Changes the commands given; a field left out keeps its value. */
+  update(input: ProjectUpdateInput): Project {
+    const project = this.#db.write((tx) => {
+      const row = tx.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", input.id);
+      if (!row) throw new ProjectError("not-found", `There's no Project ${input.id}`);
+      const next: ProjectRow = {
+        ...row,
+        setup_command: input.setupCommand === undefined ? row.setup_command : input.setupCommand,
+        check_command: input.checkCommand === undefined ? row.check_command : input.checkCommand,
+      };
+      tx.run(
+        "UPDATE projects SET setup_command = ?, check_command = ? WHERE id = ?",
+        next.setup_command,
+        next.check_command,
+        input.id,
+      );
+      return fromRow(next);
     });
     this.live.upserted(project);
     return project;
@@ -140,14 +175,10 @@ async function detectBaseBranch(path: string): Promise<string> {
   return (await ref(["symbolic-ref", "--quiet", "--short", "HEAD"])) ?? "main";
 }
 
-/** How paths compare: Windows paths ignore case. */
-function pathKey(path: string): string {
-  return process.platform === "win32" ? path.toLowerCase() : path;
-}
-
 function slug(name: string): string {
   const base = name
     .normalize("NFKD")
+    .replaceAll(/\p{M}/gu, "")
     .toLowerCase()
     .replaceAll(/[^a-z0-9]+/g, "-")
     .replaceAll(/^-+|-+$/g, "");

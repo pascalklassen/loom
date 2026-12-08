@@ -9,7 +9,11 @@ import { parseSync, Visitor } from "oxc-parser";
 import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 
 const scannedDirs = ["apps/server/src", "apps/desktop/src"];
-const allowed = new Set(["apps/server/src/atomic-file.ts"]);
+const allowed = new Set([
+  "apps/server/src/atomic-file.ts",
+  // Copies the person's own gitignored files into a new Worktree, as they are.
+  "apps/server/src/worktrees/worktree-include.ts",
+]);
 const fsModules = new Set(["fs", "node:fs", "fs/promises", "node:fs/promises"]);
 const writers = new Set([
   "writeFile",

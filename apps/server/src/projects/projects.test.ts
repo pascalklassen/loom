@@ -38,6 +38,8 @@ test("adding a repository records its top level, name and base branch", async ()
     path,
     baseBranch: "trunk",
     addedAt: 1000,
+    setupCommand: null,
+    checkCommand: null,
   });
   expect(projects.list()).toEqual([added]);
 });

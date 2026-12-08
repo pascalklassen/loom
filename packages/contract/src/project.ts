@@ -17,6 +17,10 @@ export const project = z.object({
   baseBranch: z.string().min(1),
   /** Milliseconds since the epoch. */
   addedAt: z.int().nonnegative(),
+  /** Runs once in each new Worktree, before its first Session (docs/decisions/worktrees.md). */
+  setupCommand: z.string().nullable(),
+  /** Says whether a Worktree's change is fit to land (plan step 5.5). */
+  checkCommand: z.string().nullable(),
 });
 export type Project = z.infer<typeof project>;
 
@@ -24,6 +28,20 @@ export const projectAddInput = z.object({
   /** An absolute path to the repository or any folder inside it. */
   path: z.string().trim().min(1),
 });
+
+/** A command as the person typed it; blank means none. */
+const projectCommand = z
+  .string()
+  .max(4000)
+  .transform((text) => text.trim() || null)
+  .nullable();
+
+export const projectUpdateInput = z.object({
+  id: projectId,
+  setupCommand: projectCommand.optional(),
+  checkCommand: projectCommand.optional(),
+});
+export type ProjectUpdateInput = z.infer<typeof projectUpdateInput>;
 
 export const projectRemoveInput = z.object({ id: projectId });
 
@@ -35,6 +53,10 @@ export const projectContract = defineContract({
   /** Adds the repository that contains `path`. */
   add: procedure({ permission: "admin", callers: ["person"] })
     .input(projectAddInput)
+    .output(project),
+  /** Changes a Project's setup or check command. */
+  update: procedure({ permission: "admin", callers: ["person"] })
+    .input(projectUpdateInput)
     .output(project),
   /** Forgets a Project. Its files stay where they are. */
   remove: procedure({ permission: "admin", callers: ["person"] })

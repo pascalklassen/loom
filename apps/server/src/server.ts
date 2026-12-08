@@ -17,6 +17,7 @@ import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { Ticker } from "./ticker.ts";
+import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
 import { loginPage, loginScript, securityHeaders, serveWeb } from "./web.ts";
 
 export interface LoomServerOptions {
@@ -30,6 +31,8 @@ export interface LoomServerOptions {
   extraOrigins?: readonly string[];
   /** The agent Sessions run. Default: Claude Code. */
   agent?: AgentChoice;
+  /** Where Worktrees go unless the person set a root. Default: `<home>/loom/worktrees`. */
+  worktreeRoot?: string;
 }
 
 export interface LoomServer {
@@ -50,6 +53,12 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
+  const worktrees = new Worktrees({
+    db: stores.db,
+    projects,
+    root: () => settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot(),
+  });
+  if (!stores.db.readOnly) void worktrees.recover();
   const sessions = new Sessions({
     db: stores.db,
     projects,

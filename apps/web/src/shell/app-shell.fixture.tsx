@@ -29,6 +29,8 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
       path: "D:\\loom-reimagined",
       baseBranch: "main",
       addedAt: 0,
+      setupCommand: null,
+      checkCommand: null,
     },
     {
       id: "docs",
@@ -36,6 +38,8 @@ function shellAt(url: string, width: number, options: { paletteOpen?: boolean } 
       path: "D:\\loom-docs",
       baseBranch: "main",
       addedAt: 1,
+      setupCommand: null,
+      checkCommand: null,
     },
   ]);
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);

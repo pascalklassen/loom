@@ -78,6 +78,7 @@ export function createRouter({ ticker, projects, sessions, settings, startedAt }
         projects.live.follow(lastEventId, signal),
       ),
       add: base.project.add.handler(({ input }) => projects.add(input.path)),
+      update: base.project.update.handler(({ input }) => projects.update(input)),
       remove: base.project.remove.handler(({ input }) => {
         projects.remove(input.id);
         return { id: input.id };

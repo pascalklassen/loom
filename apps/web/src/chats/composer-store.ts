@@ -21,3 +21,5 @@ export const useComposerStore = create<ComposerState>()((set) => ({
 }));
 
 export const newChatDraftKey = (projectId: string) => `new:${projectId}`;
+/** The draft of a Project's next task. */
+export const newTaskDraftKey = (projectId: string) => `new-task:${projectId}`;

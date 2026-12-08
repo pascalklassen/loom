@@ -18,6 +18,8 @@ import type { Keybindings } from "../keyboard/keyboard-router.ts";
 import { useSessions } from "../chats/sessions-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { useQuery } from "@tanstack/react-query";
+import { tasksQuery } from "../tasks/tasks-query.ts";
 import { usePaletteStore } from "./palette-store.ts";
 import { allPlaces } from "./places.ts";
 
@@ -29,6 +31,7 @@ export function CommandPalette() {
   const router = useRouter();
   const projects = useProjects() ?? [];
   const sessions = useSessions() ?? [];
+  const tasks = useQuery(tasksQuery).data ?? [];
   const keybindings = useSettings()?.keybindings ?? noOverrides;
 
   // Close first, so focus returns before the action moves it.
@@ -52,7 +55,7 @@ export function CommandPalette() {
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Places">
-            {allPlaces({ projects, sessions }).map((place) => (
+            {allPlaces({ projects, sessions, tasks }).map((place) => (
               <CommandItem
                 key={place.id}
                 value={place.id}

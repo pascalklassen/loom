@@ -3,7 +3,7 @@
 // reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
-import type { Project, Session } from "@loom/contract";
+import type { Project, Session, Task } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 
 type RoutePath = keyof FileRoutesByTo;
@@ -24,6 +24,7 @@ export interface Place {
 export interface PlaceData {
   projects: readonly Project[];
   sessions: readonly Session[];
+  tasks: readonly Task[];
 }
 
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
@@ -41,6 +42,8 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
     })),
   "/projects/$projectId/chats/$chatId": ({ projects, sessions }) =>
     sessions.flatMap((chat) => {
+      // A task's Session is reached through its task.
+      if (chat.taskId) return [];
       const project = projects.find((candidate) => candidate.id === chat.projectId);
       if (!project) return [];
       return {
@@ -51,6 +54,21 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         link: {
           to: "/projects/$projectId/chats/$chatId",
           params: { projectId: project.id, chatId: chat.id },
+        },
+      };
+    }),
+  "/projects/$projectId/tasks/$taskId": ({ projects, tasks }) =>
+    tasks.flatMap((task) => {
+      const project = projects.find((candidate) => candidate.id === task.projectId);
+      if (!project || task.state === "closed" || task.state === "failed") return [];
+      return {
+        id: `task:${task.id}`,
+        title: task.title,
+        detail: project.name,
+        keywords: ["task", ...(task.worktree ? [task.worktree.branch] : [])],
+        link: {
+          to: "/projects/$projectId/tasks/$taskId",
+          params: { projectId: project.id, taskId: task.id },
         },
       };
     }),

@@ -16,6 +16,7 @@ import { Route as TicksRouteImport } from './routes/ticks'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
 import { Route as ProjectsProjectIdChatsChatIdRouteImport } from './routes/projects/$projectId/chats/$chatId'
+import { Route as ProjectsProjectIdTasksTaskIdIndexRouteImport } from './routes/projects/$projectId/tasks/$taskId/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -53,6 +54,12 @@ const ProjectsProjectIdChatsChatIdRoute =
     path: '/projects/$projectId/chats/$chatId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ProjectsProjectIdTasksTaskIdIndexRoute =
+  ProjectsProjectIdTasksTaskIdIndexRouteImport.update({
+    id: '/projects/$projectId/tasks/$taskId/',
+    path: '/projects/$projectId/tasks/$taskId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByFullPath {
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
+  '/projects/$projectId/tasks/$taskId/': typeof ProjectsProjectIdTasksTaskIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -71,6 +79,7 @@ export interface FileRoutesByTo {
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
+  '/projects/$projectId/tasks/$taskId': typeof ProjectsProjectIdTasksTaskIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -81,6 +90,7 @@ export interface FileRoutesById {
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
+  '/projects/$projectId/tasks/$taskId/': typeof ProjectsProjectIdTasksTaskIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -92,6 +102,7 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/projects/$projectId/'
     | '/projects/$projectId/chats/$chatId'
+    | '/projects/$projectId/tasks/$taskId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -101,6 +112,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/projects/$projectId'
     | '/projects/$projectId/chats/$chatId'
+    | '/projects/$projectId/tasks/$taskId'
   id:
     | '__root__'
     | '/'
@@ -110,6 +122,7 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/projects/$projectId/'
     | '/projects/$projectId/chats/$chatId'
+    | '/projects/$projectId/tasks/$taskId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -120,6 +133,7 @@ export interface RootRouteChildren {
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
   ProjectsProjectIdChatsChatIdRoute: typeof ProjectsProjectIdChatsChatIdRoute
+  ProjectsProjectIdTasksTaskIdIndexRoute: typeof ProjectsProjectIdTasksTaskIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -173,6 +187,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdChatsChatIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$projectId/tasks/$taskId/': {
+      id: '/projects/$projectId/tasks/$taskId/'
+      path: '/projects/$projectId/tasks/$taskId'
+      fullPath: '/projects/$projectId/tasks/$taskId/'
+      preLoaderRoute: typeof ProjectsProjectIdTasksTaskIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -184,6 +205,8 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
   ProjectsProjectIdChatsChatIdRoute: ProjectsProjectIdChatsChatIdRoute,
+  ProjectsProjectIdTasksTaskIdIndexRoute:
+    ProjectsProjectIdTasksTaskIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

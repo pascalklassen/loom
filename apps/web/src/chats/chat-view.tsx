@@ -49,7 +49,16 @@ export function SessionStateIcon({
   }
 }
 
-export function ChatView({ sessionId, actions }: { sessionId: string; actions?: ReactNode }) {
+export function ChatView({
+  sessionId,
+  actions,
+  header = true,
+}: {
+  sessionId: string;
+  actions?: ReactNode;
+  /** False when the page has its own header, as a task's does. */
+  header?: boolean;
+}) {
   const session = useChatSession(sessionId);
   if (!session) {
     return (
@@ -63,7 +72,7 @@ export function ChatView({ sessionId, actions }: { sessionId: string; actions?: 
   }
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <ChatHeader sessionId={sessionId} actions={actions} />
+      {header && <ChatHeader sessionId={sessionId} actions={actions} />}
       <TranscriptList sessionId={sessionId} />
       <ChatComposer sessionId={sessionId} />
     </div>

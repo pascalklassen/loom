@@ -3,11 +3,16 @@
 // (claude/testing/fake-claude.ts). A message's first word picks its turn:
 //
 //   approve …   a Write that asks for approval, then "Done."
+//   write <file> <text>   a Write of <text> to <file> that asks for approval,
+//               then "Wrote <file>."
 //   edit …      an Edit that asks for approval, then "Edited."
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
 //   anything else is echoed: "You said: <message>"
+//
+// A message with review notes (`User comment: …` lines, plan step 5.4) plays
+// each comment as a message of its own.
 //
 // The stand-in CLI runs this file under Node's type stripping, so it may use
 // only erasable TypeScript and must import nothing.
@@ -33,6 +38,8 @@ export type FakeStep =
 export const fakeFailure = "The fake model is unavailable.";
 
 export function fakeTurn(message: string): FakeStep[] {
+  const comments = [...message.matchAll(/^User comment: (.+)$/gm)].map((match) => match[1]!);
+  if (comments.length > 0) return comments.flatMap((comment) => fakeTurn(comment));
   const word = message.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   switch (word) {
     case "approve":
@@ -46,6 +53,19 @@ export function fakeTurn(message: string): FakeStep[] {
         },
         { kind: "say", text: "Done." },
       ];
+    case "write": {
+      const [, file = "notes.txt", ...words] = message.trim().split(/\s+/);
+      return [
+        {
+          kind: "tool",
+          name: "Write",
+          input: { file_path: file, content: `${words.join(" ")}\n` },
+          output: `File created successfully at: ${file}`,
+          needsApproval: true,
+        },
+        { kind: "say", text: `Wrote ${file}.` },
+      ];
+    }
     case "edit":
       return [
         {

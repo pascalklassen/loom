@@ -8,6 +8,7 @@ import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
+import { TaskError, type Tasks } from "./tasks/tasks.ts";
 import type { Ticker } from "./ticker.ts";
 
 /** Who is calling. Set from the credential, never from params. */
@@ -24,6 +25,7 @@ export interface RouterDeps {
   projects: Projects;
   sessions: Sessions;
   settings: SettingsStore;
+  tasks: Tasks;
   startedAt: number;
 }
 
@@ -31,6 +33,12 @@ const projectErrorCodes = {
   invalid: "BAD_REQUEST",
   conflict: "CONFLICT",
   "not-found": "NOT_FOUND",
+} as const;
+
+const domainErrorCodes = {
+  invalid: "BAD_REQUEST",
+  "not-found": "NOT_FOUND",
+  conflict: "CONFLICT",
 } as const;
 
 const sessionErrorCodes = {
@@ -54,6 +62,9 @@ const base = implement(contract)
       if (error instanceof SessionError) {
         throw new ORPCError(sessionErrorCodes[error.reason], { message: error.message });
       }
+      if (error instanceof TaskError) {
+        throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });
+      }
       if (error instanceof ReadOnlyDatabaseError) {
         throw new ORPCError("PRECONDITION_FAILED", { message: error.message });
       }
@@ -61,7 +72,14 @@ const base = implement(contract)
     }
   });
 
-export function createRouter({ ticker, projects, sessions, settings, startedAt }: RouterDeps) {
+export function createRouter({
+  ticker,
+  projects,
+  sessions,
+  settings,
+  tasks,
+  startedAt,
+}: RouterDeps) {
   return base.router({
     system: {
       health: base.system.health.handler(() => ({
@@ -98,6 +116,20 @@ export function createRouter({ ticker, projects, sessions, settings, startedAt }
       ),
       resume: base.session.resume.handler(({ input }) => sessions.resume(input.sessionId)),
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
+    },
+    task: {
+      list: base.task.list.handler(({ lastEventId, signal }) =>
+        tasks.live.follow(lastEventId, signal),
+      ),
+      subscribe: base.task.subscribe.handler(({ input, lastEventId, signal }) =>
+        tasks.follow(input.taskId, lastEventId, signal),
+      ),
+      create: base.task.create.handler(({ input }) => tasks.create(input)),
+      retrySetup: base.task.retrySetup.handler(({ input }) => tasks.retrySetup(input.taskId)),
+      startAnyway: base.task.startAnyway.handler(({ input }) => tasks.startAnyway(input.taskId)),
+      close: base.task.close.handler(({ input }) =>
+        tasks.close(input.taskId, input.discard ? { discard: true } : {}),
+      ),
     },
     settings: {
       get: base.settings.get.handler(({ lastEventId, signal }) =>

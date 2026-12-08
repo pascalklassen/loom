@@ -65,7 +65,13 @@ export function launchApp(
   return _electron.launch({
     executablePath: electronPath,
     args: [desktopDir],
-    env: { ...productionEnv(), LOOM_USER_DATA_DIR: userData, LOOM_AGENT: agent },
+    env: {
+      ...productionEnv(),
+      LOOM_USER_DATA_DIR: userData,
+      LOOM_AGENT: agent,
+      // Worktrees go beside the profile, never into the real home.
+      LOOM_WORKTREE_ROOT: join(userData, "worktrees"),
+    },
   });
 }
 
@@ -129,6 +135,18 @@ export async function startChat(page: Page, projectName: string, text: string): 
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
   await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
+}
+
+/** Starts a task on a Project's page with its first message, and waits for the task to open. */
+export async function startTask(page: Page, projectName: string, text: string): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: projectName, exact: true })
+    .click();
+  const form = page.getByRole("form", { name: "Start a task" });
+  await form.getByRole("textbox", { name: "Message" }).fill(text);
+  await form.getByRole("button", { name: "Send" }).click();
+  await page.waitForURL(/\/tasks\/[0-9a-f-]{36}$/);
 }
 
 /**

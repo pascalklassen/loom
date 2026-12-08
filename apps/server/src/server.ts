@@ -15,6 +15,7 @@ import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
+import { Tasks } from "./tasks/tasks.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { Ticker } from "./ticker.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
@@ -58,13 +59,16 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     projects,
     root: () => settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot(),
   });
-  if (!stores.db.readOnly) void worktrees.recover();
   const sessions = new Sessions({
     db: stores.db,
     projects,
     adapter: createAgentAdapter(options.agent ?? "claude"),
   });
-  const router = createRouter({ ticker, projects, sessions, settings, startedAt });
+  const tasks = new Tasks({ db: stores.db, projects, sessions, worktrees });
+  if (!stores.db.readOnly) {
+    void tasks.recover().catch((error: unknown) => console.error("[tasks] recover:", error));
+  }
+  const router = createRouter({ ticker, projects, sessions, settings, tasks, startedAt });
   const httpRpc = new FetchRpcHandler(router);
   const wsRpc = new WsRpcHandler(router);
   let port = 0;

@@ -19,12 +19,21 @@ export function useSessions(): Session[] | undefined {
   return useQuery(sessionsQuery).data;
 }
 
-/** A Project's Chats, newest first. */
+/** A Project's own Chats, newest first; task Sessions are listed under their task. */
 export function useProjectChats(projectId: string): Session[] {
   return (
     useQuery({
       ...sessionsQuery,
-      select: (sessions) => sessions.filter((session) => session.projectId === projectId),
+      select: (sessions) =>
+        sessions.filter((session) => session.projectId === projectId && !session.taskId),
     }).data ?? []
   );
+}
+
+/** One Session from the list, or undefined. */
+export function useSession(sessionId: string | null | undefined): Session | undefined {
+  return useQuery({
+    ...sessionsQuery,
+    select: (sessions) => sessions.find((session) => session.id === sessionId),
+  }).data;
 }

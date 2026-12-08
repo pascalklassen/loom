@@ -4,8 +4,11 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { Link2, PanelRight } from "lucide-react";
 import { projectsQuery, useProjects } from "../../../projects/projects-query.ts";
 import { SessionStateIcon, stateLabel } from "../../../chats/chat-view.tsx";
-import { NewChatComposer } from "../../../chats/composer.tsx";
-import { useProjectChats } from "../../../chats/sessions-query.ts";
+import { NewChatComposer, NewTaskComposer } from "../../../chats/composer.tsx";
+import { useProjectChats, useSessions } from "../../../chats/sessions-query.ts";
+import { ProjectCommandsForm } from "../../../projects/project-commands-form.tsx";
+import { TaskStateIcon, taskStateLabel } from "../../../tasks/task-state.tsx";
+import { useProjectTasks } from "../../../tasks/tasks-query.ts";
 import { PlaceholderPage } from "../../../shell/placeholder-page.tsx";
 
 export const Route = createFileRoute("/projects/$projectId/")({
@@ -30,6 +33,8 @@ function ProjectPage() {
   const { projectId } = Route.useParams();
   const project = useProjects()?.find((candidate) => candidate.id === projectId);
   const chats = useProjectChats(projectId);
+  const tasks = useProjectTasks(projectId);
+  const sessions = useSessions();
   if (!project) {
     return (
       <PlaceholderPage title="Project removed" note="This Project is no longer in Loom.">
@@ -43,7 +48,7 @@ function ProjectPage() {
   return (
     <PlaceholderPage
       title={project.name}
-      note="Chats run Claude Code in this folder. Worktrees and tasks arrive in phase 5."
+      note="A task makes one change in its own Worktree and branch. A Chat works in the Project's folder."
     >
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Folder</dt>
@@ -57,6 +62,38 @@ function ProjectPage() {
           Copy link
         </Button>
       </div>
+      <h2 className="pt-2 text-sm font-semibold">Tasks</h2>
+      <NewTaskComposer projectId={project.id} />
+      {tasks.length > 0 && (
+        <ul aria-label="Tasks" className="flex flex-col divide-y rounded-lg border">
+          {tasks.map((task) => {
+            const session = sessions?.find((candidate) => candidate.id === task.sessionId);
+            return (
+              <li key={task.id} className="flex items-center gap-2 px-4 py-2">
+                <TaskStateIcon task={task} session={session} />
+                <Link
+                  to="/projects/$projectId/tasks/$taskId"
+                  params={{ projectId: project.id, taskId: task.id }}
+                  className="min-w-0 flex-1 truncate text-sm hover:underline"
+                >
+                  {task.title}
+                </Link>
+                {task.worktree && (
+                  <span className="hidden max-w-48 truncate font-mono text-2xs text-muted-foreground sm:inline">
+                    {task.worktree.branch}
+                  </span>
+                )}
+                <span data-testid="task-row-state" className="text-2xs text-muted-foreground">
+                  {taskStateLabel(task, session)}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <h2 className="pt-2 text-sm font-semibold">Commands</h2>
+      <ProjectCommandsForm key={project.id} project={project} />
+      <h2 className="pt-2 text-sm font-semibold">Chats</h2>
       <NewChatComposer projectId={project.id} />
       {chats.length > 0 && (
         <ul aria-label="Chats" className="flex flex-col divide-y rounded-lg border">

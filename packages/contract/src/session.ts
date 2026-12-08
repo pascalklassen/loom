@@ -28,6 +28,8 @@ export const session = z.object({
   id: sessionId,
   projectId,
   kind: z.literal("chat"),
+  /** The task whose Worktree the Session works in; absent for a Project's own Chats. */
+  taskId: z.uuid().optional(),
   /** The first message, shortened, until the person names it. */
   title: z.string(),
   /** The agent it runs, as its definition names it: `claude`, `fake`. */

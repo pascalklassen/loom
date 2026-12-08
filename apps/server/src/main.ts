@@ -2,11 +2,13 @@
 // and plain Node.
 //
 //   main [--port <n>] [--data-dir <dir>] [--web-root <dir>] [--dev-origin <origin>]...
-//        [--agent claude|fake]
+//        [--agent claude|fake] [--worktree-root <dir>]
 //
 // The data folder holds loom.db and cache.db; it defaults to the desktop app's.
 // `--agent fake` runs Sessions with the scripted fake agent, for tests and
 // end-to-end runs; LOOM_AGENT sets the same where flags can't be passed.
+// `--worktree-root` (or LOOM_WORKTREE_ROOT) moves Worktrees from
+// `<home>/loom/worktrees` unless the person set a root in Settings.
 //
 // Under a parent (Electron `parentPort`, or Node IPC) it reports
 // `{type: "ready", port, secret}` and answers login-code requests. Without one
@@ -35,6 +37,7 @@ const { values } = parseArgs({
     "web-root": { type: "string" },
     "dev-origin": { type: "string", multiple: true, default: [] },
     agent: { type: "string" },
+    "worktree-root": { type: "string" },
   },
   strict: true,
 });
@@ -51,12 +54,15 @@ for (const origin of devOrigins) {
 const agent = values.agent ?? process.env.LOOM_AGENT ?? "claude";
 if (!agentChoices.includes(agent as AgentChoice)) fail(`Bad --agent: ${agent}`);
 
+const worktreeRoot = values["worktree-root"] ?? process.env.LOOM_WORKTREE_ROOT;
+
 const server = await startLoomServer({
   port,
   dataDir: values["data-dir"] ?? defaultDataDir(),
   webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
   extraOrigins: devOrigins,
   agent: agent as AgentChoice,
+  ...(worktreeRoot ? { worktreeRoot } : {}),
 });
 
 const parentPort = (process as { parentPort?: ElectronParentPort }).parentPort;

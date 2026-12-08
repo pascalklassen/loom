@@ -1,0 +1,88 @@
+// Phase 5 journeys, against the fake agent: two tasks in one Project each get
+// their own Worktree, and each agent's edits stay in its own; closing removes
+// the Worktree.
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { addProject, expect, startTask, test } from "./fixtures.ts";
+
+const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
+const taskState = (page: Page) => page.getByRole("main").getByTestId("task-state");
+
+/** Allows the write a task's agent asks for, and waits for the agent to finish. */
+async function allowWrite(page: Page, file: string) {
+  const approval = transcript(page).getByRole("region", { name: "Approval" });
+  await approval.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(transcript(page).getByText(`Wrote ${file}.`)).toBeVisible();
+  await expect(taskState(page)).toHaveText("Idle");
+}
+
+/** Starts a task that writes `file`, allows the write, and waits for the agent to finish. */
+async function writingTask(page: Page, project: string, file: string, text: string) {
+  await startTask(page, project, `write ${file} ${text}`);
+  await allowWrite(page, file);
+}
+
+test("two tasks run side by side in one Project without touching each other's files", async ({
+  window,
+  repo,
+  userData,
+}) => {
+  const path = await repo("side-by-side");
+  await addProject(window, path);
+
+  await writingTask(window, "side-by-side", "shared.txt", "from the first task");
+  await writingTask(window, "side-by-side", "shared.txt", "from the second task");
+
+  const root = join(userData, "worktrees", "side-by-side");
+  const first = join(root, "write-shared-txt-from-the-first-task", "shared.txt");
+  const second = join(root, "write-shared-txt-from-the-second-task", "shared.txt");
+  expect(readFileSync(first, "utf8")).toBe("from the first task\n");
+  expect(readFileSync(second, "utf8")).toBe("from the second task\n");
+  expect(existsSync(join(path, "shared.txt"))).toBe(false);
+
+  // The Project page lists both, with their branches and states.
+  await window
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "side-by-side", exact: true })
+    .click();
+  const tasks = window.getByRole("list", { name: "Tasks" });
+  await expect(tasks.getByRole("listitem")).toHaveCount(2);
+  await expect(tasks).toContainText("loom/write-shared-txt-from-the-first-task");
+  await expect(tasks.getByTestId("task-row-state").first()).toHaveText("Idle");
+});
+
+test("setup output shows on the task, and closing asks before discarding changes", async ({
+  window,
+  repo,
+  userData,
+}) => {
+  await addProject(window, await repo("closing"));
+  await window
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "closing", exact: true })
+    .click();
+  const commands = window.getByRole("form", { name: "Commands" });
+  await commands.getByRole("textbox", { name: "Setup command" }).fill(
+    // Prints, then takes about two seconds, so the output shows before the agent starts.
+    "echo setting things up && ping -n 3 127.0.0.1 >nul",
+  );
+  await commands.getByRole("button", { name: "Save commands" }).click();
+  await expect(window.getByText("Commands saved")).toBeVisible();
+
+  await startTask(window, "closing", "write draft.txt unsaved");
+  await expect(taskState(window)).toHaveText("Running setup");
+  await expect(window.getByLabel("Setup output")).toContainText("setting things up");
+  await allowWrite(window, "draft.txt");
+  const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
+  expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
+
+  await window.getByRole("button", { name: "Close", exact: true }).click();
+  const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
+  await expect(dialog).toContainText("draft.txt");
+  await dialog.getByRole("button", { name: "Discard and close" }).click();
+  await expect(taskState(window)).toHaveText("Closed");
+  await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible();
+  expect(existsSync(worktree)).toBe(false);
+});

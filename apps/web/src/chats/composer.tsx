@@ -5,13 +5,14 @@
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { Textarea } from "@loom/ui/components/textarea";
-import { applyListDelta, type Session } from "@loom/contract";
+import { applyListDelta, type Session, type Task } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle, PauseCircle, Play, SendHorizontal, Square } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { orpc } from "../rpc/client.ts";
-import { newChatDraftKey, useComposerStore } from "./composer-store.ts";
+import { tasksQuery } from "../tasks/tasks-query.ts";
+import { newChatDraftKey, newTaskDraftKey, useComposerStore } from "./composer-store.ts";
 import { sessionsQuery } from "./sessions-query.ts";
 import { useChatSession } from "./transcript-store.ts";
 
@@ -189,6 +190,41 @@ export function NewChatComposer({ projectId }: { projectId: string }) {
       draftKey={draftKey}
       label="Start a Chat"
       placeholder="What should Claude work on?"
+      sending={create.isPending}
+      onSend={(text) => create.mutate({ projectId, text })}
+    />
+  );
+}
+
+/**
+ * Starts a task in a Project, then opens it: a Worktree, its setup, then a
+ * Session working on the message (docs/decisions/tasks.md).
+ */
+export function NewTaskComposer({ projectId }: { projectId: string }) {
+  const draftKey = newTaskDraftKey(projectId);
+  const clearDraft = useComposerStore((state) => state.clearDraft);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const create = useMutation({
+    ...orpc.task.create.mutationOptions(),
+    onSuccess: (task) => {
+      clearDraft(draftKey);
+      // The task's page checks the list, which the server's delta may not have reached yet.
+      queryClient.setQueryData<Task[]>(tasksQuery.queryKey, (tasks) =>
+        tasks ? applyListDelta(tasks, { type: "upsert", item: task }) : tasks,
+      );
+      void navigate({
+        to: "/projects/$projectId/tasks/$taskId",
+        params: { projectId, taskId: task.id },
+      });
+    },
+    onError: () => toast.error("Couldn't start the task"),
+  });
+  return (
+    <ComposerBox
+      draftKey={draftKey}
+      label="Start a task"
+      placeholder="What should change? The task gets its own Worktree and branch."
       sending={create.isPending}
       onSend={(text) => create.mutate({ projectId, text })}
     />

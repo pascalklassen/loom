@@ -32,6 +32,8 @@ Before building or changing a screen, a component or its copy, read
   `docs/decisions/sessions-and-transcripts.md`
 - Worktrees: where they live, setup, `.worktreeinclude`, removal, branches →
   `docs/decisions/worktrees.md`
+- Tasks: their states, their Session, setup output, closing →
+  `docs/decisions/tasks.md`
 - Dependencies, build, persistence, lint, tests, packaging →
   `docs/decisions/stack-and-tooling.md`
 

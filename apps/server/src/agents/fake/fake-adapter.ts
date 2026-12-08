@@ -3,6 +3,8 @@
 // (plan step 4.3); it passes the same seam tests as the Claude adapter.
 
 import { randomUUID } from "node:crypto";
+import { mkdir, readFile } from "node:fs/promises";
+import { dirname, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentEvent, PermissionMode, WaitingAnswer, WaitingPoint } from "@loom/contract";
 import {
@@ -15,6 +17,7 @@ import {
   type SendOutcome,
   type StartSpec,
 } from "../agent.ts";
+import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
 import { approvalOptions, checkAnswer } from "../waiting-points.ts";
 import { chunks, fakeTurn, type FakeStep } from "./scenarios.ts";
@@ -50,6 +53,8 @@ class FakeSession implements AgentSession {
   readonly handle;
   readonly #emit: (event: AgentEvent) => void;
   readonly #chunkDelayMs: number;
+  /** Where an allowed Write or Edit lands. */
+  readonly #cwd: string;
   #mode: PermissionMode;
   #queue: string[] = [];
   #draining: Promise<void> | null = null;
@@ -68,6 +73,7 @@ class FakeSession implements AgentSession {
     };
     this.#emit = emit;
     this.#chunkDelayMs = chunkDelayMs;
+    this.#cwd = spec.cwd;
     this.#mode = spec.permissionMode;
   }
 
@@ -209,9 +215,12 @@ class FakeSession implements AgentSession {
       if (answer.kind === "option") feedback = answer.feedback;
     }
 
+    const failure = ruling === "allow" ? await this.#apply(step) : null;
     this.#emit(
       ruling === "allow"
-        ? { type: "tool-result", toolCallId, isError: false, output: step.output }
+        ? failure
+          ? { type: "tool-result", toolCallId, isError: true, output: failure }
+          : { type: "tool-result", toolCallId, isError: false, output: step.output }
         : {
             type: "tool-result",
             toolCallId,
@@ -219,6 +228,26 @@ class FakeSession implements AgentSession {
             output: feedback ?? declinedWithoutWords,
           },
     );
+  }
+
+  /** Makes an allowed Write or Edit real in the working folder. Returns why it failed. */
+  async #apply(step: Extract<FakeStep, { kind: "tool" }>): Promise<string | null> {
+    const { file_path: file, content, old_string: before, new_string: after } = step.input;
+    if (typeof file !== "string") return null;
+    const path = resolvePath(this.#cwd, file);
+    try {
+      if (step.name === "Write" && typeof content === "string") {
+        await mkdir(dirname(path), { recursive: true });
+        await writeFileAtomic(path, content);
+      } else if (step.name === "Edit" && typeof before === "string" && typeof after === "string") {
+        const text = await readFile(path, "utf8");
+        if (!text.includes(before)) return `${file} doesn't contain the text to replace.`;
+        await writeFileAtomic(path, text.replace(before, after));
+      }
+      return null;
+    } catch (error) {
+      return `${file}: ${(error as Error).message}`;
+    }
   }
 
   async #question(

@@ -1,0 +1,396 @@
+// Tasks (plan step 5.3, docs/decisions/tasks.md): one change in one Project, made
+// in its own Worktree by one Session. This module walks a task through its
+// states: the Worktree, the Project's setup, the Session, and closing.
+//
+// The list (`live`) changes when a task's state does. Each task's own stream
+// (`follow`) also carries its setup output as it is printed.
+
+import { randomUUID } from "node:crypto";
+import type {
+  CommandRun,
+  PermissionMode,
+  Task,
+  TaskDelta,
+  TaskSnapshot,
+  TaskState,
+} from "@loom/contract";
+import type { Database } from "../db/database.ts";
+import { ReadOnlyDatabaseError } from "../db/database.ts";
+import { LiveList } from "../live-list.ts";
+import { LiveStream } from "../live-stream.ts";
+import type { Projects } from "../projects/projects.ts";
+import { titleFrom, type Sessions } from "../sessions/sessions.ts";
+import { WorktreeError, type Worktrees } from "../worktrees/worktrees.ts";
+
+/** A request the server refuses, with a message fit to show the person. */
+export class TaskError extends Error {
+  readonly reason: "invalid" | "not-found" | "conflict";
+
+  constructor(reason: TaskError["reason"], message: string) {
+    super(message);
+    this.name = "TaskError";
+    this.reason = reason;
+  }
+}
+
+export interface TasksOptions {
+  db: Database;
+  projects: Projects;
+  sessions: Sessions;
+  worktrees: Worktrees;
+  now?: () => number;
+}
+
+interface TaskRow {
+  id: string;
+  project_id: string;
+  title: string;
+  prompt: string;
+  permission_mode: PermissionMode;
+  model: string | null;
+  state: TaskState;
+  worktree_id: string | null;
+  session_id: string | null;
+  last_error: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+/** Setup output kept in memory for a task's stream; older output is dropped. */
+const maxLiveOutputChars = 256 * 1024;
+
+interface Runtime {
+  readonly stream: LiveStream<TaskSnapshot, TaskDelta>;
+  setupOutput: string;
+  /** Aborts the setup that runs now. */
+  setupAbort: AbortController | null;
+  /** The step running in the background, so close can wait for it. */
+  step: Promise<void> | null;
+}
+
+export class Tasks {
+  readonly live: LiveList<Task>;
+  readonly #db: Database;
+  readonly #projects: Projects;
+  readonly #sessions: Sessions;
+  readonly #worktrees: Worktrees;
+  readonly #now: () => number;
+  readonly #runtimes = new Map<string, Runtime>();
+
+  constructor(options: TasksOptions) {
+    this.#db = options.db;
+    this.#projects = options.projects;
+    this.#sessions = options.sessions;
+    this.#worktrees = options.worktrees;
+    this.#now = options.now ?? Date.now;
+    this.live = new LiveList(() => this.list());
+  }
+
+  /** Newest first. */
+  list(): Task[] {
+    return this.#db
+      .all<TaskRow>("SELECT * FROM tasks ORDER BY created_at DESC, id")
+      .map((row) => this.#toTask(row));
+  }
+
+  get(id: string): Task | undefined {
+    const row = this.#row(id);
+    return row && this.#toTask(row);
+  }
+
+  /** The task and its setup output, then each change; see LiveStream.follow. */
+  follow(id: string, resumeFrom: string | undefined, signal?: AbortSignal) {
+    this.#require(id);
+    return this.#runtime(id).stream.follow(resumeFrom, signal);
+  }
+
+  /** Starts a task. It returns at once; the Worktree, setup and Session follow. */
+  create(input: {
+    projectId: string;
+    text: string;
+    permissionMode?: PermissionMode;
+    model?: string;
+  }): Task {
+    if (!this.#projects.get(input.projectId)) {
+      throw new TaskError("not-found", `There's no Project ${input.projectId}`);
+    }
+    const id = randomUUID();
+    const now = this.#now();
+    this.#db.write((tx) =>
+      tx.run(
+        `INSERT INTO tasks (id, project_id, title, prompt, permission_mode, model, state,
+           created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'creating', ?, ?)`,
+        id,
+        input.projectId,
+        titleFrom(input.text),
+        input.text,
+        input.permissionMode ?? "ask",
+        input.model ?? null,
+        now,
+        now,
+      ),
+    );
+    const task = this.#require(id);
+    this.live.upserted(task);
+    this.#inBackground(id, () => this.#build(id));
+    return task;
+  }
+
+  /** Runs setup again after it failed. */
+  retrySetup(id: string): Task {
+    this.#expect(id, ["setup-failed"], "Setup can be retried only after it failed.");
+    this.#inBackground(id, () => this.#setupThenStart(id));
+    return this.#require(id);
+  }
+
+  /** Starts the Session although setup failed. */
+  startAnyway(id: string): Task {
+    this.#expect(id, ["setup-failed"], "Only a task whose setup failed can start anyway.");
+    this.#inBackground(id, () => this.#startSession(id));
+    return this.#require(id);
+  }
+
+  /**
+   * Stops the Session and removes the Worktree. Refuses uncommitted changes
+   * unless `discard` is set; then the task keeps its state.
+   */
+  async close(id: string, options: { discard?: boolean } = {}): Promise<Task> {
+    const row = this.#requireRow(id);
+    if (row.state === "closed" || row.state === "failed") return this.#toTask(row);
+    if (row.state === "creating") {
+      throw new TaskError("conflict", "The Worktree is still being made. Close it in a moment.");
+    }
+    // A setup that runs is stopped; the task can't start once it is closing.
+    const runtime = this.#runtimes.get(id);
+    runtime?.setupAbort?.abort();
+    await runtime?.step;
+
+    const current = this.#requireRow(id);
+    if (!current.worktree_id) return this.#set(id, { state: "closed" });
+    const before = current.state;
+    this.#set(id, { state: "closing", last_error: null });
+    try {
+      await this.#worktrees.remove(current.worktree_id, {
+        ...(options.discard ? { discard: true } : {}),
+        stopProcesses: async () => {
+          if (current.session_id) await this.#sessions.release(current.session_id);
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const worktree = this.#worktrees.get(current.worktree_id);
+      if (worktree?.state === "ready") {
+        // Refused before anything was removed: the task is as it was.
+        this.#set(id, { state: before === "closing" ? "open" : before });
+      } else {
+        this.#set(id, { last_error: message });
+      }
+      throw error instanceof WorktreeError ? new TaskError(error.reason, message) : error;
+    }
+    return this.#set(id, { state: "closed", last_error: null });
+  }
+
+  /** Settles tasks a restart cut off, once their Worktrees are recovered. */
+  async recover(): Promise<void> {
+    await this.#worktrees.recover();
+    try {
+      for (const row of this.#db.all<TaskRow>(
+        "SELECT * FROM tasks WHERE state IN ('creating', 'setting-up', 'closing')",
+      )) {
+        const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+        if (row.state === "closing") {
+          if (!worktree || worktree.state === "removed") this.#set(row.id, { state: "closed" });
+          else this.#set(row.id, { last_error: "Loom stopped while closing. Close it again." });
+        } else if (worktree?.state === "ready") {
+          this.#set(row.id, {
+            state: "setup-failed",
+            last_error: "Loom stopped before setup finished.",
+          });
+        } else {
+          this.#set(row.id, {
+            state: "failed",
+            last_error: "Loom stopped while making the Worktree.",
+          });
+        }
+      }
+    } catch (error) {
+      if (!(error instanceof ReadOnlyDatabaseError)) throw error;
+    }
+  }
+
+  /** Makes the Worktree, then runs setup and starts the Session. */
+  async #build(id: string): Promise<void> {
+    const row = this.#requireRow(id);
+    try {
+      const worktree = await this.#worktrees.create({
+        projectId: row.project_id,
+        title: row.title,
+      });
+      this.#set(id, { worktree_id: worktree.id });
+    } catch (error) {
+      this.#set(id, {
+        state: "failed",
+        last_error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    await this.#setupThenStart(id);
+  }
+
+  async #setupThenStart(id: string): Promise<void> {
+    const row = this.#requireRow(id);
+    const project = this.#projects.get(row.project_id);
+    if (project?.setupCommand && row.worktree_id) {
+      const runtime = this.#runtime(id);
+      runtime.setupOutput = "";
+      runtime.stream.publish({ type: "output-reset" });
+      runtime.setupAbort = new AbortController();
+      this.#set(id, { state: "setting-up", last_error: null });
+      let run: CommandRun | null;
+      try {
+        run = await this.#worktrees.runSetup(row.worktree_id, {
+          signal: runtime.setupAbort.signal,
+          onOutput: (text) => {
+            runtime.setupOutput = (runtime.setupOutput + text).slice(-maxLiveOutputChars);
+            runtime.stream.publish({ type: "output", text });
+          },
+        });
+      } catch (error) {
+        this.#set(id, {
+          state: "setup-failed",
+          last_error: `Setup couldn't run: ${error instanceof Error ? error.message : String(error)}`,
+        });
+        return;
+      } finally {
+        runtime.setupAbort = null;
+      }
+      if (run && run.state !== "passed") {
+        this.#set(id, {
+          state: "setup-failed",
+          last_error:
+            run.state === "stopped"
+              ? "Setup was stopped."
+              : `Setup failed${run.exitCode === null ? "" : ` with exit code ${run.exitCode}`}.`,
+        });
+        return;
+      }
+    }
+    await this.#startSession(id);
+  }
+
+  async #startSession(id: string): Promise<void> {
+    const row = this.#requireRow(id);
+    const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    if (!worktree || worktree.state !== "ready") {
+      this.#set(id, { state: "failed", last_error: "The task's Worktree is gone." });
+      return;
+    }
+    const session = this.#sessions.add({
+      projectId: row.project_id,
+      title: row.title,
+      permissionMode: row.permission_mode,
+      ...(row.model ? { model: row.model } : {}),
+      task: { id, cwd: worktree.path },
+    });
+    this.#set(id, { state: "open", session_id: session.id, last_error: null });
+    // The agent's progress is the Session's to report.
+    await this.#sessions.send(session.id, row.prompt);
+  }
+
+  #inBackground(id: string, step: () => Promise<void>): void {
+    const runtime = this.#runtime(id);
+    const run = step()
+      .catch((error: unknown) => {
+        console.error(`[tasks] task ${id}:`, error);
+        this.#set(id, { last_error: error instanceof Error ? error.message : String(error) });
+      })
+      .finally(() => {
+        if (runtime.step === run) runtime.step = null;
+      });
+    runtime.step = run;
+  }
+
+  #expect(id: string, states: TaskState[], message: string): TaskRow {
+    const row = this.#requireRow(id);
+    if (!states.includes(row.state)) throw new TaskError("conflict", message);
+    return row;
+  }
+
+  #row(id: string): TaskRow | undefined {
+    return this.#db.get<TaskRow>("SELECT * FROM tasks WHERE id = ?", id);
+  }
+
+  #requireRow(id: string): TaskRow {
+    const row = this.#row(id);
+    if (!row) throw new TaskError("not-found", `There's no task ${id}`);
+    return row;
+  }
+
+  #require(id: string): Task {
+    return this.#toTask(this.#requireRow(id));
+  }
+
+  #runtime(id: string): Runtime {
+    let runtime = this.#runtimes.get(id);
+    if (!runtime) {
+      const created: Runtime = {
+        stream: new LiveStream({
+          snapshot: () => ({ task: this.#require(id), setupOutput: created.setupOutput }),
+        }),
+        setupOutput: "",
+        setupAbort: null,
+        step: null,
+      };
+      // After a restart the stored tail stands in for the output.
+      const task = this.get(id);
+      created.setupOutput = task?.setup?.output ?? "";
+      runtime = created;
+      this.#runtimes.set(id, runtime);
+    }
+    return runtime;
+  }
+
+  #set(
+    id: string,
+    fields: Partial<Pick<TaskRow, "state" | "worktree_id" | "session_id" | "last_error">>,
+  ): Task {
+    const entries = Object.entries(fields);
+    this.#db.write((tx) =>
+      tx.run(
+        `UPDATE tasks SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ? WHERE id = ?`,
+        ...entries.map(([, value]) => value as string | null),
+        this.#now(),
+        id,
+      ),
+    );
+    const task = this.#require(id);
+    this.#runtimes.get(id)?.stream.publish({ type: "task", task });
+    this.live.upserted(task);
+    return task;
+  }
+
+  #toTask(row: TaskRow): Task {
+    const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    const setup = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "setup") : undefined;
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      title: row.title,
+      state: row.state,
+      worktree: worktree
+        ? {
+            path: worktree.path,
+            branch: worktree.branch,
+            baseBranch: worktree.baseBranch,
+            branchKept: worktree.branchKept,
+            notes: worktree.notes,
+          }
+        : null,
+      sessionId: row.session_id,
+      setup: setup && setup.state !== "running" ? setup : null,
+      lastError: row.last_error,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+}

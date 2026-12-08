@@ -7,6 +7,7 @@
 // Session's own stream (`follow`), which also carries its Transcript.
 
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   providerHandle,
   waitingPoint,
@@ -74,12 +75,15 @@ interface SessionRow {
   last_turn_at: number | null;
   created_at: number;
   updated_at: number;
+  task_id: string | null;
+  cwd: string | null;
 }
 
 const fromRow = (row: SessionRow): Session => ({
   id: row.id,
   projectId: row.project_id,
   kind: row.kind,
+  ...(row.task_id ? { taskId: row.task_id } : {}),
   title: row.title,
   agent: row.agent,
   state: row.state,
@@ -96,6 +100,15 @@ const fromRow = (row: SessionRow): Session => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
+
+/** What a new Session needs. */
+export interface NewSession {
+  projectId: string;
+  permissionMode?: PermissionMode;
+  model?: string;
+  /** A task's Session: it works in the task's Worktree, `cwd`. */
+  task?: { id: string; cwd: string };
+}
 
 /** What Resume tells an agent that was cut off. */
 export const resumeMessage = "Continue.";
@@ -150,12 +163,13 @@ export class Sessions {
   }
 
   /** Starts a Chat in a Project, working on its first message. */
-  async create(input: {
-    projectId: string;
-    text: string;
-    permissionMode?: PermissionMode;
-    model?: string;
-  }): Promise<Session> {
+  async create(input: NewSession & { text: string }): Promise<Session> {
+    const session = this.add({ ...input, title: titleFrom(input.text) });
+    return this.send(session.id, input.text);
+  }
+
+  /** Adds an idle Session; its agent starts with the first `send`. */
+  add(input: NewSession & { title: string }): Session {
     if (!this.#projects.get(input.projectId)) {
       throw new SessionError("not-found", `There's no Project ${input.projectId}`);
     }
@@ -164,20 +178,23 @@ export class Sessions {
     this.#db.write((tx) =>
       tx.run(
         `INSERT INTO sessions (id, project_id, kind, title, agent, handle, state, permission_mode,
-           model, last_verdict, last_error, last_turn_at, created_at, updated_at)
-         VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, NULL, NULL, NULL, ?, ?)`,
+           model, last_verdict, last_error, last_turn_at, created_at, updated_at, task_id, cwd)
+         VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
         id,
         input.projectId,
-        titleFrom(input.text),
+        input.title,
         this.#adapter.definition.id,
         input.permissionMode ?? "ask",
         input.model ?? null,
         now,
         now,
+        input.task?.id ?? null,
+        input.task?.cwd ?? null,
       ),
     );
-    this.live.upserted(this.#require(id));
-    return this.send(id, input.text);
+    const session = this.#require(id);
+    this.live.upserted(session);
+    return session;
   }
 
   /** Sends the person's message, starting or resuming the agent when needed. */
@@ -307,6 +324,22 @@ export class Sessions {
     return this.#runtime(id).stream.follow(resumeFrom, signal);
   }
 
+  /**
+   * Stops the Session's running turn and ends its agent process. Settles when
+   * the process is gone, so its folder can be removed. The Session stays and
+   * starts again on the next message.
+   */
+  async release(id: string): Promise<void> {
+    const runtime = this.#runtimes.get(id);
+    if (!runtime) return;
+    this.#clearIdleTimer(runtime);
+    const agent = runtime.agent ?? (await runtime.starting?.catch(() => null));
+    if (!agent) return;
+    const state = this.get(id)?.state;
+    if (state === "working" || state === "needs-you") await agent.stop();
+    await agent.close();
+  }
+
   /** Closes every agent process; turns cut off are marked interrupted. */
   async close(): Promise<void> {
     this.#closing = true;
@@ -350,10 +383,13 @@ export class Sessions {
       const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This Session's Project was removed.");
+      if (row.cwd && !existsSync(row.cwd)) {
+        throw new SessionError("invalid", "This task is closed: its Worktree was removed.");
+      }
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(
         {
-          cwd: project.path,
+          cwd: row.cwd ?? project.path,
           permissionMode: row.permission_mode,
           ...(row.model ? { model: row.model } : {}),
           ...(resume ? { resume } : {}),

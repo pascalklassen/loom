@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import type { Project } from "@loom/contract";
 import { SessionStateIcon } from "../chats/chat-view.tsx";
-import { useProjectChats } from "../chats/sessions-query.ts";
+import { useProjectChats, useSessions } from "../chats/sessions-query.ts";
+import { TaskStateIcon } from "../tasks/task-state.tsx";
+import { useProjectTasks } from "../tasks/tasks-query.ts";
 import { ServerStatus } from "./server-status.tsx";
 
 export function AppSidebar() {
@@ -29,6 +31,7 @@ export function AppSidebar() {
             >
               {project.name}
             </Link>
+            <ProjectTasks project={project} />
             <ProjectChats project={project} />
           </div>
         ))}
@@ -41,6 +44,28 @@ export function AppSidebar() {
       </div>
     </nav>
   );
+}
+
+/** A Project's tasks that aren't closed, newest first. */
+function ProjectTasks({ project }: { project: Project }) {
+  const tasks = useProjectTasks(project.id).filter(
+    (task) => task.state !== "closed" && task.state !== "failed",
+  );
+  const sessions = useSessions();
+  return tasks.map((task) => (
+    <Link
+      key={task.id}
+      to="/projects/$projectId/tasks/$taskId"
+      params={{ projectId: project.id, taskId: task.id }}
+      className={`${linkClasses} pl-8 text-muted-foreground`}
+    >
+      <TaskStateIcon
+        task={task}
+        session={sessions?.find((session) => session.id === task.sessionId)}
+      />
+      <span className="truncate">{task.title}</span>
+    </Link>
+  ));
 }
 
 /** A Project's Chats under it, newest first. */

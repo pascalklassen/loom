@@ -3,7 +3,7 @@
 
 import { dirname } from "node:path";
 import type { Page } from "@playwright/test";
-import { addProject, expect, launchApp, openBrowserTab, test } from "./fixtures.ts";
+import { addProject, desktopWindow, expect, launchApp, openBrowserTab, test } from "./fixtures.ts";
 
 const projectList = (page: Page) => page.getByRole("list", { name: "Projects" });
 const addForm = (page: Page) => page.getByRole("form", { name: "Add a Project" });
@@ -67,12 +67,12 @@ test("a Project added in either client appears in the other without a reload", a
 test("Projects survive a restart", async ({ userData, repo }) => {
   const path = await repo("kept");
   const first = await launchApp(userData);
-  await addProject(await first.firstWindow(), path);
+  await addProject(await desktopWindow(first), path);
   await first.close();
 
   const second = await launchApp(userData);
   try {
-    const window = await second.firstWindow();
+    const window = await desktopWindow(second);
     await expect(projectList(window)).toContainText("kept");
   } finally {
     await second.close();

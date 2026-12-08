@@ -9,7 +9,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { makeRepo } from "../apps/server/src/testing/git-repo.ts";
-import { addProject, expect, launchApp, openBrowserTab, startChat, test } from "./fixtures.ts";
+import {
+  addProject,
+  desktopWindow,
+  expect,
+  launchApp,
+  openBrowserTab,
+  startChat,
+  test,
+} from "./fixtures.ts";
 
 test.skip(
   !process.env.LOOM_LIVE_CLAUDE,
@@ -40,7 +48,7 @@ test("a real Chat works from the desktop and from a browser, and leaves no proce
   const app = await launchApp(userData, { agent: "claude" });
   const ours = new Set<string>();
   try {
-    const window = await app.firstWindow();
+    const window = await desktopWindow(app);
     await addProject(window, repo);
     await startChat(window, "live-chat", "Reply with the single word READY and nothing else.");
     await expect(transcript(window).getByText("READY", { exact: true })).toBeVisible({

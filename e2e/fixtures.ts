@@ -48,13 +48,13 @@ export const test = base.extend<{
     await app.close();
   },
   window: async ({ app }, use) => {
-    await use(await app.firstWindow());
+    await use(await desktopWindow(app));
   },
   ui: async ({ userData }, use) => {
     const signIn = process.env.LOOM_E2E_SIGN_IN;
     if (!signIn) {
       const app = await launchApp(userData);
-      await use(await app.firstWindow());
+      await use(await desktopWindow(app));
       await app.close();
       return;
     }
@@ -103,11 +103,27 @@ export function launchApp(
       LOOM_WORKTREE_ROOT: join(userData, "worktrees"),
       // An installed build would otherwise look for updates on GitHub.
       LOOM_DISABLE_UPDATES: "1",
+      // The window stays off the screen; LOOM_E2E_SHOW=1 shows it, to watch a run.
+      LOOM_E2E_HIDDEN: process.env.LOOM_E2E_SHOW === "1" ? "0" : "1",
     },
   });
 }
 
 export { expect };
+
+/**
+ * The app's window. Hidden, it never gets the system's focus, so Chromium is
+ * told to act focused: keyboard events and `document.hasFocus()` then behave
+ * as in a window in front.
+ */
+export async function desktopWindow(app: ElectronApplication): Promise<Page> {
+  const window = await app.firstWindow();
+  if (process.env.LOOM_E2E_SHOW !== "1") {
+    const devtools = await window.context().newCDPSession(window);
+    await devtools.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  }
+  return window;
+}
 
 /** This environment without the variables `pnpm dev` sets. */
 function productionEnv(): Record<string, string> {

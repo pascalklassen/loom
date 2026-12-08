@@ -24,6 +24,19 @@ app.setPath(
   process.env.LOOM_USER_DATA_DIR || join(app.getPath("appData"), devOrigin ? "Loom Dev" : "Loom"),
 );
 
+/**
+ * The end-to-end tests keep the window off the screen and out of the taskbar
+ * (e2e/fixtures.ts), so a run doesn't take over the person's screen. Windows
+ * would call such a window occluded and stop painting it; these switches keep
+ * it rendering at full speed.
+ */
+const offScreen = process.env.LOOM_E2E_HIDDEN === "1";
+if (offScreen) {
+  app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+  app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+  app.commandLine.appendSwitch("disable-renderer-backgrounding");
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -139,13 +152,17 @@ function createWindow(origin: () => string): BrowserWindow {
     width: 1200,
     height: 800,
     title: "Loom",
+    ...(offScreen ? { x: -20_000, y: -20_000, show: false, skipTaskbar: true } : {}),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
       preload: join(import.meta.dirname, "../preload/index.cjs"),
+      ...(offScreen ? { backgroundThrottling: false } : {}),
     },
   });
+  // Shown, so it paints at full speed, but without taking the focus.
+  if (offScreen) window.showInactive();
 
   // The window stays on the server's origin.
   window.webContents.on("will-navigate", (event, url) => {

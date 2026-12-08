@@ -2,7 +2,7 @@
 // shows in the other, and everything survives a restart.
 
 import type { Page } from "@playwright/test";
-import { addProject, expect, launchApp, openBrowserTab, test } from "./fixtures.ts";
+import { addProject, desktopWindow, expect, launchApp, openBrowserTab, test } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 const heading = (page: Page) => page.getByRole("main").getByRole("heading", { level: 1 });
@@ -43,7 +43,7 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
   repo,
 }) => {
   const first = await launchApp(userData);
-  const window = await first.firstWindow();
+  const window = await desktopWindow(first);
   await addProject(window, await repo("older"));
   await addProject(window, await repo("newer"));
   await window.getByRole("button", { name: "Move newer up" }).click();
@@ -60,7 +60,7 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
 
   const second = await launchApp(userData);
   try {
-    const again = await second.firstWindow();
+    const again = await desktopWindow(second);
     await expect(html(again)).toHaveClass(/\bdark\b/);
     await expect(sidebarProjects(again)).toHaveText(["newer", "older"]);
     await expect.poll(() => again.evaluate("document.hasFocus()")).toBe(true);

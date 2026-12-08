@@ -2,7 +2,7 @@
 // where sign-in links point at it and the Doctor checks it.
 
 import type { Page } from "@playwright/test";
-import { expect, launchApp, test } from "./fixtures.ts";
+import { desktopWindow, expect, launchApp, test } from "./fixtures.ts";
 
 const origin = "https://desk.example-tailnet.ts.net";
 
@@ -12,7 +12,7 @@ async function open(page: Page, place: string) {
 
 test("a public origin saved in Settings is used after a restart", async ({ userData }) => {
   const first = await launchApp(userData);
-  const window = await first.firstWindow();
+  const window = await desktopWindow(first);
   await open(window, "Settings");
   const field = window.getByRole("textbox", { name: "Remote access" });
 
@@ -41,7 +41,7 @@ test("a public origin saved in Settings is used after a restart", async ({ userD
 
   const second = await launchApp(userData);
   try {
-    const again = await second.firstWindow();
+    const again = await desktopWindow(second);
     await open(again, "Settings");
     await again.getByRole("button", { name: "Open on another device" }).click();
     await expect(again.getByRole("dialog").getByText(/\/login#/)).toHaveText(

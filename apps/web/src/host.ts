@@ -2,11 +2,18 @@
 // one-wire.md, "capabilities"). The desktop preload sets `window.loomHost`; in
 // a browser it is missing and every capability is absent.
 
-export type Capability = "folderPicker";
+export type Capability = "folderPicker" | "systemPresence";
+
+interface SystemPresence {
+  idleMs: number;
+  locked: boolean;
+}
 
 interface LoomHost {
   capabilities(): readonly string[];
   pickFolder?(): Promise<string | null>;
+  systemPresence?(): Promise<SystemPresence>;
+  onSystemPresenceChange?(listener: (presence: SystemPresence) => void): () => void;
 }
 
 const loomHost = (globalThis as { loomHost?: LoomHost }).loomHost;
@@ -17,9 +24,21 @@ export const host = {
   has(capability: Capability): boolean {
     return loomHost?.capabilities().includes(capability) ?? false;
   },
+  /**
+   * Input anywhere on the computer and the lock (the desktop window), for
+   * presence; undefined in a browser.
+   */
+  system: loomHost?.systemPresence
+    ? {
+        read: () => loomHost.systemPresence!(),
+        onChange: (listener: () => void) => loomHost.onSystemPresenceChange?.(listener) ?? noop,
+      }
+    : undefined,
   /** The folder the person chose, or null when they cancelled. */
   pickFolder(): Promise<string | null> {
     if (!loomHost?.pickFolder) return Promise.reject(new Error("No folder picker here"));
     return loomHost.pickFolder();
   },
 };
+
+function noop(): void {}

@@ -14,14 +14,27 @@ const httpLink = new HttpLink({ url: new URL("/rpc", location.href).href });
 // Opened by the first subscription, so a page that never subscribes (a
 // fixture, say) never connects.
 let webSocketLink: WebSocketLink<object> | undefined;
+let socketTarget: ReconnectingSocket | undefined;
 function subscriptionLink(): WebSocketLink<object> {
-  webSocketLink ??= new WebSocketLink({
-    websocket: new ReconnectingSocket(
+  if (!webSocketLink) {
+    socketTarget = new ReconnectingSocket(
       `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
-    ),
-  });
+    );
+    webSocketLink = new WebSocketLink({ websocket: socketTarget });
+  }
   return webSocketLink;
 }
+
+/** Calls `listener` each time the WebSocket opens, the first time included. */
+export function onSocketOpen(listener: () => void): () => void {
+  subscriptionLink();
+  const socket = socketTarget!;
+  socket.addEventListener("open", listener);
+  return () => socket.removeEventListener("open", listener);
+}
+
+/** Procedures whose effect lasts as long as the connection they came over. */
+const overSocket = new Set(["presence.report"]);
 
 /** Whether the procedure at `path` streams (its output is an event iterator). */
 function isSubscription(path: readonly string[]): boolean {
@@ -32,7 +45,9 @@ function isSubscription(path: readonly string[]): boolean {
 }
 
 export const client: ContractRouterClient<Contract> = createORPCClient(
-  new DynamicLink((_options, path) => (isSubscription(path) ? subscriptionLink() : httpLink)),
+  new DynamicLink((_options, path) =>
+    isSubscription(path) || overSocket.has(path.join(".")) ? subscriptionLink() : httpLink,
+  ),
 );
 
 /** Query and mutation options for TanStack Query. */

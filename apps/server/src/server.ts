@@ -1,6 +1,7 @@
 // Assembles the Loom server: guards, then routes for oRPC over HTTP (/rpc) and
 // WebSocket (/ws), sign-in, and the web build. Listens on 127.0.0.1 only.
 
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { hostname } from "node:os";
@@ -15,6 +16,7 @@ import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
 import { deviceNameFrom } from "./devices/device-name.ts";
 import { Devices } from "./devices/devices.ts";
+import { Presence } from "./notifications/presence.ts";
 import { guards, type GuardEnv } from "./guards.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
@@ -110,6 +112,7 @@ async function startClaimed(
   const pruneTimer = setInterval(() => devices.prune(), pruneIntervalMs);
   pruneTimer.unref();
   const credentials = new Credentials({ devices });
+  const presence = new Presence();
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
@@ -148,6 +151,7 @@ async function startClaimed(
     tasks,
     doctor,
     devices,
+    presence,
     credentials,
     linkOrigin,
     startedAt,
@@ -208,8 +212,11 @@ async function startClaimed(
     "/ws",
     upgradeWebSocket((c) => {
       const caller = c.get("caller")!;
-      const context: RpcContext = { caller };
+      // One client per socket: its presence report lasts as long as the socket.
+      const client = { id: randomUUID() };
+      const context: RpcContext = { caller, client };
       return {
+        onClose: () => presence.disconnect(client.id),
         onOpen: (_event, ws) => {
           const socket = ws.raw as WebSocket;
           const id = caller.deviceId;
@@ -261,6 +268,7 @@ async function startClaimed(
     },
     close: async () => {
       clearInterval(pruneTimer);
+      presence.close();
       ticker.close();
       await sessions.close();
       for (const client of wss.clients) client.terminate();

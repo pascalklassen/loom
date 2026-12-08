@@ -2,7 +2,15 @@
 // window's own top frame on the server's origin, so a page the window was
 // somehow steered to can't open native dialogs.
 
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { BrowserWindow, dialog, ipcMain, powerMonitor, type IpcMainInvokeEvent } from "electron";
+
+/** What the window reports as its presence (docs/decisions/notifications.md). */
+interface SystemPresence {
+  /** Milliseconds since the last input anywhere on the computer. */
+  idleMs: number;
+  /** The screen is locked or the computer is going to sleep. */
+  locked: boolean;
+}
 
 export function installHostCapabilities(origin: () => string): void {
   ipcMain.handle("loom:pick-folder", async (event) => {
@@ -13,6 +21,43 @@ export function installHostCapabilities(origin: () => string): void {
       properties: ["openDirectory"],
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+
+  // The system's idle time and lock, for presence. Main only reads them; the
+  // page reports them to the server like any client.
+  let locked = false;
+  let asleep = false;
+  const read = (): SystemPresence => ({
+    idleMs: powerMonitor.getSystemIdleTime() * 1000,
+    locked: locked || asleep || powerMonitor.getSystemIdleState(1) === "locked",
+  });
+  ipcMain.handle("loom:system-presence", (event) => {
+    if (!trustedWindow(event, origin())) throw new Error("Not available to this page");
+    return read();
+  });
+  const changed = () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      const url = window.webContents.getURL();
+      if (URL.canParse(url) && new URL(url).origin === origin()) {
+        window.webContents.send("loom:system-presence-changed", read());
+      }
+    }
+  };
+  powerMonitor.on("lock-screen", () => {
+    locked = true;
+    changed();
+  });
+  powerMonitor.on("unlock-screen", () => {
+    locked = false;
+    changed();
+  });
+  powerMonitor.on("suspend", () => {
+    asleep = true;
+    changed();
+  });
+  powerMonitor.on("resume", () => {
+    asleep = false;
+    changed();
   });
 }
 

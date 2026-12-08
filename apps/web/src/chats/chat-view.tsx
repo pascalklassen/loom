@@ -5,6 +5,7 @@ import type { Session } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { CircleAlert, CircleDot, LoaderCircle, PauseCircle } from "lucide-react";
 import type { ReactNode } from "react";
+import { useShowingSession } from "../presence/showing.ts";
 import { ChatComposer } from "./composer.tsx";
 import { TranscriptList } from "./transcript-list.tsx";
 import { useChatSession, useTranscriptStatus } from "./transcript-store.ts";
@@ -60,6 +61,7 @@ export function ChatView({
   header?: boolean;
 }) {
   const session = useChatSession(sessionId);
+  useShowingSession(sessionId);
   if (!session) {
     return (
       <div

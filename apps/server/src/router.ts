@@ -7,6 +7,7 @@ import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom
 import type { Credentials } from "./credentials.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { DeviceError, type Devices } from "./devices/devices.ts";
+import type { Presence } from "./notifications/presence.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
@@ -23,6 +24,8 @@ export interface Caller {
 
 export interface RpcContext {
   caller: Caller;
+  /** The WebSocket the call came over; absent for plain HTTP calls. */
+  client?: { id: string };
 }
 
 export interface RouterDeps {
@@ -33,6 +36,7 @@ export interface RouterDeps {
   tasks: Tasks;
   doctor: Doctor;
   devices: Devices;
+  presence: Presence;
   credentials: Credentials;
   /** Where sign-in links point: the first public origin, else the server's own. */
   linkOrigin: () => string;
@@ -93,6 +97,7 @@ export function createRouter({
   tasks,
   doctor,
   devices,
+  presence,
   credentials,
   linkOrigin,
   startedAt,
@@ -128,6 +133,17 @@ export function createRouter({
         const { code, expiresAt } = credentials.issueLinkCode();
         return { url: `${linkOrigin()}/login#${code}`, expiresAt };
       }),
+    },
+    presence: {
+      report: base.presence.report.handler(({ input, context }) => {
+        if (!context.client) {
+          throw new ORPCError("BAD_REQUEST", {
+            message: "Presence is reported over the WebSocket",
+          });
+        }
+        presence.report(context.client.id, context.caller.deviceId, input);
+      }),
+      state: base.presence.state.handler(() => ({ present: presence.present })),
     },
     project: {
       list: base.project.list.handler(({ lastEventId, signal }) =>

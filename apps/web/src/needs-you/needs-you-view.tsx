@@ -13,6 +13,7 @@ import { SessionStateIcon, stateLabel } from "../chats/chat-view.tsx";
 import { useSessions } from "../chats/sessions-query.ts";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "../chats/transcript-store.ts";
 import { WaitingCard } from "../chats/waiting-card.tsx";
+import { useShowingSession } from "../presence/showing.ts";
 import { useProjects } from "../projects/projects-query.ts";
 
 export function NeedsYouView() {
@@ -130,6 +131,7 @@ function SessionLink({ session }: { session: Session }) {
 /** A Session's link, then the Waiting cards it has shown on this page. */
 function WaitingSession({ session }: { session: Session }) {
   const loaded = useChatSession(session.id) !== undefined;
+  useShowingSession(session.id);
   const rows = useWaitingRows(session.id);
   return (
     <article

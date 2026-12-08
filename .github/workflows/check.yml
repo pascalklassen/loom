@@ -49,6 +49,11 @@ jobs:
       # The "Open in browser" journey signs a Chromium tab in.
       - run: pnpm exec playwright install chromium
 
+      # Landing commits a task's files with the person's git identity.
+      - run: |
+          git config --global user.name "Loom CI"
+          git config --global user.email "ci@loom.invalid"
+
       - run: pnpm e2e
 
       - if: failure()

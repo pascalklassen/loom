@@ -5,6 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { Settings } from "@loom/contract";
 import { DevicesSection } from "../settings/devices-section.tsx";
 import { KeybindingsEditor } from "../settings/keybindings-editor.tsx";
+import { PublicOriginField } from "../settings/public-origin-field.tsx";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
 import { PlaceholderPage } from "../shell/placeholder-page.tsx";
 
@@ -62,6 +63,11 @@ function SettingsPage() {
               onChange={(keybindings) => save({ keybindings })}
             />
           </section>
+          <PublicOriginField
+            key={settings.publicOrigins.join(" ")}
+            origins={settings.publicOrigins}
+            onSave={(publicOrigins) => save({ publicOrigins })}
+          />
           <DevicesSection />
         </>
       )}

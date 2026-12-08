@@ -100,7 +100,17 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
     {
       id: "doctor",
       title: "Doctor",
-      keywords: ["health", "check", "setup", "defender", "gh", "git"],
+      keywords: [
+        "health",
+        "check",
+        "setup",
+        "defender",
+        "gh",
+        "git",
+        "tailscale",
+        "remote",
+        "phone",
+      ],
       link: { to: "/doctor" },
     },
   ],

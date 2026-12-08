@@ -12,6 +12,36 @@ export const themePreference = z.enum(["system", "light", "dark"]);
 /** `Mod+Shift+K`: modifiers in the order Mod, Ctrl, Alt, Shift, then one key. */
 export const chord = z.string().regex(/^(?:(?:Mod|Ctrl|Alt|Shift)\+)*[^+]+$/);
 
+/**
+ * Why `text` is not a public origin (docs/decisions/loopback-security.md,
+ * "Remote access"), or null when it is: `https:`, with a host and maybe a port,
+ * and nothing after them. Written exactly as `URL.origin` writes it.
+ */
+export function publicOriginProblem(text: string): string | null {
+  if (!URL.canParse(text)) return "Not a web address.";
+  const url = new URL(text);
+  if (url.protocol !== "https:") return "A public origin must start with https://.";
+  if (url.username || url.password) return "A public origin can't carry a user name.";
+  if (url.origin !== text) return `Write it as ${url.origin}, with nothing after the host.`;
+  return null;
+}
+
+/**
+ * As people type it: trimmed, the host in lower case, a bare trailing slash
+ * dropped. Anything else after the host stays, so the check can name it.
+ */
+export function normalizePublicOrigin(text: string): string {
+  const trimmed = text.trim();
+  if (!URL.canParse(trimmed)) return trimmed;
+  const url = new URL(trimmed);
+  const bare = url.pathname === "/" && !url.search && !url.hash && !url.username;
+  return bare && !trimmed.includes("?") && !trimmed.includes("#") ? url.origin : trimmed;
+}
+
+export const publicOrigin = z.string().refine((text) => publicOriginProblem(text) === null, {
+  error: (issue) => publicOriginProblem(String(issue.input)) ?? "Not a public origin.",
+});
+
 export const settings = z.object({
   theme: themePreference,
   /**
@@ -30,6 +60,11 @@ export const settings = z.object({
   firstRunDone: z.boolean(),
   /** The Worktree root Loom excluded from Windows Defender, as it can't always read the list back. */
   defenderExcludedRoot: z.string().nullable(),
+  /**
+   * Origins Loom is reached at through Tailscale Serve or a proxy, such as
+   * `https://desk.tailnet.ts.net`. Read at start, with `--public-origin`.
+   */
+  publicOrigins: z.array(publicOrigin).max(8),
 });
 export type Settings = z.infer<typeof settings>;
 
@@ -44,6 +79,7 @@ export const defaultSettings: Settings = {
   worktreeRoot: null,
   firstRunDone: false,
   defenderExcludedRoot: null,
+  publicOrigins: [],
 };
 
 export const settingsContract = defineContract({

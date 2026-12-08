@@ -9,6 +9,7 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
+import { publicOriginProblem } from "@loom/contract";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
 import { deviceNameFrom } from "./devices/device-name.ts";
@@ -38,11 +39,20 @@ export interface LoomServerOptions {
   agent?: AgentChoice;
   /** Where Worktrees go unless the person set a root. Default: `<home>/loom/worktrees`. */
   worktreeRoot?: string;
+  /**
+   * `https:` origins of Tailscale Serve or a proxy in front of the listener,
+   * from `--public-origin`. Joined with the stored setting at start.
+   */
+  publicOrigins?: readonly string[];
 }
 
 export interface LoomServer {
   readonly port: number;
   readonly credentials: Credentials;
+  /** The public origins in force since start: the flag's, then the setting's. */
+  readonly publicOrigins: readonly string[];
+  /** Where sign-in links point: the first public origin, else the server's own. */
+  linkOrigin(): string;
   /**
    * Why a restart now would cut work off (an agent working or waiting on the
    * person, a task being set up, landed or closed), or null.
@@ -64,6 +74,10 @@ const pruneIntervalMs = 60 * 60 * 1000;
 
 export async function startLoomServer(options: LoomServerOptions): Promise<LoomServer> {
   const startedAt = performance.now();
+  for (const origin of options.publicOrigins ?? []) {
+    const problem = publicOriginProblem(origin);
+    if (problem) throw new Error(`Bad public origin ${origin}: ${problem}`);
+  }
   const stores = openStores(options.dataDir);
   if (stores.db.readOnly) {
     console.error(`[server] ${stores.db.path} is from a newer Loom; opened read-only.`);
@@ -76,6 +90,12 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
+  // A change to the setting applies at the next start, like the listener's port.
+  const publicOrigins = [
+    ...new Set([...(options.publicOrigins ?? []), ...settings.read().publicOrigins]),
+  ];
+  const linkOrigin = () =>
+    publicOrigins[0] ?? options.extraOrigins?.[0] ?? `http://127.0.0.1:${port}`;
   const worktreeRoot = () =>
     settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot();
   const worktrees = new Worktrees({ db: stores.db, projects, root: worktreeRoot });
@@ -84,6 +104,9 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     projects: () => projects.list(),
     defenderExcludedRoot: () => settings.read().defenderExcludedRoot,
     recordDefenderExclusion: (root) => settings.update({ defenderExcludedRoot: root }),
+    port: () => port,
+    publicOrigins,
+    storedPublicOrigins: () => settings.read().publicOrigins,
   });
   const sessions = new Sessions({
     db: stores.db,
@@ -103,7 +126,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     doctor,
     devices,
     credentials,
-    linkOrigin: () => options.extraOrigins?.[0] ?? `http://127.0.0.1:${port}`,
+    linkOrigin,
     startedAt,
   });
   const httpRpc = new FetchRpcHandler(router);
@@ -116,6 +139,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     guards({
       port: () => port,
       extraOrigins: options.extraOrigins ?? [],
+      publicOrigins,
       credentials,
       isPublic: (method, path) => publicRoutes.has(`${method} ${path}`),
     }),
@@ -138,7 +162,9 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
     const replaced = c.get("caller")?.deviceId;
     const { token } = devices.create(deviceNameFrom(c.req.header("user-agent")));
     if (replaced !== undefined) devices.revoke(replaced);
-    c.header("Set-Cookie", credentials.deviceCookie(port, token));
+    // Through a public origin the page is on HTTPS, so the cookie can say Secure.
+    const secure = publicOrigins.includes(c.req.header("origin") ?? "");
+    c.header("Set-Cookie", credentials.deviceCookie(port, token, { secure }));
     return c.body(null, 204);
   });
 
@@ -191,6 +217,8 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   return {
     port,
     credentials,
+    publicOrigins,
+    linkOrigin,
     busy: () => {
       const working = sessions
         .list()

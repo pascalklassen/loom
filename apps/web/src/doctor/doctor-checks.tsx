@@ -1,10 +1,10 @@
 // The Doctor's checks (plan step 5.7): pass or fail, what Loom found, and a fix
 // in plain words. The /doctor page and the first run's checklist show the same
-// list.
+// list, except that the first run leaves out what is optional (remote access).
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
-import type { DoctorCheck, DoctorReport } from "@loom/contract";
+import type { DoctorCheck, DoctorCheckId, DoctorReport } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,8 +21,9 @@ export function useDoctorReport() {
   return useQuery({ ...orpc.doctor.run.queryOptions(), staleTime: Infinity, retry: false });
 }
 
-export function DoctorChecks() {
+export function DoctorChecks({ omit = [] }: { omit?: readonly DoctorCheckId[] } = {}) {
   const report = useDoctorReport();
+  const checks = report.data?.checks.filter((check) => !omit.includes(check.id));
   const queryClient = useQueryClient();
   const fix = useMutation({
     ...orpc.doctor.fix.mutationOptions(),
@@ -47,9 +48,9 @@ export function DoctorChecks() {
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-sm text-muted-foreground">
           {report.isFetching
-            ? "Checking Claude Code, the GitHub CLI, Git, long paths, the Worktree root and Defender…"
-            : report.data
-              ? summary(report.data.checks)
+            ? "Checking Claude Code, the GitHub CLI, Git, long paths, the Worktree root, Defender and remote access…"
+            : checks
+              ? summary(checks)
               : ""}
         </p>
         <Button
@@ -72,8 +73,8 @@ export function DoctorChecks() {
         aria-busy={report.isPending}
         className="flex flex-col divide-y rounded-lg border"
       >
-        {report.data
-          ? report.data.checks.map((check) => (
+        {checks
+          ? checks.map((check) => (
               <CheckRow
                 key={check.id}
                 check={check}

@@ -2,13 +2,16 @@
 // and plain Node.
 //
 //   main [--port <n>] [--data-dir <dir>] [--web-root <dir>] [--dev-origin <origin>]...
-//        [--agent claude|fake] [--worktree-root <dir>]
+//        [--agent claude|fake] [--worktree-root <dir>] [--public-origin <https origin>]...
 //
 // The data folder holds loom.db and cache.db; it defaults to the desktop app's.
 // `--agent fake` runs Sessions with the scripted fake agent, for tests and
 // end-to-end runs; LOOM_AGENT sets the same where flags can't be passed.
 // `--worktree-root` (or LOOM_WORKTREE_ROOT) moves Worktrees from
 // `<home>/loom/worktrees` unless the person set a root in Settings.
+// `--public-origin` (or LOOM_PUBLIC_ORIGIN, comma-separated) names the
+// `https:` origin Tailscale Serve or a proxy reaches this server at; Settings
+// can add more. A bad one stops the server from starting.
 //
 // Under a parent (Electron `parentPort`, or Node IPC) it reports
 // `{type: "ready", port, secret}` and answers login-code requests. Without one
@@ -16,7 +19,7 @@
 
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { hostToServer, type ServerToHost } from "@loom/contract";
+import { hostToServer, publicOriginProblem, type ServerToHost } from "@loom/contract";
 import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
 import { defaultDataDir } from "./data-dir.ts";
 import { startLoomServer } from "./server.ts";
@@ -38,6 +41,7 @@ const { values } = parseArgs({
     "dev-origin": { type: "string", multiple: true, default: [] },
     agent: { type: "string" },
     "worktree-root": { type: "string" },
+    "public-origin": { type: "string", multiple: true, default: [] },
   },
   strict: true,
 });
@@ -56,6 +60,18 @@ if (!agentChoices.includes(agent as AgentChoice)) fail(`Bad --agent: ${agent}`);
 
 const worktreeRoot = values["worktree-root"] ?? process.env.LOOM_WORKTREE_ROOT;
 
+const publicOrigins = [
+  ...values["public-origin"],
+  ...(process.env.LOOM_PUBLIC_ORIGIN ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+];
+for (const origin of publicOrigins) {
+  const problem = publicOriginProblem(origin);
+  if (problem) fail(`Bad --public-origin ${origin}: ${problem}`);
+}
+
 const server = await startLoomServer({
   port,
   dataDir: values["data-dir"] ?? defaultDataDir(),
@@ -63,6 +79,7 @@ const server = await startLoomServer({
   extraOrigins: devOrigins,
   agent: agent as AgentChoice,
   ...(worktreeRoot ? { worktreeRoot } : {}),
+  publicOrigins,
 });
 
 const parentPort = (process as { parentPort?: ElectronParentPort }).parentPort;
@@ -96,9 +113,9 @@ if (send) {
   send({ type: "ready", port: server.port, secret: server.credentials.secret });
 } else {
   const { code } = server.credentials.issueLinkCode();
-  const origin = devOrigins[0] ?? `http://127.0.0.1:${server.port}`;
   console.log(`Loom server listening on http://127.0.0.1:${server.port}`);
-  console.log(`Sign in within 10 minutes: ${origin}/login#${code}`);
+  for (const origin of server.publicOrigins) console.log(`Reachable at ${origin}`);
+  console.log(`Sign in within 10 minutes: ${server.linkOrigin()}/login#${code}`);
 }
 
 process.on("SIGINT", () => void shutdown());

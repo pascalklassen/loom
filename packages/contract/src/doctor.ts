@@ -13,6 +13,7 @@ export const doctorCheckId = z.enum([
   "long-paths",
   "worktree-root",
   "defender",
+  "remote-access",
 ]);
 export type DoctorCheckId = z.infer<typeof doctorCheckId>;
 

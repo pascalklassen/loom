@@ -12,6 +12,8 @@ const checkIds = [
   "worktree-root",
   "defender",
 ];
+/** Optional, so only the Doctor page shows it. */
+const doctorOnly = ["remote-access"];
 
 test("the first run shows the checks as a checklist, and the Doctor shows them too", async ({
   window,
@@ -42,7 +44,8 @@ test("the first run shows the checks as a checklist, and the Doctor shows them t
     .getByRole("main")
     .getByRole("list", { name: "Checks" })
     .getByRole("listitem");
-  await expect(doctorRows).toHaveCount(checkIds.length, { timeout: 30_000 });
+  await expect(doctorRows).toHaveCount(checkIds.length + doctorOnly.length, { timeout: 30_000 });
+  await expect(doctorRows.last()).toHaveAttribute("data-check", "remote-access");
   // Git is new enough on every machine that runs these tests.
   await expect(window.locator('[data-check="git"]')).toHaveAttribute("data-status", "pass");
 });

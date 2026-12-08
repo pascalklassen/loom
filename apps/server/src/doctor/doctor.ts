@@ -26,7 +26,9 @@ import {
   installedClaudeVersion,
   runHostCommand,
   runPowerShell,
+  type HostResult,
 } from "./host-command.ts";
+import { checkRemoteAccess, runTailscale } from "./remote-access.ts";
 
 export interface DoctorDeps {
   /** The Worktree root new Worktrees go under. */
@@ -36,6 +38,14 @@ export interface DoctorDeps {
   defenderExcludedRoot: () => string | null;
   /** Records that Loom excluded `root` from Defender. */
   recordDefenderExclusion: (root: string) => void;
+  /** The port this server listens on; the remote-access check needs it. */
+  port?: () => number;
+  /** The public origins in force since start. */
+  publicOrigins?: readonly string[];
+  /** The public origins in Settings, which apply at the next start. */
+  storedPublicOrigins?: () => readonly string[];
+  /** Runs `tailscale`; tests stand in for it. */
+  tailscale?: (args: readonly string[]) => Promise<HostResult>;
   now?: () => number;
 }
 
@@ -90,6 +100,13 @@ export class Doctor {
         return this.#worktreeRoot();
       case "defender":
         return this.#defender();
+      case "remote-access":
+        return checkRemoteAccess({
+          port: this.#deps.port?.() ?? 0,
+          active: this.#deps.publicOrigins ?? [],
+          stored: this.#deps.storedPublicOrigins?.() ?? [],
+          tailscale: this.#deps.tailscale ?? runTailscale,
+        });
     }
   }
 

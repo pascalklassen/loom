@@ -146,7 +146,7 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await commands
     .getByRole("textbox", { name: "Check command" })
     .fill(
-      "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exit(2)\"",
+      "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exitCode=2\"",
     );
   await commands.getByRole("button", { name: "Save commands" }).click();
   await expect(window.getByText("Commands saved")).toBeVisible();

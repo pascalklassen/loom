@@ -23,8 +23,10 @@ let tasks: Tasks;
 let projectId: string;
 
 /** Prints an early error, then 300 lines, then exits 2. */
+// process.exitCode, not process.exit(): on POSIX, Node writes to a pipe
+// asynchronously, and exit() would drop the lines not yet written.
 const failingCheck =
-  "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exit(2)\"";
+  "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exitCode=2\"";
 
 beforeEach(async () => {
   dataDir = mkdtempSync(join(tmpdir(), "loom-check-"));

@@ -3,10 +3,20 @@
 
 import type { Session, Task } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
-import { CircleCheck, CircleX, GitBranch, LoaderCircle, TriangleAlert } from "lucide-react";
+import {
+  CircleCheck,
+  CircleX,
+  GitBranch,
+  GitMerge,
+  LoaderCircle,
+  TriangleAlert,
+} from "lucide-react";
 import { SessionStateIcon, stateLabel } from "../chats/chat-view.tsx";
 
-export function taskStateLabel(task: Pick<Task, "state">, session?: Session): string {
+export function taskStateLabel(
+  task: Pick<Task, "state"> & { landing?: Task["landing"] },
+  session?: Session,
+): string {
   switch (task.state) {
     case "creating":
       return "Making the Worktree";
@@ -16,10 +26,12 @@ export function taskStateLabel(task: Pick<Task, "state">, session?: Session): st
       return "Setup failed";
     case "open":
       return session ? stateLabel(session) : "Starting";
+    case "landing":
+      return "Landing";
     case "closing":
       return "Closing";
     case "closed":
-      return "Closed";
+      return task.landing ? "Landed" : "Closed";
     case "failed":
       return "Couldn't start";
   }
@@ -30,7 +42,7 @@ export function TaskStateIcon({
   session,
   className,
 }: {
-  task: Pick<Task, "state">;
+  task: Pick<Task, "state"> & { landing?: Task["landing"] };
   session?: Session | undefined;
   className?: string;
 }) {
@@ -39,6 +51,7 @@ export function TaskStateIcon({
   switch (task.state) {
     case "creating":
     case "setting-up":
+    case "landing":
     case "closing":
       return <LoaderCircle aria-label={label} className={cn(classes, "animate-spin")} />;
     case "setup-failed":
@@ -46,7 +59,11 @@ export function TaskStateIcon({
     case "failed":
       return <CircleX aria-label={label} className={cn(classes, "text-destructive")} />;
     case "closed":
-      return <CircleCheck aria-label={label} className={cn(classes, "text-muted-foreground")} />;
+      return task.landing ? (
+        <GitMerge aria-label={label} className={cn(classes, "text-muted-foreground")} />
+      ) : (
+        <CircleCheck aria-label={label} className={cn(classes, "text-muted-foreground")} />
+      );
     case "open":
       return session ? (
         <SessionStateIcon session={session} className={className} />

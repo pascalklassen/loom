@@ -34,6 +34,8 @@ Before building or changing a screen, a component or its copy, read
   `docs/decisions/worktrees.md`
 - Tasks: their states, their Session, setup output, closing →
   `docs/decisions/tasks.md`
+- Landing a task: check gate, squash, local merge, PRs through `gh` →
+  `docs/decisions/landing.md`
 - Dependencies, build, persistence, lint, tests, packaging →
   `docs/decisions/stack-and-tooling.md`
 

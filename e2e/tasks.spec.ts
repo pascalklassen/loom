@@ -165,3 +165,30 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await expect(transcript(window)).toContainText("… 200 lines left out");
   await expect(taskState(window)).toHaveText("Idle");
 });
+
+test("a task lands on the base branch from the Land dialog, and closes", async ({
+  window,
+  repo,
+}) => {
+  const path = await repo("landing");
+  await addProject(window, path);
+  await writingTask(window, "landing", "feature.txt", "landed from Loom");
+
+  await window.getByRole("button", { name: "Land", exact: true }).click();
+  const dialog = window.getByRole("dialog", { name: "Land on main" });
+  // No check command: the person says why they land anyway.
+  const land = dialog.getByRole("button", { name: "Land on main" });
+  await expect(land).toBeDisabled();
+  await dialog
+    .getByRole("textbox", { name: "Why land without a green check" })
+    .fill("A one-line file; nothing to check.");
+  await land.click();
+
+  await expect(taskState(window)).toHaveText("Landed");
+  await expect(window.getByRole("status").filter({ hasText: "Landed on main as" })).toContainText(
+    "A one-line file; nothing to check.",
+  );
+  expect(readFileSync(join(path, "feature.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
+    "landed from Loom\n",
+  );
+});

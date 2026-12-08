@@ -14,6 +14,8 @@ import type {
   Session,
   TaskChanges,
   TaskCommand,
+  TaskLanding,
+  LandingRoute,
   Task,
   TaskDelta,
   TaskSnapshot,
@@ -31,6 +33,8 @@ import {
   type Worktree,
   type Worktrees,
 } from "../worktrees/worktrees.ts";
+import { workingTreeHash } from "../worktrees/worktrees.ts";
+import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
 import { changedFiles, fileDiff, forkPoint, notesMessage } from "./task-changes.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
@@ -65,6 +69,8 @@ interface TaskRow {
   last_error: string | null;
   created_at: number;
   updated_at: number;
+  /** JSON in the contract's `taskLanding` shape. */
+  landing: string | null;
 }
 
 /** Output kept in memory for a task's stream; older output is dropped. */
@@ -196,6 +202,75 @@ export class Tasks {
     return this.#sessions.send(row.session_id, notesMessage(notes));
   }
 
+  /**
+   * Puts the task's change on the base branch as one squash commit, then
+   * closes the task (docs/decisions/landing.md). Needs a green check, or the
+   * person's words in `checkOverride`.
+   */
+  async land(id: string, input: { route: LandingRoute; checkOverride?: string }): Promise<Task> {
+    const row = this.#expect(id, ["open"], "Only an open task can land.");
+    const worktree = this.#liveWorktree(id);
+    const project = this.#projects.get(row.project_id);
+    if (!project) throw new TaskError("not-found", `There's no Project ${row.project_id}`);
+    const session = row.session_id ? this.#sessions.get(row.session_id) : undefined;
+    if (session?.state === "working" || session?.state === "needs-you") {
+      throw new TaskError(
+        "conflict",
+        "The agent is still working. Wait for its turn to end, or stop it.",
+      );
+    }
+    if (this.#runtimes.get(id)?.checkAbort) {
+      throw new TaskError("conflict", "The check is still running.");
+    }
+
+    this.#set(id, { state: "landing", last_error: null });
+    let landing: TaskLanding;
+    let tip: string;
+    try {
+      if (!input.checkOverride) await this.#requireGreenCheck(worktree, project.checkCommand);
+      const spec: LandSpec = {
+        repoPath: project.path,
+        worktreePath: worktree.path,
+        branch: worktree.branch,
+        baseBranch: worktree.baseBranch,
+        title: row.title,
+      };
+      const landed =
+        input.route === "local" ? await landLocally(spec) : await landByPullRequest(spec);
+      tip = landed.tip;
+      landing = {
+        route: input.route,
+        commit: landed.commit,
+        prUrl: landed.prUrl,
+        checkOverride: input.checkOverride ?? null,
+        at: this.#now(),
+        note: landed.note,
+      };
+    } catch (error) {
+      this.#set(id, { state: "open" });
+      if (error instanceof LandingError) throw new TaskError("conflict", error.message);
+      throw error;
+    }
+    this.#set(id, { landing: JSON.stringify(landing) });
+    try {
+      return await this.close(id, { landedTip: tip });
+    } catch {
+      // Landed; the removal's error is on the task, and Close retries it.
+      return this.#require(id);
+    }
+  }
+
+  /** Refuses unless the latest check passed on exactly the files in the Worktree now. */
+  async #requireGreenCheck(worktree: Worktree, checkCommand: string | null): Promise<void> {
+    if (!checkCommand) return refuse("The Project has no check command, so nothing is green.");
+    const check = this.#worktrees.lastRun(worktree.id, "check");
+    if (!check) return refuse("The check hasn't run.");
+    if (check.state !== "passed") return refuse("The last check didn't pass.");
+    if (check.tree !== (await workingTreeHash(worktree.path))) {
+      return refuse("The files changed since the check passed.");
+    }
+  }
+
   /** Runs the Project's check in the Worktree. Settles once it has started. */
   async runCheck(id: string): Promise<Task> {
     const row = this.#expect(id, ["open", "setup-failed"], "Only an open task can be checked.");
@@ -262,7 +337,7 @@ export class Tasks {
    * Stops the Session and removes the Worktree. Refuses uncommitted changes
    * unless `discard` is set; then the task keeps its state.
    */
-  async close(id: string, options: { discard?: boolean } = {}): Promise<Task> {
+  async close(id: string, options: { discard?: boolean; landedTip?: string } = {}): Promise<Task> {
     const row = this.#requireRow(id);
     if (row.state === "closed" || row.state === "failed") return this.#toTask(row);
     if (row.state === "creating") {
@@ -281,6 +356,7 @@ export class Tasks {
     try {
       await this.#worktrees.remove(current.worktree_id, {
         ...(options.discard ? { discard: true } : {}),
+        ...(options.landedTip ? { landedTip: options.landedTip } : {}),
         stopProcesses: async () => {
           if (current.session_id) await this.#sessions.release(current.session_id);
         },
@@ -484,7 +560,9 @@ export class Tasks {
 
   #set(
     id: string,
-    fields: Partial<Pick<TaskRow, "state" | "worktree_id" | "session_id" | "last_error">>,
+    fields: Partial<
+      Pick<TaskRow, "state" | "worktree_id" | "session_id" | "last_error" | "landing">
+    >,
   ): Task {
     const entries = Object.entries(fields);
     this.#db.write((tx) =>
@@ -522,11 +600,17 @@ export class Tasks {
       sessionId: row.session_id,
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,
       check: check ? contractRun(check) : null,
+      landing: row.landing ? (JSON.parse(row.landing) as TaskLanding) : null,
       lastError: row.last_error,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
   }
+}
+
+/** Refuses a landing for want of a green check. */
+function refuse(why: string): never {
+  throw new TaskError("conflict", `${why} Land with an override that says why, or check first.`);
 }
 
 /** A stored run as the contract shows it. */

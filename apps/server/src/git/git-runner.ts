@@ -62,6 +62,8 @@ export class CommandError extends Error {
   readonly failure: CallFailure;
   readonly exitCode: number | null;
   readonly stderr: string;
+  /** What it printed before failing; some commands report there, as `merge-tree` does. */
+  readonly stdout: string;
 
   constructor(details: {
     command: string;
@@ -69,6 +71,7 @@ export class CommandError extends Error {
     failure: CallFailure;
     exitCode: number | null;
     stderr: string;
+    stdout?: string;
     cause?: unknown;
   }) {
     const what = `${details.command} ${details.args.join(" ")}`;
@@ -87,6 +90,7 @@ export class CommandError extends Error {
     this.failure = details.failure;
     this.exitCode = details.exitCode;
     this.stderr = details.stderr;
+    this.stdout = details.stdout ?? "";
   }
 }
 
@@ -95,9 +99,16 @@ export function runGit(args: readonly string[], options: RunOptions): Promise<Ru
   return run("git", args, options, { ...gitEnvironment(), ...options.env });
 }
 
-/** Runs `gh <args>`. Rejects with `CommandError` unless it exits 0. */
+/**
+ * Runs `gh <args>`. Rejects with `CommandError` unless it exits 0.
+ *
+ * Tests set LOOM_FAKE_GH to a script that stands in for gh
+ * (src/testing/fake-gh.ts); Node runs it with the same arguments.
+ */
 export function runGh(args: readonly string[], options: RunOptions): Promise<RunResult> {
-  return run("gh", args, options, {
+  const fake = process.env.LOOM_FAKE_GH;
+  const [command, fullArgs] = fake ? [process.execPath, [fake, ...args]] : ["gh", args];
+  return run(command, fullArgs, options, {
     ...gitEnvironment(),
     GH_PROMPT_DISABLED: "1",
     GH_NO_UPDATE_NOTIFIER: "1",
@@ -132,14 +143,24 @@ function run(
 ): Promise<RunResult> {
   const timeoutMs = options.timeoutMs ?? callTimeoutsMs[options.kind];
   return new Promise((resolve, reject) => {
+    const stdout: Buffer[] = [];
+    let stderr = "";
     const fail = (failure: CallFailure, exitCode: number | null, cause?: unknown) =>
-      reject(new CommandError({ command, args, failure, exitCode, stderr, cause }));
+      reject(
+        new CommandError({
+          command,
+          args,
+          failure,
+          exitCode,
+          stderr,
+          stdout: Buffer.concat(stdout).toString("utf8"),
+          cause,
+        }),
+      );
 
     if (options.signal?.aborted) return fail("aborted", null);
     const child = systemProcessTree().spawn({ command, args, cwd: options.cwd, env });
 
-    const stdout: Buffer[] = [];
-    let stderr = "";
     let outputBytes = 0;
     let stopped: CallFailure | null = null;
     let settled = false;

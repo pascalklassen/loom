@@ -97,6 +97,8 @@ export interface RemoveOptions {
   discard?: boolean;
   /** Ends every process working in the Worktree, before its folder goes. */
   stopProcesses?: () => Promise<void>;
+  /** The branch tip that landed on the base branch: the branch goes if it still points there. */
+  landedTip?: string;
 }
 
 interface WorktreeRow {
@@ -401,7 +403,11 @@ export class Worktrees {
         this.#update(worktreeId, { state: "removing", last_error: null });
       }
       await options.stopProcesses?.();
-      return await this.#finishRemoval(this.#require(worktreeId), options.discard ?? false);
+      return await this.#finishRemoval(
+        this.#require(worktreeId),
+        options.discard ?? false,
+        options.landedTip,
+      );
     } finally {
       this.#busy.delete(worktreeId);
     }
@@ -436,7 +442,7 @@ export class Worktrees {
     }
   }
 
-  async #finishRemoval(worktree: Worktree, force: boolean): Promise<Worktree> {
+  async #finishRemoval(worktree: Worktree, force: boolean, landedTip?: string): Promise<Worktree> {
     const project = this.#project(worktree.projectId);
     try {
       if (existsSync(worktree.path)) {
@@ -452,7 +458,18 @@ export class Worktrees {
       this.#update(worktree.id, { last_error: (error as Error).message });
       throw new WorktreeError("conflict", (error as Error).message);
     }
-    const fate = await removeBranchIfLanded(project.path, worktree.branch, worktree.baseBranch);
+    const landedDeleted =
+      landedTip !== undefined &&
+      (await runGit(["update-ref", "-d", `refs/heads/${worktree.branch}`, landedTip], {
+        cwd: project.path,
+        kind: "write",
+      }).then(
+        () => true,
+        () => false,
+      ));
+    const fate = landedDeleted
+      ? { kind: "deleted" as const }
+      : await removeBranchIfLanded(project.path, worktree.branch, worktree.baseBranch);
     return this.#update(worktree.id, {
       state: "removed",
       branch_kept: fate.kind === "kept" ? 1 : 0,

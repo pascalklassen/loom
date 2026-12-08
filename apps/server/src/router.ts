@@ -135,6 +135,12 @@ export function createRouter({
       runCheck: base.task.runCheck.handler(({ input }) => tasks.runCheck(input.taskId)),
       stopCheck: base.task.stopCheck.handler(({ input }) => tasks.stopCheck(input.taskId)),
       sendCheck: base.task.sendCheck.handler(({ input }) => tasks.sendCheck(input.taskId)),
+      land: base.task.land.handler(({ input }) =>
+        tasks.land(input.taskId, {
+          route: input.route,
+          ...(input.checkOverride ? { checkOverride: input.checkOverride } : {}),
+        }),
+      ),
       close: base.task.close.handler(({ input }) =>
         tasks.close(input.taskId, input.discard ? { discard: true } : {}),
       ),

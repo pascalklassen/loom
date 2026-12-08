@@ -20,6 +20,8 @@ export const taskState = z.enum([
   "setup-failed",
   /** The Session exists; its own state says how the agent is doing. */
   "open",
+  /** The change is going onto the base branch (docs/decisions/landing.md). */
+  "landing",
   /** The Worktree is being removed; a failed removal stays here, with the error. */
   "closing",
   /** The Worktree is gone. */
@@ -54,6 +56,29 @@ export const taskWorktree = z.object({
 });
 export type TaskWorktree = z.infer<typeof taskWorktree>;
 
+export const landingRoute = z.enum([
+  /** Merged into the base branch on this machine. */
+  "local",
+  /** Pushed, and merged through a GitHub pull request. */
+  "pr",
+]);
+export type LandingRoute = z.infer<typeof landingRoute>;
+
+/** How a task's change reached the base branch. */
+export const taskLanding = z.object({
+  route: landingRoute,
+  /** The squash commit on the base branch. */
+  commit: z.string(),
+  prUrl: z.string().nullable(),
+  /** The person's words for landing without a green check. */
+  checkOverride: z.string().nullable(),
+  /** Milliseconds since the epoch. */
+  at: z.int().nonnegative(),
+  /** Something the person should know, such as a local base branch left behind. */
+  note: z.string().nullable(),
+});
+export type TaskLanding = z.infer<typeof taskLanding>;
+
 export const task = z.object({
   id: taskId,
   projectId,
@@ -67,6 +92,8 @@ export const task = z.object({
   setup: commandRun.nullable(),
   /** The latest check run, running or ended (plan step 5.5). */
   check: commandRun.nullable(),
+  /** Set once the task has landed. */
+  landing: taskLanding.nullable(),
   /** Why the last step failed, in words for the person. */
   lastError: z.string().nullable(),
   /** Milliseconds since the epoch. */
@@ -104,6 +131,13 @@ export const taskCreateInput = z.object({
 });
 
 export const taskRef = z.object({ taskId });
+
+export const taskLandInput = z.object({
+  taskId,
+  route: landingRoute,
+  /** Lands without a green check; the person's reason, stored with the task. */
+  checkOverride: z.string().trim().min(1).max(2000).optional(),
+});
 
 export const taskCloseInput = z.object({
   taskId,
@@ -211,6 +245,15 @@ export const taskContract = defineContract({
   sendCheck: procedure({ permission: "operate", callers: ["person"] })
     .input(taskRef)
     .output(session),
+  /**
+   * Puts the task's change on the base branch as one squash commit, locally or
+   * through a PR, then closes the task. A person only. CONFLICT without a green
+   * check unless `checkOverride` says why, while the agent's turn runs, or when
+   * the change conflicts with the base branch.
+   */
+  land: procedure({ permission: "operate", callers: ["person"] })
+    .input(taskLandInput)
+    .output(task),
   /**
    * Stops the Session and removes the Worktree, keeping its branch if the work
    * isn't in the base branch. CONFLICT when the Worktree has uncommitted

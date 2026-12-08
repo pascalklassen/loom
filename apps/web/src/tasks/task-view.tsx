@@ -22,6 +22,7 @@ import { ChatView } from "../chats/chat-view.tsx";
 import { useSession } from "../chats/sessions-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
+import { LandButton } from "./land-dialog.tsx";
 import { OutputLog } from "./output-log.tsx";
 import { TaskStateIcon, taskStateLabel } from "./task-state.tsx";
 import { useTaskStream } from "./tasks-query.ts";
@@ -67,7 +68,19 @@ export function TaskView({ taskId, actions }: { taskId: string; actions?: ReactN
             </Link>
           </Button>
         )}
-        {task.state !== "closed" && task.state !== "failed" && <CloseTaskButton task={task} />}
+        {task.state === "open" && (
+          <LandButton
+            task={task}
+            disabled={
+              session?.state === "working" ||
+              session?.state === "needs-you" ||
+              task.check?.state === "running"
+            }
+          />
+        )}
+        {task.state !== "closed" && task.state !== "failed" && task.state !== "landing" && (
+          <CloseTaskButton task={task} />
+        )}
       </header>
       {task.state === "closed" && <ClosedNote task={task} />}
       {(task.state === "open" || task.state === "setup-failed") && (
@@ -84,17 +97,45 @@ export function TaskView({ taskId, actions }: { taskId: string; actions?: ReactN
 
 function ClosedNote({ task }: { task: Task }) {
   const branch = task.worktree?.branch;
+  const landing = task.landing;
   return (
-    <p role="status" className="border-b px-4 py-2 text-sm text-muted-foreground">
-      {task.worktree?.branchKept && branch ? (
-        <>
-          Closed. Its Worktree is removed; the branch <span className="font-mono">{branch}</span> is
-          kept, because its work isn't in {task.worktree.baseBranch}.
-        </>
-      ) : (
-        "Closed. Its Worktree and branch are removed."
+    <div
+      role="status"
+      className="flex flex-col gap-1 border-b px-4 py-2 text-sm text-muted-foreground"
+    >
+      {landing && (
+        <p>
+          Landed on {task.worktree?.baseBranch} as{" "}
+          <span className="font-mono">{landing.commit.slice(0, 10)}</span>
+          {landing.prUrl && (
+            <>
+              {" "}
+              through{" "}
+              <a
+                href={landing.prUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                {landing.prUrl}
+              </a>
+            </>
+          )}
+          .{landing.checkOverride && <> Landed without a green check: “{landing.checkOverride}”</>}
+        </p>
       )}
-    </p>
+      {landing?.note && <p>{landing.note}</p>}
+      <p>
+        {task.worktree?.branchKept && branch ? (
+          <>
+            Closed. Its Worktree is removed; the branch <span className="font-mono">{branch}</span>{" "}
+            is kept, because its work isn't in {task.worktree.baseBranch}.
+          </>
+        ) : (
+          "Closed. Its Worktree and branch are removed."
+        )}
+      </p>
+    </div>
   );
 }
 

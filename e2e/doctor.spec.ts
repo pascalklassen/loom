@@ -1,0 +1,48 @@
+// Phase 5 journey: the first run shows the Doctor's checks as a checklist, and
+// the Doctor page shows the same checks, each passing or failing with a fix.
+
+import { expect, test } from "./fixtures.ts";
+
+const checkIds = [
+  "claude",
+  "claude-sign-in",
+  "gh",
+  "git",
+  "long-paths",
+  "worktree-root",
+  "defender",
+];
+
+test("the first run shows the checks as a checklist, and the Doctor shows them too", async ({
+  window,
+}) => {
+  const checklist = window.getByRole("region", { name: "Before you start" });
+  const rows = checklist.getByRole("list", { name: "Checks" }).getByRole("listitem");
+  await expect(rows).toHaveCount(checkIds.length, { timeout: 30_000 });
+  for (const [index, id] of checkIds.entries()) {
+    await expect(rows.nth(index)).toHaveAttribute("data-check", id);
+    await expect(rows.nth(index)).toHaveAttribute("data-status", /^(pass|fail|skip)$/);
+  }
+  // Each failure says what to do.
+  for (const row of await checklist.locator('[data-status="fail"]').all()) {
+    await expect(row.locator("span").nth(2)).not.toBeEmpty();
+  }
+
+  await checklist.getByRole("button", { name: "Done" }).click();
+  await expect(checklist).toBeHidden();
+  await window.reload();
+  await expect(window.getByRole("main").getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(checklist).toBeHidden();
+
+  await window
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "Doctor" })
+    .click();
+  const doctorRows = window
+    .getByRole("main")
+    .getByRole("list", { name: "Checks" })
+    .getByRole("listitem");
+  await expect(doctorRows).toHaveCount(checkIds.length, { timeout: 30_000 });
+  // Git is new enough on every machine that runs these tests.
+  await expect(window.locator('[data-check="git"]')).toHaveAttribute("data-status", "pass");
+});

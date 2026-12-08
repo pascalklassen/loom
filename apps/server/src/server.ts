@@ -15,6 +15,7 @@ import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
+import { Doctor } from "./doctor/doctor.ts";
 import { Tasks } from "./tasks/tasks.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { Ticker } from "./ticker.ts";
@@ -54,10 +55,14 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
-  const worktrees = new Worktrees({
-    db: stores.db,
-    projects,
-    root: () => settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot(),
+  const worktreeRoot = () =>
+    settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot();
+  const worktrees = new Worktrees({ db: stores.db, projects, root: worktreeRoot });
+  const doctor = new Doctor({
+    worktreeRoot,
+    projects: () => projects.list(),
+    defenderExcludedRoot: () => settings.read().defenderExcludedRoot,
+    recordDefenderExclusion: (root) => settings.update({ defenderExcludedRoot: root }),
   });
   const sessions = new Sessions({
     db: stores.db,
@@ -68,7 +73,15 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   if (!stores.db.readOnly) {
     void tasks.recover().catch((error: unknown) => console.error("[tasks] recover:", error));
   }
-  const router = createRouter({ ticker, projects, sessions, settings, tasks, startedAt });
+  const router = createRouter({
+    ticker,
+    projects,
+    sessions,
+    settings,
+    tasks,
+    doctor,
+    startedAt,
+  });
   const httpRpc = new FetchRpcHandler(router);
   const wsRpc = new WsRpcHandler(router);
   let port = 0;

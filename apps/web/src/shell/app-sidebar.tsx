@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FolderGit2, MessageSquare, Settings } from "lucide-react";
+import { FolderGit2, MessageSquare, Settings, Stethoscope } from "lucide-react";
 import type { ReactNode } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import type { Project } from "@loom/contract";
@@ -37,6 +37,9 @@ export function AppSidebar() {
         ))}
       </div>
       <div className="flex flex-col gap-2 border-t border-sidebar-border p-2">
+        <SidebarLink to="/doctor" icon={<Stethoscope />}>
+          Doctor
+        </SidebarLink>
         <SidebarLink to="/settings" icon={<Settings />}>
           Settings
         </SidebarLink>
@@ -93,7 +96,7 @@ function SidebarLink({
   exact = false,
   children,
 }: {
-  to: "/projects" | "/settings";
+  to: "/projects" | "/doctor" | "/settings";
   icon: ReactNode;
   exact?: boolean;
   children: ReactNode;

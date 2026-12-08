@@ -5,6 +5,7 @@
 // sidebar and the composer count their commits.
 
 import {
+  defaultSettings,
   resumeToken,
   type LiveEvent,
   type Project,
@@ -124,12 +125,7 @@ test("streaming deltas re-render the streaming row, not the composer or the side
   });
   queryClient.setQueryData(projectsQuery.queryKey, [project]);
   queryClient.setQueryData(sessionsQuery.queryKey, [session]);
-  queryClient.setQueryData(settingsQuery.queryKey, {
-    theme: "system",
-    keybindings: {},
-    projectOrder: [],
-    worktreeRoot: null,
-  });
+  queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);
   queryClient.setQueryData(orpc.system.health.queryKey(), {
     status: "ok",
     contractVersion: 0,

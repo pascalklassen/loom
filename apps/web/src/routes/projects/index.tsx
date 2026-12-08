@@ -8,13 +8,15 @@ import { AddProjectForm } from "../../projects/add-project-form.tsx";
 import { moveProject } from "../../projects/project-order.ts";
 import { useProjects } from "../../projects/projects-query.ts";
 import { orpc } from "../../rpc/client.ts";
-import { useSaveSettings } from "../../settings/settings-query.ts";
+import { DoctorChecks } from "../../doctor/doctor-checks.tsx";
+import { useSaveSettings, useSettings } from "../../settings/settings-query.ts";
 import { PlaceholderPage } from "../../shell/placeholder-page.tsx";
 
 export const Route = createFileRoute("/projects/")({ component: Projects });
 
 function Projects() {
   const projects = useProjects();
+  const settings = useSettings();
   const save = useSaveSettings();
   const move = (id: string, by: -1 | 1) =>
     projects && save({ projectOrder: moveProject(projects, id, by) });
@@ -23,6 +25,24 @@ function Projects() {
       title="Projects"
       note="A Project is a git repository Loom works in. Removing one leaves its files alone."
     >
+      {settings?.firstRunDone === false && (
+        <section
+          aria-label="Before you start"
+          className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+        >
+          <h2 className="text-sm font-semibold">Before you start</h2>
+          <p className="text-sm text-muted-foreground">
+            Loom checks what it needs on this machine. Fix what fails, or come back to it later on
+            the Doctor page.
+          </p>
+          <DoctorChecks />
+          <div>
+            <Button size="sm" onClick={() => save({ firstRunDone: true })}>
+              Done
+            </Button>
+          </div>
+        </section>
+      )}
       <AddProjectForm />
       {projects === undefined ? (
         <p aria-busy="true" className="text-sm text-muted-foreground">

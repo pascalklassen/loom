@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CodeRouteImport } from './routes/code'
+import { Route as DoctorRouteImport } from './routes/doctor'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TicksRouteImport } from './routes/ticks'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
@@ -27,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const CodeRoute = CodeRouteImport.update({
   id: '/code',
   path: '/code',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DoctorRoute = DoctorRouteImport.update({
+  id: '/doctor',
+  path: '/doctor',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -71,6 +77,7 @@ const ProjectsProjectIdTasksTaskIdChangesRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/code': typeof CodeRoute
+  '/doctor': typeof DoctorRoute
   '/settings': typeof SettingsRoute
   '/ticks': typeof TicksRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/code': typeof CodeRoute
+  '/doctor': typeof DoctorRoute
   '/settings': typeof SettingsRoute
   '/ticks': typeof TicksRoute
   '/projects': typeof ProjectsIndexRoute
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/code': typeof CodeRoute
+  '/doctor': typeof DoctorRoute
   '/settings': typeof SettingsRoute
   '/ticks': typeof TicksRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -107,6 +116,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/code'
+    | '/doctor'
     | '/settings'
     | '/ticks'
     | '/projects/'
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/code'
+    | '/doctor'
     | '/settings'
     | '/ticks'
     | '/projects'
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/code'
+    | '/doctor'
     | '/settings'
     | '/ticks'
     | '/projects/'
@@ -141,6 +153,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CodeRoute: typeof CodeRoute
+  DoctorRoute: typeof DoctorRoute
   SettingsRoute: typeof SettingsRoute
   TicksRoute: typeof TicksRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
@@ -164,6 +177,13 @@ declare module '@tanstack/react-router' {
       path: '/code'
       fullPath: '/code'
       preLoaderRoute: typeof CodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/doctor': {
+      id: '/doctor'
+      path: '/doctor'
+      fullPath: '/doctor'
+      preLoaderRoute: typeof DoctorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -221,6 +241,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CodeRoute: CodeRoute,
+  DoctorRoute: DoctorRoute,
   SettingsRoute: SettingsRoute,
   TicksRoute: TicksRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,

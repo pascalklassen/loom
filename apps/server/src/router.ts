@@ -5,6 +5,7 @@
 import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
+import type { Doctor } from "./doctor/doctor.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
@@ -26,6 +27,7 @@ export interface RouterDeps {
   sessions: Sessions;
   settings: SettingsStore;
   tasks: Tasks;
+  doctor: Doctor;
   startedAt: number;
 }
 
@@ -78,6 +80,7 @@ export function createRouter({
   sessions,
   settings,
   tasks,
+  doctor,
   startedAt,
 }: RouterDeps) {
   return base.router({
@@ -90,6 +93,10 @@ export function createRouter({
       ticks: base.system.ticks.handler(({ input, lastEventId, signal }) =>
         ticker.stream(input.rate).follow(lastEventId, signal),
       ),
+    },
+    doctor: {
+      run: base.doctor.run.handler(() => doctor.run()),
+      fix: base.doctor.fix.handler(({ input }) => doctor.fix(input.action)),
     },
     project: {
       list: base.project.list.handler(({ lastEventId, signal }) =>

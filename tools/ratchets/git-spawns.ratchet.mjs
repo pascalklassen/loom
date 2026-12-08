@@ -23,6 +23,8 @@ const spawners = new Set([
   "apps/server/src/agents/claude/claude-spawn.test.ts",
   // The person's own setup and check commands, in the platform shell.
   "apps/server/src/commands/shell-command.ts",
+  // The Doctor's short host commands: claude, reg, PowerShell.
+  "apps/server/src/doctor/host-command.ts",
   "apps/server/src/git/git-runner.ts",
   "apps/server/src/processes/posix-process-tree.ts",
   "apps/server/src/processes/system-process-tree.ts",

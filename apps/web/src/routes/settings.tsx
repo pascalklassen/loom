@@ -1,4 +1,6 @@
 import { Button } from "@loom/ui/components/button";
+import { Input } from "@loom/ui/components/input";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import type { Settings } from "@loom/contract";
 import { KeybindingsEditor } from "../settings/keybindings-editor.tsx";
@@ -45,6 +47,11 @@ function SettingsPage() {
               ))}
             </div>
           </section>
+          <WorktreeRootField
+            key={settings.worktreeRoot ?? ""}
+            root={settings.worktreeRoot}
+            onSave={(worktreeRoot) => save({ worktreeRoot })}
+          />
           <section aria-labelledby="keys-label" className="flex flex-col gap-2">
             <h2 id="keys-label" className="text-sm font-medium">
               Keyboard shortcuts
@@ -57,5 +64,45 @@ function SettingsPage() {
         </>
       )}
     </PlaceholderPage>
+  );
+}
+
+/** Where new Worktrees go; blank is the default (docs/decisions/worktrees.md). */
+function WorktreeRootField({
+  root,
+  onSave,
+}: {
+  root: string | null;
+  onSave: (root: string | null) => void;
+}) {
+  const [value, setValue] = useState(root ?? "");
+  const next = value.trim() || null;
+  return (
+    <section aria-labelledby="root-label" className="flex flex-col gap-2">
+      <h2 id="root-label" className="text-sm font-medium">
+        Worktree root
+      </h2>
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave(next);
+        }}
+      >
+        <Input
+          aria-labelledby="root-label"
+          placeholder="Default: your home folder, then loom\worktrees"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <Button type="submit" size="sm" variant="outline" disabled={next === root}>
+          Save
+        </Button>
+      </form>
+      <p className="text-2xs text-muted-foreground">
+        New tasks make their Worktrees here, outside every Project. Existing ones stay where they
+        are.
+      </p>
+    </section>
   );
 }

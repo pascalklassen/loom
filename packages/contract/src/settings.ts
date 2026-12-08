@@ -26,6 +26,10 @@ export const settings = z.object({
    * default, `<home>/loom/worktrees` (docs/decisions/worktrees.md).
    */
   worktreeRoot: z.string().min(1).nullable(),
+  /** The person has been through the first run's checklist (plan step 5.7). */
+  firstRunDone: z.boolean(),
+  /** The Worktree root Loom excluded from Windows Defender, as it can't always read the list back. */
+  defenderExcludedRoot: z.string().nullable(),
 });
 export type Settings = z.infer<typeof settings>;
 
@@ -38,6 +42,8 @@ export const defaultSettings: Settings = {
   keybindings: {},
   projectOrder: [],
   worktreeRoot: null,
+  firstRunDone: false,
+  defenderExcludedRoot: null,
 };
 
 export const settingsContract = defineContract({

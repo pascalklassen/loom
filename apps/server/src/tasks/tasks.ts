@@ -13,6 +13,7 @@ import type {
   ReviewNote,
   Session,
   TaskChanges,
+  TaskCommand,
   Task,
   TaskDelta,
   TaskSnapshot,
@@ -24,7 +25,12 @@ import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
 import { titleFrom, type Sessions } from "../sessions/sessions.ts";
-import { WorktreeError, type Worktree, type Worktrees } from "../worktrees/worktrees.ts";
+import {
+  WorktreeError,
+  type CommandRun as WorktreeCommandRun,
+  type Worktree,
+  type Worktrees,
+} from "../worktrees/worktrees.ts";
 import { changedFiles, fileDiff, forkPoint, notesMessage } from "./task-changes.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
@@ -61,14 +67,19 @@ interface TaskRow {
   updated_at: number;
 }
 
-/** Setup output kept in memory for a task's stream; older output is dropped. */
+/** Output kept in memory for a task's stream; older output is dropped. */
 const maxLiveOutputChars = 256 * 1024;
+
+/** A check that runs longer than this is stopped. */
+export const checkTimeoutMs = 30 * 60_000;
 
 interface Runtime {
   readonly stream: LiveStream<TaskSnapshot, TaskDelta>;
-  setupOutput: string;
+  output: Record<TaskCommand, string>;
   /** Aborts the setup that runs now. */
   setupAbort: AbortController | null;
+  /** Aborts the check that runs now. */
+  checkAbort: AbortController | null;
   /** The step running in the background, so close can wait for it. */
   step: Promise<void> | null;
 }
@@ -185,6 +196,68 @@ export class Tasks {
     return this.#sessions.send(row.session_id, notesMessage(notes));
   }
 
+  /** Runs the Project's check in the Worktree. Settles once it has started. */
+  async runCheck(id: string): Promise<Task> {
+    const row = this.#expect(id, ["open", "setup-failed"], "Only an open task can be checked.");
+    const worktree = this.#liveWorktree(id);
+    const project = this.#projects.get(row.project_id);
+    if (!project?.checkCommand) {
+      throw new TaskError("conflict", "The Project has no check command. Set one on its page.");
+    }
+    const runtime = this.#runtime(id);
+    if (runtime.checkAbort) throw new TaskError("conflict", "The check is already running.");
+    const abort = new AbortController();
+    runtime.checkAbort = abort;
+    this.#resetOutput(runtime, "check");
+
+    const started = Promise.withResolvers<void>();
+    const run = this.#worktrees
+      .runCommand(worktree, project, "check", project.checkCommand, {
+        signal: abort.signal,
+        timeoutMs: checkTimeoutMs,
+        onStart: () => {
+          this.#publish(id);
+          started.resolve();
+        },
+        onOutput: (text) => this.#addOutput(runtime, "check", text),
+      })
+      .catch((error: unknown) => {
+        this.#addOutput(runtime, "check", `\nLoom couldn't run the check: ${String(error)}\n`);
+        started.reject(error);
+      })
+      .finally(() => {
+        runtime.checkAbort = null;
+        if (this.#row(id)) this.#publish(id);
+      });
+    void run;
+    try {
+      await started.promise;
+    } catch (error) {
+      throw new TaskError("invalid", `Loom couldn't run the check: ${String(error)}`);
+    }
+    return this.#require(id);
+  }
+
+  /** Stops the check that runs now. */
+  stopCheck(id: string): Task {
+    this.#requireRow(id);
+    this.#runtimes.get(id)?.checkAbort?.abort();
+    return this.#require(id);
+  }
+
+  /** Sends the failed check's output to the Session, asking for a fix. */
+  async sendCheck(id: string): Promise<Session> {
+    const row = this.#requireRow(id);
+    const check = this.#require(id).check;
+    if (!check || (check.state !== "failed" && check.state !== "stopped")) {
+      throw new TaskError("conflict", "There's no failed check to send.");
+    }
+    if (row.state !== "open" || !row.session_id) {
+      throw new TaskError("conflict", "The task's agent hasn't started.");
+    }
+    return this.#sessions.send(row.session_id, checkMessage(check));
+  }
+
   /**
    * Stops the Session and removes the Worktree. Refuses uncommitted changes
    * unless `discard` is set; then the task keeps its state.
@@ -198,6 +271,7 @@ export class Tasks {
     // A setup that runs is stopped; the task can't start once it is closing.
     const runtime = this.#runtimes.get(id);
     runtime?.setupAbort?.abort();
+    runtime?.checkAbort?.abort();
     await runtime?.step;
 
     const current = this.#requireRow(id);
@@ -277,18 +351,14 @@ export class Tasks {
     const project = this.#projects.get(row.project_id);
     if (project?.setupCommand && row.worktree_id) {
       const runtime = this.#runtime(id);
-      runtime.setupOutput = "";
-      runtime.stream.publish({ type: "output-reset" });
+      this.#resetOutput(runtime, "setup");
       runtime.setupAbort = new AbortController();
       this.#set(id, { state: "setting-up", last_error: null });
       let run: CommandRun | null;
       try {
         run = await this.#worktrees.runSetup(row.worktree_id, {
           signal: runtime.setupAbort.signal,
-          onOutput: (text) => {
-            runtime.setupOutput = (runtime.setupOutput + text).slice(-maxLiveOutputChars);
-            runtime.stream.publish({ type: "output", text });
-          },
+          onOutput: (text) => this.#addOutput(runtime, "setup", text),
         });
       } catch (error) {
         this.#set(id, {
@@ -330,6 +400,16 @@ export class Tasks {
     this.#set(id, { state: "open", session_id: session.id, last_error: null });
     // The agent's progress is the Session's to report.
     await this.#sessions.send(session.id, row.prompt);
+  }
+
+  #resetOutput(runtime: Runtime, command: TaskCommand): void {
+    runtime.output[command] = "";
+    runtime.stream.publish({ type: "output-reset", command });
+  }
+
+  #addOutput(runtime: Runtime, command: TaskCommand, text: string): void {
+    runtime.output[command] = (runtime.output[command] + text).slice(-maxLiveOutputChars);
+    runtime.stream.publish({ type: "output", command, text });
   }
 
   #inBackground(id: string, step: () => Promise<void>): void {
@@ -378,21 +458,28 @@ export class Tasks {
   #runtime(id: string): Runtime {
     let runtime = this.#runtimes.get(id);
     if (!runtime) {
+      // Until a command prints again, its stored tail stands in for its output.
+      const task = this.get(id);
       const created: Runtime = {
         stream: new LiveStream({
-          snapshot: () => ({ task: this.#require(id), setupOutput: created.setupOutput }),
+          snapshot: () => ({ task: this.#require(id), output: { ...created.output } }),
         }),
-        setupOutput: "",
+        output: { setup: task?.setup?.output ?? "", check: task?.check?.output ?? "" },
         setupAbort: null,
+        checkAbort: null,
         step: null,
       };
-      // After a restart the stored tail stands in for the output.
-      const task = this.get(id);
-      created.setupOutput = task?.setup?.output ?? "";
       runtime = created;
       this.#runtimes.set(id, runtime);
     }
     return runtime;
+  }
+
+  /** Tells followers the task changed, though its row didn't. */
+  #publish(id: string): void {
+    const task = this.#require(id);
+    this.#runtimes.get(id)?.stream.publish({ type: "task", task });
+    this.live.upserted(task);
   }
 
   #set(
@@ -417,6 +504,7 @@ export class Tasks {
   #toTask(row: TaskRow): Task {
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     const setup = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "setup") : undefined;
+    const check = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "check") : undefined;
     return {
       id: row.id,
       projectId: row.project_id,
@@ -432,10 +520,37 @@ export class Tasks {
           }
         : null,
       sessionId: row.session_id,
-      setup: setup && setup.state !== "running" ? setup : null,
+      setup: setup && setup.state !== "running" ? contractRun(setup) : null,
+      check: check ? contractRun(check) : null,
       lastError: row.last_error,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
   }
+}
+
+/** A stored run as the contract shows it. */
+function contractRun(run: WorktreeCommandRun): CommandRun {
+  const { tree: _tree, worktreeId: _worktree, ...shown } = run;
+  return shown;
+}
+
+/** What a failed check tells the agent: the command, how it ended, and the trimmed tail. */
+export function checkMessage(check: CommandRun): string {
+  const ended =
+    check.state === "stopped"
+      ? "was stopped before it finished"
+      : `failed${check.exitCode === null ? "" : ` with exit code ${check.exitCode}`}`;
+  // A fence longer than any run of backticks in the output.
+  const longest = Math.max(2, ...[...check.output.matchAll(/`+/g)].map((match) => match[0].length));
+  const fence = "`".repeat(longest + 1);
+  return [
+    `The Project's check \`${check.command}\` ${ended}. The end of its output:`,
+    "",
+    fence,
+    check.output,
+    fence,
+    "",
+    "Please fix what it reports.",
+  ].join("\n");
 }

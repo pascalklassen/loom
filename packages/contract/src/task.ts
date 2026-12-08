@@ -65,6 +65,8 @@ export const task = z.object({
   sessionId: sessionId.nullable(),
   /** The latest setup run, once it has ended. */
   setup: commandRun.nullable(),
+  /** The latest check run, running or ended (plan step 5.5). */
+  check: commandRun.nullable(),
   /** Why the last step failed, in words for the person. */
   lastError: z.string().nullable(),
   /** Milliseconds since the epoch. */
@@ -73,16 +75,23 @@ export const task = z.object({
 });
 export type Task = z.infer<typeof task>;
 
-/** A task and the output of the setup that runs now, or ran last. */
-export const taskSnapshot = z.object({ task, setupOutput: z.string() });
+/** Which of a task's commands printed some output. */
+export const taskCommand = z.enum(["setup", "check"]);
+export type TaskCommand = z.infer<typeof taskCommand>;
+
+/** A task and the output of its setup and check, as printed so far or stored last. */
+export const taskSnapshot = z.object({
+  task,
+  output: z.object({ setup: z.string(), check: z.string() }),
+});
 export type TaskSnapshot = z.infer<typeof taskSnapshot>;
 
 export const taskDelta = z.discriminatedUnion("type", [
   z.object({ type: z.literal("task"), task }),
-  /** More setup output, as printed. */
-  z.object({ type: z.literal("output"), text: z.string() }),
-  /** A new setup run starts: the output so far is cleared. */
-  z.object({ type: z.literal("output-reset") }),
+  /** More output, as printed. */
+  z.object({ type: z.literal("output"), command: taskCommand, text: z.string() }),
+  /** A new run starts: its output so far is cleared. */
+  z.object({ type: z.literal("output-reset"), command: taskCommand }),
 ]);
 export type TaskDelta = z.infer<typeof taskDelta>;
 
@@ -185,6 +194,22 @@ export const taskContract = defineContract({
    */
   sendNotes: procedure({ permission: "operate", callers: ["person"] })
     .input(taskNotesInput)
+    .output(session),
+  /**
+   * Runs the Project's check command in the Worktree. Returns once it has
+   * started; its output streams on the task. CONFLICT while one runs, or when
+   * the Project has no check command.
+   */
+  runCheck: procedure({ permission: "operate", callers: ["person"] })
+    .input(taskRef)
+    .output(task),
+  /** Stops the check that runs now. */
+  stopCheck: procedure({ permission: "operate", callers: ["person"] })
+    .input(taskRef)
+    .output(task),
+  /** Sends the failed check's trimmed output to the task's Session, asking for a fix. */
+  sendCheck: procedure({ permission: "operate", callers: ["person"] })
+    .input(taskRef)
     .output(session),
   /**
    * Stops the Session and removes the Worktree, keeping its branch if the work

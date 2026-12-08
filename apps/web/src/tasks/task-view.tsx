@@ -17,10 +17,12 @@ import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileDiff, Play, RotateCcw, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ChatView } from "../chats/chat-view.tsx";
 import { useSession } from "../chats/sessions-query.ts";
 import { orpc } from "../rpc/client.ts";
+import { CheckBar } from "./check-bar.tsx";
+import { OutputLog } from "./output-log.tsx";
 import { TaskStateIcon, taskStateLabel } from "./task-state.tsx";
 import { useTaskStream } from "./tasks-query.ts";
 
@@ -68,10 +70,13 @@ export function TaskView({ taskId, actions }: { taskId: string; actions?: ReactN
         {task.state !== "closed" && task.state !== "failed" && <CloseTaskButton task={task} />}
       </header>
       {task.state === "closed" && <ClosedNote task={task} />}
+      {(task.state === "open" || task.state === "setup-failed") && (
+        <CheckBar task={task} output={snapshot.output.check} />
+      )}
       {showChat ? (
         <ChatView sessionId={task.sessionId!} header={false} />
       ) : (
-        <SetupPanel task={task} output={snapshot.setupOutput} />
+        <SetupPanel task={task} output={snapshot.output.setup} />
       )}
     </div>
   );
@@ -103,7 +108,8 @@ function SetupPanel({ task, output }: { task: Task; output: string }) {
     ...orpc.task.startAnyway.mutationOptions(),
     onError: () => toast.error("Couldn't start the task"),
   });
-  const shown = output || task.setup?.output || "";
+  // Live output while setup runs; once it ends, the trimmed tail Loom kept.
+  const shown = task.state === "setting-up" ? output : (task.setup?.output ?? output);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
@@ -144,7 +150,7 @@ function SetupPanel({ task, output }: { task: Task; output: string }) {
           ))}
         </ul>
       )}
-      {shown && <SetupLog output={shown} />}
+      {shown && <OutputLog label="Setup output" output={shown} />}
     </div>
   );
 }
@@ -164,24 +170,6 @@ function stageNote(task: Task): string {
     default:
       return "";
   }
-}
-
-/** Setup output, kept scrolled to the end while it grows. */
-function SetupLog({ output }: { output: string }) {
-  const ref = useRef<HTMLPreElement>(null);
-  useEffect(() => {
-    const element = ref.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [output]);
-  return (
-    <pre
-      ref={ref}
-      aria-label="Setup output"
-      className="max-h-[60vh] min-h-24 overflow-auto rounded-lg border bg-card p-3 font-mono text-2xs whitespace-pre-wrap"
-    >
-      {output}
-    </pre>
-  );
 }
 
 /** Close, with a second step when the Worktree holds uncommitted changes. */

@@ -14,7 +14,7 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { Project } from "@loom/contract";
@@ -64,6 +64,8 @@ export interface CommandRun {
   output: string;
   startedAt: number;
   endedAt: number | null;
+  /** For a check: the git tree of the Worktree's files when it started. */
+  tree: string | null;
 }
 
 /** A request the server refuses, with a message fit to show the person. */
@@ -137,6 +139,7 @@ interface CommandRunRow {
   output: string;
   started_at: number;
   ended_at: number | null;
+  tree: string | null;
 }
 
 const runFromRow = (row: CommandRunRow): CommandRun => ({
@@ -149,6 +152,7 @@ const runFromRow = (row: CommandRunRow): CommandRun => ({
   output: row.output,
   startedAt: row.started_at,
   endedAt: row.ended_at,
+  tree: row.tree,
 });
 
 /** At most this many characters of a title go into a slug. */
@@ -279,20 +283,29 @@ export class Worktrees {
     project: Project,
     kind: CommandRunKind,
     command: string,
-    options: { onOutput?: (text: string) => void; signal?: AbortSignal; timeoutMs?: number } = {},
+    options: {
+      onOutput?: (text: string) => void;
+      signal?: AbortSignal;
+      timeoutMs?: number;
+      /** Called once the run is recorded, before the command starts. */
+      onStart?: (run: CommandRun) => void;
+    } = {},
   ): Promise<CommandRun> {
     const id = randomUUID();
     const startedAt = this.#now();
+    const tree = kind === "check" ? await workingTreeHash(worktree.path) : null;
     this.#db.write((tx) =>
       tx.run(
-        "INSERT INTO command_runs (id, worktree_id, kind, command, state, output, started_at) VALUES (?, ?, ?, ?, 'running', '', ?)",
+        "INSERT INTO command_runs (id, worktree_id, kind, command, state, output, started_at, tree) VALUES (?, ?, ?, ?, 'running', '', ?, ?)",
         id,
         worktree.id,
         kind,
         command,
         startedAt,
+        tree,
       ),
     );
+    options.onStart?.(this.#run(id));
     const output = new OutputCollector();
     const gitDir = (await git(worktree.path, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
     const outcome = await runShellCommand({
@@ -335,17 +348,11 @@ export class Worktrees {
         id,
       ),
     );
-    return {
-      id,
-      worktreeId: worktree.id,
-      kind,
-      command,
-      state,
-      exitCode,
-      output: trimmed,
-      startedAt,
-      endedAt,
-    };
+    return this.#run(id);
+  }
+
+  #run(id: string): CommandRun {
+    return runFromRow(this.#db.get<CommandRunRow>("SELECT * FROM command_runs WHERE id = ?", id)!);
   }
 
   /** Uncommitted changes in the Worktree, as `git status` paths. */
@@ -402,6 +409,13 @@ export class Worktrees {
 
   /** Rolls back creates and finishes removals that a restart cut off. */
   async recover(): Promise<void> {
+    // A command that ran when Loom stopped was stopped with it.
+    this.#db.write((tx) =>
+      tx.run(
+        "UPDATE command_runs SET state = 'stopped', ended_at = ? WHERE state = 'running'",
+        this.#now(),
+      ),
+    );
     for (const worktree of this.list()) {
       try {
         if (worktree.state === "creating") {
@@ -578,5 +592,29 @@ export class Worktrees {
 
   #emit(worktree: Worktree): void {
     for (const listener of this.#listeners) listener(worktree);
+  }
+}
+
+/**
+ * The git tree of the files in a Worktree, committed or not, as `git add -A`
+ * would stage them. Built in a scratch index, so the Worktree's own index and
+ * files are untouched.
+ */
+export async function workingTreeHash(worktreePath: string): Promise<string> {
+  const gitDir = (await git(worktreePath, ["rev-parse", "--absolute-git-dir"])).stdout.trim();
+  await mkdir(join(gitDir, "loom"), { recursive: true });
+  const index = join(gitDir, "loom", `tree-${randomUUID()}.index`);
+  const scratch = (args: string[]) =>
+    runGit([...longPaths, ...args], {
+      cwd: worktreePath,
+      kind: "write",
+      env: { GIT_INDEX_FILE: index },
+    });
+  try {
+    await scratch(["read-tree", "HEAD"]);
+    await scratch(["add", "-A"]);
+    return (await scratch(["write-tree"])).stdout.trim();
+  } finally {
+    await rm(index, { force: true });
   }
 }

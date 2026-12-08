@@ -39,7 +39,7 @@ export function useTask(taskId: string): Task | undefined {
   }).data;
 }
 
-/** Setup output beyond this is dropped from the front, as on the server. */
+/** Output beyond this is dropped from the front, as on the server. */
 const maxOutputChars = 256 * 1024;
 
 export function applyTaskDelta(value: TaskSnapshot, delta: TaskDelta): TaskSnapshot {
@@ -47,9 +47,15 @@ export function applyTaskDelta(value: TaskSnapshot, delta: TaskDelta): TaskSnaps
     case "task":
       return { ...value, task: delta.task };
     case "output":
-      return { ...value, setupOutput: (value.setupOutput + delta.text).slice(-maxOutputChars) };
+      return {
+        ...value,
+        output: {
+          ...value.output,
+          [delta.command]: (value.output[delta.command] + delta.text).slice(-maxOutputChars),
+        },
+      };
     case "output-reset":
-      return { ...value, setupOutput: "" };
+      return { ...value, output: { ...value.output, [delta.command]: "" } };
   }
 }
 
@@ -64,7 +70,7 @@ function taskSource(taskId: string): LiveSource<TaskSnapshot, TaskDelta> {
 
 const sources = new Map<string, LiveSource<TaskSnapshot, TaskDelta>>();
 
-/** The task and its setup output, kept live while mounted. */
+/** The task and its setup and check output, kept live while mounted. */
 export function useTaskStream(taskId: string): TaskSnapshot | undefined {
   let source = sources.get(taskId);
   if (!source) {

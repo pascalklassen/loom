@@ -132,3 +132,36 @@ test("a note on a line reaches the agent's next turn, and the next diff shows th
     diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)"),
   ).toContainText("second draft");
 });
+
+test("a failing check shows its trimmed tail, and Send to agent gives the tail to the Session", async ({
+  window,
+  repo,
+}) => {
+  await addProject(window, await repo("checking"));
+  await window
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "checking", exact: true })
+    .click();
+  const commands = window.getByRole("form", { name: "Commands" });
+  await commands
+    .getByRole("textbox", { name: "Check command" })
+    .fill(
+      "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exit(2)\"",
+    );
+  await commands.getByRole("button", { name: "Save commands" }).click();
+  await expect(window.getByText("Commands saved")).toBeVisible();
+
+  await startTask(window, "checking", "hello");
+  await expect(taskState(window)).toHaveText("Idle");
+  const check = window.getByRole("region", { name: "Check" });
+  await check.getByRole("button", { name: "Run check" }).click();
+  await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
+  const output = check.getByLabel("Check output", { exact: true });
+  await expect(output).toContainText("error TS2304: early trouble\n… 200 lines left out\nline 201");
+  await expect(output).not.toContainText("line 200\n");
+
+  await check.getByRole("button", { name: "Send to agent" }).click();
+  await expect(transcript(window)).toContainText("failed with exit code 2");
+  await expect(transcript(window)).toContainText("… 200 lines left out");
+  await expect(taskState(window)).toHaveText("Idle");
+});

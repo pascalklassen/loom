@@ -37,6 +37,8 @@ export interface RunOptions {
   /** Written to stdin, which is then closed. Without it stdin is empty. */
   input?: string;
   signal?: AbortSignal;
+  /** Added to the environment, such as `GIT_INDEX_FILE` for a scratch index. */
+  env?: Record<string, string>;
 }
 
 export interface RunResult {
@@ -90,7 +92,7 @@ export class CommandError extends Error {
 
 /** Runs `git <args>`. Rejects with `CommandError` unless it exits 0. */
 export function runGit(args: readonly string[], options: RunOptions): Promise<RunResult> {
-  return run("git", args, options, gitEnvironment());
+  return run("git", args, options, { ...gitEnvironment(), ...options.env });
 }
 
 /** Runs `gh <args>`. Rejects with `CommandError` unless it exits 0. */

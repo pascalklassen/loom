@@ -132,6 +132,9 @@ export function createRouter({
       sendNotes: base.task.sendNotes.handler(({ input }) =>
         tasks.sendNotes(input.taskId, input.notes),
       ),
+      runCheck: base.task.runCheck.handler(({ input }) => tasks.runCheck(input.taskId)),
+      stopCheck: base.task.stopCheck.handler(({ input }) => tasks.stopCheck(input.taskId)),
+      sendCheck: base.task.sendCheck.handler(({ input }) => tasks.sendCheck(input.taskId)),
       close: base.task.close.handler(({ input }) =>
         tasks.close(input.taskId, input.discard ? { discard: true } : {}),
       ),

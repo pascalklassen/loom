@@ -29,7 +29,8 @@ Commands:
 
 Options for every command but serve:
   --json                 Print what the server answered, as JSON.
-  --data-dir <dir>       The data folder of the Loom to ask. Default: the app's.
+  --data-dir <dir>       The data folder of the Loom to ask. Default: LOOM_DATA_DIR,
+                         else the app's.
 `;
 
 const [command, ...args] = process.argv.slice(2);
@@ -95,7 +96,8 @@ async function main(): Promise<number> {
     write: (text) => process.stdout.write(text),
   };
   try {
-    const connection = await connect(parsed.values["data-dir"] ?? defaultDataDir());
+    const dataDir = parsed.values["data-dir"] || process.env.LOOM_DATA_DIR || defaultDataDir();
+    const connection = await connect(dataDir);
     const project = parsed.values.project;
     await spec.run(
       connection,

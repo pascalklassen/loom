@@ -13,8 +13,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Windows for the desktop app; Linux for the Docker image (plan step 6.6).
   check:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,3 +67,15 @@ jobs:
           name: e2e-results
           path: test-results/
           retention-days: 7
+
+  # The golden journey in a browser against the Docker image, with the fake
+  # agent (plan step 6.6). docker/golden-journey.sh is the same run locally.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - run: docker build -f docker/Dockerfile -t loom:ci .
+
+      - run: docker/golden-journey.sh loom:ci

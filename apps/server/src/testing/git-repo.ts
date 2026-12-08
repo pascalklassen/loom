@@ -7,12 +7,17 @@ import { join } from "node:path";
 import { runGit } from "../git/git-runner.ts";
 
 /**
- * Creates `<temp>/<name>` as a repository with one commit on `branch`.
- * Returns its path; the caller deletes the parent folder.
+ * Creates `<temp>/<name>` as a repository with one commit on `branch`, the
+ * temp folder made under `parent` (default: the OS temp folder). Returns its
+ * path; the caller deletes the parent folder.
  */
-export async function makeRepo(name = "sample-repo", branch = "main"): Promise<string> {
+export async function makeRepo(
+  name = "sample-repo",
+  branch = "main",
+  parent = tmpdir(),
+): Promise<string> {
   // The real path: on some machines tmpdir() is a short or linked alias.
-  const path = join(realpathSync.native(mkdtempSync(join(tmpdir(), "loom-repo-"))), name);
+  const path = join(realpathSync.native(mkdtempSync(join(parent, "loom-repo-"))), name);
   mkdirSync(path);
   const git = (...args: string[]) => runGit(args, { cwd: path, kind: "write" });
   await git("init", `--initial-branch=${branch}`);

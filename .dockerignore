@@ -1,0 +1,15 @@
+# The image builds from a clean copy of the sources (docker/Dockerfile).
+.git
+**/node_modules
+**/dist
+**/out
+**/.tsbuild
+**/*.tsbuildinfo
+apps/desktop/stage
+apps/desktop/release
+native/loom-job/target
+.cache
+test-results
+playwright-report
+.env
+.env.*

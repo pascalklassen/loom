@@ -1,5 +1,10 @@
 // Launches the built desktop app with its own profile, and makes the git
 // repositories journeys add as Projects.
+//
+// A journey written against `ui` also runs against a Loom with no window (plan
+// step 6.6): LOOM_E2E_SIGN_IN names a sign-in link from `loom link`, and `ui`
+// is then a Chromium tab signed in through it. LOOM_E2E_PROJECTS names a
+// folder that Loom sees at the same path, where `repo` makes repositories.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -17,12 +22,15 @@ import {
 import { makeRepo } from "../apps/server/src/testing/git-repo.ts";
 
 const desktopDir = join(import.meta.dirname, "..", "apps", "desktop");
-const electronPath = createRequire(join(desktopDir, "package.json"))("electron") as string;
+// Resolved on launch: a run against a container has no Electron installed.
+const electronPath = () => createRequire(join(desktopDir, "package.json"))("electron") as string;
 
 export const test = base.extend<{
   userData: string;
   app: ElectronApplication;
   window: Page;
+  /** The desktop window, or a browser tab on the Loom LOOM_E2E_SIGN_IN signs in to. */
+  ui: Page;
   /** Makes a git repository named `name`; deleted after the test. */
   repo: (name?: string) => Promise<string>;
 }>({
@@ -41,11 +49,29 @@ export const test = base.extend<{
   window: async ({ app }, use) => {
     await use(await app.firstWindow());
   },
+  ui: async ({ userData }, use) => {
+    const signIn = process.env.LOOM_E2E_SIGN_IN;
+    if (!signIn) {
+      const app = await launchApp(userData);
+      await use(await app.firstWindow());
+      await app.close();
+      return;
+    }
+    const browser = await chromium.launch();
+    try {
+      const tab = await (await browser.newContext()).newPage();
+      await tab.goto(signIn);
+      await tab.waitForURL((url) => url.pathname === "/projects");
+      await use(tab);
+    } finally {
+      await browser.close();
+    }
+  },
   // oxlint-disable-next-line no-empty-pattern
   repo: async ({}, use) => {
     const made: string[] = [];
     await use(async (name) => {
-      const path = await makeRepo(name);
+      const path = await makeRepo(name, "main", process.env.LOOM_E2E_PROJECTS || undefined);
       made.push(dirname(path));
       return path;
     });
@@ -66,7 +92,7 @@ export function launchApp(
   // the installed build instead of the source checkout's (plan step 5.9).
   const installed = process.env.LOOM_E2E_APP;
   return _electron.launch({
-    executablePath: installed ?? electronPath,
+    executablePath: installed ?? electronPath(),
     args: installed ? [] : [desktopDir],
     env: {
       ...productionEnv(),

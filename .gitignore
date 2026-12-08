@@ -8,6 +8,7 @@ test-results/
 playwright-report/
 .env
 .env.*
+!docker/.env.example
 .cache/
 apps/desktop/stage/
 apps/desktop/release/

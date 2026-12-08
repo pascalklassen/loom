@@ -33,6 +33,7 @@ const spawners = new Set([
   "apps/server/src/doctor/host-command.ts",
   "apps/server/src/git/git-runner.ts",
   "apps/server/src/processes/posix-process-tree.ts",
+  "apps/server/src/processes/posix-process-tree.test.ts",
   "apps/server/src/processes/system-process-tree.ts",
   "apps/server/src/processes/windows-process-tree.ts",
   "apps/server/src/processes/windows-process-tree.test.ts",

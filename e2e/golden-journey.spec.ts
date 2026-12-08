@@ -2,7 +2,8 @@
 // branch, with the fake agent. Add a Project, start a task, the agent edits,
 // review the change, leave a note, the agent fixes it, the check passes, land.
 // The release workflow runs it against the installed build, and a red run
-// stops the release.
+// stops the release. CI also runs it in a browser against the Docker image
+// (plan step 6.6; see `ui` in fixtures.ts).
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,7 +21,10 @@ async function allowWrite(page: Page, file: string) {
   await expect(taskState(page)).toHaveText("Idle");
 }
 
-test("golden journey: prompt, edit, review, note, fix, check, land", async ({ window, repo }) => {
+test("golden journey: prompt, edit, review, note, fix, check, land", async ({
+  ui: window,
+  repo,
+}) => {
   // Add the Project, with a check that passes only once the note is addressed.
   const path = await repo("golden");
   await addProject(window, path);

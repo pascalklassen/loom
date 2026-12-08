@@ -4,7 +4,8 @@
 //   main [--port <n>] [--data-dir <dir>] [--web-root <dir>] [--dev-origin <origin>]...
 //        [--agent claude|fake] [--worktree-root <dir>] [--public-origin <https origin>]...
 //
-// The data folder holds loom.db and cache.db; it defaults to the desktop app's.
+// The data folder holds loom.db and cache.db; LOOM_DATA_DIR sets it where
+// flags can't be passed (the Docker image), and it defaults to the desktop app's.
 // `--agent fake` runs Sessions with the scripted fake agent, for tests and
 // end-to-end runs; LOOM_AGENT sets the same where flags can't be passed.
 // `--worktree-root` (or LOOM_WORKTREE_ROOT) moves Worktrees from
@@ -89,7 +90,7 @@ const send = parentPort
 
 const server = await startLoomServer({
   port,
-  dataDir: values["data-dir"] ?? defaultDataDir(),
+  dataDir: values["data-dir"] || process.env.LOOM_DATA_DIR || defaultDataDir(),
   webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
   extraOrigins: devOrigins,
   agent: agent as AgentChoice,

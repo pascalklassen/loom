@@ -3,6 +3,8 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { hostname } from "node:os";
 import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
@@ -12,6 +14,7 @@ import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import { publicOriginProblem } from "@loom/contract";
+import { writeFileAtomic } from "./atomic-file.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
 import { deviceNameFrom } from "./devices/device-name.ts";
@@ -257,14 +260,33 @@ async function startClaimed(
 
   const wss = new WebSocketServer({ noServer: true });
   const server = createAdaptorServer({ fetch: app.fetch, websocket: { server: wss } });
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(options.port, "127.0.0.1", () => {
-      server.off("error", reject);
-      resolve();
+  const listen = (wanted: number) =>
+    new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(wanted, "127.0.0.1", () => {
+        server.off("error", reject);
+        resolve();
+      });
     });
-  });
+  if (options.port === 0) {
+    // Any free port, but the same one as last time when it is still free:
+    // tailscale serve and the Devices' cookies name it (loopback-security.md).
+    const last = await readLastPort(options.dataDir);
+    const reused =
+      last !== null &&
+      (await listen(last).then(
+        () => true,
+        (error: NodeJS.ErrnoException) => {
+          if (error.code !== "EADDRINUSE" && error.code !== "EACCES") throw error;
+          return false;
+        },
+      ));
+    if (!reused) await listen(0);
+  } else {
+    await listen(options.port);
+  }
   port = (server.address() as AddressInfo).port;
+  if (options.port === 0) await recordLastPort(options.dataDir, port);
   await claim.publish(port, credentials.secret);
 
   return {
@@ -303,4 +325,22 @@ async function startClaimed(
       await claim.release();
     },
   };
+}
+
+/** The data folder's record of the port a `--port 0` server last listened on. */
+const lastPortFile = "port";
+
+async function readLastPort(dataDir: string): Promise<number | null> {
+  const text = await readFile(join(dataDir, lastPortFile), "utf8").catch(() => null);
+  const port = Number(text?.trim());
+  return Number.isInteger(port) && port > 0 && port <= 65_535 ? port : null;
+}
+
+async function recordLastPort(dataDir: string, port: number): Promise<void> {
+  if ((await readLastPort(dataDir)) === port) return;
+  await writeFileAtomic(
+    join(dataDir, lastPortFile),
+    `${port}
+`,
+  );
 }

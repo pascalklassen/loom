@@ -37,8 +37,13 @@ jobs:
 
       - run: pnpm check
 
+  # The desktop journeys on both desktop platforms (plan step 7.2).
   e2e:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,20 +56,48 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The "Open in browser" journey signs a Chromium tab in.
-      - run: pnpm exec playwright install chromium
+      # The "Open in browser" journey signs a Chromium tab in. On Linux,
+      # --with-deps also installs the system libraries it and Electron load.
+      - run: pnpm exec playwright install --with-deps chromium
 
       # Landing commits a task's files with the person's git identity.
       - run: |
           git config --global user.name "Loom CI"
           git config --global user.email "ci@loom.invalid"
 
-      - run: pnpm e2e
+      # What Electron loads, and Xvfb, its display; named rather than trusted
+      # to be on the runner image.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libxss1 libnotify4
+
+      # Ubuntu 24.04's AppArmor rules keep Electron from making the user
+      # namespace its sandbox needs. The deb makes chrome-sandbox setuid root
+      # (stack-and-tooling.md, "Packaging"); so does this, for the Electron
+      # the tests launch. Never --no-sandbox.
+      - if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        # The electron package downloads its binary on first require, and
+        # says so on stdout; so download first, then name the file.
+        run: |
+          node -e 'require("electron")'
+          sandbox="$(node -p 'require("node:path").dirname(require.resolve("electron/package.json"))')/dist/chrome-sandbox"
+          sudo chown root:root "$sandbox"
+          sudo chmod 4755 "$sandbox"
+
+      - if: runner.os == 'Windows'
+        run: pnpm e2e
+
+      # Electron needs a display; Xvfb is one.
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum pnpm e2e
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.os }}
           path: test-results/
           retention-days: 7
 

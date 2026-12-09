@@ -110,7 +110,8 @@ test("killing the server mid-Session, then pressing Resume, continues the same c
   await startChat(window, "resuming", "hang on");
   await expect.poll(() => counted(window)).toBeGreaterThanOrEqual(10);
 
-  process.kill(await serverPid(app));
+  // SIGKILL: a crash. On POSIX the default SIGTERM is a clean stop.
+  process.kill(await serverPid(app), "SIGKILL");
   // Electron starts the server again; the Chat comes back cut off.
   const banner = window.getByRole("status", { name: "Interrupted" });
   await expect(banner).toBeVisible({ timeout: 15_000 });

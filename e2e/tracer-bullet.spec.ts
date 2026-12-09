@@ -35,7 +35,8 @@ test("the window holds no Node and no secret", async ({ window }) => {
 test("a crashed server comes back and the window reconnects", async ({ app, window }) => {
   await openTicks(window);
   await expect.poll(() => tickCount(window)).toBeGreaterThan(0);
-  process.kill(await serverPid(app));
+  // SIGKILL: a crash. On POSIX the default SIGTERM is a clean stop.
+  process.kill(await serverPid(app), "SIGKILL");
   await expect(window.getByTestId("live-status")).toHaveText("reconnecting…");
   await expect(window.getByTestId("live-status")).toHaveText("live", { timeout: 15_000 });
   const resumed = await tickCount(window);

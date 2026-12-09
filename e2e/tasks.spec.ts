@@ -67,7 +67,10 @@ test("setup output shows on the task, and closing asks before discarding changes
   const commands = window.getByRole("form", { name: "Commands" });
   await commands.getByRole("textbox", { name: "Setup command" }).fill(
     // Prints, then takes about two seconds, so the output shows before the agent starts.
-    "echo setting things up && ping -n 3 127.0.0.1 >nul",
+    // The setup command runs in cmd.exe on Windows and /bin/sh elsewhere.
+    process.platform === "win32"
+      ? "echo setting things up && ping -n 3 127.0.0.1 >nul"
+      : "echo setting things up && sleep 2",
   );
   await commands.getByRole("button", { name: "Save commands" }).click();
   await expect(window.getByText("Commands saved")).toBeVisible();

@@ -48,7 +48,7 @@ function ReadyReviewDiff({
   // Suspends only while Monaco is first being set up.
   if (!peekMonaco()) use(monacoReady());
   const theme = useDocumentTheme();
-  // Busy until the editor has mounted, for fixtures and tests that wait on it.
+  // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
 
   useEffect(() => {

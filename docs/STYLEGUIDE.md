@@ -85,8 +85,13 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 
 ## Checking your work
 
-- Put a `*.fixture.tsx` beside the component, run
-  `pnpm fixtures:shot <id> --theme both`, and look at both PNGs.
+- Put a `*.stories.tsx` beside the component, with a story for each state it
+  can reach (`docs/decisions/ui-and-editor.md`, Stories).
+- Run `pnpm exec vitest --project "storybook*" run <file>`: it renders each
+  story in light and soft dark, runs its play function, and fails on any axe
+  violation, colour contrast included.
+- Run `pnpm stories:shot <component id> --theme both` and look at both PNGs.
+  `pnpm stories:shot --list` prints the ids; `--viewport 390x844` is a phone.
 - A component that loads after first paint marks itself `aria-busy="true"`
-  until it is ready, so fixtures and tests wait for it.
+  until it is ready, so stories, shots and tests wait for it.
 - `pnpm check` runs the design lint and the contrast test.

@@ -20,8 +20,8 @@
       {
         "patterns": [
           {
-            "group": ["**/*.fixture", "**/*.fixture.tsx"],
-            "message": "Fixtures are dev-only; the explorer finds them with import.meta.glob."
+            "group": ["**/*.stories", "**/*.stories.tsx"],
+            "message": "Stories are dev-only; Storybook finds them by the globs in .storybook/main.ts."
           }
         ]
       }

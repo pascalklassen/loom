@@ -6,5 +6,6 @@
     "jsx": "react-jsx"
   },
   "include": ["src"],
+  "exclude": ["src/**/*.stories.tsx"],
   "references": [{ "path": "../../packages/contract" }, { "path": "../../packages/ui" }]
 }

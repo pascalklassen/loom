@@ -7,6 +7,7 @@
     { "path": "apps/server" },
     { "path": "apps/cli" },
     { "path": "apps/web" },
+    { "path": "apps/web/tsconfig.storybook.json" },
     { "path": "apps/desktop" },
     { "path": "tsconfig.tools.json" }
   ]

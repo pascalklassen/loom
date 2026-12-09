@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    // The ui kit's stories live beside its components, outside this folder.
+    "rootDir": "../..",
+    "tsBuildInfoFile": "${configDir}/.tsbuild/storybook.tsbuildinfo"
+  },
+  "include": [
+    // Named one by one: TypeScript skips dot folders in include patterns.
+    ".storybook/main.ts",
+    ".storybook/preview.tsx",
+    ".storybook/story-data.ts",
+    "src/**/*.stories.tsx",
+    "../../packages/ui/src/**/*.stories.tsx"
+  ],
+  "references": [
+    { "path": "./tsconfig.json" },
+    { "path": "../../packages/contract" },
+    { "path": "../../packages/ui" }
+  ]
+}

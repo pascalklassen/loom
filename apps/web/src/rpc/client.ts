@@ -12,7 +12,7 @@ import { ReconnectingSocket } from "./reconnecting-socket.ts";
 const httpLink = new HttpLink({ url: new URL("/rpc", location.href).href });
 
 // Opened by the first subscription, so a page that never subscribes (a
-// fixture, say) never connects.
+// story, say) never connects.
 let webSocketLink: WebSocketLink<object> | undefined;
 let socketTarget: ReconnectingSocket | undefined;
 function subscriptionLink(): WebSocketLink<object> {

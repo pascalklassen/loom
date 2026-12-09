@@ -1,0 +1,59 @@
+// First: configures zod before any imported module builds a schema (as in main.tsx).
+import "../src/zod-config.ts";
+import "@loom/ui/styles.css";
+import { definePreview } from "@storybook/tanstack-react";
+import addonA11y from "@storybook/addon-a11y";
+import addonDocs from "@storybook/addon-docs";
+import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
+import { sampleTranscripts } from "../src/chats/chat-samples.ts";
+import { storyQueryClient } from "./story-data.ts";
+
+/** Set by the Vitest projects, which run every story in each theme; unset in the UI. */
+declare const LOOM_STORY_THEME: "light" | "dark" | undefined;
+const startingTheme = typeof LOOM_STORY_THEME === "undefined" ? "light" : LOOM_STORY_THEME;
+
+export default definePreview({
+  addons: [addonA11y(), addonDocs(), addonThemes()],
+  // A fresh, seeded cache and transcript store per story, so no story talks to a server.
+  loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
+  decorators: [
+    (Story, { loaded }) => (
+      <QueryClientProvider client={loaded.queryClient}>
+        <TranscriptStoreContext value={loaded.transcripts}>
+          <Story />
+        </TranscriptStoreContext>
+      </QueryClientProvider>
+    ),
+    // applyDocumentTheme puts `light` or `dark` on <html>; tokens.css keys off `.dark`.
+    withThemeByClassName({ themes: { light: "light", dark: "dark" }, defaultTheme: startingTheme }),
+  ],
+  parameters: {
+    // An axe violation fails the story's test, in `pnpm test` and in the UI's test runner.
+    a11y: { test: "error" },
+    controls: {
+      matchers: {
+        color: /(background|color)$/i,
+        date: /Date$/i,
+      },
+    },
+    backgrounds: {
+      options: {
+        background: { name: "background", value: "var(--background)" },
+        card: { name: "card", value: "var(--card)" },
+        sidebar: { name: "sidebar", value: "var(--sidebar)" },
+        muted: { name: "muted", value: "var(--muted)" },
+      },
+    },
+    tanstack: {
+      router: {
+        // The app's routes read the QueryClient from router context (routes/__root.tsx).
+        context: ({ storyContext }: { storyContext: { loaded: Record<string, unknown> } }) => ({
+          queryClient: storyContext.loaded.queryClient,
+        }),
+      },
+    },
+  },
+  initialGlobals: { backgrounds: { value: "background" } },
+});

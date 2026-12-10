@@ -1,9 +1,13 @@
 name: check
 
+# main and dev, and every PR into them (docs/decisions/branches.md). A
+# feature branch gets CI when its PR opens; until then, `pnpm check`.
 on:
   push:
-    branches: ["**"]
+    branches: [main, dev]
   pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
 
 permissions:
   contents: read

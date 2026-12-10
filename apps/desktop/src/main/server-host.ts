@@ -117,6 +117,13 @@ export class ServerHost {
     return reply.reason;
   }
 
+  /** The person's GitHub token from gh, or null; kept by the caller in memory only. */
+  async githubToken(): Promise<string | null> {
+    const reply = await this.#request("github-token");
+    if (reply.type !== "github-token") throw new Error("The server answered something else");
+    return reply.token;
+  }
+
   #request(type: HostToServer["type"]): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));

@@ -108,6 +108,7 @@ async function run(): Promise<void> {
   app.on("before-quit", () => shellUi.tray.destroy());
   updater = startUpdater({
     busy: () => server.busy(),
+    githubToken: () => server.githubToken(),
     onReady: (version) => shellUi.setUpdateReady(version),
   });
 

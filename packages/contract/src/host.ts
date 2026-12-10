@@ -11,6 +11,12 @@ export const serverToHost = z.discriminatedUnion("type", [
   z.object({ type: z.literal("refused"), reason: z.string() }),
   /** Why a restart now would cut work off, or null when nothing would be. */
   z.object({ type: z.literal("busy"), requestId: z.string(), reason: z.string().nullable() }),
+  /** The person's GitHub token from `gh auth token`, or null when gh has none. */
+  z.object({
+    type: z.literal("github-token"),
+    requestId: z.string(),
+    token: z.string().nullable(),
+  }),
 ]);
 export type ServerToHost = z.infer<typeof serverToHost>;
 
@@ -19,6 +25,9 @@ export const hostToServer = z.discriminatedUnion("type", [
   z.object({ type: z.literal("login-code"), requestId: z.string() }),
   /** Asks whether work is under way, before an update restarts the app. */
   z.object({ type: z.literal("busy"), requestId: z.string() }),
+  /** Asks for the person's GitHub token, for the updater to read the private
+   * releases (docs/decisions/stack-and-tooling.md, "Packaging"). */
+  z.object({ type: z.literal("github-token"), requestId: z.string() }),
 ]);
 export type HostToServer = z.infer<typeof hostToServer>;
 

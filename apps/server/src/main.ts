@@ -25,6 +25,7 @@ import { hostToServer, publicOriginProblem, type ServerToHost } from "@loom/cont
 import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
 import { defaultDataDir } from "./data-dir.ts";
 import { InterruptPolicy } from "./interrupt.ts";
+import { githubToken } from "./git/github-token.ts";
 import { adoptLoginShellPath } from "./login-shell.ts";
 import { startLoomServer } from "./server.ts";
 import { DataDirInUseError } from "./server-file.ts";
@@ -117,6 +118,9 @@ const onHostMessage = (data: unknown) => {
     send({ type: "login-code", requestId: message.data.requestId, code });
   } else if (message.data.type === "busy") {
     send({ type: "busy", requestId: message.data.requestId, reason: server.busy() });
+  } else if (message.data.type === "github-token") {
+    const { requestId } = message.data;
+    void githubToken().then((token) => send({ type: "github-token", requestId, token }));
   }
 };
 

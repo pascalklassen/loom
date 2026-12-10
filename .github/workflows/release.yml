@@ -4,7 +4,9 @@ name: release
 #
 # 1. pnpm check, then package the NSIS installer.
 # 2. Install it silently and run the golden journey against the installed
-#    build. A red journey stops here: nothing is released.
+#    build. A red journey stops here: nothing is released. The `linux` job
+#    does the same with the deb (plan step 7.5), and the release waits for
+#    it; its files join the release in plan step 7.7.
 # 3. Create the release as a draft, with the installer, its blockmap and
 #    latest.yml, which electron-updater reads.
 # 4. Download the draft's assets and check them against latest.yml.
@@ -30,7 +32,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dry-run' }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - run: pnpm install --frozen-lockfile
+
+      # Electron needs a display; Xvfb is one. The deb brings what Electron loads.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth
+
+      # Landing commits a task's files with the person's git identity.
+      - run: |
+          git config --global user.name "Loom CI"
+          git config --global user.email "ci@loom.invalid"
+
+      - name: Version from the tag
+        run: |
+          version="${VERSION#v}"
+          if [ "$DRY_RUN" != "true" ] && ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "A release tag is vX.Y.Z, not $VERSION" >&2
+            exit 1
+          fi
+          echo "LOOM_VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: pnpm check
+
+      - name: Package
+        run: pnpm package --version "$LOOM_VERSION"
+
+      - name: Install the build
+        run: |
+          sudo apt-get install -y "./apps/desktop/release/Loom_${LOOM_VERSION}_amd64.deb"
+          test -x /opt/Loom/loom || { echo "No /opt/Loom/loom" >&2; exit 1; }
+          test -x /opt/Loom/resources/server/loom-job ||
+            { echo "loom-job isn't beside the server, outside the archive" >&2; exit 1; }
+          [ "$(readlink /usr/bin/loom)" = /opt/Loom/resources/bin/loom ] ||
+            { echo "/usr/bin/loom isn't the loom command" >&2; exit 1; }
+          echo "LOOM_E2E_APP=/opt/Loom/loom" >> "$GITHUB_ENV"
+
+      - name: Golden journey against the installed build
+        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/golden-journey.spec.ts
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-journey-results-linux
+          path: test-results/
+          retention-days: 7
+
   release:
+    # A red journey on Linux releases nothing either.
+    needs: linux
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:

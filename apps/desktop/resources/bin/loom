@@ -1,0 +1,7 @@
+#!/bin/sh
+# The `loom` command on Linux (plan step 7.5), as loom.cmd is on Windows:
+# Loom's own binary run as Node, with the command's bundle beside the server
+# and the web build in resources. /usr/bin/loom links here, so the link is
+# followed to find the install.
+here=$(dirname "$(readlink -f "$0")")
+ELECTRON_RUN_AS_NODE=1 exec "$here/../../loom" "$here/../cli/loom.mjs" "$@"

@@ -11,20 +11,25 @@ const packageDirs = ["apps", "packages"].flatMap((group) =>
 
 export default defineConfig({
   test: {
-    projects: packageDirs.map((root) => {
-      const { name } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
-        name: string;
-      };
-      return {
-        test: {
-          name,
-          root,
-          environment: "node",
-          include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-          // The server starts every child through native/loom-job.
-          globalSetup: name === "@loom/server" ? [resolve("tools/scripts/loom-job.mjs")] : [],
-        },
-      };
-    }),
+    projects: [
+      ...packageDirs.map((root) => {
+        const { name } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
+          name: string;
+        };
+        return {
+          test: {
+            name,
+            root,
+            environment: "node",
+            include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+            // The server starts every child through native/loom-job.
+            globalSetup: name === "@loom/server" ? [resolve("tools/scripts/loom-job.mjs")] : [],
+          },
+        };
+      }),
+      // Every Storybook story as a browser test, in each theme.
+      "apps/web/vitest.config.ts",
+      "apps/web/vitest.storybook-dark.config.ts",
+    ],
   },
 });

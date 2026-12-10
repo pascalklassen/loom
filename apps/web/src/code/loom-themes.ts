@@ -46,6 +46,10 @@ function theme(mode: "light" | "dark"): ThemeRegistration {
       "diffEditor.insertedLineBackground": palette.insertedLine,
       "diffEditor.removedLineBackground": palette.deletedLine,
       "diffEditor.diagonalFill": palette.border,
+      // @pierre/diffs takes its added and removed colours (the +1 −1 counts, the
+      // change bars, the line tints) from these; its own red fails WCAG AA.
+      "gitDecoration.addedResourceForeground": palette.inserted,
+      "gitDecoration.deletedResourceForeground": palette.deleted,
       // Brackets read as punctuation, as in code blocks, even where Monaco
       // colours bracket pairs by depth.
       ...Object.fromEntries(

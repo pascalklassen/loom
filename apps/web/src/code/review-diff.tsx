@@ -48,8 +48,44 @@ function ReadyReviewDiff({
   // Suspends only while Monaco is first being set up.
   if (!peekMonaco()) use(monacoReady());
   const theme = useDocumentTheme();
-  // Busy until the editor has mounted, for fixtures and tests that wait on it.
+  // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
+
+  // On unmount @monaco-editor/react disposes both models before the diff
+  // editor, and Monaco throws "TextModel got disposed before DiffEditorWidget
+  // model got reset". This cleanup runs first (React unmounts parents before
+  // children): it detaches the models and disposes them, so the library finds
+  // none and disposes only the editor.
+  useEffect(() => {
+    if (!diffEditor) return;
+    return () => {
+      const models = diffEditor.getModel();
+      diffEditor.setModel(null);
+      models?.original.dispose();
+      models?.modified.dispose();
+    };
+  }, [diffEditor]);
+
+  // Each side's text input needs a name (axe: aria-input-field-name). Monaco
+  // 0.58 resets both to "" on its own options updates (right after it is
+  // built, and when it switches between side by side and one column), and
+  // `originalAriaLabel` / `modifiedAriaLabel` don't survive them. So each
+  // inner editor gets its name back whenever its configuration changes.
+  useEffect(() => {
+    if (!diffEditor) return;
+    const named = [
+      [diffEditor.getOriginalEditor(), `Original ${path}`],
+      [diffEditor.getModifiedEditor(), `Changed ${path}`],
+    ] as const;
+    const subscriptions = named.map(([side, label]) => {
+      const name = () => {
+        if (side.getRawOptions().ariaLabel !== label) side.updateOptions({ ariaLabel: label });
+      };
+      name();
+      return side.onDidChangeConfiguration(name);
+    });
+    return () => subscriptions.forEach((subscription) => subscription.dispose());
+  }, [diffEditor, path]);
 
   useEffect(() => {
     if (!diffEditor || !onSelectLines) return;

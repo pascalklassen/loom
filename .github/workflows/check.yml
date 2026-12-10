@@ -39,6 +39,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # pnpm test renders every story in headless Chromium (Storybook's Vitest
+      # projects); on Linux, --with-deps also installs the libraries it loads.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+
       - run: pnpm check
 
   # The desktop journeys on both desktop platforms (plan step 7.2).
@@ -103,6 +107,33 @@ jobs:
         with:
           name: e2e-results-${{ matrix.os }}
           path: test-results/
+          retention-days: 7
+
+  # Every story, in both themes, against its reference image, in the container
+  # the references were taken in (docs/decisions/ui-and-editor.md, "Visual
+  # regression"). `pnpm screenshots` is the same run locally.
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Node built-ins only; pnpm installs inside the container.
+      - run: node tools/scripts/screenshots.mjs
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: |
+            .cache/screenshots/light/
+            .cache/screenshots/dark/
+          include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 7
 
   # The golden journey in a browser against the Docker image, with the fake

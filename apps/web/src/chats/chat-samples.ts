@@ -1,4 +1,4 @@
-// Sample Chats for fixtures: Sessions, and a Transcript that shows every kind
+// Sample Chats for stories and tests: Sessions, and a Transcript that shows every kind
 // of row, served by a transcript store that needs no server.
 
 import type { Session, SessionSnapshot, TranscriptEntry, TranscriptEvent } from "@loom/contract";

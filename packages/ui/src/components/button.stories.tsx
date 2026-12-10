@@ -1,0 +1,95 @@
+import { GitBranch, Plus, Trash2 } from "lucide-react";
+import { expect, fn, waitFor } from "storybook/test";
+import preview from "../../../../apps/web/.storybook/preview.tsx";
+import { Button } from "./button.tsx";
+
+const meta = preview.meta({
+  component: Button,
+  tags: ["ai-generated"],
+  args: { children: "Create project", onClick: fn() },
+});
+
+export const Default = meta.story({
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Create project" }));
+    await expect(args.onClick).toHaveBeenCalledOnce();
+  },
+});
+
+export const Secondary = meta.story({ args: { variant: "secondary" } });
+
+export const Outline = meta.story({ args: { variant: "outline", children: "Checkout" } });
+
+export const Ghost = meta.story({ args: { variant: "ghost", children: "Cancel" } });
+
+export const Destructive = meta.story({
+  args: { variant: "destructive", children: "Remove worktree" },
+});
+
+export const Link = meta.story({
+  args: { variant: "link", children: "Open in browser" },
+});
+
+export const WithIcon = meta.story({
+  args: {
+    children: (
+      <>
+        <Plus />
+        New task
+      </>
+    ),
+  },
+});
+
+export const Small = meta.story({ args: { size: "sm", variant: "outline", children: "Commit" } });
+
+export const IconOnly = meta.story({
+  args: { size: "icon", variant: "ghost", "aria-label": "Delete", children: <Trash2 /> },
+});
+
+export const Disabled = meta.story({
+  args: { disabled: true },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Create project" })).toBeDisabled();
+  },
+});
+
+/** Every size side by side, as the old fixture showed them. */
+export const Sizes = meta.story({
+  render: () => (
+    <div className="flex flex-col gap-3">
+      {(["xs", "sm", "answer", "default", "lg"] as const).map((size) => (
+        <div key={size} className="flex items-center gap-2">
+          <span className="w-24 text-2xs text-muted-foreground">{size}</span>
+          <Button size={size} variant="outline">
+            <GitBranch />
+            Checkout
+          </Button>
+          <Button size={size}>Commit</Button>
+        </div>
+      ))}
+      <div className="flex items-center gap-2">
+        <span className="w-24 text-2xs text-muted-foreground">icon</span>
+        {(["icon-xs", "icon-sm", "icon", "icon-lg"] as const).map((size) => (
+          <Button key={size} size={size} variant="ghost" aria-label="Delete">
+            <Trash2 />
+          </Button>
+        ))}
+      </div>
+    </div>
+  ),
+});
+
+export const CssCheck = meta.story({
+  // The expected value is the light theme's, so the dark test run checks it in light too.
+  globals: { theme: "light" },
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Create project" });
+    // The default variant is bg-primary, --primary in tokens.css (light): fails if
+    // the ui kit's stylesheet or Tailwind did not load.
+    // waitFor: the theme decorator swaps the <html> class after the first render.
+    await waitFor(() =>
+      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.53 0.1 168)"),
+    );
+  },
+});

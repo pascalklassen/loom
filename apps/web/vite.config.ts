@@ -5,7 +5,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
 
 const serverPort = Number(process.env.LOOM_SERVER_PORT ?? 7420);
 const target = `http://127.0.0.1:${serverPort}`;
@@ -15,7 +15,6 @@ export default defineConfig({
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react({ compiler: { target: "19" } }),
     tailwindcss(),
-    fixturesPage(),
   ],
   server: {
     host: "localhost",
@@ -31,19 +30,3 @@ export default defineConfig({
   },
   build: { outDir: "dist", emptyOutDir: true },
 });
-
-/** Dev only: serves the fixture explorer (fixtures.html) at /fixtures. */
-function fixturesPage(): Plugin {
-  return {
-    name: "loom-fixtures-page",
-    apply: "serve",
-    configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        if (req.url === "/fixtures" || req.url?.startsWith("/fixtures?")) {
-          req.url = req.url.replace("/fixtures", "/fixtures.html");
-        }
-        next();
-      });
-    },
-  };
-}

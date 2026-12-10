@@ -121,7 +121,7 @@ function ClosedNote({ task }: { task: Task }) {
                 href={landing.prUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-primary underline-offset-4 hover:underline"
+                className="text-link underline-offset-4 hover:underline"
               >
                 {landing.prUrl}
               </a>

@@ -56,9 +56,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # pnpm test renders every story in headless Chromium (Storybook's Vitest
-      # projects); on Linux, --with-deps also installs the libraries it loads.
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      # The stories use headless Chromium. Only Linux needs system libraries.
+      - if: runner.os == 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright install --with-deps --only-shell chromium
 
       - run: pnpm check
 

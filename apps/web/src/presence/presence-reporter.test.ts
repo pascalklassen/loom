@@ -124,3 +124,13 @@ test("the desktop window reports the computer's idle time and lock", async () =>
   await settle();
   expect(sent.at(-1)).toMatchObject({ locked: true });
 });
+
+test("where the system can't tell its idle time, the window counts its own input", async () => {
+  start({ read: async () => ({ idleMs: null, locked: false }), onChange: () => () => {} });
+  await settle();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(sent.at(-1)).toMatchObject({ idleMs: 60_000 });
+  window.dispatchEvent(new KeyboardEvent("keydown"));
+  await settle();
+  expect(sent.at(-1)).toMatchObject({ idleMs: 0 });
+});

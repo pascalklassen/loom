@@ -20,6 +20,7 @@ import {
 const doctorCheckIds = doctorCheckId.options;
 import { claudeCommand, findClaudeExecutable } from "../agents/claude/claude-cli.ts";
 import { CommandError, runGh, runGit } from "../git/git-runner.ts";
+import type { PathSource } from "../login-shell.ts";
 import { isInsideOrSame } from "../paths.ts";
 import {
   encodePowerShell,
@@ -44,6 +45,8 @@ export interface DoctorDeps {
   publicOrigins?: readonly string[];
   /** The public origins in Settings, which apply at the next start. */
   storedPublicOrigins?: () => readonly string[];
+  /** Where children's PATH came from (login-shell.ts). */
+  pathSource?: PathSource;
   /** Runs `tailscale`; tests stand in for it. */
   tailscale?: (args: readonly string[]) => Promise<HostResult>;
   now?: () => number;
@@ -100,6 +103,8 @@ export class Doctor {
         return this.#worktreeRoot();
       case "defender":
         return this.#defender();
+      case "path":
+        return Promise.resolve(this.#path());
       case "remote-access":
         return checkRemoteAccess({
           port: this.#deps.port?.() ?? 0,
@@ -272,6 +277,32 @@ export class Doctor {
           .filter(Boolean)
           .join(" ") + " Deep folders such as node_modules can then fail in a Worktree.",
       fix: steps.join(" "),
+    });
+  }
+
+  #path(): DoctorCheck {
+    const title = "PATH";
+    const source = this.#deps.pathSource ?? { from: "own", why: null };
+    const path = process.env.PATH ?? "";
+    if (source.from === "login-shell") {
+      return pass({
+        id: "path",
+        title,
+        detail: `From your login shell, ${source.shell}, then Loom's own: ${path}`,
+      });
+    }
+    if (source.why === null) {
+      return skip({
+        id: "path",
+        title,
+        detail: `Loom uses the PATH it was started with: ${path}`,
+      });
+    }
+    return fail({
+      id: "path",
+      title,
+      detail: `Loom couldn't read the PATH your shell sets up (${source.why}), so it uses the one it was started with: ${path}`,
+      fix: "Check that your shell's startup files finish quickly when run without a terminal, then restart Loom. Until then, a command your shell finds may be missing here.",
     });
   }
 

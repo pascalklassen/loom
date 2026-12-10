@@ -5,7 +5,7 @@
 export type Capability = "folderPicker" | "systemPresence";
 
 interface SystemPresence {
-  idleMs: number;
+  idleMs: number | null;
   locked: boolean;
 }
 

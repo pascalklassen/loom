@@ -6,8 +6,9 @@ import { BrowserWindow, dialog, ipcMain, powerMonitor, type IpcMainInvokeEvent }
 
 /** What the window reports as its presence (docs/decisions/notifications.md). */
 interface SystemPresence {
-  /** Milliseconds since the last input anywhere on the computer. */
-  idleMs: number;
+  /** Milliseconds since the last input anywhere on the computer; null when
+   * the system can't tell, and the page counts its own input instead. */
+  idleMs: number | null;
   /** The screen is locked or the computer is going to sleep. */
   locked: boolean;
 }
@@ -27,8 +28,18 @@ export function installHostCapabilities(origin: () => string): void {
   // page reports them to the server like any client.
   let locked = false;
   let asleep = false;
+  // On Linux, idle time depends on the desktop: where it can't be read,
+  // Electron says 0 seconds forever, which would count the person present
+  // for good. It counts whole seconds, so a working one reads above 0 after
+  // any quiet second; until it has, it isn't trusted.
+  let idleReadable = process.platform !== "linux";
+  const idleMs = (): number | null => {
+    const seconds = powerMonitor.getSystemIdleTime();
+    if (seconds > 0) idleReadable = true;
+    return idleReadable ? seconds * 1000 : null;
+  };
   const read = (): SystemPresence => ({
-    idleMs: powerMonitor.getSystemIdleTime() * 1000,
+    idleMs: idleMs(),
     locked: locked || asleep || powerMonitor.getSystemIdleState(1) === "locked",
   });
   ipcMain.handle("loom:system-presence", (event) => {

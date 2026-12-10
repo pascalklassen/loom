@@ -115,6 +115,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         "defender",
         "gh",
         "git",
+        "path",
         "tailscale",
         "remote",
         "phone",

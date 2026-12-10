@@ -152,6 +152,8 @@ function createWindow(origin: () => string): BrowserWindow {
     width: 1200,
     height: 800,
     title: "Loom",
+    // Windows takes the window's icon from the executable; Linux needs it named.
+    ...(process.platform === "linux" ? { icon: appIcon() } : {}),
     ...(offScreen ? { x: -20_000, y: -20_000, show: false, skipTaskbar: true } : {}),
     webPreferences: {
       contextIsolation: true,
@@ -173,6 +175,13 @@ function createWindow(origin: () => string): BrowserWindow {
     return { action: "deny" };
   });
   return window;
+}
+
+/** The app's icon, from the web build's: installed beside it, else in the checkout. */
+function appIcon(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, "web", "icons", "icon-512.png")
+    : join(import.meta.dirname, "..", "..", "..", "web", "public", "icons", "icon-512.png");
 }
 
 /** In dev, Vite may still be starting; keep trying until the page loads. */

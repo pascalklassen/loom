@@ -101,6 +101,7 @@ test("every check reports pass, fail or skip, and every failure has a fix", asyn
     "long-paths",
     "worktree-root",
     "defender",
+    "path",
     "remote-access",
   ]);
   for (const check of report.checks) {

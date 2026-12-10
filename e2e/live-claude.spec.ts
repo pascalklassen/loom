@@ -28,8 +28,19 @@ test.setTimeout(300_000);
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const chatState = (page: Page) => page.getByRole("main").getByTestId("chat-state");
 
-/** Running claude.exe processes, by pid. */
+/** Running Claude Code processes, by pid. */
 function claudeProcesses(): Set<string> {
+  if (process.platform !== "win32") {
+    // The native CLI's process is named `claude`.
+    const listing = execFileSync("ps", ["-eo", "pid=,comm="], { encoding: "utf8" });
+    return new Set(
+      listing
+        .split("\n")
+        .map((line) => line.trim().split(/\s+/))
+        .filter(([, name]) => name === "claude")
+        .map(([pid]) => pid ?? ""),
+    );
+  }
   const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq claude.exe", "/NH", "/FO", "CSV"], {
     encoding: "utf8",
   });

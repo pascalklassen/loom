@@ -6,12 +6,14 @@
 // decides what that means.
 //
 // The desktop window reads input anywhere on the computer, and the lock, from
-// its host (`system`); a browser counts input in its own page.
+// its host (`system`); a browser counts input in its own page, and so does the
+// desktop window where the system can't tell its idle time.
 
 import { presenceHeartbeatMs, type PresenceReport } from "@loom/contract";
 
 export interface SystemPresence {
-  idleMs: number;
+  /** Null when the system can't tell (some Linux desktops). */
+  idleMs: number | null;
   locked: boolean;
 }
 
@@ -42,7 +44,10 @@ export function startPresenceReporter(deps: PresenceReporterDeps): () => void {
     await deps
       .send({
         visible: visible(),
-        idleMs: Math.max(0, Math.round(system ? Math.min(system.idleMs, pageIdle) : pageIdle)),
+        idleMs: Math.max(
+          0,
+          Math.round(system?.idleMs == null ? pageIdle : Math.min(system.idleMs, pageIdle)),
+        ),
         locked: system?.locked ?? false,
         showing: [...deps.showing.current()],
       })

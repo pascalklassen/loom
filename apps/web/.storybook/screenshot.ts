@@ -14,6 +14,9 @@ afterEach(async (context) => {
   const { storyId } = task.meta as { storyId?: string };
   // A story that already failed has nothing worth comparing.
   if (storyId === undefined || (task.result?.errors?.length ?? 0) > 0) return;
+  // Design variants are throwaway (the design-variants skill): no references.
+  const { story } = context as { story?: { tags?: string[] } };
+  if (story?.tags?.includes("prototype")) return;
 
   await document.fonts.ready;
   // What loads after first paint marks itself busy until it is ready. A story

@@ -12,7 +12,8 @@ current phase and how to work it.
 ## UI work
 
 Before building or changing a screen, a component or its copy, read
-`docs/STYLEGUIDE.md`.
+`docs/STYLEGUIDE.md`. When what it should look like is still open, design it
+as three variants first: `/design-variants`.
 
 ## Before you change something, read its decision
 

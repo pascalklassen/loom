@@ -1,12 +1,14 @@
 name: check
 
-# main and dev, and every PR into them (docs/decisions/branches.md). A
-# feature branch gets CI when its PR opens; until then, `pnpm check`.
+# Pushes to dev, and every PR into dev (docs/decisions/branches.md). A
+# feature branch gets CI when its PR opens; until then, `pnpm check`. The PR
+# from dev into main needs no run of its own: its head is dev's, which the
+# push run checked, and main's required checks match by commit.
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
-    branches: [main, dev]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:

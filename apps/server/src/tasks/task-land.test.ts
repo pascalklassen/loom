@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { callerAllowed, contract, type Task } from "@loom/contract";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
 import { runGit } from "../git/git-runner.ts";
@@ -20,6 +20,11 @@ import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
 import { Tasks } from "./tasks.ts";
+
+// Each test makes a repository and its origin and lands through a dozen git
+// calls: about 3.5 s on a Windows runner, and past 5 s on a busy one, where a
+// timed-out setup then ran into the next test's (CI run 48634437895).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let dataDir: string;
 let repoDir: string;

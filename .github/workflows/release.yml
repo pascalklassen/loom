@@ -1,18 +1,20 @@
 name: release
 
-# A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 (plan steps 5.8 and 5.9):
+# A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 and Linux x64 (plan steps
+# 5.8, 5.9 and 7.7):
 #
-# 1. pnpm check, then package the NSIS installer.
-# 2. Install it silently and run the golden journey against the installed
-#    build. A red journey stops here: nothing is released. The `linux` job
-#    does the same with the deb (plan step 7.5), and the release waits for
-#    it; its files join the release in plan step 7.7.
-# 3. Create the release as a draft, with the installer, its blockmap and
-#    latest.yml, which electron-updater reads.
-# 4. Download the draft's assets and check them against latest.yml.
-# 5. Only then publish the release, which is when installed copies see it.
+# 1. `check`: pnpm check on both operating systems.
+# 2. `build`: on each, package the installer (NSIS, or the deb), install it,
+#    and run the golden journey against the installed build. Its files go
+#    up as a workflow artifact. A red journey on either releases nothing.
+# 3. `draft`: check every platform's files against its feed (latest.yml,
+#    latest-linux.yml), then create the release as a draft with all of them.
+# 4. `verify`: download the draft and check what came back the same way.
+# 5. `publish`: only then publish the release, which is when installed
+#    copies see it.
 #
-# Run by hand with dry_run, it does steps 1 and 2 only.
+# Run by hand with dry_run, it does steps 1 and 2 only; the built files stay
+# on the run as artifacts for a week.
 
 on:
   push:
@@ -31,13 +33,43 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dry-run' }}
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+
 jobs:
-  linux:
-    runs-on: ubuntu-latest
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm check
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows
+          - os: ubuntu-latest
+            platform: linux
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    env:
-      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dry-run' }}
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -50,7 +82,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # Electron needs a display; Xvfb is one. The deb brings what Electron loads.
-      - run: |
+      - if: runner.os == 'Linux'
+        run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth
 
@@ -60,6 +93,7 @@ jobs:
           git config --global user.email "ci@loom.invalid"
 
       - name: Version from the tag
+        shell: bash
         run: |
           version="${VERSION#v}"
           if [ "$DRY_RUN" != "true" ] && ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -68,72 +102,12 @@ jobs:
           fi
           echo "LOOM_VERSION=$version" >> "$GITHUB_ENV"
 
-      - run: pnpm check
-
       - name: Package
+        shell: bash
         run: pnpm package --version "$LOOM_VERSION"
 
       - name: Install the build
-        run: |
-          sudo apt-get install -y "./apps/desktop/release/Loom_${LOOM_VERSION}_amd64.deb"
-          test -x /opt/Loom/loom || { echo "No /opt/Loom/loom" >&2; exit 1; }
-          test -x /opt/Loom/resources/server/loom-job ||
-            { echo "loom-job isn't beside the server, outside the archive" >&2; exit 1; }
-          [ "$(readlink /usr/bin/loom)" = /opt/Loom/resources/bin/loom ] ||
-            { echo "/usr/bin/loom isn't the loom command" >&2; exit 1; }
-          echo "LOOM_E2E_APP=/opt/Loom/loom" >> "$GITHUB_ENV"
-
-      - name: Golden journey against the installed build
-        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/golden-journey.spec.ts
-
-      - if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-journey-results-linux
-          path: test-results/
-          retention-days: 7
-
-  release:
-    # A red journey on Linux releases nothing either.
-    needs: linux
-    runs-on: windows-latest
-    timeout-minutes: 45
-    permissions:
-      contents: write
-    env:
-      VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0-dry-run' }}
-      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - run: pnpm install --frozen-lockfile
-
-      # Landing commits a task's files with the person's git identity.
-      - run: |
-          git config --global user.name "Loom CI"
-          git config --global user.email "ci@loom.invalid"
-
-      - name: Version from the tag
-        shell: pwsh
-        run: |
-          $version = $env:VERSION -replace '^v', ''
-          if ($env:DRY_RUN -ne 'true' -and $version -notmatch '^\d+\.\d+\.\d+$') {
-            throw "A release tag is vX.Y.Z, not $env:VERSION"
-          }
-          "LOOM_VERSION=$version" >> $env:GITHUB_ENV
-
-      - run: pnpm check
-
-      - name: Package
-        run: pnpm package --version ${{ env.LOOM_VERSION }}
-
-      - name: Install the build
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $installer = "apps\desktop\release\Loom-Setup-$env:LOOM_VERSION.exe"
@@ -146,57 +120,112 @@ jobs:
           }
           "LOOM_E2E_APP=$target\Loom.exe" >> $env:GITHUB_ENV
 
+      - name: Install the build
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y "./apps/desktop/release/Loom_${LOOM_VERSION}_amd64.deb"
+          test -x /opt/Loom/loom || { echo "No /opt/Loom/loom" >&2; exit 1; }
+          test -x /opt/Loom/resources/server/loom-job ||
+            { echo "loom-job isn't beside the server, outside the archive" >&2; exit 1; }
+          [ "$(readlink /usr/bin/loom)" = /opt/Loom/resources/bin/loom ] ||
+            { echo "/usr/bin/loom isn't the loom command" >&2; exit 1; }
+          echo "LOOM_E2E_APP=/opt/Loom/loom" >> "$GITHUB_ENV"
+
       - name: Golden journey against the installed build
+        if: runner.os == 'Windows'
         run: pnpm exec playwright test e2e/golden-journey.spec.ts
+
+      - name: Golden journey against the installed build
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum pnpm exec playwright test e2e/golden-journey.spec.ts
 
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-journey-results
+          name: release-journey-results-${{ matrix.platform }}
           path: test-results/
           retention-days: 7
 
-      - name: Draft the release
-        if: env.DRY_RUN != 'true'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Gather the release files
+        shell: bash
         run: |
-          $dir = "apps\desktop\release"
-          gh release create "v$env:LOOM_VERSION" --draft --verify-tag `
-            --title "Loom $env:LOOM_VERSION" --generate-notes `
-            "$dir\Loom-Setup-$env:LOOM_VERSION.exe" `
-            "$dir\Loom-Setup-$env:LOOM_VERSION.exe.blockmap" `
-            "$dir\latest.yml"
+          dir=apps/desktop/release
+          mkdir release-files
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$dir/Loom-Setup-$LOOM_VERSION.exe" "$dir/Loom-Setup-$LOOM_VERSION.exe.blockmap" \
+              "$dir/latest.yml" release-files/
+          else
+            cp "$dir/Loom_${LOOM_VERSION}_amd64.deb" "$dir/latest-linux.yml" release-files/
+          fi
 
-      - name: Verify the draft's assets
-        if: env.DRY_RUN != 'true'
-        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.platform }}
+          path: release-files/
+          retention-days: 7
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    # A tag only, and never a dry run.
+    if: github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release-files
+          merge-multiple: true
+
+      - name: Check the built files against their feeds
+        run: node tools/scripts/verify-release.mjs release-files "${VERSION#v}"
+
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $check = Join-Path $env:RUNNER_TEMP "release-check"
-          gh release download "v$env:LOOM_VERSION" --dir $check
-          $installer = "Loom-Setup-$env:LOOM_VERSION.exe"
-          foreach ($name in @($installer, "$installer.blockmap", "latest.yml")) {
-            if (-not (Test-Path "$check\$name")) { throw "The draft lacks $name" }
-          }
-          $latest = Get-Content "$check\latest.yml" -Raw
-          if ($latest -notmatch "(?m)^version: $([regex]::Escape($env:LOOM_VERSION))\s*$") {
-            throw "latest.yml names another version"
-          }
-          $bytes = [IO.File]::ReadAllBytes("$check\$installer")
-          $sha = [Convert]::ToBase64String([Security.Cryptography.SHA512]::Create().ComputeHash($bytes))
-          if ($latest -notmatch "(?m)^sha512: $([regex]::Escape($sha))\s*$") {
-            throw "The downloaded installer's sha512 doesn't match latest.yml"
-          }
-          if ($latest -notmatch "(?m)size: $($bytes.Length)\s*$") {
-            throw "The downloaded installer's size doesn't match latest.yml"
-          }
-          "Verified $installer ($($bytes.Length) bytes) against latest.yml"
+          gh release create "$VERSION" --draft --verify-tag \
+            --title "Loom ${VERSION#v}" --generate-notes release-files/*
+
+  verify:
+    needs: draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Check the draft's files against their feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$VERSION" --dir "$RUNNER_TEMP/release-check"
+          node tools/scripts/verify-release.mjs "$RUNNER_TEMP/release-check" "${VERSION#v}"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Publish the release
-        if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "v${{ env.LOOM_VERSION }}" --draft=false
+        run: gh release edit "$VERSION" --draft=false

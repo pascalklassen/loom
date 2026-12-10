@@ -1,9 +1,10 @@
 // Every child the server starts runs as a process tree that it can end whole
-// (docs/decisions/agent-processes.md). On Windows each tree lives in its own
-// kill-on-close Job Object, made by the `loom-job` launcher; on POSIX in its own
-// process group. Ending a tree ends every process in it, detached and orphaned
-// ones included, so nothing a Session or a git call started keeps a Worktree's
-// files open.
+// (docs/decisions/agent-processes.md). Its root is the `loom-job` launcher:
+// on Windows it holds the tree in a kill-on-close Job Object, on Linux it is a
+// child subreaper that ends everything under it. Elsewhere (macOS, later) a
+// tree is a process group. Ending a tree ends every process in it, detached
+// and orphaned ones included, so nothing a Session or a git call started keeps
+// a Worktree's files open.
 //
 // A tree also ends, whole, when its root exits on its own, and when the server
 // dies.
@@ -42,8 +43,9 @@ export interface TreeRoot {
   child: ChildProcess;
   /** Ends every process in the tree at once. */
   endTree(): void;
-  /** The error for an exit that means the command never started, or null. */
-  startFailure(code: number | null): Error | null;
+  /** The error for an exit that means the command never started, or null.
+   * A launcher that reports it apart from the exit code answers later. */
+  startFailure(code: number | null): Error | null | Promise<Error | null>;
 }
 
 /**
@@ -91,22 +93,28 @@ export class TreeProcess extends EventEmitter<TreeEvents> {
         finish();
         this.emit("error", error);
       });
+      // Whether the exit means the command never started; `close` follows
+      // `exit`, so it waits on the same answer.
+      let failed: Promise<Error | null> = Promise.resolve(null);
       child.once("exit", (code, signal) => {
         // Members the root left behind go with it.
         root.endTree();
-        const failure = root.startFailure(code);
-        finish();
-        if (failure) {
-          this.emit("error", failure);
-          return;
-        }
-        this.#exitCode = code;
-        this.#signalCode = signal;
-        this.emit("exit", code, signal);
+        failed = Promise.resolve(root.startFailure(code)).catch(() => null);
+        void failed.then((failure) => {
+          finish();
+          if (failure) {
+            this.emit("error", failure);
+            return;
+          }
+          this.#exitCode = code;
+          this.#signalCode = signal;
+          this.emit("exit", code, signal);
+        });
       });
       child.once("close", (code, signal) => {
-        if (root.startFailure(code)) return;
-        this.emit("close", code, signal);
+        void failed.then((failure) => {
+          if (!failure) this.emit("close", code, signal);
+        });
       });
     });
   }

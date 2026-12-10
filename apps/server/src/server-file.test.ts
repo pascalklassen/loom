@@ -93,24 +93,30 @@ test("a release leaves another server's file alone", async () => {
   expect(await readServerFile(dataDir)).toMatchObject({ pid: 9999 });
 });
 
-test("a second server on the same data folder refuses to start, and says why", async () => {
-  const first = await spawnServer([], { dataDir });
-  try {
-    expect(await readServerFile(dataDir)).toMatchObject({
-      pid: first.child.pid,
-      port: first.port,
-      secret: first.secret,
-    });
-    await expect(spawnServer([], { dataDir })).rejects.toThrow(
-      /server refused: Another Loom server .* is using the data folder/,
-    );
-  } finally {
-    await first.stop();
-  }
-  // A stopped server leaves the folder free.
-  const second = await spawnServer([], { dataDir });
-  await second.stop();
-});
+// Three servers start in turn, which took over 5 s while the rest of the suite
+// kept the machine busy.
+test(
+  "a second server on the same data folder refuses to start, and says why",
+  { timeout: 20_000 },
+  async () => {
+    const first = await spawnServer([], { dataDir });
+    try {
+      expect(await readServerFile(dataDir)).toMatchObject({
+        pid: first.child.pid,
+        port: first.port,
+        secret: first.secret,
+      });
+      await expect(spawnServer([], { dataDir })).rejects.toThrow(
+        /server refused: Another Loom server .* is using the data folder/,
+      );
+    } finally {
+      await first.stop();
+    }
+    // A stopped server leaves the folder free.
+    const second = await spawnServer([], { dataDir });
+    await second.stop();
+  },
+);
 
 test("Ctrl+C stops at once when nothing would be cut off, else only when pressed twice", () => {
   let now = 0;

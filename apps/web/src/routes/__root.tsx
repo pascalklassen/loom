@@ -29,7 +29,7 @@ function Root() {
 function NotFound() {
   return (
     <PlaceholderPage title="Nothing here" note="This address doesn't name a place in Loom.">
-      <Link to="/projects" className="text-sm text-primary underline-offset-4 hover:underline">
+      <Link to="/projects" className="text-sm text-link underline-offset-4 hover:underline">
         Go to Projects
       </Link>
     </PlaceholderPage>

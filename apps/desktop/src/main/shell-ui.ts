@@ -67,6 +67,8 @@ export function installShellUi(actions: ShellActions): ShellUi {
       ]),
     );
   buildTrayMenu();
+  // Linux's AppIndicator trays send no click, and GNOME shows no tray at all,
+  // so every action is also in the tray's menu and the File menu.
   tray.on("click", () => actions.showWindow());
   return {
     tray,

@@ -167,7 +167,9 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await check.getByRole("button", { name: "Send to agent" }).click();
   await expect(transcript(window)).toContainText("failed with exit code 2");
   await expect(transcript(window)).toContainText("… 200 lines left out");
-  await expect(taskState(window)).toHaveText("Idle");
+  // The fake agent echoes the whole tail a chunk at a time; Windows' timers
+  // stretch each 5 ms pause to about 15 ms, which took over 5 s on a busy runner.
+  await expect(taskState(window)).toHaveText("Idle", { timeout: 20_000 });
 });
 
 test("a task lands on the base branch from the Land dialog, and closes", async ({

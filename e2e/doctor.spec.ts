@@ -12,8 +12,8 @@ const checkIds = [
   "worktree-root",
   "defender",
 ];
-/** Optional, so only the Doctor page shows it. */
-const doctorOnly = ["remote-access"];
+/** Information or optional, so only the Doctor page shows them. */
+const doctorOnly = ["path", "remote-access"];
 
 test("the first run shows the checks as a checklist, and the Doctor shows them too", async ({
   window,

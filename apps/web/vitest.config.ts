@@ -1,0 +1,60 @@
+// Runs every Storybook story as a test in headless Chromium, with its play
+// function and an axe check (a violation fails it). This file is the light
+// theme; vitest.storybook-dark.config.ts runs them again in soft dark. The root
+// vitest.config.ts lists both, so `pnpm test` covers both themes:
+//   pnpm exec vitest --project "storybook*" run [files...]
+// Storybook's own runner (the UI's Run tests, `storybook tools test run`)
+// finds this file by name and runs the light theme only: it renames the
+// project it starts, so two story projects would collide.
+// Storybook's Vitest plugin doesn't load vite.config.ts, so the app's CSS and
+// compiler plugins are repeated here.
+// With LOOM_SCREENSHOTS=1, each story is also compared with its reference
+// image (.storybook/screenshot.ts). Only `pnpm screenshots` sets it: references
+// are taken in its Linux container, and another machine draws other pixels.
+
+import { join } from "node:path";
+import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { playwright } from "@vitest/browser-playwright";
+import { defineProject, type UserWorkspaceConfig } from "vitest/config";
+
+const screenshots = process.env.LOOM_SCREENSHOTS === "1";
+const repoRoot = join(import.meta.dirname, "..", "..");
+
+export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
+  return defineProject({
+    plugins: [
+      react({ compiler: { target: "19" } }),
+      tailwindcss(),
+      storybookTest({ configDir: join(import.meta.dirname, ".storybook") }),
+    ],
+    // Read by .storybook/preview.tsx as the starting theme.
+    define: { LOOM_STORY_THEME: JSON.stringify(theme) },
+    test: {
+      name: theme === "light" ? "storybook" : "storybook-dark",
+      setupFiles: screenshots ? [join(import.meta.dirname, ".storybook", "screenshot.ts")] : [],
+      // Storybook's plugin turns file writing off unless asked; a screenshot
+      // run writes reference and diff images.
+      api: { allowWrite: screenshots },
+      browser: {
+        enabled: true,
+        headless: true,
+        provider: playwright({}),
+        instances: [{ browser: "chromium" }],
+        expect: {
+          toMatchScreenshot: {
+            // `arg` is `<theme>/<story id>`; the -reference, -actual and -diff
+            // images of a failure go under .cache/screenshots/.
+            resolveScreenshotPath: ({ arg, ext }) =>
+              join(import.meta.dirname, ".storybook", "screenshots", `${arg}${ext}`),
+            resolveDiffPath: ({ arg, ext }) =>
+              join(repoRoot, ".cache", "screenshots", `${arg}${ext}`),
+          },
+        },
+      },
+    },
+  });
+}
+
+export default storybookProject("light");

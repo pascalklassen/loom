@@ -6,7 +6,7 @@ import { contextBridge, ipcRenderer } from "electron";
 const capabilities: readonly string[] = Object.freeze(["folderPicker", "systemPresence"]);
 
 interface SystemPresence {
-  idleMs: number;
+  idleMs: number | null;
   locked: boolean;
 }
 

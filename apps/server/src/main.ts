@@ -25,6 +25,8 @@ import { hostToServer, publicOriginProblem, type ServerToHost } from "@loom/cont
 import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
 import { defaultDataDir } from "./data-dir.ts";
 import { InterruptPolicy } from "./interrupt.ts";
+import { githubToken } from "./git/github-token.ts";
+import { adoptLoginShellPath } from "./login-shell.ts";
 import { startLoomServer } from "./server.ts";
 import { DataDirInUseError } from "./server-file.ts";
 
@@ -88,6 +90,9 @@ const send = parentPort
     ? (message: ServerToHost) => process.send?.(message)
     : null;
 
+// Before anything starts a child: on Linux, the PATH the person's shell sets up.
+const pathSource = await adoptLoginShellPath();
+
 const server = await startLoomServer({
   port,
   dataDir: values["data-dir"] || process.env.LOOM_DATA_DIR || defaultDataDir(),
@@ -96,6 +101,7 @@ const server = await startLoomServer({
   agent: agent as AgentChoice,
   ...(worktreeRoot ? { worktreeRoot } : {}),
   publicOrigins,
+  pathSource,
 }).catch((error: unknown) => {
   if (!(error instanceof DataDirInUseError)) throw error;
   // Final: the host must not restart a server that can't have its folder.
@@ -112,6 +118,9 @@ const onHostMessage = (data: unknown) => {
     send({ type: "login-code", requestId: message.data.requestId, code });
   } else if (message.data.type === "busy") {
     send({ type: "busy", requestId: message.data.requestId, reason: server.busy() });
+  } else if (message.data.type === "github-token") {
+    const { requestId } = message.data;
+    void githubToken().then((token) => send({ type: "github-token", requestId, token }));
   }
 };
 

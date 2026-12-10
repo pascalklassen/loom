@@ -35,7 +35,7 @@ function Projects() {
             Loom checks what it needs on this machine. Fix what fails, or come back to it later on
             the Doctor page.
           </p>
-          <DoctorChecks omit={["remote-access"]} />
+          <DoctorChecks omit={["path", "remote-access"]} />
           <div>
             <Button size="sm" onClick={() => save({ firstRunDone: true })}>
               Done

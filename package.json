@@ -17,7 +17,8 @@
     "check:changed": "node tools/scripts/check-changed.mjs",
     "e2e": "pnpm run build && playwright test",
     "package": "pnpm --filter @loom/desktop run package",
-    "fixtures:shot": "node tools/scripts/fixtures-shot.mjs"
+    "stories:shot": "node tools/scripts/stories-shot.mjs",
+    "screenshots": "node tools/scripts/screenshots.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

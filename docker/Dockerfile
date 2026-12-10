@@ -7,12 +7,21 @@
 
 ARG NODE_VERSION=24
 
+# loom-job, the launcher every child of the server runs under
+# (docs/decisions/agent-processes.md).
+FROM rust:1-bookworm AS loom-job
+WORKDIR /src
+COPY native/loom-job ./
+RUN cargo build --release --locked
+
 FROM node:${NODE_VERSION}-bookworm AS build
 # The server, the web app and the `loom` command; Electron is not needed.
-ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=1
+# The server's build copies the launcher from the Rust stage, without cargo.
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=1 LOOM_JOB_PREBUILT=/opt/loom-job/loom-job
 WORKDIR /src
 RUN corepack enable
 COPY . .
+COPY --from=loom-job /src/target/release/loom-job /opt/loom-job/loom-job
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter @loom/web build \
  && pnpm --filter @loom/server build \

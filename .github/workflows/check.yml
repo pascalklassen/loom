@@ -1,12 +1,14 @@
 name: check
 
-# main and dev, and every PR into them (docs/decisions/branches.md). A
-# feature branch gets CI when its PR opens; until then, `pnpm check`.
+# Pushes to dev, and every PR into dev (docs/decisions/branches.md). A
+# feature branch gets CI when its PR opens; until then, `pnpm check`. The PR
+# from dev into main needs no run of its own: its head is dev's, which the
+# push run checked, and main's required checks match by commit.
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
-    branches: [main, dev]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:
@@ -39,6 +41,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # The stories use headless Chromium. Only Linux needs system libraries.
+      - if: runner.os == 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+
       - run: pnpm check
 
   # The desktop journeys on both desktop platforms (plan step 7.2).
@@ -60,9 +68,11 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The "Open in browser" journey signs a Chromium tab in. On Linux,
-      # --with-deps also installs the system libraries it and Electron load.
-      - run: pnpm exec playwright install --with-deps chromium
+      # The browser journeys use headless Chromium. Electron supplies the desktop binary.
+      - if: runner.os == 'Windows'
+        run: pnpm exec playwright install --only-shell chromium
+      - if: runner.os == 'Linux'
+        run: pnpm exec playwright install --with-deps chromium
 
       # Landing commits a task's files with the person's git identity.
       - run: |
@@ -103,6 +113,33 @@ jobs:
         with:
           name: e2e-results-${{ matrix.os }}
           path: test-results/
+          retention-days: 7
+
+  # Every story, in both themes, against its reference image, in the container
+  # the references were taken in (docs/decisions/ui-and-editor.md, "Visual
+  # regression"). `pnpm screenshots` is the same run locally.
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Node built-ins only; pnpm installs inside the container.
+      - run: node tools/scripts/screenshots.mjs
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: |
+            .cache/screenshots/light/
+            .cache/screenshots/dark/
+          include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 7
 
   # The golden journey in a browser against the Docker image, with the fake

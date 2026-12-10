@@ -8,10 +8,13 @@ test("the desktop window reports the computer's presence to the server", async (
   await window.getByTestId("health").filter({ hasText: "Server ok" }).waitFor();
   expect(await window.evaluate("loomHost.capabilities()")).toContain("systemPresence");
   const system = (await window.evaluate("loomHost.systemPresence()")) as {
-    idleMs: number;
+    idleMs: number | null;
     locked: boolean;
   };
-  expect(system.idleMs).toBeGreaterThanOrEqual(0);
+  // On Linux the idle time counts only once it has read above 0
+  // (host-capabilities.ts); until then the page counts its own input.
+  if (system.idleMs === null) expect(process.platform).toBe("linux");
+  else expect(system.idleMs).toBeGreaterThanOrEqual(0);
   expect(system.locked).toBe(false);
 
   // The window is the only client, so the owner is present through it alone.

@@ -12,3 +12,6 @@ playwright-report/
 .cache/
 apps/desktop/stage/
 apps/desktop/release/
+
+*storybook.log
+storybook-static

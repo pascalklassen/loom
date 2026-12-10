@@ -17,7 +17,8 @@ Pick a role, never a colour. Each surface token comes with its `-foreground`.
 | Sidebar | `sidebar-*` | the sidebar only |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders |
 | Hover, selected | `accent` | rows and items under the pointer or chosen |
-| Primary | `primary`, `ring` | the one main action of a view, focus, links |
+| Primary | `primary`, `ring` | the one main action of a view, focus |
+| Link | `link` | link text; never `text-primary`, which fails AA as text in dark |
 | Destructive | `destructive` | actions that can't be undone, and errors |
 | Lines | `border`, `input` | dividers and field outlines |
 
@@ -85,8 +86,17 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 
 ## Checking your work
 
-- Put a `*.fixture.tsx` beside the component, run
-  `pnpm fixtures:shot <id> --theme both`, and look at both PNGs.
+- Put a `*.stories.tsx` beside the component, with a story for each state it
+  can reach (`docs/decisions/ui-and-editor.md`, Stories).
+- Run `pnpm exec vitest --project "storybook*" run <file>`: it renders each
+  story in light and soft dark, runs its play function, and fails on any axe
+  violation, colour contrast included.
+- Run `pnpm stories:shot <component id> --theme both` and look at both PNGs.
+  `pnpm stories:shot --list` prints the ids; `--viewport 390x844` is a phone.
+- Run `pnpm screenshots` (it needs Docker): it compares every story in both
+  themes with its reference image. When a look changes on purpose, run
+  `pnpm screenshots --update`, look at the changed PNGs in
+  `apps/web/.storybook/screenshots/`, and commit them with the change.
 - A component that loads after first paint marks itself `aria-busy="true"`
-  until it is ready, so fixtures and tests wait for it.
+  until it is ready, so stories, shots and tests wait for it.
 - `pnpm check` runs the design lint and the contrast test.

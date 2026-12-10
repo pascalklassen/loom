@@ -1,4 +1,4 @@
-// One TypeScript sample for the three code surfaces' fixtures and the /code
+// One TypeScript sample for the three code surfaces' stories and the /code
 // diagnostics page, so their colours can be compared token for token.
 
 export const sampleOriginal = `import { readFile } from "node:fs/promises";

@@ -32,6 +32,7 @@ import { Doctor } from "./doctor/doctor.ts";
 import { Tasks } from "./tasks/tasks.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
+import type { PathSource } from "./login-shell.ts";
 import { Ticker } from "./ticker.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
 import {
@@ -61,6 +62,8 @@ export interface LoomServerOptions {
    * from `--public-origin`. Joined with the stored setting at start.
    */
   publicOrigins?: readonly string[];
+  /** Where children's PATH came from, for the Doctor (login-shell.ts). */
+  pathSource?: PathSource;
 }
 
 export interface LoomServer {
@@ -147,6 +150,7 @@ async function startClaimed(
     port: () => port,
     publicOrigins,
     storedPublicOrigins: () => settings.read().publicOrigins,
+    ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
   const sessions = new Sessions({
     db: stores.db,

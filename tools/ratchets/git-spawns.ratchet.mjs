@@ -32,6 +32,8 @@ const spawners = new Set([
   // The Doctor's short host commands: claude, reg, PowerShell.
   "apps/server/src/doctor/host-command.ts",
   "apps/server/src/git/git-runner.ts",
+  "apps/server/src/processes/linux-process-tree.ts",
+  "apps/server/src/processes/linux-process-tree.test.ts",
   "apps/server/src/processes/posix-process-tree.ts",
   "apps/server/src/processes/posix-process-tree.test.ts",
   "apps/server/src/processes/system-process-tree.ts",
@@ -40,6 +42,7 @@ const spawners = new Set([
 ]);
 /** The ProcessTree implementations: importing one is spawning. */
 const processTrees = new Set([
+  "apps/server/src/processes/linux-process-tree.ts",
   "apps/server/src/processes/posix-process-tree.ts",
   "apps/server/src/processes/system-process-tree.ts",
   "apps/server/src/processes/windows-process-tree.ts",

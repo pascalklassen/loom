@@ -2,7 +2,7 @@
 // packages a change touches plus the packages that depend on them.
 //
 // A change is every file that differs from the merge base with the base ref
-// (default `origin/main`, or LOOM_CHECK_BASE), committed or not, plus untracked
+// (default `origin/dev`, or LOOM_CHECK_BASE), committed or not, plus untracked
 // files. Markdown and docs/ are ignored. A change outside every package, such
 // as root config, the lockfile or tools/, runs the full `pnpm check`. Ratchets
 // always run. Run it through pnpm, so node_modules/.bin is on PATH.
@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { relative, sep } from "node:path";
 
-const base = process.env.LOOM_CHECK_BASE ?? "origin/main";
+const base = process.env.LOOM_CHECK_BASE ?? "origin/dev";
 const repoRoot = git("rev-parse", "--show-toplevel");
 
 const mergeBase = git("merge-base", base, "HEAD");

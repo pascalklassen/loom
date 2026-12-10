@@ -9,6 +9,9 @@ UI to any browser. Design comes from `docs/decisions/`.
 To start or continue build work, open `docs/plan/README.md`. It names the
 current phase and how to work it.
 
+Branch from `dev` and land back on `dev`. `main` changes only through a PR
+from `dev` (`docs/decisions/branches.md`).
+
 ## UI work
 
 Before building or changing a screen, a component or its copy, read
@@ -38,6 +41,8 @@ Before building or changing a screen, a component or its copy, read
   `docs/decisions/notifications.md`
 - Dependencies, build, persistence, lint, tests, packaging →
   `docs/decisions/stack-and-tooling.md`
+- Branches (`dev`, a protected `main`), when CI runs →
+  `docs/decisions/branches.md`
 
 Where code and a decision differ, the decision holds. Change it by editing the
 decision file first, in the same commit.

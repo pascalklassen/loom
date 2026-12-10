@@ -5,10 +5,7 @@ import { ReviewDiff } from "./review-diff.tsx";
 
 const meta = preview.meta({
   component: ReviewDiff,
-  // Not run as a test: unmounting ReviewDiff throws "TextModel got disposed
-  // before DiffEditorWidget model got reset" (@monaco-editor/react disposes the
-  // models before the diff editor lets go of them). Fix that, then drop '!test'.
-  tags: ["ai-generated", "needs-work", "!test"],
+  tags: ["ai-generated"],
   loaders: [async () => void (await monacoReady())],
   decorators: [
     (Story) => (

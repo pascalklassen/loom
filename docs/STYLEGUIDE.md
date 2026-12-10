@@ -93,6 +93,10 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
   violation, colour contrast included.
 - Run `pnpm stories:shot <component id> --theme both` and look at both PNGs.
   `pnpm stories:shot --list` prints the ids; `--viewport 390x844` is a phone.
+- Run `pnpm screenshots` (it needs Docker): it compares every story in both
+  themes with its reference image. When a look changes on purpose, run
+  `pnpm screenshots --update`, look at the changed PNGs in
+  `apps/web/.storybook/screenshots/`, and commit them with the change.
 - A component that loads after first paint marks itself `aria-busy="true"`
   until it is ready, so stories, shots and tests wait for it.
 - `pnpm check` runs the design lint and the contrast test.

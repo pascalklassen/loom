@@ -1,7 +1,7 @@
 // The query cache every story starts with: what the server would have answered,
 // seeded so nothing is fetched (the same data as shell/app-shell.fixture.tsx).
 
-import { defaultSettings } from "@loom/contract";
+import { defaultSettings, type DoctorCheck, type DoctorReport } from "@loom/contract";
 import { QueryClient } from "@tanstack/react-query";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
@@ -31,6 +31,30 @@ export const sampleProjects = [
   },
 ];
 
+/** A machine where everything Loom needs is there: what the first run's checklist shows. */
+export const sampleDoctorReport: DoctorReport = {
+  ranAt: 0,
+  checks: [
+    check("claude", "Claude Code", "pass", "claude 2.4.1"),
+    check("claude-sign-in", "Claude Code sign-in", "pass", "Signed in"),
+    check("gh", "GitHub CLI", "pass", "gh 2.81.0, signed in"),
+    check("git", "Git", "pass", "git 2.52.0"),
+    check("long-paths", "Long paths", "pass", "Enabled"),
+    check("worktree-root", "Worktree root", "pass", "D:\\loom-worktrees is writable"),
+    check("defender", "Windows Defender", "pass", "D:\\loom-worktrees isn't scanned"),
+    check("remote-access", "Remote access", "skip", "Off"),
+  ],
+};
+
+function check(
+  id: DoctorCheck["id"],
+  title: string,
+  status: DoctorCheck["status"],
+  detail: string,
+): DoctorCheck {
+  return { id, title, status, detail, fix: null, action: null };
+}
+
 export function storyQueryClient(): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
@@ -44,5 +68,6 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(projectsQuery.queryKey, sampleProjects);
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(tasksQuery.queryKey, []);
+  queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
   return queryClient;
 }

@@ -27,6 +27,12 @@ git ls-files -co --exclude-standard -z | tar --null -T - -cf - |
     -v "$run-work:/work" -w /work node:24-bookworm \
     sh -c 'tar xf - && corepack enable && pnpm install --frozen-lockfile --reporter=silent'
 
+# The test's own git calls (e2e/fixtures.ts, making repositories) go through
+# the server's process tree, which runs loom-job. The Playwright image has no
+# cargo, so the checkout borrows the image's build, where a source run looks.
+docker run --rm --user 0 --entrypoint sh -v "$run-work:/work" "$image" -c \
+  'mkdir -p /work/native/loom-job/target/release && cp /opt/loom/server/loom-job /work/native/loom-job/target/release/'
+
 echo "Starting $image with the fake agent…"
 docker run -d --name "$run" --user 0 \
   -e LOOM_AGENT=fake \

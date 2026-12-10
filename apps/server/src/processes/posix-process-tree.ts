@@ -1,11 +1,12 @@
-// The POSIX ProcessTree (docs/decisions/agent-processes.md): each tree is a
-// process group led by its root. Ending the tree sends SIGTERM to the whole
-// group, so Claude Code and the tools it started can clean up, and SIGKILL to
-// whatever is left after a short grace. Plan step 6.6 built this for the
-// Docker image; phase 7 carries it to macOS.
+// The process-group ProcessTree (docs/decisions/agent-processes.md), for a
+// POSIX system with no `loom-job` launcher: macOS, until it gets one. Each tree
+// is a process group led by its root. Ending the tree sends SIGTERM to the
+// whole group, so Claude Code and the tools it started can clean up, and
+// SIGKILL to whatever is left after a short grace. Linux uses the launcher
+// (linux-process-tree.ts).
 //
-// Unlike a Windows Job Object, a process group does not die with the server.
-// In the Docker image the container's init ends everything with it.
+// Unlike a Job Object or the launcher, a process group does not die with the
+// server, and a grandchild that starts its own session leaves it.
 
 import { spawn } from "node:child_process";
 import { TreeProcess, type ProcessTree, type SpawnSpec } from "./process-tree.ts";

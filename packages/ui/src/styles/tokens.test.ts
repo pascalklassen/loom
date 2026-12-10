@@ -49,7 +49,17 @@ function pairs(theme: Map<string, LinearRgb>): [text: string, surface: string][]
   const mutedText = ["background", "card", "popover", "sidebar"].map(
     (surface): [string, string] => ["muted-foreground", surface],
   );
-  return [...partnered, ["foreground", "background"], ["destructive", "background"], ...mutedText];
+  const linkText = ["background", "card", "popover"].map((surface): [string, string] => [
+    "link",
+    surface,
+  ]);
+  return [
+    ...partnered,
+    ["foreground", "background"],
+    ["destructive", "background"],
+    ...mutedText,
+    ...linkText,
+  ];
 }
 
 describe.each(Object.entries(values))("%s theme", (name, theme) => {

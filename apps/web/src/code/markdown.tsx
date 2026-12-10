@@ -18,7 +18,7 @@ const components: Components = {
     <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{children}</code>
   ),
   a: ({ children, href }) => (
-    <a href={href} className="text-primary underline-offset-4 hover:underline">
+    <a href={href} className="text-link underline-offset-4 hover:underline">
       {children}
     </a>
   ),

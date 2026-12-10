@@ -17,7 +17,8 @@ Pick a role, never a colour. Each surface token comes with its `-foreground`.
 | Sidebar | `sidebar-*` | the sidebar only |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders |
 | Hover, selected | `accent` | rows and items under the pointer or chosen |
-| Primary | `primary`, `ring` | the one main action of a view, focus, links |
+| Primary | `primary`, `ring` | the one main action of a view, focus |
+| Link | `link` | link text; never `text-primary`, which fails AA as text in dark |
 | Destructive | `destructive` | actions that can't be undone, and errors |
 | Lines | `border`, `input` | dividers and field outlines |
 

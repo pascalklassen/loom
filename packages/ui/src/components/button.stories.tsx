@@ -24,14 +24,10 @@ export const Ghost = meta.story({ args: { variant: "ghost", children: "Cancel" }
 
 export const Destructive = meta.story({
   args: { variant: "destructive", children: "Remove worktree" },
-  // Soft dark fails WCAG AA on the red tint; a warning until issue #2 is fixed.
-  parameters: { a11y: { test: "todo" } },
 });
 
 export const Link = meta.story({
   args: { variant: "link", children: "Open in browser" },
-  // Soft dark fails WCAG AA: primary is too dark as text; a warning until issue #2 is fixed.
-  parameters: { a11y: { test: "todo" } },
 });
 
 export const WithIcon = meta.story({
@@ -93,7 +89,7 @@ export const CssCheck = meta.story({
     // the ui kit's stylesheet or Tailwind did not load.
     // waitFor: the theme decorator swaps the <html> class after the first render.
     await waitFor(() =>
-      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.53 0.17 256)"),
+      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.53 0.1 168)"),
     );
   },
 });

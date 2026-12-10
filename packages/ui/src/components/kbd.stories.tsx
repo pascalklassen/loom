@@ -4,8 +4,6 @@ import { Kbd, KbdGroup } from "./kbd.tsx";
 const meta = preview.meta({
   component: Kbd,
   tags: ["ai-generated"],
-  // Soft dark fails WCAG AA here; a warning until issue #2 is fixed.
-  parameters: { a11y: { test: "todo" } },
 });
 
 export const Single = meta.story({ args: { children: "Ctrl+," } });

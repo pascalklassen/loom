@@ -38,7 +38,7 @@ function ProjectPage() {
   if (!project) {
     return (
       <PlaceholderPage title="Project removed" note="This Project is no longer in Loom.">
-        <Link to="/projects" className="text-sm text-primary underline-offset-4 hover:underline">
+        <Link to="/projects" className="text-sm text-link underline-offset-4 hover:underline">
           Go to Projects
         </Link>
       </PlaceholderPage>

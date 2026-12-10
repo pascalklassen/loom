@@ -9,6 +9,7 @@ import {
   type LinearRgb,
   linearSrgbOf,
   oklchToHex,
+  over,
   parseOklch,
 } from "../lib/oklch.ts";
 import { mirroredTokens, syntaxPalettes, textRoles } from "../lib/syntax-palette.ts";
@@ -77,6 +78,29 @@ describe.each(Object.entries(values))("%s theme", (name, theme) => {
 
   test.each(textRoles)("syntax %s meets AA on the background", (role) => {
     const ratio = contrastRatio(linearSrgbOf(palette[role]), linearSrgbOf(palette.background));
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // Diffs draw code on a changed line's fill, and a changed word's fill over
+  // that (Monaco, and @pierre/diffs through chats/edit-diff.tsx).
+  const diffFills = (["inserted", "deleted"] as const).flatMap(
+    (kind): [fill: string, colour: LinearRgb][] => {
+      const line = over(palette[`${kind}Line`], linearSrgbOf(palette.background));
+      return [
+        [`a ${kind} line`, line],
+        [`an ${kind} word`, over(palette[`${kind}Text`], line)],
+      ];
+    },
+  );
+  const onFills = textRoles.flatMap((role) =>
+    diffFills.map(([fill, colour]): [(typeof textRoles)[number], string, LinearRgb] => [
+      role,
+      fill,
+      colour,
+    ]),
+  );
+  test.each(onFills)("syntax %s meets AA on %s", (role, _fill, colour) => {
+    const ratio = contrastRatio(linearSrgbOf(palette[role]), colour);
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
   });
 });

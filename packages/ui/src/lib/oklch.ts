@@ -58,6 +58,26 @@ export function oklchToHex(value: string): string {
   return `#${hex}${alpha === undefined ? "" : byte(alpha)}`;
 }
 
+/** The sRGB transfer curve back to linear light. */
+const decode = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+
+/**
+ * `top` (an oklch() colour, often translucent) painted over the opaque `under`,
+ * blended in sRGB as a browser does.
+ */
+export function over(top: string, under: LinearRgb): LinearRgb {
+  const { l, c, h, alpha = 1 } = parseOklch(top);
+  const colour = oklchToLinearSrgb(l, c, h);
+  return colour.map((channel, index) =>
+    decode(alpha * encode(channel) + (1 - alpha) * encode(under[index]!)),
+  ) as unknown as LinearRgb;
+}
+
+/** `#rrggbb` of an opaque linear colour. */
+export function linearToHex(colour: LinearRgb): string {
+  return `#${colour.map((channel) => byte(encode(channel))).join("")}`;
+}
+
 /** WCAG 2 contrast ratio between two opaque colours. */
 export function contrastRatio(x: LinearRgb, y: LinearRgb): number {
   const luminance = ([r, g, b]: LinearRgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b;

@@ -115,8 +115,8 @@ if (result.status === 0) {
   );
 } else if (!values.update) {
   console.error(
-    "\nA story differs from its reference. Its -reference, -actual and -diff images are in .cache/screenshots/." +
-      "\nIf the change is intended, run `pnpm screenshots --update` and commit the new references.",
+    "\nA story failed (see above). When it differs from its reference, its -reference, -actual and -diff images" +
+      " are in .cache/screenshots/; if that change is intended, run `pnpm screenshots --update` and commit them.",
   );
 }
 process.exit(result.status ?? 1);

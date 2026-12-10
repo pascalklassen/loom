@@ -96,7 +96,13 @@ async function run(): Promise<void> {
     openInBrowser: () => void openInBrowser(server, appOrigin),
     restartToUpdate: () =>
       void updater?.restartToUpdate().then((why) => {
-        if (why) void dialog.showMessageBox({ type: "info", message: "Not yet", detail: why });
+        if (why) {
+          void dialog.showMessageBox({
+            type: "info",
+            message: "Loom didn't restart to update",
+            detail: why,
+          });
+        }
       }),
   });
   app.on("before-quit", () => shellUi.tray.destroy());

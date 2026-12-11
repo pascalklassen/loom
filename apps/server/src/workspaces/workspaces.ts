@@ -1,0 +1,722 @@
+// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project, made
+// in its own Worktree by one Session. This module walks a workspace through its
+// states: the Worktree, the Project's setup, the Session, and closing.
+//
+// The list (`live`) changes when a workspace's state does. Each workspace's own stream
+// (`follow`) also carries its setup output as it is printed.
+
+import { randomUUID } from "node:crypto";
+import type {
+  CommandRun,
+  FileDiff,
+  PermissionMode,
+  ReviewNote,
+  Session,
+  WorkspaceChanges,
+  WorkspaceCommand,
+  WorkspaceLanding,
+  LandingRoute,
+  Workspace,
+  WorkspaceDelta,
+  WorkspaceSnapshot,
+  WorkspaceState,
+  WorkspaceAction,
+  WorkspaceRefusal,
+} from "@loom/contract";
+import { workspaceActions, workspaceStateFacts } from "@loom/contract";
+import type { Database } from "../db/database.ts";
+import { ReadOnlyDatabaseError } from "../db/database.ts";
+import { LiveList } from "../live-list.ts";
+import { LiveStream } from "../live-stream.ts";
+import type { Projects } from "../projects/projects.ts";
+import { titleFrom, type Sessions } from "../sessions/sessions.ts";
+import {
+  WorktreeError,
+  type CommandRun as WorktreeCommandRun,
+  type Worktree,
+  type Worktrees,
+} from "../worktrees/worktrees.ts";
+import { workingTreeHash } from "../worktrees/worktrees.ts";
+import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
+import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
+
+/**
+ * A request the server refuses, with a message fit to show the person, and,
+ * for a refusal a client acts on, its code (docs/decisions/workspaces.md).
+ */
+export class WorkspaceError extends Error {
+  readonly reason: "invalid" | "not-found" | "conflict";
+  readonly refusal: WorkspaceRefusal | undefined;
+
+  constructor(reason: WorkspaceError["reason"], message: string, refusal?: WorkspaceRefusal) {
+    super(message);
+    this.name = "WorkspaceError";
+    this.reason = reason;
+    this.refusal = refusal;
+  }
+}
+
+/** Refuses with a CONFLICT that carries its code. */
+function refused(refusal: WorkspaceRefusal, message: string): WorkspaceError {
+  return new WorkspaceError("conflict", message, refusal);
+}
+
+/** What busy states are doing, in words. */
+const doing: Partial<Record<WorkspaceState, string>> = {
+  creating: "Its Worktree is still being made.",
+  "setting-up": "Its setup is still running.",
+  landing: "It is landing.",
+  closing: "It is closing.",
+};
+
+/** Why `action` was refused, in words for the person. */
+function refusalMessage(
+  action: WorkspaceAction,
+  refusal: WorkspaceRefusal,
+  state: WorkspaceState,
+): string {
+  switch (refusal) {
+    case "in-progress":
+      return `The workspace is busy. ${doing[state] ?? ""} Try again once it's done.`;
+    case "workspace-ended":
+      return state === "failed" ? "The workspace couldn't start." : "The workspace is closed.";
+    case "agent-not-started":
+      return "The workspace's agent hasn't started.";
+    case "agent-working":
+      return "The agent is still working. Wait for its turn to end, or stop it.";
+    case "check-running":
+      return action === "runCheck"
+        ? "The check is already running."
+        : "The check is still running.";
+    case "no-failed-check":
+      return "There's no failed check to send.";
+    case "not-ready":
+      switch (action) {
+        case "retrySetup":
+          return "Setup can be retried only after it failed.";
+        case "startAnyway":
+          return "Only a workspace whose setup failed can start anyway.";
+        case "stopCheck":
+          return "No check is running.";
+        case "land":
+          return "Only an open workspace can land.";
+        default:
+          return "The workspace has no Worktree to work in now.";
+      }
+    default:
+      return "The workspace can't do that now.";
+  }
+}
+
+export interface WorkspacesOptions {
+  db: Database;
+  projects: Projects;
+  sessions: Sessions;
+  worktrees: Worktrees;
+  now?: () => number;
+}
+
+interface WorkspaceRow {
+  id: string;
+  project_id: string;
+  title: string;
+  prompt: string;
+  permission_mode: PermissionMode;
+  model: string | null;
+  state: WorkspaceState;
+  worktree_id: string | null;
+  session_id: string | null;
+  last_error: string | null;
+  created_at: number;
+  updated_at: number;
+  /** JSON in the contract's `workspaceLanding` shape. */
+  landing: string | null;
+}
+
+/** Output kept in memory for a workspace's stream; older output is dropped. */
+const maxLiveOutputChars = 256 * 1024;
+
+/** A check that runs longer than this is stopped. */
+export const checkTimeoutMs = 30 * 60_000;
+
+interface Runtime {
+  readonly stream: LiveStream<WorkspaceSnapshot, WorkspaceDelta>;
+  output: Record<WorkspaceCommand, string>;
+  /** Aborts the setup that runs now. */
+  setupAbort: AbortController | null;
+  /** Aborts the check that runs now. */
+  checkAbort: AbortController | null;
+  /** The step running in the background, so close can wait for it. */
+  step: Promise<void> | null;
+}
+
+export class Workspaces {
+  readonly live: LiveList<Workspace>;
+  readonly #db: Database;
+  readonly #projects: Projects;
+  readonly #sessions: Sessions;
+  readonly #worktrees: Worktrees;
+  readonly #now: () => number;
+  readonly #runtimes = new Map<string, Runtime>();
+
+  constructor(options: WorkspacesOptions) {
+    this.#db = options.db;
+    this.#projects = options.projects;
+    this.#sessions = options.sessions;
+    this.#worktrees = options.worktrees;
+    this.#now = options.now ?? Date.now;
+    this.live = new LiveList(() => this.list());
+  }
+
+  /** Newest first. */
+  list(): Workspace[] {
+    return this.#db
+      .all<WorkspaceRow>("SELECT * FROM workspaces ORDER BY created_at DESC, id")
+      .map((row) => this.#toWorkspace(row));
+  }
+
+  get(id: string): Workspace | undefined {
+    const row = this.#row(id);
+    return row && this.#toWorkspace(row);
+  }
+
+  /** The workspace and its setup output, then each change; see LiveStream.follow. */
+  follow(id: string, resumeFrom: string | undefined, signal?: AbortSignal) {
+    this.#require(id);
+    return this.#runtime(id).stream.follow(resumeFrom, signal);
+  }
+
+  /** Starts a workspace. It returns at once; the Worktree, setup and Session follow. */
+  create(input: {
+    projectId: string;
+    text: string;
+    permissionMode?: PermissionMode;
+    model?: string;
+  }): Workspace {
+    if (!this.#projects.get(input.projectId)) {
+      throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
+    }
+    const id = randomUUID();
+    const now = this.#now();
+    this.#db.write((tx) =>
+      tx.run(
+        `INSERT INTO workspaces (id, project_id, title, prompt, permission_mode, model, state,
+           created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'creating', ?, ?)`,
+        id,
+        input.projectId,
+        titleFrom(input.text),
+        input.text,
+        input.permissionMode ?? "ask",
+        input.model ?? null,
+        now,
+        now,
+      ),
+    );
+    const workspace = this.#require(id);
+    this.live.upserted(workspace);
+    this.#inBackground(id, () => this.#build(id));
+    return workspace;
+  }
+
+  /** Runs setup again after it failed. */
+  retrySetup(id: string): Workspace {
+    this.#allow(id, "retrySetup");
+    this.#inBackground(id, () => this.#setupThenStart(id));
+    return this.#require(id);
+  }
+
+  /** Starts the Session although setup failed. */
+  startAnyway(id: string): Workspace {
+    this.#allow(id, "startAnyway");
+    this.#inBackground(id, () => this.#startSession(id));
+    return this.#require(id);
+  }
+
+  /** The files the workspace changed, against where it forked from the base branch. */
+  async changes(id: string): Promise<WorkspaceChanges> {
+    this.#allow(id, "changes");
+    const worktree = this.#liveWorktree(id);
+    const base = await forkPoint(worktree.path, worktree.baseBranch);
+    return { base, files: await changedFiles(worktree.path, base) };
+  }
+
+  /** One changed file, before and now. NOT_FOUND when the workspace didn't change it. */
+  async fileDiff(id: string, path: string): Promise<FileDiff> {
+    this.#allow(id, "changes");
+    const worktree = this.#liveWorktree(id);
+    const base = await forkPoint(worktree.path, worktree.baseBranch);
+    const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
+    if (!file) throw new WorkspaceError("not-found", `The workspace didn't change ${path}`);
+    return fileDiff(worktree.path, base, file);
+  }
+
+  /** Sends review notes to the workspace's Session as one message. */
+  async sendNotes(id: string, notes: readonly ReviewNote[]): Promise<Session> {
+    const row = this.#allow(id, "sendNotes");
+    for (const note of notes) {
+      if (note.endLine < note.startLine) {
+        throw new WorkspaceError("invalid", `A note on ${note.path} ends before it starts`);
+      }
+    }
+    return this.#sessions.send(row.session_id!, notesMessage(notes));
+  }
+
+  /**
+   * Puts the workspace's change on the base branch as one squash commit, then
+   * closes the workspace (docs/decisions/landing.md). Needs a green check, or the
+   * person's words in `checkOverride`.
+   */
+  async land(
+    id: string,
+    input: { route: LandingRoute; checkOverride?: string; title?: string },
+  ): Promise<Workspace> {
+    const row = this.#allow(id, "land");
+    const worktree = this.#liveWorktree(id);
+    const project = this.#projects.get(row.project_id);
+    if (!project) throw new WorkspaceError("not-found", `There's no Project ${row.project_id}`);
+    // The run's row can lag its process by a moment; the abort handle can't.
+    if (this.#runtimes.get(id)?.checkAbort) {
+      throw refused("check-running", refusalMessage("land", "check-running", row.state));
+    }
+
+    this.#set(id, { state: "landing", last_error: null });
+    let landing: WorkspaceLanding;
+    let tip: string;
+    try {
+      if (!input.checkOverride) await this.#requireGreenCheck(worktree, project.checkCommand);
+      const spec: LandSpec = {
+        repoPath: project.path,
+        worktreePath: worktree.path,
+        branch: worktree.branch,
+        baseBranch: worktree.baseBranch,
+        title: input.title ?? row.title,
+      };
+      const landed =
+        input.route === "local" ? await landLocally(spec) : await landByPullRequest(spec);
+      tip = landed.tip;
+      landing = {
+        route: input.route,
+        commit: landed.commit,
+        prUrl: landed.prUrl,
+        checkOverride: input.checkOverride ?? null,
+        at: this.#now(),
+        note: landed.note,
+      };
+    } catch (error) {
+      this.#set(id, { state: "open" });
+      if (error instanceof LandingError) throw new WorkspaceError("conflict", error.message);
+      throw error;
+    }
+    this.#set(id, { landing: JSON.stringify(landing) });
+    try {
+      return await this.close(id, { landedTip: tip });
+    } catch {
+      // Landed; the removal's error is on the workspace, and Close retries it.
+      return this.#require(id);
+    }
+  }
+
+  /** Refuses unless the latest check passed on exactly the files in the Worktree now. */
+  async #requireGreenCheck(worktree: Worktree, checkCommand: string | null): Promise<void> {
+    if (!checkCommand) return refuse("The Project has no check command, so nothing is green.");
+    const check = this.#worktrees.lastRun(worktree.id, "check");
+    if (!check) return refuse("The check hasn't run.");
+    if (check.state !== "passed") return refuse("The last check didn't pass.");
+    if (check.tree !== (await workingTreeHash(worktree.path))) {
+      return refuse("The files changed since the check passed.");
+    }
+  }
+
+  /** Runs the Project's check in the Worktree. Settles once it has started. */
+  async runCheck(id: string): Promise<Workspace> {
+    const row = this.#allow(id, "runCheck");
+    const worktree = this.#liveWorktree(id);
+    const project = this.#projects.get(row.project_id);
+    if (!project?.checkCommand) {
+      throw refused("no-check-command", "The Project has no check command. Set one on its page.");
+    }
+    const runtime = this.#runtime(id);
+    if (runtime.checkAbort) throw refused("check-running", "The check is already running.");
+    const abort = new AbortController();
+    runtime.checkAbort = abort;
+    this.#resetOutput(runtime, "check");
+
+    const started = Promise.withResolvers<void>();
+    const run = this.#worktrees
+      .runCommand(worktree, project, "check", project.checkCommand, {
+        signal: abort.signal,
+        timeoutMs: checkTimeoutMs,
+        onStart: () => {
+          this.#publish(id);
+          started.resolve();
+        },
+        onOutput: (text) => this.#addOutput(runtime, "check", text),
+      })
+      .catch((error: unknown) => {
+        this.#addOutput(runtime, "check", `\nLoom couldn't run the check: ${String(error)}\n`);
+        started.reject(error);
+      })
+      .finally(() => {
+        runtime.checkAbort = null;
+        if (this.#row(id)) this.#publish(id);
+      });
+    void run;
+    try {
+      await started.promise;
+    } catch (error) {
+      throw new WorkspaceError("invalid", `Loom couldn't run the check: ${String(error)}`);
+    }
+    return this.#require(id);
+  }
+
+  /** Stops the check that runs now. */
+  stopCheck(id: string): Workspace {
+    this.#allow(id, "stopCheck");
+    this.#runtimes.get(id)?.checkAbort?.abort();
+    return this.#require(id);
+  }
+
+  /** Sends the failed check's output to the Session, asking for a fix. */
+  async sendCheck(id: string): Promise<Session> {
+    const row = this.#allow(id, "sendCheck");
+    const check = this.#require(id).check!;
+    return this.#sessions.send(row.session_id!, checkMessage(check));
+  }
+
+  /**
+   * Stops the Session and removes the Worktree. Refuses uncommitted changes
+   * unless `discard` is set; then the workspace keeps its state. A removal
+   * that fails, or a landed workspace's that is refused, leaves it
+   * `close-failed`, with the error; Close retries it.
+   */
+  async close(
+    id: string,
+    options: { discard?: boolean; landedTip?: string } = {},
+  ): Promise<Workspace> {
+    // A landing closes its own workspace, while it is still `landing`.
+    if (!options.landedTip) this.#allow(id, "close");
+    // A setup that runs is stopped; the workspace can't start once it is closing.
+    const runtime = this.#runtimes.get(id);
+    runtime?.setupAbort?.abort();
+    runtime?.checkAbort?.abort();
+    await runtime?.step;
+
+    const current = this.#requireRow(id);
+    if (!current.worktree_id) return this.#set(id, { state: "closed" });
+    const before = current.state;
+    this.#set(id, { state: "closing", last_error: null });
+    try {
+      await this.#worktrees.remove(current.worktree_id, {
+        ...(options.discard ? { discard: true } : {}),
+        ...(options.landedTip ? { landedTip: options.landedTip } : {}),
+        stopProcesses: async () => {
+          if (current.session_id) await this.#sessions.release(current.session_id);
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const worktree = this.#worktrees.get(current.worktree_id);
+      if (worktree?.state === "ready" && !options.landedTip) {
+        // Refused before anything was removed: the workspace is as it was,
+        // and one whose earlier removal hadn't started is as before that.
+        const reopened = current.session_id ? "open" : "setup-failed";
+        this.#set(id, { state: before === "close-failed" ? reopened : before });
+      } else {
+        this.#set(id, { state: "close-failed", last_error: message });
+      }
+      throw error instanceof WorktreeError
+        ? new WorkspaceError(error.reason, message, error.refusal)
+        : error;
+    }
+    return this.#set(id, { state: "closed", last_error: null });
+  }
+
+  /** Settles workspaces a restart cut off, once their Worktrees are recovered. */
+  async recover(): Promise<void> {
+    await this.#worktrees.recover();
+    const busy = Object.entries(workspaceStateFacts)
+      .filter(([, facts]) => facts.busy)
+      .map(([state]) => state);
+    try {
+      for (const row of this.#db.all<WorkspaceRow>(
+        `SELECT * FROM workspaces WHERE state IN (${busy.map(() => "?").join(", ")})`,
+        ...busy,
+      )) {
+        const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+        this.#set(row.id, afterRestart(row.state, worktree));
+      }
+    } catch (error) {
+      if (!(error instanceof ReadOnlyDatabaseError)) throw error;
+    }
+  }
+
+  /** Makes the Worktree, then runs setup and starts the Session. */
+  async #build(id: string): Promise<void> {
+    const row = this.#requireRow(id);
+    try {
+      const worktree = await this.#worktrees.create({
+        projectId: row.project_id,
+        title: row.title,
+      });
+      this.#set(id, { worktree_id: worktree.id });
+    } catch (error) {
+      this.#set(id, {
+        state: "failed",
+        last_error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    await this.#setupThenStart(id);
+  }
+
+  async #setupThenStart(id: string): Promise<void> {
+    const row = this.#requireRow(id);
+    const project = this.#projects.get(row.project_id);
+    if (project?.setupCommand && row.worktree_id) {
+      const runtime = this.#runtime(id);
+      this.#resetOutput(runtime, "setup");
+      runtime.setupAbort = new AbortController();
+      this.#set(id, { state: "setting-up", last_error: null });
+      let run: CommandRun | null;
+      try {
+        run = await this.#worktrees.runSetup(row.worktree_id, {
+          signal: runtime.setupAbort.signal,
+          onOutput: (text) => this.#addOutput(runtime, "setup", text),
+        });
+      } catch (error) {
+        this.#set(id, {
+          state: "setup-failed",
+          last_error: `Setup couldn't run: ${error instanceof Error ? error.message : String(error)}`,
+        });
+        return;
+      } finally {
+        runtime.setupAbort = null;
+      }
+      if (run && run.state !== "passed") {
+        this.#set(id, {
+          state: "setup-failed",
+          last_error:
+            run.state === "stopped"
+              ? "Setup was stopped."
+              : `Setup failed${run.exitCode === null ? "" : ` with exit code ${run.exitCode}`}.`,
+        });
+        return;
+      }
+    }
+    await this.#startSession(id);
+  }
+
+  async #startSession(id: string): Promise<void> {
+    const row = this.#requireRow(id);
+    const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    if (!worktree || worktree.state !== "ready") {
+      this.#set(id, { state: "failed", last_error: "The workspace's Worktree is gone." });
+      return;
+    }
+    const session = this.#sessions.add({
+      projectId: row.project_id,
+      title: row.title,
+      permissionMode: row.permission_mode,
+      ...(row.model ? { model: row.model } : {}),
+      workspace: { id, cwd: worktree.path },
+    });
+    this.#set(id, { state: "open", session_id: session.id, last_error: null });
+    // The agent's progress is the Session's to report.
+    await this.#sessions.send(session.id, row.prompt);
+  }
+
+  #resetOutput(runtime: Runtime, command: WorkspaceCommand): void {
+    runtime.output[command] = "";
+    runtime.stream.publish({ type: "output-reset", command });
+  }
+
+  #addOutput(runtime: Runtime, command: WorkspaceCommand, text: string): void {
+    runtime.output[command] = (runtime.output[command] + text).slice(-maxLiveOutputChars);
+    runtime.stream.publish({ type: "output", command, text });
+  }
+
+  #inBackground(id: string, step: () => Promise<void>): void {
+    const runtime = this.#runtime(id);
+    const run = step()
+      .catch((error: unknown) => {
+        console.error(`[workspaces] workspace ${id}:`, error);
+        this.#set(id, { last_error: error instanceof Error ? error.message : String(error) });
+      })
+      .finally(() => {
+        if (runtime.step === run) runtime.step = null;
+      });
+    runtime.step = run;
+  }
+
+  /** The workspace's Worktree while it exists. */
+  #liveWorktree(id: string): Worktree {
+    const row = this.#requireRow(id);
+    const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    if (!worktree || worktree.state !== "ready") {
+      throw refused("worktree-gone", "The workspace has no Worktree to review.");
+    }
+    return worktree;
+  }
+
+  /** Refuses `action` unless the Workspace lifecycle allows it now. */
+  #allow(id: string, action: WorkspaceAction): WorkspaceRow {
+    const row = this.#requireRow(id);
+    const session = row.session_id ? this.#sessions.get(row.session_id) : undefined;
+    const answer = workspaceActions(this.#toWorkspace(row), session)[action];
+    if (!answer.allowed) {
+      throw refused(answer.reason, refusalMessage(action, answer.reason, row.state));
+    }
+    return row;
+  }
+
+  #row(id: string): WorkspaceRow | undefined {
+    return this.#db.get<WorkspaceRow>("SELECT * FROM workspaces WHERE id = ?", id);
+  }
+
+  #requireRow(id: string): WorkspaceRow {
+    const row = this.#row(id);
+    if (!row) throw new WorkspaceError("not-found", `There's no workspace ${id}`);
+    return row;
+  }
+
+  #require(id: string): Workspace {
+    return this.#toWorkspace(this.#requireRow(id));
+  }
+
+  #runtime(id: string): Runtime {
+    let runtime = this.#runtimes.get(id);
+    if (!runtime) {
+      // Until a command prints again, its stored tail stands in for its output.
+      const workspace = this.get(id);
+      const created: Runtime = {
+        stream: new LiveStream({
+          snapshot: () => ({ workspace: this.#require(id), output: { ...created.output } }),
+        }),
+        output: { setup: workspace?.setup?.output ?? "", check: workspace?.check?.output ?? "" },
+        setupAbort: null,
+        checkAbort: null,
+        step: null,
+      };
+      runtime = created;
+      this.#runtimes.set(id, runtime);
+    }
+    return runtime;
+  }
+
+  /** Tells followers the workspace changed, though its row didn't. */
+  #publish(id: string): void {
+    const workspace = this.#require(id);
+    this.#runtimes.get(id)?.stream.publish({ type: "workspace", workspace });
+    this.live.upserted(workspace);
+  }
+
+  #set(
+    id: string,
+    fields: Partial<
+      Pick<WorkspaceRow, "state" | "worktree_id" | "session_id" | "last_error" | "landing">
+    >,
+  ): Workspace {
+    const entries = Object.entries(fields);
+    this.#db.write((tx) =>
+      tx.run(
+        `UPDATE workspaces SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ? WHERE id = ?`,
+        ...entries.map(([, value]) => value as string | null),
+        this.#now(),
+        id,
+      ),
+    );
+    const workspace = this.#require(id);
+    this.#runtimes.get(id)?.stream.publish({ type: "workspace", workspace });
+    this.live.upserted(workspace);
+    return workspace;
+  }
+
+  #toWorkspace(row: WorkspaceRow): Workspace {
+    const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    const setup = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "setup") : undefined;
+    const check = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "check") : undefined;
+    return {
+      id: row.id,
+      projectId: row.project_id,
+      title: row.title,
+      state: row.state,
+      worktree: worktree
+        ? {
+            path: worktree.path,
+            branch: worktree.branch,
+            baseBranch: worktree.baseBranch,
+            branchKept: worktree.branchKept,
+            notes: worktree.notes,
+          }
+        : null,
+      sessionId: row.session_id,
+      setup: setup && setup.state !== "running" ? contractRun(setup) : null,
+      check: check ? contractRun(check) : null,
+      landing: row.landing ? (JSON.parse(row.landing) as WorkspaceLanding) : null,
+      lastError: row.last_error,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+}
+
+/**
+ * What a workspace a restart cut off becomes: what the lifecycle says, unless
+ * its Worktree says otherwise (`workspaceStateFacts`).
+ */
+function afterRestart(
+  state: WorkspaceState,
+  worktree: Worktree | undefined,
+): { state: WorkspaceState; last_error: string | null } {
+  const ready = worktree?.state === "ready";
+  switch (state) {
+    case "closing":
+      return !worktree || worktree.state === "removed"
+        ? { state: "closed", last_error: null }
+        : {
+            state: workspaceStateFacts.closing.afterRestart,
+            last_error: "Loom stopped while closing. Close it again.",
+          };
+    case "landing":
+      return {
+        state: workspaceStateFacts.landing.afterRestart,
+        last_error:
+          "Loom stopped while landing. Look at the base branch (or the PR) before landing again: the landing may have finished.",
+      };
+    default:
+      return ready
+        ? { state: "setup-failed", last_error: "Loom stopped before setup finished." }
+        : { state: "failed", last_error: "Loom stopped while making the Worktree." };
+  }
+}
+
+/** Refuses a landing for want of a green check. */
+function refuse(why: string): never {
+  throw refused("check-not-green", `${why} Land with an override that says why, or check first.`);
+}
+
+/** A stored run as the contract shows it. */
+function contractRun(run: WorktreeCommandRun): CommandRun {
+  const { tree: _tree, worktreeId: _worktree, ...shown } = run;
+  return shown;
+}
+
+/** What a failed check tells the agent: the command, how it ended, and the trimmed tail. */
+export function checkMessage(check: CommandRun): string {
+  const ended =
+    check.state === "stopped"
+      ? "was stopped before it finished"
+      : `failed${check.exitCode === null ? "" : ` with exit code ${check.exitCode}`}`;
+  // A fence longer than any run of backticks in the output.
+  const longest = Math.max(2, ...[...check.output.matchAll(/`+/g)].map((match) => match[0].length));
+  const fence = "`".repeat(longest + 1);
+  return [
+    `The Project's check \`${check.command}\` ${ended}. The end of its output:`,
+    "",
+    fence,
+    check.output,
+    fence,
+    "",
+    "Please fix what it reports.",
+  ].join("\n");
+}

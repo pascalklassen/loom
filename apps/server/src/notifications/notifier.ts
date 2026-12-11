@@ -134,8 +134,8 @@ export class Notifier {
       title: shorten(`${project}: ${session.title}`, titleLimit),
       body: shorten(body, bodyLimit),
       tag: `waiting:${point.id}`,
-      path: session.taskId
-        ? `/projects/${session.projectId}/tasks/${session.taskId}`
+      path: session.workspaceId
+        ? `/projects/${session.projectId}/workspaces/${session.workspaceId}`
         : `/projects/${session.projectId}/chats/${session.id}`,
       open: this.#openTags(),
     };

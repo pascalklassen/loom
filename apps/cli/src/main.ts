@@ -21,8 +21,8 @@ Commands:
                            --public-origin <https://…> where Tailscale Serve reaches it
   status                 Whether Loom runs, and which Sessions work or wait for you.
   projects               The Projects.
-  tasks [--project <id>] The tasks, of one Project or all.
-  sessions               The Sessions: Chats and the tasks' agents.
+  workspaces [--project <id>] The workspaces, of one Project or all.
+  sessions               The Sessions: Chats and the workspaces' agents.
   transcript <session>   One Session's conversation so far.
   link                   A sign-in link for another device (works once, 10 minutes).
   help                   Show this help.
@@ -45,8 +45,8 @@ type Run = (
 const clientCommands: Record<string, { run: Run; positionals: number; project?: boolean }> = {
   status: { run: (c, out) => commands.status(c, out), positionals: 0 },
   projects: { run: (c, out) => commands.projects(c, out), positionals: 0 },
-  tasks: {
-    run: (c, out, _, project) => commands.tasks(c, out, project ? { project } : {}),
+  workspaces: {
+    run: (c, out, _, project) => commands.workspaces(c, out, project ? { project } : {}),
     positionals: 0,
     project: true,
   },

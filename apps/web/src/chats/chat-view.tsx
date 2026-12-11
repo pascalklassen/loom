@@ -57,7 +57,7 @@ export function ChatView({
 }: {
   sessionId: string;
   actions?: ReactNode;
-  /** False when the page has its own header, as a task's does. */
+  /** False when the page has its own header, as a workspace's does. */
   header?: boolean;
 }) {
   const session = useChatSession(sessionId);

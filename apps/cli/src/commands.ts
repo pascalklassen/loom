@@ -8,7 +8,7 @@ import type {
   Session,
   SessionSnapshot,
   SignInLink,
-  Task,
+  Workspace,
   TranscriptEntry,
 } from "@loom/contract";
 import { snapshotOf, type Connection } from "./connect.ts";
@@ -68,21 +68,30 @@ export async function projects({ client }: Connection, out: Output): Promise<voi
   );
 }
 
-export async function tasks(
+export async function workspaces(
   { client }: Connection,
   out: Output,
   options: { project?: string },
 ): Promise<void> {
-  const all = await snapshotOf<Task[]>(client.task.list());
-  const list = options.project ? all.filter((task) => task.projectId === options.project) : all;
+  const all = await snapshotOf<Workspace[]>(client.workspace.list());
+  const list = options.project
+    ? all.filter((workspace) => workspace.projectId === options.project)
+    : all;
   if (out.json) return print(out, list);
   if (list.length === 0) {
-    return out.write(options.project ? `No tasks in ${options.project}.\n` : "No tasks yet.\n");
+    return out.write(
+      options.project ? `No workspaces in ${options.project}.\n` : "No workspaces yet.\n",
+    );
   }
   out.write(
     table([
       ["STATE", "PROJECT", "TITLE", "ID"],
-      ...list.map((task) => [task.state, task.projectId, shorten(task.title), task.id]),
+      ...list.map((workspace) => [
+        workspace.state,
+        workspace.projectId,
+        shorten(workspace.title),
+        workspace.id,
+      ]),
     ]),
   );
 }

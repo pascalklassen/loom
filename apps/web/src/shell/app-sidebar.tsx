@@ -3,11 +3,11 @@ import { cn } from "@loom/ui/lib/class-names";
 import { FolderGit2, Inbox, MessageSquare, Settings, Stethoscope } from "lucide-react";
 import type { ReactNode } from "react";
 import { useProjects } from "../projects/projects-query.ts";
-import type { Project } from "@loom/contract";
+import { workspaceStateFacts, type Project } from "@loom/contract";
 import { SessionStateIcon } from "../chats/chat-view.tsx";
 import { useNeedsYouCount, useProjectChats, useSessions } from "../chats/sessions-query.ts";
-import { TaskStateIcon } from "../tasks/task-state.tsx";
-import { useProjectTasks } from "../tasks/tasks-query.ts";
+import { WorkspaceStateIcon } from "../workspaces/workspace-state.tsx";
+import { useProjectWorkspaces } from "../workspaces/workspaces-query.ts";
 import { ServerStatus } from "./server-status.tsx";
 
 /** The places; `drawer` when it fills the phone's drawer rather than a column. */
@@ -40,7 +40,7 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean }) {
             >
               {project.name}
             </Link>
-            <ProjectTasks project={project} />
+            <ProjectWorkspaces project={project} />
             <ProjectChats project={project} />
           </div>
         ))}
@@ -58,24 +58,24 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean }) {
   );
 }
 
-/** A Project's tasks that aren't closed, newest first. */
-function ProjectTasks({ project }: { project: Project }) {
-  const tasks = useProjectTasks(project.id).filter(
-    (task) => task.state !== "closed" && task.state !== "failed",
+/** A Project's workspaces that haven't ended, newest first. */
+function ProjectWorkspaces({ project }: { project: Project }) {
+  const workspaces = useProjectWorkspaces(project.id).filter(
+    (workspace) => !workspaceStateFacts[workspace.state].ended,
   );
   const sessions = useSessions();
-  return tasks.map((task) => (
+  return workspaces.map((workspace) => (
     <Link
-      key={task.id}
-      to="/projects/$projectId/tasks/$taskId"
-      params={{ projectId: project.id, taskId: task.id }}
+      key={workspace.id}
+      to="/projects/$projectId/workspaces/$workspaceId"
+      params={{ projectId: project.id, workspaceId: workspace.id }}
       className={`${linkClasses} pl-8 text-muted-foreground`}
     >
-      <TaskStateIcon
-        task={task}
-        session={sessions?.find((session) => session.id === task.sessionId)}
+      <WorkspaceStateIcon
+        workspace={workspace}
+        session={sessions?.find((session) => session.id === workspace.sessionId)}
       />
-      <span className="truncate">{task.title}</span>
+      <span className="truncate">{workspace.title}</span>
     </Link>
   ));
 }

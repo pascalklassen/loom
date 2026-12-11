@@ -1,0 +1,269 @@
+// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project,
+// made in its own Worktree by one Session.
+
+import { z } from "zod";
+import { permissionMode } from "./agent.ts";
+import { liveListOutput } from "./live-list.ts";
+import { liveOutput } from "./live.ts";
+import { defineContract, procedure } from "./procedure.ts";
+import { projectId } from "./project.ts";
+import { session, sessionId } from "./session.ts";
+
+export const workspaceId = z.uuid();
+
+export const workspaceState = z.enum([
+  /** The Worktree is being made. */
+  "creating",
+  /** The Project's setup command runs. */
+  "setting-up",
+  /** Setup exited non-zero or was cut off: retry it, or start anyway. */
+  "setup-failed",
+  /** The Session exists; its own state says how the agent is doing. */
+  "open",
+  /** The change is going onto the base branch (docs/decisions/landing.md). */
+  "landing",
+  /** The Worktree is being removed. */
+  "closing",
+  /** The Worktree's removal failed or was cut off, with the error; Close retries it. */
+  "close-failed",
+  /** The Worktree is gone. */
+  "closed",
+  /** The Worktree couldn't be created. */
+  "failed",
+]);
+export type WorkspaceState = z.infer<typeof workspaceState>;
+
+export const commandRun = z.object({
+  id: z.uuid(),
+  kind: z.enum(["setup", "check"]),
+  command: z.string(),
+  state: z.enum(["running", "passed", "failed", "stopped"]),
+  exitCode: z.int().nullable(),
+  /** The trimmed tail: the last 100 lines and earlier error lines, at most 16 KiB. */
+  output: z.string(),
+  startedAt: z.int().nonnegative(),
+  endedAt: z.int().nonnegative().nullable(),
+});
+export type CommandRun = z.infer<typeof commandRun>;
+
+export const workspaceWorktree = z.object({
+  path: z.string(),
+  /** `loom/<slug>`. */
+  branch: z.string(),
+  baseBranch: z.string(),
+  /** After closing: whether the branch held work that isn't in the base branch. */
+  branchKept: z.boolean().nullable(),
+  /** What happened while creating it, such as files `.worktreeinclude` copied. */
+  notes: z.array(z.string()),
+});
+export type WorkspaceWorktree = z.infer<typeof workspaceWorktree>;
+
+export const landingRoute = z.enum([
+  /** Merged into the base branch on this machine. */
+  "local",
+  /** Pushed, and merged through a GitHub pull request. */
+  "pr",
+]);
+export type LandingRoute = z.infer<typeof landingRoute>;
+
+/** How a workspace's change reached the base branch. */
+export const workspaceLanding = z.object({
+  route: landingRoute,
+  /** The squash commit on the base branch. */
+  commit: z.string(),
+  prUrl: z.string().nullable(),
+  /** The person's words for landing without a green check. */
+  checkOverride: z.string().nullable(),
+  /** Milliseconds since the epoch. */
+  at: z.int().nonnegative(),
+  /** Something the person should know, such as a local base branch left behind. */
+  note: z.string().nullable(),
+});
+export type WorkspaceLanding = z.infer<typeof workspaceLanding>;
+
+export const workspace = z.object({
+  id: workspaceId,
+  projectId,
+  title: z.string(),
+  state: workspaceState,
+  /** Null until the Worktree is reserved. */
+  worktree: workspaceWorktree.nullable(),
+  /** Null until the Session starts. */
+  sessionId: sessionId.nullable(),
+  /** The latest setup run, once it has ended. */
+  setup: commandRun.nullable(),
+  /** The latest check run, running or ended (plan step 5.5). */
+  check: commandRun.nullable(),
+  /** Set once the workspace has landed. */
+  landing: workspaceLanding.nullable(),
+  /** Why the last step failed, in words for the person. */
+  lastError: z.string().nullable(),
+  /** Milliseconds since the epoch. */
+  createdAt: z.int().nonnegative(),
+  updatedAt: z.int().nonnegative(),
+});
+export type Workspace = z.infer<typeof workspace>;
+
+/** Which of a workspace's commands printed some output. */
+export const workspaceCommand = z.enum(["setup", "check"]);
+export type WorkspaceCommand = z.infer<typeof workspaceCommand>;
+
+/** A workspace and the output of its setup and check, as printed so far or stored last. */
+export const workspaceSnapshot = z.object({
+  workspace,
+  output: z.object({ setup: z.string(), check: z.string() }),
+});
+export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshot>;
+
+export const workspaceDelta = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("workspace"), workspace }),
+  /** More output, as printed. */
+  z.object({ type: z.literal("output"), command: workspaceCommand, text: z.string() }),
+  /** A new run starts: its output so far is cleared. */
+  z.object({ type: z.literal("output-reset"), command: workspaceCommand }),
+]);
+export type WorkspaceDelta = z.infer<typeof workspaceDelta>;
+
+export const workspaceCreateInput = z.object({
+  projectId,
+  /** The first message, sent once setup is done. */
+  text: z.string().trim().min(1).max(100_000),
+  permissionMode: permissionMode.optional(),
+  model: z.string().min(1).optional(),
+});
+
+export const workspaceRef = z.object({ workspaceId });
+
+export const workspaceLandInput = z.object({
+  workspaceId,
+  route: landingRoute,
+  /** Lands without a green check; the person's reason, stored with the workspace. */
+  checkOverride: z.string().trim().min(1).max(2000).optional(),
+  /** The squash commit's title, and the PR's; the workspace's title when absent. */
+  title: z.string().trim().min(1).max(200).optional(),
+});
+
+export const workspaceCloseInput = z.object({
+  workspaceId,
+  /** The person chose "Discard changes": uncommitted work in the Worktree is thrown away. */
+  discard: z.boolean().optional(),
+});
+
+export const changedFile = z.object({
+  /** Relative to the repository root, with forward slashes. */
+  path: z.string(),
+  /** A renamed file's earlier path. */
+  oldPath: z.string().optional(),
+  status: z.enum(["added", "modified", "deleted", "renamed"]),
+  additions: z.int().nonnegative(),
+  deletions: z.int().nonnegative(),
+  binary: z.boolean(),
+});
+export type ChangedFile = z.infer<typeof changedFile>;
+
+/** A workspace's change: its Worktree against where it forked from the base branch. */
+export const workspaceChanges = z.object({
+  /** The commit the change is measured from. */
+  base: z.string(),
+  files: z.array(changedFile),
+});
+export type WorkspaceChanges = z.infer<typeof workspaceChanges>;
+
+export const fileDiff = z.object({
+  path: z.string(),
+  /** Null when the file is new. */
+  original: z.string().nullable(),
+  /** Null when the file was deleted. */
+  modified: z.string().nullable(),
+  /** Why the text isn't shown, when it isn't. */
+  unshown: z.enum(["binary", "too-large"]).nullable(),
+});
+export type FileDiff = z.infer<typeof fileDiff>;
+
+/** A person's note on lines of the changed file, for the agent. */
+export const reviewNote = z.object({
+  path: z.string().min(1),
+  /** Lines of the file as it is now, from 1. */
+  startLine: z.int().positive(),
+  endLine: z.int().positive(),
+  comment: z.string().trim().min(1).max(10_000),
+});
+export type ReviewNote = z.infer<typeof reviewNote>;
+
+export const workspaceFileInput = z.object({ workspaceId, path: z.string().min(1) });
+
+export const workspaceNotesInput = z.object({
+  workspaceId,
+  notes: z.array(reviewNote).min(1).max(200),
+});
+
+export const workspaceContract = defineContract({
+  /** Every workspace, kept live, newest first. */
+  list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
+    liveListOutput(workspace),
+  ),
+  /** One workspace and its setup output, kept live. */
+  subscribe: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(workspaceRef)
+    .output(liveOutput(workspaceSnapshot, workspaceDelta)),
+  /** Starts a workspace: a Worktree, its setup, then a Session working on `text`. */
+  create: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceCreateInput)
+    .output(workspace),
+  /** Runs setup again after it failed. */
+  retrySetup: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceRef)
+    .output(workspace),
+  /** Starts the Session although setup failed. */
+  startAnyway: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceRef)
+    .output(workspace),
+  /** The files the workspace changed. CONFLICT once its Worktree is gone. */
+  changes: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(workspaceRef)
+    .output(workspaceChanges),
+  /** One changed file, before and now. */
+  fileDiff: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(workspaceFileInput)
+    .output(fileDiff),
+  /**
+   * Sends review notes to the workspace's Session as one message of `File:`,
+   * `Lines:` and `User comment:` blocks.
+   */
+  sendNotes: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceNotesInput)
+    .output(session),
+  /**
+   * Runs the Project's check command in the Worktree. Returns once it has
+   * started; its output streams on the workspace. CONFLICT while one runs, or when
+   * the Project has no check command.
+   */
+  runCheck: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceRef)
+    .output(workspace),
+  /** Stops the check that runs now. */
+  stopCheck: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceRef)
+    .output(workspace),
+  /** Sends the failed check's trimmed output to the workspace's Session, asking for a fix. */
+  sendCheck: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceRef)
+    .output(session),
+  /**
+   * Puts the workspace's change on the base branch as one squash commit, locally or
+   * through a PR, then closes the workspace. A person only. CONFLICT without a green
+   * check unless `checkOverride` says why, while the agent's turn runs, or when
+   * the change conflicts with the base branch.
+   */
+  land: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceLandInput)
+    .output(workspace),
+  /**
+   * Stops the Session and removes the Worktree, keeping its branch if the work
+   * isn't in the base branch. CONFLICT when the Worktree has uncommitted
+   * changes and `discard` isn't set.
+   */
+  close: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceCloseInput)
+    .output(workspace),
+});

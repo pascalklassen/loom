@@ -31,7 +31,7 @@ beforeAll(async () => {
   project = await owner.client.project.add({ path: repo });
   chat = await owner.client.session.create({ projectId: project.id, text: "hello there" });
   asking = await owner.client.session.create({ projectId: project.id, text: "ask which colour" });
-  await owner.client.task.create({ projectId: project.id, text: "hello from a task" });
+  await owner.client.workspace.create({ projectId: project.id, text: "hello from a workspace" });
   await until(async () => {
     const sessions = await sessionList();
     return (
@@ -88,16 +88,18 @@ test("status names the server and the Sessions that work or wait", async () => {
   expect(json.sessions.map((session) => session.id)).toContain(asking.id);
 });
 
-test("projects, tasks and sessions list what the server has", async () => {
+test("projects, workspaces and sessions list what the server has", async () => {
   const projects = JSON.parse((await ask("projects", "--json")).out) as Project[];
   expect(projects).toEqual([project]);
   expect((await ask("projects")).out).toMatch(new RegExp(`shop\\s+main\\s+.*shop`));
 
-  const tasks = JSON.parse((await ask("tasks", "--json", "--project", "shop")).out) as {
+  const workspaces = JSON.parse((await ask("workspaces", "--json", "--project", "shop")).out) as {
     title: string;
   }[];
-  expect(tasks.map((task) => task.title)).toEqual(["hello from a task"]);
-  expect((await ask("tasks", "--project", "elsewhere")).out).toBe("No tasks in elsewhere.\n");
+  expect(workspaces.map((workspace) => workspace.title)).toEqual(["hello from a workspace"]);
+  expect((await ask("workspaces", "--project", "elsewhere")).out).toBe(
+    "No workspaces in elsewhere.\n",
+  );
 
   const sessions = await ask("sessions");
   expect(sessions.out).toMatch(/STATE\s+PROJECT\s+TITLE\s+ID/);

@@ -1,6 +1,6 @@
 // A Project's setup and check commands (docs/decisions/worktrees.md): stored
 // in Loom, typed by the person. Setup runs once in each new Worktree; the
-// check says whether a task's change is fit to land (plan step 5.5).
+// check says whether a workspace's change is fit to land (plan step 5.5).
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
@@ -49,7 +49,7 @@ export function ProjectCommandsForm({ project }: { project: Project }) {
           onChange={(event) => setCheck(event.target.value)}
         />
         <span className="text-2xs text-muted-foreground">
-          Says whether a task's change is ready to land.
+          Says whether a workspace's change is ready to land.
         </span>
       </label>
       <div>

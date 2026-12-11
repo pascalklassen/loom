@@ -1,0 +1,211 @@
+// Phase 5 journeys, against the fake agent: two workspaces in one Project each get
+// their own Worktree, and each agent's edits stay in its own; closing removes
+// the Worktree.
+
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { runGit } from "../apps/server/src/git/git-runner.ts";
+import { addProject, expect, startWorkspace, test } from "./fixtures.ts";
+
+const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
+const workspaceState = (page: Page) => page.getByRole("main").getByTestId("workspace-state");
+
+/** Allows the write a workspace's agent asks for, and waits for the agent to finish. */
+async function allowWrite(page: Page, file: string) {
+  const approval = transcript(page).getByRole("region", { name: "Approval" });
+  await approval.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(transcript(page).getByText(`Wrote ${file}.`)).toBeVisible();
+  await expect(workspaceState(page)).toHaveText("Idle");
+}
+
+/** Starts a workspace that writes `file`, allows the write, and waits for the agent to finish. */
+async function writingWorkspace(page: Page, project: string, file: string, text: string) {
+  await startWorkspace(page, project, `write ${file} ${text}`);
+  await allowWrite(page, file);
+}
+
+test("two workspaces run side by side in one Project without touching each other's files", async ({
+  window,
+  repo,
+  userData,
+}) => {
+  const path = await repo("side-by-side");
+  await addProject(window, path);
+
+  await writingWorkspace(window, "side-by-side", "shared.txt", "from workspace one");
+  await writingWorkspace(window, "side-by-side", "shared.txt", "from workspace two");
+
+  const root = join(userData, "worktrees", "side-by-side");
+  const first = join(root, "write-shared-txt-from-workspace-one", "shared.txt");
+  const second = join(root, "write-shared-txt-from-workspace-two", "shared.txt");
+  expect(readFileSync(first, "utf8")).toBe("from workspace one\n");
+  expect(readFileSync(second, "utf8")).toBe("from workspace two\n");
+  expect(existsSync(join(path, "shared.txt"))).toBe(false);
+
+  // The Project page lists both, with their branches and states.
+  await window
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "side-by-side", exact: true })
+    .click();
+  const workspaces = window.getByRole("list", { name: "Workspaces" });
+  await expect(workspaces.getByRole("listitem")).toHaveCount(2);
+  await expect(workspaces).toContainText("loom/write-shared-txt-from-workspace-one");
+  await expect(workspaces.getByTestId("workspace-row-state").first()).toHaveText("Idle");
+});
+
+test("setup output shows on the workspace, and closing asks before discarding changes", async ({
+  window,
+  repo,
+  userData,
+}) => {
+  await addProject(window, await repo("closing"));
+  await window
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "closing", exact: true })
+    .click();
+  const commands = window.getByRole("form", { name: "Commands" });
+  await commands.getByRole("textbox", { name: "Setup command" }).fill(
+    // Prints, then takes about two seconds, so the output shows before the agent starts.
+    // The setup command runs in cmd.exe on Windows and /bin/sh elsewhere.
+    process.platform === "win32"
+      ? "echo setting things up && ping -n 3 127.0.0.1 >nul"
+      : "echo setting things up && sleep 2",
+  );
+  await commands.getByRole("button", { name: "Save commands" }).click();
+  await expect(window.getByText("Commands saved")).toBeVisible();
+
+  await startWorkspace(window, "closing", "write draft.txt unsaved");
+  await expect(workspaceState(window)).toHaveText("Running setup");
+  await expect(window.getByLabel("Setup output")).toContainText("setting things up");
+  await allowWrite(window, "draft.txt");
+  const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
+  expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
+
+  await window.getByRole("button", { name: "Close", exact: true }).click();
+  const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
+  await expect(dialog).toContainText("draft.txt");
+  await dialog.getByRole("button", { name: "Discard and close" }).click();
+  await expect(workspaceState(window)).toHaveText("Closed");
+  await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible();
+  expect(existsSync(worktree)).toBe(false);
+});
+
+test("a note on a line reaches the agent's next turn, and the next diff shows the fix", async ({
+  window,
+  repo,
+}) => {
+  await addProject(window, await repo("reviewing"));
+  await writingWorkspace(window, "reviewing", "notes.txt", "first draft");
+
+  await window.getByRole("link", { name: "Changes" }).click();
+  const files = window.getByRole("navigation", { name: "Changed files" });
+  await expect(files.getByRole("link")).toHaveText(["Anotes.txt+1 −0"]);
+  const diff = window.locator('[data-code-surface="review-diff"]');
+  await expect(diff).toHaveAttribute("aria-busy", "false");
+  await expect(
+    diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)"),
+  ).toContainText("first draft");
+
+  // Select line 1 on the changed side and leave a note the fake agent acts on.
+  await diff
+    .locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete) .view-line")
+    .first()
+    .click();
+  const note = window.getByRole("form", { name: "Add a note" });
+  await expect(note.getByRole("textbox", { name: "Note" })).toHaveAttribute(
+    "placeholder",
+    "A note on line 1 of notes.txt",
+  );
+  await note.getByRole("textbox", { name: "Note" }).fill("write notes.txt second draft");
+  await note.getByRole("button", { name: "Add note" }).click();
+  const notes = window.getByRole("region", { name: "Notes" });
+  await expect(notes).toContainText("notes.txt:1");
+  await notes.getByRole("button", { name: "Send the note to the agent" }).click();
+  await expect(notes).toBeHidden();
+
+  // The agent's next turn got the note as File, Lines and User comment blocks.
+  await expect(workspaceState(window)).toHaveText("Needs you");
+  await window.getByRole("link", { name: "Back to the workspace" }).click();
+  await expect(transcript(window)).toContainText("File: notes.txt");
+  await expect(transcript(window)).toContainText("User comment: write notes.txt second draft");
+  await allowWrite(window, "notes.txt");
+
+  await window.getByRole("link", { name: "Changes" }).click();
+  await expect(
+    diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)"),
+  ).toContainText("second draft");
+});
+
+test("a failing check shows its trimmed tail, and Send to agent gives the tail to the Session", async ({
+  window,
+  repo,
+}) => {
+  await addProject(window, await repo("checking"));
+  await window
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name: "checking", exact: true })
+    .click();
+  const commands = window.getByRole("form", { name: "Commands" });
+  await commands
+    .getByRole("textbox", { name: "Check command" })
+    .fill(
+      "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exitCode=2\"",
+    );
+  await commands.getByRole("button", { name: "Save commands" }).click();
+  await expect(window.getByText("Commands saved")).toBeVisible();
+
+  await startWorkspace(window, "checking", "hello");
+  await expect(workspaceState(window)).toHaveText("Idle");
+  const check = window.getByRole("region", { name: "Check" });
+  await check.getByRole("button", { name: "Run check" }).click();
+  await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
+  const output = check.getByLabel("Check output", { exact: true });
+  await expect(output).toContainText("error TS2304: early trouble\n… 200 lines left out\nline 201");
+  await expect(output).not.toContainText("line 200\n");
+
+  await check.getByRole("button", { name: "Send to agent" }).click();
+  await expect(transcript(window)).toContainText("failed with exit code 2");
+  await expect(transcript(window)).toContainText("… 200 lines left out");
+  // The fake agent echoes the whole tail a chunk at a time; Windows' timers
+  // stretch each 5 ms pause to about 15 ms, which took over 5 s on a busy runner.
+  await expect(workspaceState(window)).toHaveText("Idle", { timeout: 20_000 });
+});
+
+test("a workspace lands on the base branch from the Land dialog, and closes", async ({
+  window,
+  repo,
+}) => {
+  const path = await repo("landing");
+  await addProject(window, path);
+  await writingWorkspace(window, "landing", "feature.txt", "landed from Loom");
+
+  await window.getByRole("button", { name: "Land", exact: true }).click();
+  const dialog = window.getByRole("dialog", { name: "Land on main" });
+  // No check command: the person says why they land anyway.
+  const land = dialog.getByRole("button", { name: "Land on main" });
+  await expect(land).toBeDisabled();
+  await dialog
+    .getByRole("textbox", { name: "Why land without a green check" })
+    .fill("A one-line file; nothing to check.");
+  // The commit title starts as the workspace's title, and the person may reword it.
+  const title = dialog.getByRole("textbox", { name: "Commit title" });
+  await expect(title).toHaveValue("write feature.txt landed from Loom");
+  await title.fill(" ");
+  await expect(land).toBeDisabled();
+  await title.fill("Add feature.txt");
+  await land.click();
+
+  await expect(workspaceState(window)).toHaveText("Landed");
+  await expect(window.getByRole("status").filter({ hasText: "Landed on main as" })).toContainText(
+    "A one-line file; nothing to check.",
+  );
+  expect(readFileSync(join(path, "feature.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
+    "landed from Loom\n",
+  );
+  const { stdout } = await runGit(["log", "-1", "--format=%s", "main"], {
+    cwd: path,
+    kind: "read",
+  });
+  expect(stdout.trim()).toBe("Add feature.txt");
+});

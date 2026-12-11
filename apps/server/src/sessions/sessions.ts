@@ -75,7 +75,7 @@ interface SessionRow {
   last_turn_at: number | null;
   created_at: number;
   updated_at: number;
-  task_id: string | null;
+  workspace_id: string | null;
   cwd: string | null;
 }
 
@@ -83,7 +83,7 @@ const fromRow = (row: SessionRow): Session => ({
   id: row.id,
   projectId: row.project_id,
   kind: row.kind,
-  ...(row.task_id ? { taskId: row.task_id } : {}),
+  ...(row.workspace_id ? { workspaceId: row.workspace_id } : {}),
   title: row.title,
   agent: row.agent,
   state: row.state,
@@ -106,8 +106,8 @@ export interface NewSession {
   projectId: string;
   permissionMode?: PermissionMode;
   model?: string;
-  /** A task's Session: it works in the task's Worktree, `cwd`. */
-  task?: { id: string; cwd: string };
+  /** A workspace's Session: it works in the workspace's Worktree, `cwd`. */
+  workspace?: { id: string; cwd: string };
 }
 
 /** What Resume tells an agent that was cut off. */
@@ -204,7 +204,7 @@ export class Sessions {
     this.#db.write((tx) =>
       tx.run(
         `INSERT INTO sessions (id, project_id, kind, title, agent, handle, state, permission_mode,
-           model, last_verdict, last_error, last_turn_at, created_at, updated_at, task_id, cwd)
+           model, last_verdict, last_error, last_turn_at, created_at, updated_at, workspace_id, cwd)
          VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
         id,
         input.projectId,
@@ -214,8 +214,8 @@ export class Sessions {
         input.model ?? null,
         now,
         now,
-        input.task?.id ?? null,
-        input.task?.cwd ?? null,
+        input.workspace?.id ?? null,
+        input.workspace?.cwd ?? null,
       ),
     );
     const session = this.#require(id);
@@ -410,7 +410,7 @@ export class Sessions {
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This Session's Project was removed.");
       if (row.cwd && !existsSync(row.cwd)) {
-        throw new SessionError("invalid", "This task is closed: its Worktree was removed.");
+        throw new SessionError("invalid", "This workspace is closed: its Worktree was removed.");
       }
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(

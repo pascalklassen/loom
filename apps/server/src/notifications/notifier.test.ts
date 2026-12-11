@@ -22,12 +22,12 @@ const ids = {
   blog: "22222222-2222-4222-8222-222222222222",
 };
 
-function session(id: string, title: string, taskId?: string): Session {
+function session(id: string, title: string, workspaceId?: string): Session {
   return {
     id,
     projectId: "p1",
     kind: "chat",
-    ...(taskId ? { taskId } : {}),
+    ...(workspaceId ? { workspaceId } : {}),
     title,
     agent: "fake",
     state: "needs-you",
@@ -180,8 +180,8 @@ test("turning away pushes the Waiting points still open, oldest first, and only 
   vi.advanceTimersByTime(5_000);
   await w.setPresent(false);
   expect(phone.pushes().map((push) => push.body)).toEqual(["Write: a.txt", "Write: b.txt"]);
-  // A task's Session opens its task.
-  expect(phone.pushes()[1]?.path).toBe("/projects/p1/tasks/t1");
+  // A workspace's Session opens its workspace.
+  expect(phone.pushes()[1]?.path).toBe("/projects/p1/workspaces/t1");
 });
 
 test("each Device gets a Waiting point once, however often the owner comes and goes", async () => {

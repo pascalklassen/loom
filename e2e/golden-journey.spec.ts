@@ -1,5 +1,5 @@
 // The golden journey (plan step 5.9): one change from a prompt to the base
-// branch, with the fake agent. Add a Project, start a task, the agent edits,
+// branch, with the fake agent. Add a Project, start a workspace, the agent edits,
 // review the change, leave a note, the agent fixes it, the check passes, land.
 // The release workflow runs it against the installed build, and a red run
 // stops the release. CI also runs it in a browser against the Docker image
@@ -8,17 +8,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { addProject, expect, startTask, test } from "./fixtures.ts";
+import { addProject, expect, startWorkspace, test } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
-const taskState = (page: Page) => page.getByRole("main").getByTestId("task-state");
+const workspaceState = (page: Page) => page.getByRole("main").getByTestId("workspace-state");
 const places = (page: Page) => page.getByRole("navigation", { name: "Places" });
 
 async function allowWrite(page: Page, file: string) {
   const approval = transcript(page).getByRole("region", { name: "Approval" }).last();
   await approval.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(transcript(page).getByText(`Wrote ${file}.`).last()).toBeVisible();
-  await expect(taskState(page)).toHaveText("Idle");
+  await expect(workspaceState(page)).toHaveText("Idle");
 }
 
 test("golden journey: prompt, edit, review, note, fix, check, land", async ({
@@ -38,8 +38,8 @@ test("golden journey: prompt, edit, review, note, fix, check, land", async ({
   await commands.getByRole("button", { name: "Save commands" }).click();
   await expect(window.getByText("Commands saved")).toBeVisible();
 
-  // A new task: the agent edits a file in the task's own Worktree.
-  await startTask(window, "golden", "write notes.txt a first draft");
+  // A new workspace: the agent edits a file in the workspace's own Worktree.
+  await startWorkspace(window, "golden", "write notes.txt a first draft");
   await allowWrite(window, "notes.txt");
 
   // Review the change and leave a note on its line.
@@ -55,12 +55,12 @@ test("golden journey: prompt, edit, review, note, fix, check, land", async ({
   await window.getByRole("button", { name: "Send the note to the agent" }).click();
 
   // The agent's next turn fixes it, and the next diff shows the fix.
-  await window.getByRole("link", { name: "Back to the task" }).click();
+  await window.getByRole("link", { name: "Back to the workspace" }).click();
   await expect(transcript(window)).toContainText("User comment: write notes.txt a reviewed draft");
   await allowWrite(window, "notes.txt");
   await window.getByRole("link", { name: "Changes" }).click();
   await expect(changedSide).toContainText("a reviewed draft");
-  await window.getByRole("link", { name: "Back to the task" }).click();
+  await window.getByRole("link", { name: "Back to the workspace" }).click();
 
   // The Project's check passes on these files.
   const check = window.getByRole("region", { name: "Check" });
@@ -74,7 +74,7 @@ test("golden journey: prompt, edit, review, note, fix, check, land", async ({
     0,
   );
   await dialog.getByRole("button", { name: "Land on main" }).click();
-  await expect(taskState(window)).toHaveText("Landed");
+  await expect(workspaceState(window)).toHaveText("Landed");
   expect(readFileSync(join(path, "notes.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "a reviewed draft\n",
   );

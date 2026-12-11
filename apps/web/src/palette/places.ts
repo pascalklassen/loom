@@ -3,7 +3,13 @@
 // reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
-import type { Project, Session, Task } from "@loom/contract";
+import {
+  workspaceActions,
+  workspaceStateFacts,
+  type Project,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 
 type RoutePath = keyof FileRoutesByTo;
@@ -24,12 +30,15 @@ export interface Place {
 export interface PlaceData {
   projects: readonly Project[];
   sessions: readonly Session[];
-  tasks: readonly Task[];
+  workspaces: readonly Workspace[];
 }
 
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   // Redirects to /projects, which is listed.
   "/": () => [],
+  // Old links from before Tasks were Workspaces; they redirect to listed places.
+  "/projects/$projectId/tasks/$taskId": () => [],
+  "/projects/$projectId/tasks/$taskId/changes": () => [],
   "/needs-you": () => [
     {
       id: "needs-you",
@@ -50,8 +59,8 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
     })),
   "/projects/$projectId/chats/$chatId": ({ projects, sessions }) =>
     sessions.flatMap((chat) => {
-      // A task's Session is reached through its task.
-      if (chat.taskId) return [];
+      // A workspace's Session is reached through its workspace.
+      if (chat.workspaceId) return [];
       const project = projects.find((candidate) => candidate.id === chat.projectId);
       if (!project) return [];
       return {
@@ -65,33 +74,33 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         },
       };
     }),
-  "/projects/$projectId/tasks/$taskId": ({ projects, tasks }) =>
-    tasks.flatMap((task) => {
-      const project = projects.find((candidate) => candidate.id === task.projectId);
-      if (!project || task.state === "closed" || task.state === "failed") return [];
+  "/projects/$projectId/workspaces/$workspaceId": ({ projects, workspaces }) =>
+    workspaces.flatMap((workspace) => {
+      const project = projects.find((candidate) => candidate.id === workspace.projectId);
+      if (!project || workspaceStateFacts[workspace.state].ended) return [];
       return {
-        id: `task:${task.id}`,
-        title: task.title,
+        id: `workspace:${workspace.id}`,
+        title: workspace.title,
         detail: project.name,
-        keywords: ["task", ...(task.worktree ? [task.worktree.branch] : [])],
+        keywords: ["workspace", ...(workspace.worktree ? [workspace.worktree.branch] : [])],
         link: {
-          to: "/projects/$projectId/tasks/$taskId",
-          params: { projectId: project.id, taskId: task.id },
+          to: "/projects/$projectId/workspaces/$workspaceId",
+          params: { projectId: project.id, workspaceId: workspace.id },
         },
       };
     }),
-  "/projects/$projectId/tasks/$taskId/changes": ({ projects, tasks }) =>
-    tasks.flatMap((task) => {
-      const project = projects.find((candidate) => candidate.id === task.projectId);
-      if (!project || task.state !== "open") return [];
+  "/projects/$projectId/workspaces/$workspaceId/changes": ({ projects, workspaces }) =>
+    workspaces.flatMap((workspace) => {
+      const project = projects.find((candidate) => candidate.id === workspace.projectId);
+      if (!project || !workspaceActions(workspace).changes.allowed) return [];
       return {
-        id: `changes:${task.id}`,
-        title: `Changes: ${task.title}`,
+        id: `changes:${workspace.id}`,
+        title: `Changes: ${workspace.title}`,
         detail: project.name,
         keywords: ["review", "diff"],
         link: {
-          to: "/projects/$projectId/tasks/$taskId/changes",
-          params: { projectId: project.id, taskId: task.id },
+          to: "/projects/$projectId/workspaces/$workspaceId/changes",
+          params: { projectId: project.id, workspaceId: workspace.id },
         },
       };
     }),

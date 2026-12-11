@@ -18,6 +18,7 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
+// Each test starts the server twice; a Windows runner needs more than the default 5 s.
 async function portOfAStart(): Promise<number> {
   const server = await spawnServer([], { dataDir });
   await server.stop();
@@ -28,7 +29,7 @@ test("a restart gets the port the first start picked", async () => {
   const first = await portOfAStart();
   expect(readFileSync(join(dataDir, "port"), "utf8").trim()).toBe(String(first));
   expect(await portOfAStart()).toBe(first);
-});
+}, 20_000);
 
 test("a port another program has taken is replaced, and the new one remembered", async () => {
   const first = await portOfAStart();
@@ -41,4 +42,4 @@ test("a port another program has taken is replaced, and the new one remembered",
   } finally {
     await new Promise((resolve) => squatter.close(resolve));
   }
-});
+}, 20_000);

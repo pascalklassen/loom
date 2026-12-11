@@ -25,7 +25,7 @@ app.setPath(
 );
 
 /**
- * The end-to-end tests keep the window off the screen and out of the taskbar
+ * The end-to-end tests keep the window off the screen and out of the workspacebar
  * (e2e/fixtures.ts), so a run doesn't take over the person's screen. Windows
  * would call such a window occluded and stop painting it; these switches keep
  * it rendering at full speed.

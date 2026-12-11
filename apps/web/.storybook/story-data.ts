@@ -8,7 +8,7 @@ import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
-import { tasksQuery } from "../src/tasks/tasks-query.ts";
+import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
 export const sampleProjects = [
   {
@@ -67,7 +67,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);
   queryClient.setQueryData(projectsQuery.queryKey, sampleProjects);
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
-  queryClient.setQueryData(tasksQuery.queryKey, []);
+  queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
   return queryClient;
 }

@@ -34,9 +34,9 @@ as three variants first: `/design-variants`.
   `docs/decisions/sessions-and-transcripts.md`
 - Worktrees: where they live, setup, `.worktreeinclude`, removal, branches →
   `docs/decisions/worktrees.md`
-- Tasks: their states, their Session, setup output, closing →
-  `docs/decisions/tasks.md`
-- Landing a task: check gate, squash, local merge, PRs through `gh` →
+- Workspaces: their states, their Session, setup output, closing →
+  `docs/decisions/workspaces.md`
+- Landing a workspace: check gate, squash, local merge, PRs through `gh` →
   `docs/decisions/landing.md`
 - Push notifications, presence, when a phone is told →
   `docs/decisions/notifications.md`

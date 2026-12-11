@@ -1,6 +1,6 @@
 // Updates (plan step 5.8, docs/decisions/stack-and-tooling.md, "Packaging"):
 // electron-updater reads GitHub Releases and downloads a new version in the
-// background. It installs only while no agent works and no task is mid-step,
+// background. It installs only while no agent works and no workspace is mid-step,
 // so an update never cuts work off: once the server says it is idle, the tray
 // offers "Restart to update", and on Windows quitting installs it too.
 //

@@ -29,7 +29,7 @@ import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { Doctor } from "./doctor/doctor.ts";
-import { Tasks } from "./tasks/tasks.ts";
+import { Workspaces } from "./workspaces/workspaces.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
 import type { PathSource } from "./login-shell.ts";
@@ -75,7 +75,7 @@ export interface LoomServer {
   linkOrigin(): string;
   /**
    * Why a restart now would cut work off (an agent working or waiting on the
-   * person, a task being set up, landed or closed), or null.
+   * person, a workspace being set up, landed or closed), or null.
    */
   busy(): string | null;
   close(): Promise<void>;
@@ -157,7 +157,7 @@ async function startClaimed(
     projects,
     adapter: createAgentAdapter(options.agent ?? "claude"),
   });
-  const tasks = new Tasks({ db: stores.db, projects, sessions, worktrees });
+  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     sessions,
@@ -176,14 +176,16 @@ async function startClaimed(
     },
   });
   if (!stores.db.readOnly) {
-    void tasks.recover().catch((error: unknown) => console.error("[tasks] recover:", error));
+    void workspaces
+      .recover()
+      .catch((error: unknown) => console.error("[workspaces] recover:", error));
   }
   const router = createRouter({
     ticker,
     projects,
     sessions,
     settings,
-    tasks,
+    workspaces,
     doctor,
     devices,
     presence,
@@ -318,12 +320,14 @@ async function startClaimed(
           ? `An agent is working on “${working[0]!.title}”.`
           : `${working.length} agents are working.`;
       }
-      const task = tasks
+      const workspace = workspaces
         .list()
         .find((candidate) =>
           ["creating", "setting-up", "landing", "closing"].includes(candidate.state),
         );
-      return task ? `The task “${task.title}” is ${task.state.replace("-", " ")}.` : null;
+      return workspace
+        ? `The workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
+        : null;
     },
     close: async () => {
       clearInterval(pruneTimer);

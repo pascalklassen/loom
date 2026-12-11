@@ -189,16 +189,16 @@ export async function startChat(page: Page, projectName: string, text: string): 
   await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
 }
 
-/** Starts a task on a Project's page with its first message, and waits for the task to open. */
-export async function startTask(page: Page, projectName: string, text: string): Promise<void> {
+/** Starts a workspace on a Project's page with its first message, and waits for the workspace to open. */
+export async function startWorkspace(page: Page, projectName: string, text: string): Promise<void> {
   await page
     .getByRole("navigation", { name: "Places" })
     .getByRole("link", { name: projectName, exact: true })
     .click();
-  const form = page.getByRole("form", { name: "Start a task" });
+  const form = page.getByRole("form", { name: "Start a workspace" });
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
-  await page.waitForURL(/\/tasks\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}$/);
 }
 
 /**

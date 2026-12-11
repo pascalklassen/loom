@@ -1,4 +1,4 @@
-// What a task changed (plan step 5.4): its Worktree against the commit where
+// What a workspace changed (plan step 5.4): its Worktree against the commit where
 // it forked from the base branch. Commits, uncommitted edits and new files all
 // count, since an agent's work is usually not committed yet.
 

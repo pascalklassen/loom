@@ -1,4 +1,4 @@
-// Putting a task's change on the base branch (plan step 5.6,
+// Putting a workspace's change on the base branch (plan step 5.6,
 // docs/decisions/landing.md): one squash commit, made without a working tree
 // and moved onto the base branch by fast-forward or compare-and-swap, or
 // merged through a GitHub pull request with `gh`.
@@ -34,20 +34,20 @@ export interface LandSpec {
   /** `loom/<slug>`. */
   branch: string;
   baseBranch: string;
-  /** The task's title: the commit message for both commits. */
+  /** The workspace's title: the commit message for both commits. */
   title: string;
 }
 
 export interface Landed {
   /** The squash commit on the base branch. */
   commit: string;
-  /** The task branch's tip that landed. */
+  /** The workspace branch's tip that landed. */
   tip: string;
   prUrl: string | null;
   note: string | null;
 }
 
-/** Commits the Worktree's uncommitted files, if any, on the task branch. Returns its tip. */
+/** Commits the Worktree's uncommitted files, if any, on the workspace branch. Returns its tip. */
 export async function commitAll(worktreePath: string, message: string): Promise<string> {
   const status = await git(worktreePath, ["status", "--porcelain=v1", "--untracked-files=all"]);
   if (status !== "") {
@@ -55,13 +55,13 @@ export async function commitAll(worktreePath: string, message: string): Promise<
     try {
       await git(worktreePath, ["commit", "--no-verify", "-m", message], "write");
     } catch (error) {
-      throw new LandingError(`Loom couldn't commit the task's files: ${said(error)}`);
+      throw new LandingError(`Loom couldn't commit the workspace's files: ${said(error)}`);
     }
   }
   return git(worktreePath, ["rev-parse", "HEAD"]);
 }
 
-/** Lands the task branch on the base branch on this machine. */
+/** Lands the workspace branch on the base branch on this machine. */
 export async function landLocally(spec: LandSpec): Promise<Landed> {
   const tip = await commitAll(spec.worktreePath, spec.title);
   const baseRef = `refs/heads/${spec.baseBranch}`;
@@ -71,7 +71,7 @@ export async function landLocally(spec: LandSpec): Promise<Landed> {
   return { commit, tip, prUrl: null, note: null };
 }
 
-/** Lands the task branch through a GitHub pull request into the base branch. */
+/** Lands the workspace branch through a GitHub pull request into the base branch. */
 export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
   await refuseUnpushedBase(spec);
   const tip = await commitAll(spec.worktreePath, spec.title);
@@ -175,8 +175,8 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
 }
 
 /**
- * Refuses a PR landing whose task started from base-branch commits origin
- * doesn't have (landing.md, "Through a PR"): pushed with the task branch,
+ * Refuses a PR landing whose workspace started from base-branch commits origin
+ * doesn't have (landing.md, "Through a PR"): pushed with the workspace branch,
  * they would be squashed into the PR under its title.
  */
 async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
@@ -201,7 +201,7 @@ async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
   if (unpushed === 0) return;
   const commits = unpushed === 1 ? "1 commit" : `${unpushed} commits`;
   throw new LandingError(
-    `This task started from ${commits} on ${spec.baseBranch} that origin doesn't have, and a pull request would carry ${unpushed === 1 ? "it" : "them"} along. Push ${spec.baseBranch} first (git push origin ${spec.baseBranch}), then land again, or choose Merge here.`,
+    `This workspace started from ${commits} on ${spec.baseBranch} that origin doesn't have, and a pull request would carry ${unpushed === 1 ? "it" : "them"} along. Push ${spec.baseBranch} first (git push origin ${spec.baseBranch}), then land again, or choose Merge here.`,
   );
 }
 
@@ -218,7 +218,7 @@ async function squashOnto(spec: LandSpec, baseTip: string, tip: string): Promise
       const conflicted = error.stdout.split("\n\n")[0]!.split("\n").slice(1).filter(Boolean);
       const shown = conflicted.slice(0, 10).join(", ");
       throw new LandingError(
-        `The task's change conflicts with ${spec.baseBranch}${shown ? ` in ${shown}` : ""}. Ask the agent to merge ${spec.baseBranch} into its branch and resolve it.`,
+        `The workspace's change conflicts with ${spec.baseBranch}${shown ? ` in ${shown}` : ""}. Ask the agent to merge ${spec.baseBranch} into its branch and resolve it.`,
       );
     }
     throw error;

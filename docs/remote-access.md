@@ -56,7 +56,7 @@ on the row marked "This browser", and allow notifications when Chrome asks.
 
 Loom then notifies the phone when an agent waits on you and you are away: no
 Loom window on a screen with input in the last three minutes, or the computer
-locked. A click opens that Chat or task. The rules are in
+locked. A click opens that Chat or workspace. The rules are in
 `docs/decisions/notifications.md`.
 
 ## Turning it off

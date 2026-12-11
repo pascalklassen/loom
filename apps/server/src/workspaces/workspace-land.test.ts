@@ -10,7 +10,7 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callerAllowed, contract, type Task } from "@loom/contract";
+import { callerAllowed, contract, type Workspace } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
@@ -19,7 +19,7 @@ import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
-import { Tasks } from "./tasks.ts";
+import { Workspaces } from "./workspaces.ts";
 
 // Each test makes a repository and its origin and lands through a dozen git
 // calls: about 3.5 s on a Windows runner, and past 5 s on a busy one, where a
@@ -34,7 +34,7 @@ let root: string;
 let stores: Stores;
 let projects: Projects;
 let sessions: Sessions;
-let tasks: Tasks;
+let workspaces: Workspaces;
 let projectId: string;
 
 const git = async (cwd: string, ...args: string[]) =>
@@ -59,7 +59,7 @@ beforeEach(async () => {
   await git(repoDir, "clone", "--bare", repo, origin);
   await git(repo, "remote", "add", "origin", origin);
   await git(repo, "fetch", "origin");
-  // The task's commits and the squash commits use this identity.
+  // The workspace's commits and the squash commits use this identity.
   await git(repo, "config", "user.name", "Loom Test");
   await git(repo, "config", "user.email", "test@loom.invalid");
   projectId = (await projects.add(repo)).id;
@@ -70,7 +70,7 @@ beforeEach(async () => {
     flushMs: 5,
   });
   const worktrees = new Worktrees({ db: stores.db, projects, root: () => root });
-  tasks = new Tasks({ db: stores.db, projects, sessions, worktrees });
+  workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
 });
 afterEach(async () => {
   delete process.env.LOOM_FAKE_GH;
@@ -96,45 +96,53 @@ async function poll<T>(read: () => T | undefined, what: string): Promise<T> {
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-/** Opens a task that wrote `file` (uncommitted), with its agent idle. */
-async function taskThatWrote(file: string, text: string): Promise<Task> {
-  const created = tasks.create({
+/** Opens a workspace that wrote `file` (uncommitted), with its agent idle. */
+async function workspaceThatWrote(file: string, text: string): Promise<Workspace> {
+  const created = workspaces.create({
     projectId,
     text: `write ${file} ${text}`,
     permissionMode: "full-access",
   });
   return poll(() => {
-    const task = tasks.get(created.id)!;
-    const session = task.sessionId ? sessions.get(task.sessionId) : undefined;
-    return task.state === "open" && session?.state === "idle" && session.lastTurn
-      ? task
+    const workspace = workspaces.get(created.id)!;
+    const session = workspace.sessionId ? sessions.get(workspace.sessionId) : undefined;
+    return workspace.state === "open" && session?.state === "idle" && session.lastTurn
+      ? workspace
       : undefined;
-  }, "the task to open");
+  }, "the workspace to open");
 }
 
-async function passCheck(task: Task): Promise<void> {
-  await tasks.runCheck(task.id);
-  await poll(() => (tasks.get(task.id)!.check?.state === "passed" ? true : undefined), "check");
+async function passCheck(workspace: Workspace): Promise<void> {
+  await workspaces.runCheck(workspace.id);
+  await poll(
+    () => (workspaces.get(workspace.id)!.check?.state === "passed" ? true : undefined),
+    "check",
+  );
 }
 
 test("landing needs a green check, or the person's stated override", async () => {
-  const task = await taskThatWrote("feature.txt", "new feature");
-  await expect(tasks.land(task.id, { route: "local" })).rejects.toThrow(
+  const workspace = await workspaceThatWrote("feature.txt", "new feature");
+  await expect(workspaces.land(workspace.id, { route: "local" })).rejects.toThrow(
     /no check command.*override/,
   );
-  expect(tasks.get(task.id)!.state).toBe("open");
+  expect(workspaces.get(workspace.id)!.state).toBe("open");
 
   projects.update({ id: projectId, checkCommand: "exit 1" });
-  await tasks.runCheck(task.id);
-  await poll(() => (tasks.get(task.id)!.check?.state === "failed" ? true : undefined), "check");
-  await expect(tasks.land(task.id, { route: "local" })).rejects.toThrow(/didn't pass/);
+  await workspaces.runCheck(workspace.id);
+  await poll(
+    () => (workspaces.get(workspace.id)!.check?.state === "failed" ? true : undefined),
+    "check",
+  );
+  await expect(workspaces.land(workspace.id, { route: "local" })).rejects.toThrow(/didn't pass/);
 
   projects.update({ id: projectId, checkCommand: "echo ok" });
-  await passCheck(task);
-  await writeFile(join(task.worktree!.path, "feature.txt"), "changed after the check\n");
-  await expect(tasks.land(task.id, { route: "local" })).rejects.toThrow(/changed since the check/);
+  await passCheck(workspace);
+  await writeFile(join(workspace.worktree!.path, "feature.txt"), "changed after the check\n");
+  await expect(workspaces.land(workspace.id, { route: "local" })).rejects.toThrow(
+    /changed since the check/,
+  );
 
-  const landed = await tasks.land(task.id, {
+  const landed = await workspaces.land(workspace.id, {
     route: "local",
     checkOverride: "The change after the check is only a comment.",
   });
@@ -145,60 +153,63 @@ test("landing needs a green check, or the person's stated override", async () =>
   });
 });
 
-test("a task lands locally as one squash commit, then closes and deletes its branch", async () => {
+test("a workspace lands locally as one squash commit, then closes and deletes its branch", async () => {
   projects.update({ id: projectId, checkCommand: "echo ok" });
-  const task = await taskThatWrote("feature.txt", "new feature");
-  await passCheck(task);
+  const workspace = await workspaceThatWrote("feature.txt", "new feature");
+  await passCheck(workspace);
   const before = await git(repo, "rev-parse", "main");
 
-  const landed = await tasks.land(task.id, { route: "local" });
+  const landed = await workspaces.land(workspace.id, { route: "local" });
   expect(landed.state).toBe("closed");
   expect(landed.worktree!.branchKept).toBe(false);
   expect(landed.landing!.commit).toBe(await git(repo, "rev-parse", "main"));
 
-  // One commit on main, titled after the task, with the task's file.
+  // One commit on main, titled after the workspace, with the workspace's file.
   expect(await git(repo, "rev-list", "--count", `${before}..main`)).toBe("1");
   expect(await git(repo, "log", "-1", "--format=%s", "main")).toBe("write feature.txt new feature");
   // main is checked out in the Project's folder, so its files moved too.
   expect(readText(join(repo, "feature.txt"))).toBe("new feature\n");
   expect(await git(repo, "status", "--porcelain")).toBe("");
-  expect(existsSync(task.worktree!.path)).toBe(false);
-  await expect(git(repo, "rev-parse", "--verify", task.worktree!.branch)).rejects.toThrow(
+  expect(existsSync(workspace.worktree!.path)).toBe(false);
+  await expect(git(repo, "rev-parse", "--verify", workspace.worktree!.branch)).rejects.toThrow(
     /exited with/,
   );
 });
 
 test("landing keeps the person's own uncommitted work in the main checkout", async () => {
-  const task = await taskThatWrote("feature.txt", "new feature");
+  const workspace = await workspaceThatWrote("feature.txt", "new feature");
   await writeFile(join(repo, "mine.txt"), "the person's draft\n");
-  await tasks.land(task.id, { route: "local", checkOverride: "Trying it out." });
+  await workspaces.land(workspace.id, { route: "local", checkOverride: "Trying it out." });
   expect(readText(join(repo, "mine.txt"))).toBe("the person's draft\n");
   expect(readText(join(repo, "feature.txt"))).toBe("new feature\n");
 });
 
 test("when the base branch isn't checked out, landing moves only the branch", async () => {
   await git(repo, "switch", "-c", "elsewhere");
-  const task = await taskThatWrote("feature.txt", "new feature");
-  await tasks.land(task.id, { route: "local", checkOverride: "No check in this test." });
+  const workspace = await workspaceThatWrote("feature.txt", "new feature");
+  await workspaces.land(workspace.id, { route: "local", checkOverride: "No check in this test." });
   expect(await git(repo, "show", "main:feature.txt")).toBe("new feature");
   expect(existsSync(join(repo, "feature.txt"))).toBe(false);
 });
 
 test("a change that conflicts with the base branch is refused, naming the file", async () => {
-  const task = await taskThatWrote("shared.txt", "the task's version");
+  const workspace = await workspaceThatWrote("shared.txt", "the workspace's version");
   await writeFile(join(repo, "shared.txt"), "someone else's version\n");
   await git(repo, "commit", "-am", "Meanwhile on main");
 
   await expect(
-    tasks.land(task.id, { route: "local", checkOverride: "No check in this test." }),
+    workspaces.land(workspace.id, { route: "local", checkOverride: "No check in this test." }),
   ).rejects.toThrow(/conflicts with main in shared\.txt/);
-  expect(tasks.get(task.id)).toMatchObject({ state: "open", landing: null });
+  expect(workspaces.get(workspace.id)).toMatchObject({ state: "open", landing: null });
 });
 
-test("a task lands through a pull request, and the local base branch catches up", async () => {
+test("a workspace lands through a pull request, and the local base branch catches up", async () => {
   useFakeGh();
-  const task = await taskThatWrote("feature.txt", "via a pull request");
-  const landed = await tasks.land(task.id, { route: "pr", checkOverride: "No check here." });
+  const workspace = await workspaceThatWrote("feature.txt", "via a pull request");
+  const landed = await workspaces.land(workspace.id, {
+    route: "pr",
+    checkOverride: "No check here.",
+  });
 
   expect(landed.state).toBe("closed");
   expect(landed.landing).toMatchObject({
@@ -214,26 +225,29 @@ test("a task lands through a pull request, and the local base branch catches up"
   expect(landed.worktree!.branchKept).toBe(false);
 });
 
-test("a pull request is refused while the task started from commits origin lacks", async () => {
+test("a pull request is refused while the workspace started from commits origin lacks", async () => {
   const state = useFakeGh();
   // Landed here earlier and never pushed: origin's main is behind.
   writeFileSync(join(repo, "local.txt"), "only here\n");
   await git(repo, "add", "local.txt");
   await git(repo, "commit", "-m", "an earlier landing, not pushed");
-  const task = await taskThatWrote("feature.txt", "on top");
+  const workspace = await workspaceThatWrote("feature.txt", "on top");
 
   await expect(
-    tasks.land(task.id, { route: "pr", checkOverride: "No check here." }),
+    workspaces.land(workspace.id, { route: "pr", checkOverride: "No check here." }),
   ).rejects.toThrow(
-    "This task started from 1 commit on main that origin doesn't have, and a pull request would carry it along. Push main first (git push origin main), then land again, or choose Merge here.",
+    "This workspace started from 1 commit on main that origin doesn't have, and a pull request would carry it along. Push main first (git push origin main), then land again, or choose Merge here.",
   );
-  expect(tasks.get(task.id)).toMatchObject({ state: "open", landing: null });
-  expect(await git(origin, "branch", "--list", task.worktree!.branch)).toBe("");
+  expect(workspaces.get(workspace.id)).toMatchObject({ state: "open", landing: null });
+  expect(await git(origin, "branch", "--list", workspace.worktree!.branch)).toBe("");
   expect(existsSync(state)).toBe(false);
 
-  // Once main is pushed, the same task lands with only its own change.
+  // Once main is pushed, the same workspace lands with only its own change.
   await git(repo, "push", "origin", "main");
-  const landed = await tasks.land(task.id, { route: "pr", checkOverride: "No check here." });
+  const landed = await workspaces.land(workspace.id, {
+    route: "pr",
+    checkOverride: "No check here.",
+  });
   expect(landed.state).toBe("closed");
   const changed = await git(origin, "show", "--name-only", "--format=", "main");
   expect(changed.split("\n")).toEqual(["feature.txt"]);
@@ -241,8 +255,8 @@ test("a pull request is refused while the task started from commits origin lacks
 
 test("the person's commit title names the squash commit and the pull request", async () => {
   useFakeGh();
-  const task = await taskThatWrote("feature.txt", "titled");
-  await tasks.land(task.id, {
+  const workspace = await workspaceThatWrote("feature.txt", "titled");
+  await workspaces.land(workspace.id, {
     route: "pr",
     checkOverride: "No check here.",
     title: "Add the feature file",
@@ -250,16 +264,16 @@ test("the person's commit title names the squash commit and the pull request", a
   expect(await git(origin, "log", "-1", "--format=%s", "main")).toBe("Add the feature file");
 });
 
-test("an open pull request from the task's branch is used, not a second one", async () => {
+test("an open pull request from the workspace's branch is used, not a second one", async () => {
   const state = useFakeGh();
-  const task = await taskThatWrote("feature.txt", "again");
+  const workspace = await workspaceThatWrote("feature.txt", "again");
   writeFileSync(
     state,
     JSON.stringify([
       {
         number: 7,
         url: "https://github.invalid/loom/shop/pull/7",
-        head: task.worktree!.branch,
+        head: workspace.worktree!.branch,
         base: "main",
         title: "Opened earlier",
         state: "open",
@@ -267,13 +281,16 @@ test("an open pull request from the task's branch is used, not a second one", as
       },
     ]),
   );
-  const landed = await tasks.land(task.id, { route: "pr", checkOverride: "No check here." });
+  const landed = await workspaces.land(workspace.id, {
+    route: "pr",
+    checkOverride: "No check here.",
+  });
   expect(landed.landing!.prUrl).toBe("https://github.invalid/loom/shop/pull/7");
   expect(JSON.parse(readFileSync(state, "utf8"))).toHaveLength(1);
 });
 
 test("only a person may land: the contract refuses agents", () => {
-  const meta = contract.task.land["~orpc"].meta;
+  const meta = contract.workspace.land["~orpc"].meta;
   expect(callerAllowed(meta, "person")).toBe(true);
   expect(callerAllowed(meta, "agent")).toBe(false);
 });

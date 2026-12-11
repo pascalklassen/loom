@@ -93,7 +93,7 @@ function Page({ children }: { children: ReactNode }) {
   );
 }
 
-/** A link to the Session's own place: its task's page, or its Chat. */
+/** A link to the Session's own place: its workspace's page, or its Chat. */
 function SessionLink({ session }: { session: Session }) {
   const project = useProjects()?.find((candidate) => candidate.id === session.projectId);
   const where = project?.name ?? "";
@@ -109,10 +109,10 @@ function SessionLink({ session }: { session: Session }) {
       </span>
     </>
   );
-  return session.taskId ? (
+  return session.workspaceId ? (
     <Link
-      to="/projects/$projectId/tasks/$taskId"
-      params={{ projectId: session.projectId, taskId: session.taskId }}
+      to="/projects/$projectId/workspaces/$workspaceId"
+      params={{ projectId: session.projectId, workspaceId: session.workspaceId }}
       className={classes}
     >
       {body}

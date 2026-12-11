@@ -1,4 +1,4 @@
-// Landing a task (plan step 5.6, docs/decisions/landing.md): one squash commit
+// Landing a workspace (plan step 5.6, docs/decisions/landing.md): one squash commit
 // on the base branch, made here or through a PR, under a title the person
 // confirms. Without a green check the person says why they land anyway.
 
@@ -15,28 +15,28 @@ import {
 } from "@loom/ui/components/dialog";
 import { Input } from "@loom/ui/components/input";
 import { Textarea } from "@loom/ui/components/textarea";
-import type { LandingRoute, Task } from "@loom/contract";
+import type { LandingRoute, Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
 import { useState } from "react";
 import { orpc } from "../rpc/client.ts";
 
-export function LandButton({ task, disabled }: { task: Task; disabled: boolean }) {
+export function LandButton({ workspace, disabled }: { workspace: Workspace; disabled: boolean }) {
   const [open, setOpen] = useState(false);
   const [route, setRoute] = useState<LandingRoute>("local");
-  const green = task.check?.state === "passed";
+  const green = workspace.check?.state === "passed";
   const [needsOverride, setNeedsOverride] = useState(false);
   const [override, setOverride] = useState("");
-  const [title, setTitle] = useState(task.title);
+  const [title, setTitle] = useState(workspace.title);
   const land = useMutation({
-    ...orpc.task.land.mutationOptions(),
+    ...orpc.workspace.land.mutationOptions(),
     onSuccess: () => setOpen(false),
     onError: (error) => {
       // The server knows whether the check is green for these exact files.
       if (/override/.test(error.message)) setNeedsOverride(true);
     },
   });
-  const base = task.worktree?.baseBranch ?? "the base branch";
+  const base = workspace.worktree?.baseBranch ?? "the base branch";
   const askOverride = !green || needsOverride;
 
   return (
@@ -47,7 +47,7 @@ export function LandButton({ task, disabled }: { task: Task; disabled: boolean }
         if (next) {
           land.reset();
           setNeedsOverride(false);
-          setTitle(task.title);
+          setTitle(workspace.title);
         }
       }}
     >
@@ -61,7 +61,7 @@ export function LandButton({ task, disabled }: { task: Task; disabled: boolean }
         <DialogHeader>
           <DialogTitle>Land on {base}</DialogTitle>
           <DialogDescription>
-            The change goes onto {base} as one commit. Then the task closes and its Worktree is
+            The change goes onto {base} as one commit. Then the workspace closes and its Worktree is
             removed.
           </DialogDescription>
         </DialogHeader>
@@ -133,7 +133,7 @@ export function LandButton({ task, disabled }: { task: Task; disabled: boolean }
             disabled={land.isPending || !title.trim() || (askOverride && !override.trim())}
             onClick={() =>
               land.mutate({
-                taskId: task.id,
+                workspaceId: workspace.id,
                 route,
                 title: title.trim(),
                 ...(askOverride && override.trim() ? { checkOverride: override.trim() } : {}),

@@ -1,5 +1,5 @@
 // Worktrees (plan step 5.2, docs/decisions/worktrees.md): one git worktree per
-// task, on its own branch, under one root outside every Project.
+// workspace, on its own branch, under one root outside every Project.
 //
 // - A path is handed out once, ever: every row stays, and removal only marks
 //   it `removed`.
@@ -169,7 +169,7 @@ export function slugFrom(title: string): string {
     .replaceAll(/[^a-z0-9]+/g, "-")
     .replaceAll(/^-+|-+$/g, "");
   const cut = words.slice(0, slugLength).replace(/-+$/, "");
-  return cut || "task";
+  return cut || "workspace";
 }
 
 /** Long paths on Windows, per call, without touching the person's config. */
@@ -227,7 +227,7 @@ export class Worktrees {
     return row && runFromRow(row);
   }
 
-  /** Adds a Worktree for a task called `title`, ready for setup. */
+  /** Adds a Worktree for a workspace called `title`, ready for setup. */
   async create(input: { projectId: string; title: string }): Promise<Worktree> {
     const project = this.#project(input.projectId);
     const root = this.#checkedRoot(project);

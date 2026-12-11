@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Task } from "@loom/contract";
+import type { Workspace } from "@loom/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
@@ -11,8 +11,8 @@ import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
-import { notesMessage } from "./task-changes.ts";
-import { Tasks } from "./tasks.ts";
+import { notesMessage } from "./workspace-changes.ts";
+import { Workspaces } from "./workspaces.ts";
 
 let dataDir: string;
 let repoDir: string;
@@ -20,7 +20,7 @@ let repo: string;
 let root: string;
 let stores: Stores;
 let sessions: Sessions;
-let tasks: Tasks;
+let workspaces: Workspaces;
 let projectId: string;
 
 const git = (cwd: string, ...args: string[]) =>
@@ -50,7 +50,7 @@ beforeEach(async () => {
     flushMs: 5,
   });
   const worktrees = new Worktrees({ db: stores.db, projects, root: () => root });
-  tasks = new Tasks({ db: stores.db, projects, sessions, worktrees });
+  workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
 });
 afterEach(async () => {
   await sessions.close();
@@ -60,27 +60,32 @@ afterEach(async () => {
   }
 });
 
-async function openTask(text = "hello", permissionMode?: "full-access"): Promise<Task> {
-  const created = tasks.create({ projectId, text, ...(permissionMode ? { permissionMode } : {}) });
+async function openWorkspace(text = "hello", permissionMode?: "full-access"): Promise<Workspace> {
+  const created = workspaces.create({
+    projectId,
+    text,
+    ...(permissionMode ? { permissionMode } : {}),
+  });
   for (let i = 0; i < 500; i += 1) {
-    const task = tasks.get(created.id)!;
-    const session = task.sessionId ? sessions.get(task.sessionId) : undefined;
-    if (task.state === "open" && session?.state === "idle" && session.lastTurn) return task;
+    const workspace = workspaces.get(created.id)!;
+    const session = workspace.sessionId ? sessions.get(workspace.sessionId) : undefined;
+    if (workspace.state === "open" && session?.state === "idle" && session.lastTurn)
+      return workspace;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error("The task didn't open");
+  throw new Error("The workspace didn't open");
 }
 
 test("changes list commits, uncommitted edits, new, deleted and renamed files", async () => {
-  const task = await openTask();
-  const path = task.worktree!.path;
+  const workspace = await openWorkspace();
+  const path = workspace.worktree!.path;
   await writeFile(join(path, "kept.txt"), "one\nTWO\nthree\nfour\n");
   await git(path, "commit", "-am", "Edit kept");
   await rm(join(path, "gone.txt"));
   await git(path, "mv", "old-name.txt", "new-name.txt");
   await writeFile(join(path, "fresh.txt"), "new\nfile\n");
 
-  const changes = await tasks.changes(task.id);
+  const changes = await workspaces.changes(workspace.id);
   expect(changes.files).toEqual([
     { path: "fresh.txt", status: "added", additions: 2, deletions: 0, binary: false },
     { path: "gone.txt", status: "deleted", additions: 0, deletions: 1, binary: false },
@@ -95,23 +100,25 @@ test("changes list commits, uncommitted edits, new, deleted and renamed files", 
     },
   ]);
 
-  expect(await tasks.fileDiff(task.id, "kept.txt")).toEqual({
+  expect(await workspaces.fileDiff(workspace.id, "kept.txt")).toEqual({
     path: "kept.txt",
     original: "one\ntwo\nthree\n",
     modified: "one\nTWO\nthree\nfour\n",
     unshown: null,
   });
-  expect(await tasks.fileDiff(task.id, "fresh.txt")).toMatchObject({ original: null });
-  expect(await tasks.fileDiff(task.id, "gone.txt")).toMatchObject({ modified: null });
-  await expect(tasks.fileDiff(task.id, "../outside.txt")).rejects.toThrow(/didn't change/);
+  expect(await workspaces.fileDiff(workspace.id, "fresh.txt")).toMatchObject({ original: null });
+  expect(await workspaces.fileDiff(workspace.id, "gone.txt")).toMatchObject({ modified: null });
+  await expect(workspaces.fileDiff(workspace.id, "../outside.txt")).rejects.toThrow(
+    /didn't change/,
+  );
 });
 
 test("changes are measured from the fork point, not the base branch's tip", async () => {
-  const task = await openTask();
+  const workspace = await openWorkspace();
   await writeFile(join(repo, "elsewhere.txt"), "landed by someone else\n");
   await git(repo, "add", "elsewhere.txt");
   await git(repo, "commit", "-m", "Elsewhere");
-  expect((await tasks.changes(task.id)).files).toEqual([]);
+  expect((await workspaces.changes(workspace.id)).files).toEqual([]);
 });
 
 test("notes become File, Lines and User comment blocks", () => {
@@ -136,10 +143,10 @@ test("notes become File, Lines and User comment blocks", () => {
 });
 
 test("a note on a line reaches the agent's next turn, and the next diff shows the fix", async () => {
-  const task = await openTask("write notes.txt first draft", "full-access");
-  expect((await tasks.fileDiff(task.id, "notes.txt")).modified).toBe("first draft\n");
+  const workspace = await openWorkspace("write notes.txt first draft", "full-access");
+  expect((await workspaces.fileDiff(workspace.id, "notes.txt")).modified).toBe("first draft\n");
 
-  const session = await tasks.sendNotes(task.id, [
+  const session = await workspaces.sendNotes(workspace.id, [
     { path: "notes.txt", startLine: 1, endLine: 1, comment: "write notes.txt second draft" },
   ]);
   for (let i = 0; i < 500 && sessions.get(session.id)!.state !== "idle"; i += 1) {
@@ -147,8 +154,8 @@ test("a note on a line reaches the agent's next turn, and the next diff shows th
   }
   const user = (await collectUserMessages(session.id)).at(-1)!;
   expect(user).toContain("File: notes.txt\nLines: 1\nUser comment: write notes.txt second draft");
-  expect((await tasks.fileDiff(task.id, "notes.txt")).modified).toBe("second draft\n");
-  expect(readFileSync(join(task.worktree!.path, "notes.txt"), "utf8")).toBe("second draft\n");
+  expect((await workspaces.fileDiff(workspace.id, "notes.txt")).modified).toBe("second draft\n");
+  expect(readFileSync(join(workspace.worktree!.path, "notes.txt"), "utf8")).toBe("second draft\n");
 });
 
 async function collectUserMessages(sessionId: string): Promise<string[]> {

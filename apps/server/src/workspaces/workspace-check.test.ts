@@ -2,7 +2,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Task } from "@loom/contract";
+import type { Workspace } from "@loom/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
@@ -10,7 +10,7 @@ import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { workingTreeHash, Worktrees } from "../worktrees/worktrees.ts";
-import { checkMessage, Tasks } from "./tasks.ts";
+import { checkMessage, Workspaces } from "./workspaces.ts";
 
 let dataDir: string;
 let repoDir: string;
@@ -19,7 +19,7 @@ let stores: Stores;
 let projects: Projects;
 let sessions: Sessions;
 let worktrees: Worktrees;
-let tasks: Tasks;
+let workspaces: Workspaces;
 let projectId: string;
 
 /** Prints an early error, then 300 lines, then exits 2. */
@@ -43,7 +43,7 @@ beforeEach(async () => {
     flushMs: 5,
   });
   worktrees = new Worktrees({ db: stores.db, projects, root: () => root });
-  tasks = new Tasks({ db: stores.db, projects, sessions, worktrees });
+  workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
 });
 afterEach(async () => {
   await sessions.close();
@@ -62,30 +62,30 @@ async function poll<T>(read: () => T | undefined, what: string): Promise<T> {
   throw new Error(`Timed out waiting for ${what}`);
 }
 
-async function openTask(): Promise<Task> {
-  const created = tasks.create({ projectId, text: "hello" });
+async function openWorkspace(): Promise<Workspace> {
+  const created = workspaces.create({ projectId, text: "hello" });
   return poll(() => {
-    const task = tasks.get(created.id)!;
-    const session = task.sessionId ? sessions.get(task.sessionId) : undefined;
-    return task.state === "open" && session?.state === "idle" && session.lastTurn
-      ? task
+    const workspace = workspaces.get(created.id)!;
+    const session = workspace.sessionId ? sessions.get(workspace.sessionId) : undefined;
+    return workspace.state === "open" && session?.state === "idle" && session.lastTurn
+      ? workspace
       : undefined;
-  }, "the task to open");
+  }, "the workspace to open");
 }
 
 const checkEnded = (id: string) =>
   poll(() => {
-    const check = tasks.get(id)!.check;
+    const check = workspaces.get(id)!.check;
     return check && check.state !== "running" ? check : undefined;
   }, "the check to end");
 
 test("a failing check stores its trimmed tail, and sending it gives the tail to the Session", async () => {
   projects.update({ id: projectId, checkCommand: failingCheck });
-  const task = await openTask();
+  const workspace = await openWorkspace();
 
-  const started = await tasks.runCheck(task.id);
+  const started = await workspaces.runCheck(workspace.id);
   expect(started.check).toMatchObject({ kind: "check", state: "running" });
-  const check = await checkEnded(task.id);
+  const check = await checkEnded(workspace.id);
   expect(check).toMatchObject({ state: "failed", exitCode: 2 });
   const lines = check.output.split("\n");
   expect(lines.slice(0, 3)).toEqual([
@@ -95,9 +95,9 @@ test("a failing check stores its trimmed tail, and sending it gives the tail to 
   ]);
   expect(lines.at(-1)).toBe("line 300");
 
-  await tasks.sendCheck(task.id);
+  await workspaces.sendCheck(workspace.id);
   const sent = await poll(() => {
-    const message = lastUserMessage(task.sessionId!);
+    const message = lastUserMessage(workspace.sessionId!);
     return message?.includes("check") ? message : undefined;
   }, "the check message");
   expect(sent).toContain("`node -e");
@@ -107,32 +107,32 @@ test("a failing check stores its trimmed tail, and sending it gives the tail to 
 
 test("a check records the tree of the files it checked, committed or not", async () => {
   projects.update({ id: projectId, checkCommand: "echo ok" });
-  const task = await openTask();
-  await writeFile(join(task.worktree!.path, "draft.txt"), "uncommitted\n");
-  await tasks.runCheck(task.id);
-  expect(await checkEnded(task.id)).toMatchObject({ state: "passed" });
+  const workspace = await openWorkspace();
+  await writeFile(join(workspace.worktree!.path, "draft.txt"), "uncommitted\n");
+  await workspaces.runCheck(workspace.id);
+  expect(await checkEnded(workspace.id)).toMatchObject({ state: "passed" });
 
   const run = worktrees.lastRun(worktrees.list()[0]!.id, "check")!;
-  expect(run.tree).toBe(await workingTreeHash(task.worktree!.path));
+  expect(run.tree).toBe(await workingTreeHash(workspace.worktree!.path));
   // The Worktree's own index is untouched: the file is still untracked.
   expect(await worktrees.uncommittedChanges(worktrees.list()[0]!.id)).toEqual(["draft.txt"]);
 
-  await writeFile(join(task.worktree!.path, "draft.txt"), "changed again\n");
-  expect(await workingTreeHash(task.worktree!.path)).not.toBe(run.tree);
+  await writeFile(join(workspace.worktree!.path, "draft.txt"), "changed again\n");
+  expect(await workingTreeHash(workspace.worktree!.path)).not.toBe(run.tree);
 });
 
 test("a running check can be stopped, and only one runs at a time", async () => {
   projects.update({ id: projectId, checkCommand: 'node -e "setTimeout(() => {}, 60000)"' });
-  const task = await openTask();
-  await tasks.runCheck(task.id);
-  await expect(tasks.runCheck(task.id)).rejects.toThrow(/already running/);
-  tasks.stopCheck(task.id);
-  expect(await checkEnded(task.id)).toMatchObject({ state: "stopped" });
+  const workspace = await openWorkspace();
+  await workspaces.runCheck(workspace.id);
+  await expect(workspaces.runCheck(workspace.id)).rejects.toThrow(/already running/);
+  workspaces.stopCheck(workspace.id);
+  expect(await checkEnded(workspace.id)).toMatchObject({ state: "stopped" });
 });
 
 test("a Project without a check command can't be checked", async () => {
-  const task = await openTask();
-  await expect(tasks.runCheck(task.id)).rejects.toThrow(/no check command/);
+  const workspace = await openWorkspace();
+  await expect(workspaces.runCheck(workspace.id)).rejects.toThrow(/no check command/);
 });
 
 test("the message fences output that contains backticks", () => {

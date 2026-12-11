@@ -1,10 +1,10 @@
-// The Project's check on a task's page (plan step 5.5): run it, watch its
+// The Project's check on a workspace's page (plan step 5.5): run it, watch its
 // output, and send a failure to the agent. The output shown is what Loom
 // keeps: the last 100 lines and earlier error lines, at most 16 KiB.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
-import type { Task } from "@loom/contract";
+import type { Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -21,25 +21,25 @@ import { useProjects } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { OutputLog } from "./output-log.tsx";
 
-export function CheckBar({ task, output }: { task: Task; output: string }) {
-  const project = useProjects()?.find((candidate) => candidate.id === task.projectId);
-  const check = task.check;
+export function CheckBar({ workspace, output }: { workspace: Workspace; output: string }) {
+  const project = useProjects()?.find((candidate) => candidate.id === workspace.projectId);
+  const check = workspace.check;
   const running = check?.state === "running";
   const failed = check?.state === "failed" || check?.state === "stopped";
   const [shown, setShown] = useState<boolean | null>(null);
   const open = shown ?? (running || failed);
 
   const run = useMutation({
-    ...orpc.task.runCheck.mutationOptions(),
+    ...orpc.workspace.runCheck.mutationOptions(),
     onSuccess: () => setShown(null),
     onError: (error) => toast.error(error.message || "Couldn't run the check"),
   });
   const stop = useMutation({
-    ...orpc.task.stopCheck.mutationOptions(),
+    ...orpc.workspace.stopCheck.mutationOptions(),
     onError: () => toast.error("Couldn't stop the check"),
   });
   const send = useMutation({
-    ...orpc.task.sendCheck.mutationOptions(),
+    ...orpc.workspace.sendCheck.mutationOptions(),
     onSuccess: () => {
       setShown(false);
       toast.success("Check output sent to the agent");
@@ -64,24 +64,24 @@ export function CheckBar({ task, output }: { task: Task; output: string }) {
             {open ? <ChevronDown /> : <ChevronRight />}
           </Button>
         )}
-        <CheckSummary task={task} command={project.checkCommand} />
+        <CheckSummary workspace={workspace} command={project.checkCommand} />
         {running ? (
           <Button
             size="sm"
             variant="outline"
             disabled={stop.isPending}
-            onClick={() => stop.mutate({ taskId: task.id })}
+            onClick={() => stop.mutate({ workspaceId: workspace.id })}
           >
             <Square />
             Stop
           </Button>
         ) : (
           <>
-            {failed && task.sessionId && task.state === "open" && (
+            {failed && workspace.sessionId && workspace.state === "open" && (
               <Button
                 size="sm"
                 disabled={send.isPending}
-                onClick={() => send.mutate({ taskId: task.id })}
+                onClick={() => send.mutate({ workspaceId: workspace.id })}
               >
                 <SendHorizontal />
                 Send to agent
@@ -91,7 +91,7 @@ export function CheckBar({ task, output }: { task: Task; output: string }) {
               size="sm"
               variant="outline"
               disabled={run.isPending}
-              onClick={() => run.mutate({ taskId: task.id })}
+              onClick={() => run.mutate({ workspaceId: workspace.id })}
             >
               <Play />
               {check ? "Run again" : "Run check"}
@@ -104,8 +104,8 @@ export function CheckBar({ task, output }: { task: Task; output: string }) {
   );
 }
 
-function CheckSummary({ task, command }: { task: Task; command: string }) {
-  const check = task.check;
+function CheckSummary({ workspace, command }: { workspace: Workspace; command: string }) {
+  const check = workspace.check;
   const words = (() => {
     switch (check?.state) {
       case undefined:

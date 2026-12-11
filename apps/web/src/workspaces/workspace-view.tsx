@@ -1,4 +1,4 @@
-// A task's page (plan step 5.3): its header with the branch and Close, then
+// A workspace's page (plan step 5.3): its header with the branch and Close, then
 // either its setup (while the Worktree is made and set up) or its Chat.
 
 import { Button } from "@loom/ui/components/button";
@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@loom/ui/components/dialog";
 import { toast } from "@loom/ui/components/sonner";
-import type { Task } from "@loom/contract";
+import type { Workspace } from "@loom/contract";
 import { ORPCError } from "@orpc/client";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -24,86 +24,92 @@ import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
 import { LandButton } from "./land-dialog.tsx";
 import { OutputLog } from "./output-log.tsx";
-import { TaskStateIcon, taskStateLabel } from "./task-state.tsx";
-import { useTaskStream } from "./tasks-query.ts";
+import { WorkspaceStateIcon, workspaceStateLabel } from "./workspace-state.tsx";
+import { useWorkspaceStream } from "./workspaces-query.ts";
 
-export function TaskView({ taskId, actions }: { taskId: string; actions?: ReactNode }) {
-  const snapshot = useTaskStream(taskId);
-  const session = useSession(snapshot?.task.sessionId);
+export function WorkspaceView({
+  workspaceId,
+  actions,
+}: {
+  workspaceId: string;
+  actions?: ReactNode;
+}) {
+  const snapshot = useWorkspaceStream(workspaceId);
+  const session = useSession(snapshot?.workspace.sessionId);
   if (!snapshot) {
     return (
       <div
         aria-busy="true"
         className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground"
       >
-        Loading the task…
+        Loading the workspace…
       </div>
     );
   }
-  const { task } = snapshot;
-  const showChat = task.sessionId !== null && task.state !== "setting-up";
+  const { workspace } = snapshot;
+  const showChat = workspace.sessionId !== null && workspace.state !== "setting-up";
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* On a phone the title keeps the first row, and the actions wrap below it. */}
       <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b px-4 py-1.5">
-        <TaskStateIcon task={task} session={session} />
+        <WorkspaceStateIcon workspace={workspace} session={session} />
         <h1 className="min-w-0 flex-1 truncate text-row font-medium max-sm:basis-[calc(100%-8rem)]">
-          {task.title}
+          {workspace.title}
         </h1>
-        {task.worktree && (
+        {workspace.worktree && (
           <span className="hidden max-w-60 truncate font-mono text-2xs text-muted-foreground sm:inline">
-            {task.worktree.branch}
+            {workspace.worktree.branch}
           </span>
         )}
         <span
-          data-testid="task-state"
+          data-testid="workspace-state"
           className="shrink-0 text-2xs whitespace-nowrap text-muted-foreground"
         >
-          {taskStateLabel(task, session)}
+          {workspaceStateLabel(workspace, session)}
         </span>
         {actions}
-        {(task.state === "open" || task.state === "setup-failed") && (
+        {(workspace.state === "open" || workspace.state === "setup-failed") && (
           <Button size="sm" variant="outline" asChild>
             <Link
-              to="/projects/$projectId/tasks/$taskId/changes"
-              params={{ projectId: task.projectId, taskId: task.id }}
+              to="/projects/$projectId/workspaces/$workspaceId/changes"
+              params={{ projectId: workspace.projectId, workspaceId: workspace.id }}
             >
               <FileDiff />
               Changes
             </Link>
           </Button>
         )}
-        {task.state === "open" && (
+        {workspace.state === "open" && (
           <LandButton
-            task={task}
+            workspace={workspace}
             disabled={
               session?.state === "working" ||
               session?.state === "needs-you" ||
-              task.check?.state === "running"
+              workspace.check?.state === "running"
             }
           />
         )}
-        {task.state !== "closed" && task.state !== "failed" && task.state !== "landing" && (
-          <CloseTaskButton task={task} />
-        )}
+        {workspace.state !== "closed" &&
+          workspace.state !== "failed" &&
+          workspace.state !== "landing" && <CloseWorkspaceButton workspace={workspace} />}
       </header>
-      {task.state === "closed" && <ClosedNote task={task} />}
-      {(task.state === "open" || task.state === "setup-failed") && (
-        <CheckBar task={task} output={snapshot.output.check} />
+      {workspace.state === "closed" && <ClosedNote workspace={workspace} />}
+      {(workspace.state === "open" || workspace.state === "setup-failed") && (
+        <CheckBar workspace={workspace} output={snapshot.output.check} />
       )}
       {showChat ? (
-        <ChatView sessionId={task.sessionId!} header={false} />
+        <ChatView sessionId={workspace.sessionId!} header={false} />
       ) : (
-        <SetupPanel task={task} output={snapshot.output.setup} />
+        <SetupPanel workspace={workspace} output={snapshot.output.setup} />
       )}
     </div>
   );
 }
 
-function ClosedNote({ task }: { task: Task }) {
-  const branch = task.worktree?.branch;
-  const landing = task.landing;
+function ClosedNote({ workspace }: { workspace: Workspace }) {
+  const branch = workspace.worktree?.branch;
+  const landing = workspace.landing;
   return (
     <div
       role="status"
@@ -111,7 +117,7 @@ function ClosedNote({ task }: { task: Task }) {
     >
       {landing && (
         <p>
-          Landed on {task.worktree?.baseBranch} as{" "}
+          Landed on {workspace.worktree?.baseBranch} as{" "}
           <span className="font-mono">{landing.commit.slice(0, 10)}</span>
           {landing.prUrl && (
             <>
@@ -132,10 +138,10 @@ function ClosedNote({ task }: { task: Task }) {
       )}
       {landing?.note && <p>{landing.note}</p>}
       <p>
-        {task.worktree?.branchKept && branch ? (
+        {workspace.worktree?.branchKept && branch ? (
           <>
             Closed. Its Worktree is removed; the branch <span className="font-mono">{branch}</span>{" "}
-            is kept, because its work isn't in {task.worktree.baseBranch}.
+            is kept, because its work isn't in {workspace.worktree.baseBranch}.
           </>
         ) : (
           "Closed. Its Worktree and branch are removed."
@@ -146,32 +152,32 @@ function ClosedNote({ task }: { task: Task }) {
 }
 
 /** The Worktree's notes, the setup output, and what to do when setup failed. */
-function SetupPanel({ task, output }: { task: Task; output: string }) {
+function SetupPanel({ workspace, output }: { workspace: Workspace; output: string }) {
   const retry = useMutation({
-    ...orpc.task.retrySetup.mutationOptions(),
+    ...orpc.workspace.retrySetup.mutationOptions(),
     onError: () => toast.error("Couldn't run setup again"),
   });
   const startAnyway = useMutation({
-    ...orpc.task.startAnyway.mutationOptions(),
-    onError: () => toast.error("Couldn't start the task"),
+    ...orpc.workspace.startAnyway.mutationOptions(),
+    onError: () => toast.error("Couldn't start the workspace"),
   });
   // Live output while setup runs; once it ends, the trimmed tail Loom kept.
-  const shown = task.state === "setting-up" ? output : (task.setup?.output ?? output);
+  const shown = workspace.state === "setting-up" ? output : (workspace.setup?.output ?? output);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
-      <p className="text-sm text-muted-foreground">{stageNote(task)}</p>
-      {task.lastError && (
+      <p className="text-sm text-muted-foreground">{stageNote(workspace)}</p>
+      {workspace.lastError && (
         <p role="alert" className="text-sm text-destructive">
-          {task.lastError}
+          {workspace.lastError}
         </p>
       )}
-      {task.state === "setup-failed" && (
+      {workspace.state === "setup-failed" && (
         <div className="flex gap-2">
           <Button
             size="sm"
             disabled={retry.isPending}
-            onClick={() => retry.mutate({ taskId: task.id })}
+            onClick={() => retry.mutate({ workspaceId: workspace.id })}
           >
             <RotateCcw />
             Run setup again
@@ -180,19 +186,19 @@ function SetupPanel({ task, output }: { task: Task; output: string }) {
             size="sm"
             variant="outline"
             disabled={startAnyway.isPending}
-            onClick={() => startAnyway.mutate({ taskId: task.id })}
+            onClick={() => startAnyway.mutate({ workspaceId: workspace.id })}
           >
             <Play />
             Start anyway
           </Button>
         </div>
       )}
-      {task.worktree && task.worktree.notes.length > 0 && (
+      {workspace.worktree && workspace.worktree.notes.length > 0 && (
         <ul
           aria-label="Worktree notes"
           className="flex flex-col gap-0.5 text-2xs text-muted-foreground"
         >
-          {task.worktree.notes.map((note) => (
+          {workspace.worktree.notes.map((note) => (
             <li key={note}>{note}</li>
           ))}
         </ul>
@@ -202,8 +208,8 @@ function SetupPanel({ task, output }: { task: Task; output: string }) {
   );
 }
 
-function stageNote(task: Task): string {
-  switch (task.state) {
+function stageNote(workspace: Workspace): string {
+  switch (workspace.state) {
     case "creating":
       return "Making the Worktree from the base branch…";
     case "setting-up":
@@ -211,7 +217,7 @@ function stageNote(task: Task): string {
     case "setup-failed":
       return "Setup didn't finish. Run it again, or start the agent without it.";
     case "failed":
-      return "The task couldn't start.";
+      return "The workspace couldn't start.";
     case "closing":
       return "Removing the Worktree…";
     default:
@@ -220,10 +226,10 @@ function stageNote(task: Task): string {
 }
 
 /** Close, with a second step when the Worktree holds uncommitted changes. */
-function CloseTaskButton({ task }: { task: Task }) {
+function CloseWorkspaceButton({ workspace }: { workspace: Workspace }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const close = useMutation({
-    ...orpc.task.close.mutationOptions(),
+    ...orpc.workspace.close.mutationOptions(),
     onSuccess: () => setRefusal(null),
     onError: (error, input) => {
       const uncommitted =
@@ -234,7 +240,7 @@ function CloseTaskButton({ task }: { task: Task }) {
         setRefusal(error.message);
         return;
       }
-      toast.error(error instanceof Error ? error.message : "Couldn't close the task");
+      toast.error(error instanceof Error ? error.message : "Couldn't close the workspace");
     },
   });
   return (
@@ -242,11 +248,11 @@ function CloseTaskButton({ task }: { task: Task }) {
       <Button
         size="sm"
         variant="outline"
-        disabled={close.isPending || task.state === "creating"}
-        onClick={() => close.mutate({ taskId: task.id })}
+        disabled={close.isPending || workspace.state === "creating"}
+        onClick={() => close.mutate({ workspaceId: workspace.id })}
       >
         <X />
-        {close.isPending ? "Closing…" : task.state === "closing" ? "Close again" : "Close"}
+        {close.isPending ? "Closing…" : workspace.state === "closing" ? "Close again" : "Close"}
       </Button>
       <Dialog open={refusal !== null} onOpenChange={(open) => !open && setRefusal(null)}>
         <DialogContent>
@@ -257,13 +263,13 @@ function CloseTaskButton({ task }: { task: Task }) {
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="outline" autoFocus>
-                Keep the task
+                Keep the workspace
               </Button>
             </DialogClose>
             <Button
               variant="destructive"
               disabled={close.isPending}
-              onClick={() => close.mutate({ taskId: task.id, discard: true })}
+              onClick={() => close.mutate({ workspaceId: workspace.id, discard: true })}
             >
               Discard and close
             </Button>

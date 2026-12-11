@@ -14,7 +14,7 @@ import type { Doctor } from "./doctor/doctor.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
-import { TaskError, type Tasks } from "./tasks/tasks.ts";
+import { WorkspaceError, type Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
 
 /** Who is calling. Set from the credential, never from params. */
@@ -35,7 +35,7 @@ export interface RouterDeps {
   projects: Projects;
   sessions: Sessions;
   settings: SettingsStore;
-  tasks: Tasks;
+  workspaces: Workspaces;
   doctor: Doctor;
   devices: Devices;
   presence: Presence;
@@ -81,7 +81,7 @@ const base = implement(contract)
       if (error instanceof SessionError) {
         throw new ORPCError(sessionErrorCodes[error.reason], { message: error.message });
       }
-      if (error instanceof TaskError) {
+      if (error instanceof WorkspaceError) {
         throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });
       }
       if (error instanceof DeviceError) {
@@ -99,7 +99,7 @@ export function createRouter({
   projects,
   sessions,
   settings,
-  tasks,
+  workspaces,
   doctor,
   devices,
   presence,
@@ -202,33 +202,45 @@ export function createRouter({
       resume: base.session.resume.handler(({ input }) => sessions.resume(input.sessionId)),
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
     },
-    task: {
-      list: base.task.list.handler(({ lastEventId, signal }) =>
-        tasks.live.follow(lastEventId, signal),
+    workspace: {
+      list: base.workspace.list.handler(({ lastEventId, signal }) =>
+        workspaces.live.follow(lastEventId, signal),
       ),
-      subscribe: base.task.subscribe.handler(({ input, lastEventId, signal }) =>
-        tasks.follow(input.taskId, lastEventId, signal),
+      subscribe: base.workspace.subscribe.handler(({ input, lastEventId, signal }) =>
+        workspaces.follow(input.workspaceId, lastEventId, signal),
       ),
-      create: base.task.create.handler(({ input }) => tasks.create(input)),
-      retrySetup: base.task.retrySetup.handler(({ input }) => tasks.retrySetup(input.taskId)),
-      startAnyway: base.task.startAnyway.handler(({ input }) => tasks.startAnyway(input.taskId)),
-      changes: base.task.changes.handler(({ input }) => tasks.changes(input.taskId)),
-      fileDiff: base.task.fileDiff.handler(({ input }) => tasks.fileDiff(input.taskId, input.path)),
-      sendNotes: base.task.sendNotes.handler(({ input }) =>
-        tasks.sendNotes(input.taskId, input.notes),
+      create: base.workspace.create.handler(({ input }) => workspaces.create(input)),
+      retrySetup: base.workspace.retrySetup.handler(({ input }) =>
+        workspaces.retrySetup(input.workspaceId),
       ),
-      runCheck: base.task.runCheck.handler(({ input }) => tasks.runCheck(input.taskId)),
-      stopCheck: base.task.stopCheck.handler(({ input }) => tasks.stopCheck(input.taskId)),
-      sendCheck: base.task.sendCheck.handler(({ input }) => tasks.sendCheck(input.taskId)),
-      land: base.task.land.handler(({ input }) =>
-        tasks.land(input.taskId, {
+      startAnyway: base.workspace.startAnyway.handler(({ input }) =>
+        workspaces.startAnyway(input.workspaceId),
+      ),
+      changes: base.workspace.changes.handler(({ input }) => workspaces.changes(input.workspaceId)),
+      fileDiff: base.workspace.fileDiff.handler(({ input }) =>
+        workspaces.fileDiff(input.workspaceId, input.path),
+      ),
+      sendNotes: base.workspace.sendNotes.handler(({ input }) =>
+        workspaces.sendNotes(input.workspaceId, input.notes),
+      ),
+      runCheck: base.workspace.runCheck.handler(({ input }) =>
+        workspaces.runCheck(input.workspaceId),
+      ),
+      stopCheck: base.workspace.stopCheck.handler(({ input }) =>
+        workspaces.stopCheck(input.workspaceId),
+      ),
+      sendCheck: base.workspace.sendCheck.handler(({ input }) =>
+        workspaces.sendCheck(input.workspaceId),
+      ),
+      land: base.workspace.land.handler(({ input }) =>
+        workspaces.land(input.workspaceId, {
           route: input.route,
           ...(input.checkOverride ? { checkOverride: input.checkOverride } : {}),
           ...(input.title ? { title: input.title } : {}),
         }),
       ),
-      close: base.task.close.handler(({ input }) =>
-        tasks.close(input.taskId, input.discard ? { discard: true } : {}),
+      close: base.workspace.close.handler(({ input }) =>
+        workspaces.close(input.workspaceId, input.discard ? { discard: true } : {}),
       ),
     },
     settings: {

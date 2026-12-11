@@ -1,4 +1,4 @@
-// Tasks (plan step 5.3, docs/decisions/tasks.md): one change in one Project,
+// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project,
 // made in its own Worktree by one Session.
 
 import { z } from "zod";
@@ -9,9 +9,9 @@ import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { session, sessionId } from "./session.ts";
 
-export const taskId = z.uuid();
+export const workspaceId = z.uuid();
 
-export const taskState = z.enum([
+export const workspaceState = z.enum([
   /** The Worktree is being made. */
   "creating",
   /** The Project's setup command runs. */
@@ -29,7 +29,7 @@ export const taskState = z.enum([
   /** The Worktree couldn't be created. */
   "failed",
 ]);
-export type TaskState = z.infer<typeof taskState>;
+export type WorkspaceState = z.infer<typeof workspaceState>;
 
 export const commandRun = z.object({
   id: z.uuid(),
@@ -44,7 +44,7 @@ export const commandRun = z.object({
 });
 export type CommandRun = z.infer<typeof commandRun>;
 
-export const taskWorktree = z.object({
+export const workspaceWorktree = z.object({
   path: z.string(),
   /** `loom/<slug>`. */
   branch: z.string(),
@@ -54,7 +54,7 @@ export const taskWorktree = z.object({
   /** What happened while creating it, such as files `.worktreeinclude` copied. */
   notes: z.array(z.string()),
 });
-export type TaskWorktree = z.infer<typeof taskWorktree>;
+export type WorkspaceWorktree = z.infer<typeof workspaceWorktree>;
 
 export const landingRoute = z.enum([
   /** Merged into the base branch on this machine. */
@@ -64,8 +64,8 @@ export const landingRoute = z.enum([
 ]);
 export type LandingRoute = z.infer<typeof landingRoute>;
 
-/** How a task's change reached the base branch. */
-export const taskLanding = z.object({
+/** How a workspace's change reached the base branch. */
+export const workspaceLanding = z.object({
   route: landingRoute,
   /** The squash commit on the base branch. */
   commit: z.string(),
@@ -77,52 +77,52 @@ export const taskLanding = z.object({
   /** Something the person should know, such as a local base branch left behind. */
   note: z.string().nullable(),
 });
-export type TaskLanding = z.infer<typeof taskLanding>;
+export type WorkspaceLanding = z.infer<typeof workspaceLanding>;
 
-export const task = z.object({
-  id: taskId,
+export const workspace = z.object({
+  id: workspaceId,
   projectId,
   title: z.string(),
-  state: taskState,
+  state: workspaceState,
   /** Null until the Worktree is reserved. */
-  worktree: taskWorktree.nullable(),
+  worktree: workspaceWorktree.nullable(),
   /** Null until the Session starts. */
   sessionId: sessionId.nullable(),
   /** The latest setup run, once it has ended. */
   setup: commandRun.nullable(),
   /** The latest check run, running or ended (plan step 5.5). */
   check: commandRun.nullable(),
-  /** Set once the task has landed. */
-  landing: taskLanding.nullable(),
+  /** Set once the workspace has landed. */
+  landing: workspaceLanding.nullable(),
   /** Why the last step failed, in words for the person. */
   lastError: z.string().nullable(),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
   updatedAt: z.int().nonnegative(),
 });
-export type Task = z.infer<typeof task>;
+export type Workspace = z.infer<typeof workspace>;
 
-/** Which of a task's commands printed some output. */
-export const taskCommand = z.enum(["setup", "check"]);
-export type TaskCommand = z.infer<typeof taskCommand>;
+/** Which of a workspace's commands printed some output. */
+export const workspaceCommand = z.enum(["setup", "check"]);
+export type WorkspaceCommand = z.infer<typeof workspaceCommand>;
 
-/** A task and the output of its setup and check, as printed so far or stored last. */
-export const taskSnapshot = z.object({
-  task,
+/** A workspace and the output of its setup and check, as printed so far or stored last. */
+export const workspaceSnapshot = z.object({
+  workspace,
   output: z.object({ setup: z.string(), check: z.string() }),
 });
-export type TaskSnapshot = z.infer<typeof taskSnapshot>;
+export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshot>;
 
-export const taskDelta = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("task"), task }),
+export const workspaceDelta = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("workspace"), workspace }),
   /** More output, as printed. */
-  z.object({ type: z.literal("output"), command: taskCommand, text: z.string() }),
+  z.object({ type: z.literal("output"), command: workspaceCommand, text: z.string() }),
   /** A new run starts: its output so far is cleared. */
-  z.object({ type: z.literal("output-reset"), command: taskCommand }),
+  z.object({ type: z.literal("output-reset"), command: workspaceCommand }),
 ]);
-export type TaskDelta = z.infer<typeof taskDelta>;
+export type WorkspaceDelta = z.infer<typeof workspaceDelta>;
 
-export const taskCreateInput = z.object({
+export const workspaceCreateInput = z.object({
   projectId,
   /** The first message, sent once setup is done. */
   text: z.string().trim().min(1).max(100_000),
@@ -130,19 +130,19 @@ export const taskCreateInput = z.object({
   model: z.string().min(1).optional(),
 });
 
-export const taskRef = z.object({ taskId });
+export const workspaceRef = z.object({ workspaceId });
 
-export const taskLandInput = z.object({
-  taskId,
+export const workspaceLandInput = z.object({
+  workspaceId,
   route: landingRoute,
-  /** Lands without a green check; the person's reason, stored with the task. */
+  /** Lands without a green check; the person's reason, stored with the workspace. */
   checkOverride: z.string().trim().min(1).max(2000).optional(),
-  /** The squash commit's title, and the PR's; the task's title when absent. */
+  /** The squash commit's title, and the PR's; the workspace's title when absent. */
   title: z.string().trim().min(1).max(200).optional(),
 });
 
-export const taskCloseInput = z.object({
-  taskId,
+export const workspaceCloseInput = z.object({
+  workspaceId,
   /** The person chose "Discard changes": uncommitted work in the Worktree is thrown away. */
   discard: z.boolean().optional(),
 });
@@ -159,13 +159,13 @@ export const changedFile = z.object({
 });
 export type ChangedFile = z.infer<typeof changedFile>;
 
-/** A task's change: its Worktree against where it forked from the base branch. */
-export const taskChanges = z.object({
+/** A workspace's change: its Worktree against where it forked from the base branch. */
+export const workspaceChanges = z.object({
   /** The commit the change is measured from. */
   base: z.string(),
   files: z.array(changedFile),
 });
-export type TaskChanges = z.infer<typeof taskChanges>;
+export type WorkspaceChanges = z.infer<typeof workspaceChanges>;
 
 export const fileDiff = z.object({
   path: z.string(),
@@ -188,80 +188,80 @@ export const reviewNote = z.object({
 });
 export type ReviewNote = z.infer<typeof reviewNote>;
 
-export const taskFileInput = z.object({ taskId, path: z.string().min(1) });
+export const workspaceFileInput = z.object({ workspaceId, path: z.string().min(1) });
 
-export const taskNotesInput = z.object({
-  taskId,
+export const workspaceNotesInput = z.object({
+  workspaceId,
   notes: z.array(reviewNote).min(1).max(200),
 });
 
-export const taskContract = defineContract({
-  /** Every task, kept live, newest first. */
+export const workspaceContract = defineContract({
+  /** Every workspace, kept live, newest first. */
   list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
-    liveListOutput(task),
+    liveListOutput(workspace),
   ),
-  /** One task and its setup output, kept live. */
+  /** One workspace and its setup output, kept live. */
   subscribe: procedure({ permission: "read", callers: ["person", "agent"] })
-    .input(taskRef)
-    .output(liveOutput(taskSnapshot, taskDelta)),
-  /** Starts a task: a Worktree, its setup, then a Session working on `text`. */
+    .input(workspaceRef)
+    .output(liveOutput(workspaceSnapshot, workspaceDelta)),
+  /** Starts a workspace: a Worktree, its setup, then a Session working on `text`. */
   create: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskCreateInput)
-    .output(task),
+    .input(workspaceCreateInput)
+    .output(workspace),
   /** Runs setup again after it failed. */
   retrySetup: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskRef)
-    .output(task),
+    .input(workspaceRef)
+    .output(workspace),
   /** Starts the Session although setup failed. */
   startAnyway: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskRef)
-    .output(task),
-  /** The files the task changed. CONFLICT once its Worktree is gone. */
+    .input(workspaceRef)
+    .output(workspace),
+  /** The files the workspace changed. CONFLICT once its Worktree is gone. */
   changes: procedure({ permission: "read", callers: ["person", "agent"] })
-    .input(taskRef)
-    .output(taskChanges),
+    .input(workspaceRef)
+    .output(workspaceChanges),
   /** One changed file, before and now. */
   fileDiff: procedure({ permission: "read", callers: ["person", "agent"] })
-    .input(taskFileInput)
+    .input(workspaceFileInput)
     .output(fileDiff),
   /**
-   * Sends review notes to the task's Session as one message of `File:`,
+   * Sends review notes to the workspace's Session as one message of `File:`,
    * `Lines:` and `User comment:` blocks.
    */
   sendNotes: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskNotesInput)
+    .input(workspaceNotesInput)
     .output(session),
   /**
    * Runs the Project's check command in the Worktree. Returns once it has
-   * started; its output streams on the task. CONFLICT while one runs, or when
+   * started; its output streams on the workspace. CONFLICT while one runs, or when
    * the Project has no check command.
    */
   runCheck: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskRef)
-    .output(task),
+    .input(workspaceRef)
+    .output(workspace),
   /** Stops the check that runs now. */
   stopCheck: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskRef)
-    .output(task),
-  /** Sends the failed check's trimmed output to the task's Session, asking for a fix. */
+    .input(workspaceRef)
+    .output(workspace),
+  /** Sends the failed check's trimmed output to the workspace's Session, asking for a fix. */
   sendCheck: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskRef)
+    .input(workspaceRef)
     .output(session),
   /**
-   * Puts the task's change on the base branch as one squash commit, locally or
-   * through a PR, then closes the task. A person only. CONFLICT without a green
+   * Puts the workspace's change on the base branch as one squash commit, locally or
+   * through a PR, then closes the workspace. A person only. CONFLICT without a green
    * check unless `checkOverride` says why, while the agent's turn runs, or when
    * the change conflicts with the base branch.
    */
   land: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskLandInput)
-    .output(task),
+    .input(workspaceLandInput)
+    .output(workspace),
   /**
    * Stops the Session and removes the Worktree, keeping its branch if the work
    * isn't in the base branch. CONFLICT when the Worktree has uncommitted
    * changes and `discard` isn't set.
    */
   close: procedure({ permission: "operate", callers: ["person"] })
-    .input(taskCloseInput)
-    .output(task),
+    .input(workspaceCloseInput)
+    .output(workspace),
 });

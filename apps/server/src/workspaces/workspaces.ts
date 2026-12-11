@@ -1,8 +1,8 @@
-// Tasks (plan step 5.3, docs/decisions/tasks.md): one change in one Project, made
-// in its own Worktree by one Session. This module walks a task through its
+// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project, made
+// in its own Worktree by one Session. This module walks a workspace through its
 // states: the Worktree, the Project's setup, the Session, and closing.
 //
-// The list (`live`) changes when a task's state does. Each task's own stream
+// The list (`live`) changes when a workspace's state does. Each workspace's own stream
 // (`follow`) also carries its setup output as it is printed.
 
 import { randomUUID } from "node:crypto";
@@ -12,14 +12,14 @@ import type {
   PermissionMode,
   ReviewNote,
   Session,
-  TaskChanges,
-  TaskCommand,
-  TaskLanding,
+  WorkspaceChanges,
+  WorkspaceCommand,
+  WorkspaceLanding,
   LandingRoute,
-  Task,
-  TaskDelta,
-  TaskSnapshot,
-  TaskState,
+  Workspace,
+  WorkspaceDelta,
+  WorkspaceSnapshot,
+  WorkspaceState,
 } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import { ReadOnlyDatabaseError } from "../db/database.ts";
@@ -35,20 +35,20 @@ import {
 } from "../worktrees/worktrees.ts";
 import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
-import { changedFiles, fileDiff, forkPoint, notesMessage } from "./task-changes.ts";
+import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
-export class TaskError extends Error {
+export class WorkspaceError extends Error {
   readonly reason: "invalid" | "not-found" | "conflict";
 
-  constructor(reason: TaskError["reason"], message: string) {
+  constructor(reason: WorkspaceError["reason"], message: string) {
     super(message);
-    this.name = "TaskError";
+    this.name = "WorkspaceError";
     this.reason = reason;
   }
 }
 
-export interface TasksOptions {
+export interface WorkspacesOptions {
   db: Database;
   projects: Projects;
   sessions: Sessions;
@@ -56,32 +56,32 @@ export interface TasksOptions {
   now?: () => number;
 }
 
-interface TaskRow {
+interface WorkspaceRow {
   id: string;
   project_id: string;
   title: string;
   prompt: string;
   permission_mode: PermissionMode;
   model: string | null;
-  state: TaskState;
+  state: WorkspaceState;
   worktree_id: string | null;
   session_id: string | null;
   last_error: string | null;
   created_at: number;
   updated_at: number;
-  /** JSON in the contract's `taskLanding` shape. */
+  /** JSON in the contract's `workspaceLanding` shape. */
   landing: string | null;
 }
 
-/** Output kept in memory for a task's stream; older output is dropped. */
+/** Output kept in memory for a workspace's stream; older output is dropped. */
 const maxLiveOutputChars = 256 * 1024;
 
 /** A check that runs longer than this is stopped. */
 export const checkTimeoutMs = 30 * 60_000;
 
 interface Runtime {
-  readonly stream: LiveStream<TaskSnapshot, TaskDelta>;
-  output: Record<TaskCommand, string>;
+  readonly stream: LiveStream<WorkspaceSnapshot, WorkspaceDelta>;
+  output: Record<WorkspaceCommand, string>;
   /** Aborts the setup that runs now. */
   setupAbort: AbortController | null;
   /** Aborts the check that runs now. */
@@ -90,8 +90,8 @@ interface Runtime {
   step: Promise<void> | null;
 }
 
-export class Tasks {
-  readonly live: LiveList<Task>;
+export class Workspaces {
+  readonly live: LiveList<Workspace>;
   readonly #db: Database;
   readonly #projects: Projects;
   readonly #sessions: Sessions;
@@ -99,7 +99,7 @@ export class Tasks {
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
 
-  constructor(options: TasksOptions) {
+  constructor(options: WorkspacesOptions) {
     this.#db = options.db;
     this.#projects = options.projects;
     this.#sessions = options.sessions;
@@ -109,38 +109,38 @@ export class Tasks {
   }
 
   /** Newest first. */
-  list(): Task[] {
+  list(): Workspace[] {
     return this.#db
-      .all<TaskRow>("SELECT * FROM tasks ORDER BY created_at DESC, id")
-      .map((row) => this.#toTask(row));
+      .all<WorkspaceRow>("SELECT * FROM workspaces ORDER BY created_at DESC, id")
+      .map((row) => this.#toWorkspace(row));
   }
 
-  get(id: string): Task | undefined {
+  get(id: string): Workspace | undefined {
     const row = this.#row(id);
-    return row && this.#toTask(row);
+    return row && this.#toWorkspace(row);
   }
 
-  /** The task and its setup output, then each change; see LiveStream.follow. */
+  /** The workspace and its setup output, then each change; see LiveStream.follow. */
   follow(id: string, resumeFrom: string | undefined, signal?: AbortSignal) {
     this.#require(id);
     return this.#runtime(id).stream.follow(resumeFrom, signal);
   }
 
-  /** Starts a task. It returns at once; the Worktree, setup and Session follow. */
+  /** Starts a workspace. It returns at once; the Worktree, setup and Session follow. */
   create(input: {
     projectId: string;
     text: string;
     permissionMode?: PermissionMode;
     model?: string;
-  }): Task {
+  }): Workspace {
     if (!this.#projects.get(input.projectId)) {
-      throw new TaskError("not-found", `There's no Project ${input.projectId}`);
+      throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
     }
     const id = randomUUID();
     const now = this.#now();
     this.#db.write((tx) =>
       tx.run(
-        `INSERT INTO tasks (id, project_id, title, prompt, permission_mode, model, state,
+        `INSERT INTO workspaces (id, project_id, title, prompt, permission_mode, model, state,
            created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'creating', ?, ?)`,
         id,
         input.projectId,
@@ -152,82 +152,85 @@ export class Tasks {
         now,
       ),
     );
-    const task = this.#require(id);
-    this.live.upserted(task);
+    const workspace = this.#require(id);
+    this.live.upserted(workspace);
     this.#inBackground(id, () => this.#build(id));
-    return task;
+    return workspace;
   }
 
   /** Runs setup again after it failed. */
-  retrySetup(id: string): Task {
+  retrySetup(id: string): Workspace {
     this.#expect(id, ["setup-failed"], "Setup can be retried only after it failed.");
     this.#inBackground(id, () => this.#setupThenStart(id));
     return this.#require(id);
   }
 
   /** Starts the Session although setup failed. */
-  startAnyway(id: string): Task {
-    this.#expect(id, ["setup-failed"], "Only a task whose setup failed can start anyway.");
+  startAnyway(id: string): Workspace {
+    this.#expect(id, ["setup-failed"], "Only a workspace whose setup failed can start anyway.");
     this.#inBackground(id, () => this.#startSession(id));
     return this.#require(id);
   }
 
-  /** The files the task changed, against where it forked from the base branch. */
-  async changes(id: string): Promise<TaskChanges> {
+  /** The files the workspace changed, against where it forked from the base branch. */
+  async changes(id: string): Promise<WorkspaceChanges> {
     const worktree = this.#liveWorktree(id);
     const base = await forkPoint(worktree.path, worktree.baseBranch);
     return { base, files: await changedFiles(worktree.path, base) };
   }
 
-  /** One changed file, before and now. NOT_FOUND when the task didn't change it. */
+  /** One changed file, before and now. NOT_FOUND when the workspace didn't change it. */
   async fileDiff(id: string, path: string): Promise<FileDiff> {
     const worktree = this.#liveWorktree(id);
     const base = await forkPoint(worktree.path, worktree.baseBranch);
     const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
-    if (!file) throw new TaskError("not-found", `The task didn't change ${path}`);
+    if (!file) throw new WorkspaceError("not-found", `The workspace didn't change ${path}`);
     return fileDiff(worktree.path, base, file);
   }
 
-  /** Sends review notes to the task's Session as one message. */
+  /** Sends review notes to the workspace's Session as one message. */
   async sendNotes(id: string, notes: readonly ReviewNote[]): Promise<Session> {
     const row = this.#requireRow(id);
     if (row.state !== "open" || !row.session_id) {
-      throw new TaskError("conflict", "Notes can go only to a task whose agent has started.");
+      throw new WorkspaceError(
+        "conflict",
+        "Notes can go only to a workspace whose agent has started.",
+      );
     }
     for (const note of notes) {
       if (note.endLine < note.startLine) {
-        throw new TaskError("invalid", `A note on ${note.path} ends before it starts`);
+        throw new WorkspaceError("invalid", `A note on ${note.path} ends before it starts`);
       }
     }
     return this.#sessions.send(row.session_id, notesMessage(notes));
   }
 
   /**
-   * Puts the task's change on the base branch as one squash commit, then
-   * closes the task (docs/decisions/landing.md). Needs a green check, or the
+   * Puts the workspace's change on the base branch as one squash commit, then
+   * closes the workspace (docs/decisions/landing.md). Needs a green check, or the
    * person's words in `checkOverride`.
    */
   async land(
     id: string,
     input: { route: LandingRoute; checkOverride?: string; title?: string },
-  ): Promise<Task> {
-    const row = this.#expect(id, ["open"], "Only an open task can land.");
+  ): Promise<Workspace> {
+    const row = this.#expect(id, ["open"], "Only an open workspace can land.");
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.get(row.project_id);
-    if (!project) throw new TaskError("not-found", `There's no Project ${row.project_id}`);
+    if (!project) throw new WorkspaceError("not-found", `There's no Project ${row.project_id}`);
     const session = row.session_id ? this.#sessions.get(row.session_id) : undefined;
     if (session?.state === "working" || session?.state === "needs-you") {
-      throw new TaskError(
+      throw new WorkspaceError(
         "conflict",
         "The agent is still working. Wait for its turn to end, or stop it.",
       );
     }
     if (this.#runtimes.get(id)?.checkAbort) {
-      throw new TaskError("conflict", "The check is still running.");
+      throw new WorkspaceError("conflict", "The check is still running.");
     }
 
     this.#set(id, { state: "landing", last_error: null });
-    let landing: TaskLanding;
+    let landing: WorkspaceLanding;
     let tip: string;
     try {
       if (!input.checkOverride) await this.#requireGreenCheck(worktree, project.checkCommand);
@@ -251,14 +254,14 @@ export class Tasks {
       };
     } catch (error) {
       this.#set(id, { state: "open" });
-      if (error instanceof LandingError) throw new TaskError("conflict", error.message);
+      if (error instanceof LandingError) throw new WorkspaceError("conflict", error.message);
       throw error;
     }
     this.#set(id, { landing: JSON.stringify(landing) });
     try {
       return await this.close(id, { landedTip: tip });
     } catch {
-      // Landed; the removal's error is on the task, and Close retries it.
+      // Landed; the removal's error is on the workspace, and Close retries it.
       return this.#require(id);
     }
   }
@@ -275,15 +278,22 @@ export class Tasks {
   }
 
   /** Runs the Project's check in the Worktree. Settles once it has started. */
-  async runCheck(id: string): Promise<Task> {
-    const row = this.#expect(id, ["open", "setup-failed"], "Only an open task can be checked.");
+  async runCheck(id: string): Promise<Workspace> {
+    const row = this.#expect(
+      id,
+      ["open", "setup-failed"],
+      "Only an open workspace can be checked.",
+    );
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.get(row.project_id);
     if (!project?.checkCommand) {
-      throw new TaskError("conflict", "The Project has no check command. Set one on its page.");
+      throw new WorkspaceError(
+        "conflict",
+        "The Project has no check command. Set one on its page.",
+      );
     }
     const runtime = this.#runtime(id);
-    if (runtime.checkAbort) throw new TaskError("conflict", "The check is already running.");
+    if (runtime.checkAbort) throw new WorkspaceError("conflict", "The check is already running.");
     const abort = new AbortController();
     runtime.checkAbort = abort;
     this.#resetOutput(runtime, "check");
@@ -311,13 +321,13 @@ export class Tasks {
     try {
       await started.promise;
     } catch (error) {
-      throw new TaskError("invalid", `Loom couldn't run the check: ${String(error)}`);
+      throw new WorkspaceError("invalid", `Loom couldn't run the check: ${String(error)}`);
     }
     return this.#require(id);
   }
 
   /** Stops the check that runs now. */
-  stopCheck(id: string): Task {
+  stopCheck(id: string): Workspace {
     this.#requireRow(id);
     this.#runtimes.get(id)?.checkAbort?.abort();
     return this.#require(id);
@@ -328,25 +338,31 @@ export class Tasks {
     const row = this.#requireRow(id);
     const check = this.#require(id).check;
     if (!check || (check.state !== "failed" && check.state !== "stopped")) {
-      throw new TaskError("conflict", "There's no failed check to send.");
+      throw new WorkspaceError("conflict", "There's no failed check to send.");
     }
     if (row.state !== "open" || !row.session_id) {
-      throw new TaskError("conflict", "The task's agent hasn't started.");
+      throw new WorkspaceError("conflict", "The workspace's agent hasn't started.");
     }
     return this.#sessions.send(row.session_id, checkMessage(check));
   }
 
   /**
    * Stops the Session and removes the Worktree. Refuses uncommitted changes
-   * unless `discard` is set; then the task keeps its state.
+   * unless `discard` is set; then the workspace keeps its state.
    */
-  async close(id: string, options: { discard?: boolean; landedTip?: string } = {}): Promise<Task> {
+  async close(
+    id: string,
+    options: { discard?: boolean; landedTip?: string } = {},
+  ): Promise<Workspace> {
     const row = this.#requireRow(id);
-    if (row.state === "closed" || row.state === "failed") return this.#toTask(row);
+    if (row.state === "closed" || row.state === "failed") return this.#toWorkspace(row);
     if (row.state === "creating") {
-      throw new TaskError("conflict", "The Worktree is still being made. Close it in a moment.");
+      throw new WorkspaceError(
+        "conflict",
+        "The Worktree is still being made. Close it in a moment.",
+      );
     }
-    // A setup that runs is stopped; the task can't start once it is closing.
+    // A setup that runs is stopped; the workspace can't start once it is closing.
     const runtime = this.#runtimes.get(id);
     runtime?.setupAbort?.abort();
     runtime?.checkAbort?.abort();
@@ -368,22 +384,22 @@ export class Tasks {
       const message = error instanceof Error ? error.message : String(error);
       const worktree = this.#worktrees.get(current.worktree_id);
       if (worktree?.state === "ready") {
-        // Refused before anything was removed: the task is as it was.
+        // Refused before anything was removed: the workspace is as it was.
         this.#set(id, { state: before === "closing" ? "open" : before });
       } else {
         this.#set(id, { last_error: message });
       }
-      throw error instanceof WorktreeError ? new TaskError(error.reason, message) : error;
+      throw error instanceof WorktreeError ? new WorkspaceError(error.reason, message) : error;
     }
     return this.#set(id, { state: "closed", last_error: null });
   }
 
-  /** Settles tasks a restart cut off, once their Worktrees are recovered. */
+  /** Settles workspaces a restart cut off, once their Worktrees are recovered. */
   async recover(): Promise<void> {
     await this.#worktrees.recover();
     try {
-      for (const row of this.#db.all<TaskRow>(
-        "SELECT * FROM tasks WHERE state IN ('creating', 'setting-up', 'closing')",
+      for (const row of this.#db.all<WorkspaceRow>(
+        "SELECT * FROM workspaces WHERE state IN ('creating', 'setting-up', 'closing')",
       )) {
         const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
         if (row.state === "closing") {
@@ -466,7 +482,7 @@ export class Tasks {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      this.#set(id, { state: "failed", last_error: "The task's Worktree is gone." });
+      this.#set(id, { state: "failed", last_error: "The workspace's Worktree is gone." });
       return;
     }
     const session = this.#sessions.add({
@@ -474,19 +490,19 @@ export class Tasks {
       title: row.title,
       permissionMode: row.permission_mode,
       ...(row.model ? { model: row.model } : {}),
-      task: { id, cwd: worktree.path },
+      workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { state: "open", session_id: session.id, last_error: null });
     // The agent's progress is the Session's to report.
     await this.#sessions.send(session.id, row.prompt);
   }
 
-  #resetOutput(runtime: Runtime, command: TaskCommand): void {
+  #resetOutput(runtime: Runtime, command: WorkspaceCommand): void {
     runtime.output[command] = "";
     runtime.stream.publish({ type: "output-reset", command });
   }
 
-  #addOutput(runtime: Runtime, command: TaskCommand, text: string): void {
+  #addOutput(runtime: Runtime, command: WorkspaceCommand, text: string): void {
     runtime.output[command] = (runtime.output[command] + text).slice(-maxLiveOutputChars);
     runtime.stream.publish({ type: "output", command, text });
   }
@@ -495,7 +511,7 @@ export class Tasks {
     const runtime = this.#runtime(id);
     const run = step()
       .catch((error: unknown) => {
-        console.error(`[tasks] task ${id}:`, error);
+        console.error(`[workspaces] workspace ${id}:`, error);
         this.#set(id, { last_error: error instanceof Error ? error.message : String(error) });
       })
       .finally(() => {
@@ -504,46 +520,46 @@ export class Tasks {
     runtime.step = run;
   }
 
-  /** The task's Worktree while it exists. */
+  /** The workspace's Worktree while it exists. */
   #liveWorktree(id: string): Worktree {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      throw new TaskError("conflict", "The task has no Worktree to review.");
+      throw new WorkspaceError("conflict", "The workspace has no Worktree to review.");
     }
     return worktree;
   }
 
-  #expect(id: string, states: TaskState[], message: string): TaskRow {
+  #expect(id: string, states: WorkspaceState[], message: string): WorkspaceRow {
     const row = this.#requireRow(id);
-    if (!states.includes(row.state)) throw new TaskError("conflict", message);
+    if (!states.includes(row.state)) throw new WorkspaceError("conflict", message);
     return row;
   }
 
-  #row(id: string): TaskRow | undefined {
-    return this.#db.get<TaskRow>("SELECT * FROM tasks WHERE id = ?", id);
+  #row(id: string): WorkspaceRow | undefined {
+    return this.#db.get<WorkspaceRow>("SELECT * FROM workspaces WHERE id = ?", id);
   }
 
-  #requireRow(id: string): TaskRow {
+  #requireRow(id: string): WorkspaceRow {
     const row = this.#row(id);
-    if (!row) throw new TaskError("not-found", `There's no task ${id}`);
+    if (!row) throw new WorkspaceError("not-found", `There's no workspace ${id}`);
     return row;
   }
 
-  #require(id: string): Task {
-    return this.#toTask(this.#requireRow(id));
+  #require(id: string): Workspace {
+    return this.#toWorkspace(this.#requireRow(id));
   }
 
   #runtime(id: string): Runtime {
     let runtime = this.#runtimes.get(id);
     if (!runtime) {
       // Until a command prints again, its stored tail stands in for its output.
-      const task = this.get(id);
+      const workspace = this.get(id);
       const created: Runtime = {
         stream: new LiveStream({
-          snapshot: () => ({ task: this.#require(id), output: { ...created.output } }),
+          snapshot: () => ({ workspace: this.#require(id), output: { ...created.output } }),
         }),
-        output: { setup: task?.setup?.output ?? "", check: task?.check?.output ?? "" },
+        output: { setup: workspace?.setup?.output ?? "", check: workspace?.check?.output ?? "" },
         setupAbort: null,
         checkAbort: null,
         step: null,
@@ -554,35 +570,35 @@ export class Tasks {
     return runtime;
   }
 
-  /** Tells followers the task changed, though its row didn't. */
+  /** Tells followers the workspace changed, though its row didn't. */
   #publish(id: string): void {
-    const task = this.#require(id);
-    this.#runtimes.get(id)?.stream.publish({ type: "task", task });
-    this.live.upserted(task);
+    const workspace = this.#require(id);
+    this.#runtimes.get(id)?.stream.publish({ type: "workspace", workspace });
+    this.live.upserted(workspace);
   }
 
   #set(
     id: string,
     fields: Partial<
-      Pick<TaskRow, "state" | "worktree_id" | "session_id" | "last_error" | "landing">
+      Pick<WorkspaceRow, "state" | "worktree_id" | "session_id" | "last_error" | "landing">
     >,
-  ): Task {
+  ): Workspace {
     const entries = Object.entries(fields);
     this.#db.write((tx) =>
       tx.run(
-        `UPDATE tasks SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ? WHERE id = ?`,
+        `UPDATE workspaces SET ${entries.map(([key]) => `${key} = ?`).join(", ")}, updated_at = ? WHERE id = ?`,
         ...entries.map(([, value]) => value as string | null),
         this.#now(),
         id,
       ),
     );
-    const task = this.#require(id);
-    this.#runtimes.get(id)?.stream.publish({ type: "task", task });
-    this.live.upserted(task);
-    return task;
+    const workspace = this.#require(id);
+    this.#runtimes.get(id)?.stream.publish({ type: "workspace", workspace });
+    this.live.upserted(workspace);
+    return workspace;
   }
 
-  #toTask(row: TaskRow): Task {
+  #toWorkspace(row: WorkspaceRow): Workspace {
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     const setup = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "setup") : undefined;
     const check = row.worktree_id ? this.#worktrees.lastRun(row.worktree_id, "check") : undefined;
@@ -603,7 +619,7 @@ export class Tasks {
       sessionId: row.session_id,
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,
       check: check ? contractRun(check) : null,
-      landing: row.landing ? (JSON.parse(row.landing) as TaskLanding) : null,
+      landing: row.landing ? (JSON.parse(row.landing) as WorkspaceLanding) : null,
       lastError: row.last_error,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -613,7 +629,10 @@ export class Tasks {
 
 /** Refuses a landing for want of a green check. */
 function refuse(why: string): never {
-  throw new TaskError("conflict", `${why} Land with an override that says why, or check first.`);
+  throw new WorkspaceError(
+    "conflict",
+    `${why} Land with an override that says why, or check first.`,
+  );
 }
 
 /** A stored run as the contract shows it. */

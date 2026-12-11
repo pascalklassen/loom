@@ -5,14 +5,14 @@
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { Textarea } from "@loom/ui/components/textarea";
-import { applyListDelta, type Session, type Task } from "@loom/contract";
+import { applyListDelta, type Session, type Workspace } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { LoaderCircle, PauseCircle, Play, SendHorizontal, Square } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { orpc } from "../rpc/client.ts";
-import { tasksQuery } from "../tasks/tasks-query.ts";
-import { newChatDraftKey, newTaskDraftKey, useComposerStore } from "./composer-store.ts";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { newChatDraftKey, newWorkspaceDraftKey, useComposerStore } from "./composer-store.ts";
 import { sessionsQuery } from "./sessions-query.ts";
 import { useChatSession } from "./transcript-store.ts";
 
@@ -197,34 +197,34 @@ export function NewChatComposer({ projectId }: { projectId: string }) {
 }
 
 /**
- * Starts a task in a Project, then opens it: a Worktree, its setup, then a
- * Session working on the message (docs/decisions/tasks.md).
+ * Starts a workspace in a Project, then opens it: a Worktree, its setup, then a
+ * Session working on the message (docs/decisions/workspaces.md).
  */
-export function NewTaskComposer({ projectId }: { projectId: string }) {
-  const draftKey = newTaskDraftKey(projectId);
+export function NewWorkspaceComposer({ projectId }: { projectId: string }) {
+  const draftKey = newWorkspaceDraftKey(projectId);
   const clearDraft = useComposerStore((state) => state.clearDraft);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const create = useMutation({
-    ...orpc.task.create.mutationOptions(),
-    onSuccess: (task) => {
+    ...orpc.workspace.create.mutationOptions(),
+    onSuccess: (workspace) => {
       clearDraft(draftKey);
-      // The task's page checks the list, which the server's delta may not have reached yet.
-      queryClient.setQueryData<Task[]>(tasksQuery.queryKey, (tasks) =>
-        tasks ? applyListDelta(tasks, { type: "upsert", item: task }) : tasks,
+      // The workspace's page checks the list, which the server's delta may not have reached yet.
+      queryClient.setQueryData<Workspace[]>(workspacesQuery.queryKey, (workspaces) =>
+        workspaces ? applyListDelta(workspaces, { type: "upsert", item: workspace }) : workspaces,
       );
       void navigate({
-        to: "/projects/$projectId/tasks/$taskId",
-        params: { projectId, taskId: task.id },
+        to: "/projects/$projectId/workspaces/$workspaceId",
+        params: { projectId, workspaceId: workspace.id },
       });
     },
-    onError: () => toast.error("Couldn't start the task"),
+    onError: () => toast.error("Couldn't start the workspace"),
   });
   return (
     <ComposerBox
       draftKey={draftKey}
-      label="Start a task"
-      placeholder="What should change? The task gets its own Worktree and branch."
+      label="Start a workspace"
+      placeholder="What should change? The workspace gets its own Worktree and branch."
       sending={create.isPending}
       onSend={(text) => create.mutate({ projectId, text })}
     />

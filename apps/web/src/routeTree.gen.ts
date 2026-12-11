@@ -20,6 +20,8 @@ import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$p
 import { Route as ProjectsProjectIdChatsChatIdRouteImport } from './routes/projects/$projectId/chats/$chatId'
 import { Route as ProjectsProjectIdTasksTaskIdIndexRouteImport } from './routes/projects/$projectId/tasks/$taskId/index'
 import { Route as ProjectsProjectIdTasksTaskIdChangesRouteImport } from './routes/projects/$projectId/tasks/$taskId/changes'
+import { Route as ProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/index'
+import { Route as ProjectsProjectIdWorkspacesWorkspaceIdChangesRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/changes'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -79,6 +81,18 @@ const ProjectsProjectIdTasksTaskIdChangesRoute =
     path: '/projects/$projectId/tasks/$taskId/changes',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute =
+  ProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport.update({
+    id: '/projects/$projectId/workspaces/$workspaceId/',
+    path: '/projects/$projectId/workspaces/$workspaceId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute =
+  ProjectsProjectIdWorkspacesWorkspaceIdChangesRouteImport.update({
+    id: '/projects/$projectId/workspaces/$workspaceId/changes',
+    path: '/projects/$projectId/workspaces/$workspaceId/changes',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -91,7 +105,9 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
   '/projects/$projectId/tasks/$taskId/changes': typeof ProjectsProjectIdTasksTaskIdChangesRoute
+  '/projects/$projectId/workspaces/$workspaceId/changes': typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
   '/projects/$projectId/tasks/$taskId/': typeof ProjectsProjectIdTasksTaskIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId/': typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -104,7 +120,9 @@ export interface FileRoutesByTo {
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
   '/projects/$projectId/tasks/$taskId/changes': typeof ProjectsProjectIdTasksTaskIdChangesRoute
+  '/projects/$projectId/workspaces/$workspaceId/changes': typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
   '/projects/$projectId/tasks/$taskId': typeof ProjectsProjectIdTasksTaskIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId': typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -118,7 +136,9 @@ export interface FileRoutesById {
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
   '/projects/$projectId/tasks/$taskId/changes': typeof ProjectsProjectIdTasksTaskIdChangesRoute
+  '/projects/$projectId/workspaces/$workspaceId/changes': typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
   '/projects/$projectId/tasks/$taskId/': typeof ProjectsProjectIdTasksTaskIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId/': typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -133,7 +153,9 @@ export interface FileRouteTypes {
     | '/projects/$projectId/'
     | '/projects/$projectId/chats/$chatId'
     | '/projects/$projectId/tasks/$taskId/changes'
+    | '/projects/$projectId/workspaces/$workspaceId/changes'
     | '/projects/$projectId/tasks/$taskId/'
+    | '/projects/$projectId/workspaces/$workspaceId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -146,7 +168,9 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/projects/$projectId/chats/$chatId'
     | '/projects/$projectId/tasks/$taskId/changes'
+    | '/projects/$projectId/workspaces/$workspaceId/changes'
     | '/projects/$projectId/tasks/$taskId'
+    | '/projects/$projectId/workspaces/$workspaceId'
   id:
     | '__root__'
     | '/'
@@ -159,7 +183,9 @@ export interface FileRouteTypes {
     | '/projects/$projectId/'
     | '/projects/$projectId/chats/$chatId'
     | '/projects/$projectId/tasks/$taskId/changes'
+    | '/projects/$projectId/workspaces/$workspaceId/changes'
     | '/projects/$projectId/tasks/$taskId/'
+    | '/projects/$projectId/workspaces/$workspaceId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -173,7 +199,9 @@ export interface RootRouteChildren {
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
   ProjectsProjectIdChatsChatIdRoute: typeof ProjectsProjectIdChatsChatIdRoute
   ProjectsProjectIdTasksTaskIdChangesRoute: typeof ProjectsProjectIdTasksTaskIdChangesRoute
+  ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
   ProjectsProjectIdTasksTaskIdIndexRoute: typeof ProjectsProjectIdTasksTaskIdIndexRoute
+  ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -255,6 +283,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdTasksTaskIdChangesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$projectId/workspaces/$workspaceId/': {
+      id: '/projects/$projectId/workspaces/$workspaceId/'
+      path: '/projects/$projectId/workspaces/$workspaceId'
+      fullPath: '/projects/$projectId/workspaces/$workspaceId/'
+      preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId/workspaces/$workspaceId/changes': {
+      id: '/projects/$projectId/workspaces/$workspaceId/changes'
+      path: '/projects/$projectId/workspaces/$workspaceId/changes'
+      fullPath: '/projects/$projectId/workspaces/$workspaceId/changes'
+      preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -270,8 +312,12 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsProjectIdChatsChatIdRoute: ProjectsProjectIdChatsChatIdRoute,
   ProjectsProjectIdTasksTaskIdChangesRoute:
     ProjectsProjectIdTasksTaskIdChangesRoute,
+  ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute:
+    ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute,
   ProjectsProjectIdTasksTaskIdIndexRoute:
     ProjectsProjectIdTasksTaskIdIndexRoute,
+  ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute:
+    ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -48,7 +48,7 @@ async function commitIn(cwd: string, file: string, text: string, message = `Add 
 test("a slug is the title in lower-case ASCII, at most 40 characters", () => {
   expect(slugFrom("Fix the Login Button!")).toBe("fix-the-login-button");
   expect(slugFrom("Café über naïve")).toBe("cafe-uber-naive");
-  expect(slugFrom("🚀")).toBe("task");
+  expect(slugFrom("🚀")).toBe("workspace");
   expect(slugFrom("a".repeat(39) + " bcd")).toBe("a".repeat(39));
 });
 

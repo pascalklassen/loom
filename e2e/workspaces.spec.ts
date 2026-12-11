@@ -1,4 +1,4 @@
-// Phase 5 journeys, against the fake agent: two tasks in one Project each get
+// Phase 5 journeys, against the fake agent: two workspaces in one Project each get
 // their own Worktree, and each agent's edits stay in its own; closing removes
 // the Worktree.
 
@@ -6,26 +6,26 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
-import { addProject, expect, startTask, test } from "./fixtures.ts";
+import { addProject, expect, startWorkspace, test } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
-const taskState = (page: Page) => page.getByRole("main").getByTestId("task-state");
+const workspaceState = (page: Page) => page.getByRole("main").getByTestId("workspace-state");
 
-/** Allows the write a task's agent asks for, and waits for the agent to finish. */
+/** Allows the write a workspace's agent asks for, and waits for the agent to finish. */
 async function allowWrite(page: Page, file: string) {
   const approval = transcript(page).getByRole("region", { name: "Approval" });
   await approval.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(transcript(page).getByText(`Wrote ${file}.`)).toBeVisible();
-  await expect(taskState(page)).toHaveText("Idle");
+  await expect(workspaceState(page)).toHaveText("Idle");
 }
 
-/** Starts a task that writes `file`, allows the write, and waits for the agent to finish. */
-async function writingTask(page: Page, project: string, file: string, text: string) {
-  await startTask(page, project, `write ${file} ${text}`);
+/** Starts a workspace that writes `file`, allows the write, and waits for the agent to finish. */
+async function writingWorkspace(page: Page, project: string, file: string, text: string) {
+  await startWorkspace(page, project, `write ${file} ${text}`);
   await allowWrite(page, file);
 }
 
-test("two tasks run side by side in one Project without touching each other's files", async ({
+test("two workspaces run side by side in one Project without touching each other's files", async ({
   window,
   repo,
   userData,
@@ -33,14 +33,14 @@ test("two tasks run side by side in one Project without touching each other's fi
   const path = await repo("side-by-side");
   await addProject(window, path);
 
-  await writingTask(window, "side-by-side", "shared.txt", "from the first task");
-  await writingTask(window, "side-by-side", "shared.txt", "from the second task");
+  await writingWorkspace(window, "side-by-side", "shared.txt", "from workspace one");
+  await writingWorkspace(window, "side-by-side", "shared.txt", "from workspace two");
 
   const root = join(userData, "worktrees", "side-by-side");
-  const first = join(root, "write-shared-txt-from-the-first-task", "shared.txt");
-  const second = join(root, "write-shared-txt-from-the-second-task", "shared.txt");
-  expect(readFileSync(first, "utf8")).toBe("from the first task\n");
-  expect(readFileSync(second, "utf8")).toBe("from the second task\n");
+  const first = join(root, "write-shared-txt-from-workspace-one", "shared.txt");
+  const second = join(root, "write-shared-txt-from-workspace-two", "shared.txt");
+  expect(readFileSync(first, "utf8")).toBe("from workspace one\n");
+  expect(readFileSync(second, "utf8")).toBe("from workspace two\n");
   expect(existsSync(join(path, "shared.txt"))).toBe(false);
 
   // The Project page lists both, with their branches and states.
@@ -48,13 +48,13 @@ test("two tasks run side by side in one Project without touching each other's fi
     .getByRole("navigation", { name: "Places" })
     .getByRole("link", { name: "side-by-side", exact: true })
     .click();
-  const tasks = window.getByRole("list", { name: "Tasks" });
-  await expect(tasks.getByRole("listitem")).toHaveCount(2);
-  await expect(tasks).toContainText("loom/write-shared-txt-from-the-first-task");
-  await expect(tasks.getByTestId("task-row-state").first()).toHaveText("Idle");
+  const workspaces = window.getByRole("list", { name: "Workspaces" });
+  await expect(workspaces.getByRole("listitem")).toHaveCount(2);
+  await expect(workspaces).toContainText("loom/write-shared-txt-from-workspace-one");
+  await expect(workspaces.getByTestId("workspace-row-state").first()).toHaveText("Idle");
 });
 
-test("setup output shows on the task, and closing asks before discarding changes", async ({
+test("setup output shows on the workspace, and closing asks before discarding changes", async ({
   window,
   repo,
   userData,
@@ -75,8 +75,8 @@ test("setup output shows on the task, and closing asks before discarding changes
   await commands.getByRole("button", { name: "Save commands" }).click();
   await expect(window.getByText("Commands saved")).toBeVisible();
 
-  await startTask(window, "closing", "write draft.txt unsaved");
-  await expect(taskState(window)).toHaveText("Running setup");
+  await startWorkspace(window, "closing", "write draft.txt unsaved");
+  await expect(workspaceState(window)).toHaveText("Running setup");
   await expect(window.getByLabel("Setup output")).toContainText("setting things up");
   await allowWrite(window, "draft.txt");
   const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
@@ -86,7 +86,7 @@ test("setup output shows on the task, and closing asks before discarding changes
   const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
   await expect(dialog).toContainText("draft.txt");
   await dialog.getByRole("button", { name: "Discard and close" }).click();
-  await expect(taskState(window)).toHaveText("Closed");
+  await expect(workspaceState(window)).toHaveText("Closed");
   await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible();
   expect(existsSync(worktree)).toBe(false);
 });
@@ -96,7 +96,7 @@ test("a note on a line reaches the agent's next turn, and the next diff shows th
   repo,
 }) => {
   await addProject(window, await repo("reviewing"));
-  await writingTask(window, "reviewing", "notes.txt", "first draft");
+  await writingWorkspace(window, "reviewing", "notes.txt", "first draft");
 
   await window.getByRole("link", { name: "Changes" }).click();
   const files = window.getByRole("navigation", { name: "Changed files" });
@@ -125,8 +125,8 @@ test("a note on a line reaches the agent's next turn, and the next diff shows th
   await expect(notes).toBeHidden();
 
   // The agent's next turn got the note as File, Lines and User comment blocks.
-  await expect(taskState(window)).toHaveText("Needs you");
-  await window.getByRole("link", { name: "Back to the task" }).click();
+  await expect(workspaceState(window)).toHaveText("Needs you");
+  await window.getByRole("link", { name: "Back to the workspace" }).click();
   await expect(transcript(window)).toContainText("File: notes.txt");
   await expect(transcript(window)).toContainText("User comment: write notes.txt second draft");
   await allowWrite(window, "notes.txt");
@@ -155,8 +155,8 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await commands.getByRole("button", { name: "Save commands" }).click();
   await expect(window.getByText("Commands saved")).toBeVisible();
 
-  await startTask(window, "checking", "hello");
-  await expect(taskState(window)).toHaveText("Idle");
+  await startWorkspace(window, "checking", "hello");
+  await expect(workspaceState(window)).toHaveText("Idle");
   const check = window.getByRole("region", { name: "Check" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
@@ -169,16 +169,16 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await expect(transcript(window)).toContainText("… 200 lines left out");
   // The fake agent echoes the whole tail a chunk at a time; Windows' timers
   // stretch each 5 ms pause to about 15 ms, which took over 5 s on a busy runner.
-  await expect(taskState(window)).toHaveText("Idle", { timeout: 20_000 });
+  await expect(workspaceState(window)).toHaveText("Idle", { timeout: 20_000 });
 });
 
-test("a task lands on the base branch from the Land dialog, and closes", async ({
+test("a workspace lands on the base branch from the Land dialog, and closes", async ({
   window,
   repo,
 }) => {
   const path = await repo("landing");
   await addProject(window, path);
-  await writingTask(window, "landing", "feature.txt", "landed from Loom");
+  await writingWorkspace(window, "landing", "feature.txt", "landed from Loom");
 
   await window.getByRole("button", { name: "Land", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Land on main" });
@@ -188,7 +188,7 @@ test("a task lands on the base branch from the Land dialog, and closes", async (
   await dialog
     .getByRole("textbox", { name: "Why land without a green check" })
     .fill("A one-line file; nothing to check.");
-  // The commit title starts as the task's title, and the person may reword it.
+  // The commit title starts as the workspace's title, and the person may reword it.
   const title = dialog.getByRole("textbox", { name: "Commit title" });
   await expect(title).toHaveValue("write feature.txt landed from Loom");
   await title.fill(" ");
@@ -196,7 +196,7 @@ test("a task lands on the base branch from the Land dialog, and closes", async (
   await title.fill("Add feature.txt");
   await land.click();
 
-  await expect(taskState(window)).toHaveText("Landed");
+  await expect(workspaceState(window)).toHaveText("Landed");
   await expect(window.getByRole("status").filter({ hasText: "Landed on main as" })).toContainText(
     "A one-line file; nothing to check.",
   );

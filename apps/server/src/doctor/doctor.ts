@@ -1,7 +1,7 @@
 // The Doctor (plan step 5.7): what Loom needs on this machine, checked, with
 // a fix in plain words for each failure. Checks run in parallel. They change
 // nothing, except that the root check makes the Worktree root when it is
-// missing, as the first task would. The one fix Loom makes itself, the
+// missing, as the first workspace would. The one fix Loom makes itself, the
 // Defender exclusion, asks for the person's approval through Windows' own
 // prompt.
 
@@ -179,7 +179,7 @@ export class Doctor {
 
   async #gh(): Promise<DoctorCheck> {
     const title = "GitHub CLI";
-    const usedFor = "It is needed only to land tasks through pull requests.";
+    const usedFor = "It is needed only to land workspaces through pull requests.";
     try {
       await runGh(["auth", "status", "--hostname", "github.com"], {
         cwd: process.cwd(),

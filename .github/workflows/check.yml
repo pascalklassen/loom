@@ -74,7 +74,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: pnpm exec playwright install --with-deps chromium
 
-      # Landing commits a task's files with the person's git identity.
+      # Landing commits a workspace's files with the person's git identity.
       - run: |
           git config --global user.name "Loom CI"
           git config --global user.email "ci@loom.invalid"

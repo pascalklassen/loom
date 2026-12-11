@@ -1,4 +1,4 @@
-// A task's changes under review (plan step 5.4): the files it changed, one
+// A workspace's changes under review (plan step 5.4): the files it changed, one
 // open in the review diff, and notes on its lines that go to the agent as one
 // message. The open file is in the URL; unsent notes are local UI state.
 
@@ -15,31 +15,31 @@ import { useSession } from "../chats/sessions-query.ts";
 import { ReviewDiff, type LineRange } from "../code/review-diff.tsx";
 import { orpc } from "../rpc/client.ts";
 import { useDraftNotes, useReviewNotesStore } from "./review-notes-store.ts";
-import { TaskStateIcon, taskStateLabel } from "./task-state.tsx";
-import { useTask } from "./tasks-query.ts";
+import { WorkspaceStateIcon, workspaceStateLabel } from "./workspace-state.tsx";
+import { useWorkspace } from "./workspaces-query.ts";
 
 export function ChangesView({
   projectId,
-  taskId,
+  workspaceId,
   file,
 }: {
   projectId: string;
-  taskId: string;
+  workspaceId: string;
   file: string | undefined;
 }) {
-  const task = useTask(taskId);
-  const session = useSession(task?.sessionId);
+  const workspace = useWorkspace(workspaceId);
+  const session = useSession(workspace?.sessionId);
   const queryClient = useQueryClient();
   const changes = useQuery({
-    ...orpc.task.changes.queryOptions({ input: { taskId } }),
-    enabled: task?.state === "open" || task?.state === "setup-failed",
+    ...orpc.workspace.changes.queryOptions({ input: { workspaceId } }),
+    enabled: workspace?.state === "open" || workspace?.state === "setup-failed",
   });
 
   // The agent's turn may have changed files: look again when one ends.
   const turnEnded = session?.lastTurn?.at;
   useEffect(() => {
     if (turnEnded === undefined) return;
-    void queryClient.invalidateQueries({ queryKey: orpc.task.key() });
+    void queryClient.invalidateQueries({ queryKey: orpc.workspace.key() });
   }, [turnEnded, queryClient]);
 
   const files = changes.data?.files ?? [];
@@ -50,20 +50,20 @@ export function ChangesView({
       <header className="flex h-11 shrink-0 items-center gap-2 border-b px-4">
         <Button variant="ghost" size="icon-sm" asChild>
           <Link
-            to="/projects/$projectId/tasks/$taskId"
-            params={{ projectId, taskId }}
-            aria-label="Back to the task"
+            to="/projects/$projectId/workspaces/$workspaceId"
+            params={{ projectId, workspaceId }}
+            aria-label="Back to the workspace"
           >
             <ArrowLeft />
           </Link>
         </Button>
-        {task && <TaskStateIcon task={task} session={session} />}
+        {workspace && <WorkspaceStateIcon workspace={workspace} session={session} />}
         <h1 className="min-w-0 flex-1 truncate text-row font-medium">
-          Changes{task ? `: ${task.title}` : ""}
+          Changes{workspace ? `: ${workspace.title}` : ""}
         </h1>
-        {task && (
-          <span data-testid="task-state" className="text-2xs text-muted-foreground">
-            {taskStateLabel(task, session)}
+        {workspace && (
+          <span data-testid="workspace-state" className="text-2xs text-muted-foreground">
+            {workspaceStateLabel(workspace, session)}
           </span>
         )}
         <Button
@@ -76,10 +76,10 @@ export function ChangesView({
           Refresh
         </Button>
       </header>
-      {task && task.state !== "open" && task.state !== "setup-failed" ? (
+      {workspace && workspace.state !== "open" && workspace.state !== "setup-failed" ? (
         <p className="p-6 text-sm text-muted-foreground">
-          {task.state === "closed"
-            ? "The task is closed; its Worktree is gone."
+          {workspace.state === "closed"
+            ? "The workspace is closed; its Worktree is gone."
             : "Nothing to review yet."}
         </p>
       ) : changes.isError ? (
@@ -90,14 +90,14 @@ export function ChangesView({
         <div className="flex min-h-0 flex-1">
           <FileList
             projectId={projectId}
-            taskId={taskId}
+            workspaceId={workspaceId}
             files={files}
             selected={selected?.path}
             loading={changes.isPending}
           />
           <div className="flex min-w-0 flex-1 flex-col">
             {selected ? (
-              <FileReview key={selected.path} taskId={taskId} file={selected} />
+              <FileReview key={selected.path} workspaceId={workspaceId} file={selected} />
             ) : (
               !changes.isPending && (
                 <p className="p-6 text-sm text-muted-foreground">
@@ -105,7 +105,10 @@ export function ChangesView({
                 </p>
               )
             )}
-            <NotesPanel taskId={taskId} canSend={task?.state === "open" && !!task.sessionId} />
+            <NotesPanel
+              workspaceId={workspaceId}
+              canSend={workspace?.state === "open" && !!workspace.sessionId}
+            />
           </div>
         </div>
       )}
@@ -122,13 +125,13 @@ const statusMark: Record<ChangedFile["status"], string> = {
 
 function FileList({
   projectId,
-  taskId,
+  workspaceId,
   files,
   selected,
   loading,
 }: {
   projectId: string;
-  taskId: string;
+  workspaceId: string;
   files: readonly ChangedFile[];
   selected: string | undefined;
   loading: boolean;
@@ -142,8 +145,8 @@ function FileList({
       {files.map((file) => (
         <Link
           key={file.path}
-          to="/projects/$projectId/tasks/$taskId/changes"
-          params={{ projectId, taskId }}
+          to="/projects/$projectId/workspaces/$workspaceId/changes"
+          params={{ projectId, workspaceId }}
           search={(prev) => ({ ...prev, file: file.path })}
           aria-current={file.path === selected ? "page" : undefined}
           className="flex h-7 items-center gap-2 px-3 text-row hover:bg-accent aria-[current=page]:bg-accent aria-[current=page]:font-medium"
@@ -166,11 +169,13 @@ function FileList({
 }
 
 /** One file's diff, with a note box for the lines selected on the changed side. */
-function FileReview({ taskId, file }: { taskId: string; file: ChangedFile }) {
-  const diff = useQuery(orpc.task.fileDiff.queryOptions({ input: { taskId, path: file.path } }));
+function FileReview({ workspaceId, file }: { workspaceId: string; file: ChangedFile }) {
+  const diff = useQuery(
+    orpc.workspace.fileDiff.queryOptions({ input: { workspaceId, path: file.path } }),
+  );
   const [lines, setLines] = useState<LineRange | null>(null);
   const [comment, setComment] = useState("");
-  const notes = useDraftNotes(taskId);
+  const notes = useDraftNotes(workspaceId);
   const addNote = useReviewNotesStore((state) => state.add);
   const marked = useMemo(() => notes.filter((note) => note.path === file.path), [notes, file.path]);
   const onSelectLines = useCallback((range: LineRange | null) => setLines(range), []);
@@ -194,7 +199,7 @@ function FileReview({ taskId, file }: { taskId: string; file: ChangedFile }) {
   }
   const add = () => {
     if (!lines || !comment.trim()) return;
-    addNote(taskId, { path: file.path, ...lines, comment: comment.trim() });
+    addNote(workspaceId, { path: file.path, ...lines, comment: comment.trim() });
     setComment("");
   };
   const where = lines
@@ -253,15 +258,15 @@ function FileReview({ taskId, file }: { taskId: string; file: ChangedFile }) {
 }
 
 /** Unsent notes, and the button that sends them to the agent as one message. */
-function NotesPanel({ taskId, canSend }: { taskId: string; canSend: boolean }) {
-  const notes = useDraftNotes(taskId);
+function NotesPanel({ workspaceId, canSend }: { workspaceId: string; canSend: boolean }) {
+  const notes = useDraftNotes(workspaceId);
   const remove = useReviewNotesStore((state) => state.remove);
   const clear = useReviewNotesStore((state) => state.clear);
   const navigate = useNavigate();
   const send = useMutation({
-    ...orpc.task.sendNotes.mutationOptions(),
+    ...orpc.workspace.sendNotes.mutationOptions(),
     onSuccess: () => {
-      clear(taskId);
+      clear(workspaceId);
       toast.success(notes.length === 1 ? "Note sent to the agent" : "Notes sent to the agent");
     },
     onError: () => toast.error("Couldn't send the notes"),
@@ -289,7 +294,7 @@ function NotesPanel({ taskId, canSend }: { taskId: string; canSend: boolean }) {
               variant="ghost"
               size="icon-xs"
               aria-label="Remove the note"
-              onClick={() => remove(taskId, note.id)}
+              onClick={() => remove(workspaceId, note.id)}
             >
               <Trash2 />
             </Button>
@@ -305,7 +310,7 @@ function NotesPanel({ taskId, canSend }: { taskId: string; canSend: boolean }) {
           disabled={!canSend || send.isPending}
           onClick={() =>
             send.mutate({
-              taskId,
+              workspaceId,
               notes: notes.map(({ path, startLine, endLine, comment }) => ({
                 path,
                 startLine,

@@ -108,8 +108,8 @@ function WorktreeRootField({
         </Button>
       </form>
       <p className="text-2xs text-muted-foreground">
-        New tasks make their Worktrees here, outside every Project. Existing ones stay where they
-        are.
+        New workspaces make their Worktrees here, outside every Project. Existing ones stay where
+        they are.
       </p>
     </section>
   );

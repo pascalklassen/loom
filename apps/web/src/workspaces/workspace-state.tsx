@@ -30,6 +30,8 @@ export function workspaceStateLabel(
       return "Landing";
     case "closing":
       return "Closing";
+    case "close-failed":
+      return "Close failed";
     case "closed":
       return workspace.landing ? "Landed" : "Closed";
     case "failed":
@@ -55,6 +57,7 @@ export function WorkspaceStateIcon({
     case "closing":
       return <LoaderCircle aria-label={label} className={cn(classes, "animate-spin")} />;
     case "setup-failed":
+    case "close-failed":
       return <TriangleAlert aria-label={label} className={cn(classes, "text-destructive")} />;
     case "failed":
       return <CircleX aria-label={label} className={cn(classes, "text-destructive")} />;

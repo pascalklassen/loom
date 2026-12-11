@@ -1,0 +1,130 @@
+// The Workspace lifecycle (docs/decisions/workspaces.md): what each Workspace
+// state means, and which Workspace actions a Workspace allows now. The server
+// enforces it; clients read it to decide what to offer, so every tier answers
+// from this one table.
+
+import { z } from "zod";
+import type { Session } from "./session.ts";
+import type { Workspace, WorkspaceState } from "./workspace.ts";
+
+/** Something a person can do to a Workspace. Each is named after its procedure. */
+export const workspaceAction = z.enum([
+  /** Review the changes (`changes` and `fileDiff`). */
+  "changes",
+  "sendNotes",
+  "runCheck",
+  "stopCheck",
+  "sendCheck",
+  "land",
+  "close",
+  "retrySetup",
+  "startAnyway",
+]);
+export type WorkspaceAction = z.infer<typeof workspaceAction>;
+
+/** Why a Workspace refuses an action. A refusal on the wire carries one of these. */
+export const workspaceRefusal = z.enum([
+  /** The Workspace is busy: being created, set up, landed or closed. */
+  "in-progress",
+  /** The Workspace is closed, or failed. */
+  "workspace-ended",
+  /** The Workspace isn't in the state the action needs: setup didn't fail, no Check runs. */
+  "not-ready",
+  /** The Workspace's agent hasn't started, or its Session isn't known yet. */
+  "agent-not-started",
+  /** The agent's turn is running or waits on a Waiting point. */
+  "agent-working",
+  /** A Check is running. */
+  "check-running",
+  /** The last Check neither failed nor was stopped. */
+  "no-failed-check",
+  // The server alone knows these; the lifecycle never gives them.
+  /** Closing would lose uncommitted changes; close again with discard. */
+  "uncommitted-changes",
+  /** The last Check didn't pass on these files; land with an override. */
+  "check-not-green",
+  /** The Project has no check command. */
+  "no-check-command",
+  /** The Workspace's Worktree is gone. */
+  "worktree-gone",
+]);
+export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
+
+export interface WorkspaceStateFacts {
+  /** Work on the Workspace is in progress; it isn't waiting on the person. */
+  busy: boolean;
+  /**
+   * What a Workspace left in this state becomes after a restart. A `closing` Workspace
+   * becomes `closed` instead when its Worktree's removal had finished.
+   */
+  afterRestart: WorkspaceState;
+}
+
+export const workspaceStateFacts: Readonly<Record<WorkspaceState, WorkspaceStateFacts>> = {
+  creating: { busy: true, afterRestart: "failed" },
+  "setting-up": { busy: true, afterRestart: "setup-failed" },
+  "setup-failed": { busy: false, afterRestart: "setup-failed" },
+  open: { busy: false, afterRestart: "open" },
+  landing: { busy: true, afterRestart: "open" },
+  closing: { busy: true, afterRestart: "close-failed" },
+  "close-failed": { busy: false, afterRestart: "close-failed" },
+  closed: { busy: false, afterRestart: "closed" },
+  failed: { busy: false, afterRestart: "failed" },
+};
+
+export type WorkspaceActionAnswer =
+  | { allowed: true }
+  | { allowed: false; reason: WorkspaceRefusal };
+
+/** What the lifecycle reads from a Workspace. */
+export type WorkspaceFacts = Pick<Workspace, "state" | "sessionId" | "check">;
+
+/**
+ * Every Workspace action, allowed or withheld with its reason. `session` is the
+ * Workspace's Session; a client that hasn't loaded it yet passes nothing.
+ */
+export function workspaceActions(
+  workspace: WorkspaceFacts,
+  session?: Pick<Session, "state">,
+): Record<WorkspaceAction, WorkspaceActionAnswer> {
+  const checkRunning = workspace.check?.state === "running";
+  const checkFailed = workspace.check?.state === "failed" || workspace.check?.state === "stopped";
+  const worktreeReady = ["setup-failed", "open"] as const;
+
+  return {
+    changes: answer(gate(workspace.state, worktreeReady)),
+    sendNotes: answer(
+      gate(workspace.state, worktreeReady) ?? (workspace.sessionId ? null : "agent-not-started"),
+    ),
+    runCheck: answer(
+      gate(workspace.state, worktreeReady) ?? (checkRunning ? "check-running" : null),
+    ),
+    stopCheck: answer(gate(workspace.state, worktreeReady) ?? (checkRunning ? null : "not-ready")),
+    sendCheck: answer(
+      gate(workspace.state, worktreeReady) ??
+        (workspace.sessionId ? null : "agent-not-started") ??
+        (checkFailed ? null : "no-failed-check"),
+    ),
+    land: answer(
+      gate(workspace.state, ["open"]) ??
+        (workspace.sessionId && session ? null : "agent-not-started") ??
+        (session?.state === "working" || session?.state === "needs-you" ? "agent-working" : null) ??
+        (checkRunning ? "check-running" : null),
+    ),
+    close: answer(gate(workspace.state, ["setting-up", "setup-failed", "open", "close-failed"])),
+    retrySetup: answer(gate(workspace.state, ["setup-failed"])),
+    startAnyway: answer(gate(workspace.state, ["setup-failed"])),
+  };
+}
+
+/** Refuses a Workspace whose state isn't one of `allowed`, for the reason its state gives. */
+function gate(state: WorkspaceState, allowed: readonly WorkspaceState[]): WorkspaceRefusal | null {
+  if (allowed.includes(state)) return null;
+  if (state === "closed" || state === "failed") return "workspace-ended";
+  if (workspaceStateFacts[state].busy) return "in-progress";
+  return "not-ready";
+}
+
+function answer(reason: WorkspaceRefusal | null): WorkspaceActionAnswer {
+  return reason ? { allowed: false, reason } : { allowed: true };
+}

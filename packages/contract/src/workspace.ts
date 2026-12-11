@@ -22,8 +22,10 @@ export const workspaceState = z.enum([
   "open",
   /** The change is going onto the base branch (docs/decisions/landing.md). */
   "landing",
-  /** The Worktree is being removed; a failed removal stays here, with the error. */
+  /** The Worktree is being removed. */
   "closing",
+  /** The Worktree's removal failed or was cut off, with the error; Close retries it. */
+  "close-failed",
   /** The Worktree is gone. */
   "closed",
   /** The Worktree couldn't be created. */

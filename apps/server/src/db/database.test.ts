@@ -180,6 +180,29 @@ test("a database from before Tasks were Workspaces keeps its rows", () => {
   db.close();
 });
 
+test("a workspace whose removal had failed becomes close-failed; one mid-removal stays closing", () => {
+  const path = join(dir, "loom.db");
+  const all = loomMigrations();
+  const before = all.findIndex((migration) => migration.name === "close-failed");
+  openDatabase({ path, migrations: all.slice(0, before) }).close();
+  const raw = new DatabaseSync(path);
+  for (const [id, error] of [
+    ["failed", "'The Worktree is locked'"],
+    ["running", "NULL"],
+  ] as const) {
+    raw.exec(`INSERT INTO workspaces (id, project_id, title, prompt, permission_mode, state, last_error, created_at, updated_at)
+              VALUES ('${id}', 'p1', 'Fix it', 'Fix it', 'default', 'closing', ${error}, 1, 1)`);
+  }
+  raw.close();
+
+  const db = openDatabase({ path, migrations: all });
+  expect(db.all("SELECT id, state FROM workspaces ORDER BY id")).toEqual([
+    { id: "failed", state: "close-failed" },
+    { id: "running", state: "closing" },
+  ]);
+  db.close();
+});
+
 /** A migration's SQL without its comments. */
 const sqlOf = (migration: Migration) => migration.sql.replaceAll(/--.*$/gm, "");
 

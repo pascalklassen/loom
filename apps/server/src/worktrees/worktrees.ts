@@ -17,7 +17,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import type { Project } from "@loom/contract";
+import type { Project, WorkspaceRefusal } from "@loom/contract";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
 import type { Database } from "../db/database.ts";
@@ -71,11 +71,14 @@ export interface CommandRun {
 /** A request the server refuses, with a message fit to show the person. */
 export class WorktreeError extends Error {
   readonly reason: "invalid" | "not-found" | "conflict";
+  /** Why a Workspace's request is refused, when a client acts on it. */
+  readonly refusal: WorkspaceRefusal | undefined;
 
-  constructor(reason: WorktreeError["reason"], message: string) {
+  constructor(reason: WorktreeError["reason"], message: string, refusal?: WorkspaceRefusal) {
     super(message);
     this.name = "WorktreeError";
     this.reason = reason;
+    this.refusal = refusal;
   }
 }
 
@@ -398,6 +401,7 @@ export class Worktrees {
           throw new WorktreeError(
             "conflict",
             `The Worktree has uncommitted changes (${shown}${more}). Choose "Discard changes" to remove it anyway.`,
+            "uncommitted-changes",
           );
         }
         this.#update(worktreeId, { state: "removing", last_error: null });

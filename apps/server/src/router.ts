@@ -82,7 +82,11 @@ const base = implement(contract)
         throw new ORPCError(sessionErrorCodes[error.reason], { message: error.message });
       }
       if (error instanceof WorkspaceError) {
-        throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });
+        // A refusal a client acts on carries its code (docs/decisions/workspaces.md).
+        throw new ORPCError(domainErrorCodes[error.reason], {
+          message: error.message,
+          ...(error.refusal ? { data: { reason: error.refusal } } : {}),
+        });
       }
       if (error instanceof DeviceError) {
         throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });

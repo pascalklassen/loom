@@ -207,3 +207,101 @@ test("after a restart, workspaces cut off settle with their Worktrees", async ()
   expect(workspaces.get(settingUp.id)).toMatchObject({ state: "setup-failed" });
   expect(workspaces.get(creating.id)).toMatchObject({ state: "failed" });
 });
+
+/** The refusal's code, or the call's success. */
+async function refusalOf(call: () => unknown): Promise<string | undefined> {
+  try {
+    await call();
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof WorkspaceError)) throw error;
+    return error.refusal;
+  }
+}
+
+test("every Workspace procedure refuses with the lifecycle's reason", async () => {
+  projects.update({ id: projectId, setupCommand: "exit 4" });
+  const unstarted = workspaces.create({ projectId, text: "unstarted" });
+  await until(unstarted.id, "setup-failed");
+  expect({
+    sendNotes: await refusalOf(() => workspaces.sendNotes(unstarted.id, [])),
+    stopCheck: await refusalOf(() => workspaces.stopCheck(unstarted.id)),
+    sendCheck: await refusalOf(() => workspaces.sendCheck(unstarted.id)),
+    land: await refusalOf(() => workspaces.land(unstarted.id, { route: "local" })),
+  }).toEqual({
+    sendNotes: "agent-not-started",
+    stopCheck: "not-ready",
+    sendCheck: "agent-not-started",
+    land: "not-ready",
+  });
+
+  projects.update({ id: projectId, setupCommand: null });
+  const open = workspaces.create({ projectId, text: "open" });
+  await until(open.id, "open");
+  expect({
+    retrySetup: await refusalOf(() => workspaces.retrySetup(open.id)),
+    startAnyway: await refusalOf(() => workspaces.startAnyway(open.id)),
+    sendCheck: await refusalOf(() => workspaces.sendCheck(open.id)),
+  }).toEqual({
+    retrySetup: "not-ready",
+    startAnyway: "not-ready",
+    sendCheck: "no-failed-check",
+  });
+
+  await workspaces.close(open.id, { discard: true });
+  const ended = await Promise.all(
+    [
+      () => workspaces.changes(open.id),
+      () => workspaces.fileDiff(open.id, "README.md"),
+      () => workspaces.sendNotes(open.id, []),
+      () => workspaces.runCheck(open.id),
+      () => workspaces.stopCheck(open.id),
+      () => workspaces.sendCheck(open.id),
+      () => workspaces.land(open.id, { route: "local" }),
+      () => workspaces.close(open.id),
+      () => workspaces.retrySetup(open.id),
+      () => workspaces.startAnyway(open.id),
+    ].map(refusalOf),
+  );
+  expect(new Set(ended)).toEqual(new Set(["workspace-ended"]));
+});
+
+test("closing refuses uncommitted changes by their code, and waits for a landing", async () => {
+  const created = workspaces.create({
+    projectId,
+    text: "write feature.txt work",
+    permissionMode: "full-access",
+  });
+  const open = await until(created.id, "open");
+  await sessionIdle(open.sessionId!);
+  expect(await refusalOf(() => workspaces.close(created.id))).toBe("uncommitted-changes");
+
+  stores.db.write((tx) =>
+    tx.run("UPDATE workspaces SET state = 'landing' WHERE id = ?", created.id),
+  );
+  expect(await refusalOf(() => workspaces.close(created.id))).toBe("in-progress");
+});
+
+test("after a restart, a landing goes back to open and a cut-off close can be retried", async () => {
+  const landing = workspaces.create({ projectId, text: "landing" });
+  await until(landing.id, "open");
+  const closing = workspaces.create({ projectId, text: "closing" });
+  await until(closing.id, "open");
+  stores.db.write((tx) => {
+    tx.run("UPDATE workspaces SET state = 'landing' WHERE id = ?", landing.id);
+    tx.run("UPDATE workspaces SET state = 'closing' WHERE id = ?", closing.id);
+  });
+
+  await new Workspaces({ db: stores.db, projects, sessions, worktrees }).recover();
+  expect(workspaces.get(landing.id)).toMatchObject({
+    state: "open",
+    lastError: expect.stringMatching(/stopped while landing/),
+  });
+  expect(workspaces.get(closing.id)).toMatchObject({
+    state: "close-failed",
+    lastError: expect.stringMatching(/stopped while closing/),
+  });
+
+  // Nothing was removed yet: Close removes it now.
+  expect((await workspaces.close(closing.id)).state).toBe("closed");
+});

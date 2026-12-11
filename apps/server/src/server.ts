@@ -13,7 +13,7 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { publicOriginProblem } from "@loom/contract";
+import { publicOriginProblem, workspaceStateFacts } from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
@@ -322,9 +322,7 @@ async function startClaimed(
       }
       const workspace = workspaces
         .list()
-        .find((candidate) =>
-          ["creating", "setting-up", "landing", "closing"].includes(candidate.state),
-        );
+        .find((candidate) => workspaceStateFacts[candidate.state].busy);
       return workspace
         ? `The workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
         : null;

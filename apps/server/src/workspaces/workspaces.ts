@@ -20,7 +20,10 @@ import type {
   WorkspaceDelta,
   WorkspaceSnapshot,
   WorkspaceState,
+  WorkspaceAction,
+  WorkspaceRefusal,
 } from "@loom/contract";
+import { workspaceActions, workspaceStateFacts } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
@@ -37,14 +40,71 @@ import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
 import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
 
-/** A request the server refuses, with a message fit to show the person. */
+/**
+ * A request the server refuses, with a message fit to show the person, and,
+ * for a refusal a client acts on, its code (docs/decisions/workspaces.md).
+ */
 export class WorkspaceError extends Error {
   readonly reason: "invalid" | "not-found" | "conflict";
+  readonly refusal: WorkspaceRefusal | undefined;
 
-  constructor(reason: WorkspaceError["reason"], message: string) {
+  constructor(reason: WorkspaceError["reason"], message: string, refusal?: WorkspaceRefusal) {
     super(message);
     this.name = "WorkspaceError";
     this.reason = reason;
+    this.refusal = refusal;
+  }
+}
+
+/** Refuses with a CONFLICT that carries its code. */
+function refused(refusal: WorkspaceRefusal, message: string): WorkspaceError {
+  return new WorkspaceError("conflict", message, refusal);
+}
+
+/** What busy states are doing, in words. */
+const doing: Partial<Record<WorkspaceState, string>> = {
+  creating: "Its Worktree is still being made.",
+  "setting-up": "Its setup is still running.",
+  landing: "It is landing.",
+  closing: "It is closing.",
+};
+
+/** Why `action` was refused, in words for the person. */
+function refusalMessage(
+  action: WorkspaceAction,
+  refusal: WorkspaceRefusal,
+  state: WorkspaceState,
+): string {
+  switch (refusal) {
+    case "in-progress":
+      return `The workspace is busy. ${doing[state] ?? ""} Try again once it's done.`;
+    case "workspace-ended":
+      return state === "failed" ? "The workspace couldn't start." : "The workspace is closed.";
+    case "agent-not-started":
+      return "The workspace's agent hasn't started.";
+    case "agent-working":
+      return "The agent is still working. Wait for its turn to end, or stop it.";
+    case "check-running":
+      return action === "runCheck"
+        ? "The check is already running."
+        : "The check is still running.";
+    case "no-failed-check":
+      return "There's no failed check to send.";
+    case "not-ready":
+      switch (action) {
+        case "retrySetup":
+          return "Setup can be retried only after it failed.";
+        case "startAnyway":
+          return "Only a workspace whose setup failed can start anyway.";
+        case "stopCheck":
+          return "No check is running.";
+        case "land":
+          return "Only an open workspace can land.";
+        default:
+          return "The workspace has no Worktree to work in now.";
+      }
+    default:
+      return "The workspace can't do that now.";
   }
 }
 
@@ -160,20 +220,21 @@ export class Workspaces {
 
   /** Runs setup again after it failed. */
   retrySetup(id: string): Workspace {
-    this.#expect(id, ["setup-failed"], "Setup can be retried only after it failed.");
+    this.#allow(id, "retrySetup");
     this.#inBackground(id, () => this.#setupThenStart(id));
     return this.#require(id);
   }
 
   /** Starts the Session although setup failed. */
   startAnyway(id: string): Workspace {
-    this.#expect(id, ["setup-failed"], "Only a workspace whose setup failed can start anyway.");
+    this.#allow(id, "startAnyway");
     this.#inBackground(id, () => this.#startSession(id));
     return this.#require(id);
   }
 
   /** The files the workspace changed, against where it forked from the base branch. */
   async changes(id: string): Promise<WorkspaceChanges> {
+    this.#allow(id, "changes");
     const worktree = this.#liveWorktree(id);
     const base = await forkPoint(worktree.path, worktree.baseBranch);
     return { base, files: await changedFiles(worktree.path, base) };
@@ -181,6 +242,7 @@ export class Workspaces {
 
   /** One changed file, before and now. NOT_FOUND when the workspace didn't change it. */
   async fileDiff(id: string, path: string): Promise<FileDiff> {
+    this.#allow(id, "changes");
     const worktree = this.#liveWorktree(id);
     const base = await forkPoint(worktree.path, worktree.baseBranch);
     const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
@@ -190,19 +252,13 @@ export class Workspaces {
 
   /** Sends review notes to the workspace's Session as one message. */
   async sendNotes(id: string, notes: readonly ReviewNote[]): Promise<Session> {
-    const row = this.#requireRow(id);
-    if (row.state !== "open" || !row.session_id) {
-      throw new WorkspaceError(
-        "conflict",
-        "Notes can go only to a workspace whose agent has started.",
-      );
-    }
+    const row = this.#allow(id, "sendNotes");
     for (const note of notes) {
       if (note.endLine < note.startLine) {
         throw new WorkspaceError("invalid", `A note on ${note.path} ends before it starts`);
       }
     }
-    return this.#sessions.send(row.session_id, notesMessage(notes));
+    return this.#sessions.send(row.session_id!, notesMessage(notes));
   }
 
   /**
@@ -214,19 +270,13 @@ export class Workspaces {
     id: string,
     input: { route: LandingRoute; checkOverride?: string; title?: string },
   ): Promise<Workspace> {
-    const row = this.#expect(id, ["open"], "Only an open workspace can land.");
+    const row = this.#allow(id, "land");
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.get(row.project_id);
     if (!project) throw new WorkspaceError("not-found", `There's no Project ${row.project_id}`);
-    const session = row.session_id ? this.#sessions.get(row.session_id) : undefined;
-    if (session?.state === "working" || session?.state === "needs-you") {
-      throw new WorkspaceError(
-        "conflict",
-        "The agent is still working. Wait for its turn to end, or stop it.",
-      );
-    }
+    // The run's row can lag its process by a moment; the abort handle can't.
     if (this.#runtimes.get(id)?.checkAbort) {
-      throw new WorkspaceError("conflict", "The check is still running.");
+      throw refused("check-running", refusalMessage("land", "check-running", row.state));
     }
 
     this.#set(id, { state: "landing", last_error: null });
@@ -279,21 +329,14 @@ export class Workspaces {
 
   /** Runs the Project's check in the Worktree. Settles once it has started. */
   async runCheck(id: string): Promise<Workspace> {
-    const row = this.#expect(
-      id,
-      ["open", "setup-failed"],
-      "Only an open workspace can be checked.",
-    );
+    const row = this.#allow(id, "runCheck");
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.get(row.project_id);
     if (!project?.checkCommand) {
-      throw new WorkspaceError(
-        "conflict",
-        "The Project has no check command. Set one on its page.",
-      );
+      throw refused("no-check-command", "The Project has no check command. Set one on its page.");
     }
     const runtime = this.#runtime(id);
-    if (runtime.checkAbort) throw new WorkspaceError("conflict", "The check is already running.");
+    if (runtime.checkAbort) throw refused("check-running", "The check is already running.");
     const abort = new AbortController();
     runtime.checkAbort = abort;
     this.#resetOutput(runtime, "check");
@@ -328,40 +371,30 @@ export class Workspaces {
 
   /** Stops the check that runs now. */
   stopCheck(id: string): Workspace {
-    this.#requireRow(id);
+    this.#allow(id, "stopCheck");
     this.#runtimes.get(id)?.checkAbort?.abort();
     return this.#require(id);
   }
 
   /** Sends the failed check's output to the Session, asking for a fix. */
   async sendCheck(id: string): Promise<Session> {
-    const row = this.#requireRow(id);
-    const check = this.#require(id).check;
-    if (!check || (check.state !== "failed" && check.state !== "stopped")) {
-      throw new WorkspaceError("conflict", "There's no failed check to send.");
-    }
-    if (row.state !== "open" || !row.session_id) {
-      throw new WorkspaceError("conflict", "The workspace's agent hasn't started.");
-    }
-    return this.#sessions.send(row.session_id, checkMessage(check));
+    const row = this.#allow(id, "sendCheck");
+    const check = this.#require(id).check!;
+    return this.#sessions.send(row.session_id!, checkMessage(check));
   }
 
   /**
    * Stops the Session and removes the Worktree. Refuses uncommitted changes
-   * unless `discard` is set; then the workspace keeps its state.
+   * unless `discard` is set; then the workspace keeps its state. A removal
+   * that fails, or a landed workspace's that is refused, leaves it
+   * `close-failed`, with the error; Close retries it.
    */
   async close(
     id: string,
     options: { discard?: boolean; landedTip?: string } = {},
   ): Promise<Workspace> {
-    const row = this.#requireRow(id);
-    if (row.state === "closed" || row.state === "failed") return this.#toWorkspace(row);
-    if (row.state === "creating") {
-      throw new WorkspaceError(
-        "conflict",
-        "The Worktree is still being made. Close it in a moment.",
-      );
-    }
+    // A landing closes its own workspace, while it is still `landing`.
+    if (!options.landedTip) this.#allow(id, "close");
     // A setup that runs is stopped; the workspace can't start once it is closing.
     const runtime = this.#runtimes.get(id);
     runtime?.setupAbort?.abort();
@@ -383,13 +416,17 @@ export class Workspaces {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const worktree = this.#worktrees.get(current.worktree_id);
-      if (worktree?.state === "ready") {
-        // Refused before anything was removed: the workspace is as it was.
-        this.#set(id, { state: before === "closing" ? "open" : before });
+      if (worktree?.state === "ready" && !options.landedTip) {
+        // Refused before anything was removed: the workspace is as it was,
+        // and one whose earlier removal hadn't started is as before that.
+        const reopened = current.session_id ? "open" : "setup-failed";
+        this.#set(id, { state: before === "close-failed" ? reopened : before });
       } else {
-        this.#set(id, { last_error: message });
+        this.#set(id, { state: "close-failed", last_error: message });
       }
-      throw error instanceof WorktreeError ? new WorkspaceError(error.reason, message) : error;
+      throw error instanceof WorktreeError
+        ? new WorkspaceError(error.reason, message, error.refusal)
+        : error;
     }
     return this.#set(id, { state: "closed", last_error: null });
   }
@@ -397,25 +434,16 @@ export class Workspaces {
   /** Settles workspaces a restart cut off, once their Worktrees are recovered. */
   async recover(): Promise<void> {
     await this.#worktrees.recover();
+    const busy = Object.entries(workspaceStateFacts)
+      .filter(([, facts]) => facts.busy)
+      .map(([state]) => state);
     try {
       for (const row of this.#db.all<WorkspaceRow>(
-        "SELECT * FROM workspaces WHERE state IN ('creating', 'setting-up', 'closing')",
+        `SELECT * FROM workspaces WHERE state IN (${busy.map(() => "?").join(", ")})`,
+        ...busy,
       )) {
         const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
-        if (row.state === "closing") {
-          if (!worktree || worktree.state === "removed") this.#set(row.id, { state: "closed" });
-          else this.#set(row.id, { last_error: "Loom stopped while closing. Close it again." });
-        } else if (worktree?.state === "ready") {
-          this.#set(row.id, {
-            state: "setup-failed",
-            last_error: "Loom stopped before setup finished.",
-          });
-        } else {
-          this.#set(row.id, {
-            state: "failed",
-            last_error: "Loom stopped while making the Worktree.",
-          });
-        }
+        this.#set(row.id, afterRestart(row.state, worktree));
       }
     } catch (error) {
       if (!(error instanceof ReadOnlyDatabaseError)) throw error;
@@ -525,14 +553,19 @@ export class Workspaces {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      throw new WorkspaceError("conflict", "The workspace has no Worktree to review.");
+      throw refused("worktree-gone", "The workspace has no Worktree to review.");
     }
     return worktree;
   }
 
-  #expect(id: string, states: WorkspaceState[], message: string): WorkspaceRow {
+  /** Refuses `action` unless the Workspace lifecycle allows it now. */
+  #allow(id: string, action: WorkspaceAction): WorkspaceRow {
     const row = this.#requireRow(id);
-    if (!states.includes(row.state)) throw new WorkspaceError("conflict", message);
+    const session = row.session_id ? this.#sessions.get(row.session_id) : undefined;
+    const answer = workspaceActions(this.#toWorkspace(row), session)[action];
+    if (!answer.allowed) {
+      throw refused(answer.reason, refusalMessage(action, answer.reason, row.state));
+    }
     return row;
   }
 
@@ -627,12 +660,39 @@ export class Workspaces {
   }
 }
 
+/**
+ * What a workspace a restart cut off becomes: what the lifecycle says, unless
+ * its Worktree says otherwise (`workspaceStateFacts`).
+ */
+function afterRestart(
+  state: WorkspaceState,
+  worktree: Worktree | undefined,
+): { state: WorkspaceState; last_error: string | null } {
+  const ready = worktree?.state === "ready";
+  switch (state) {
+    case "closing":
+      return !worktree || worktree.state === "removed"
+        ? { state: "closed", last_error: null }
+        : {
+            state: workspaceStateFacts.closing.afterRestart,
+            last_error: "Loom stopped while closing. Close it again.",
+          };
+    case "landing":
+      return {
+        state: workspaceStateFacts.landing.afterRestart,
+        last_error:
+          "Loom stopped while landing. Look at the base branch (or the PR) before landing again: the landing may have finished.",
+      };
+    default:
+      return ready
+        ? { state: "setup-failed", last_error: "Loom stopped before setup finished." }
+        : { state: "failed", last_error: "Loom stopped while making the Worktree." };
+  }
+}
+
 /** Refuses a landing for want of a green check. */
 function refuse(why: string): never {
-  throw new WorkspaceError(
-    "conflict",
-    `${why} Land with an override that says why, or check first.`,
-  );
+  throw refused("check-not-green", `${why} Land with an override that says why, or check first.`);
 }
 
 /** A stored run as the contract shows it. */

@@ -50,12 +50,18 @@ export const workspaceRefusal = z.enum([
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 
+/** The data of a CONFLICT a Workspace procedure refuses with, when it has a reason. */
+export const workspaceRefusalData = z.object({ reason: workspaceRefusal });
+export type WorkspaceRefusalData = z.infer<typeof workspaceRefusalData>;
+
 export interface WorkspaceStateFacts {
   /** Work on the Workspace is in progress; it isn't waiting on the person. */
   busy: boolean;
   /**
-   * What a Workspace left in this state becomes after a restart. A `closing` Workspace
-   * becomes `closed` instead when its Worktree's removal had finished.
+   * What a Workspace left in this state becomes after a restart, when its
+   * Worktree is as the state expects. Otherwise the Worktree decides: one
+   * whose removal had finished is `closed`; one left being made, or setting
+   * up, is `setup-failed` if the Worktree is ready, and `failed` if it isn't.
    */
   afterRestart: WorkspaceState;
 }

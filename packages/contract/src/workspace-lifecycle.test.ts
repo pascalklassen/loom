@@ -53,6 +53,11 @@ describe("the state table", () => {
     expect(busy).toEqual(["creating", "setting-up", "landing", "closing"]);
   });
 
+  test("a Workspace has ended once it is closed or couldn't start", () => {
+    const ended = workspaceState.options.filter((state) => workspaceStateFacts[state].ended);
+    expect(ended).toEqual(["closed", "failed"]);
+  });
+
   test("a restart settles every busy state and leaves the rest as they are", () => {
     expect(
       Object.fromEntries(

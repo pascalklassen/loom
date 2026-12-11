@@ -3,7 +3,13 @@
 // reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
-import type { Project, Session, Workspace } from "@loom/contract";
+import {
+  workspaceActions,
+  workspaceStateFacts,
+  type Project,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 
 type RoutePath = keyof FileRoutesByTo;
@@ -71,7 +77,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   "/projects/$projectId/workspaces/$workspaceId": ({ projects, workspaces }) =>
     workspaces.flatMap((workspace) => {
       const project = projects.find((candidate) => candidate.id === workspace.projectId);
-      if (!project || workspace.state === "closed" || workspace.state === "failed") return [];
+      if (!project || workspaceStateFacts[workspace.state].ended) return [];
       return {
         id: `workspace:${workspace.id}`,
         title: workspace.title,
@@ -86,7 +92,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   "/projects/$projectId/workspaces/$workspaceId/changes": ({ projects, workspaces }) =>
     workspaces.flatMap((workspace) => {
       const project = projects.find((candidate) => candidate.id === workspace.projectId);
-      if (!project || workspace.state !== "open") return [];
+      if (!project || !workspaceActions(workspace).changes.allowed) return [];
       return {
         id: `changes:${workspace.id}`,
         title: `Changes: ${workspace.title}`,

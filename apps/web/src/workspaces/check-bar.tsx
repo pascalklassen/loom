@@ -4,7 +4,7 @@
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
-import type { Workspace } from "@loom/contract";
+import { workspaceActions, type Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -77,7 +77,7 @@ export function CheckBar({ workspace, output }: { workspace: Workspace; output: 
           </Button>
         ) : (
           <>
-            {failed && workspace.sessionId && workspace.state === "open" && (
+            {workspaceActions(workspace).sendCheck.allowed && (
               <Button
                 size="sm"
                 disabled={send.isPending}

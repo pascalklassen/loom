@@ -5,7 +5,7 @@
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { Textarea } from "@loom/ui/components/textarea";
-import type { ChangedFile } from "@loom/contract";
+import { workspaceActions, type ChangedFile } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -29,10 +29,11 @@ export function ChangesView({
 }) {
   const workspace = useWorkspace(workspaceId);
   const session = useSession(workspace?.sessionId);
+  const can = workspace ? workspaceActions(workspace, session) : undefined;
   const queryClient = useQueryClient();
   const changes = useQuery({
     ...orpc.workspace.changes.queryOptions({ input: { workspaceId } }),
-    enabled: workspace?.state === "open" || workspace?.state === "setup-failed",
+    enabled: can?.changes.allowed ?? false,
   });
 
   // The agent's turn may have changed files: look again when one ends.
@@ -76,7 +77,7 @@ export function ChangesView({
           Refresh
         </Button>
       </header>
-      {workspace && workspace.state !== "open" && workspace.state !== "setup-failed" ? (
+      {workspace && !can?.changes.allowed ? (
         <p className="p-6 text-sm text-muted-foreground">
           {workspace.state === "closed"
             ? "The workspace is closed; its Worktree is gone."
@@ -105,10 +106,7 @@ export function ChangesView({
                 </p>
               )
             )}
-            <NotesPanel
-              workspaceId={workspaceId}
-              canSend={workspace?.state === "open" && !!workspace.sessionId}
-            />
+            <NotesPanel workspaceId={workspaceId} canSend={can?.sendNotes.allowed ?? false} />
           </div>
         </div>
       )}

@@ -12,8 +12,13 @@ import {
   DialogTitle,
 } from "@loom/ui/components/dialog";
 import { toast } from "@loom/ui/components/sonner";
-import type { Workspace } from "@loom/contract";
-import { ORPCError } from "@orpc/client";
+import {
+  workspaceActions,
+  type Session,
+  type Workspace,
+  type WorkspaceRefusal,
+  type WorkspaceSnapshot,
+} from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileDiff, Play, RotateCcw, X } from "lucide-react";
@@ -24,6 +29,7 @@ import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
 import { LandButton } from "./land-dialog.tsx";
 import { OutputLog } from "./output-log.tsx";
+import { refusalOf } from "./workspace-refusal.ts";
 import { WorkspaceStateIcon, workspaceStateLabel } from "./workspace-state.tsx";
 import { useWorkspaceStream } from "./workspaces-query.ts";
 
@@ -46,8 +52,42 @@ export function WorkspaceView({
       </div>
     );
   }
-  const { workspace } = snapshot;
+  return (
+    <WorkspacePage
+      workspace={snapshot.workspace}
+      output={snapshot.output}
+      session={session}
+      actions={actions}
+    />
+  );
+}
+
+/** Withheld only until the agent's turn or the Check ends: Land shows, disabled. */
+const landWaitsFor = new Set<WorkspaceRefusal>([
+  "agent-working",
+  "check-running",
+  "agent-not-started",
+]);
+
+/**
+ * A loaded workspace's page. What it offers is what the Workspace lifecycle
+ * allows now (docs/decisions/workspaces.md), never a rule of its own.
+ */
+export function WorkspacePage({
+  workspace,
+  output,
+  session,
+  actions,
+}: {
+  workspace: Workspace;
+  output: WorkspaceSnapshot["output"];
+  /** The workspace's Session, once the client knows it. */
+  session?: Session | undefined;
+  actions?: ReactNode;
+}) {
+  const can = workspaceActions(workspace, session);
   const showChat = workspace.sessionId !== null && workspace.state !== "setting-up";
+  const land = can.land;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -69,7 +109,7 @@ export function WorkspaceView({
           {workspaceStateLabel(workspace, session)}
         </span>
         {actions}
-        {(workspace.state === "open" || workspace.state === "setup-failed") && (
+        {can.changes.allowed && (
           <Button size="sm" variant="outline" asChild>
             <Link
               to="/projects/$projectId/workspaces/$workspaceId/changes"
@@ -80,28 +120,21 @@ export function WorkspaceView({
             </Link>
           </Button>
         )}
-        {workspace.state === "open" && (
-          <LandButton
-            workspace={workspace}
-            disabled={
-              session?.state === "working" ||
-              session?.state === "needs-you" ||
-              workspace.check?.state === "running"
-            }
-          />
+        {(land.allowed || landWaitsFor.has(land.reason)) && (
+          <LandButton workspace={workspace} disabled={!land.allowed} />
         )}
-        {workspace.state !== "closed" &&
-          workspace.state !== "failed" &&
-          workspace.state !== "landing" && <CloseWorkspaceButton workspace={workspace} />}
+        {(can.close.allowed || can.close.reason === "in-progress") && (
+          <CloseWorkspaceButton workspace={workspace} allowed={can.close.allowed} />
+        )}
       </header>
       {workspace.state === "closed" && <ClosedNote workspace={workspace} />}
-      {(workspace.state === "open" || workspace.state === "setup-failed") && (
-        <CheckBar workspace={workspace} output={snapshot.output.check} />
+      {(can.runCheck.allowed || can.runCheck.reason === "check-running") && (
+        <CheckBar workspace={workspace} output={output.check} />
       )}
       {showChat ? (
         <ChatView sessionId={workspace.sessionId!} header={false} />
       ) : (
-        <SetupPanel workspace={workspace} output={snapshot.output.setup} />
+        <SetupPanel workspace={workspace} output={output.setup} canRetry={can.retrySetup.allowed} />
       )}
     </div>
   );
@@ -152,7 +185,16 @@ function ClosedNote({ workspace }: { workspace: Workspace }) {
 }
 
 /** The Worktree's notes, the setup output, and what to do when setup failed. */
-function SetupPanel({ workspace, output }: { workspace: Workspace; output: string }) {
+function SetupPanel({
+  workspace,
+  output,
+  canRetry,
+}: {
+  workspace: Workspace;
+  output: string;
+  /** Setup failed: run it again, or start without it. */
+  canRetry: boolean;
+}) {
   const retry = useMutation({
     ...orpc.workspace.retrySetup.mutationOptions(),
     onError: () => toast.error("Couldn't run setup again"),
@@ -172,7 +214,7 @@ function SetupPanel({ workspace, output }: { workspace: Workspace; output: strin
           {workspace.lastError}
         </p>
       )}
-      {workspace.state === "setup-failed" && (
+      {canRetry && (
         <div className="flex gap-2">
           <Button
             size="sm"
@@ -220,23 +262,21 @@ function stageNote(workspace: Workspace): string {
       return "The workspace couldn't start.";
     case "closing":
       return "Removing the Worktree…";
+    case "close-failed":
+      return "The Worktree wasn't removed. Close the workspace again.";
     default:
       return "";
   }
 }
 
 /** Close, with a second step when the Worktree holds uncommitted changes. */
-function CloseWorkspaceButton({ workspace }: { workspace: Workspace }) {
+function CloseWorkspaceButton({ workspace, allowed }: { workspace: Workspace; allowed: boolean }) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const close = useMutation({
     ...orpc.workspace.close.mutationOptions(),
     onSuccess: () => setRefusal(null),
     onError: (error, input) => {
-      const uncommitted =
-        error instanceof ORPCError &&
-        error.code === "CONFLICT" &&
-        /uncommitted/.test(error.message);
-      if (!input.discard && uncommitted) {
+      if (!input.discard && refusalOf(error) === "uncommitted-changes") {
         setRefusal(error.message);
         return;
       }
@@ -248,11 +288,15 @@ function CloseWorkspaceButton({ workspace }: { workspace: Workspace }) {
       <Button
         size="sm"
         variant="outline"
-        disabled={close.isPending || workspace.state === "creating"}
+        disabled={close.isPending || !allowed}
         onClick={() => close.mutate({ workspaceId: workspace.id })}
       >
         <X />
-        {close.isPending ? "Closing…" : workspace.state === "closing" ? "Close again" : "Close"}
+        {close.isPending
+          ? "Closing…"
+          : workspace.state === "close-failed"
+            ? "Close again"
+            : "Close"}
       </Button>
       <Dialog open={refusal !== null} onOpenChange={(open) => !open && setRefusal(null)}>
         <DialogContent>

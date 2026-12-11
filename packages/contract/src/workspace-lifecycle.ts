@@ -57,6 +57,8 @@ export type WorkspaceRefusalData = z.infer<typeof workspaceRefusalData>;
 export interface WorkspaceStateFacts {
   /** Work on the Workspace is in progress; it isn't waiting on the person. */
   busy: boolean;
+  /** The Workspace is over: closed, or it couldn't start. Nothing more happens to it. */
+  ended: boolean;
   /**
    * What a Workspace left in this state becomes after a restart, when its
    * Worktree is as the state expects. Otherwise the Worktree decides: one
@@ -67,15 +69,15 @@ export interface WorkspaceStateFacts {
 }
 
 export const workspaceStateFacts: Readonly<Record<WorkspaceState, WorkspaceStateFacts>> = {
-  creating: { busy: true, afterRestart: "failed" },
-  "setting-up": { busy: true, afterRestart: "setup-failed" },
-  "setup-failed": { busy: false, afterRestart: "setup-failed" },
-  open: { busy: false, afterRestart: "open" },
-  landing: { busy: true, afterRestart: "open" },
-  closing: { busy: true, afterRestart: "close-failed" },
-  "close-failed": { busy: false, afterRestart: "close-failed" },
-  closed: { busy: false, afterRestart: "closed" },
-  failed: { busy: false, afterRestart: "failed" },
+  creating: { busy: true, ended: false, afterRestart: "failed" },
+  "setting-up": { busy: true, ended: false, afterRestart: "setup-failed" },
+  "setup-failed": { busy: false, ended: false, afterRestart: "setup-failed" },
+  open: { busy: false, ended: false, afterRestart: "open" },
+  landing: { busy: true, ended: false, afterRestart: "open" },
+  closing: { busy: true, ended: false, afterRestart: "close-failed" },
+  "close-failed": { busy: false, ended: false, afterRestart: "close-failed" },
+  closed: { busy: false, ended: true, afterRestart: "closed" },
+  failed: { busy: false, ended: true, afterRestart: "failed" },
 };
 
 export type WorkspaceActionAnswer =
@@ -126,7 +128,7 @@ export function workspaceActions(
 /** Refuses a Workspace whose state isn't one of `allowed`, for the reason its state gives. */
 function gate(state: WorkspaceState, allowed: readonly WorkspaceState[]): WorkspaceRefusal | null {
   if (allowed.includes(state)) return null;
-  if (state === "closed" || state === "failed") return "workspace-ended";
+  if (workspaceStateFacts[state].ended) return "workspace-ended";
   if (workspaceStateFacts[state].busy) return "in-progress";
   return "not-ready";
 }

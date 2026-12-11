@@ -3,7 +3,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { FolderGit2, Inbox, MessageSquare, Settings, Stethoscope } from "lucide-react";
 import type { ReactNode } from "react";
 import { useProjects } from "../projects/projects-query.ts";
-import type { Project } from "@loom/contract";
+import { workspaceStateFacts, type Project } from "@loom/contract";
 import { SessionStateIcon } from "../chats/chat-view.tsx";
 import { useNeedsYouCount, useProjectChats, useSessions } from "../chats/sessions-query.ts";
 import { WorkspaceStateIcon } from "../workspaces/workspace-state.tsx";
@@ -58,10 +58,10 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean }) {
   );
 }
 
-/** A Project's workspaces that aren't closed, newest first. */
+/** A Project's workspaces that haven't ended, newest first. */
 function ProjectWorkspaces({ project }: { project: Project }) {
   const workspaces = useProjectWorkspaces(project.id).filter(
-    (workspace) => workspace.state !== "closed" && workspace.state !== "failed",
+    (workspace) => !workspaceStateFacts[workspace.state].ended,
   );
   const sessions = useSessions();
   return workspaces.map((workspace) => (

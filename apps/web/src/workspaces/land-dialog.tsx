@@ -20,6 +20,7 @@ import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
 import { useState } from "react";
 import { orpc } from "../rpc/client.ts";
+import { refusalOf } from "./workspace-refusal.ts";
 
 export function LandButton({ workspace, disabled }: { workspace: Workspace; disabled: boolean }) {
   const [open, setOpen] = useState(false);
@@ -33,7 +34,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
     onSuccess: () => setOpen(false),
     onError: (error) => {
       // The server knows whether the check is green for these exact files.
-      if (/override/.test(error.message)) setNeedsOverride(true);
+      if (refusalOf(error) === "check-not-green") setNeedsOverride(true);
     },
   });
   const base = workspace.worktree?.baseBranch ?? "the base branch";

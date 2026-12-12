@@ -7,13 +7,13 @@
 
 import { Button } from "@loom/ui/components/button";
 import { create } from "zustand";
-import { checkoutKey, checkoutOf } from "./files-query.ts";
+import { checkoutOf, fileModelPath } from "./files-query.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { CheckoutFile } from "./file-tab.tsx";
 
 interface MarkdownViewState {
-  /** Without docking: the markdown files shown as their source, by `<checkoutKey>/<path>`. */
+  /** Without docking: the markdown files shown as their source, by `fileModelPath`. */
   source: Record<string, boolean>;
   setSource(key: string, source: boolean): void;
 }
@@ -25,7 +25,7 @@ export const useMarkdownView = create<MarkdownViewState>()((set) => ({
 
 export function MarkdownTab({ params, setParams }: PanelProps) {
   const checkout = checkoutOf(useWorkbenchPlace());
-  const key = checkout && params.path ? `${checkoutKey(checkout)}/${params.path}` : null;
+  const key = checkout && params.path ? fileModelPath(checkout, params.path) : null;
   const local = useMarkdownView((state) => (key ? (state.source[key] ?? false) : false));
   const setLocal = useMarkdownView((state) => state.setSource);
   const source = setParams ? params.view === "source" : local;

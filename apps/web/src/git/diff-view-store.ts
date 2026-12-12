@@ -5,9 +5,10 @@
 
 import type { DiffSide } from "@loom/contract";
 import { create } from "zustand";
+import { workspaceFileKey } from "../files/file-keys.ts";
 
 interface DiffViewState {
-  /** The side each diff tab shows, by `<workspaceId>:<path>`; absent until chosen. */
+  /** The side each diff tab shows, by `diffKey`; absent until chosen. */
   sides: Record<string, DiffSide>;
   /** Side by side, or one column: one choice for every diff. */
   sideBySide: boolean;
@@ -23,6 +24,5 @@ export const useDiffView = create<DiffViewState>()((set) => ({
   setSideBySide: (sideBySide) => set({ sideBySide }),
 }));
 
-export function diffKey(workspaceId: string, path: string): string {
-  return `${workspaceId}:${path}`;
-}
+/** A diff tab's key in `sides`: its Workspace and its file's path. */
+export const diffKey = workspaceFileKey;

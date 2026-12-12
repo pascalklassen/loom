@@ -6,6 +6,7 @@
 // so it has no drafts.
 
 import { z } from "zod";
+import { workspaceFileKey } from "./file-keys.ts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -69,9 +70,7 @@ export const useDrafts = create<DraftsState>()(
 );
 
 /** A draft's key: its Workspace and its path in the Worktree. */
-export function draftKey(workspaceId: string, path: string): string {
-  return `${workspaceId}/${path}`;
-}
+export const draftKey = workspaceFileKey;
 
 /** The draft of a Workspace's file, if the person has one. */
 export function useDraft(workspaceId: string | null, path: string | undefined): Draft | undefined {

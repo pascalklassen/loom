@@ -5,9 +5,10 @@
 // cache, and every new status reads the recent commits and the comparison with
 // the base again, since a commit, the agent's too, changes the status.
 
-import type { DiffSide, GitFile, GitStatus } from "@loom/contract";
+import type { DiffHunk, DiffSide, GitFile, GitStatus } from "@loom/contract";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { client, orpc } from "../rpc/client.ts";
+import { refusalOf } from "../workspaces/workspace-refusal.ts";
 
 export function gitStatusKey(workspaceId: string) {
   return orpc.git.status.queryKey({ input: { workspaceId } });
@@ -116,12 +117,19 @@ export function invalidateDiffs(
   });
 }
 
-/** What a staging call does: one file, or everything, onto or out of the index. */
+/**
+ * What a staging call does: one file, one hunk of a file's diff (whose
+ * `hash` it names), or everything, onto or out of the index.
+ */
 export type StageRequest =
   | { action: "stage" | "unstage"; path: string }
+  | { action: "stageHunk" | "unstageHunk"; path: string; hunk: DiffHunk; diffHash: string }
   | { action: "stageAll" | "unstageAll" };
 
-/** Stages and unstages files of the Workspace; the answered status replaces the cached one. */
+/**
+ * Stages and unstages files of the Workspace; the answered status replaces
+ * the cached one. A hunk refused as stale reads its file's diffs again.
+ */
 export function useStaging(workspaceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -131,6 +139,11 @@ export function useStaging(workspaceId: string) {
           return client.git.stage({ workspaceId, path: request.path });
         case "unstage":
           return client.git.unstage({ workspaceId, path: request.path });
+        case "stageHunk":
+        case "unstageHunk": {
+          const { action, ...input } = request;
+          return client.git[action]({ workspaceId, ...input });
+        }
         case "stageAll":
           return client.git.stageAll({ workspaceId });
         case "unstageAll":
@@ -138,6 +151,11 @@ export function useStaging(workspaceId: string) {
       }
     },
     onSuccess: (status) => applyGitStatus(queryClient, workspaceId, status),
+    onError: (error, request) => {
+      if (refusalOf(error) === "stale-hunk" && "path" in request) {
+        invalidateDiffs(queryClient, workspaceId, [request.path]);
+      }
+    },
   });
 }
 

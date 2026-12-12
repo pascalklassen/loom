@@ -1,14 +1,16 @@
 // A diff tab (plan step 8.9, "crossfade.ts · Diff"): one file's staged or
 // unstaged change in Monaco's DiffEditor, side by side or in one column. Its
 // header switches between the two changes and stages or unstages the whole
-// file; Next file goes on to the next file with a change on the same side.
+// file; each hunk has its own Stage hunk or Unstage hunk (plan step 8.10);
+// Next file goes on to the next file with a change on the same side.
 // It follows the Worktree: a new status or a change on disk reads it again.
 
-import type { DiffSide, GitFile, Workspace } from "@loom/contract";
+import type { DiffSide, GitFile, GitFileDiff, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { ArrowRight, Columns2, FileDiff } from "lucide-react";
 import type { ReactNode } from "react";
+import type { HunkAction } from "../code/hunk-bars.tsx";
 import { ReviewDiff } from "../code/review-diff.tsx";
 import { openPanel } from "../workbench/dock.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
@@ -48,6 +50,22 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
   const next = files.length > 0 ? files[(files.indexOf(path) + 1) % files.length] : undefined;
   const canStage = workspaceActions(workspace).stage.allowed;
   const conflicted = status.data?.conflicted.some((candidate) => candidate.path === path);
+
+  /** Stage hunk on the unstaged change, Unstage hunk on the staged one; a conflict is staged whole. */
+  const hunkAction = (shown: GitFileDiff): HunkAction | undefined =>
+    file && !conflicted
+      ? {
+          label: side === "staged" ? "Unstage hunk" : "Stage hunk",
+          disabled: !canStage || staging.isPending,
+          onAction: (hunk) =>
+            staging.mutate({
+              action: side === "staged" ? "unstageHunk" : "stageHunk",
+              path,
+              hunk,
+              diffHash: shown.hash,
+            }),
+        }
+      : undefined;
 
   const goTo = (nextPath: string) => {
     setSide(workspace.id, nextPath, side);
@@ -123,6 +141,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
             original={diff.data.original ?? ""}
             modified={diff.data.modified ?? ""}
             sideBySide={sideBySide}
+            hunkAction={hunkAction(diff.data)}
           />
         )}
       </div>

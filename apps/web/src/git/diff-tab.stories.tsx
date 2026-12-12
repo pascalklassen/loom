@@ -10,7 +10,9 @@ import { conflictedStatus, mixedStatus, seedGit } from "./git-samples.ts";
 
 // Diff tabs in the whole workbench (plan step 8.9), at an address (`appAt`):
 // one file's unstaged or staged change in Monaco's DiffEditor, side by side
-// or in one column, opened from the Changes panel, with Next file.
+// or in one column, with Stage hunk or Unstage hunk on each hunk (plan step
+// 8.10), opened from the Changes panel, with Next file. No story presses a
+// staging button: that call needs the server, and no story has one.
 
 const open: Workspace = {
   id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
@@ -87,6 +89,9 @@ export const SideBySide = meta.story({
       "true",
     );
     await expect(canvas.getByRole("button", { name: "Stage" })).toBeEnabled();
+    // Each hunk of the change can be staged alone.
+    const hunks = await canvas.findAllByRole("button", { name: /^Stage hunk, / }, slow);
+    for (const hunk of hunks) await expect(hunk).toBeEnabled();
   },
 });
 
@@ -117,6 +122,9 @@ export const StagedChange = meta.story({
     );
     await expect(canvas.getByRole("button", { name: "Unstage" })).toBeEnabled();
     await diffEditor(canvasElement);
+    await expect(
+      (await canvas.findAllByRole("button", { name: /^Unstage hunk, / }, slow)).length,
+    ).toBeGreaterThan(0);
     await expect(canvas.getByRole("button", { name: /2 files staged/ })).toBeVisible();
   },
 });
@@ -151,8 +159,11 @@ export const NextFile = meta.story({
 export const AConflict = meta.story({
   ...at("src/app.ts"),
   beforeEach: withGit(conflictedStatus),
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("button", { name: "Mark resolved" }, slow)).toBeEnabled();
+    // A conflict is staged whole: its hunks have no buttons.
+    await diffEditor(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /hunk/ })).toBeNull();
   },
 });
 

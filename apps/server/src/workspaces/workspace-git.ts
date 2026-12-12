@@ -142,10 +142,10 @@ export async function moveHunk(
   }
   const mode = await indexMode(root, path, entry?.oldPath);
   if (mode === null) return "unshown";
-  const blob = (
+  const written = (
     await write(root, ["hash-object", "-w", "--stdin", "--path", path], content)
   ).stdout.trim();
-  await write(root, ["update-index", "--add", "--cacheinfo", `${mode},${blob},${path}`]);
+  await write(root, ["update-index", "--add", "--cacheinfo", `${mode},${written},${path}`]);
   return null;
 }
 

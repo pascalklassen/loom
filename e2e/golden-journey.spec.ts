@@ -1,7 +1,7 @@
 // The golden journey (plan step 5.9): one change from a prompt to the base
 // branch, with the fake agent. Add a Project, start a workspace, the agent edits,
 // review the change in its diff tab, ask for a fix, the diff follows it,
-// commit it, the check passes, land as one squash commit.
+// stage its hunk and commit it, the check passes, land as one squash commit.
 // The release workflow runs it against the installed build, and a red run
 // stops the release. CI also runs it in a browser against the Docker image
 // (plan step 6.6; see `ui` in fixtures.ts).
@@ -57,8 +57,13 @@ test("golden journey: prompt, edit, review, fix, check, land", async ({ ui: wind
   await allowWrite(window, "notes.txt");
   await expect(changedSide).toContainText("a reviewed draft");
 
+  // Stage it by its hunk, in the diff: the Changes panel lists it as staged.
+  await window.getByRole("button", { name: /^Stage hunk, / }).click();
+  await expect(
+    window.getByRole("list", { name: /Staged/ }).getByRole("button", { name: /^notes\.txt added/ }),
+  ).toBeVisible();
+
   // Commit it on the Workspace branch: it shows among the recent commits.
-  await window.getByRole("button", { name: "Stage notes.txt" }).click();
   await window.getByRole("textbox", { name: "Commit message" }).fill("Write the reviewed notes");
   await window.getByRole("button", { name: "Commit staged (1)" }).click();
   await expect(

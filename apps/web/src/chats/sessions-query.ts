@@ -3,7 +3,13 @@
 // palette that read it stay still while an answer streams.
 
 import { useQuery } from "@tanstack/react-query";
-import { applyListDelta, type ListDelta, type Session } from "@loom/contract";
+import {
+  applyListDelta,
+  workspaceSession,
+  type ListDelta,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client } from "../rpc/client.ts";
 
@@ -28,6 +34,51 @@ export function useProjectChats(projectId: string): Session[] {
         sessions.filter((session) => session.projectId === projectId && !session.workspaceId),
     }).data ?? []
   );
+}
+
+/** A workspace's Sessions, its threads, newest first. */
+export function useWorkspaceThreads(workspaceId: string): Session[] {
+  return (
+    useQuery({
+      ...sessionsQuery,
+      select: (sessions) => sessions.filter((session) => session.workspaceId === workspaceId),
+    }).data ?? []
+  );
+}
+
+/**
+ * The Session a workspace shows: the one working in its Worktree, if any, else
+ * its current one (docs/decisions/workspaces.md).
+ */
+export function useWorkspaceSession(
+  workspace: Pick<Workspace, "id" | "sessionId"> | undefined,
+): Session | undefined {
+  return useQuery({
+    ...sessionsQuery,
+    select: (sessions) => (workspace ? workspaceSession(workspace, sessions) : undefined),
+  }).data;
+}
+
+/**
+ * The thread working in a workspace's Worktree other than `exceptId`, if any:
+ * while it works, no other thread there may start a turn.
+ */
+export function useWorkingThread(
+  workspaceId: string | undefined,
+  exceptId?: string,
+): Session | undefined {
+  return useQuery({
+    ...sessionsQuery,
+    select: (sessions) =>
+      workspaceId
+        ? sessions.find(
+            (session) =>
+              session.workspaceId === workspaceId &&
+              session.id !== exceptId &&
+              (session.state === "working" || session.state === "needs-you"),
+          )
+        : undefined,
+  }).data;
 }
 
 /** One Session from the list, or undefined. */

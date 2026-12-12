@@ -1,6 +1,6 @@
 // A workspace's page (plan step 5.3): its header with the branch and Close, then
-// either its setup (while the Worktree is made and set up) or its thread, which
-// the Agent panel draws (plan step 8.4). Its header moves into the workbench
+// either its setup (while the Worktree is made and set up) or its threads, which
+// the Agent panel draws (plan steps 8.4 and 8.12). Its header moves into the workbench
 // with plan step 8.11.
 
 import { Button } from "@loom/ui/components/button";
@@ -25,7 +25,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileDiff, Play, RotateCcw, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useSession } from "../chats/sessions-query.ts";
+import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
 import { LandButton } from "./land-dialog.tsx";
@@ -34,7 +34,7 @@ import { refusalOf } from "./workspace-refusal.ts";
 import { WorkspaceStateIcon, workspaceStateLabel } from "./workspace-state.tsx";
 import { useWorkspaceStream } from "./workspaces-query.ts";
 
-/** What shows once the workspace's Session exists: its thread. */
+/** What shows once the workspace's first Session exists: its threads. */
 export type ThreadSlot = (sessionId: string, workspace: Workspace) => ReactNode;
 
 export function WorkspaceView({
@@ -47,7 +47,8 @@ export function WorkspaceView({
   thread: ThreadSlot;
 }) {
   const snapshot = useWorkspaceStream(workspaceId);
-  const session = useSession(snapshot?.workspace.sessionId);
+  // The working thread, if any, else the current one: what the workspace shows.
+  const session = useWorkspaceSession(snapshot?.workspace);
   if (!snapshot) {
     return (
       <div
@@ -89,7 +90,7 @@ export function WorkspacePage({
 }: {
   workspace: Workspace;
   output: WorkspaceSnapshot["output"];
-  /** The workspace's Session, once the client knows it. */
+  /** The Session the workspace shows (`workspaceSession`), once the client knows it. */
   session?: Session | undefined;
   actions?: ReactNode;
   thread: ThreadSlot;

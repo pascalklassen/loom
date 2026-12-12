@@ -22,8 +22,9 @@ const buttonVariants = cva(
         // button, drawn as a search field.
         search:
           "justify-start border-input bg-background font-normal text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-        // The workbench's top bar (apps/web/src/workbench/top-bar.tsx): the area
-        // toggles, which mark the areas that show.
+        // The workbench's toggles, pressed while what they show shows: the top
+        // bar's area toggles (apps/web/src/workbench/top-bar.tsx) and the Agent
+        // panel's Threads (apps/web/src/workbench/agent-panel.tsx).
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
       },

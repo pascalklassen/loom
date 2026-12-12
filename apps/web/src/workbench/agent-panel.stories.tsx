@@ -1,20 +1,24 @@
 import type { Session, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
-import { sampleSessions } from "../chats/chat-samples.ts";
+import { sampleSessions, sampleThreads, sampleWorkspaceId } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { AgentPanel } from "./agent-panel.tsx";
 import { nowhere, WorkbenchPlaceContext, type WorkbenchPlace } from "./place.ts";
 
 const needsYou = sampleSessions[0] as Session;
-const working = sampleSessions[3] as Session;
+/** The Workspace's current thread, mid-turn. */
+const working = sampleThreads[0] as Session;
+/** Its older thread, done. */
+const older = sampleThreads[1] as Session;
 
-/** A Workspace whose Session is mid-turn. */
+/** A Workspace with two threads: the current one is mid-turn. */
 const workspace: Workspace = {
-  id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+  id: sampleWorkspaceId,
   projectId: "loom",
   title: "Make the thread view fit a phone",
   state: "open",
@@ -53,9 +57,9 @@ const meta = preview.meta({
   loaders: [async () => void (await loadHighlighter())],
   decorators: [
     (Story, context) => {
-      (context.loaded.queryClient as QueryClient).setQueryData(workspacesQuery.queryKey, [
-        workspace,
-      ]);
+      const queryClient = context.loaded.queryClient as QueryClient;
+      queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
+      queryClient.setQueryData(sessionsQuery.queryKey, [...sampleThreads, ...sampleSessions]);
       return (
         <div className="flex h-[800px] w-[420px] flex-col overflow-hidden rounded-lg border">
           <Story />
@@ -63,16 +67,23 @@ const meta = preview.meta({
       );
     },
   ],
-  beforeEach: () => seedWorkspaceStream({ workspace, output: { setup: "", check: "" } }),
+  beforeEach: () =>
+    seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: sampleThreads }),
 });
 
-/** A Workspace's Session at work: its Transcript streams under the Workspace's header. */
+/**
+ * A Workspace's current thread at work: its Transcript streams under the
+ * Workspace's header, and the Workspace shows it working.
+ */
 export const WorkingSession = meta.story({
   ...at({ projectId: "loom", workspaceId: workspace.id }),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByRole("heading", { name: workspace.title, level: 1 }),
     ).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: working.title, level: 2 })).toBeVisible();
+    await expect(canvas.getByTestId("workspace-state")).toHaveTextContent("Working");
+    await expect(canvas.queryByRole("status", { name: "Another thread is working" })).toBeNull();
     const transcript = await canvas.findByRole("log", { name: "Transcript" });
     await expect(transcript).toHaveTextContent("Counting the routes");
     await expect(canvas.getByRole("button", { name: "Stop" })).toBeEnabled();
@@ -80,6 +91,68 @@ export const WorkingSession = meta.story({
     await expect(
       canvas.getByRole("button", { name: "apps/web/src/chats/composer.tsx" }),
     ).toBeVisible();
+  },
+});
+
+/** "Threads" lists the Workspace's threads, newest first, with their states. */
+export const ThreadList = meta.story({
+  ...at({ projectId: "loom", workspaceId: workspace.id }),
+  play: async ({ canvas, userEvent }) => {
+    const toggle = await canvas.findByRole("button", { name: "Threads" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const threads = canvas.getByRole("list", { name: "Threads" });
+    const links = threads.querySelectorAll("a");
+    await expect([...links].map((link) => link.textContent)).toEqual([working.title, older.title]);
+    await expect(threads).toHaveTextContent("Current · Working");
+    await expect(threads).toHaveTextContent("Idle");
+    // The thread showing is marked; the older one opens from its row.
+    await expect(canvas.getByRole("link", { name: working.title })).toHaveAttribute("aria-current");
+    await expect(canvas.getByRole("link", { name: older.title })).toBeVisible();
+    await expect(canvas.queryByRole("log", { name: "Transcript" })).toBeNull();
+    // Pressed again, it goes back to the thread.
+    await userEvent.click(toggle);
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+  },
+});
+
+/**
+ * An older thread, which the URL names, reads as it was left. Its composer
+ * holds sending while the current thread works in the Worktree, and offers
+ * to stop that one.
+ */
+export const AnotherThreadWorking = meta.story({
+  ...at({ projectId: "loom", workspaceId: workspace.id, threadId: older.id }),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole("heading", { name: older.title, level: 2 })).toBeVisible();
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toHaveTextContent(
+      "Three routes render a thread",
+    );
+    const refusal = canvas.getByRole("status", { name: "Another thread is working" });
+    await expect(refusal).toHaveTextContent(
+      `Another thread is working in this Worktree: ${working.title}`,
+    );
+    await expect(canvas.getByRole("link", { name: working.title })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Stop it" })).toBeEnabled();
+    // The message can be written, but waits to be sent.
+    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Now the phone");
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
+  },
+});
+
+/** "New thread" opens a composer for another Session in the same Worktree. */
+export const NewThread = meta.story({
+  ...at({ projectId: "loom", workspaceId: workspace.id }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "New thread" }));
+    await expect(canvas.getByRole("heading", { name: "New thread", level: 2 })).toBeVisible();
+    const form = canvas.getByRole("form", { name: "Start a thread" });
+    await expect(form).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveFocus());
+    // The current thread still works, so the new one can't start yet.
+    await expect(canvas.getByRole("status", { name: "Another thread is working" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "New thread" })).toBeDisabled();
   },
 });
 

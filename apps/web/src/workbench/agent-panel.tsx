@@ -1,7 +1,10 @@
 // The right area's Agent panel (plan step 8.4, docs/decisions/
 // sessions-and-transcripts.md): the threads of the place.
-// - A Workspace: its Session's thread, live, under the Workspace's own header
-//   (Check, Land, Close), which moves into the workbench with plan step 8.11.
+// - A Workspace: its Sessions, under the Workspace's own header (Check, Land,
+//   Close), which moves into the workbench with plan step 8.11. `?thread=`
+//   opens one; without it, the Workspace's current Session shows. "Threads"
+//   lists them all, "New thread" starts another in the same Worktree (plan
+//   step 8.12).
 // - A Project's main checkout: its Chats as threads. `?thread=` opens one;
 //   with none open, the panel lists them, with the composer that starts a new
 //   one. The Project's folder and Commands stay here until they get a home of
@@ -9,13 +12,13 @@
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
-import type { Project, Session } from "@loom/contract";
+import type { Project, Session, Workspace } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, Link2, Plus } from "lucide-react";
+import { ChevronLeft, Link2, ListIcon, Plus } from "lucide-react";
 import { useId, useState } from "react";
-import { NewChatComposer } from "../chats/composer.tsx";
+import { NewChatComposer, NewThreadComposer } from "../chats/composer.tsx";
 import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
-import { useProjectChats, useSessions } from "../chats/sessions-query.ts";
+import { useProjectChats, useSessions, useWorkspaceThreads } from "../chats/sessions-query.ts";
 import { ThreadView } from "../chats/thread-view.tsx";
 import { projectThreadsLink, threadLink } from "../chats/threads.ts";
 import { useChatSession, useTranscriptStatus } from "../chats/transcript-store.ts";
@@ -33,7 +36,7 @@ export function AgentPanel() {
         key={workspaceId}
         workspaceId={workspaceId}
         thread={(sessionId, workspace) => (
-          <ThreadView sessionId={sessionId} checkout={workspace.worktree?.path ?? null} />
+          <WorkspaceThreads workspace={workspace} current={sessionId} threadId={threadId} />
         )}
       />
     );
@@ -44,6 +47,121 @@ export function AgentPanel() {
     <p className="p-4 text-row text-muted-foreground">
       Choose a Workspace or a Project in the workspace tree.
     </p>
+  );
+}
+
+/**
+ * A Workspace's threads: the one `threadId` names, else its current one; or,
+ * as the person asks, the list of them all, or a new one's composer. Either
+ * closes once another thread opens.
+ */
+function WorkspaceThreads({
+  workspace,
+  current,
+  threadId,
+}: {
+  workspace: Workspace;
+  /** The Workspace's current Session. */
+  current: string;
+  threadId: string | null;
+}) {
+  const threads = useWorkspaceThreads(workspace.id);
+  const shown = threadId && threads.some((thread) => thread.id === threadId) ? threadId : current;
+  // The list or the composer, over the thread that was open when the person
+  // asked: once another thread opens, it's gone for good.
+  const [view, setView] = useState<{ kind: "list" | "new"; over: string } | null>(null);
+  if (view && view.over !== shown) setView(null);
+  const showing = view?.over === shown ? view.kind : "thread";
+  const ids = useId();
+  const checkout = workspace.worktree?.path ?? null;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Not a <header>: the Workspace's own is the panel's one banner. */}
+      <div className="flex min-h-10 shrink-0 items-center gap-1.5 border-b px-2">
+        <Button
+          variant="toggle"
+          size="icon-sm"
+          aria-label="Threads"
+          aria-pressed={showing === "list"}
+          onClick={() => setView(showing === "list" ? null : { kind: "list", over: shown })}
+        >
+          <ListIcon />
+        </Button>
+        {showing === "new" ? (
+          <h2 className="min-w-0 flex-1 truncate text-row font-medium text-strong">New thread</h2>
+        ) : showing === "list" ? (
+          <h2 className="min-w-0 flex-1 truncate text-row font-medium text-strong">
+            Threads <span className="font-normal text-muted-foreground">{threads.length}</span>
+          </h2>
+        ) : (
+          <ShownThreadTitle sessionId={shown} />
+        )}
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={showing === "new"}
+          onClick={() => setView({ kind: "new", over: shown })}
+        >
+          <Plus />
+          New thread
+        </Button>
+      </div>
+      {showing === "list" ? (
+        <ul
+          id={`${ids}-threads`}
+          aria-label="Threads"
+          className="flex min-h-0 flex-1 flex-col overflow-auto p-2"
+        >
+          {threads.map((thread) => (
+            <li
+              key={thread.id}
+              className="relative flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
+            >
+              <SessionStateIcon session={thread} />
+              <Link
+                {...threadLink(thread)}
+                aria-current={thread.id === shown ? "true" : undefined}
+                onClick={() => setView(null)}
+                // The whole row opens the thread.
+                className="min-w-0 flex-1 truncate text-row outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring aria-[current]:font-medium aria-[current]:text-strong"
+              >
+                {thread.title}
+              </Link>
+              <span className="shrink-0 text-2xs text-muted-foreground">
+                {thread.id === workspace.sessionId ? "Current · " : ""}
+                {stateLabel(thread)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : showing === "new" ? (
+        <div className="flex min-h-0 flex-1 flex-col justify-end">
+          <NewThreadComposer workspaceId={workspace.id} autoFocus />
+        </div>
+      ) : (
+        <ThreadView key={shown} sessionId={shown} checkout={checkout} />
+      )}
+    </div>
+  );
+}
+
+/** The shown thread's title and state, live. */
+function ShownThreadTitle({ sessionId }: { sessionId: string }) {
+  const session = useChatSession(sessionId);
+  const status = useTranscriptStatus(sessionId);
+  if (!session) return <span className="flex-1" />;
+  return (
+    <>
+      <SessionStateIcon session={session} />
+      <h2 className="min-w-0 flex-1 truncate text-row font-medium text-strong">{session.title}</h2>
+      <span
+        data-testid="chat-state"
+        className="shrink-0 text-2xs whitespace-nowrap text-muted-foreground"
+      >
+        {status === "reconnecting" ? "Reconnecting…" : stateLabel(session)}
+      </span>
+    </>
   );
 }
 

@@ -51,6 +51,34 @@ export const sampleSessions: Session[] = [
   },
 ];
 
+/** The Workspace the sample threads work in. */
+export const sampleWorkspaceId = "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f";
+
+/**
+ * A Workspace's threads, newest first: one at work, and an older one, done.
+ * The Session list holds them beside the Project's Chats.
+ */
+export const sampleThreads: Session[] = [
+  {
+    ...base,
+    id: "4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22",
+    workspaceId: sampleWorkspaceId,
+    title: "Make the thread view fit a phone",
+    state: "working",
+    lastTurn: { verdict: "success", at: 0 },
+    createdAt: 2,
+  },
+  {
+    ...base,
+    id: "1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33",
+    workspaceId: sampleWorkspaceId,
+    title: "Count the routes that render a thread",
+    state: "idle",
+    lastTurn: { verdict: "success", at: 0 },
+    createdAt: 1,
+  },
+];
+
 const events: TranscriptEvent[] = [
   { type: "user-message", text: "Tidy the README's opening and show me the change." },
   { type: "turn-started" },
@@ -174,16 +202,35 @@ const workingEntries: TranscriptEntry[] = (
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
+/** What the older sample thread holds: a turn that ended. */
+const olderThreadEntries: TranscriptEntry[] = (
+  [
+    { type: "user-message", text: "Count the routes that render a thread." },
+    { type: "turn-started" },
+    {
+      type: "text",
+      blockId: "c1:0",
+      kind: "text",
+      text: "Three routes render a thread: a Project's, a Workspace's and the old Chat page.",
+    },
+    { type: "turn-ended", verdict: "success" },
+  ] satisfies TranscriptEvent[]
+).map((event, index) => ({ seq: index + 1, at: 0, event }));
+
 const entriesBySession = new Map([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
   ["2e4f6a8c-0b1d-4e3f-a5b7-c9d1e3f5a799", () => workingEntries],
+  ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
+  ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderThreadEntries],
 ]);
 
-/** A transcript store that serves the sample Sessions and their Transcripts. */
+/** A transcript store that serves the sample Sessions and threads, with their Transcripts. */
 export function sampleTranscripts(): TranscriptStore {
   return createTranscriptStore(async function* (sessionId) {
-    const session = sampleSessions.find((candidate) => candidate.id === sessionId);
+    const session = [...sampleSessions, ...sampleThreads].find(
+      (candidate) => candidate.id === sessionId,
+    );
     if (!session) return;
     const data: SessionSnapshot = {
       session,

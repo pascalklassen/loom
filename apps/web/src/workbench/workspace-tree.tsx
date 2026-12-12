@@ -3,7 +3,7 @@
 // Back returns to the one before. A new Workspace starts here, with its first
 // message.
 
-import { workspaceStateFacts, type Project } from "@loom/contract";
+import { workspaceSession, workspaceStateFacts, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
@@ -193,7 +193,8 @@ function ProjectNode({
           className="flex flex-col gap-0.5"
         >
           {workspaces.map((workspace) => {
-            const session = sessions?.find((candidate) => candidate.id === workspace.sessionId);
+            // The working thread, if any, else the current one.
+            const session = sessions && workspaceSession(workspace, sessions);
             return (
               <li key={workspace.id} className="flex pl-6">
                 <Link

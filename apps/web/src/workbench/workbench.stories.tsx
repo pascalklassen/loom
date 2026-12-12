@@ -4,7 +4,8 @@ import { useEffect } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
-import { sampleSessions } from "../chats/chat-samples.ts";
+import { sampleSessions, sampleThreads } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import type { ActionContext } from "../keyboard/actions.ts";
 import { installKeyboardRouter } from "../keyboard/keyboard-router.ts";
@@ -95,7 +96,8 @@ const meta = preview.meta({
     ),
   ],
   // The open Workspace's stream, so its page shows without a server.
-  beforeEach: () => seedWorkspaceStream({ workspace: checkout, output: { setup: "", check: "" } }),
+  beforeEach: () =>
+    seedWorkspaceStream({ workspace: checkout, output: { setup: "", check: "" }, sessions: [] }),
 });
 
 const mod = () => (detectPlatform() === "mac" ? "Meta" : "Control");
@@ -191,6 +193,47 @@ export const WithAWorkspace = meta.story({
     await expect(canvas.getByTestId("branch")).toHaveTextContent("loom/make-the-checkout-faster");
     await expect(
       await canvas.findByRole("heading", { name: "Make the checkout faster", level: 1 }, slow),
+    ).toBeVisible();
+  },
+});
+
+/**
+ * A Workspace's threads switch from the Agent panel's list: the one picked
+ * names itself in the URL, and Back returns to the current one.
+ */
+export const SwitchingThreads = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}`),
+  beforeEach: ({ loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    withWorkspaces({ loaded });
+    const threaded: Workspace = { ...checkout, sessionId: sampleThreads[0]!.id };
+    queryClient.setQueryData(workspacesQuery.queryKey, [settingUp, threaded]);
+    queryClient.setQueryData(sessionsQuery.queryKey, [...sampleThreads, ...sampleSessions]);
+    return seedWorkspaceStream({
+      workspace: threaded,
+      output: { setup: "", check: "" },
+      sessions: sampleThreads,
+    });
+  },
+  play: async ({ canvas }) => {
+    const [current, older] = sampleThreads as [Session, Session];
+    await expect(
+      await canvas.findByRole("heading", { name: current.title, level: 2 }, slow),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Threads" }));
+    await userEvent.click(
+      within(canvas.getByRole("list", { name: "Threads" })).getByRole("link", {
+        name: older.title,
+      }),
+    );
+    await expect(
+      await canvas.findByRole("heading", { name: older.title, level: 2 }, slow),
+    ).toBeVisible();
+    // The list closed as the thread opened.
+    await expect(canvas.queryByRole("list", { name: "Threads" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(
+      await canvas.findByRole("heading", { name: current.title, level: 2 }, slow),
     ).toBeVisible();
   },
 });

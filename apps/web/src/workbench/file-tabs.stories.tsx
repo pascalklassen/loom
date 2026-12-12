@@ -46,7 +46,11 @@ const meta = preview.meta({
   beforeEach: () => {
     // Drafts persist in the browser: each story starts without any and leaves none.
     useDrafts.setState({ drafts: {} });
-    const unseed = seedWorkspaceStream({ workspace: busy, output: { setup: "", check: "" } });
+    const unseed = seedWorkspaceStream({
+      workspace: busy,
+      output: { setup: "", check: "" },
+      sessions: [],
+    });
     return () => {
       unseed();
       useDrafts.setState({ drafts: {} });

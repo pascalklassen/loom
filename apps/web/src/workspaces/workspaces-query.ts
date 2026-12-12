@@ -1,6 +1,8 @@
 // Workspaces, live from the server (plan step 5.3, docs/decisions/workspaces.md). The
 // list changes when a workspace's state does. A workspace's setup output is hot data, so
-// it comes through the workspace's own stream in the live store.
+// it comes through the workspace's own stream in the live store. Screens read a
+// workspace's Sessions from the Session list (chats/sessions-query.ts), as they
+// read every Session's state; the stream's copy keeps its snapshot whole.
 
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -62,6 +64,18 @@ export function applyWorkspaceDelta(
     // File events go to Query (files/file-events.ts), not into the snapshot.
     case "files":
       return value;
+    case "session": {
+      // A Session it doesn't know yet is the newest: a new thread.
+      const known = value.sessions.some((session) => session.id === delta.session.id);
+      return {
+        ...value,
+        sessions: known
+          ? value.sessions.map((session) =>
+              session.id === delta.session.id ? delta.session : session,
+            )
+          : [delta.session, ...value.sessions],
+      };
+    }
   }
 }
 

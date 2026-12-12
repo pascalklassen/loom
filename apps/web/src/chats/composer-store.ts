@@ -21,5 +21,7 @@ export const useComposerStore = create<ComposerState>()((set) => ({
 }));
 
 export const newChatDraftKey = (projectId: string) => `new:${projectId}`;
+/** The draft of a workspace's next thread. */
+export const newThreadDraftKey = (workspaceId: string) => `new-thread:${workspaceId}`;
 /** The draft of a Project's next workspace. */
 export const newWorkspaceDraftKey = (projectId: string) => `new-workspace:${projectId}`;

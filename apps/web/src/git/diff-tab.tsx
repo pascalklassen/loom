@@ -60,7 +60,9 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
     file && !conflicted
       ? {
           label: side === "staged" ? "Unstage hunk" : "Stage hunk",
-          disabled: !canStage || staging.isPending,
+          // While the diff is read again (after a stage, say), its hunks are the old
+          // diff's: a second press would name a stale hunk and be refused.
+          disabled: !canStage || staging.isPending || diff.isFetching,
           describedBy: why,
           onAction: (hunk) =>
             staging.mutate({

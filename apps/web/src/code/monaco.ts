@@ -1,7 +1,7 @@
 // Monaco, set up once (docs/decisions/ui-and-editor.md): the bundled module,
 // never a CDN; workers from Vite `?worker` imports; TS and JS diagnostics off,
-// since a sandboxed worker can't resolve project imports; and Shiki as the
-// tokenizer and theme source.
+// since a sandboxed worker can't resolve project imports; JSON, CSS and HTML
+// language services off; and Shiki as the tokenizer and theme source.
 
 import { loader } from "@monaco-editor/react";
 import { shikiToMonaco } from "@shikijs/monaco";
@@ -28,6 +28,22 @@ const noDiagnostics = {
 };
 monaco.typescript.typescriptDefaults.setDiagnosticsOptions(noDiagnostics);
 monaco.typescript.javascriptDefaults.setDiagnosticsOptions(noDiagnostics);
+
+// JSON's, CSS's and HTML's language services run in workers of their own,
+// which Loom doesn't ship: on the editor's worker they failed with "Missing
+// requestHandler". Shiki colours those files; nothing else is wanted from
+// them, so every service is off and no worker is asked for.
+for (const defaults of [
+  monaco.json.jsonDefaults,
+  monaco.css.cssDefaults,
+  monaco.css.lessDefaults,
+  monaco.css.scssDefaults,
+  monaco.html.htmlDefaults,
+  monaco.html.handlebarDefaults,
+  monaco.html.razorDefaults,
+]) {
+  defaults.setModeConfiguration({});
+}
 
 loader.config({ monaco });
 

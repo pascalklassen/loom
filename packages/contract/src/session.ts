@@ -132,7 +132,11 @@ export const sessionContract = defineContract({
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionCreateInput)
     .output(session),
-  /** Sends the person's message. While a turn runs it waits for it. */
+  /**
+   * Sends the person's message. While a turn runs it waits for it. A
+   * workspace's Session refuses with CONFLICT, and the code
+   * `another-session-working`, while another Session works in its Worktree.
+   */
   send: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionSendInput)
     .output(session),

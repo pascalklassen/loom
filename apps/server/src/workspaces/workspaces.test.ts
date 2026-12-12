@@ -170,6 +170,24 @@ test("closing stops the Session, removes the Worktree, and keeps unmerged work",
   expect(after.lastTurn!.error).toMatch(/workspace is closed/);
 });
 
+test("closing stops every Session of the workspace first", async () => {
+  const created = workspaces.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  await sessionIdle(open.sessionId!);
+  const second = await workspaces.startSession(created.id, { text: "hello again" });
+  expect(workspaces.get(created.id)!.sessionId).toBe(second.id);
+  await sessionIdle(second.id);
+  // The first thread, no longer the current one, is mid-turn as the workspace closes.
+  await sessions.send(open.sessionId!, "hang on");
+  expect(sessions.get(open.sessionId!)!.state).toBe("working");
+
+  const closed = await workspaces.close(created.id, { discard: true });
+  expect(closed.state).toBe("closed");
+  expect(existsSync(open.worktree!.path)).toBe(false);
+  expect(workspaces.sessions(created.id).map((session) => session.state)).toEqual(["idle", "idle"]);
+  expect(sessions.get(open.sessionId!)!.lastTurn).toMatchObject({ verdict: "cancelled" });
+});
+
 test("a workspace whose branch has commits keeps its branch when closed", async () => {
   const created = workspaces.create({ projectId, text: "hello" });
   const open = await until(created.id, "open");

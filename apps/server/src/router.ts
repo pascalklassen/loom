@@ -64,12 +64,6 @@ const domainErrorCodes = {
   conflict: "CONFLICT",
 } as const;
 
-const sessionErrorCodes = {
-  invalid: "BAD_REQUEST",
-  "not-found": "NOT_FOUND",
-  conflict: "CONFLICT",
-} as const;
-
 const base = implement(contract)
   .$context<RpcContext>()
   .use(async ({ context, procedure, next }) => {
@@ -82,10 +76,7 @@ const base = implement(contract)
       if (error instanceof ProjectError) {
         throw new ORPCError(projectErrorCodes[error.reason], { message: error.message });
       }
-      if (error instanceof SessionError) {
-        throw new ORPCError(sessionErrorCodes[error.reason], { message: error.message });
-      }
-      if (error instanceof WorkspaceError) {
+      if (error instanceof SessionError || error instanceof WorkspaceError) {
         // A refusal a client acts on carries its code (docs/decisions/workspaces.md).
         throw new ORPCError(domainErrorCodes[error.reason], {
           message: error.message,
@@ -239,6 +230,16 @@ export function createRouter({
       ),
       startAnyway: base.workspace.startAnyway.handler(({ input }) =>
         workspaces.startAnyway(input.workspaceId),
+      ),
+      sessions: base.workspace.sessions.handler(({ input }) =>
+        workspaces.sessions(input.workspaceId),
+      ),
+      startSession: base.workspace.startSession.handler(({ input }) =>
+        workspaces.startSession(input.workspaceId, {
+          text: input.text,
+          ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+          ...(input.model ? { model: input.model } : {}),
+        }),
       ),
       changes: base.workspace.changes.handler(({ input }) => workspaces.changes(input.workspaceId)),
       fileDiff: base.workspace.fileDiff.handler(({ input }) =>

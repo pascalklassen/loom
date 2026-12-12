@@ -23,6 +23,7 @@ import {
   type TurnVerdict,
   type WaitingAnswer,
   type WaitingPoint,
+  type WorkspaceRefusal,
 } from "@loom/contract";
 import {
   AgentAnswerError,
@@ -38,14 +39,19 @@ import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
 import { TranscriptStore } from "./transcript-store.ts";
 
-/** A request the server refuses, with a message fit to show the person. */
+/**
+ * A request the server refuses, with a message fit to show the person, and,
+ * for a refusal a client acts on, its code (docs/decisions/workspaces.md).
+ */
 export class SessionError extends Error {
   readonly reason: "invalid" | "not-found" | "conflict";
+  readonly refusal: WorkspaceRefusal | undefined;
 
-  constructor(reason: SessionError["reason"], message: string) {
+  constructor(reason: SessionError["reason"], message: string, refusal?: WorkspaceRefusal) {
     super(message);
     this.name = "SessionError";
     this.reason = reason;
+    this.refusal = refusal;
   }
 }
 
@@ -145,6 +151,7 @@ export class Sessions {
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
   readonly #waitingListeners = new Set<(sessionId: string, point: WaitingPoint) => void>();
+  readonly #changeListeners = new Set<(session: Session) => void>();
   #closing = false;
 
   constructor(options: SessionsOptions) {
@@ -164,6 +171,12 @@ export class Sessions {
     return () => this.#waitingListeners.delete(listener);
   }
 
+  /** Calls `listener` with each Session that is added or changes. */
+  onChange(listener: (session: Session) => void): () => void {
+    this.#changeListeners.add(listener);
+    return () => this.#changeListeners.delete(listener);
+  }
+
   /** The Waiting points open now, newest first. */
   openWaitingPoints(): { sessionId: string; point: WaitingPoint }[] {
     return this.#db
@@ -181,6 +194,34 @@ export class Sessions {
     return this.#db
       .all<SessionRow>("SELECT * FROM sessions ORDER BY created_at DESC, id")
       .map(fromRow);
+  }
+
+  /** A workspace's Sessions, its threads, newest first. */
+  forWorkspace(workspaceId: string): Session[] {
+    return this.#db
+      .all<SessionRow>(
+        "SELECT * FROM sessions WHERE workspace_id = ? ORDER BY created_at DESC, id",
+        workspaceId,
+      )
+      .map(fromRow);
+  }
+
+  /**
+   * Refuses while a Session other than `exceptId` works in the workspace's
+   * Worktree: only one may at a time (docs/decisions/sessions-and-transcripts.md).
+   */
+  refuseWhileAnotherWorks(workspaceId: string, exceptId?: string): void {
+    const working = this.forWorkspace(workspaceId).some(
+      (session) =>
+        session.id !== exceptId && (session.state === "working" || session.state === "needs-you"),
+    );
+    if (working) {
+      throw new SessionError(
+        "conflict",
+        "Another thread is working in this Worktree. Stop it, or wait for its turn to end.",
+        "another-session-working",
+      );
+    }
   }
 
   get(id: string): Session | undefined {
@@ -219,18 +260,21 @@ export class Sessions {
       ),
     );
     const session = this.#require(id);
-    this.live.upserted(session);
+    this.#changed(session);
     return session;
   }
 
-  /** Sends the person's message, starting or resuming the agent when needed. */
+  /**
+   * Sends the person's message, starting or resuming the agent when needed. A
+   * workspace's Session refuses to start a turn while another works there.
+   */
   async send(id: string, text: string): Promise<Session> {
     const session = this.#require(id);
+    const startsTurn = session.state === "idle" || session.state === "interrupted";
+    if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
     const runtime = this.#runtime(id);
     this.#record(id, { type: "user-message", text });
-    if (session.state === "idle" || session.state === "interrupted") {
-      this.#update(id, { state: "working" });
-    }
+    if (startsTurn) this.#update(id, { state: "working" });
     this.#clearIdleTimer(runtime);
 
     let agent: AgentSession;
@@ -550,7 +594,12 @@ export class Sessions {
     });
     const session = this.#require(id);
     this.#runtimes.get(id)?.stream.publish({ type: "session", session });
+    this.#changed(session);
+  }
+
+  #changed(session: Session): void {
     this.live.upserted(session);
+    for (const listener of this.#changeListeners) listener(session);
   }
 
   #record(id: string, event: TranscriptEvent): void {

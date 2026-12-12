@@ -24,6 +24,8 @@ export const workspaceAction = z.enum([
   "startAnyway",
   /** Save a file into the Worktree (`files.save`). */
   "save",
+  /** Start another thread: a Session in the Worktree (`startSession`). */
+  "startSession",
 ]);
 export type WorkspaceAction = z.infer<typeof workspaceAction>;
 
@@ -58,6 +60,11 @@ export const workspaceRefusal = z.enum([
   "main-checkout",
   /** The file changed on disk since the draft being saved started from it. */
   "changed-on-disk",
+  /**
+   * Another Session works in the Worktree, and only one may at a time: stop it,
+   * or wait for its turn to end.
+   */
+  "another-session-working",
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 
@@ -99,8 +106,27 @@ export type WorkspaceActionAnswer =
 export type WorkspaceFacts = Pick<Workspace, "state" | "sessionId" | "check">;
 
 /**
+ * The Session a Workspace shows (docs/decisions/workspaces.md): the one working
+ * in its Worktree, if any, else its current Session. `sessions` may hold
+ * other Workspaces' Sessions too; undefined when the shown one isn't among them.
+ */
+export function workspaceSession<S extends Pick<Session, "id" | "state" | "workspaceId">>(
+  workspace: Pick<Workspace, "id" | "sessionId">,
+  sessions: readonly S[],
+): S | undefined {
+  return (
+    sessions.find(
+      (session) =>
+        session.workspaceId === workspace.id &&
+        (session.state === "working" || session.state === "needs-you"),
+    ) ?? sessions.find((session) => session.id === workspace.sessionId)
+  );
+}
+
+/**
  * Every Workspace action, allowed or withheld with its reason. `session` is the
- * Workspace's Session; a client that hasn't loaded it yet passes nothing.
+ * Session the Workspace shows (`workspaceSession`); a client that hasn't
+ * loaded it yet passes nothing.
  */
 export function workspaceActions(
   workspace: WorkspaceFacts,
@@ -134,6 +160,7 @@ export function workspaceActions(
     retrySetup: answer(gate(workspace.state, ["setup-failed"])),
     startAnyway: answer(gate(workspace.state, ["setup-failed"])),
     save: answer(gate(workspace.state, ["open"])),
+    startSession: answer(gate(workspace.state, ["open"])),
   };
 }
 

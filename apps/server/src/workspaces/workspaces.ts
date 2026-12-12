@@ -1,9 +1,10 @@
 // Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project, made
-// in its own Worktree by one Session. This module walks a workspace through its
-// states: the Worktree, the Project's setup, the Session, and closing.
+// in its own Worktree by its Sessions, one working at a time. This module walks a
+// workspace through its states: the Worktree, the Project's setup, its first
+// Session, and closing.
 //
 // The list (`live`) changes when a workspace's state does. Each workspace's own stream
-// (`follow`) also carries its setup output as it is printed.
+// (`follow`) also carries its setup output as it is printed, and its Sessions' changes.
 
 import { randomUUID } from "node:crypto";
 import type {
@@ -23,7 +24,7 @@ import type {
   WorkspaceAction,
   WorkspaceRefusal,
 } from "@loom/contract";
-import { workspaceActions, workspaceStateFacts } from "@loom/contract";
+import { workspaceActions, workspaceSession, workspaceStateFacts } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import {
   watchCheckout,
@@ -181,6 +182,10 @@ export class Workspaces {
     this.#watch = options.watch ?? watchCheckout;
     this.#now = options.now ?? Date.now;
     this.live = new LiveList(() => this.list());
+    this.#sessions.onChange((session) => {
+      if (!session.workspaceId) return;
+      this.#runtimes.get(session.workspaceId)?.stream.publish({ type: "session", session });
+    });
   }
 
   /** Newest first. */
@@ -231,6 +236,36 @@ export class Workspaces {
     this.live.upserted(workspace);
     this.#inBackground(id, () => this.#build(id));
     return workspace;
+  }
+
+  /** The workspace's Sessions, its threads, newest first. */
+  sessions(id: string): Session[] {
+    this.#requireRow(id);
+    return this.#sessions.forWorkspace(id);
+  }
+
+  /**
+   * Starts another thread: a Session in the Worktree, working on `text`, which
+   * becomes the workspace's current Session. Refused while another works there.
+   */
+  async startSession(
+    id: string,
+    input: { text: string; permissionMode?: PermissionMode; model?: string },
+  ): Promise<Session> {
+    const row = this.#allow(id, "startSession");
+    const worktree = this.#liveWorktree(id);
+    // Before the Session is added, so a refused one leaves nothing behind.
+    this.#sessions.refuseWhileAnotherWorks(id);
+    const model = input.model ?? row.model;
+    const session = this.#sessions.add({
+      projectId: row.project_id,
+      title: titleFrom(input.text),
+      permissionMode: input.permissionMode ?? row.permission_mode,
+      ...(model ? { model } : {}),
+      workspace: { id, cwd: worktree.path },
+    });
+    this.#set(id, { session_id: session.id });
+    return this.#sessions.send(session.id, input.text);
   }
 
   /** Runs setup again after it failed. */
@@ -411,7 +446,7 @@ export class Workspaces {
   }
 
   /**
-   * Stops the Session and removes the Worktree. Refuses uncommitted changes
+   * Stops every Session and removes the Worktree. Refuses uncommitted changes
    * unless `discard` is set; then the workspace keeps its state. A removal
    * that fails, or a landed workspace's that is refused, leaves it
    * `close-failed`, with the error; Close retries it.
@@ -439,7 +474,9 @@ export class Workspaces {
         ...(options.discard ? { discard: true } : {}),
         ...(options.landedTip ? { landedTip: options.landedTip } : {}),
         stopProcesses: async () => {
-          if (current.session_id) await this.#sessions.release(current.session_id);
+          await Promise.all(
+            this.#sessions.forWorkspace(id).map((session) => this.#sessions.release(session.id)),
+          );
         },
       });
     } catch (error) {
@@ -590,8 +627,9 @@ export class Workspaces {
   /** Refuses `action` unless the Workspace lifecycle allows it now. */
   #allow(id: string, action: WorkspaceAction): WorkspaceRow {
     const row = this.#requireRow(id);
-    const session = row.session_id ? this.#sessions.get(row.session_id) : undefined;
-    const answer = workspaceActions(this.#toWorkspace(row), session)[action];
+    const workspace = this.#toWorkspace(row);
+    const session = workspaceSession(workspace, this.#sessions.forWorkspace(id));
+    const answer = workspaceActions(workspace, session)[action];
     if (!answer.allowed) {
       throw refused(answer.reason, refusalMessage(action, answer.reason, row.state));
     }
@@ -619,7 +657,11 @@ export class Workspaces {
       const workspace = this.get(id);
       const created: Runtime = {
         stream: new LiveStream({
-          snapshot: () => ({ workspace: this.#require(id), output: { ...created.output } }),
+          snapshot: () => ({
+            workspace: this.#require(id),
+            output: { ...created.output },
+            sessions: this.#sessions.forWorkspace(id),
+          }),
           onSubscribers: () => this.#syncWatch(id),
         }),
         output: { setup: workspace?.setup?.output ?? "", check: workspace?.check?.output ?? "" },

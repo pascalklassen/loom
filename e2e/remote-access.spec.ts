@@ -6,8 +6,9 @@ import { desktopWindow, expect, launchApp, test } from "./fixtures.ts";
 
 const origin = "https://desk.example-tailnet.ts.net";
 
-async function open(page: Page, place: string) {
-  await page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: place }).click();
+/** Opens Settings or the Doctor from the top bar, as a tab. */
+async function open(page: Page, tab: "Settings" | "Doctor") {
+  await page.getByRole("banner").getByRole("button", { name: tab, exact: true }).click();
 }
 
 test("a public origin saved in Settings is used after a restart", async ({ userData }) => {

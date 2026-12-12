@@ -2,7 +2,15 @@
 // person across Projects, and a Waiting point is answered there with a thumb.
 
 import type { Page } from "@playwright/test";
-import { addProject, expect, openBrowserTab, startChat, test } from "./fixtures.ts";
+import {
+  addProject,
+  expect,
+  openBrowserTab,
+  projectLink,
+  selectProject,
+  startChat,
+  test,
+} from "./fixtures.ts";
 
 const phone = {
   viewport: { width: 360, height: 780 },
@@ -24,8 +32,10 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
 
   const { browser, tab } = await openBrowserTab(app, phone);
   try {
-    // The sidebar sits behind the menu button; the top bar leads to Needs you.
-    await expect(tab.getByRole("navigation", { name: "Places" })).toBeHidden();
+    // No docked areas: the workspace tree sits behind a menu button, and the
+    // top bar leads to Needs you.
+    await expect(tab.getByRole("button", { name: "Workspaces" })).toBeVisible();
+    await expect(tab.getByRole("group", { name: "Areas" })).toHaveCount(0);
     await tab.getByRole("link", { name: "Needs you (1 waiting)" }).tap();
     await expect(tab).toHaveURL(/\/needs-you$/);
 
@@ -47,8 +57,9 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
     // The card stays, with its outcome, while the Session finishes.
     await expect(shop.getByRole("status")).toHaveText("Allow. Answered in a browser.");
     // The desktop shows the same answer.
+    await selectProject(window, "shop");
     await window
-      .getByRole("navigation", { name: "Places" })
+      .getByRole("list", { name: "Chats" })
       .getByRole("link", { name: "approve the write" })
       .click();
     await expect(
@@ -62,11 +73,14 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
     await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
-    // Places open in a drawer, which a link closes.
-    await tab.getByRole("button", { name: "Places" }).tap();
-    const places = tab.getByRole("navigation", { name: "Places" });
-    await places.getByRole("link", { name: "hang on" }).tap();
-    await expect(places).toBeHidden();
+    // In the workbench the workspace tree opens in a drawer, which a link closes.
+    await tab.getByRole("banner").getByRole("link", { name: "Loom", exact: true }).tap();
+    await tab.getByRole("button", { name: "Workspaces" }).tap();
+    const drawer = tab.getByRole("dialog", { name: "Workspaces" });
+    await projectLink(drawer.getByRole("navigation", { name: "Workspaces" }), "blog").tap();
+    await expect(drawer).toBeHidden();
+    await tab.getByRole("list", { name: "Chats" }).getByRole("link", { name: "hang on" }).tap();
+    await expect(tab).toHaveURL(/\/chats\/[0-9a-f-]{36}$/);
     await expect(tab.getByTestId("chat-state")).toHaveText("Working");
   } finally {
     await browser.close();
@@ -97,7 +111,7 @@ test("Chrome finds Loom installable, and its service worker caches nothing", asy
 
     // Nothing is cached, even after a reload under the worker's control.
     await tab.reload();
-    await tab.getByRole("heading", { name: "Projects" }).waitFor();
+    await tab.getByRole("navigation", { name: "Workspaces" }).waitFor();
     expect(await tab.evaluate("navigator.serviceWorker.controller !== null")).toBe(true);
     expect(await tab.evaluate("caches.keys()")).toEqual([]);
   } finally {

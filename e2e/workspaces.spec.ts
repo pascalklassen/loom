@@ -6,7 +6,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
-import { addProject, expect, startWorkspace, test } from "./fixtures.ts";
+import {
+  addProject,
+  expect,
+  selectProject,
+  startWorkspace,
+  test,
+  workspaceTree,
+} from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const workspaceState = (page: Page) => page.getByRole("main").getByTestId("workspace-state");
@@ -43,15 +50,16 @@ test("two workspaces run side by side in one Project without touching each other
   expect(readFileSync(second, "utf8")).toBe("from workspace two\n");
   expect(existsSync(join(path, "shared.txt"))).toBe(false);
 
-  // The Project page lists both, with their branches and states.
-  await window
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "side-by-side", exact: true })
-    .click();
-  const workspaces = window.getByRole("list", { name: "Workspaces" });
+  // The workspace tree lists both under the Project; each shows its branch and state.
+  const workspaces = (await workspaceTree(window)).getByRole("list", {
+    name: "side-by-side's Workspaces",
+  });
   await expect(workspaces.getByRole("listitem")).toHaveCount(2);
-  await expect(workspaces).toContainText("loom/write-shared-txt-from-workspace-one");
-  await expect(workspaces.getByTestId("workspace-row-state").first()).toHaveText("Idle");
+  await workspaces.getByRole("link", { name: "write shared.txt from workspace one" }).click();
+  await expect(window.getByTestId("branch")).toContainText(
+    "loom/write-shared-txt-from-workspace-one",
+  );
+  await expect(workspaceState(window)).toHaveText("Idle");
 });
 
 test("setup output shows on the workspace, and closing asks before discarding changes", async ({
@@ -60,10 +68,7 @@ test("setup output shows on the workspace, and closing asks before discarding ch
   userData,
 }) => {
   await addProject(window, await repo("closing"));
-  await window
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "closing", exact: true })
-    .click();
+  await selectProject(window, "closing");
   const commands = window.getByRole("form", { name: "Commands" });
   await commands.getByRole("textbox", { name: "Setup command" }).fill(
     // Prints, then takes about two seconds, so the output shows before the agent starts.
@@ -142,10 +147,7 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   repo,
 }) => {
   await addProject(window, await repo("checking"));
-  await window
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "checking", exact: true })
-    .click();
+  await selectProject(window, "checking");
   const commands = window.getByRole("form", { name: "Commands" });
   await commands
     .getByRole("textbox", { name: "Check command" })

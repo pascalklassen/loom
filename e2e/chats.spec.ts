@@ -3,7 +3,15 @@
 // diff on its card.
 
 import type { Page } from "@playwright/test";
-import { addProject, expect, openBrowserTab, serverPid, startChat, test } from "./fixtures.ts";
+import {
+  addProject,
+  expect,
+  openBrowserTab,
+  selectProject,
+  serverPid,
+  startChat,
+  test,
+} from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const chatState = (page: Page) => page.getByRole("main").getByTestId("chat-state");
@@ -45,9 +53,14 @@ test("a message is answered, the Chat is listed, and an edit shows its diff", as
   await startChat(window, "editing", "hello loom");
   await expect(transcript(window).getByText("You said: hello loom")).toBeVisible();
   await expect(chatState(window)).toHaveText("Idle");
-  await expect(
-    window.getByRole("navigation", { name: "Places" }).getByRole("link", { name: "hello loom" }),
-  ).toBeVisible();
+  // The Project lists its Chats.
+  await selectProject(window, "editing");
+  const listed = window
+    .getByRole("list", { name: "Chats" })
+    .getByRole("link", { name: "hello loom" });
+  await expect(listed).toBeVisible();
+  await listed.click();
+  await expect(chatState(window)).toHaveText("Idle");
 
   const composer = window.getByRole("form", { name: "Send a message" });
   await composer.getByRole("textbox", { name: "Message" }).fill("edit the readme");

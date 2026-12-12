@@ -1,5 +1,5 @@
 // Phase 5 journey: the first run shows the Doctor's checks as a checklist, and
-// the Doctor page shows the same checks, each passing or failing with a fix.
+// the Doctor tab shows the same checks, each passing or failing with a fix.
 
 import { expect, test } from "./fixtures.ts";
 
@@ -18,6 +18,12 @@ const doctorOnly = ["path", "remote-access"];
 test("the first run shows the checks as a checklist, and the Doctor shows them too", async ({
   window,
 }) => {
+  // The empty workspace tree points at the checks; the Projects page lists them.
+  const tree = window.getByRole("navigation", { name: "Workspaces" });
+  await expect(
+    tree.getByRole("button", { name: "Before you start: check this machine" }),
+  ).toBeVisible();
+  await tree.getByRole("link", { name: "Manage Projects" }).click();
   const checklist = window.getByRole("region", { name: "Before you start" });
   const rows = checklist.getByRole("list", { name: "Checks" }).getByRole("listitem");
   await expect(rows).toHaveCount(checkIds.length, { timeout: 30_000 });
@@ -33,13 +39,15 @@ test("the first run shows the checks as a checklist, and the Doctor shows them t
   await checklist.getByRole("button", { name: "Done" }).click();
   await expect(checklist).toBeHidden();
   await window.reload();
-  await expect(window.getByRole("main").getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(
+    window.getByRole("main").getByRole("heading", { level: 1, name: "Projects" }),
+  ).toBeVisible();
   await expect(checklist).toBeHidden();
 
-  await window
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "Doctor" })
-    .click();
+  await window.getByRole("banner").getByRole("button", { name: "Doctor", exact: true }).click();
+  await expect(
+    window.getByRole("main").getByRole("heading", { level: 1, name: "Doctor" }),
+  ).toBeVisible();
   const doctorRows = window
     .getByRole("main")
     .getByRole("list", { name: "Checks" })

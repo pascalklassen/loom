@@ -8,11 +8,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { addProject, expect, startWorkspace, test } from "./fixtures.ts";
+import { addProject, expect, selectProject, startWorkspace, test } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const workspaceState = (page: Page) => page.getByRole("main").getByTestId("workspace-state");
-const places = (page: Page) => page.getByRole("navigation", { name: "Places" });
 
 async function allowWrite(page: Page, file: string) {
   const approval = transcript(page).getByRole("region", { name: "Approval" }).last();
@@ -28,7 +27,7 @@ test("golden journey: prompt, edit, review, note, fix, check, land", async ({
   // Add the Project, with a check that passes only once the note is addressed.
   const path = await repo("golden");
   await addProject(window, path);
-  await places(window).getByRole("link", { name: "golden", exact: true }).click();
+  await selectProject(window, "golden");
   const commands = window.getByRole("form", { name: "Commands" });
   await commands
     .getByRole("textbox", { name: "Check command" })

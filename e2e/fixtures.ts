@@ -9,7 +9,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   _electron,
   chromium,
@@ -18,6 +18,7 @@ import {
   type Browser,
   type BrowserContextOptions,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { makeRepo } from "../apps/server/src/testing/git-repo.ts";
@@ -62,7 +63,7 @@ export const test = base.extend<{
     try {
       const tab = await (await browser.newContext()).newPage();
       await tab.goto(signIn);
-      await tab.waitForURL((url) => url.pathname === "/projects");
+      await tab.waitForURL((url) => url.pathname === "/");
       await use(tab);
     } finally {
       await browser.close();
@@ -142,7 +143,7 @@ function productionEnv(): Record<string, string> {
 
 /** Opens the ticks diagnostics page, which shows a live stream from the server. */
 export async function openTicks(page: Page): Promise<void> {
-  // Wait for the first load, whose redirect from / would otherwise win.
+  // Wait for the first load, so its own navigation can't follow this one.
   await page.getByTestId("health").waitFor();
   await page.goto(new URL("/ticks?rate=5", page.url()).href);
   await page.getByRole("heading", { name: "Ticks" }).waitFor();
@@ -165,40 +166,67 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
   return pid;
 }
 
-/** Adds a Project by typing its path on the Projects page, as a browser does. */
-export async function addProject(page: Page, path: string): Promise<void> {
-  await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "Projects" })
-    .click();
-  const form = page.getByRole("form", { name: "Add a Project" });
-  await form.getByRole("textbox").fill(path);
-  await form.getByRole("button", { name: "Add" }).click();
-  await page.getByRole("list", { name: "Projects" }).getByText(path).waitFor();
+/**
+ * The workspace tree. The older pages (a Chat, Projects, Needs you) have none,
+ * so from one of them the wordmark leads back to the workbench first.
+ */
+export async function workspaceTree(page: Page): Promise<Locator> {
+  const tree = page.getByRole("navigation", { name: "Workspaces" });
+  if (!(await tree.isVisible())) {
+    await page.getByRole("banner").getByRole("link", { name: "Loom", exact: true }).click();
+  }
+  await tree.waitFor();
+  return tree;
 }
 
-/** Starts a Chat on a Project's page with its first message, and waits for the Chat to open. */
-export async function startChat(page: Page, projectName: string, text: string): Promise<void> {
+/** A Project's link in `tree`; its name goes on with how many Workspaces it has. */
+export function projectLink(tree: Locator, name: string): Locator {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return tree.getByRole("link", { name: new RegExp(`^${escaped}(?![\\w-])`) });
+}
+
+/** Adds a Project from the workspace tree by typing its path, as a browser does. */
+export async function addProject(page: Page, path: string): Promise<void> {
+  const tree = await workspaceTree(page);
+  // An empty tree offers a second "Add a Project" button; either opens the dialog.
+  await tree.getByRole("button", { name: "Add a Project" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Add a Project" });
+  const form = dialog.getByRole("form", { name: "Add a Project" });
+  await form.getByRole("textbox").fill(path);
+  await form.getByRole("button", { name: "Add" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await projectLink(tree, basename(path)).waitFor();
+}
+
+/** Selects a Project in the workspace tree, which opens its Chats and Commands. */
+export async function selectProject(page: Page, projectName: string): Promise<void> {
+  await projectLink(await workspaceTree(page), projectName).click();
   await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: projectName, exact: true })
-    .click();
-  const form = page.getByRole("form", { name: "Start a Chat" });
+    .getByRole("main")
+    .getByRole("heading", { level: 1, name: projectName, exact: true })
+    .waitFor();
+}
+
+/** Starts a Chat in a Project with its first message, and waits for the Chat to open. */
+export async function startChat(page: Page, projectName: string, text: string): Promise<void> {
+  await selectProject(page, projectName);
+  const form = page.getByRole("main").getByRole("form", { name: "Start a Chat" });
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
   await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
 }
 
-/** Starts a workspace on a Project's page with its first message, and waits for the workspace to open. */
+/** Starts a workspace from the workspace tree with its first message, and waits for it to open. */
 export async function startWorkspace(page: Page, projectName: string, text: string): Promise<void> {
-  await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: projectName, exact: true })
-    .click();
-  const form = page.getByRole("form", { name: "Start a workspace" });
+  const tree = await workspaceTree(page);
+  await tree.getByRole("button", { name: `New workspace in ${projectName}`, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `New workspace in ${projectName}` });
+  const form = dialog.getByRole("form", { name: "Start a workspace" });
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
-  await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}$/);
+  // The workbench may name the active tab after it in the URL.
+  await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}(\?|$)/);
+  await dialog.waitFor({ state: "hidden" });
 }
 
 /**
@@ -229,6 +257,6 @@ export async function openBrowserTab(
   const browser = await chromium.launch();
   const tab = await (await browser.newContext(context)).newPage();
   await tab.goto(url);
-  await tab.waitForURL((u) => u.pathname === "/projects");
+  await tab.waitForURL((u) => u.pathname === "/");
   return { browser, tab };
 }

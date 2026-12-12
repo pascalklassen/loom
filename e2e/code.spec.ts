@@ -46,7 +46,7 @@ test("code views load under the CSP and share their colours", async ({ window })
   window.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await expect(window.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Projects");
+  await expect(window.getByRole("navigation", { name: "Workspaces" })).toBeVisible();
   await expect.poll(() => window.evaluate("document.hasFocus()")).toBe(true);
   await window.evaluate(`
     globalThis.cspViolations = [];

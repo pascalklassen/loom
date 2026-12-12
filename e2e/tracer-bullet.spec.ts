@@ -67,7 +67,7 @@ test("Open in browser signs a browser in to the same ticking page, once", async 
   try {
     const tab = await (await browser.newContext()).newPage();
     await tab.goto(url);
-    await tab.waitForURL((u) => u.pathname === "/projects");
+    await tab.waitForURL((u) => u.pathname === "/");
     await expect(tab.getByTestId("health")).toHaveText(/ok/);
     await openTicks(tab);
     const first = await tickCount(tab);

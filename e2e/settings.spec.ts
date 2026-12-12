@@ -2,22 +2,29 @@
 // shows in the other, and everything survives a restart.
 
 import type { Page } from "@playwright/test";
-import { addProject, desktopWindow, expect, launchApp, openBrowserTab, test } from "./fixtures.ts";
+import {
+  addProject,
+  desktopWindow,
+  expect,
+  launchApp,
+  openBrowserTab,
+  test,
+  workspaceTree,
+} from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
-const heading = (page: Page) => page.getByRole("main").getByRole("heading", { level: 1 });
+const settingsHeading = (page: Page) =>
+  page.getByRole("main").getByRole("heading", { level: 1, name: "Settings", exact: true });
 const themeButton = (page: Page, name: string) =>
   page.getByRole("group", { name: "Theme" }).getByRole("button", { name });
 const html = (page: Page) => page.locator("html");
-const sidebarProjects = (page: Page) =>
-  page.getByRole("navigation", { name: "Places" }).getByRole("link", { name: /^(older|newer)$/ });
+/** The Projects in the workspace tree, in its order. */
+const treeProjects = async (page: Page) =>
+  (await workspaceTree(page)).getByRole("link", { name: /^(older|newer)\b/ });
 
 async function openSettings(page: Page) {
-  await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "Settings" })
-    .click();
-  await expect(heading(page)).toHaveText("Settings");
+  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(settingsHeading(page)).toBeVisible();
 }
 
 test("changing the theme in one client changes it in the other", async ({ app, window }) => {
@@ -46,8 +53,14 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
   const window = await desktopWindow(first);
   await addProject(window, await repo("older"));
   await addProject(window, await repo("newer"));
+  // The order is set on the Projects page.
+  await (await workspaceTree(window)).getByRole("link", { name: "Manage Projects" }).click();
   await window.getByRole("button", { name: "Move newer up" }).click();
-  await expect(sidebarProjects(window)).toHaveText(["newer", "older"]);
+  await expect(window.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText([
+    /^newer/,
+    /^older/,
+  ]);
+  await expect(await treeProjects(window)).toHaveText([/^newer/, /^older/]);
 
   await openSettings(window);
   await themeButton(window, "Soft dark").click();
@@ -62,10 +75,10 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
   try {
     const again = await desktopWindow(second);
     await expect(html(again)).toHaveClass(/\bdark\b/);
-    await expect(sidebarProjects(again)).toHaveText(["newer", "older"]);
+    await expect(await treeProjects(again)).toHaveText([/^newer/, /^older/]);
     await expect.poll(() => again.evaluate("document.hasFocus()")).toBe(true);
     await again.keyboard.press(`${mod}+Shift+S`);
-    await expect(heading(again)).toHaveText("Settings");
+    await expect(settingsHeading(again)).toBeVisible();
   } finally {
     await second.close();
   }

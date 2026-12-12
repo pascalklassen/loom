@@ -169,7 +169,11 @@ const interruptedEntries: TranscriptEntry[] = [
 /** What the working sample thread holds: a turn under way, an edit done and a tool still running. */
 const workingEntries: TranscriptEntry[] = (
   [
-    { type: "user-message", text: "Make the thread view fit a phone." },
+    {
+      type: "user-message",
+      text: "Make the thread view fit a phone.",
+      images: ["phone-thread.png"],
+    },
     { type: "turn-started" },
     {
       type: "text",

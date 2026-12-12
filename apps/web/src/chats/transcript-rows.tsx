@@ -11,6 +11,7 @@ import {
   CircleSlash,
   CircleX,
   FileDiff,
+  Image as ImageIcon,
   LoaderCircle,
   Wrench,
 } from "lucide-react";
@@ -35,6 +36,12 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
       return (
         <div className="ml-auto max-w-[85%] rounded-lg bg-muted px-3 py-2 text-row whitespace-pre-wrap">
           {row.text}
+          {row.images.length > 0 && (
+            <p className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
+              <ImageIcon aria-hidden className="size-3 shrink-0" />
+              {row.images.length === 1 ? "Image" : "Images"}: {row.images.join(", ")}
+            </p>
+          )}
         </div>
       );
     case "text":

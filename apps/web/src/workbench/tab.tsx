@@ -5,7 +5,7 @@
 // menu key (Shift+F10) on the focused tab. A dot marks a file with a draft,
 // and closing it asks first. A file's tab carries its git status letter (plan
 // step 8.9). The menu also does what dragging a tab does: split it off, join
-// another group, move it along the strip.
+// another group, move it along the strip, add it to the agent's context.
 
 import {
   ContextMenu,
@@ -19,10 +19,14 @@ import {
 } from "@loom/ui/components/context-menu";
 import { cn } from "@loom/ui/lib/class-names";
 import type { DockviewApi, IDockviewPanel, IDockviewPanelHeaderProps } from "dockview-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { gitBadgeWords, GitStatusBadge } from "../git/git-badge.tsx";
 import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
+import { chipOfTab } from "../chats/context-chips.ts";
+import { diffSideOf } from "../chats/context-drop.ts";
+import { addToAgentContext } from "./agent-context.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
 import {
   canSplit,
@@ -173,8 +177,11 @@ function TabMenuItems({
   containerApi: DockviewApi;
 }) {
   const closeTabs = useCloseTabs();
+  const queryClient = useQueryClient();
+  const { workspaceId } = useWorkbenchPlace();
   if (!panel) return null;
   const own = panelParamsOf(panel.params);
+  const chip = own ? chipOfTab(own, diffSideOf(queryClient, workspaceId)) : null;
   const others = otherTabs(panel);
   const toTheRight = tabsToTheRight(panel);
   const pinned = own?.pinned === true;
@@ -233,6 +240,14 @@ function TabMenuItems({
       >
         {focused ? "Leave focus" : "Focus group"}
       </ContextMenuItem>
+      {chip && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => addToAgentContext([chip])}>
+            Add to agent context
+          </ContextMenuItem>
+        </>
+      )}
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => void closeTabs([panel])}>Close</ContextMenuItem>
       <ContextMenuItem disabled={others.length === 0} onSelect={() => void closeTabs(others)}>

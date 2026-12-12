@@ -5,17 +5,30 @@
 // active file. Moves inside the tree are refused until files can be changed
 // from it. A Workspace's files carry their git status (plan step 8.9): the
 // tree draws M, U and A itself, and Loom adds ! for a conflict, which it
-// doesn't know.
+// doesn't know. A file drags into the layout or onto the agent composer, and
+// its menu does the same (plan step 8.14).
 
 import type { CheckoutRef, GitStatus } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
 import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
 import { ChevronsDownUp, LocateFixed, Search } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
-import { useGitStatus } from "../git/git-query.ts";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@loom/ui/components/context-menu";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { chipOfPath } from "../chats/context-chips.ts";
+import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
+import { addToAgentContext } from "../workbench/agent-context.ts";
+import { useDockApi } from "../workbench/dock-api.ts";
+import { openToTheSide } from "../workbench/docking.ts";
+import { markPathDrag } from "../workbench/drops.ts";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
@@ -59,17 +72,27 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
   if (tree.isError) {
     return <Note>The files couldn't be read. {tree.error.message}</Note>;
   }
-  return <Tree name={name ?? "Files"} paths={tree.data.paths} status={status.data} />;
+  return (
+    <Tree
+      name={name ?? "Files"}
+      paths={tree.data.paths}
+      status={status.data}
+      changes={"workspaceId" in checkout}
+    />
+  );
 }
 
 function Tree({
   name,
   paths,
   status,
+  changes,
 }: {
   name: string;
   paths: readonly string[];
   status: GitStatus | undefined;
+  /** The checkout is a Workspace's, whose files have diffs. */
+  changes: boolean;
 }) {
   const openTab = useTabOpener();
   const activeTab = useActiveTab();
@@ -133,13 +156,24 @@ function Tree({
       const path = filePathOf(event);
       if (path) opener.current({ kind: "file", path });
     };
+    // A file's drag carries Loom's type beside the tree's own: dragstart crosses the
+    // shadow boundary with the same dataTransfer (docs/decisions/ui-and-editor.md).
+    const onDragStart = (event: DragEvent) => {
+      const path = filePathOf(event);
+      if (path) markPathDrag(event, path);
+    };
     element.addEventListener("click", onClick);
     element.addEventListener("dblclick", onDoubleClick);
+    element.addEventListener("dragstart", onDragStart);
     return () => {
       element.removeEventListener("click", onClick);
       element.removeEventListener("dblclick", onDoubleClick);
+      element.removeEventListener("dragstart", onDragStart);
     };
   }, []);
+
+  // The file a menu was opened on; nothing opens one on a folder.
+  const [menuPath, setMenuPath] = useState<string | null>(null);
 
   const collapseAll = () => {
     for (const folder of foldersOf(paths)) {
@@ -184,12 +218,65 @@ function Tree({
           <ChevronsDownUp />
         </Button>
       </div>
-      {/* Clicks from inside the tree's shadow root reach this wrapper, retargeted. */}
-      <div ref={host} className="flex min-h-0 flex-1 flex-col">
-        <TreeView model={model} className="block min-h-0 flex-1" />
-      </div>
+      <ContextMenu onOpenChange={(open) => !open && setMenuPath(null)}>
+        <ContextMenuTrigger asChild>
+          {/* Clicks from inside the tree's shadow root reach this wrapper, retargeted. */}
+          <div
+            ref={host}
+            className="flex min-h-0 flex-1 flex-col"
+            onContextMenu={(event) => {
+              const path = filePathOf(event.nativeEvent);
+              // A folder's row, or no row, has no menu.
+              if (!path) event.preventDefault();
+              else setMenuPath(path);
+            }}
+          >
+            <TreeView model={model} className="block min-h-0 flex-1" />
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent aria-label={menuPath ? `${nameOf(menuPath)} menu` : "File menu"}>
+          {menuPath && (
+            <FileMenuItems
+              path={menuPath}
+              changed={changes && gitBadgeOf(status, menuPath) !== null}
+            />
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
     </>
   );
+}
+
+/**
+ * A tree file's menu (docs/decisions/ui-and-editor.md, Context chips): what
+ * dragging it does, by menu. Open keeps the tab; Open to the side puts it in a
+ * new group beside the editor; View diff opens its change; Add to agent
+ * context makes it a chip on the Agent panel's composer.
+ */
+function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
+  const openTab = useTabOpener();
+  const api = useDockApi((state) => state.api);
+  return (
+    <>
+      <ContextMenuItem onSelect={() => openTab({ kind: "file", path })}>Open</ContextMenuItem>
+      {api && (
+        <ContextMenuItem onSelect={() => openToTheSide(api, { kind: "file", path })}>
+          Open to the side
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem disabled={!changed} onSelect={() => openTab({ kind: "diff", path })}>
+        View diff
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onSelect={() => addToAgentContext([chipOfPath(path)])}>
+        Add to agent context
+      </ContextMenuItem>
+    </>
+  );
+}
+
+function nameOf(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 const conflictTitle = "Git status: conflicted";

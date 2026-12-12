@@ -11,6 +11,10 @@ import {
 } from "../workbench/place.ts";
 import { TabOpenerContext } from "../workbench/tab-opener.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
+import { mixedStatus, seedGit } from "../git/git-samples.ts";
+import { loomPathType } from "../workbench/drops.ts";
+import { seedCheckoutFiles } from "./file-samples.ts";
 import { FilesPanel } from "./files-panel.tsx";
 
 /** What the panel asks the workbench to open. */
@@ -192,5 +196,123 @@ export const WorktreeNotReady = meta.story({
   }),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/once the Workspace's Worktree is ready/)).toBeVisible();
+  },
+});
+
+/** The tree inside its shadow root, as elements: a row by its path. */
+async function rowOf(canvasElement: HTMLElement, path: string): Promise<HTMLElement> {
+  await treeIn(canvasElement);
+  const row = canvasElement
+    .querySelector("file-tree-container")
+    ?.shadowRoot?.querySelector<HTMLElement>(`[data-item-path="${path}"]`);
+  if (!row) throw new Error(`No row for ${path}`);
+  return row;
+}
+
+/** Right-clicks a row, as the pointer does inside the tree's shadow root; answers the menu. */
+async function menuOf(canvasElement: HTMLElement, path: string) {
+  const row = await rowOf(canvasElement, path);
+  const box = row.getBoundingClientRect();
+  row.dispatchEvent(
+    new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: 2,
+      clientX: box.left + 10,
+      clientY: box.top + 5,
+    }),
+  );
+  return within(canvasElement.ownerDocument.body).findByRole("menu");
+}
+
+/** Starts a drag on a row and ends it where it began, so the tree leaves its drag state. */
+function dragOnce(row: Element, dataTransfer: DataTransfer) {
+  for (const type of ["dragstart", "dragend"]) {
+    row.dispatchEvent(new DragEvent(type, { bubbles: true, composed: true, dataTransfer }));
+  }
+}
+
+/**
+ * A file dragged from the tree carries its path as Loom's type, so the
+ * layout and the composer take it; a folder's drag carries none.
+ */
+export const DraggingAFile = meta.story({
+  ...at({ place: loom }),
+  play: async ({ canvasElement }) => {
+    const file = new DataTransfer();
+    dragOnce(await rowOf(canvasElement, "README.md"), file);
+    await expect(file.getData(loomPathType)).toBe("README.md");
+
+    const folder = new DataTransfer();
+    const folderRow = canvasElement
+      .querySelector("file-tree-container")
+      ?.shadowRoot?.querySelector('[data-item-type="folder"]');
+    await expect(folderRow).toBeTruthy();
+    dragOnce(folderRow!, folder);
+    await expect(folder.types).not.toContain(loomPathType);
+  },
+});
+
+/**
+ * A file's menu: Open keeps its tab; View diff is withheld in a main
+ * checkout, which has no changes; Add to agent context waits for the Agent
+ * panel's composer when none shows.
+ */
+export const AFilesMenu = meta.story({
+  ...at({ place: loom }),
+  beforeEach: () => {
+    useComposerStore.setState({ chips: {}, waiting: [], agentComposer: null });
+    return () => useComposerStore.setState({ chips: {}, waiting: [], agentComposer: null });
+  },
+  play: async ({ canvasElement }) => {
+    let menu = await menuOf(canvasElement, "README.md");
+    await expect(menu).toHaveAccessibleName("README.md menu");
+    await expect(within(menu).getByRole("menuitem", { name: "View diff" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    // Without the docked workbench there is no side to open to.
+    await expect(within(menu).queryByRole("menuitem", { name: "Open to the side" })).toBeNull();
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Open" }));
+    await expect(openTab).toHaveBeenCalledWith({ kind: "file", path: "README.md" });
+
+    menu = await menuOf(canvasElement, "README.md");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));
+    await expect(useComposerStore.getState().waiting).toEqual([
+      { kind: "file", path: "README.md" },
+    ]);
+  },
+});
+
+const open: Workspace = {
+  ...settingUp,
+  id: "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+  title: "Count lines faster",
+  state: "open",
+  worktree: {
+    path: "D:\\loom-worktrees\\loom\\count-lines-faster",
+    branch: "loom/count-lines-faster",
+    baseBranch: "main",
+    branchKept: null,
+    notes: [],
+  },
+};
+
+/** In a Workspace, a changed file's menu opens its diff. */
+export const AChangedFilesMenu = meta.story({
+  ...at({
+    place: { projectId: "loom", workspaceId: open.id, threadId: null },
+    workspaces: [open],
+  }),
+  beforeEach: ({ loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    seedCheckoutFiles(queryClient, { workspaceId: open.id });
+    seedGit(queryClient, open.id, mixedStatus);
+  },
+  play: async ({ canvasElement }) => {
+    const menu = await menuOf(canvasElement, "README.md");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "View diff" }));
+    await expect(openTab).toHaveBeenCalledWith({ kind: "diff", path: "README.md" });
   },
 });

@@ -61,7 +61,11 @@ function OpenFile({ checkout, path }: { checkout: CheckoutRef; path: string }) {
       }
     >
       {/* The checkout in the model's path keeps two checkouts' copies of a file apart. */}
-      <FileView path={`${checkoutKey(checkout)}/${path}`} code={file.data.content ?? ""} />
+      <FileView
+        path={`${checkoutKey(checkout)}/${path}`}
+        code={file.data.content ?? ""}
+        contextPath={path}
+      />
     </Framed>
   );
 }
@@ -128,6 +132,7 @@ function WorkspaceFile({
           path={model}
           code={draft?.content ?? file.content ?? ""}
           onChange={savable ? edit : undefined}
+          contextPath={path}
         />
       )}
     </Framed>

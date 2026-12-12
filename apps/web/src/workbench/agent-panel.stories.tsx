@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { expect, waitFor } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions, sampleThreads, sampleWorkspaceId } from "../chats/chat-samples.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -236,5 +237,46 @@ export const NothingChosen = meta.story({
   ...at({}),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/Choose a Workspace or a Project/)).toBeVisible();
+  },
+});
+
+/**
+ * Context chips on the composer, one of each kind: files, lines, a staged
+ * change, images and a file from the computer. Each can be removed before
+ * sending; dropping a tab or a file here, or a menu's "Add to agent context",
+ * adds them (context-drops.stories.tsx).
+ */
+export const ContextChips = meta.story({
+  ...at({ projectId: "loom", workspaceId: workspace.id }),
+  beforeEach: () => {
+    useComposerStore.setState({
+      chips: {
+        [working.id]: [
+          { kind: "file", path: "apps/web/src/chats/composer.tsx" },
+          { kind: "lines", path: "apps/web/src/chats/thread-view.tsx", start: 12, end: 30 },
+          { kind: "diff", path: "README.md", side: "staged" },
+          { kind: "image", path: "docs/screenshots/phone.png" },
+          { kind: "attached", name: "spec.pdf", path: "C:\\Users\\me\\Desktop\\spec.pdf" },
+        ],
+      },
+    });
+    return () => useComposerStore.setState({ chips: {}, waiting: [], agentComposer: null });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const chips = await canvas.findByRole("list", { name: "Context" });
+    const labels = () => [...chips.querySelectorAll("li")].map((chip) => chip.textContent);
+    await expect(labels()).toEqual([
+      "composer.tsx",
+      "thread-view.tsx:12–30",
+      "README.md · staged changes",
+      "phone.png",
+      "spec.pdf",
+    ]);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Remove README.md · staged changes" }),
+    );
+    await expect(labels()).not.toContain("README.md · staged changes");
+    // Files from the computer can be picked as well as dropped.
+    await expect(canvas.getByRole("button", { name: "Attach files" })).toBeVisible();
   },
 });

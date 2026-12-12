@@ -31,7 +31,13 @@ import {
 } from "./dock.ts";
 import { useDockApi } from "./dock-api.ts";
 import { equalizeAt, leaveFocus } from "./docking.ts";
-import { acceptUnhandledDrag, dropIntoLayout, markGroupDrag, markTabDrag } from "./drops.ts";
+import {
+  acceptUnhandledDrag,
+  dropIntoLayout,
+  keepOffOwnDrops,
+  markGroupDrag,
+  markTabDrag,
+} from "./drops.ts";
 import { GroupActions, GroupGrip } from "./group-header.tsx";
 import { LayoutMenu } from "./layout-menu.tsx";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
@@ -176,6 +182,7 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
       api.onWillDragPanel(({ nativeEvent, panel }) => markTabDrag(nativeEvent, panel)),
       api.onWillDragGroup(({ nativeEvent, group }) => markGroupDrag(nativeEvent, group)),
       api.onUnhandledDragOver(acceptUnhandledDrag),
+      api.onWillShowOverlay(keepOffOwnDrops),
       api.onDidActivePanelChange(({ panel }) => {
         if (state.applying) return;
         const params = panelParamsOf(panel?.params);

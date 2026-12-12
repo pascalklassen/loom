@@ -4,7 +4,10 @@
 // does has one of these as its menu equivalent; keyboard actions can call them
 // too. dockview's free core does the moving; Loom decides what each one means.
 
+import type { PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, Position } from "dockview-react";
+import { groupFor } from "./dock.ts";
+import { panelId, panelTitle } from "./panel-kinds.ts";
 
 /** Where a group lies from another, as the menus say it. */
 export type Side = "left" | "right" | "up" | "down";
@@ -152,4 +155,26 @@ function dragDivider(sash: HTMLElement, across: "x" | "y", by: number): void {
   const end = across === "x" ? at(by, 0) : at(0, by);
   document.dispatchEvent(new PointerEvent("pointermove", end));
   document.dispatchEvent(new PointerEvent("pointerup", end));
+}
+
+/**
+ * Opens a tab beside the main area's active group, in a new group on its
+ * right: a tree file's "Open to the side". A tab open already moves there,
+ * unless it is the only tab of its group.
+ */
+export function openToTheSide(api: DockviewApi, params: PanelParams): void {
+  const existing = api.getPanel(panelId(params));
+  if (existing) {
+    if (canSplit(existing)) splitTab(existing, "right");
+    existing.api.setActive();
+    return;
+  }
+  const group = groupFor(api, "main");
+  api.addPanel({
+    id: panelId(params),
+    component: params.kind,
+    title: panelTitle(params),
+    params,
+    position: group ? { referenceGroup: group, direction: "right" } : { direction: "right" },
+  });
 }

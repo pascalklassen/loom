@@ -10,7 +10,8 @@ reasons are in `docs/decisions/ui-and-editor.md`.
 Pick a role, never a colour. Each surface token comes with its `-foreground`.
 The palette is Relay's (`docs/decisions/ui-and-editor.md`, Palette): cool
 neutral surfaces a step apart, hairline lines, and one periwinkle accent used
-as a mark, not a fill. Light stays on One Light until plan step 8.2.
+as a mark, not a fill. Light keeps dark's order of depth: the page is the
+brightest surface, and the frame around it greys a step at a time.
 
 | Role | Tokens | For |
 |---|---|---|

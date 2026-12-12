@@ -67,12 +67,14 @@ function pairs(theme: Map<string, LinearRgb>): [text: string, surface: string][]
   const onSurfaces = surfaceText.flatMap((text) =>
     textSurfaces.map((surface): [string, string] => [text, surface]),
   );
-  // Links sit in content, never in the chrome or the side areas.
-  const links = ["background", "card", "popover"].map((surface): [string, string] => [
-    "link",
-    surface,
-  ]);
-  return [...partnered, ...onSurfaces, ...links, ["muted-foreground", "accent"]];
+  // Links (and the mark) may sit anywhere: in content, the side areas and the chrome.
+  const links = textSurfaces.map((surface): [string, string] => ["link", surface]);
+  // Captions in a hovered or selected row, in the content and in the side areas.
+  const onRows: [string, string][] = [
+    ["muted-foreground", "accent"],
+    ["muted-foreground", "sidebar-accent"],
+  ];
+  return [...partnered, ...onSurfaces, ...links, ...onRows];
 }
 
 describe.each(Object.entries(values))("%s theme", (name, theme) => {

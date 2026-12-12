@@ -60,39 +60,40 @@ export const textRoles = [
 ] as const satisfies readonly (keyof SyntaxPalette)[];
 
 /**
- * Light: One Light's syntax colours. Dark: Relay's code colours
- * (docs/decisions/ui-and-editor.md, "Palette"): keywords in periwinkle,
- * functions in sand, types in sky blue, strings in sage, numbers in apricot,
- * comments in grey italic. Each is nudged in lightness only where it was under
- * 5.5:1 on Loom's background; the source hex is beside it. The headroom over
- * AA (4.5:1) is what lets a diff's fills sit behind code and keep every colour
+ * Both themes take Relay's code colours (docs/decisions/ui-and-editor.md,
+ * "Palette"): keywords in periwinkle-violet, functions in sand, types in sky
+ * blue, strings in sage, numbers in apricot, comments in grey italic. Dark
+ * uses Relay's values, each nudged in lightness only where it was under 5.5:1
+ * on Loom's background; the source hex is beside it. Light keeps the same
+ * hues, taken deep enough for 5.5:1 on the white page. The headroom over AA
+ * (4.5:1) is what lets a diff's fills sit behind code and keep every colour
  * at AA.
  */
 export const syntaxPalettes: Record<"light" | "dark", SyntaxPalette> = {
   light: {
-    background: "oklch(0.985 0 0)",
-    foreground: "oklch(0.35 0.014 274.5)",
-    mutedForeground: "oklch(0.508 0.016 272.5)",
-    border: "oklch(0.892 0 0)",
+    background: "oklch(0.995 0.001 271)",
+    foreground: "oklch(0.37 0.012 272)",
+    mutedForeground: "oklch(0.49 0.014 271)",
+    border: "oklch(0.885 0.006 271)",
     popover: "oklch(1 0 0)",
-    muted: "oklch(0.955 0 0)",
-    comment: "oklch(0.51 0.009 278.6)", // #a0a1a7, darkened
-    keyword: "oklch(0.524 0.211 328.8)", // #a626a4
-    string: "oklch(0.496 0.142 143.5)", // #50a14f, darkened
-    number: "oklch(0.514 0.116 76.9)", // #986801, darkened
-    function: "oklch(0.519 0.193 263.2)", // #4078f2, darkened
-    type: "oklch(0.514 0.138 76.2)", // #c18401, darkened
-    property: "oklch(0.531 0.179 28.3)", // #e45649, darkened
-    punctuation: "oklch(0.35 0.014 274.5)", // #383a42
-    regexp: "oklch(0.501 0.127 237.2)", // #0184bc, darkened
-    tag: "oklch(0.531 0.179 28.3)", // #e45649, darkened
-    inserted: "oklch(0.496 0.142 143.5)", // #50a14f, darkened
-    deleted: "oklch(0.531 0.179 28.3)", // #e45649, darkened
-    selection: "oklch(0.53 0.1 168 / 20%)",
-    insertedText: "oklch(0.75 0.15 143 / 16%)",
-    deletedText: "oklch(0.7 0.18 28 / 10%)",
-    insertedLine: "oklch(0.8 0.12 143 / 15%)",
-    deletedLine: "oklch(0.75 0.15 28 / 9%)",
+    muted: "oklch(0.965 0.003 271)",
+    comment: "oklch(0.5 0.016 255)",
+    keyword: "oklch(0.5 0.15 304)",
+    string: "oklch(0.49 0.095 157)",
+    number: "oklch(0.5 0.12 55)",
+    function: "oklch(0.48 0.09 82)",
+    type: "oklch(0.49 0.11 242)",
+    property: "oklch(0.37 0.012 272)", // the body text, as Relay's identifiers
+    punctuation: "oklch(0.45 0.015 277)",
+    regexp: "oklch(0.49 0.095 157)", // as strings, like Relay's string escapes
+    tag: "oklch(0.5 0.15 304)",
+    inserted: "oklch(0.49 0.1 155)", // --added
+    deleted: "oklch(0.525 0.165 22)", // --destructive
+    selection: "oklch(0.86 0.06 265 / 45%)",
+    insertedText: "oklch(0.72 0.12 155 / 14%)",
+    deletedText: "oklch(0.7 0.15 22 / 11%)",
+    insertedLine: "oklch(0.8 0.09 155 / 18%)",
+    deletedLine: "oklch(0.78 0.1 22 / 14%)",
   },
   dark: {
     background: "oklch(0.231 0.006 271.2)",

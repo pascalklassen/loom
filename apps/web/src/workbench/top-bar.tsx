@@ -1,5 +1,6 @@
 // The workbench's top bar (Relay): the wordmark and the breadcrumb, Back and
-// Forward, the palette, then Needs you, Doctor, Settings and the area toggles.
+// Forward, the palette, then Needs you, Doctor, Settings, the area toggles
+// and the layout menu.
 
 import type { Project, Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -44,11 +45,14 @@ const areaToggles: { area: ToggledArea; label: string; icon: ReactNode }[] = [
 export function TopBar({
   place,
   areas,
+  layoutMenu,
   menu,
 }: {
   place: WorkbenchPlace;
   /** The area toggles; left out where there are no areas (a phone, an older page). */
   areas?: AreaToggles;
+  /** The layout menu, last; left out where nothing docks. */
+  layoutMenu?: ReactNode;
   /** Shown first, before the wordmark: the phone's menu button. */
   menu?: ReactNode;
 }) {
@@ -139,6 +143,7 @@ export function TopBar({
           ))}
         </div>
       )}
+      {layoutMenu}
     </header>
   );
 }

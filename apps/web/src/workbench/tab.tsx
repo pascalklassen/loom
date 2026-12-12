@@ -4,22 +4,37 @@
 // place of its close button. The menu opens on right-click or the keyboard's
 // menu key (Shift+F10) on the focused tab. A dot marks a file with a draft,
 // and closing it asks first. A file's tab carries its git status letter (plan
-// step 8.9).
+// step 8.9). The menu also does what dragging a tab does: split it off, join
+// another group, move it along the strip.
 
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@loom/ui/components/context-menu";
 import { cn } from "@loom/ui/lib/class-names";
-import type { IDockviewPanel, IDockviewPanelHeaderProps } from "dockview-react";
+import type { DockviewApi, IDockviewPanel, IDockviewPanelHeaderProps } from "dockview-react";
 import { Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { gitBadgeWords, GitStatusBadge } from "../git/git-badge.tsx";
 import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
+import {
+  canSplit,
+  isFocused,
+  joinGroup,
+  moveTabBy,
+  neighbour,
+  sides,
+  splitTab,
+  toggleFocus,
+  type Side,
+} from "./docking.ts";
 import { panelParamsOf } from "./panel-kinds.ts";
 import { useWorkbenchPlace } from "./place.ts";
 import { DraftDot, useTabDraft } from "./tab-draft.tsx";
@@ -132,7 +147,7 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
         </span>
       </ContextMenuTrigger>
       <ContextMenuContent aria-label={`${api.title ?? "Tab"} menu`}>
-        <TabMenuItems panel={panel()} />
+        <TabMenuItems panel={panel()} containerApi={containerApi} />
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -142,14 +157,31 @@ function capitalized(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
+const joinWords: Record<Side, string> = {
+  left: "On the left",
+  right: "On the right",
+  up: "Above",
+  down: "Below",
+};
+
 /** The tab menu's items, read from the group as it is when the menu opens. */
-function TabMenuItems({ panel }: { panel: IDockviewPanel | undefined }) {
+function TabMenuItems({
+  panel,
+  containerApi,
+}: {
+  panel: IDockviewPanel | undefined;
+  containerApi: DockviewApi;
+}) {
   const closeTabs = useCloseTabs();
   if (!panel) return null;
   const own = panelParamsOf(panel.params);
   const others = otherTabs(panel);
   const toTheRight = tabsToTheRight(panel);
   const pinned = own?.pinned === true;
+  const group = panel.group;
+  const index = group.panels.indexOf(panel);
+  const focused = isFocused(group);
+  const joinable = sides.filter((side) => !focused && neighbour(containerApi, group, side));
   return (
     <>
       <ContextMenuItem onSelect={() => (pinned ? unpinTab(panel) : pinTab(panel))}>
@@ -158,6 +190,49 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel | undefined }) {
       {own?.preview && (
         <ContextMenuItem onSelect={() => keepTab(panel)}>Keep tab open</ContextMenuItem>
       )}
+      <ContextMenuSeparator />
+      <ContextMenuItem disabled={!canSplit(panel)} onSelect={() => splitTab(panel, "right")}>
+        Split right
+      </ContextMenuItem>
+      <ContextMenuItem disabled={!canSplit(panel)} onSelect={() => splitTab(panel, "down")}>
+        Split down
+      </ContextMenuItem>
+      <ContextMenuSub>
+        <ContextMenuSubTrigger disabled={joinable.length === 0}>
+          Move to group
+        </ContextMenuSubTrigger>
+        <ContextMenuSubContent>
+          {sides.map((side) => {
+            const target = joinable.includes(side)
+              ? neighbour(containerApi, group, side)
+              : undefined;
+            return (
+              <ContextMenuItem
+                key={side}
+                disabled={!target}
+                onSelect={() => target && joinGroup(panel, target)}
+              >
+                {joinWords[side]}
+              </ContextMenuItem>
+            );
+          })}
+        </ContextMenuSubContent>
+      </ContextMenuSub>
+      <ContextMenuItem disabled={index <= 0} onSelect={() => moveTabBy(panel, -1)}>
+        Move tab left
+      </ContextMenuItem>
+      <ContextMenuItem
+        disabled={index >= group.panels.length - 1}
+        onSelect={() => moveTabBy(panel, 1)}
+      >
+        Move tab right
+      </ContextMenuItem>
+      <ContextMenuItem
+        disabled={!focused && containerApi.groups.length < 2}
+        onSelect={() => toggleFocus(containerApi, group)}
+      >
+        {focused ? "Leave focus" : "Focus group"}
+      </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => void closeTabs([panel])}>Close</ContextMenuItem>
       <ContextMenuItem disabled={others.length === 0} onSelect={() => void closeTabs(others)}>

@@ -70,6 +70,8 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
+  // The layout menu's named layouts: none saved yet.
+  queryClient.setQueryData(orpc.layout.listNamed.queryKey(), []);
   // Each Project's main checkout, for the workbench's Files panel and file tabs.
   for (const project of sampleProjects) seedCheckoutFiles(queryClient, { projectId: project.id });
   return queryClient;

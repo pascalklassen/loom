@@ -1,17 +1,14 @@
 import type { Session, WorkbenchLayout, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions, sampleThreads } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
-import type { ActionContext } from "../keyboard/actions.ts";
-import { installKeyboardRouter } from "../keyboard/keyboard-router.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
-import { settingsQuery } from "../settings/settings-query.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
@@ -64,37 +61,10 @@ const withWorkspaces = seeded((queryClient) => {
   }
 });
 
-/**
- * The app's shortcuts, as main.tsx installs them, bound to the story's router
- * (the framework puts it on the story context as `tanstackRouter`).
- */
-function KeyboardShortcuts({ router, queryClient }: { router: unknown; queryClient: QueryClient }) {
-  useEffect(
-    () =>
-      installKeyboardRouter(
-        { router } as ActionContext,
-        detectPlatform(),
-        () => queryClient.getQueryData(settingsQuery.queryKey)?.keybindings ?? {},
-      ),
-    [router, queryClient],
-  );
-  return null;
-}
-
 const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
-  decorators: [
-    (Story, context) => (
-      <>
-        <Story />
-        <KeyboardShortcuts
-          router={(context as { tanstackRouter?: unknown }).tanstackRouter}
-          queryClient={context.loaded.queryClient as QueryClient}
-        />
-      </>
-    ),
-  ],
+  decorators: [withKeyboardShortcuts],
   // The open Workspace's stream, so its page shows without a server.
   beforeEach: () =>
     seedWorkspaceStream({ workspace: checkout, output: { setup: "", check: "" }, sessions: [] }),

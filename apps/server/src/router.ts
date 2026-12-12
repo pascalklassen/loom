@@ -209,6 +209,17 @@ export function createRouter({
         layouts.save(input.workspaceId, input.layout);
         return { workspaceId: input.workspaceId };
       }),
+      listNamed: base.layout.listNamed.handler(() => layouts.listNamed()),
+      saveNamed: base.layout.saveNamed.handler(({ input }) => {
+        layouts.saveNamed(input.name, input.layout);
+        return { name: input.name };
+      }),
+      deleteNamed: base.layout.deleteNamed.handler(({ input }) => {
+        if (!layouts.deleteNamed(input.name)) {
+          throw new ORPCError("NOT_FOUND", { message: `There's no layout named ${input.name}` });
+        }
+        return { name: input.name };
+      }),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

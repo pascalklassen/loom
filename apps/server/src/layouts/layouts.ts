@@ -1,8 +1,9 @@
 // Workbench layouts on the server (plan step 8.3, docs/decisions/frontend-state.md):
 // one row per Workspace, replaced whole on each save. The workbench saves
 // debounced and reads a layout when it opens a Workspace, so no stream is needed.
+// Named layouts are rows of their own, keyed by name, for any Workspace.
 
-import { workbenchLayout, type WorkbenchLayout } from "@loom/contract";
+import { workbenchLayout, type NamedLayout, type WorkbenchLayout } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import { WorkspaceError } from "../workspaces/workspaces.ts";
 
@@ -31,13 +32,7 @@ export class Layouts {
       "SELECT layout FROM workspace_layouts WHERE workspace_id = ?",
       workspaceId,
     );
-    if (!row) return null;
-    try {
-      const parsed = workbenchLayout.safeParse(JSON.parse(row.layout));
-      return parsed.success ? parsed.data : null;
-    } catch {
-      return null;
-    }
+    return row ? readable(row.layout) : null;
   }
 
   save(workspaceId: string, layout: WorkbenchLayout): void {
@@ -53,8 +48,53 @@ export class Layouts {
     );
   }
 
+  /** The named layouts, by name; one this build can't read is left out. */
+  listNamed(): NamedLayout[] {
+    const rows = this.#db.all<{ name: string; layout: string; saved_at: number }>(
+      "SELECT name, layout, saved_at FROM named_layouts ORDER BY name",
+    );
+    return rows.flatMap(({ name, layout, saved_at }) => {
+      const read = readable(layout);
+      return read ? [{ name, layout: read, savedAt: saved_at }] : [];
+    });
+  }
+
+  /** Saves `layout` as `name`, replacing a layout of that name. */
+  saveNamed(name: string, layout: WorkbenchLayout): void {
+    this.#db.write((tx) =>
+      tx.run(
+        `INSERT INTO named_layouts (name, layout, saved_at) VALUES (?, ?, ?)
+         ON CONFLICT (name) DO UPDATE SET layout = excluded.layout, saved_at = excluded.saved_at`,
+        name,
+        JSON.stringify(layout),
+        this.#now(),
+      ),
+    );
+  }
+
+  /** Deletes the named layout; false when there is none of that name. */
+  deleteNamed(name: string): boolean {
+    return this.#db.write(
+      (tx) =>
+        tx.get<{ name: string }>(
+          "DELETE FROM named_layouts WHERE name = ? RETURNING name",
+          name,
+        ) !== undefined,
+    );
+  }
+
   #requireWorkspace(id: string): void {
     if (!this.#hasWorkspace(id))
       throw new WorkspaceError("not-found", `There's no workspace ${id}`);
+  }
+}
+
+/** A stored layout, or null when this build can't read it. */
+function readable(json: string): WorkbenchLayout | null {
+  try {
+    const parsed = workbenchLayout.safeParse(JSON.parse(json));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
   }
 }

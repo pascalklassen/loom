@@ -32,6 +32,12 @@ import { WorkspaceTree } from "./workspace-tree.tsx";
 /** What a panel's component gets: its own params; the place comes from context. */
 export interface PanelProps {
   params: PanelParams;
+  /**
+   * Changes the panel's params, which the layout keeps (a markdown tab's
+   * view, an image tab's zoom). Absent without docking (a phone): the panel
+   * keeps such a choice itself.
+   */
+  setParams?: (change: Partial<PanelParams>) => void;
 }
 
 export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps>>> = {
@@ -74,7 +80,10 @@ function PanelHost({ params, api }: IDockviewPanelProps) {
     <div className="h-full min-h-0 overflow-auto bg-background text-foreground">
       <EditorHostContext value={onHostChange}>
         {Component ? (
-          <Component params={own} />
+          <Component
+            params={own}
+            setParams={(change) => api.updateParameters({ ...own, ...change })}
+          />
         ) : (
           <p className="p-4 text-row text-muted-foreground">
             This panel isn't available in this version of Loom.

@@ -42,6 +42,10 @@ export const panelParams = z.object({
   /** A preview tab, which the next preview replaces. */
   preview: z.boolean().optional(),
   pinned: z.boolean().optional(),
+  /** A markdown tab's view: rendered (the default) or its source. */
+  view: z.enum(["rendered", "source"]).optional(),
+  /** An image tab's zoom: fitted to the tab (the default) or a fraction of its actual size. */
+  zoom: z.union([z.literal("fit"), z.number().positive().max(64)]).optional(),
 });
 export type PanelParams = z.infer<typeof panelParams>;
 

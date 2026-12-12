@@ -240,11 +240,11 @@ export const OpeningAnImage = meta.story({
   },
 });
 
-/** A layout that keeps a markdown tab and an image tab, the image active. */
-function layoutWithBothKinds(): WorkbenchLayout {
+/** A layout that keeps a markdown tab and an image tab, the image active, with their views. */
+function layoutWithBothKinds(views: Pick<PanelParams, "view" | "zoom"> = {}): WorkbenchLayout {
   const tabs: PanelParams[] = [
-    { kind: "markdown", path: "README.md" },
-    { kind: "image", path: "logo.png" },
+    { kind: "markdown", path: "README.md", ...(views.view ? { view: views.view } : {}) },
+    { kind: "image", path: "logo.png", ...(views.zoom ? { zoom: views.zoom } : {}) },
   ];
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
   for (const params of [{ kind: "workspaces" } as PanelParams, ...tabs]) {
@@ -294,5 +294,35 @@ export const ReopeningBothKinds = meta.story({
         name: "loom-reimagined",
       }),
     ).toBeVisible();
+  },
+});
+
+/**
+ * A tab's view is in its params: a markdown tab left on its source and an
+ * image left at its actual size reopen that way.
+ */
+export const ReopeningTheirViews = meta.story({
+  ...appAt(`/projects/loom/workspaces/${workspace.id}`),
+  beforeEach: atTheWorkspace(layoutWithBothKinds({ view: "source", zoom: 1 })),
+  play: async ({ canvas, canvasElement }) => {
+    const view = await canvas.findByRole("group", { name: "logo.png" }, slow);
+    await waitFor(() => expect(view).toHaveAttribute("aria-busy", "false"), slow);
+    await expect(canvas.getByRole("button", { name: "Actual size" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(canvas.getByRole("tab", { name: "README.md" }));
+    await expect(await canvas.findByRole("button", { name: "Source" }, slow)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(
+      () =>
+        expect(canvasElement.querySelector('[data-code-surface="file-view"]')).toHaveAttribute(
+          "aria-busy",
+          "false",
+        ),
+      slow,
+    );
   },
 });

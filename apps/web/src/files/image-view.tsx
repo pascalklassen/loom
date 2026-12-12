@@ -23,8 +23,21 @@ interface Size {
 /** The room around the image inside its viewport (`p-4`, both sides). */
 const gutter = 32;
 
-export function ImageView({ src, path }: { src: string; path: string }) {
-  const [zoom, setZoom] = useState<Zoom>("fit");
+export function ImageView({
+  src,
+  path,
+  zoom: given,
+  onZoom,
+}: {
+  src: string;
+  path: string;
+  /** The zoom, when the caller keeps it (an image tab, in its params); else the view keeps its own. */
+  zoom?: Zoom;
+  onZoom?: (zoom: Zoom) => void;
+}) {
+  const [own, setOwn] = useState<Zoom>("fit");
+  const zoom = given ?? own;
+  const setZoom = onZoom ?? setOwn;
   const [natural, setNatural] = useState<Size | null>(null);
   // The address that didn't load: a new one (the file changed) tries again.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);

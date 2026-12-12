@@ -1,28 +1,15 @@
 import type { PanelParams, Session, WorkbenchLayout, Workspace } from "@loom/contract";
-import type { QueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { sampleFilePaths, seedCheckoutFiles } from "../files/file-samples.ts";
-import { routeTree } from "../routeTree.gen.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 import { panelId, panelTitle } from "./panel-kinds.ts";
 
-/**
- * File tabs in the whole workbench (plan phase 8): preview, kept and pinned
- * tabs, the tab menu, deep links and tabs that don't fit. The address is as
- * typed, not a route's typed id (see workbench.stories.tsx).
- */
-function appAt(address: string) {
-  return {
-    parameters: {
-      layout: "fullscreen" as const,
-      tanstack: { router: { route: routeTree, path: address as "/" } },
-    },
-  };
-}
+// File tabs in the whole workbench (plan phase 8), at an address (`appAt`):
+// preview, kept and pinned tabs, the tab menu, deep links and tabs that don't fit.
 
 const idle = sampleSessions[1] as Session;
 
@@ -49,6 +36,7 @@ const busy: Workspace = {
 
 const meta = preview.meta({
   tags: ["ai-generated"],
+  parameters: { layout: "fullscreen" },
   beforeEach: () => seedWorkspaceStream({ workspace: busy, output: { setup: "", check: "" } }),
 });
 
@@ -229,21 +217,16 @@ function crowdedLayout(): WorkbenchLayout {
   };
 }
 
-function withCrowdedWorkspace(
-  Story: () => ReactNode,
-  context: { loaded: Record<string, unknown> },
-) {
-  const queryClient = context.loaded.queryClient as QueryClient;
+const withCrowdedWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
   queryClient.setQueryData(layoutQueryKey(busy.id), crowdedLayout());
   seedCheckoutFiles(queryClient, { workspaceId: busy.id });
-  return <Story />;
-}
+});
 
 /** Tabs that don't fit go into the group's overflow list, which still reaches each of them. */
 export const TabsThatDontFit = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}`),
-  decorators: [withCrowdedWorkspace],
+  beforeEach: withCrowdedWorkspace,
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByRole("tab", { name: ".gitignore" }, slow);
     const overflow = await waitFor(() => {

@@ -71,7 +71,7 @@ export function TopBar({
       <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-thumb"
           aria-label="Back"
           disabled={!canGoBack}
           onClick={() => router.history.back()}
@@ -80,7 +80,7 @@ export function TopBar({
         </Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-thumb"
           aria-label="Forward"
           onClick={() => router.history.forward()}
         >
@@ -98,7 +98,7 @@ export function TopBar({
         </Button>
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon-thumb"
           className="md:hidden"
           aria-label="Search or run a command"
           onClick={() => setPaletteOpen(true)}
@@ -109,7 +109,7 @@ export function TopBar({
       <NeedsYouButton />
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon-thumb"
         aria-label="Doctor"
         onClick={() => openTab(router, "doctor")}
       >
@@ -117,7 +117,7 @@ export function TopBar({
       </Button>
       <Button
         variant="ghost"
-        size="icon-sm"
+        size="icon-thumb"
         aria-label="Settings"
         onClick={() => openTab(router, "settings")}
       >
@@ -129,7 +129,7 @@ export function TopBar({
             <Button
               key={area}
               variant="toggle"
-              size="icon-sm"
+              size="icon-thumb"
               aria-label={label}
               aria-pressed={areas.shown[area]}
               onClick={() => areas.toggle(area)}

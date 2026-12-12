@@ -50,7 +50,7 @@ export function WorkspaceTree() {
         </h2>
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon-xs-thumb"
           aria-label="Add a Project"
           onClick={() => setAdding(true)}
         >
@@ -143,7 +143,7 @@ function NoProjects({ onAdd }: { onAdd: () => void }) {
 }
 
 const rowClasses =
-  "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-row outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground";
+  "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-row pointer-coarse:h-11 outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[status=active]:bg-sidebar-accent data-[status=active]:font-medium data-[status=active]:text-sidebar-accent-foreground";
 
 /** A Project, with the Workspaces that haven't ended, newest first. */
 function ProjectNode({
@@ -166,7 +166,7 @@ function ProjectNode({
       <div className="group/project flex items-center">
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon-xs-thumb"
           aria-label={`${folded ? "Show" : "Hide"} ${project.name}'s Workspaces`}
           aria-expanded={!folded}
           aria-controls={workspaces.length > 0 ? listId : undefined}
@@ -191,7 +191,7 @@ function ProjectNode({
         </Link>
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon-xs-thumb"
           aria-label={`New workspace in ${project.name}`}
           onClick={() => onStart(project)}
         >

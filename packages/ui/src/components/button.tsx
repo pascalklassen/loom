@@ -51,6 +51,15 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
+        // The top bar's icon buttons and the phone's Tab menu
+        // (apps/web/src/workbench/top-bar.tsx, phone-workbench.tsx): `icon-sm`
+        // under a mouse, a thumb's size on a touch screen.
+        "icon-thumb":
+          "size-7 rounded-[min(var(--radius-md),12px)] pointer-coarse:size-11 in-data-[slot=button-group]:rounded-lg",
+        // The workspace tree's row buttons (apps/web/src/workbench/workspace-tree.tsx):
+        // `icon-xs` under a mouse, a thumb's size on a touch screen.
+        "icon-xs-thumb":
+          "size-6 rounded-[min(var(--radius-md),10px)] pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-3 pointer-coarse:[&_svg:not([class*='size-'])]:size-4",
       },
     },
     defaultVariants: {

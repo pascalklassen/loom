@@ -144,14 +144,38 @@ export const Sizes = meta.story({
       ))}
       <div className="flex items-center gap-2">
         <span className="w-24 text-2xs text-muted-foreground">icon</span>
-        {(["icon-xs", "icon-sm", "icon", "icon-lg"] as const).map((size) => (
-          <Button key={size} size={size} variant="ghost" aria-label="Delete">
-            <Trash2 />
-          </Button>
-        ))}
+        {(["icon-xs", "icon-sm", "icon", "icon-lg", "icon-xs-thumb", "icon-thumb"] as const).map(
+          (size) => (
+            <Button key={size} size={size} variant="ghost" aria-label="Delete">
+              <Trash2 />
+            </Button>
+          ),
+        )}
       </div>
     </div>
   ),
+});
+
+/**
+ * The thumb sizes: dense under a mouse, as here, and at least 44 px on a
+ * touch screen (their `pointer-coarse:` classes).
+ */
+export const ThumbSizes = meta.story({
+  render: () => (
+    <div className="flex items-center gap-2">
+      <Button size="icon-xs-thumb" variant="ghost" aria-label="Add a Project">
+        <Plus />
+      </Button>
+      <Button size="icon-thumb" variant="ghost" aria-label="Search or run a command">
+        <SearchIcon />
+      </Button>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const thumb = (name: string) => canvas.getByRole("button", { name }).className;
+    await expect(thumb("Add a Project")).toContain("pointer-coarse:size-11");
+    await expect(thumb("Search or run a command")).toContain("pointer-coarse:size-11");
+  },
 });
 
 export const CssCheck = meta.story({

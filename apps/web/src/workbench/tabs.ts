@@ -1,6 +1,6 @@
 // Loom's tab rules on top of dockview (docs/decisions/ui-and-editor.md, Tabs):
 // preview tabs, which the next preview replaces; keeping a tab; pinned tabs,
-// which sit at the front of their group; and the tab menu's closing. dockview
+// which sit at the front of their group; and which tabs the tab menu closes. dockview
 // keeps the tabs; Loom decides what opening, keeping and pinning do to them,
 // and records it in the panel's params, so a stored layout keeps it.
 
@@ -64,28 +64,15 @@ export function isPreview(panel: IDockviewPanel): boolean {
   return panelParamsOf(panel.params)?.preview === true;
 }
 
-/** Closes the group's other tabs; pinned tabs stay. */
-export function closeOtherTabs(panel: IDockviewPanel): void {
-  const closing = panel.group.panels.filter((other) => other !== panel && !isPinned(other));
-  for (const other of closing) other.api.close();
+/** The group's other tabs, which "Close others" closes; pinned tabs stay. */
+export function otherTabs(panel: IDockviewPanel): IDockviewPanel[] {
+  return panel.group.panels.filter((other) => other !== panel && !isPinned(other));
 }
 
-/** Closes the tabs after this one in its group; pinned tabs stay. */
-export function closeTabsToTheRight(panel: IDockviewPanel): void {
+/** The tabs after this one in its group, which "Close to the right" closes; pinned tabs stay. */
+export function tabsToTheRight(panel: IDockviewPanel): IDockviewPanel[] {
   const panels = panel.group.panels;
-  const closing = panels.slice(panels.indexOf(panel) + 1).filter((other) => !isPinned(other));
-  for (const other of closing) other.api.close();
-}
-
-/** Whether closing to the right would close anything. */
-export function hasTabsToTheRight(panel: IDockviewPanel): boolean {
-  const panels = panel.group.panels;
-  return panels.slice(panels.indexOf(panel) + 1).some((other) => !isPinned(other));
-}
-
-/** Whether closing the others would close anything. */
-export function hasOtherTabs(panel: IDockviewPanel): boolean {
-  return panel.group.panels.some((other) => other !== panel && !isPinned(other));
+  return panels.slice(panels.indexOf(panel) + 1).filter((other) => !isPinned(other));
 }
 
 function pinnedOf(group: DockviewGroupPanel): IDockviewPanel[] {

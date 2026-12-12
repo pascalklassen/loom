@@ -3,6 +3,7 @@
 // `keybindings` setting overrides shortcuts by `id`.
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
+import { activeFile, saveDraft } from "../files/save-file.ts";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
@@ -53,6 +54,21 @@ export const actions: readonly Action[] = [
     group: null,
     shortcuts: everywhere("Mod+Comma"),
     run: ({ router }) => openTab(router, "settings"),
+  },
+  {
+    id: "file.save",
+    title: "Save the file",
+    group: null,
+    // Relay's chord (docs/decisions/ui-and-editor.md, Keyboard).
+    shortcuts: everywhere("Mod+S"),
+    // Where the active tab is a Workspace's file; a main checkout's files are read-only.
+    available: ({ router }) => activeFile(router) !== null,
+    run: ({ router }) => {
+      const file = activeFile(router);
+      if (file) {
+        void saveDraft(router.options.context.queryClient, file.workspaceId, file.path);
+      }
+    },
   },
   {
     id: "view.agent",

@@ -9,6 +9,7 @@ import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from "dockvi
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
 import { useFileEvents } from "../files/file-events.ts";
+import { ClosePrompt } from "./close-tabs.tsx";
 import {
   applyDefaultLayout,
   areaShown,
@@ -221,6 +222,7 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
         </TabOpenerContext>
       </main>
       <StatusBar place={place} />
+      <ClosePrompt />
     </div>
   );
 }

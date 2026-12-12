@@ -4,6 +4,8 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
+import { draftKey, useDrafts } from "../files/drafts.ts";
+import { peekMonaco } from "../code/monaco.ts";
 import { applyFileChanges } from "../files/file-events.ts";
 import { sampleFilePaths, seedCheckoutFiles } from "../files/file-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -11,7 +13,9 @@ import { layoutQueryKey } from "./layout-query.ts";
 import { panelId, panelTitle } from "./panel-kinds.ts";
 
 // File tabs in the whole workbench (plan phase 8), at an address (`appAt`):
-// preview, kept and pinned tabs, the tab menu, deep links and tabs that don't fit.
+// preview, kept and pinned tabs, the tab menu, deep links and tabs that don't
+// fit; drafts, the "Changed on disk" bar, the close prompt and a main
+// checkout's read-only files.
 
 const idle = sampleSessions[1] as Session;
 
@@ -39,7 +43,15 @@ const busy: Workspace = {
 const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
-  beforeEach: () => seedWorkspaceStream({ workspace: busy, output: { setup: "", check: "" } }),
+  beforeEach: () => {
+    // Drafts persist in the browser: each story starts without any and leaves none.
+    useDrafts.setState({ drafts: {} });
+    const unseed = seedWorkspaceStream({ workspace: busy, output: { setup: "", check: "" } });
+    return () => {
+      unseed();
+      useDrafts.setState({ drafts: {} });
+    };
+  },
 });
 
 const slow = { timeout: 5000 };
@@ -297,5 +309,149 @@ export const DeletedWhileOpen = meta.story({
     await waitFor(() => expect(tree.queryByRole("treeitem", { name: "app.ts" })).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "Close the tab" }));
     await waitFor(() => expect(canvas.queryByRole("tab", { name: "app.ts" })).toBeNull());
+  },
+});
+
+/** The hash the sample files read with (`file-samples.ts`): what a draft starts from. */
+const sampleHash = "0".repeat(64);
+const draftText = 'export const app = "loom, edited";\n';
+
+/** The Workspace with its sample files and a draft of src/app.ts that started from `base`. */
+function withDraftOfApp(base: string) {
+  return seeded((queryClient) => {
+    queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
+    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: busy.id });
+    useDrafts.getState().edit(draftKey(busy.id, "src/app.ts"), draftText, base);
+  });
+}
+
+/** The editor's text as Monaco draws it (its lines, without the hidden input). */
+async function editorText(canvasElement: HTMLElement, surface = "file-view"): Promise<string> {
+  return waitFor(() => {
+    const editor = canvasElement.querySelector(`[data-code-surface="${surface}"]`);
+    expect(editor).toHaveAttribute("aria-busy", "false");
+    const lines = [...(editor?.querySelectorAll(".view-lines") ?? [])];
+    // Monaco draws spaces as no-break spaces.
+    return lines
+      .map((line) => line.textContent ?? "")
+      .join("\n")
+      .replaceAll("\u00a0", " ");
+  }, slow);
+}
+
+/** A file with a draft: its tab has a dot and says "Unsaved changes"; the editor shows the draft. */
+export const ADraft = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
+  beforeEach: withDraftOfApp(sampleHash),
+  play: async ({ canvas, canvasElement }) => {
+    const tab = await canvas.findByRole("tab", { name: "app.ts", selected: true }, slow);
+    await expect(tab).toHaveAccessibleDescription("Unsaved changes");
+    await expect(tab.querySelector("[data-draft-dot]")).toBeVisible();
+    await waitFor(async () => expect(await editorText(canvasElement)).toContain("loom, edited"));
+    await expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull();
+  },
+});
+
+/** Typing into a preview tab's file starts a draft and keeps the tab open. */
+export const EditingAPreview = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}`),
+  beforeEach: withWorkspaceFiles([]),
+  play: async ({ canvas, canvasElement }) => {
+    const tree = await filesTree(canvasElement);
+    await userEvent.click(tree.getByRole("treeitem", { name: "README.md" }));
+    await expect(await italic(canvasElement, "README.md")).toBe(true);
+    await editorText(canvasElement);
+    await expect(
+      canvasElement.querySelector('[data-code-surface="file-view"][data-editable]'),
+    ).not.toBeNull();
+    // Typed as Monaco types a key: its own "type" command on the focused editor.
+    const editor = peekMonaco()
+      ?.editor.getEditors()
+      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/README.md"));
+    await expect(editor).toBeDefined();
+    editor!.focus();
+    editor!.trigger("keyboard", "type", { text: "Edited. " });
+
+    const tab = canvas.getByRole("tab", { name: "README.md" });
+    await waitFor(() => expect(tab).toHaveAccessibleDescription("Unsaved changes"));
+    await expect(await italic(canvasElement, "README.md")).toBe(false);
+    await expect(useDrafts.getState().drafts[draftKey(busy.id, "README.md")]?.base).toBe(
+      sampleHash,
+    );
+  },
+});
+
+/**
+ * The file changed on disk under the draft: the bar offers Keep mine, Take
+ * theirs and Compare. Compare shows the file on disk beside the draft; Take
+ * theirs drops the draft.
+ */
+export const ChangedOnDisk = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
+  // The draft started from another file than the one on disk now.
+  beforeEach: withDraftOfApp("f".repeat(64)),
+  play: async ({ canvas, canvasElement }) => {
+    const bar = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
+    await expect(bar).toHaveTextContent("The file changed since you started editing it.");
+    await expect(within(bar).getByRole("button", { name: "Keep mine" })).toBeEnabled();
+
+    await userEvent.click(within(bar).getByRole("button", { name: "Compare" }));
+    await expect(within(bar).getByRole("button", { name: "Compare" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(await editorText(canvasElement, "review-diff")).toContain("loom, edited");
+
+    await userEvent.click(within(bar).getByRole("button", { name: "Take theirs" }));
+    await waitFor(() =>
+      expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull(),
+    );
+    await waitFor(async () =>
+      expect(await editorText(canvasElement)).toContain('export const app = "loom";'),
+    );
+    await expect(canvas.getByRole("tab", { name: "app.ts" })).not.toHaveAccessibleDescription(
+      "Unsaved changes",
+    );
+  },
+});
+
+/** A file of a Project's main checkout is read-only, and the tab says why. */
+export const AMainCheckoutFile = meta.story({
+  ...appAt("/projects/loom?tab=file:README.md"),
+  play: async ({ canvas, canvasElement }) => {
+    await expect(
+      await canvas.findByText(/Read-only: this is the Project's main checkout/, undefined, slow),
+    ).toBeVisible();
+    await editorText(canvasElement);
+    await expect(
+      canvasElement.querySelector('[data-code-surface="file-view"][data-editable]'),
+    ).toBeNull();
+  },
+});
+
+/**
+ * Closing a tab with a draft asks Save, Don't save or Cancel, with Cancel
+ * focused. Cancel keeps the tab; Don't save closes it and drops the draft.
+ */
+export const ClosingADraft = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
+  beforeEach: withDraftOfApp(sampleHash),
+  play: async ({ canvas, canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const tab = await canvas.findByRole("tab", { name: "app.ts" }, slow);
+    await userEvent.click(within(tab).getByTitle("Close"));
+    const prompt = await body.findByRole("dialog", { name: "Save your changes to app.ts?" });
+    await expect(within(prompt).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await expect(within(prompt).getByRole("button", { name: "Save" })).toBeVisible();
+    await userEvent.click(within(prompt).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+    await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
+
+    await userEvent.click(within(canvas.getByRole("tab", { name: "app.ts" })).getByTitle("Close"));
+    const again = await body.findByRole("dialog", { name: "Save your changes to app.ts?" });
+    await userEvent.click(within(again).getByRole("button", { name: "Don't save" }));
+    await waitFor(() => expect(canvas.queryByRole("tab", { name: "app.ts" })).toBeNull());
+    await expect(useDrafts.getState().drafts[draftKey(busy.id, "src/app.ts")]).toBeUndefined();
   },
 });

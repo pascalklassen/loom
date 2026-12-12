@@ -1,8 +1,11 @@
-// Reading a checkout's files over the wire (plan phase 8, the Files panel):
-// the tree of a Workspace's Worktree or a Project's main checkout, and one
-// file's content. A path outside the checkout is refused with a code.
+// Reading and saving a checkout's files over the wire (plan phase 8, the
+// Files panel and editing): the tree of a Workspace's Worktree or a Project's
+// main checkout, one file's content, and saving a draft into a Worktree. A
+// path outside the checkout, a save over a file that changed since, and a save
+// into a main checkout are refused with codes.
 
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { workspaceRefusalData, type Workspace } from "@loom/contract";
@@ -144,6 +147,117 @@ test("a Workspace's Worktree lists and reads the files the agent wrote", async (
     close();
   }
 });
+
+test("saving a draft writes it into the Worktree and answers its new hash", async () => {
+  const { client, close } = await connectClient(server);
+  try {
+    const workspace = await saveableWorkspace(client);
+    const checkout = { workspaceId: workspace.id };
+    const read = await client.files.read({ checkout, path: "README.md" });
+    const saved = await client.files.save({
+      checkout,
+      path: "README.md",
+      content: "# Readable, edited\n",
+      base: read.hash,
+    });
+    const file = join(workspace.worktree!.path, "README.md");
+    expect(readFileSync(file, "utf8")).toBe("# Readable, edited\n");
+    expect(saved).toEqual({ hash: sha256("# Readable, edited\n") });
+    expect(await client.files.read({ checkout, path: "README.md" })).toMatchObject({
+      content: "# Readable, edited\n",
+      hash: saved.hash,
+    });
+
+    // A draft of a file that is gone started from no file: saving it brings the file back.
+    rmSync(file);
+    await client.files.save({ checkout, path: "README.md", content: "# Back\n", base: null });
+    expect(readFileSync(file, "utf8")).toBe("# Back\n");
+  } finally {
+    close();
+  }
+});
+
+test("a save over a file that changed since its draft started is refused, and the file kept", async () => {
+  const { client, close } = await connectClient(server);
+  try {
+    const workspace = await saveableWorkspace(client);
+    const checkout = { workspaceId: workspace.id };
+    const read = await client.files.read({ checkout, path: "src/audio/crossfade.ts" });
+    const file = join(workspace.worktree!.path, "src", "audio", "crossfade.ts");
+    writeFileSync(file, "export const fade = 8;\n");
+
+    for (const base of [read.hash, null]) {
+      const refusal = await client.files
+        .save({ checkout, path: "src/audio/crossfade.ts", content: "mine\n", base })
+        .catch((error: unknown) => error);
+      expect(refusal).toMatchObject({ code: "CONFLICT", message: expect.any(String) });
+      expect(workspaceRefusalData.parse((refusal as { data: unknown }).data)).toEqual({
+        reason: "changed-on-disk",
+      });
+    }
+    expect(readFileSync(file, "utf8")).toBe("export const fade = 8;\n");
+  } finally {
+    close();
+  }
+});
+
+test("a Project's main checkout refuses a save, and stays as it was", async () => {
+  const { client, close } = await connectClient(server);
+  try {
+    const read = await client.files.read({ checkout: { projectId }, path: "README.md" });
+    const refusal = await client.files
+      .save({ checkout: { projectId }, path: "README.md", content: "edited\n", base: read.hash })
+      .catch((error: unknown) => error);
+    expect(refusal).toMatchObject({ code: "CONFLICT", message: expect.any(String) });
+    expect(workspaceRefusalData.parse((refusal as { data: unknown }).data)).toEqual({
+      reason: "main-checkout",
+    });
+    expect(readFileSync(join(repo, "README.md"), "utf8")).toBe("# Readable\n");
+  } finally {
+    close();
+  }
+});
+
+test("a save outside the Worktree is refused with its code", async () => {
+  const { client, close } = await connectClient(server);
+  try {
+    const workspace = await saveableWorkspace(client);
+    const refusal = await client.files
+      .save({
+        checkout: { workspaceId: workspace.id },
+        path: "../escaped.txt",
+        content: "out\n",
+        base: null,
+      })
+      .catch((error: unknown) => error);
+    expect(workspaceRefusalData.parse((refusal as { data: unknown }).data)).toEqual({
+      reason: "outside-checkout",
+    });
+  } finally {
+    close();
+  }
+});
+
+let saveable: Promise<Workspace> | undefined;
+
+/** One open Workspace the save tests share; each touches its own file. */
+function saveableWorkspace(
+  client: Awaited<ReturnType<typeof connectClient>>["client"],
+): Promise<Workspace> {
+  saveable ??= (async () => {
+    const created = await client.workspace.create({
+      projectId,
+      text: "write saved.md ready",
+      permissionMode: "full-access",
+    });
+    return openWithFile(client, created.id, "saved.md");
+  })();
+  return saveable;
+}
+
+function sha256(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
 
 /** Waits until the Workspace's agent has written `file`, then answers the Workspace. */
 async function openWithFile(

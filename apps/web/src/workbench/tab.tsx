@@ -2,7 +2,8 @@
 // and moves tabs; this draws one tab's face and owns its menu. A preview tab's
 // title is italic, and a double-click keeps it. A pinned tab shows a pin in
 // place of its close button. The menu opens on right-click or the keyboard's
-// menu key (Shift+F10) on the focused tab.
+// menu key (Shift+F10) on the focused tab. A dot marks a file with a draft,
+// and closing it asks first.
 
 import {
   ContextMenu,
@@ -15,16 +16,10 @@ import { cn } from "@loom/ui/lib/class-names";
 import type { IDockviewPanel, IDockviewPanelHeaderProps } from "dockview-react";
 import { Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { useCloseTabs } from "./close-tabs.tsx";
 import { panelParamsOf } from "./panel-kinds.ts";
-import {
-  closeOtherTabs,
-  closeTabsToTheRight,
-  hasOtherTabs,
-  hasTabsToTheRight,
-  keepTab,
-  pinTab,
-  unpinTab,
-} from "./tabs.ts";
+import { DraftDot, useTabDraft } from "./tab-draft.tsx";
+import { keepTab, otherTabs, pinTab, tabsToTheRight, unpinTab } from "./tabs.ts";
 
 export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps) {
   const own = panelParamsOf(params);
@@ -33,6 +28,8 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
   const face = useRef<HTMLSpanElement>(null);
   const close = useRef<HTMLSpanElement>(null);
   const panel = () => containerApi.getPanel(api.id);
+  const draft = useTabDraft(face, panel, own);
+  const closeTabs = useCloseTabs();
 
   // The close mark acts before dockview's tab sees the press, so the tab isn't activated first.
   useEffect(() => {
@@ -42,7 +39,8 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
     const click = (event: Event) => {
       event.preventDefault();
       event.stopPropagation();
-      api.close();
+      const target = containerApi.getPanel(api.id);
+      if (target) void closeTabs([target]);
     };
     mark.addEventListener("pointerdown", press);
     mark.addEventListener("click", click);
@@ -50,7 +48,7 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
       mark.removeEventListener("pointerdown", press);
       mark.removeEventListener("click", click);
     };
-  }, [api, pinned]);
+  }, [api, containerApi, pinned, closeTabs]);
 
   // The menu key on the focused tab reaches dockview's element, not this face: hand it on.
   useEffect(() => {
@@ -89,16 +87,25 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
         >
           <span className={cn("truncate", preview && "italic")}>{api.title}</span>
           {pinned ? (
-            <Pin aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <>
+              {draft && <DraftDot />}
+              <Pin aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            </>
           ) : (
             // Not focusable: a control inside a tab breaks the tab pattern; Delete closes a tab.
             <span
               ref={close}
               aria-hidden
               title="Close"
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              className="group/close flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             >
-              <X className="size-3.5" />
+              {/* A draft's dot stands where the close mark is, until the pointer is over it. */}
+              {draft && (
+                <span className="group-hover/close:hidden">
+                  <DraftDot />
+                </span>
+              )}
+              <X className={cn("size-3.5", draft && "hidden group-hover/close:block")} />
             </span>
           )}
         </span>
@@ -112,8 +119,11 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
 
 /** The tab menu's items, read from the group as it is when the menu opens. */
 function TabMenuItems({ panel }: { panel: IDockviewPanel | undefined }) {
+  const closeTabs = useCloseTabs();
   if (!panel) return null;
   const own = panelParamsOf(panel.params);
+  const others = otherTabs(panel);
+  const toTheRight = tabsToTheRight(panel);
   const pinned = own?.pinned === true;
   return (
     <>
@@ -124,13 +134,13 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel | undefined }) {
         <ContextMenuItem onSelect={() => keepTab(panel)}>Keep tab open</ContextMenuItem>
       )}
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => panel.api.close()}>Close</ContextMenuItem>
-      <ContextMenuItem disabled={!hasOtherTabs(panel)} onSelect={() => closeOtherTabs(panel)}>
+      <ContextMenuItem onSelect={() => void closeTabs([panel])}>Close</ContextMenuItem>
+      <ContextMenuItem disabled={others.length === 0} onSelect={() => void closeTabs(others)}>
         Close others
       </ContextMenuItem>
       <ContextMenuItem
-        disabled={!hasTabsToTheRight(panel)}
-        onSelect={() => closeTabsToTheRight(panel)}
+        disabled={toTheRight.length === 0}
+        onSelect={() => void closeTabs(toTheRight)}
       >
         Close to the right
       </ContextMenuItem>

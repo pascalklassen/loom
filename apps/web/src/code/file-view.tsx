@@ -1,4 +1,5 @@
-// A read-only file in Monaco, highlighted by the shared Shiki highlighter.
+// A file in Monaco, highlighted by the shared Shiki highlighter: read-only,
+// or editable when the caller takes the edits.
 
 import { useDocumentTheme } from "@loom/ui/lib/document-theme";
 import { Editor } from "@monaco-editor/react";
@@ -11,6 +12,8 @@ export interface FileViewProps {
   path: string;
   code: string;
   language?: string;
+  /** Makes the file editable: called with the whole text after each edit. */
+  onChange?: (code: string) => void;
 }
 
 /** Fills its parent's height. */
@@ -22,24 +25,33 @@ export function FileView(props: FileViewProps) {
   );
 }
 
-function ReadyFileView({ path, code, language }: FileViewProps) {
+function ReadyFileView({ path, code, language, onChange }: FileViewProps) {
+  const readOnly = onChange === undefined;
   // Suspends only while Monaco is first being set up.
   if (!peekMonaco()) use(monacoReady());
   const theme = useDocumentTheme();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [mounted, setMounted] = useState(false);
   return (
-    <div data-code-surface="file-view" aria-busy={!mounted} className="h-full">
+    <div
+      data-code-surface="file-view"
+      data-editable={readOnly ? undefined : true}
+      aria-busy={!mounted}
+      className="h-full"
+    >
       <Editor
         onMount={() => setMounted(true)}
         path={path}
         value={code}
         language={language}
         theme={loomThemeNames[theme]}
+        onChange={onChange && ((value) => onChange(value ?? ""))}
         options={{
           ...editorFont,
-          readOnly: true,
-          domReadOnly: true,
+          readOnly,
+          domReadOnly: readOnly,
+          // Loom opens a dropped file instead (docs/decisions/ui-and-editor.md, Monaco).
+          dropIntoEditor: { enabled: false },
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           renderLineHighlight: "none",

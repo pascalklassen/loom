@@ -1,7 +1,7 @@
-// A checkout's files (plan phase 8, the Files panel): the tree of a
-// Workspace's Worktree or of a Project's main checkout, and one file's
-// content. A path outside the checkout is refused with the code
-// `outside-checkout` (docs/decisions/workspaces.md).
+// A checkout's files (plan phase 8, the Files panel and editing): the tree of
+// a Workspace's Worktree or of a Project's main checkout, one file's content,
+// and saving a draft into a Worktree. A path outside the checkout is refused
+// with the code `outside-checkout` (docs/decisions/workspaces.md).
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";
@@ -44,6 +44,25 @@ export const fileContent = z.object({
 });
 export type FileContent = z.infer<typeof fileContent>;
 
+export const fileSaveInput = z.object({
+  checkout: checkoutRef,
+  path: z.string().min(1),
+  /** The draft's text, written as it is. */
+  content: z.string(),
+  /**
+   * The hash of the file the draft started from (`fileContent.hash`), or null
+   * when it started from no file there. The save is refused when the file on
+   * disk isn't that one now.
+   */
+  base: z.string().nullable(),
+});
+
+export const fileSaved = z.object({
+  /** The SHA-256 of the bytes written, in hex: the base of the next draft. */
+  hash: z.string(),
+});
+export type FileSaved = z.infer<typeof fileSaved>;
+
 export const filesContract = defineContract({
   /** The checkout's files. A Workspace refuses with the lifecycle's reason while it has no Worktree. */
   tree: procedure({ permission: "read", callers: ["person", "agent"] })
@@ -56,4 +75,13 @@ export const filesContract = defineContract({
   read: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(fileReadInput)
     .output(fileContent),
+  /**
+   * Writes a draft into a Workspace's Worktree; a Workspace action, allowed
+   * while it is open. Refused with `changed-on-disk` when the file isn't the
+   * one the draft started from, with `main-checkout` for a Project's main
+   * checkout, and with `outside-checkout` for a path that leaves the checkout.
+   */
+  save: procedure({ permission: "operate", callers: ["person"] })
+    .input(fileSaveInput)
+    .output(fileSaved),
 });

@@ -111,6 +111,8 @@ function refusalMessage(
           return "Only an open workspace can land.";
         case "stage":
           return "Only an open workspace can stage files.";
+        case "save":
+          return "Files can be saved only while the workspace is open.";
         default:
           return "The workspace has no Worktree to work in now.";
       }
@@ -264,6 +266,12 @@ export class Workspaces {
   /** Where the workspace's files are, while the lifecycle lets them be read. */
   worktreePath(id: string): string {
     this.#allow(id, "changes");
+    return this.#liveWorktree(id).path;
+  }
+
+  /** The Worktree's folder, for saving a file into it: only while the lifecycle allows `save`. */
+  savablePath(id: string): string {
+    this.#allow(id, "save");
     return this.#liveWorktree(id).path;
   }
 

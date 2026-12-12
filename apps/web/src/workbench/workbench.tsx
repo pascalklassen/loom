@@ -106,9 +106,15 @@ function WideWorkbench({
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [shown, setShown] = useState(allShown);
   const [appliedKey, setAppliedKey] = useState<string | null>(null);
+  // The place whose layout dockview holds. Until the new place's layout is
+  // restored, the panels go on showing the old place: else they would show
+  // the new one for a moment in panels the restore then makes afresh, and a
+  // press in that moment (Allow on an approval, say) went nowhere.
+  const [appliedPlace, setAppliedPlace] = useState<WorkbenchPlace | null>(null);
   const stored = useStoredLayout(place.workspaceId);
   const save = useSaveLayout();
   const key = placeKey(place);
+  const panelPlace = appliedKey === key || appliedPlace === null ? place : appliedPlace;
   // A finger scrolls and taps; it doesn't drag tabs and groups. Menus do what drags do.
   const touch = useTouchScreen();
 
@@ -174,6 +180,7 @@ function WideWorkbench({
       }
       state.applied = key;
       setAppliedKey(key);
+      setAppliedPlace(place);
       setShown(areasShown(api));
       // The URL names the active tab: a restored one that it doesn't name takes its place.
       if (!tab) {
@@ -335,25 +342,27 @@ function WideWorkbench({
           if (sash instanceof HTMLElement) equalizeAt(sash);
         }}
       >
-        <TabOpenerContext value={openTab}>
-          <DockviewReact
-            className="h-full"
-            theme={theme}
-            components={dockComponents}
-            defaultTabComponent={LoomTab}
-            prefixHeaderActionsComponent={GroupGrip}
-            rightHeaderActionsComponent={GroupActions}
-            watermarkComponent={EmptyGroup}
-            onReady={(event: DockviewReadyEvent) => setApi(event.api)}
-            onDidDrop={(event) => {
-              if (api) dropIntoLayout(api, event);
-            }}
-            closeEmptyGroups={false}
-            disableFloatingGroups
-            disableDnd={touch}
-            dndStrategy="html5"
-          />
-        </TabOpenerContext>
+        <WorkbenchPlaceContext value={panelPlace}>
+          <TabOpenerContext value={openTab}>
+            <DockviewReact
+              className="h-full"
+              theme={theme}
+              components={dockComponents}
+              defaultTabComponent={LoomTab}
+              prefixHeaderActionsComponent={GroupGrip}
+              rightHeaderActionsComponent={GroupActions}
+              watermarkComponent={EmptyGroup}
+              onReady={(event: DockviewReadyEvent) => setApi(event.api)}
+              onDidDrop={(event) => {
+                if (api) dropIntoLayout(api, event);
+              }}
+              closeEmptyGroups={false}
+              disableFloatingGroups
+              disableDnd={touch}
+              dndStrategy="html5"
+            />
+          </TabOpenerContext>
+        </WorkbenchPlaceContext>
       </main>
       <StatusBar place={place} />
       <ClosePrompt />

@@ -168,7 +168,8 @@ function ProjectNode({
           className={cn(rowClasses, "font-medium text-strong")}
         >
           <span className="min-w-0 flex-1 truncate">{project.name}</span>
-          <span aria-hidden className="text-2xs text-muted-foreground">
+          {/* Not muted: on the selected row, muted text misses AA in light. */}
+          <span aria-hidden className="text-2xs">
             {workspaces.length}
           </span>
           <span className="sr-only">

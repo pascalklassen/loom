@@ -40,6 +40,8 @@ test("golden journey: prompt, edit, review, note, fix, check, land", async ({
   // A new workspace: the agent edits a file in the workspace's own Worktree.
   await startWorkspace(window, "golden", "write notes.txt a first draft");
   await allowWrite(window, "notes.txt");
+  // The Files panel shows the new file as it lands: the Worktree is watched.
+  await expect(window.getByRole("treeitem", { name: "notes.txt", exact: true })).toBeVisible();
 
   // Review the change and leave a note on its line.
   await window.getByRole("link", { name: "Changes" }).click();

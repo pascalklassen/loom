@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
+import { applyFileChanges } from "../files/file-events.ts";
 import { sampleFilePaths, seedCheckoutFiles } from "../files/file-samples.ts";
 import { routeTree } from "../routeTree.gen.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -257,5 +258,62 @@ export const TabsThatDontFit = meta.story({
         canvasElement.ownerDocument.querySelector(".dv-tabs-overflow-container"),
       ).toBeVisible(),
     );
+  },
+});
+
+/** The Workspace with the default layout and the sample files, one of them already deleted on disk. */
+function withWorkspaceFiles(deleted: string[]) {
+  return (Story: () => ReactNode, context: { loaded: Record<string, unknown> }) => {
+    const queryClient = context.loaded.queryClient as QueryClient;
+    queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
+    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: busy.id });
+    const changes = deleted.map((path) => ({ kind: "deleted" as const, path }));
+    if (changes.length > 0) applyFileChanges(queryClient, { workspaceId: busy.id }, changes);
+    return <Story />;
+  };
+}
+
+/** A tab whose file isn't on disk stays open and says so, with a way to close it. */
+export const ADeletedFile = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
+  decorators: [withWorkspaceFiles(["src/app.ts"])],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/was deleted/, undefined, slow)).toHaveTextContent(
+      "src/app.ts was deleted. If it comes back, it shows here again.",
+    );
+    await expect(canvas.getByRole("tab", { name: "app.ts", selected: true })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Close the tab" })).toBeVisible();
+  },
+});
+
+/**
+ * The Worktree's watcher reports the open file deleted: the tab stays and says
+ * so, the tree drops the file, and Close the tab closes it.
+ */
+export const DeletedWhileOpen = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
+  decorators: [withWorkspaceFiles([])],
+  play: async ({ canvas, canvasElement, loaded }) => {
+    await waitFor(() => {
+      const editor = canvasElement.querySelector('[data-code-surface="file-view"]');
+      expect(editor).toHaveAttribute("aria-busy", "false");
+    }, slow);
+    const tree = await filesTree(canvasElement);
+    await userEvent.click(tree.getByRole("treeitem", { name: "src" }));
+    await expect(await tree.findByRole("treeitem", { name: "app.ts" })).toBeVisible();
+
+    // What the Workspace's stream delivers when the agent deletes the file.
+    applyFileChanges(loaded.queryClient as QueryClient, { workspaceId: busy.id }, [
+      { kind: "deleted", path: "src/app.ts" },
+    ]);
+
+    await expect(
+      await canvas.findByText(/src\/app\.ts was deleted/, undefined, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
+    await waitFor(() => expect(tree.queryByRole("treeitem", { name: "app.ts" })).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Close the tab" }));
+    await waitFor(() => expect(canvas.queryByRole("tab", { name: "app.ts" })).toBeNull());
   },
 });

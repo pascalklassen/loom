@@ -8,6 +8,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
+import { useFileEvents } from "../files/file-events.ts";
 import {
   applyDefaultLayout,
   areaShown,
@@ -39,6 +40,8 @@ export function Workbench() {
     threadId: thread ?? null,
   };
   const wide = useWideScreen();
+  // The Workspace's files follow its Worktree on disk, in the tree and in their tabs.
+  useFileEvents(place.workspaceId);
   return (
     <WorkbenchPlaceContext value={place}>
       <ActiveTabContext value={tab}>

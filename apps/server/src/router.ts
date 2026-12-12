@@ -12,6 +12,7 @@ import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
+import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
@@ -40,6 +41,7 @@ export interface RouterDeps {
   workspaces: Workspaces;
   layouts: Layouts;
   files: CheckoutFiles;
+  uploads: Uploads;
   doctor: Doctor;
   devices: Devices;
   presence: Presence;
@@ -101,6 +103,7 @@ export function createRouter({
   workspaces,
   layouts,
   files,
+  uploads,
   doctor,
   devices,
   presence,
@@ -195,8 +198,26 @@ export function createRouter({
       subscribe: base.session.subscribe.handler(({ input, lastEventId, signal }) =>
         sessions.follow(input.sessionId, lastEventId, signal),
       ),
-      create: base.session.create.handler(({ input }) => sessions.create(input)),
-      send: base.session.send.handler(({ input }) => sessions.send(input.sessionId, input.text)),
+      create: base.session.create.handler(async ({ input }) =>
+        sessions.create({
+          ...input,
+          images: await files.promptImages({ projectId: input.projectId }, input.images ?? []),
+        }),
+      ),
+      send: base.session.send.handler(async ({ input }) => {
+        const session = sessions.get(input.sessionId);
+        // A Session that isn't there is refused by `send` itself.
+        const images =
+          session && input.images
+            ? await files.promptImages(
+                session.workspaceId
+                  ? { workspaceId: session.workspaceId }
+                  : { projectId: session.projectId },
+                input.images,
+              )
+            : [];
+        return sessions.send(input.sessionId, input.text, images);
+      }),
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
       ),
@@ -226,6 +247,9 @@ export function createRouter({
       read: base.files.read.handler(({ input }) => files.read(input.checkout, input.path)),
       save: base.files.save.handler(({ input }) =>
         files.save(input.checkout, input.path, input.content, input.base),
+      ),
+      upload: base.files.upload.handler(({ input }) =>
+        uploads.keep(input.name, Buffer.from(input.data, "base64")),
       ),
     },
     git: {
@@ -272,9 +296,10 @@ export function createRouter({
       sessions: base.workspace.sessions.handler(({ input }) =>
         workspaces.sessions(input.workspaceId),
       ),
-      startSession: base.workspace.startSession.handler(({ input }) =>
+      startSession: base.workspace.startSession.handler(async ({ input }) =>
         workspaces.startSession(input.workspaceId, {
           text: input.text,
+          images: await files.promptImages({ workspaceId: input.workspaceId }, input.images ?? []),
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
           ...(input.model ? { model: input.model } : {}),
         }),

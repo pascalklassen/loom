@@ -31,6 +31,7 @@ import {
   type AgentAdapter,
   type CompleteSpec,
   type AgentDefinition,
+  type AgentImage,
   type AgentOption,
   type AgentSession,
   type AnswerOutcome,
@@ -51,7 +52,7 @@ export const claudeAgentDefinition: AgentDefinition = {
   id: "claude",
   transport: "claude-sdk",
   label: "Claude Code",
-  capabilities: { steering: "queue", imagePrompts: false, resume: true },
+  capabilities: { steering: "queue", imagePrompts: true, resume: true },
 };
 
 export interface ClaudeAdapterOptions {
@@ -162,10 +163,27 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
   #queued: SDKUserMessage[] = [];
   #waiting: ((result: IteratorResult<SDKUserMessage>) => void) | null = null;
 
-  push(text: string): void {
+  push(text: string, images: readonly AgentImage[]): void {
     const message: SDKUserMessage = {
       type: "user",
-      message: { role: "user", content: text },
+      message: {
+        role: "user",
+        // Images go as image blocks after the words, as the Messages API takes them.
+        content:
+          images.length === 0
+            ? text
+            : [
+                { type: "text", text },
+                ...images.map((image) => ({
+                  type: "image" as const,
+                  source: {
+                    type: "base64" as const,
+                    media_type: image.mediaType,
+                    data: image.data,
+                  },
+                })),
+              ],
+      },
       parent_tool_use_id: null,
       origin: { kind: "human" },
     };
@@ -258,9 +276,9 @@ class ClaudeSession implements AgentSession {
     this.#pump = this.#run();
   }
 
-  async send(text: string): Promise<SendOutcome> {
+  async send(text: string, images: readonly AgentImage[] = []): Promise<SendOutcome> {
     if (this.#closing || this.#ended) return "rejected";
-    this.#inbox.push(text);
+    this.#inbox.push(text, images);
     this.#startTurn();
     return "accepted";
   }

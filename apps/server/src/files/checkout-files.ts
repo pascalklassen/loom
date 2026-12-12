@@ -9,12 +9,16 @@ import { createReadStream } from "node:fs";
 import { mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
 import {
+  imageMediaTypeOf,
+  maxImageBytes,
   maxReadBytes,
   type CheckoutRef,
+  type PromptImage,
   type FileContent,
   type FileSaved,
   type FileTree,
 } from "@loom/contract";
+import type { NamedImage } from "../agents/agent.ts";
 import { writeFileAtomic } from "../atomic-file.ts";
 import { runGit } from "../git/git-runner.ts";
 import { isInsideOrSame } from "../paths.ts";
@@ -104,6 +108,29 @@ export class CheckoutFiles {
     // The file's permissions stay: an executable script stays executable.
     await writeFileAtomic(target, bytes, info ? { mode: info.mode & 0o777 } : {});
     return { hash: createHash("sha256").update(bytes).digest("hex") };
+  }
+
+  /**
+   * A message's images, ready for the agent: one naming a file is read from
+   * the checkout, which it may not leave, and must be an image an agent takes.
+   */
+  async promptImages(checkout: CheckoutRef, images: readonly PromptImage[]): Promise<NamedImage[]> {
+    return Promise.all(
+      images.map(async (image) => {
+        if (!("path" in image)) return image;
+        const mediaType = imageMediaTypeOf(image.path);
+        if (!mediaType) {
+          throw new WorkspaceError("invalid", `${image.path} isn't an image the agent can take.`);
+        }
+        const file = await insideCheckout(this.#root(checkout), image.path);
+        const info = file === null ? null : await stat(file);
+        if (file === null || !info?.isFile()) throw notFound(image.path);
+        if (info.size > maxImageBytes) {
+          throw new WorkspaceError("invalid", `${image.path} is too large to send as an image.`);
+        }
+        return { name: image.name, mediaType, data: (await readFile(file)).toString("base64") };
+      }),
+    );
   }
 
   /** The checkout's folder; a Workspace's only while the lifecycle lets its files be read. */

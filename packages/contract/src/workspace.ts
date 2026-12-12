@@ -9,6 +9,7 @@ import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
+import { promptImages } from "./prompt-image.ts";
 import { session, sessionId } from "./session.ts";
 
 export const workspaceId = z.uuid();
@@ -159,6 +160,8 @@ export const workspaceRef = z.object({ workspaceId });
 export const workspaceStartSessionInput = z.object({
   workspaceId,
   text: z.string().trim().min(1).max(100_000),
+  /** Sent with the message, as images; one naming a file is read from the Worktree. */
+  images: promptImages.optional(),
   /** The workspace's own when absent. */
   permissionMode: permissionMode.optional(),
   /** The workspace's own when absent. */

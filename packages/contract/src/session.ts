@@ -8,6 +8,7 @@ import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
+import { promptImages } from "./prompt-image.ts";
 
 export const sessionId = z.uuid();
 
@@ -56,7 +57,12 @@ export type AnsweringClient = z.infer<typeof answeringClient>;
 export const transcriptEvent = z.discriminatedUnion("type", [
   ...agentEvent.options,
   /** The person's message. */
-  z.object({ type: z.literal("user-message"), text: z.string() }),
+  z.object({
+    type: z.literal("user-message"),
+    text: z.string(),
+    /** The names of the images sent with it, when there were any. */
+    images: z.array(z.string()).optional(),
+  }),
   /** Loom couldn't start or reach the agent. */
   z.object({ type: z.literal("agent-error"), text: z.string().min(1) }),
   /** A Waiting point's first answer, which won it; the agent hears it next. */
@@ -97,11 +103,18 @@ export const sessionCreateInput = z.object({
   projectId,
   /** The first message; the Session starts working on it at once. */
   text: messageText,
+  /** Sent with the message, as images. */
+  images: promptImages.optional(),
   permissionMode: permissionMode.optional(),
   model: z.string().min(1).optional(),
 });
 
-export const sessionSendInput = z.object({ sessionId, text: messageText });
+export const sessionSendInput = z.object({
+  sessionId,
+  text: messageText,
+  /** Sent with the message, as images. */
+  images: promptImages.optional(),
+});
 export const sessionRef = z.object({ sessionId });
 
 export const sessionAnswerInput = z.object({
@@ -128,7 +141,11 @@ export const sessionContract = defineContract({
   subscribe: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(sessionRef)
     .output(liveOutput(sessionSnapshot, sessionDelta)),
-  /** Starts a Chat in a Project with its first message. */
+  /**
+   * Starts a Chat in a Project with its first message. An image naming a file
+   * refuses as `files.read` does (`outside-checkout`), and with BAD_REQUEST
+   * when the file isn't an image an agent takes.
+   */
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionCreateInput)
     .output(session),
@@ -136,6 +153,7 @@ export const sessionContract = defineContract({
    * Sends the person's message. While a turn runs it waits for it. A
    * workspace's Session refuses with CONFLICT, and the code
    * `another-session-working`, while another Session works in its Worktree.
+   * Its images are read as `create`'s are, from the Session's checkout.
    */
   send: procedure({ permission: "operate", callers: ["person"] })
     .input(sessionSendInput)

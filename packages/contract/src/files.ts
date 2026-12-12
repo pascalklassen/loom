@@ -1,11 +1,13 @@
 // A checkout's files (plan phase 8, the Files panel and editing): the tree of
 // a Workspace's Worktree or of a Project's main checkout, one file's content,
 // and saving a draft into a Worktree. A path outside the checkout is refused
-// with the code `outside-checkout` (docs/decisions/workspaces.md).
+// with the code `outside-checkout` (docs/decisions/workspaces.md). And a file
+// from the person's computer, uploaded from a browser for the agent to read.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
+import { fileName } from "./prompt-image.ts";
 import { workspaceId } from "./workspace.ts";
 
 /**
@@ -63,6 +65,22 @@ export const fileSaved = z.object({
 });
 export type FileSaved = z.infer<typeof fileSaved>;
 
+/** A file from the person's computer larger than this isn't uploaded. */
+export const maxUploadBytes = 10 * 1024 * 1024;
+
+export const fileUploadInput = z.object({
+  /** The file's name on the person's computer. */
+  name: fileName,
+  /** Its bytes, in base64. */
+  data: z.base64().max(Math.ceil(maxUploadBytes / 3) * 4),
+});
+
+export const fileUploaded = z.object({
+  /** Where the server keeps it: an absolute path the agent can read. */
+  path: z.string(),
+});
+export type FileUploaded = z.infer<typeof fileUploaded>;
+
 export const filesContract = defineContract({
   /** The checkout's files. A Workspace refuses with the lifecycle's reason while it has no Worktree. */
   tree: procedure({ permission: "read", callers: ["person", "agent"] })
@@ -84,4 +102,13 @@ export const filesContract = defineContract({
   save: procedure({ permission: "operate", callers: ["person"] })
     .input(fileSaveInput)
     .output(fileSaved),
+  /**
+   * Keeps a file a browser uploads from the person's computer (dropped on the
+   * composer), so the agent can read it by its path: a folder of its own in
+   * Loom's data folder, under its own name. A name with folders in it is
+   * BAD_REQUEST.
+   */
+  upload: procedure({ permission: "operate", callers: ["person"] })
+    .input(fileUploadInput)
+    .output(fileUploaded),
 });

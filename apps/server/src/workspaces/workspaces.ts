@@ -29,7 +29,7 @@ import type {
   WorkspaceRefusal,
 } from "@loom/contract";
 import { workspaceActions, workspaceSession, workspaceStateFacts } from "@loom/contract";
-import { AgentCallError, type AgentAdapter } from "../agents/agent.ts";
+import { AgentCallError, type AgentAdapter, type NamedImage } from "../agents/agent.ts";
 import type { Database } from "../db/database.ts";
 import { CommandError } from "../git/git-runner.ts";
 import {
@@ -282,7 +282,12 @@ export class Workspaces {
    */
   async startSession(
     id: string,
-    input: { text: string; permissionMode?: PermissionMode; model?: string },
+    input: {
+      text: string;
+      images?: readonly NamedImage[];
+      permissionMode?: PermissionMode;
+      model?: string;
+    },
   ): Promise<Session> {
     const row = this.#allow(id, "startSession");
     const worktree = this.#liveWorktree(id);
@@ -297,7 +302,7 @@ export class Workspaces {
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { session_id: session.id });
-    return this.#sessions.send(session.id, input.text);
+    return this.#sessions.send(session.id, input.text, input.images);
   }
 
   /** Runs setup again after it failed. */

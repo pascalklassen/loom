@@ -38,6 +38,14 @@ export type FakeStep =
 
 export const fakeFailure = "The fake model is unavailable.";
 
+/**
+ * What the fake agents hear of a message with images: its words, then how many
+ * images came with it ("look [1 image]"), which the echo repeats.
+ */
+export function heard(text: string, images: number): string {
+  return images === 0 ? text : `${text} [${images} image${images === 1 ? "" : "s"}]`;
+}
+
 export function fakeTurn(message: string): FakeStep[] {
   const comments = [...message.matchAll(/^User comment: (.+)$/gm)].map((match) => match[1]!);
   if (comments.length > 0) return comments.flatMap((comment) => fakeTurn(comment));

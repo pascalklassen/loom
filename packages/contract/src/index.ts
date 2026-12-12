@@ -42,6 +42,7 @@ export * from "./live-list.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";
+export * from "./prompt-image.ts";
 export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";

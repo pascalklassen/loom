@@ -30,6 +30,7 @@ import {
   AgentStartError,
   type AgentAdapter,
   type AgentSession,
+  type NamedImage,
 } from "../agents/agent.ts";
 import { checkAnswer } from "../agents/waiting-points.ts";
 import type { Database } from "../db/database.ts";
@@ -230,9 +231,12 @@ export class Sessions {
   }
 
   /** Starts a Chat in a Project, working on its first message. */
-  async create(input: NewSession & { text: string }): Promise<Session> {
-    const session = this.add({ ...input, title: titleFrom(input.text) });
-    return this.send(session.id, input.text);
+  async create(
+    input: NewSession & { text: string; images?: readonly NamedImage[] },
+  ): Promise<Session> {
+    const { images, ...rest } = input;
+    const session = this.add({ ...rest, title: titleFrom(input.text) });
+    return this.send(session.id, input.text, images);
   }
 
   /** Adds an idle Session; its agent starts with the first `send`. */
@@ -268,12 +272,16 @@ export class Sessions {
    * Sends the person's message, starting or resuming the agent when needed. A
    * workspace's Session refuses to start a turn while another works there.
    */
-  async send(id: string, text: string): Promise<Session> {
+  async send(id: string, text: string, images: readonly NamedImage[] = []): Promise<Session> {
     const session = this.#require(id);
     const startsTurn = session.state === "idle" || session.state === "interrupted";
     if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
     const runtime = this.#runtime(id);
-    this.#record(id, { type: "user-message", text });
+    this.#record(id, {
+      type: "user-message",
+      text,
+      ...(images.length > 0 ? { images: images.map((image) => image.name) } : {}),
+    });
     if (startsTurn) this.#update(id, { state: "working" });
     this.#clearIdleTimer(runtime);
 
@@ -289,7 +297,10 @@ export class Sessions {
       this.#finishTurn(id, "failure", message);
       return this.#require(id);
     }
-    const outcome = await agent.send(text);
+    const outcome = await agent.send(
+      text,
+      images.map(({ mediaType, data }) => ({ mediaType, data })),
+    );
     if (outcome !== "accepted") {
       const message = "The agent didn't take the message. Send it again.";
       this.#record(id, { type: "agent-error", text: message });

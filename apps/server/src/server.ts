@@ -29,6 +29,7 @@ import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { CheckoutFiles } from "./files/checkout-files.ts";
+import { Uploads } from "./files/uploads.ts";
 import { Layouts } from "./layouts/layouts.ts";
 import { Doctor } from "./doctor/doctor.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
@@ -159,6 +160,7 @@ async function startClaimed(
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent });
   const layouts = new Layouts({ db: stores.db, hasWorkspace: (id) => !!workspaces.get(id) });
   const files = new CheckoutFiles({ projects, workspaces });
+  const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     sessions,
@@ -189,6 +191,7 @@ async function startClaimed(
     workspaces,
     layouts,
     files,
+    uploads,
     doctor,
     devices,
     presence,

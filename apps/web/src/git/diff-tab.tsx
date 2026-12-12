@@ -9,7 +9,7 @@ import type { DiffSide, GitFile, GitFileDiff, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { ArrowRight, Columns2, FileDiff } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { HunkAction } from "../code/hunk-bars.tsx";
 import { ReviewDiff } from "../code/review-diff.tsx";
 import { openPanel } from "../workbench/dock.ts";
@@ -17,6 +17,7 @@ import { useDockApi } from "../workbench/dock-api.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
+import { withheldWords } from "../workspaces/withheld.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { LineCounts } from "./git-badge.tsx";
@@ -48,7 +49,10 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
   const files = sidePaths(status.data, side);
   const file = fileOn(status.data, side, path);
   const next = files.length > 0 ? files[(files.indexOf(path) + 1) % files.length] : undefined;
-  const canStage = workspaceActions(workspace).stage.allowed;
+  const stageAnswer = workspaceActions(workspace).stage;
+  const canStage = stageAnswer.allowed;
+  const whyId = useId();
+  const why = canStage ? undefined : whyId;
   const conflicted = status.data?.conflicted.some((candidate) => candidate.path === path);
 
   /** Stage hunk on the unstaged change, Unstage hunk on the staged one; a conflict is staged whole. */
@@ -57,6 +61,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
       ? {
           label: side === "staged" ? "Unstage hunk" : "Stage hunk",
           disabled: !canStage || staging.isPending,
+          describedBy: why,
           onAction: (hunk) =>
             staging.mutate({
               action: side === "staged" ? "unstageHunk" : "stageHunk",
@@ -107,11 +112,17 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
           variant="outline"
           size="xs"
           disabled={!file || !canStage || staging.isPending}
+          aria-describedby={why}
           onClick={() => staging.mutate({ action: side === "staged" ? "unstage" : "stage", path })}
         >
           {side === "staged" ? "Unstage" : conflicted ? "Mark resolved" : "Stage"}
         </Button>
       </div>
+      {!stageAnswer.allowed && (
+        <p id={whyId} className="border-b px-3 py-1.5 text-2xs text-muted-foreground">
+          {withheldWords("Staging", stageAnswer.reason)}
+        </p>
+      )}
       {staging.isError && (
         <p role="alert" className="px-3 py-2 text-row text-destructive">
           Couldn't change what is staged. {staging.error.message}

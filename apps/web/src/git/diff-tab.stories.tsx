@@ -1,11 +1,14 @@
 import type { GitStatus, Workspace } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
+import type { QueryClient } from "@tanstack/react-query";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
+import { seedQueryError } from "../../.storybook/story-data.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { layoutQueryKey } from "../workbench/layout-query.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { useDiffView } from "./diff-view-store.ts";
+import { gitDiffKey } from "./git-query.ts";
 import { conflictedStatus, mixedStatus, seedGit } from "./git-samples.ts";
 
 // Diff tabs in the whole workbench (plan step 8.9), at an address (`appAt`):
@@ -45,15 +48,32 @@ const meta = preview.meta({
   },
 });
 
-/** The Workspace, its files and its git status in the cache, with the default layout. */
-function withGit(status: GitStatus) {
+/**
+ * The Workspace, its files and its git status in the cache, with the default
+ * layout; `more` seeds what a story adds.
+ */
+function withGit(
+  status: GitStatus,
+  workspace: Workspace = open,
+  more?: (queryClient: QueryClient) => void,
+) {
   return seeded((queryClient) => {
-    queryClient.setQueryData(workspacesQuery.queryKey, [open]);
+    queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
     queryClient.setQueryData(layoutQueryKey(open.id), null);
     seedCheckoutFiles(queryClient, { workspaceId: open.id });
     seedGit(queryClient, open.id, status);
+    more?.(queryClient);
   });
 }
+
+/** `mixedStatus` with one more unstaged file. */
+const withUnstaged = (path: string): GitStatus => ({
+  ...mixedStatus,
+  unstaged: [
+    ...mixedStatus.unstaged,
+    { path, status: "modified", additions: 0, deletions: 0, binary: true },
+  ],
+});
 
 const at = (path: string) => appAt(`/projects/loom/workspaces/${open.id}?tab=diff:${path}`);
 
@@ -187,5 +207,85 @@ export const FromChanges = meta.story({
       "true",
     );
     await diffEditor(canvasElement);
+  },
+});
+
+/** Setup failed: the change shows, but staging waits for an open Workspace, and says so. */
+export const StagingWithheld = meta.story({
+  ...at("src/count-lines.ts"),
+  beforeEach: async (context) => {
+    const workspace: Workspace = { ...open, state: "setup-failed" };
+    withGit(mixedStatus, workspace)(context);
+    return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const why = "Staging waits until the workspace is open.";
+    const stage = await canvas.findByRole("button", { name: "Stage" }, slow);
+    await expect(stage).toBeDisabled();
+    await expect(stage).toHaveAccessibleDescription(why);
+    await diffEditor(canvasElement);
+    const hunks = await canvas.findAllByRole("button", { name: /^Stage hunk, / }, slow);
+    for (const hunk of hunks) {
+      await expect(hunk).toBeDisabled();
+      await expect(hunk).toHaveAccessibleDescription(why);
+    }
+  },
+});
+
+/** A binary file's change isn't drawn; the tab says so. */
+export const ABinaryFile = meta.story({
+  ...at("assets/logo.png"),
+  beforeEach: withGit(withUnstaged("assets/logo.png"), open, (queryClient) =>
+    queryClient.setQueryData(gitDiffKey(open.id, "assets/logo.png", "unstaged"), {
+      path: "assets/logo.png",
+      original: "",
+      modified: "",
+      unshown: "binary",
+      hash: "sample:binary",
+    }),
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("assets/logo.png is a binary file, whose change isn't shown here."),
+    ).toBeVisible();
+  },
+});
+
+/** A file too large to diff says so instead. */
+export const TooLarge = meta.story({
+  ...at("data/export.csv"),
+  beforeEach: withGit(withUnstaged("data/export.csv"), open, (queryClient) =>
+    queryClient.setQueryData(gitDiffKey(open.id, "data/export.csv", "unstaged"), {
+      path: "data/export.csv",
+      original: "",
+      modified: "",
+      unshown: "too-large",
+      hash: "sample:too-large",
+    }),
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("data/export.csv is too large to compare here."),
+    ).toBeVisible();
+  },
+});
+
+/** A diff the server couldn't read says what failed. */
+export const ReadError = meta.story({
+  name: "Error",
+  ...at("src/gone.ts"),
+  beforeEach: withGit(withUnstaged("src/gone.ts"), open, (queryClient) =>
+    seedQueryError(
+      queryClient,
+      gitDiffKey(open.id, "src/gone.ts", "unstaged"),
+      "The workspace is closing.",
+    ),
+  ),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        /The diff of src\/gone\.ts couldn't be read\. The workspace is closing\./,
+      ),
+    ).toBeVisible();
   },
 });

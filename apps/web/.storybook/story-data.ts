@@ -2,7 +2,7 @@
 // seeded so nothing is fetched.
 
 import { defaultSettings, type DoctorCheck, type DoctorReport } from "@loom/contract";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
@@ -75,4 +75,27 @@ export function storyQueryClient(): QueryClient {
   // Each Project's main checkout, for the workbench's Files panel and file tabs.
   for (const project of sampleProjects) seedCheckoutFiles(queryClient, { projectId: project.id });
   return queryClient;
+}
+
+/**
+ * Seeds a query that failed with `message`, as the server's refusal would
+ * leave it. It isn't tried again on mount, so the story fetches nothing.
+ */
+export function seedQueryError(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  message: string,
+): void {
+  queryClient.setQueryDefaults(queryKey, { retryOnMount: false });
+  queryClient
+    .getQueryCache()
+    .build(queryClient, { queryKey })
+    .setState({
+      status: "error",
+      fetchStatus: "idle",
+      error: new Error(message),
+      errorUpdatedAt: 1,
+      fetchFailureCount: 1,
+      fetchFailureReason: new Error(message),
+    });
 }

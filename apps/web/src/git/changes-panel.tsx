@@ -14,11 +14,12 @@ import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { GitCompareArrows, Minus, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
+import { withheldWords } from "../workspaces/withheld.ts";
 import { WorkspaceActions } from "../workspaces/workspace-actions.tsx";
 import { useWorkspace, useWorkspaceStream } from "../workspaces/workspaces-query.ts";
 import { CommitBox } from "./commit-box.tsx";
@@ -88,12 +89,19 @@ function WorkspaceGit({ workspace }: { workspace: Workspace }) {
 function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
   const status = useGitStatus(workspace.id);
   const staging = useStaging(workspace.id);
-  const canStage = workspaceActions(workspace).stage.allowed;
+  const canStage = workspaceActions(workspace).stage;
   const stage = (request: StageRequest) => staging.mutate(request);
-  const busy = staging.isPending || !canStage;
+  const busy = staging.isPending || !canStage.allowed;
+  const whyId = useId();
+  const why = canStage.allowed ? undefined : whyId;
 
   return (
     <>
+      {!canStage.allowed && (
+        <p id={whyId} className="px-4 pb-2 text-2xs text-muted-foreground">
+          {withheldWords("Staging", canStage.reason)}
+        </p>
+      )}
       {staging.isError && (
         <p role="alert" className="px-4 pb-2 text-row text-destructive">
           Couldn't change what is staged. {staging.error.message}
@@ -124,6 +132,7 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
                 run: () => stage({ action: "stage", path: file.path }),
               })}
               busy={busy}
+              why={why}
             />
             <Section
               title="Staged"
@@ -138,6 +147,7 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
                 run: () => stage({ action: "unstage", path: file.path }),
               })}
               busy={busy}
+              why={why}
             />
             <Section
               title="Changes"
@@ -152,6 +162,7 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
                 run: () => stage({ action: "stage", path: file.path }),
               })}
               busy={busy}
+              why={why}
             />
           </>
         )}
@@ -177,6 +188,7 @@ function Section({
   all,
   rowAction,
   busy,
+  why,
 }: {
   title: string;
   files: readonly GitFile[];
@@ -186,6 +198,8 @@ function Section({
   all?: { label: string; run(): void };
   rowAction(file: GitFile): RowAction;
   busy: boolean;
+  /** The id of the words saying why staging is withheld, when it is. */
+  why: string | undefined;
 }) {
   if (files.length === 0) return null;
   const id = `changes-${title.toLowerCase()}`;
@@ -200,7 +214,13 @@ function Section({
           {title} <span className="font-normal">{files.length}</span>
         </h3>
         {all && (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={all.run}>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            aria-describedby={why}
+            onClick={all.run}
+          >
             {all.label}
           </Button>
         )}
@@ -215,6 +235,7 @@ function Section({
             workspaceId={workspaceId}
             action={rowAction(file)}
             busy={busy}
+            why={why}
           />
         ))}
       </ul>
@@ -229,6 +250,7 @@ function ChangeRow({
   workspaceId,
   action,
   busy,
+  why,
 }: {
   file: GitFile;
   side: DiffSide;
@@ -236,6 +258,7 @@ function ChangeRow({
   workspaceId: string;
   action: RowAction;
   busy: boolean;
+  why: string | undefined;
 }) {
   const openTab = useTabOpener();
   const setSide = useDiffView((state) => state.setSide);
@@ -291,6 +314,7 @@ function ChangeRow({
         aria-label={action.label}
         title={action.label}
         disabled={busy}
+        aria-describedby={why}
         onClick={action.run}
       >
         {action.icon}

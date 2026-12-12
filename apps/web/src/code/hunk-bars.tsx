@@ -18,6 +18,8 @@ export interface HunkAction {
   onAction: (hunk: DiffHunk) => void;
   /** Shown but not pressable, as while another call runs. */
   disabled?: boolean;
+  /** The id of the words saying why it is withheld, when it is. */
+  describedBy?: string | undefined;
 }
 
 const barHeight = 30;
@@ -127,6 +129,7 @@ export function HunkBars({
         size="xs"
         disabled={action.disabled}
         aria-label={`${action.label}, ${hunkWords(hunk)}`}
+        aria-describedby={action.describedBy}
         onClick={() => action.onAction(hunk)}
       >
         {action.label}

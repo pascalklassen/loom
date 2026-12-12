@@ -167,7 +167,13 @@ export const StagingWithheld = meta.story({
   }),
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Stage all" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Stage all" })).toHaveAccessibleDescription(
+      "Staging waits until the workspace is open.",
+    );
     await expect(canvas.getByRole("button", { name: "Stage README.md" })).toBeDisabled();
+    await expect(
+      canvas.getByRole("button", { name: "Stage README.md" }),
+    ).toHaveAccessibleDescription("Staging waits until the workspace is open.");
     await expect(
       canvas.getByRole("button", { name: "Commit staged (2)" }),
     ).toHaveAccessibleDescription("Committing waits until the workspace is open.");

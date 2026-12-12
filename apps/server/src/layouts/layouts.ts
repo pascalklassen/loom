@@ -5,7 +5,7 @@
 
 import { workbenchLayout, type NamedLayout, type WorkbenchLayout } from "@loom/contract";
 import type { Database } from "../db/database.ts";
-import { WorkspaceError } from "../workspaces/workspaces.ts";
+import { WorkspaceError } from "../workspaces/workspace-error.ts";
 
 export interface LayoutsOptions {
   db: Database;

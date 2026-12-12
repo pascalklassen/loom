@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { shownImageTypeOf, type CheckoutRef } from "@loom/contract";
 import type { Handler } from "hono";
 import { ProjectError } from "../projects/projects.ts";
-import { WorkspaceError } from "../workspaces/workspaces.ts";
+import { WorkspaceError } from "../workspaces/workspace-error.ts";
 import type { CheckoutFiles } from "./checkout-files.ts";
 
 /**

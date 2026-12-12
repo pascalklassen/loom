@@ -5,7 +5,15 @@
 // into a main checkout are refused with codes.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { workspaceRefusalData, type Workspace } from "@loom/contract";
@@ -234,6 +242,30 @@ test("a save outside the Worktree is refused with its code", async () => {
       reason: "outside-checkout",
     });
   } finally {
+    close();
+  }
+});
+
+test("a save through a link out of the Worktree is refused before any folder is made", async () => {
+  const { client, close } = await connectClient(server);
+  const workspace = await saveableWorkspace(client);
+  const link = join(workspace.worktree!.path, "escape");
+  try {
+    symlinkSync(outside, link, "junction");
+    const refusal = await client.files
+      .save({
+        checkout: { workspaceId: workspace.id },
+        path: "escape/made/here.txt",
+        content: "out\n",
+        base: null,
+      })
+      .catch((error: unknown) => error);
+    expect(workspaceRefusalData.parse((refusal as { data: unknown }).data)).toEqual({
+      reason: "outside-checkout",
+    });
+    expect(existsSync(join(outside, "made"))).toBe(false);
+  } finally {
+    rmSync(link, { recursive: true, force: true });
     close();
   }
 });

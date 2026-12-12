@@ -2,13 +2,15 @@
 // it forked from the base branch. Commits, uncommitted edits and new files all
 // count, since an agent's work is usually not committed yet.
 
-import { lstat, readFile } from "node:fs/promises";
-import { isAbsolute, join, normalize, sep } from "node:path";
 import type { ChangedFile, FileDiff, ReviewNote } from "@loom/contract";
+import {
+  checkoutText,
+  decode,
+  isOutside,
+  maxDiffBytes,
+  type Text,
+} from "../files/checkout-path.ts";
 import { CommandError, runGit } from "../git/git-runner.ts";
-
-/** Files larger than this are shown as too large, not diffed. */
-export const maxDiffBytes = 2 * 1024 * 1024;
 
 const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
 const git = (cwd: string, args: string[], input?: string) =>
@@ -68,13 +70,13 @@ export async function changedFiles(worktreePath: string, base: string): Promise<
   }
 
   for (const path of untracked.stdout.split("\0").filter(Boolean)) {
-    const text = await readText(join(worktreePath, path));
+    const text = await untrackedText(worktreePath, path);
     files.set(path, {
       path,
       status: "added",
-      additions: text.kind === "text" ? lineCount(text.text) : 0,
+      additions: text?.kind === "text" ? lineCount(text.text) : 0,
       deletions: 0,
-      binary: text.kind === "binary",
+      binary: text?.kind === "binary",
     });
   }
   return [...files.values()].toSorted((a, b) => a.path.localeCompare(b.path));
@@ -89,8 +91,7 @@ export async function fileDiff(
   const beforePath = file.oldPath ?? file.path;
   const before =
     file.status === "added" ? null : await gitShow(worktreePath, `${base}:${beforePath}`);
-  const after =
-    file.status === "deleted" ? null : await readText(join(worktreePath, safePath(file.path)));
+  const after = file.status === "deleted" ? null : await checkoutText(worktreePath, file.path);
   const tooLarge = before?.kind === "too-large" || after?.kind === "too-large";
   const binary = before?.kind === "binary" || after?.kind === "binary";
   return {
@@ -115,22 +116,17 @@ export function notesMessage(notes: readonly ReviewNote[]): string {
   return `${intro}\n\n${blocks.join("\n\n")}`;
 }
 
-/** A Worktree-relative path, refused if it leaves the Worktree. */
-export function safePath(path: string): string {
-  const clean = normalize(path);
-  if (isAbsolute(clean) || clean === ".." || clean.startsWith(`..${sep}`)) {
-    throw new Error(`${path} is outside the Worktree`);
+/**
+ * An untracked file's text, to count its lines; null when it can't be read
+ * from inside the Worktree (a folder link git listed into).
+ */
+export async function untrackedText(root: string, path: string): Promise<Text | null> {
+  try {
+    return await checkoutText(root, path);
+  } catch (error) {
+    if (isOutside(error)) return null;
+    throw error;
   }
-  return clean;
-}
-
-export type Text = { kind: "text"; text: string } | { kind: "binary" } | { kind: "too-large" };
-
-/** A file's text, or why it isn't shown. */
-export async function readText(path: string): Promise<Text> {
-  const info = await lstat(path);
-  if (info.size > maxDiffBytes) return { kind: "too-large" };
-  return decode(await readFile(path));
 }
 
 async function gitShow(worktreePath: string, spec: string): Promise<Text> {
@@ -144,11 +140,6 @@ async function gitShow(worktreePath: string, spec: string): Promise<Text> {
       return { kind: "text", text: "" };
     throw error;
   }
-}
-
-export function decode(bytes: Buffer): Text {
-  if (bytes.subarray(0, 8000).includes(0)) return { kind: "binary" };
-  return { kind: "text", text: bytes.toString("utf8") };
 }
 
 export function lineCount(text: string): number {

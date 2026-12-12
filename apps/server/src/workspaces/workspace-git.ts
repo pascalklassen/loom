@@ -11,7 +11,8 @@ import { join } from "node:path";
 import type { DiffHunk, DiffSide, GitFile, GitFileDiff, GitStatus } from "@loom/contract";
 import { CommandError, runGit } from "../git/git-runner.ts";
 import { hunkFits, reversed, withHunk } from "./index-hunk.ts";
-import { decode, lineCount, maxDiffBytes, readText, type Text } from "./workspace-changes.ts";
+import { checkoutText, decode, maxDiffBytes, type Text } from "../files/checkout-path.ts";
+import { lineCount, untrackedText } from "./workspace-changes.ts";
 
 const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
 
@@ -81,7 +82,7 @@ export async function gitFileDiff(
     // A conflicted file has no plain index entry: its change starts from the Workspace's side.
     before =
       entry?.kind === "conflicted" ? await blob(root, `:2:${path}`) : await blob(root, `:${path}`);
-    after = await worktreeFile(join(root, path));
+    after = await checkoutText(root, path);
   }
   const tooLarge = before?.kind === "too-large" || after?.kind === "too-large";
   const binary = before?.kind === "binary" || after?.kind === "binary";
@@ -288,7 +289,7 @@ function unstagedStatus(y: string): GitFile["status"] {
 
 /** An untracked file counts its lines as added. */
 async function untracked(root: string, path: string): Promise<GitFile> {
-  const text = await worktreeFile(join(root, path));
+  const text = await untrackedText(root, path);
   return {
     path,
     status: "untracked",
@@ -310,16 +311,6 @@ async function blob(root: string, spec: string): Promise<Text | null> {
   if (size > maxDiffBytes) return { kind: "too-large" };
   const { stdout } = await read(root, ["show", spec]);
   return decode(Buffer.from(stdout, "utf8"));
-}
-
-/** A file of the Worktree, or null when it isn't there. */
-async function worktreeFile(path: string): Promise<Text | null> {
-  try {
-    await lstat(path);
-  } catch {
-    return null;
-  }
-  return readText(path);
 }
 
 function byPath(a: GitFile, b: GitFile): number {

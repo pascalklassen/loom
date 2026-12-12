@@ -17,7 +17,8 @@ import type { Layouts } from "./layouts/layouts.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
-import { WorkspaceError, type Workspaces } from "./workspaces/workspaces.ts";
+import { WorkspaceError } from "./workspaces/workspace-error.ts";
+import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
 
 /** Who is calling. Set from the credential, never from params. */

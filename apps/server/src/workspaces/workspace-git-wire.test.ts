@@ -4,7 +4,7 @@
 // everything, seen in `git diff --cached`; and status changes arriving on
 // `workspace.subscribe` after the Worktree's files or its index change.
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { workspaceRefusalData, type GitStatus, type Workspace } from "@loom/contract";
@@ -194,6 +194,53 @@ test("a file's staged and unstaged diffs are apart", async () => {
       reason: "outside-checkout",
     });
   } finally {
+    close();
+  }
+});
+
+test("a link out of the Worktree is never read through by status, diffs or the comparison", async () => {
+  const { client, close } = await connectClient(server);
+  const outside = mkdtempSync(join(tmpdir(), "loom-outside-"));
+  try {
+    writeFileSync(join(outside, "secret.txt"), "not yours\n");
+    const { id: workspaceId, path: worktree } = await openWorkspace(client);
+    symlinkSync(outside, join(worktree, "escape"), "junction");
+    // A link to a file needs a privilege on Windows; without it only the folder link is tried.
+    const fileLink = (() => {
+      try {
+        symlinkSync(join(outside, "secret.txt"), join(worktree, "leak.txt"), "file");
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+
+    const refusal = await client.git
+      .diff({ workspaceId, path: "escape/secret.txt", side: "unstaged" })
+      .catch((error: unknown) => error);
+    expect(workspaceRefusalData.parse((refusal as { data: unknown }).data)).toEqual({
+      reason: "outside-checkout",
+    });
+
+    const status = await client.git.status({ workspaceId });
+    const { files } = await client.workspace.changes({ workspaceId });
+    const read: string[] = [];
+    for (const file of status.unstaged) {
+      const diff = await client.git
+        .diff({ workspaceId, path: file.path, side: "unstaged" })
+        .catch(() => null);
+      read.push(diff?.modified ?? "");
+    }
+    for (const file of files) {
+      const diff = await client.workspace
+        .fileDiff({ workspaceId, path: file.path })
+        .catch(() => null);
+      read.push(diff?.modified ?? "");
+    }
+    expect(status.unstaged.some((file) => file.path === "leak.txt")).toBe(fileLink);
+    expect(read.join("\n")).not.toContain("not yours");
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
     close();
   }
 });

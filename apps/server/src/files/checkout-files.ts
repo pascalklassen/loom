@@ -6,8 +6,7 @@
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, readFile, realpath, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
+import { readFile, stat } from "node:fs/promises";
 import {
   imageMediaTypeOf,
   maxImageBytes,
@@ -21,9 +20,10 @@ import {
 import type { NamedImage } from "../agents/agent.ts";
 import { writeFileAtomic } from "../atomic-file.ts";
 import { runGit } from "../git/git-runner.ts";
-import { isInsideOrSame } from "../paths.ts";
 import { ProjectError, type Projects } from "../projects/projects.ts";
-import { WorkspaceError, type Workspaces } from "../workspaces/workspaces.ts";
+import { WorkspaceError } from "../workspaces/workspace-error.ts";
+import type { Workspaces } from "../workspaces/workspaces.ts";
+import { insideCheckout, newFileIn } from "./checkout-path.ts";
 
 const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
 const git = (cwd: string, args: string[]) => runGit([...longPaths, ...args], { cwd, kind: "read" });
@@ -153,47 +153,10 @@ export class CheckoutFiles {
   }
 }
 
-/**
- * The real path of `path` in `root`, or null when nothing is there; refused
- * when it leaves the checkout.
- */
-async function insideCheckout(root: string, path: string): Promise<string | null> {
-  const clean = normalize(path);
-  if (isAbsolute(clean) || clean === ".." || clean.startsWith(`..${sep}`)) {
-    throw outside(path);
-  }
-  let real: string;
-  try {
-    real = await realpath(join(root, clean));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-  if (!isInsideOrSame(await realpath(root), real)) throw outside(path);
-  return real;
-}
-
-/**
- * Where a file that isn't there yet goes: its folder is made, and must stay
- * inside the checkout once links are followed.
- */
-async function newFileIn(root: string, path: string): Promise<string> {
-  const clean = normalize(path);
-  const folder = join(root, dirname(clean));
-  await mkdir(folder, { recursive: true });
-  const real = await realpath(folder);
-  if (!isInsideOrSame(await realpath(root), real)) throw outside(path);
-  return join(real, basename(clean));
-}
-
 async function hashOf(file: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
   return hash.digest("hex");
-}
-
-function outside(path: string): WorkspaceError {
-  return new WorkspaceError("conflict", `${path} is outside the checkout.`, "outside-checkout");
 }
 
 function notFound(path: string): WorkspaceError {

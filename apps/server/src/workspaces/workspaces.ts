@@ -52,8 +52,10 @@ import {
 } from "../worktrees/worktrees.ts";
 import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
+import { checkoutRelative } from "../files/checkout-path.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
-import { changedFiles, fileDiff, forkPoint, notesMessage, safePath } from "./workspace-changes.ts";
+import { WorkspaceError, refused } from "./workspace-error.ts";
+import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
 import {
   commitStaged,
   draftPrompt,
@@ -70,27 +72,6 @@ import {
   statusPaths,
   unstagePaths,
 } from "./workspace-git.ts";
-
-/**
- * A request the server refuses, with a message fit to show the person, and,
- * for a refusal a client acts on, its code (docs/decisions/workspaces.md).
- */
-export class WorkspaceError extends Error {
-  readonly reason: "invalid" | "not-found" | "conflict";
-  readonly refusal: WorkspaceRefusal | undefined;
-
-  constructor(reason: WorkspaceError["reason"], message: string, refusal?: WorkspaceRefusal) {
-    super(message);
-    this.name = "WorkspaceError";
-    this.reason = reason;
-    this.refusal = refusal;
-  }
-}
-
-/** Refuses with a CONFLICT that carries its code. */
-function refused(refusal: WorkspaceRefusal, message: string): WorkspaceError {
-  return new WorkspaceError("conflict", message, refusal);
-}
 
 /** What busy states are doing, in words. */
 const doing: Partial<Record<WorkspaceState, string>> = {
@@ -367,7 +348,7 @@ export class Workspaces {
   /** One file's staged or unstaged change. */
   async gitDiff(id: string, path: string, side: DiffSide): Promise<GitFileDiff> {
     this.#allow(id, "changes");
-    return gitFileDiff(this.#liveWorktree(id).path, inWorktree(path), side);
+    return gitFileDiff(this.#liveWorktree(id).path, checkoutRelative(path), side);
   }
 
   /**
@@ -380,10 +361,10 @@ export class Workspaces {
     const root = this.#liveWorktree(id).path;
     if (paths !== "all") {
       const known = statusPaths(await gitStatus(root));
-      const clean = paths.map(inWorktree).find((path) => !known.has(path));
+      const clean = paths.map(checkoutRelative).find((path) => !known.has(path));
       if (clean) throw new WorkspaceError("not-found", `${clean} has no change to stage.`);
     }
-    await stagePaths(root, paths === "all" ? "all" : paths.map(inWorktree));
+    await stagePaths(root, paths === "all" ? "all" : paths.map(checkoutRelative));
     return this.#runtime(id).gitStatus.now();
   }
 
@@ -391,7 +372,7 @@ export class Workspaces {
   async unstage(id: string, paths: readonly string[] | "all"): Promise<GitStatus> {
     this.#allow(id, "stage");
     const root = this.#liveWorktree(id).path;
-    await unstagePaths(root, paths === "all" ? "all" : paths.map(inWorktree));
+    await unstagePaths(root, paths === "all" ? "all" : paths.map(checkoutRelative));
     return this.#runtime(id).gitStatus.now();
   }
 
@@ -411,7 +392,7 @@ export class Workspaces {
     this.#allow(id, "stage");
     const refusal = await moveHunk(
       this.#liveWorktree(id).path,
-      inWorktree(path),
+      checkoutRelative(path),
       from,
       hunk,
       diffHash,
@@ -1004,16 +985,6 @@ function afterRestart(
         ? { state: "setup-failed", last_error: "Loom stopped before setup finished." }
         : { state: "failed", last_error: "Loom stopped while making the Worktree." };
   }
-}
-
-/** A Worktree-relative path, refused with `outside-checkout` when it leaves the Worktree. */
-function inWorktree(path: string): string {
-  try {
-    safePath(path);
-  } catch {
-    throw refused("outside-checkout", `${path} is outside the Worktree.`);
-  }
-  return path;
 }
 
 /** Refuses a landing for want of a green check. */

@@ -10,7 +10,8 @@ import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
-import { WorkspaceError, Workspaces } from "./workspaces.ts";
+import { WorkspaceError } from "./workspace-error.ts";
+import { Workspaces } from "./workspaces.ts";
 
 let dataDir: string;
 let repoDir: string;

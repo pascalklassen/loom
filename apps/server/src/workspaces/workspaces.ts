@@ -11,6 +11,8 @@ import type {
   CommandRun,
   DiffSide,
   FileDiff,
+  CommitResult,
+  GitCommit,
   GitStatus,
   PermissionMode,
   ReviewNote,
@@ -27,7 +29,9 @@ import type {
   WorkspaceRefusal,
 } from "@loom/contract";
 import { workspaceActions, workspaceSession, workspaceStateFacts } from "@loom/contract";
+import { AgentCallError, type AgentAdapter } from "../agents/agent.ts";
 import type { Database } from "../db/database.ts";
+import { CommandError } from "../git/git-runner.ts";
 import {
   watchCheckout,
   type CheckoutWatch,
@@ -48,6 +52,14 @@ import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
 import { changedFiles, fileDiff, forkPoint, notesMessage, safePath } from "./workspace-changes.ts";
+import {
+  commitStaged,
+  draftPrompt,
+  hasStaged,
+  hasUnresolved,
+  messageFrom,
+  recentCommits,
+} from "./workspace-commits.ts";
 import { gitFileDiff, gitStatus, stagePaths, statusPaths, unstagePaths } from "./workspace-git.ts";
 
 /**
@@ -114,6 +126,8 @@ function refusalMessage(
           return "Only an open workspace can stage files.";
         case "save":
           return "Files can be saved only while the workspace is open.";
+        case "commit":
+          return "Only an open workspace can commit.";
         default:
           return "The workspace has no Worktree to work in now.";
       }
@@ -129,8 +143,16 @@ export interface WorkspacesOptions {
   worktrees: Worktrees;
   /** Watches a Worktree's files while its workspace has subscribers. */
   watch?: WatchCheckout;
+  /** Makes the one-shot model call a commit message is drafted with; drafting refuses without it. */
+  agent?: Pick<AgentAdapter, "complete">;
   now?: () => number;
 }
+
+/** How long drafting a commit message may take. */
+const draftTimeoutMs = 120_000;
+
+/** How many commits `recentCommits` answers when the caller doesn't say. */
+const defaultRecentCommits = 20;
 
 interface WorkspaceRow {
   id: string;
@@ -179,6 +201,7 @@ export class Workspaces {
   readonly #sessions: Sessions;
   readonly #worktrees: Worktrees;
   readonly #watch: WatchCheckout;
+  readonly #agent: Pick<AgentAdapter, "complete"> | undefined;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
 
@@ -188,6 +211,7 @@ export class Workspaces {
     this.#sessions = options.sessions;
     this.#worktrees = options.worktrees;
     this.#watch = options.watch ?? watchCheckout;
+    this.#agent = options.agent;
     this.#now = options.now ?? Date.now;
     this.live = new LiveList(() => this.list());
     this.#sessions.onChange((session) => {
@@ -355,6 +379,74 @@ export class Workspaces {
     const root = this.#liveWorktree(id).path;
     await unstagePaths(root, paths === "all" ? "all" : paths.map(inWorktree));
     return this.#runtime(id).gitStatus.now();
+  }
+
+  /**
+   * Commits what is staged onto the workspace branch, and answers the commit
+   * and the new status, which followers get too.
+   */
+  async commit(id: string, message: string): Promise<CommitResult> {
+    this.#allow(id, "commit");
+    const worktree = this.#liveWorktree(id);
+    await this.#requireCommittable(worktree.path);
+    try {
+      await commitStaged(worktree.path, message);
+    } catch (error) {
+      if (error instanceof CommandError && error.failure === "exit") {
+        throw new WorkspaceError("conflict", `git couldn't commit: ${commandOutput(error)}`);
+      }
+      throw error;
+    }
+    const [commit] = await recentCommits(worktree.path, worktree.baseBranch, 1);
+    return { commit: commit!, status: await this.#runtime(id).gitStatus.now() };
+  }
+
+  /** The commits the workspace branch reaches, newest first, at most `limit`. */
+  async recentCommits(id: string, limit = defaultRecentCommits): Promise<GitCommit[]> {
+    this.#allow(id, "changes");
+    const worktree = this.#liveWorktree(id);
+    return recentCommits(worktree.path, worktree.baseBranch, limit);
+  }
+
+  /** A commit message for what is staged, from one model call that never touches a Session. */
+  async draftMessage(id: string): Promise<string> {
+    const row = this.#allow(id, "commit");
+    const worktree = this.#liveWorktree(id);
+    if (!(await hasStaged(worktree.path))) {
+      throw refused("nothing-staged", "Nothing is staged. Stage the change to draft its message.");
+    }
+    if (!this.#agent) throw new WorkspaceError("conflict", "No model is set up to draft with.");
+    const subjects = (await recentCommits(worktree.path, worktree.baseBranch, 5))
+      .filter((commit) => commit.onBranch)
+      .map((commit) => commit.subject);
+    const prompt = await draftPrompt(worktree.path, subjects);
+    try {
+      const reply = await this.#agent.complete({
+        cwd: worktree.path,
+        prompt,
+        ...(row.model ? { model: row.model } : {}),
+        signal: AbortSignal.timeout(draftTimeoutMs),
+      });
+      const message = messageFrom(reply);
+      if (!message) throw new AgentCallError("The model answered nothing.");
+      return message;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new WorkspaceError("conflict", `Couldn't draft a message. ${reason}`);
+    }
+  }
+
+  /** Refuses a commit with nothing staged, or while a merge left files unresolved. */
+  async #requireCommittable(root: string): Promise<void> {
+    if (await hasUnresolved(root)) {
+      throw refused(
+        "unresolved-conflicts",
+        "Some files are still in conflict. Resolve them and stage them, then commit.",
+      );
+    }
+    if (!(await hasStaged(root))) {
+      throw refused("nothing-staged", "Nothing is staged. Stage what the commit should take.");
+    }
   }
 
   /** Sends review notes to the workspace's Session as one message. */
@@ -900,4 +992,9 @@ export function checkMessage(check: CommandRun): string {
     "",
     "Please fix what it reports.",
   ].join("\n");
+}
+
+/** What a failed git command said, for the person. */
+function commandOutput(error: CommandError): string {
+  return (error.stderr || error.stdout).trim() || `it exited with ${error.exitCode}`;
 }

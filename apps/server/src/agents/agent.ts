@@ -59,11 +59,33 @@ export interface AgentSession {
   close(): Promise<void>;
 }
 
+/** One prompt for one model call, outside any Session. */
+export interface CompleteSpec {
+  /** The folder the agent runs in; it reads nothing there. */
+  cwd: string;
+  prompt: string;
+  /** A model id the agent knows; its default when absent. */
+  model?: string;
+  /** Ends the call early; it then throws. */
+  signal?: AbortSignal;
+}
+
 export interface AgentAdapter {
   readonly definition: AgentDefinition;
   /** Starts a session that reports to `emit`. Throws `AgentStartError` when
    * the agent can't run (missing, too old). */
   start(spec: StartSpec, emit: (event: AgentEvent) => void): Promise<AgentSession>;
+  /**
+   * One model call: the prompt's answer as text, with no tools, nothing
+   * remembered and no Session (drafting a commit message, plan step 8.11).
+   * Throws `AgentStartError` when the agent can't run, and `AgentCallError`
+   * when the call fails.
+   */
+  complete(spec: CompleteSpec): Promise<string>;
+}
+
+export class AgentCallError extends Error {
+  override name = "AgentCallError";
 }
 
 export class AgentStartError extends Error {

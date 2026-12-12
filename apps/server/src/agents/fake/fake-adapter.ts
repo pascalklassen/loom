@@ -8,6 +8,7 @@ import { dirname, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentEvent, PermissionMode, WaitingAnswer, WaitingPoint } from "@loom/contract";
 import {
+  AgentCallError,
   declinedWithoutWords,
   type AgentAdapter,
   type AgentDefinition,
@@ -38,6 +39,21 @@ export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): Agen
   return {
     definition: fakeAgentDefinition,
     start: async (spec, emit) => new FakeSession(spec, emit, chunkDelayMs),
+    complete: async ({ prompt, signal }) => {
+      // A one-shot call has no tools: its turn's words are the answer.
+      let answer = "";
+      for (const step of fakeTurn(prompt)) {
+        await sleep(chunkDelayMs, undefined, { signal });
+        if (step.kind === "say") answer = step.text;
+        else if (step.kind === "fail") throw new AgentCallError(step.error);
+        else if (step.kind === "stream-until-stopped") {
+          await new Promise((_, reject) =>
+            signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
+          );
+        }
+      }
+      return answer;
+    },
   };
 }
 

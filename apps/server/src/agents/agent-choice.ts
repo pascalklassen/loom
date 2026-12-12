@@ -18,19 +18,21 @@ export function createAgentAdapter(choice: AgentChoice): AgentAdapter {
  * no restart. */
 function claudeFromPath(): AgentAdapter {
   let adapter: { executable: string; adapter: AgentAdapter } | undefined;
+  const current = (): AgentAdapter => {
+    const executable = findClaudeExecutable();
+    if (!executable) {
+      throw new AgentStartError(
+        "Loom couldn't find Claude Code. Install it, or put `claude` on PATH, then try again.",
+      );
+    }
+    if (adapter?.executable !== executable) {
+      adapter = { executable, adapter: claudeAdapter({ executable, tree: systemProcessTree() }) };
+    }
+    return adapter.adapter;
+  };
   return {
     definition: claudeAgentDefinition,
-    async start(spec, emit) {
-      const executable = findClaudeExecutable();
-      if (!executable) {
-        throw new AgentStartError(
-          "Loom couldn't find Claude Code. Install it, or put `claude` on PATH, then try again.",
-        );
-      }
-      if (adapter?.executable !== executable) {
-        adapter = { executable, adapter: claudeAdapter({ executable, tree: systemProcessTree() }) };
-      }
-      return adapter.adapter.start(spec, emit);
-    },
+    start: async (spec, emit) => current().start(spec, emit),
+    complete: async (spec) => current().complete(spec),
   };
 }

@@ -19,6 +19,7 @@ import { agentEvent } from "@loom/contract";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   AgentAnswerError,
+  AgentCallError,
   declinedWithoutWords,
   type AgentAdapter,
   type AgentSession,
@@ -325,6 +326,20 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(second.session.handle.nativeId).toBe(first.session.handle.nativeId);
       await second.session.send("again");
       expect((await second.log.until("turn-ended")).verdict).toBe("success");
+    });
+
+    test("a one-shot call answers its prompt's text", async () => {
+      expect(await adapter.complete({ cwd, prompt: "hello there" })).toBe("You said: hello there");
+      // A commit message is drafted from the files of the diff it is given.
+      const prompt = "Draft a commit message.\ndiff --git a/x.ts b/x.ts\n+1\n";
+      expect(await adapter.complete({ cwd, prompt })).toBe("Change x.ts");
+    });
+
+    test("a one-shot call that fails throws, with the reason", async () => {
+      await expect(adapter.complete({ cwd, prompt: "fail" })).rejects.toThrow(fakeFailure);
+      await expect(adapter.complete({ cwd, prompt: "fail" })).rejects.toBeInstanceOf(
+        AgentCallError,
+      );
     });
   });
 }

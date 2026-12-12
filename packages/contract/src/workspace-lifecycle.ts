@@ -32,6 +32,11 @@ export const workspaceAction = z.enum([
   "save",
   /** Start another thread: a Session in the Worktree (`startSession`). */
   "startSession",
+  /**
+   * Commit what is staged onto the workspace branch (`git.commit`), and draft
+   * its message from the staged diff (`git.draftMessage`).
+   */
+  "commit",
 ]);
 export type WorkspaceAction = z.infer<typeof workspaceAction>;
 
@@ -71,6 +76,10 @@ export const workspaceRefusal = z.enum([
    * or wait for its turn to end.
    */
   "another-session-working",
+  /** Nothing is staged, so there is nothing to commit or to draft a message for. */
+  "nothing-staged",
+  /** A merge left files unresolved; staging them marks them resolved, then the commit can go. */
+  "unresolved-conflicts",
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 
@@ -168,6 +177,7 @@ export function workspaceActions(
     stage: answer(gate(workspace.state, ["open"])),
     save: answer(gate(workspace.state, ["open"])),
     startSession: answer(gate(workspace.state, ["open"])),
+    commit: answer(gate(workspace.state, ["open"])),
   };
 }
 

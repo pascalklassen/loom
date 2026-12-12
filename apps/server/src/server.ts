@@ -154,12 +154,9 @@ async function startClaimed(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
-  const sessions = new Sessions({
-    db: stores.db,
-    projects,
-    adapter: createAgentAdapter(options.agent ?? "claude"),
-  });
-  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
+  const agent = createAgentAdapter(options.agent ?? "claude");
+  const sessions = new Sessions({ db: stores.db, projects, adapter: agent });
+  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent });
   const layouts = new Layouts({ db: stores.db, hasWorkspace: (id) => !!workspaces.get(id) });
   const files = new CheckoutFiles({ projects, workspaces });
   const vapidKeys = await loadVapidKeys(options.dataDir);

@@ -1,4 +1,4 @@
-import { GitBranch, Plus, Trash2 } from "lucide-react";
+import { GitBranch, PanelLeft, Plus, Search as SearchIcon, Trash2 } from "lucide-react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
@@ -28,6 +28,38 @@ export const Destructive = meta.story({
 
 export const Link = meta.story({
   args: { variant: "link", children: "Open in browser" },
+});
+
+/** The workbench's palette button, drawn as a search field. */
+export const Search = meta.story({
+  args: {
+    variant: "search",
+    size: "sm",
+    className: "w-80",
+    children: (
+      <>
+        <SearchIcon />
+        Search or run a command
+      </>
+    ),
+  },
+});
+
+/** The workbench's area toggles: pressed while the area shows. */
+export const Toggle = meta.story({
+  args: {
+    variant: "toggle",
+    size: "icon-sm",
+    "aria-label": "Left area",
+    "aria-pressed": true,
+    children: <PanelLeft />,
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const toggle = canvas.getByRole("button", { name: "Left area" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(toggle);
+    await expect(args.onClick).toHaveBeenCalledOnce();
+  },
 });
 
 export const WithIcon = meta.story({

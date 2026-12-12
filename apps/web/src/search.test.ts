@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { shellSearch, ticksSearch } from "./search.ts";
+import { ticksSearch, workbenchSearch } from "./search.ts";
 
 test("ticks rate parses from the URL and falls back to 5", () => {
   expect(ticksSearch.parse({ rate: 10 })).toEqual({ rate: 10 });
@@ -11,9 +11,13 @@ test("ticks rate parses from the URL and falls back to 5", () => {
   expect(ticksSearch.parse({ rate: "fast" })).toEqual({ rate: 5 });
 });
 
-test("beside keeps a chat target and drops anything else", () => {
-  expect(shellSearch.parse({ beside: "chat:c1" })).toEqual({ beside: "chat:c1" });
-  expect(shellSearch.parse({})).toEqual({ beside: undefined });
-  expect(shellSearch.parse({ beside: "file:/etc/passwd" })).toEqual({ beside: undefined });
-  expect(shellSearch.parse({ beside: 3 })).toEqual({ beside: undefined });
+test("the workbench's tab names a tab and drops anything else", () => {
+  expect(workbenchSearch.parse({ tab: "settings" })).toEqual({ tab: "settings" });
+  expect(workbenchSearch.parse({ tab: "file:src/app.ts" })).toEqual({ tab: "file:src/app.ts" });
+  expect(workbenchSearch.parse({})).toEqual({ tab: undefined });
+  // A dockable panel is not a tab, a file needs its path, and a single tab has none.
+  expect(workbenchSearch.parse({ tab: "agent" })).toEqual({ tab: undefined });
+  expect(workbenchSearch.parse({ tab: "file:" })).toEqual({ tab: undefined });
+  expect(workbenchSearch.parse({ tab: "settings:x" })).toEqual({ tab: undefined });
+  expect(workbenchSearch.parse({ tab: 3 })).toEqual({ tab: undefined });
 });

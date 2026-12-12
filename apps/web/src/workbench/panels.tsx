@@ -1,0 +1,61 @@
+// The panel registry: the component each panel kind renders. dockview knows
+// every kind by name, so a layout saved by a build with more kinds still
+// opens; a kind without a component here says so in its panel.
+//
+// To add a kind (a later step's tab or tool): declare it in the contract's
+// `panelKind`, place it in `panel-kinds.ts`, and give it a component here.
+
+import type { PanelKind, PanelParams } from "@loom/contract";
+import type { IDockviewPanelProps, IWatermarkPanelProps } from "dockview-react";
+import type { ComponentType, FunctionComponent } from "react";
+import { DoctorPage } from "../doctor/doctor-page.tsx";
+import { SettingsPage } from "../settings/settings-page.tsx";
+import { AgentPanel } from "./agent-panel.tsx";
+import { bottomGroupId } from "./dock.ts";
+import { panelKinds, panelParamsOf } from "./panel-kinds.ts";
+import { WorkspaceTree } from "./workspace-tree.tsx";
+
+/** What a panel's component gets: its own params; the place comes from context. */
+export interface PanelProps {
+  params: PanelParams;
+}
+
+export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps>>> = {
+  workspaces: WorkspaceTree,
+  agent: AgentPanel,
+  settings: SettingsPage,
+  doctor: DoctorPage,
+};
+
+/** One host for every kind: it looks the component up, so dockview's names never go stale. */
+function PanelHost({ params }: IDockviewPanelProps) {
+  const own = panelParamsOf(params);
+  const Component = own && panelComponents[own.kind];
+  return (
+    <div className="h-full min-h-0 overflow-auto bg-background text-foreground">
+      {Component ? (
+        <Component params={own} />
+      ) : (
+        <p className="p-4 text-row text-muted-foreground">
+          This panel isn't available in this version of Loom.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** dockview's components, one name per kind. */
+export const dockComponents: Record<
+  string,
+  FunctionComponent<IDockviewPanelProps>
+> = Object.fromEntries(Object.keys(panelKinds).map((kind) => [kind, PanelHost]));
+
+/** What an empty group shows: the bottom group waits quietly for the terminal and Preview. */
+export function EmptyGroup({ group }: IWatermarkPanelProps) {
+  if (group?.id === bottomGroupId) return null;
+  return (
+    <div className="flex h-full items-center justify-center bg-background p-6">
+      <p className="text-row text-muted-foreground">Nothing is open here.</p>
+    </div>
+  );
+}

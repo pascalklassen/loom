@@ -2,6 +2,7 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { ChatView } from "../../../../chats/chat-view.tsx";
 import { sessionsQuery } from "../../../../chats/sessions-query.ts";
 import { projectsQuery } from "../../../../projects/projects-query.ts";
+import { PageFrame } from "../../../../workbench/page-frame.tsx";
 
 export const Route = createFileRoute("/projects/$projectId/chats/$chatId")({
   loader: async ({ params, context }) => {
@@ -21,5 +22,9 @@ export const Route = createFileRoute("/projects/$projectId/chats/$chatId")({
 function ChatPage() {
   const { chatId } = Route.useParams();
   // Keyed, so moving to another Chat starts from that Chat's own state.
-  return <ChatView key={chatId} sessionId={chatId} />;
+  return (
+    <PageFrame>
+      <ChatView key={chatId} sessionId={chatId} />
+    </PageFrame>
+  );
 }

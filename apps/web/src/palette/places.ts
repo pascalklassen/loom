@@ -21,7 +21,8 @@ export interface Place {
   /** Shown after the title, e.g. the Project a Chat belongs to. */
   detail?: string;
   keywords?: string[];
-  link: NavigateOptions;
+  /** Where it goes: a navigation, or a tab opened where the person is (`openTab`). */
+  link: NavigateOptions | { tab: string };
   /** An action whose shortcut also goes here; its chip is shown. */
   shortcutOf?: string;
 }
@@ -34,7 +35,7 @@ export interface PlaceData {
 }
 
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
-  // Redirects to /projects, which is listed.
+  // The workbench with nothing chosen; the wordmark and Back reach it.
   "/": () => [],
   // Old links from before Tasks were Workspaces; they redirect to listed places.
   "/projects/$projectId/tasks/$taskId": () => [],
@@ -109,7 +110,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       id: "settings",
       title: "Settings",
       keywords: ["preferences"],
-      link: { to: "/settings" },
+      link: { tab: "settings" },
       shortcutOf: "go.settings",
     },
   ],
@@ -129,7 +130,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         "remote",
         "phone",
       ],
-      link: { to: "/doctor" },
+      link: { tab: "doctor" },
     },
   ],
   "/code": () => [

@@ -6,6 +6,7 @@ import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
+import { openTab } from "../workbench/open-tab.ts";
 import type { Chord } from "./chords.ts";
 import type { Platform } from "./platform.ts";
 
@@ -49,17 +50,7 @@ export const actions: readonly Action[] = [
     // Listed as a place; this entry gives the place its shortcut.
     group: null,
     shortcuts: everywhere("Mod+Comma"),
-    run: ({ router }) => void router.navigate({ to: "/settings" }),
-  },
-  {
-    id: "view.closeBeside",
-    title: "Close the beside pane",
-    group: "View",
-    keywords: ["panel", "split"],
-    shortcuts: everywhere(),
-    available: ({ router }) => router.state.location.search.beside !== undefined,
-    run: ({ router }) =>
-      void router.navigate({ to: ".", search: (prev) => ({ ...prev, beside: undefined }) }),
+    run: ({ router }) => openTab(router, "settings"),
   },
   {
     id: "theme.dark",

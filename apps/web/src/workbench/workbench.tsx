@@ -1,0 +1,210 @@
+// The workbench (plan step 8.3, docs/decisions/ui-and-editor.md, The
+// workbench): one docked shell for the person's Projects and Workspaces. The
+// URL names the place and the active tab; the layout around them is the
+// Workspace's own, kept by the server (docs/decisions/frontend-state.md).
+// Below `md` there is no docking: a phone gets one column.
+
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from "dockview-react";
+import "dockview-react/dist/styles/dockview.css";
+import { useEffect, useRef, useState } from "react";
+import {
+  applyDefaultLayout,
+  areaShown,
+  dropEmptyGroups,
+  groupsOf,
+  openPanel,
+  toggleArea,
+} from "./dock.ts";
+import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
+import { isTab, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
+import { dockComponents, EmptyGroup } from "./panels.tsx";
+import { PhoneWorkbench } from "./phone-workbench.tsx";
+import { placeKey, WorkbenchPlaceContext, type WorkbenchPlace } from "./place.ts";
+import { StatusBar } from "./status-bar.tsx";
+import { TopBar, type AreaToggles, type ToggledArea } from "./top-bar.tsx";
+import { useWideScreen } from "./use-wide-screen.ts";
+
+export function Workbench() {
+  const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
+  const { tab } = useSearch({ strict: false }) as { tab?: string };
+  const place: WorkbenchPlace = {
+    projectId: params.projectId ?? null,
+    workspaceId: params.workspaceId ?? null,
+  };
+  const wide = useWideScreen();
+  return (
+    <WorkbenchPlaceContext value={place}>
+      {wide ? (
+        <WideWorkbench place={place} tab={tab} />
+      ) : (
+        <PhoneWorkbench place={place} tab={tab} />
+      )}
+    </WorkbenchPlaceContext>
+  );
+}
+
+const theme = { name: "loom", className: "dockview-theme-loom" };
+
+const allShown: Record<ToggledArea, boolean> = { left: true, bottom: true, right: true };
+
+function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | undefined }) {
+  const navigate = useNavigate();
+  const [api, setApi] = useState<DockviewApi | null>(null);
+  const [shown, setShown] = useState(allShown);
+  const [appliedKey, setAppliedKey] = useState<string | null>(null);
+  const stored = useStoredLayout(place.workspaceId);
+  const save = useSaveLayout();
+  const key = placeKey(place);
+
+  // What the layout's listeners need to know now, without re-subscribing.
+  const current = useRef({
+    key,
+    workspaceId: place.workspaceId,
+    tab,
+    /** The place whose layout dockview holds. */
+    applied: "",
+    /** The place and tab last opened from the URL. */
+    opened: "",
+    applying: false,
+  });
+  useEffect(() => {
+    current.current.key = key;
+    current.current.workspaceId = place.workspaceId;
+    current.current.tab = tab;
+  });
+
+  /** Puts a tab in the URL: a new tab is a step Back can undo; a closed one is replaced. */
+  const showTab = (next: string | undefined, replace: boolean) => {
+    if (next === current.current.tab) return;
+    current.current.tab = next;
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, tab: next }),
+      replace,
+    });
+  };
+
+  // The place's layout, once it has loaded; then the tab the URL names.
+  useEffect(() => {
+    if (!api || stored === undefined) return;
+    const state = current.current;
+    if (state.applied !== key) {
+      state.applying = true;
+      try {
+        restore(api, stored?.dockview);
+      } finally {
+        state.applying = false;
+      }
+      state.applied = key;
+      setAppliedKey(key);
+      setShown(areasShown(api));
+      // The URL names the active tab: a restored one that it doesn't name takes its place.
+      if (!tab) {
+        const active = activeTab(api);
+        if (active) showTab(active, true);
+      }
+    }
+    // Only when the URL's tab changes: a save that refreshes `stored` mustn't steal focus.
+    const wanted = `${key}|${tab ?? ""}`;
+    if (state.opened === wanted) return;
+    state.opened = wanted;
+    const params = tab ? tabParams(tab) : undefined;
+    if (params) openPanel(api, params);
+  }, [api, key, stored, tab]);
+
+  // The layout's own changes: the active tab goes to the URL, the layout to the server.
+  useEffect(() => {
+    if (!api) return;
+    const state = current.current;
+    const listeners = [
+      api.onDidActivePanelChange(({ panel }) => {
+        if (state.applying) return;
+        const params = panelParamsOf(panel?.params);
+        if (params && isTab(params.kind)) showTab(panelId(params), false);
+      }),
+      api.onDidRemovePanel((panel) => {
+        if (state.applying) return;
+        const params = panelParamsOf(panel.params);
+        const removed = params && panelId(params);
+        // Once the move or close that removed it has finished: a moved tab is back by then.
+        queueMicrotask(() => {
+          if (removed && removed === state.tab && !api.getPanel(removed)) {
+            showTab(activeTab(api), true);
+          }
+          dropEmptyGroups(api);
+        });
+      }),
+      api.onDidLayoutChange(() => {
+        setShown(areasShown(api));
+        if (state.applying || state.applied !== state.key || !state.workspaceId) return;
+        const layout = storedLayoutOf(api.toJSON());
+        if (layout) save(state.workspaceId, layout);
+      }),
+    ];
+    return () => {
+      for (const listener of listeners) listener.dispose();
+    };
+  }, [api]);
+
+  const areas: AreaToggles = {
+    shown,
+    toggle: (area) => {
+      if (!api) return;
+      toggleArea(api, area);
+      setShown(areasShown(api));
+    },
+  };
+
+  return (
+    <div className="flex h-svh flex-col overflow-hidden bg-chrome">
+      <TopBar place={place} areas={areas} />
+      <main
+        aria-label="Workbench"
+        aria-busy={appliedKey !== key ? true : undefined}
+        className="min-h-0 flex-1"
+      >
+        <DockviewReact
+          className="h-full"
+          theme={theme}
+          components={dockComponents}
+          watermarkComponent={EmptyGroup}
+          onReady={(event: DockviewReadyEvent) => setApi(event.api)}
+          closeEmptyGroups={false}
+          disableFloatingGroups
+          dndStrategy="html5"
+        />
+      </main>
+      <StatusBar place={place} />
+    </div>
+  );
+}
+
+/** A stored layout, or the default when there is none or it can't be read. */
+function restore(api: DockviewApi, dockview: unknown): void {
+  if (dockview) {
+    try {
+      api.fromJSON(dockview as Parameters<DockviewApi["fromJSON"]>[0]);
+      return;
+    } catch (error) {
+      console.warn("[workbench] the stored layout didn't open; using the default", error);
+    }
+  }
+  applyDefaultLayout(api);
+}
+
+/** The tab the main area shows: its active group's tab, else its first group's. */
+function activeTab(api: DockviewApi): string | undefined {
+  const groups = groupsOf(api, "main");
+  const group = groups.find((candidate) => candidate === api.activeGroup) ?? groups[0];
+  const params = panelParamsOf(group?.activePanel?.params);
+  return params && isTab(params.kind) ? panelId(params) : undefined;
+}
+
+function areasShown(api: DockviewApi): Record<ToggledArea, boolean> {
+  return {
+    left: areaShown(api, "left"),
+    bottom: areaShown(api, "bottom"),
+    right: areaShown(api, "right"),
+  };
+}

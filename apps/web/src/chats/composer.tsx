@@ -200,7 +200,14 @@ export function NewChatComposer({ projectId }: { projectId: string }) {
  * Starts a workspace in a Project, then opens it: a Worktree, its setup, then a
  * Session working on the message (docs/decisions/workspaces.md).
  */
-export function NewWorkspaceComposer({ projectId }: { projectId: string }) {
+export function NewWorkspaceComposer({
+  projectId,
+  onStarted,
+}: {
+  projectId: string;
+  /** Called once the workspace exists, as its place opens. */
+  onStarted?: () => void;
+}) {
   const draftKey = newWorkspaceDraftKey(projectId);
   const clearDraft = useComposerStore((state) => state.clearDraft);
   const navigate = useNavigate();
@@ -209,6 +216,7 @@ export function NewWorkspaceComposer({ projectId }: { projectId: string }) {
     ...orpc.workspace.create.mutationOptions(),
     onSuccess: (workspace) => {
       clearDraft(draftKey);
+      onStarted?.();
       // The workspace's page checks the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Workspace[]>(workspacesQuery.queryKey, (workspaces) =>
         workspaces ? applyListDelta(workspaces, { type: "upsert", item: workspace }) : workspaces,

@@ -1,0 +1,218 @@
+// The workbench's top bar (Relay): the wordmark and the breadcrumb, Back and
+// Forward, the palette, then Needs you, Doctor, Settings and the area toggles.
+
+import type { Project, Workspace } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { Kbd } from "@loom/ui/components/kbd";
+import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  Inbox,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
+  Search,
+  Settings,
+  Stethoscope,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { shortcutLabel } from "../keyboard/shortcut-label.ts";
+import { usePaletteStore } from "../palette/palette-store.ts";
+import { useProjects } from "../projects/projects-query.ts";
+import { useSettings } from "../settings/settings-query.ts";
+import { useWorkspace } from "../workspaces/workspaces-query.ts";
+import { openTab } from "./open-tab.ts";
+import type { Area } from "./panel-kinds.ts";
+import type { WorkbenchPlace } from "./place.ts";
+
+export type ToggledArea = Exclude<Area, "main">;
+
+export interface AreaToggles {
+  shown: Record<ToggledArea, boolean>;
+  toggle: (area: ToggledArea) => void;
+}
+
+const areaToggles: { area: ToggledArea; label: string; icon: ReactNode }[] = [
+  { area: "left", label: "Left area", icon: <PanelLeft /> },
+  { area: "bottom", label: "Bottom area", icon: <PanelBottom /> },
+  { area: "right", label: "Right area", icon: <PanelRight /> },
+];
+
+export function TopBar({
+  place,
+  areas,
+  menu,
+}: {
+  place: WorkbenchPlace;
+  /** The area toggles; left out where there are no areas (a phone, an older page). */
+  areas?: AreaToggles;
+  /** Shown first, before the wordmark: the phone's menu button. */
+  menu?: ReactNode;
+}) {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const setPaletteOpen = usePaletteStore((state) => state.setOpen);
+  const keybindings = useSettings()?.keybindings;
+  const paletteChip = shortcutLabel("palette.toggle", keybindings);
+
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-chrome px-2 text-chrome-foreground">
+      {menu}
+      <Link
+        to="/"
+        className="rounded-md px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Loom
+      </Link>
+      <Breadcrumb place={place} />
+      <div className="flex min-w-0 flex-1 items-center justify-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Back"
+          disabled={!canGoBack}
+          onClick={() => router.history.back()}
+        >
+          <ArrowLeft />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Forward"
+          onClick={() => router.history.forward()}
+        >
+          <ArrowRight />
+        </Button>
+        <Button
+          variant="search"
+          size="sm"
+          className="hidden w-full max-w-md md:inline-flex"
+          onClick={() => setPaletteOpen(true)}
+        >
+          <Search />
+          <span className="flex-1 text-left">Search or run a command</span>
+          {paletteChip && <Kbd>{paletteChip}</Kbd>}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="md:hidden"
+          aria-label="Search or run a command"
+          onClick={() => setPaletteOpen(true)}
+        >
+          <Search />
+        </Button>
+      </div>
+      <NeedsYouLink />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Doctor"
+        onClick={() => openTab(router, "doctor")}
+      >
+        <Stethoscope />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Settings"
+        onClick={() => openTab(router, "settings")}
+      >
+        <Settings />
+      </Button>
+      {areas && (
+        <div role="group" aria-label="Areas" className="flex items-center">
+          {areaToggles.map(({ area, label, icon }) => (
+            <Button
+              key={area}
+              variant="toggle"
+              size="icon-sm"
+              aria-label={label}
+              aria-pressed={areas.shown[area]}
+              onClick={() => areas.toggle(area)}
+            >
+              {icon}
+            </Button>
+          ))}
+        </div>
+      )}
+    </header>
+  );
+}
+
+/** Project › Workspace: which checkout the workbench shows. */
+function Breadcrumb({ place }: { place: WorkbenchPlace }) {
+  const project = useProjects()?.find((candidate) => candidate.id === place.projectId);
+  const workspace = useWorkspace(place.workspaceId ?? "");
+  if (!project) return null;
+  return (
+    <nav aria-label="Breadcrumb" className="min-w-0 shrink">
+      <ol className="flex min-w-0 items-center gap-1 text-xs">
+        <li className="min-w-0 truncate">
+          <ProjectCrumb project={project} current={!place.workspaceId} />
+        </li>
+        {place.workspaceId && (
+          <>
+            <li aria-hidden className="text-muted-foreground">
+              <ChevronRight className="size-3.5" />
+            </li>
+            <li className="min-w-0 truncate">
+              <WorkspaceCrumb workspace={workspace} />
+            </li>
+          </>
+        )}
+      </ol>
+    </nav>
+  );
+}
+
+function ProjectCrumb({ project, current }: { project: Project; current: boolean }) {
+  return current ? (
+    <span aria-current="page" className="font-medium text-strong">
+      {project.name}
+    </span>
+  ) : (
+    <Link
+      to="/projects/$projectId"
+      params={{ projectId: project.id }}
+      className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {project.name}
+    </Link>
+  );
+}
+
+function WorkspaceCrumb({ workspace }: { workspace: Workspace | undefined }) {
+  return (
+    <span aria-current="page" className="font-medium text-strong">
+      {workspace?.title ?? "Workspace"}
+    </span>
+  );
+}
+
+/** Needs you, with how many Sessions wait on the person. */
+function NeedsYouLink() {
+  const count = useNeedsYouCount();
+  return (
+    <Button variant="ghost" size="sm" asChild>
+      <Link to="/needs-you">
+        <Inbox />
+        <span className="sr-only">Needs you</span>
+        {count > 0 && (
+          <>
+            <span
+              aria-hidden
+              className="min-w-5 rounded-full bg-primary px-1.5 text-center text-2xs font-medium text-primary-foreground"
+            >
+              {count}
+            </span>
+            <span className="sr-only">({count} waiting)</span>
+          </>
+        )}
+      </Link>
+    </Button>
+  );
+}

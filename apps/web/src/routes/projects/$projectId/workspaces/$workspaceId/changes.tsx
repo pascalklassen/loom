@@ -1,6 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { z } from "zod";
 import { projectsQuery } from "../../../../../projects/projects-query.ts";
+import { PageFrame } from "../../../../../workbench/page-frame.tsx";
 import { ChangesView } from "../../../../../workspaces/changes-view.tsx";
 import { workspacesQuery } from "../../../../../workspaces/workspaces-query.ts";
 
@@ -26,6 +27,8 @@ function ChangesPage() {
   const { projectId, workspaceId } = Route.useParams();
   const { file } = Route.useSearch();
   return (
-    <ChangesView key={workspaceId} projectId={projectId} workspaceId={workspaceId} file={file} />
+    <PageFrame>
+      <ChangesView key={workspaceId} projectId={projectId} workspaceId={workspaceId} file={file} />
+    </PageFrame>
   );
 }

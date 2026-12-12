@@ -80,3 +80,16 @@ export function useLive<S, D>(source: LiveSource<S, D>): LiveState<S> {
     () => entryFor(source.key).state as LiveState<S>,
   );
 }
+
+/**
+ * Puts a value under `key` with no stream behind it: a reader gets it and
+ * nothing connects. For stories, whose data is seeded rather than served.
+ * Returns the cleanup.
+ */
+export function seedLive<S>(key: string, value: S): () => void {
+  const entry: Entry = { state: { status: "live", value }, listeners: new Set(), stop: () => {} };
+  entries.set(key, entry);
+  return () => {
+    if (entries.get(key) === entry) entries.delete(key);
+  };
+}

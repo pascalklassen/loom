@@ -1,0 +1,339 @@
+import type { Session, WorkbenchLayout, Workspace } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
+import { useEffect, type ReactNode } from "react";
+import { expect, userEvent, within } from "storybook/test";
+import preview from "../../.storybook/preview.tsx";
+import { sampleSessions } from "../chats/chat-samples.ts";
+import type { ActionContext } from "../keyboard/actions.ts";
+import { installKeyboardRouter } from "../keyboard/keyboard-router.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
+import { routeTree } from "../routeTree.gen.ts";
+import { settingsQuery } from "../settings/settings-query.ts";
+import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { layoutQueryKey } from "./layout-query.ts";
+
+/**
+ * The workbench at an address: the whole route tree in the framework's story
+ * router, from the seeded cache. Two quirks of @storybook/tanstack-react
+ * 11.0.2: a path that is a route's typed id renders the page twice, so `path`
+ * is the address as typed; and Loom's own router can't be nested, since the
+ * framework mocks @tanstack/react-router.
+ */
+function appAt(address: string, parameters: Record<string, unknown> = {}) {
+  return {
+    parameters: {
+      ...parameters,
+      // The address is deliberately not one of the typed ids (see above).
+      tanstack: { router: { route: routeTree, path: address as "/" } },
+    },
+  };
+}
+
+const idle = sampleSessions[1] as Session;
+
+const worktree: NonNullable<Workspace["worktree"]> = {
+  path: "D:\\loom-worktrees\\loom\\make-the-checkout-faster",
+  branch: "loom/make-the-checkout-faster",
+  baseBranch: "main",
+  branchKept: null,
+  notes: [],
+};
+
+const checkout: Workspace = {
+  id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+  projectId: "loom",
+  title: "Make the checkout faster",
+  state: "open",
+  worktree,
+  sessionId: idle.id,
+  setup: null,
+  check: null,
+  landing: null,
+  lastError: null,
+  createdAt: 1,
+  updatedAt: 1,
+};
+
+const settingUp: Workspace = {
+  ...checkout,
+  id: "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d",
+  title: "Rename the Chat page",
+  state: "setting-up",
+  worktree: { ...worktree, branch: "loom/rename-the-chat-page" },
+  sessionId: null,
+  createdAt: 2,
+};
+
+const sampleWorkspaces = [settingUp, checkout];
+
+/** The cache a story starts from, changed before the first render. */
+function seeded(seed: (queryClient: QueryClient) => void) {
+  return (Story: () => ReactNode, context: { loaded: Record<string, unknown> }) => {
+    seed(context.loaded.queryClient as QueryClient);
+    return <Story />;
+  };
+}
+
+/** Two Workspaces in loom-reimagined, each with no stored layout yet. */
+const withWorkspaces = seeded((queryClient) => {
+  queryClient.setQueryData(workspacesQuery.queryKey, sampleWorkspaces);
+  for (const workspace of sampleWorkspaces) {
+    queryClient.setQueryData(layoutQueryKey(workspace.id), null);
+  }
+});
+
+/**
+ * The app's shortcuts, as main.tsx installs them, bound to the story's router
+ * (the framework puts it on the story context as `tanstackRouter`).
+ */
+function KeyboardShortcuts({ router, queryClient }: { router: unknown; queryClient: QueryClient }) {
+  useEffect(
+    () =>
+      installKeyboardRouter(
+        { router } as ActionContext,
+        detectPlatform(),
+        () => queryClient.getQueryData(settingsQuery.queryKey)?.keybindings ?? {},
+      ),
+    [router, queryClient],
+  );
+  return null;
+}
+
+const meta = preview.meta({
+  tags: ["ai-generated"],
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (Story, context) => (
+      <>
+        <Story />
+        <KeyboardShortcuts
+          router={(context as { tanstackRouter?: unknown }).tanstackRouter}
+          queryClient={context.loaded.queryClient as QueryClient}
+        />
+      </>
+    ),
+  ],
+  // The open Workspace's stream, so its page shows without a server.
+  beforeEach: () => seedWorkspaceStream({ workspace: checkout, output: { setup: "", check: "" } }),
+});
+
+const mod = () => (detectPlatform() === "mac" ? "Meta" : "Control");
+const slow = { timeout: 5000 };
+
+/** No Projects yet: the tree offers to add one. */
+export const Empty = meta.story({
+  ...appAt("/"),
+  decorators: [seeded((queryClient) => queryClient.setQueryData(projectsQuery.queryKey, []))],
+  play: async ({ canvas }) => {
+    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await expect(within(tree).getByText(/No Projects yet/)).toBeVisible();
+    await expect(within(tree).getByRole("button", { name: "Add a Project" })).toBeVisible();
+    await expect(canvas.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+  },
+});
+
+/** A Project's main checkout: the breadcrumb names it, the status bar its base branch. */
+export const WithAProject = meta.story({
+  ...appAt("/projects/loom"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    const crumbs = await canvas.findByRole("navigation", { name: "Breadcrumb" }, slow);
+    await expect(crumbs).toHaveTextContent("loom-reimagined");
+    await expect(canvas.getByTestId("branch")).toHaveTextContent("main");
+    await expect(await canvas.findByRole("heading", { name: "Chats" }, slow)).toBeVisible();
+  },
+});
+
+/** A Workspace: Project › Workspace in the breadcrumb, its branch below, its page on the right. */
+export const WithAWorkspace = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}`),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    const crumbs = await canvas.findByRole("navigation", { name: "Breadcrumb" }, slow);
+    await expect(crumbs).toHaveTextContent("loom-reimagined");
+    await expect(crumbs).toHaveTextContent("Make the checkout faster");
+    await expect(canvas.getByTestId("branch")).toHaveTextContent("loom/make-the-checkout-faster");
+    await expect(
+      await canvas.findByRole("heading", { name: "Make the checkout faster", level: 1 }, slow),
+    ).toBeVisible();
+  },
+});
+
+/** Selecting in the tree is a navigation: the breadcrumb follows, and Back returns. */
+export const SelectingInTheTree = meta.story({
+  ...appAt("/projects/loom"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    const crumbs = canvas.getByRole("navigation", { name: "Breadcrumb" });
+    await userEvent.click(within(tree).getByRole("link", { name: /Make the checkout faster/ }));
+    await expect(crumbs).toHaveTextContent("Make the checkout faster");
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(crumbs).not.toHaveTextContent("Make the checkout faster");
+    await expect(crumbs).toHaveTextContent("loom-reimagined");
+  },
+});
+
+/** A new Workspace starts from the tree, with its first message. */
+export const StartingAWorkspace = meta.story({
+  ...appAt("/projects/loom"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas, canvasElement }) => {
+    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await userEvent.click(
+      within(tree).getByRole("button", { name: "New workspace in loom-reimagined" }),
+    );
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog");
+    await expect(
+      within(dialog).getByRole("heading", { name: "New workspace in loom-reimagined" }),
+    ).toBeVisible();
+    await expect(within(dialog).getByRole("textbox", { name: "Message" })).toBeVisible();
+  },
+});
+
+/** Settings is a single tab: opening it again focuses the one there is. */
+export const SettingsTab = meta.story({
+  ...appAt("/projects/loom?tab=settings"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Settings", level: 1 }, slow),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Doctor" }));
+    await expect(await canvas.findByRole("heading", { name: "Doctor", level: 1 })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Settings" }));
+    await expect(
+      await canvas.findByRole("tab", { name: "Settings", selected: true }),
+    ).toBeVisible();
+    await expect(canvas.getAllByRole("tab", { name: "Settings" })).toHaveLength(1);
+    await expect(canvas.getAllByRole("tab", { name: "Doctor" })).toHaveLength(1);
+  },
+});
+
+/** Mod+Comma opens Settings where the person is; Mod+K opens the palette. */
+export const FromTheKeyboard = meta.story({
+  ...appAt("/projects/loom"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await userEvent.keyboard(`{${mod()}>}[Comma]{/${mod()}}`);
+    await expect(
+      await canvas.findByRole("heading", { name: "Settings", level: 1 }, slow),
+    ).toBeVisible();
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
+    await expect(await body.findByRole("dialog")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect(body.queryByRole("dialog")).toBeNull();
+  },
+});
+
+/** The area toggles hide and show the left, bottom and right areas. */
+export const HidingAnArea = meta.story({
+  ...appAt("/projects/loom"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    const left = canvas.getByRole("button", { name: "Left area" });
+    await expect(left).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(left);
+    await expect(left).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(left);
+    await expect(left).toHaveAttribute("aria-pressed", "true");
+    await expect(await canvas.findByRole("navigation", { name: "Workspaces" }, slow)).toBeVisible();
+  },
+});
+
+/** A layout the server kept: Settings and Doctor side by side in tabs, the bottom area hidden. */
+const storedLayout: WorkbenchLayout = {
+  dockview: {
+    grid: {
+      root: {
+        type: "branch",
+        size: 700,
+        data: [
+          {
+            type: "leaf",
+            size: 260,
+            data: { id: "1", views: ["workspaces"], activeView: "workspaces", hideHeader: true },
+          },
+          {
+            type: "branch",
+            size: 540,
+            data: [
+              {
+                type: "leaf",
+                size: 480,
+                data: { id: "main", views: ["settings", "doctor"], activeView: "doctor" },
+              },
+              { type: "leaf", size: 220, visible: false, data: { id: "bottom", views: [] } },
+            ],
+          },
+          {
+            type: "leaf",
+            size: 400,
+            data: { id: "3", views: ["agent"], activeView: "agent" },
+          },
+        ],
+      },
+      width: 1200,
+      height: 700,
+      orientation: "HORIZONTAL",
+    },
+    panels: {
+      workspaces: {
+        id: "workspaces",
+        contentComponent: "workspaces",
+        title: "Workspaces",
+        params: { kind: "workspaces" },
+      },
+      settings: {
+        id: "settings",
+        contentComponent: "settings",
+        title: "Settings",
+        params: { kind: "settings" },
+      },
+      doctor: {
+        id: "doctor",
+        contentComponent: "doctor",
+        title: "Doctor",
+        params: { kind: "doctor" },
+      },
+      agent: { id: "agent", contentComponent: "agent", title: "Agent", params: { kind: "agent" } },
+    },
+    activeGroup: "main",
+  },
+};
+
+/** A Workspace whose layout the server kept comes back as it was left. */
+export const WithAStoredLayout = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}`),
+  decorators: [
+    seeded((queryClient) => {
+      queryClient.setQueryData(workspacesQuery.queryKey, sampleWorkspaces);
+      queryClient.setQueryData(layoutQueryKey(checkout.id), storedLayout);
+    }),
+  ],
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Doctor", level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "Settings" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Bottom area" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  },
+});
+
+/** Below `md`: no docking, the tree behind a menu button. */
+export const OnAPhone = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}`),
+  decorators: [withWorkspaces],
+  globals: { viewport: { value: "mobile1" } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Workspaces" }, slow)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Left area" })).toBeNull();
+  },
+});

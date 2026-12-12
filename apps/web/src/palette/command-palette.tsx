@@ -20,6 +20,7 @@ import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { useQuery } from "@tanstack/react-query";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { openTab } from "../workbench/open-tab.ts";
 import { usePaletteStore } from "./palette-store.ts";
 import { allPlaces } from "./places.ts";
 
@@ -60,7 +61,13 @@ export function CommandPalette() {
                 key={place.id}
                 value={place.id}
                 keywords={[place.title, place.detail ?? "", ...(place.keywords ?? [])]}
-                onSelect={() => choose(() => void router.navigate(place.link))}
+                onSelect={() =>
+                  choose(() =>
+                    "tab" in place.link
+                      ? openTab(router, place.link.tab)
+                      : void router.navigate(place.link),
+                  )
+                }
               >
                 <span>{place.title}</span>
                 {place.detail && (

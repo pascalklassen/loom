@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
 
-/** The server's health, at the foot of the sidebar. */
+/** The server's health, in the status bar. */
 export function ServerStatus() {
   const health = useQuery(orpc.system.health.queryOptions());
   const state = health.data ? "ok" : health.isError ? "unreachable" : "checking";

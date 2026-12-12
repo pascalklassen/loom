@@ -1,9 +1,9 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { projectsQuery } from "../../../../../projects/projects-query.ts";
-import { WorkspaceView } from "../../../../../workspaces/workspace-view.tsx";
-import { workspacesQuery } from "../../../../../workspaces/workspaces-query.ts";
+import { projectsQuery } from "../../../../../../projects/projects-query.ts";
+import { workspacesQuery } from "../../../../../../workspaces/workspaces-query.ts";
 
-export const Route = createFileRoute("/projects/$projectId/workspaces/$workspaceId/")({
+/** A Workspace in the workbench, with its own stored layout. */
+export const Route = createFileRoute("/_workbench/projects/$projectId/workspaces/$workspaceId/")({
   loader: async ({ params, context }) => {
     const [projects, workspaces] = await Promise.all([
       context.queryClient.ensureQueryData(projectsQuery),
@@ -16,11 +16,4 @@ export const Route = createFileRoute("/projects/$projectId/workspaces/$workspace
     );
     if (!project || !workspace) throw notFound();
   },
-  component: WorkspacePage,
 });
-
-function WorkspacePage() {
-  const { workspaceId } = Route.useParams();
-  // Keyed, so moving to another workspace starts from that workspace's own state.
-  return <WorkspaceView key={workspaceId} workspaceId={workspaceId} />;
-}

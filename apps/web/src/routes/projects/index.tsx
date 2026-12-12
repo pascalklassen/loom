@@ -10,7 +10,8 @@ import { useProjects } from "../../projects/projects-query.ts";
 import { orpc } from "../../rpc/client.ts";
 import { DoctorChecks } from "../../doctor/doctor-checks.tsx";
 import { useSaveSettings, useSettings } from "../../settings/settings-query.ts";
-import { PlaceholderPage } from "../../shell/placeholder-page.tsx";
+import { PageFrame } from "../../workbench/page-frame.tsx";
+import { PlaceholderPage } from "../../workbench/placeholder-page.tsx";
 
 export const Route = createFileRoute("/projects/")({ component: Projects });
 
@@ -21,49 +22,51 @@ function Projects() {
   const move = (id: string, by: -1 | 1) =>
     projects && save({ projectOrder: moveProject(projects, id, by) });
   return (
-    <PlaceholderPage
-      title="Projects"
-      note="A Project is a git repository Loom works in. Removing one leaves its files alone."
-    >
-      {settings?.firstRunDone === false && (
-        <section
-          aria-label="Before you start"
-          className="flex flex-col gap-3 rounded-lg border bg-card p-4"
-        >
-          <h2 className="text-row font-semibold">Before you start</h2>
-          <p className="text-row text-muted-foreground">
-            Loom checks what it needs on this machine. Fix what fails, or come back to it later on
-            the Doctor page.
+    <PageFrame>
+      <PlaceholderPage
+        title="Projects"
+        note="A Project is a git repository Loom works in. Removing one leaves its files alone."
+      >
+        {settings?.firstRunDone === false && (
+          <section
+            aria-label="Before you start"
+            className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+          >
+            <h2 className="text-row font-semibold">Before you start</h2>
+            <p className="text-row text-muted-foreground">
+              Loom checks what it needs on this machine. Fix what fails, or come back to it later on
+              the Doctor page.
+            </p>
+            <DoctorChecks omit={["path", "remote-access"]} />
+            <div>
+              <Button size="sm" onClick={() => save({ firstRunDone: true })}>
+                Done
+              </Button>
+            </div>
+          </section>
+        )}
+        <AddProjectForm />
+        {projects === undefined ? (
+          <p aria-busy="true" className="text-row text-muted-foreground">
+            Loading Projects…
           </p>
-          <DoctorChecks omit={["path", "remote-access"]} />
-          <div>
-            <Button size="sm" onClick={() => save({ firstRunDone: true })}>
-              Done
-            </Button>
-          </div>
-        </section>
-      )}
-      <AddProjectForm />
-      {projects === undefined ? (
-        <p aria-busy="true" className="text-row text-muted-foreground">
-          Loading Projects…
-        </p>
-      ) : projects.length === 0 ? (
-        <p className="text-row text-muted-foreground">No Projects yet.</p>
-      ) : (
-        <ul aria-label="Projects" className="flex flex-col divide-y rounded-lg border">
-          {projects.map((project, index) => (
-            <ProjectRow
-              key={project.id}
-              project={project}
-              onMove={projects.length > 1 ? move : undefined}
-              first={index === 0}
-              last={index === projects.length - 1}
-            />
-          ))}
-        </ul>
-      )}
-    </PlaceholderPage>
+        ) : projects.length === 0 ? (
+          <p className="text-row text-muted-foreground">No Projects yet.</p>
+        ) : (
+          <ul aria-label="Projects" className="flex flex-col divide-y rounded-lg border">
+            {projects.map((project, index) => (
+              <ProjectRow
+                key={project.id}
+                project={project}
+                onMove={projects.length > 1 ? move : undefined}
+                first={index === 0}
+                last={index === projects.length - 1}
+              />
+            ))}
+          </ul>
+        )}
+      </PlaceholderPage>
+    </PageFrame>
   );
 }
 

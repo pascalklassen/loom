@@ -4,7 +4,7 @@ import { FolderGit2, GitBranch } from "lucide-react";
 import { expect, userEvent } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleProjects } from "../../.storybook/story-data.ts";
-import { AppShell } from "../shell/app-shell.tsx";
+import { WorkspaceTree } from "../workbench/workspace-tree.tsx";
 import { VariantSwitcher, Variants, type Variant } from "./variant-switcher.tsx";
 
 // Three ways to show the Projects list, to have something to flip between.
@@ -117,15 +117,20 @@ export const FlippingTheTheme = meta.story({
   },
 });
 
-/** A screen's variants inside the app, beside the real sidebar and its data. */
+/** A screen's variants inside the app, beside the real workspace tree and its data. */
 export const ScreenInTheApp = meta.story({
   render: () => (
-    <AppShell>
-      <Variants variants={projectVariants} />
-    </AppShell>
+    <div className="flex h-svh">
+      <div className="w-64 shrink-0 border-r">
+        <WorkspaceTree />
+      </div>
+      <main className="min-w-0 flex-1 overflow-auto">
+        <Variants variants={projectVariants} />
+      </main>
+    </div>
   ),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("link", { name: "Projects" })).toBeVisible();
+    await expect(await canvas.findByRole("navigation", { name: "Workspaces" })).toBeVisible();
     await expect(canvas.getByRole("toolbar")).toHaveTextContent("Rows");
   },
 });

@@ -11,7 +11,7 @@ import {
   type WorkspaceSnapshot,
 } from "@loom/contract";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { useLive, type LiveSource } from "../live/live-store.ts";
+import { seedLive, useLive, type LiveSource } from "../live/live-store.ts";
 import { client } from "../rpc/client.ts";
 
 export const workspacesQuery = liveQueryOptions<Workspace[], ListDelta<Workspace>>({
@@ -60,6 +60,11 @@ export function applyWorkspaceDelta(
     case "output-reset":
       return { ...value, output: { ...value.output, [delta.command]: "" } };
   }
+}
+
+/** A story's workspace stream: the snapshot, with nothing connected. Returns the cleanup. */
+export function seedWorkspaceStream(snapshot: WorkspaceSnapshot): () => void {
+  return seedLive(workspaceSource(snapshot.workspace.id).key, snapshot);
 }
 
 function workspaceSource(workspaceId: string): LiveSource<WorkspaceSnapshot, WorkspaceDelta> {

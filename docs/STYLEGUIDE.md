@@ -115,8 +115,9 @@ docking (plan step 8.17):
   Workspace is left untouched, so the wide layout comes back on a wide screen.
 - A notification's link lands in the Session's thread in the Agent panel.
 
-Until step 8.17 lands, the old shell's phone layout (a top bar, the sidebar in
-a drawer, and the main pane alone) stands. Either way:
+Until step 8.17 lands, a phone gets the workbench's top bar, the workspace
+tree in a drawer, and one column: the URL's tab, else the place's Agent
+panel, else the tree. Either way:
 
 - Every place fits 360 px wide with no sideways scroll. Let a header wrap its
   actions below the title rather than squeeze the title.

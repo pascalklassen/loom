@@ -1,5 +1,5 @@
 // The query cache every story starts with: what the server would have answered,
-// seeded so nothing is fetched (the same data as shell/app-shell.fixture.tsx).
+// seeded so nothing is fetched.
 
 import { defaultSettings, type DoctorCheck, type DoctorReport } from "@loom/contract";
 import { QueryClient } from "@tanstack/react-query";

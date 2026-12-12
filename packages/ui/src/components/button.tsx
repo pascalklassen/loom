@@ -18,6 +18,14 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/10 dark:hover:bg-destructive/15 dark:focus-visible:ring-destructive/40",
         link: "text-link underline-offset-4 hover:underline",
+        // The workbench's top bar (apps/web/src/workbench/top-bar.tsx): the palette
+        // button, drawn as a search field.
+        search:
+          "justify-start border-input bg-background font-normal text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+        // The workbench's top bar (apps/web/src/workbench/top-bar.tsx): the area
+        // toggles, which mark the areas that show.
+        toggle:
+          "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
       },
       size: {
         default:

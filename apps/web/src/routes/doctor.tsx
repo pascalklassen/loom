@@ -1,16 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { DoctorChecks } from "../doctor/doctor-checks.tsx";
-import { PlaceholderPage } from "../shell/placeholder-page.tsx";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/doctor")({ component: DoctorPage });
-
-function DoctorPage() {
-  return (
-    <PlaceholderPage
-      title="Doctor"
-      note="What Loom needs on this machine, checked. Each problem comes with a fix."
-    >
-      <DoctorChecks />
-    </PlaceholderPage>
-  );
-}
+// Doctor is a tab in the workbench now (plan step 8.3); old links open it there.
+export const Route = createFileRoute("/doctor")({
+  beforeLoad: () => {
+    throw redirect({ to: "/", search: { tab: "doctor" }, replace: true });
+  },
+});

@@ -55,6 +55,16 @@ export class GitStatusFeed {
     return next;
   }
 
+  /**
+   * Drops a read a poke asked for that hasn't started, and resolves once the
+   * one that runs has finished. Pokes after it are taken as usual.
+   */
+  async settle(): Promise<void> {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
+    await this.#running;
+  }
+
   /** Stops pokes; a read that runs may still finish, without publishing. */
   close(): void {
     this.#closed = true;

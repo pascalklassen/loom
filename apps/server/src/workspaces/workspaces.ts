@@ -882,9 +882,12 @@ export class Workspaces {
   }
 
   /**
-   * Watches the workspace's Worktree while its stream has subscribers and the
-   * Worktree is there to watch, and stops otherwise: once closing starts, the
-   * Worktree is about to go.
+   * Watches the workspace's Worktree while its stream has subscribers and its
+   * files may be read (the lifecycle's `changes`: open, or setup failed), and
+   * stops otherwise. While setup runs, a landing merges or a close removes
+   * the Worktree, nobody may read what changes, so nothing is watched and no
+   * status is read: on Windows every git call is costly, and one working in
+   * the Worktree keeps its folder from being removed.
    */
   #syncWatch(id: string): void {
     const runtime = this.#runtimes.get(id);
@@ -893,9 +896,9 @@ export class Workspaces {
     const worktree = row?.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     const wanted =
       runtime.stream.subscriberCount > 0 &&
+      row !== undefined &&
       worktree?.state === "ready" &&
-      row?.state !== "closing" &&
-      row?.state !== "closed";
+      workspaceActions(this.#toWorkspace(row)).changes.allowed;
     if (wanted && !runtime.watch) {
       const watch = this.#watch(
         worktree.path,
@@ -918,7 +921,8 @@ export class Workspaces {
   #unwatch(runtime: Runtime): void {
     const stopping = runtime.watch?.close();
     runtime.watch = null;
-    runtime.unwatched = Promise.all([runtime.unwatched, stopping]).then(
+    // A status read the watch asked for is dropped, and one that runs is waited for.
+    runtime.unwatched = Promise.all([runtime.unwatched, stopping, runtime.gitStatus.settle()]).then(
       () => {},
       (error: unknown) => console.error("[workspaces] stopping a watch:", error),
     );

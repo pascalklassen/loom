@@ -48,6 +48,8 @@ beforeEach(async () => {
   workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
 });
 afterEach(async () => {
+  // A watch still holds its Worktree's folder on Windows until it has stopped.
+  await workspaces.stopWatching();
   await sessions.close();
   stores.close();
   for (const dir of [dataDir, repoDir, dirname(root)]) {
@@ -419,6 +421,35 @@ test("once the watch is up, followers are told, so they read what changed before
   };
   const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000));
   expect(await Promise.race([told(), timeout])).toBe(true);
+  await follower.return();
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
+});
+
+test("a Worktree is watched only while its files may be read: not while setup runs", async () => {
+  projects.update({
+    id: projectId,
+    setupCommand: 'node -e "setTimeout(() => {}, 1500)"',
+  });
+  const watching: string[] = [];
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: (path) => {
+      watching.push(path);
+      return { ready: Promise.resolve(), close: async () => {} };
+    },
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const follower = watched.follow(created.id, undefined);
+  await follower.next();
+  await until(created.id, "setting-up");
+  expect(watching).toEqual([]);
+
+  const open = await until(created.id, "open");
+  expect(watching).toEqual([open.worktree!.path]);
   await follower.return();
   await sessionIdle(open.sessionId!);
   await watched.close(created.id, { discard: true });

@@ -8,7 +8,7 @@ import { Suspense, use, useEffect, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
 import { HunkBars, useHunks, type HunkAction } from "./hunk-bars.tsx";
 import { loomThemeNames } from "./loom-themes.ts";
-import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
+import { editorFont, languageOf, monacoReady, restoreSharedHovers } from "./monaco.ts";
 
 export interface ReviewDiffProps {
   /** The file's path, which names both sides. */
@@ -20,6 +20,7 @@ export interface ReviewDiffProps {
   scope?: string;
   original: string;
   modified: string;
+  /** Picked by the file's name when absent, as a file tab's is. */
   language?: string;
   /** Side by side (the default) or one column. */
   sideBySide?: boolean;
@@ -46,7 +47,7 @@ function ReadyReviewDiff({
   hunkAction,
 }: ReviewDiffProps) {
   // Suspends only while Monaco is first being set up.
-  if (!peekMonaco()) use(monacoReady());
+  use(monacoReady());
   const theme = useDocumentTheme();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
@@ -92,12 +93,15 @@ function ReadyReviewDiff({
   return (
     <div data-code-surface="review-diff" aria-busy={diffEditor === null} className="h-full">
       <DiffEditor
-        onMount={(mounted) => setDiffEditor(mounted)}
+        onMount={(mounted) => {
+          restoreSharedHovers();
+          setDiffEditor(mounted);
+        }}
         originalModelPath={`${scope ? `${scope}/` : ""}original/${path}`}
         modifiedModelPath={`${scope ? `${scope}/` : ""}modified/${path}`}
         original={original}
         modified={modified}
-        language={language}
+        language={language ?? languageOf(path)}
         theme={loomThemeNames[theme]}
         options={{
           ...editorFont,

@@ -10,7 +10,7 @@ import { useEditorLayout } from "./editor-layout.ts";
 import { useReportEditorStatus } from "./editor-status.ts";
 import { useSelectionContext } from "./selection-context.ts";
 import { loomThemeNames } from "./loom-themes.ts";
-import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
+import { editorFont, monacoReady } from "./monaco.ts";
 
 export interface FileViewProps {
   /** Shown to Monaco as the model's path; its extension picks nothing, `language` does. */
@@ -38,7 +38,7 @@ export function FileView(props: FileViewProps) {
 function ReadyFileView({ path, code, language, onChange, contextPath }: FileViewProps) {
   const readOnly = onChange === undefined;
   // Suspends only while Monaco is first being set up.
-  if (!peekMonaco()) use(monacoReady());
+  use(monacoReady());
   const theme = useDocumentTheme();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [editor, setEditor] = useState<Parameters<OnMount>[0] | null>(null);

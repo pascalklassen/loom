@@ -71,10 +71,56 @@ async function setUp(): Promise<typeof monaco> {
 let ready: Promise<typeof monaco> | null = null;
 let readyMonaco: typeof monaco | null = null;
 
-/** Resolves once Monaco highlights with Loom's themes. */
+/**
+ * Resolves once Monaco highlights with Loom's themes. Always the same
+ * promise, marked fulfilled as React's `use()` reads it, so a component that
+ * calls `use(monacoReady())` on every render suspends only while Monaco is
+ * first being set up.
+ */
 export function monacoReady(): Promise<typeof monaco> {
-  ready ??= setUp().then((instance) => (readyMonaco = instance));
+  if (!ready) {
+    const settling = setUp().then((instance) => {
+      readyMonaco = instance;
+      Object.assign(settling, { status: "fulfilled", value: instance });
+      return instance;
+    });
+    ready = settling;
+  }
   return ready;
+}
+
+/**
+ * The language Monaco gives a file by its name, as an editor's model does
+ * when it is given none: a known file name first, then the longest known
+ * extension; "plaintext" when nothing fits. A diff editor needs it said,
+ * since @monaco-editor/react's DiffEditor falls back to plain text.
+ */
+export function languageOf(path: string): string {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  let found = { id: "plaintext", length: 0 };
+  for (const language of monaco.languages.getLanguages()) {
+    if (language.filenames?.some((filename) => filename.toLowerCase() === name)) return language.id;
+    for (const extension of language.extensions ?? []) {
+      const ending = extension.toLowerCase();
+      if (name.endsWith(ending) && ending.length > found.length) {
+        found = { id: language.id, length: ending.length };
+      }
+    }
+  }
+  return found.id;
+}
+
+/**
+ * Points Monaco's shared hover factory back at its global services. Each
+ * standalone editor sets that factory to the services it was built with, and
+ * a diff editor builds its two sides with services of its own, which go when
+ * it is disposed: a suggest or hover widget made after that, in any editor,
+ * threw "InstantiationService has been disposed". An editor built and
+ * dropped at once, with the global services, sets the factory back. Called
+ * after each diff editor is built.
+ */
+export function restoreSharedHovers(): void {
+  monaco.editor.create(document.createElement("div")).dispose();
 }
 
 /** Monaco if it is set up, else null (and setting up starts). */

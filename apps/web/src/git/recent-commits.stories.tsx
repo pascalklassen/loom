@@ -77,11 +77,11 @@ export const NothingCommitted = meta.story({
 export const ReadError = meta.story({
   name: "Error",
   beforeEach: seeded((queryClient) =>
-    seedQueryError(queryClient, recentCommitsKey(open.id), "The workspace is closing."),
+    seedQueryError(queryClient, recentCommitsKey(open.id), "The Workspace is closing."),
   ),
   play: async ({ canvas }) => {
     await expect(
-      canvas.getByText("The commits couldn't be read. The workspace is closing."),
+      canvas.getByText("The commits couldn't be read. The Workspace is closing."),
     ).toBeVisible();
   },
 });

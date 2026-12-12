@@ -219,7 +219,7 @@ export const StagingWithheld = meta.story({
     return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
   },
   play: async ({ canvas, canvasElement }) => {
-    const why = "Staging waits until the workspace is open.";
+    const why = "Staging waits until the Workspace is open.";
     const stage = await canvas.findByRole("button", { name: "Stage" }, slow);
     await expect(stage).toBeDisabled();
     await expect(stage).toHaveAccessibleDescription(why);
@@ -278,13 +278,13 @@ export const ReadError = meta.story({
     seedQueryError(
       queryClient,
       gitDiffKey(open.id, "src/gone.ts", "unstaged"),
-      "The workspace is closing.",
+      "The Workspace is closing.",
     ),
   ),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        /The diff of src\/gone\.ts couldn't be read\. The workspace is closing\./,
+        /The diff of src\/gone\.ts couldn't be read\. The Workspace is closing./,
       ),
     ).toBeVisible();
   },

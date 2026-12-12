@@ -146,9 +146,9 @@ export const Creating = meta.story({
     // Busy: both wait, and say why.
     const close = canvas.getByRole("button", { name: "Close" });
     await expect(close).toBeDisabled();
-    await expect(close).toHaveAccessibleDescription("Closing waits while the workspace is busy.");
+    await expect(close).toHaveAccessibleDescription("Closing waits while the Workspace is busy.");
     await expect(canvas.getByRole("button", { name: "Land" })).toHaveAccessibleDescription(
-      "Landing waits while the workspace is busy.",
+      "Landing waits while the Workspace is busy.",
     );
   },
 });
@@ -166,7 +166,7 @@ export const SetupFailed = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Land" })).toHaveAccessibleDescription(
-      "Landing waits until the workspace is open.",
+      "Landing waits until the Workspace is open.",
     );
     // Setup's own error shows with the setup, in the Agent panel.
     await expect(canvas.queryByRole("alert")).toBeNull();
@@ -179,7 +179,7 @@ export const Landing = meta.story({
     // A landing closes its own workspace; Close waits for it.
     const close = canvas.getByRole("button", { name: "Close" });
     await expect(close).toBeDisabled();
-    await expect(close).toHaveAccessibleDescription("Landing closes the workspace itself.");
+    await expect(close).toHaveAccessibleDescription("Landing closes the Workspace itself.");
     await expect(canvas.getByRole("button", { name: "Land" })).toBeDisabled();
   },
 });

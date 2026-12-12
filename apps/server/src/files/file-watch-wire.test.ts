@@ -110,7 +110,7 @@ function changesOf(events: AsyncIterator<{ type: string; data: unknown }>) {
         const data = (await next())?.data as { workspace?: Workspace } | undefined;
         if (data?.workspace?.state === "open") return data.workspace;
       }
-      throw new Error("The workspace never opened");
+      throw new Error("The Workspace never opened");
     },
     async watching(touch: () => void): Promise<void> {
       for (const end = deadline(); Date.now() < end;) {

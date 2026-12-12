@@ -230,8 +230,8 @@ export function ChangedOnDisk({
             onClick={() => {
               setSaving(true);
               // Saving over the file as it is now: the draft wins.
-              void saveDraft(queryClient, workspaceId, path, { over: file.hash }).finally(() =>
-                setSaving(false),
+              void saveDraft(queryClient, workspaceId, path, { overOnDisk: file.hash }).finally(
+                () => setSaving(false),
               );
             }}
           >

@@ -172,7 +172,7 @@ export const EveryCommand = meta.story({
     await expect(option("Move the tab to the next group")).toBeVisible();
     await expect(option("Use the default layout")).toBeVisible();
     await expect(option("Restore the layout Review")).toBeVisible();
-    await expect(option("New workspace")).toBeVisible();
+    await expect(option("New Workspace")).toBeVisible();
   },
 });
 
@@ -239,9 +239,9 @@ export const StartingAWorkspace = meta.story({
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     const dialog = await openPalette(canvasElement);
-    await userEvent.click(within(dialog).getByRole("option", { name: "New workspace" }));
+    await userEvent.click(within(dialog).getByRole("option", { name: "New Workspace" }));
     await expect(
-      await body.findByRole("dialog", { name: "New workspace in loom-reimagined" }),
+      await body.findByRole("dialog", { name: "New Workspace in loom-reimagined" }),
     ).toBeVisible();
   },
 });
@@ -261,7 +261,7 @@ export const WorkspaceActions = meta.story({
     await expect(runCheck).toHaveTextContent(
       "The Project has no check command: set one in Settings.",
     );
-    const land = within(dialog).getByRole("option", { name: /^Land the workspace…/ });
+    const land = within(dialog).getByRole("option", { name: /^Land the Workspace…/ });
     await expect(land).not.toHaveAttribute("aria-disabled", "true");
     await userEvent.click(land);
     await expect(await body.findByRole("dialog", { name: "Land on main" }, slow)).toBeVisible();

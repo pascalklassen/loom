@@ -272,11 +272,11 @@ export const StartingAWorkspace = meta.story({
   play: async ({ canvas, canvasElement }) => {
     const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
     await userEvent.click(
-      within(tree).getByRole("button", { name: "New workspace in loom-reimagined" }),
+      within(tree).getByRole("button", { name: "New Workspace in loom-reimagined" }),
     );
     const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog");
     await expect(
-      within(dialog).getByRole("heading", { name: "New workspace in loom-reimagined" }),
+      within(dialog).getByRole("heading", { name: "New Workspace in loom-reimagined" }),
     ).toBeVisible();
     await expect(within(dialog).getByRole("textbox", { name: "Message" })).toBeVisible();
   },

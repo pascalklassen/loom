@@ -180,7 +180,7 @@ test("a database from before Tasks were Workspaces keeps its rows", () => {
   db.close();
 });
 
-test("a workspace whose removal had failed becomes close-failed; one mid-removal stays closing", () => {
+test("a Workspace whose removal had failed becomes close-failed; one mid-removal stays closing", () => {
   const path = join(dir, "loom.db");
   const all = loomMigrations();
   const before = all.findIndex((migration) => migration.name === "close-failed");

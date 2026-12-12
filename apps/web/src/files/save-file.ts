@@ -18,7 +18,7 @@ export interface SaveOptions {
    * Save over the file on disk as it is now (its hash; null for no file)
    * rather than over the one the draft started from: "Keep mine".
    */
-  over?: string | null;
+  overOnDisk?: string | null;
 }
 
 /**
@@ -48,7 +48,7 @@ async function saveNow(
   const draft = useDrafts.getState().drafts[key];
   if (!draft) return true;
   const checkout = { workspaceId };
-  const base = options.over === undefined ? draft.base : options.over;
+  const base = options.overOnDisk === undefined ? draft.base : options.overOnDisk;
   const observer = new MutationObserver(queryClient, orpc.files.save.mutationOptions());
   try {
     const { hash } = await observer.mutate({ checkout, path, content: draft.content, base });

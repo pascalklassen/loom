@@ -466,7 +466,7 @@ export class Sessions {
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This Session's Project was removed.");
       if (row.cwd && !existsSync(row.cwd)) {
-        throw new SessionError("invalid", "This workspace is closed: its Worktree was removed.");
+        throw new SessionError("invalid", "This Workspace is closed: its Worktree was removed.");
       }
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(

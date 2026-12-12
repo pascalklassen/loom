@@ -61,7 +61,7 @@ async function openWorkspace(client: Client) {
       return { id: created.id, path: workspace.worktree!.path, branch: workspace.worktree!.branch };
     }
   }
-  throw new Error("The workspace never opened");
+  throw new Error("The Workspace never opened");
 }
 
 async function refusalOf(call: Promise<unknown>) {

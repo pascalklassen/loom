@@ -109,7 +109,7 @@ async function workspaceThatWrote(file: string, text: string): Promise<Workspace
     return workspace.state === "open" && session?.state === "idle" && session.lastTurn
       ? workspace
       : undefined;
-  }, "the workspace to open");
+  }, "the Workspace to open");
 }
 
 async function passCheck(workspace: Workspace): Promise<void> {
@@ -153,7 +153,7 @@ test("landing needs a green check, or the person's stated override", async () =>
   });
 });
 
-test("a workspace lands locally as one squash commit, then closes and deletes its branch", async () => {
+test("a Workspace lands locally as one squash commit, then closes and deletes its branch", async () => {
   projects.update({ id: projectId, checkCommand: "echo ok" });
   const workspace = await workspaceThatWrote("feature.txt", "new feature");
   await passCheck(workspace);
@@ -193,7 +193,7 @@ test("when the base branch isn't checked out, landing moves only the branch", as
 });
 
 test("a change that conflicts with the base branch is refused, naming the file", async () => {
-  const workspace = await workspaceThatWrote("shared.txt", "the workspace's version");
+  const workspace = await workspaceThatWrote("shared.txt", "the Workspace's version");
   await writeFile(join(repo, "shared.txt"), "someone else's version\n");
   await git(repo, "commit", "-am", "Meanwhile on main");
 
@@ -203,7 +203,7 @@ test("a change that conflicts with the base branch is refused, naming the file",
   expect(workspaces.get(workspace.id)).toMatchObject({ state: "open", landing: null });
 });
 
-test("a workspace lands through a pull request, and the local base branch catches up", async () => {
+test("a Workspace lands through a pull request, and the local base branch catches up", async () => {
   useFakeGh();
   const workspace = await workspaceThatWrote("feature.txt", "via a pull request");
   const landed = await workspaces.land(workspace.id, {
@@ -225,7 +225,7 @@ test("a workspace lands through a pull request, and the local base branch catche
   expect(landed.worktree!.branchKept).toBe(false);
 });
 
-test("a pull request is refused while the workspace started from commits origin lacks", async () => {
+test("a pull request is refused while the Workspace started from commits origin lacks", async () => {
   const state = useFakeGh();
   // Landed here earlier and never pushed: origin's main is behind.
   writeFileSync(join(repo, "local.txt"), "only here\n");
@@ -236,7 +236,7 @@ test("a pull request is refused while the workspace started from commits origin 
   await expect(
     workspaces.land(workspace.id, { route: "pr", checkOverride: "No check here." }),
   ).rejects.toThrow(
-    "This workspace started from 1 commit on main that origin doesn't have, and a pull request would carry it along. Push main first (git push origin main), then land again, or choose Merge here.",
+    "This Workspace started from 1 commit on main that origin doesn't have, and a pull request would carry it along. Push main first (git push origin main), then land again, or choose Merge here.",
   );
   expect(workspaces.get(workspace.id)).toMatchObject({ state: "open", landing: null });
   expect(await git(origin, "branch", "--list", workspace.worktree!.branch)).toBe("");
@@ -264,7 +264,7 @@ test("the person's commit title names the squash commit and the pull request", a
   expect(await git(origin, "log", "-1", "--format=%s", "main")).toBe("Add the feature file");
 });
 
-test("an open pull request from the workspace's branch is used, not a second one", async () => {
+test("an open pull request from the Workspace's branch is used, not a second one", async () => {
   const state = useFakeGh();
   const workspace = await workspaceThatWrote("feature.txt", "again");
   writeFileSync(

@@ -49,7 +49,7 @@ class Threads {
   }
 }
 
-test("a workspace holds two Sessions, and only one of them works at a time", async () => {
+test("a Workspace holds two Sessions, and only one of them works at a time", async () => {
   const { client, close } = await connectClient(server);
   const project = await client.project.add({ path: repo });
   const created = await client.workspace.create({ projectId: project.id, text: "hang first" });

@@ -62,7 +62,7 @@ async function openWorkspace(client: Awaited<ReturnType<typeof connectClient>>["
         : (event.data as { workspace?: Workspace }).workspace;
     if (workspace?.state === "open") return { id: created.id, path: workspace.worktree!.path };
   }
-  throw new Error("The workspace never opened");
+  throw new Error("The Workspace never opened");
 }
 
 /** The lines a diff adds and removes, without its headers and context. */

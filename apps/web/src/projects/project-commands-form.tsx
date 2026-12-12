@@ -49,7 +49,7 @@ export function ProjectCommandsForm({ project }: { project: Project }) {
           onChange={(event) => setCheck(event.target.value)}
         />
         <span className="text-2xs text-muted-foreground">
-          Says whether a workspace's change is ready to land.
+          Says whether a Workspace's change is ready to land.
         </span>
       </label>
       <div>

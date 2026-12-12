@@ -332,7 +332,7 @@ async function startClaimed(
         .list()
         .find((candidate) => workspaceStateFacts[candidate.state].busy);
       return workspace
-        ? `The workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
+        ? `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
         : null;
     },
     close: async () => {

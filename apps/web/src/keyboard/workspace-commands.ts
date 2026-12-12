@@ -142,7 +142,7 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.land",
-    title: "Land the workspace…",
+    title: "Land the Workspace…",
     keywords: ["merge", "squash", "pull request", "pr", "ship"],
     action: "land",
     doing: "Landing",
@@ -153,7 +153,7 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.close",
-    title: "Close the workspace",
+    title: "Close the Workspace",
     keywords: ["remove", "discard", "worktree"],
     action: "close",
     doing: "Closing",

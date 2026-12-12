@@ -53,7 +53,7 @@ export function WorkspaceActions({
   const closeWhy = can.close.allowed
     ? null
     : workspace.state === "landing"
-      ? "Landing closes the workspace itself."
+      ? "Landing closes the Workspace itself."
       : withheldWords("Closing", can.close.reason);
 
   return (
@@ -157,7 +157,7 @@ function CloseWorkspaceButton({
         setRefusal(error.message);
         return;
       }
-      toast.error(error instanceof Error ? error.message : "Couldn't close the workspace");
+      toast.error(error instanceof Error ? error.message : "Couldn't close the Workspace");
     },
   });
   // The palette's "Close the workspace" closes it as this button does.
@@ -192,7 +192,7 @@ function CloseWorkspaceButton({
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="outline" autoFocus>
-                Keep the workspace
+                Keep the Workspace
               </Button>
             </DialogClose>
             <Button

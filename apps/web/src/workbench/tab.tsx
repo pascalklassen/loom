@@ -236,7 +236,7 @@ function TabMenuItems({
         </>
       )}
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => void closeTabs([panel])}>Close</ContextMenuItem>
+      <ContextMenuItem onSelect={() => void closeTabs([panel])}>Close tab</ContextMenuItem>
       <ContextMenuItem disabled={others.length === 0} onSelect={() => void closeTabs(others)}>
         Close others
       </ContextMenuItem>

@@ -460,13 +460,13 @@ export function NewWorkspaceComposer({
         params: { projectId, workspaceId: workspace.id },
       });
     },
-    onError: () => toast.error("Couldn't start the workspace"),
+    onError: () => toast.error("Couldn't start the Workspace"),
   });
   return (
     <ComposerBox
       composerKey={composerKey}
-      label="Start a workspace"
-      placeholder="What should change? The workspace gets its own Worktree and branch."
+      label="Start a Workspace"
+      placeholder="What should change? The Workspace gets its own Worktree and branch."
       sending={create.isPending}
       onSend={({ text }) => create.mutate({ projectId, text })}
     />

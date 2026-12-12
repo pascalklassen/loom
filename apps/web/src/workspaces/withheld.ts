@@ -5,8 +5,8 @@
 import type { WorkspaceRefusal } from "@loom/contract";
 
 const waits: Partial<Record<WorkspaceRefusal, string>> = {
-  "in-progress": "while the workspace is busy",
-  "not-ready": "until the workspace is open",
+  "in-progress": "while the Workspace is busy",
+  "not-ready": "until the Workspace is open",
   "agent-not-started": "until the agent has started",
   "agent-working": "until the agent's turn ends",
   "another-session-working": "until the other thread's turn ends",
@@ -18,7 +18,7 @@ const waits: Partial<Record<WorkspaceRefusal, string>> = {
 
 /** "Landing waits until the agent's turn ends." `doing` names the action as a noun. */
 export function withheldWords(doing: string, reason: WorkspaceRefusal): string {
-  if (reason === "workspace-ended") return `${doing} is over: the workspace is closed.`;
+  if (reason === "workspace-ended") return `${doing} is over: the Workspace is closed.`;
   const phrase = waits[reason];
   return phrase ? `${doing} waits ${phrase}.` : `${doing} isn't possible now.`;
 }

@@ -40,14 +40,14 @@ test("two workspaces run side by side in one Project without touching each other
   const path = await repo("side-by-side");
   await addProject(window, path);
 
-  await writingWorkspace(window, "side-by-side", "shared.txt", "from workspace one");
-  await writingWorkspace(window, "side-by-side", "shared.txt", "from workspace two");
+  await writingWorkspace(window, "side-by-side", "shared.txt", "from Workspace one");
+  await writingWorkspace(window, "side-by-side", "shared.txt", "from Workspace two");
 
   const root = join(userData, "worktrees", "side-by-side");
   const first = join(root, "write-shared-txt-from-workspace-one", "shared.txt");
   const second = join(root, "write-shared-txt-from-workspace-two", "shared.txt");
-  expect(readFileSync(first, "utf8")).toBe("from workspace one\n");
-  expect(readFileSync(second, "utf8")).toBe("from workspace two\n");
+  expect(readFileSync(first, "utf8")).toBe("from Workspace one\n");
+  expect(readFileSync(second, "utf8")).toBe("from Workspace two\n");
   expect(existsSync(join(path, "shared.txt"))).toBe(false);
 
   // The workspace tree lists both under the Project; each shows its branch and state.
@@ -55,14 +55,14 @@ test("two workspaces run side by side in one Project without touching each other
     name: "side-by-side's Workspaces",
   });
   await expect(workspaces.getByRole("listitem")).toHaveCount(2);
-  await workspaces.getByRole("link", { name: "write shared.txt from workspace one" }).click();
+  await workspaces.getByRole("link", { name: "write shared.txt from Workspace one" }).click();
   await expect(window.getByTestId("branch")).toContainText(
     "loom/write-shared-txt-from-workspace-one",
   );
   await expect(workspaceState(window)).toHaveText("Idle");
 });
 
-test("setup output shows on the workspace, and closing asks before discarding changes", async ({
+test("setup output shows on the Workspace, and closing asks before discarding changes", async ({
   window,
   repo,
   userData,
@@ -133,7 +133,7 @@ test("a note on a line reaches the agent's next turn, and the next diff shows th
 
   // The agent's next turn got the note as File, Lines and User comment blocks.
   await expect(workspaceState(window)).toHaveText("Needs you");
-  await window.getByRole("link", { name: "Back to the workspace" }).click();
+  await window.getByRole("link", { name: "Back to the Workspace" }).click();
   await expect(transcript(window)).toContainText("File: notes.txt");
   await expect(transcript(window)).toContainText("User comment: write notes.txt second draft");
   await allowWrite(window, "notes.txt");
@@ -178,7 +178,7 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await expect(workspaceState(window)).toHaveText("Idle", { timeout: 20_000 });
 });
 
-test("a workspace lands on the base branch from the Land dialog, and closes", async ({
+test("a Workspace lands on the base branch from the Land dialog, and closes", async ({
   window,
   repo,
 }) => {

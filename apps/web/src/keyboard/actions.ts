@@ -626,9 +626,9 @@ export const actions: readonly Action[] = [
   // Workspaces: what the workspace tree starts, and what a Workspace's Changes panel offers.
   {
     id: "workspace.new",
-    title: "New workspace",
+    title: "New Workspace",
     group: "Workspaces",
-    keywords: ["start", "create", "task", "worktree", "branch"],
+    keywords: ["start", "create", "worktree", "branch"],
     shortcuts: everywhere(),
     // In the Project the person is at.
     available: ({ router }) => projectIdIn(router) !== null,

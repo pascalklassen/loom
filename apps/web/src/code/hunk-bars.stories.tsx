@@ -70,7 +70,7 @@ export const Withheld = meta.story({
     (Story) => (
       <>
         <p id="staging-why" className="p-2 text-2xs text-muted-foreground">
-          Staging waits until the workspace is open.
+          Staging waits until the Workspace is open.
         </p>
         <Story />
       </>
@@ -79,6 +79,6 @@ export const Withheld = meta.story({
   play: async ({ canvas }) => {
     const button = await canvas.findByRole("button", { name: /^Stage hunk/ }, slow);
     await expect(button).toBeDisabled();
-    await expect(button).toHaveAccessibleDescription("Staging waits until the workspace is open.");
+    await expect(button).toHaveAccessibleDescription("Staging waits until the Workspace is open.");
   },
 });

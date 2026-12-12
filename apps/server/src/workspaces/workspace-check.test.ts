@@ -70,7 +70,7 @@ async function openWorkspace(): Promise<Workspace> {
     return workspace.state === "open" && session?.state === "idle" && session.lastTurn
       ? workspace
       : undefined;
-  }, "the workspace to open");
+  }, "the Workspace to open");
 }
 
 const checkEnded = (id: string) =>

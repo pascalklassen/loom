@@ -89,11 +89,11 @@ function refusalMessage(
 ): string {
   switch (refusal) {
     case "in-progress":
-      return `The workspace is busy. ${doing[state] ?? ""} Try again once it's done.`;
+      return `The Workspace is busy. ${doing[state] ?? ""} Try again once it's done.`;
     case "workspace-ended":
-      return state === "failed" ? "The workspace couldn't start." : "The workspace is closed.";
+      return state === "failed" ? "The Workspace couldn't start." : "The Workspace is closed.";
     case "agent-not-started":
-      return "The workspace's agent hasn't started.";
+      return "The Workspace's agent hasn't started.";
     case "agent-working":
       return "The agent is still working. Wait for its turn to end, or stop it.";
     case "check-running":
@@ -107,22 +107,22 @@ function refusalMessage(
         case "retrySetup":
           return "Setup can be retried only after it failed.";
         case "startAnyway":
-          return "Only a workspace whose setup failed can start anyway.";
+          return "Only a Workspace whose setup failed can start anyway.";
         case "stopCheck":
           return "No check is running.";
         case "land":
-          return "Only an open workspace can land.";
+          return "Only an open Workspace can land.";
         case "stage":
-          return "Only an open workspace can stage files.";
+          return "Only an open Workspace can stage files.";
         case "save":
-          return "Files can be saved only while the workspace is open.";
+          return "Files can be saved only while the Workspace is open.";
         case "commit":
-          return "Only an open workspace can commit.";
+          return "Only an open Workspace can commit.";
         default:
-          return "The workspace has no Worktree to work in now.";
+          return "The Workspace has no Worktree to work in now.";
       }
     default:
-      return "The workspace can't do that now.";
+      return "The Workspace can't do that now.";
   }
 }
 
@@ -335,7 +335,7 @@ export class Workspaces {
     const worktree = this.#liveWorktree(id);
     const base = await forkPoint(worktree.path, worktree.baseBranch);
     const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
-    if (!file) throw new WorkspaceError("not-found", `The workspace didn't change ${path}`);
+    if (!file) throw new WorkspaceError("not-found", `The Workspace didn't change ${path}`);
     return fileDiff(worktree.path, base, file);
   }
 
@@ -747,7 +747,7 @@ export class Workspaces {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      this.#set(id, { state: "failed", last_error: "The workspace's Worktree is gone." });
+      this.#set(id, { state: "failed", last_error: "The Workspace's Worktree is gone." });
       return;
     }
     const session = this.#sessions.add({
@@ -790,7 +790,7 @@ export class Workspaces {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      throw refused("worktree-gone", "The workspace has no Worktree to review.");
+      throw refused("worktree-gone", "The Workspace has no Worktree to review.");
     }
     return worktree;
   }
@@ -813,7 +813,7 @@ export class Workspaces {
 
   #requireRow(id: string): WorkspaceRow {
     const row = this.#row(id);
-    if (!row) throw new WorkspaceError("not-found", `There's no workspace ${id}`);
+    if (!row) throw new WorkspaceError("not-found", `There's no Workspace ${id}`);
     return row;
   }
 

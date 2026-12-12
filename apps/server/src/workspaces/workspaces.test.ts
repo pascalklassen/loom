@@ -67,7 +67,7 @@ async function sessionIdle(id: string): Promise<void> {
   throw new Error(`Session ${id} stayed ${sessions.get(id)?.state}`);
 }
 
-test("a new workspace gets a Worktree, then a Session working in it on the first message", async () => {
+test("a new Workspace gets a Worktree, then a Session working in it on the first message", async () => {
   const created = workspaces.create({ projectId, text: "Make the checkout faster\nwith details" });
   expect(created).toMatchObject({ title: "Make the checkout faster", state: "creating" });
 
@@ -85,24 +85,24 @@ test("a new workspace gets a Worktree, then a Session working in it on the first
 test("two workspaces run side by side in one Project without touching each other's files", async () => {
   const one = workspaces.create({
     projectId,
-    text: "write shared.txt from workspace one",
+    text: "write shared.txt from Workspace one",
     permissionMode: "full-access",
   });
   const two = workspaces.create({
     projectId,
-    text: "write shared.txt from workspace two",
+    text: "write shared.txt from Workspace two",
     permissionMode: "full-access",
   });
   const [a, b] = await Promise.all([until(one.id, "open"), until(two.id, "open")]);
   await Promise.all([sessionIdle(a.sessionId!), sessionIdle(b.sessionId!)]);
 
   expect(a.worktree!.path).not.toBe(b.worktree!.path);
-  expect(readFileSync(join(a.worktree!.path, "shared.txt"), "utf8")).toBe("from workspace one\n");
-  expect(readFileSync(join(b.worktree!.path, "shared.txt"), "utf8")).toBe("from workspace two\n");
+  expect(readFileSync(join(a.worktree!.path, "shared.txt"), "utf8")).toBe("from Workspace one\n");
+  expect(readFileSync(join(b.worktree!.path, "shared.txt"), "utf8")).toBe("from Workspace two\n");
   expect(existsSync(join(repo, "shared.txt"))).toBe(false);
 });
 
-test("the first message waits for setup, whose output streams on the workspace", async () => {
+test("the first message waits for setup, whose output streams on the Workspace", async () => {
   projects.update({ id: projectId, setupCommand: "echo installing && echo ready> setup-done.txt" });
   const created = workspaces.create({ projectId, text: "hello" });
 
@@ -129,7 +129,7 @@ test("the first message waits for setup, whose output streams on the workspace",
   expect(existsSync(join(open.worktree!.path, "setup-done.txt"))).toBe(true);
 });
 
-test("a failed setup holds the workspace until the person retries or starts anyway", async () => {
+test("a failed setup holds the Workspace until the person retries or starts anyway", async () => {
   projects.update({ id: projectId, setupCommand: "exit 4" });
   const created = workspaces.create({ projectId, text: "hello" });
   const failed = await until(created.id, "setup-failed");
@@ -168,10 +168,10 @@ test("closing stops the Session, removes the Worktree, and keeps unmerged work",
   // The Transcript stays, but the Session takes no more messages.
   const after = await sessions.send(open.sessionId!, "hello");
   expect(after.lastTurn).toMatchObject({ verdict: "failure" });
-  expect(after.lastTurn!.error).toMatch(/workspace is closed/);
+  expect(after.lastTurn!.error).toMatch(/Workspace is closed/);
 });
 
-test("closing stops every Session of the workspace first", async () => {
+test("closing stops every Session of the Workspace first", async () => {
   const created = workspaces.create({ projectId, text: "hello" });
   const open = await until(created.id, "open");
   await sessionIdle(open.sessionId!);
@@ -189,7 +189,7 @@ test("closing stops every Session of the workspace first", async () => {
   expect(sessions.get(open.sessionId!)!.lastTurn).toMatchObject({ verdict: "cancelled" });
 });
 
-test("a workspace whose branch has commits keeps its branch when closed", async () => {
+test("a Workspace whose branch has commits keeps its branch when closed", async () => {
   const created = workspaces.create({ projectId, text: "hello" });
   const open = await until(created.id, "open");
   await writeFile(join(open.worktree!.path, "kept.txt"), "kept\n");
@@ -339,7 +339,7 @@ test("after a restart, a landing goes back to open and a cut-off close can be re
   expect((await workspaces.close(closing.id)).state).toBe("closed");
 });
 
-test("a Worktree is watched while its workspace has subscribers, and no longer once closing", async () => {
+test("a Worktree is watched while its Workspace has subscribers, and no longer once closing", async () => {
   const log: string[] = [];
   const watched = new Workspaces({
     db: stores.db,

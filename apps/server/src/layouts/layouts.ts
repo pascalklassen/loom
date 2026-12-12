@@ -85,7 +85,7 @@ export class Layouts {
 
   #requireWorkspace(id: string): void {
     if (!this.#hasWorkspace(id))
-      throw new WorkspaceError("not-found", `There's no workspace ${id}`);
+      throw new WorkspaceError("not-found", `There's no Workspace ${id}`);
   }
 }
 

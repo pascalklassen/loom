@@ -309,5 +309,5 @@ async function openWithFile(
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-  throw new Error(`${file} never appeared in workspace ${workspaceId}`);
+  throw new Error(`${file} never appeared in Workspace ${workspaceId}`);
 }

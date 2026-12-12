@@ -35,7 +35,7 @@ export function WorkspaceAgent({
         aria-busy="true"
         className="flex flex-1 items-center justify-center p-6 text-row text-muted-foreground"
       >
-        Loading the workspace…
+        Loading the Workspace…
       </div>
     );
   }
@@ -89,7 +89,7 @@ function SetupPanel({
   });
   const startAnyway = useMutation({
     ...orpc.workspace.startAnyway.mutationOptions(),
-    onError: () => toast.error("Couldn't start the workspace"),
+    onError: () => toast.error("Couldn't start the Workspace"),
   });
   // Live output while setup runs; once it ends, the trimmed tail Loom kept.
   const shown = workspace.state === "setting-up" ? output : (workspace.setup?.output ?? output);
@@ -147,13 +147,13 @@ function stageNote(workspace: Workspace): string {
     case "setup-failed":
       return "Setup didn't finish. Run it again, or start the agent without it.";
     case "failed":
-      return "The workspace couldn't start.";
+      return "The Workspace couldn't start.";
     case "closing":
       return "Removing the Worktree…";
     case "close-failed":
-      return "The Worktree wasn't removed. Close the workspace again from Changes.";
+      return "The Worktree wasn't removed. Close the Workspace again from Changes.";
     case "closed":
-      return "The workspace is closed.";
+      return "The Workspace is closed.";
     default:
       return "";
   }

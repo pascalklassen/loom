@@ -103,7 +103,7 @@ export const Withheld = meta.story({
     await expect(canvas.getByRole("textbox", { name: "Commit message" })).toBeDisabled();
     await expect(
       canvas.getByRole("button", { name: "Commit staged (2)" }),
-    ).toHaveAccessibleDescription("Committing waits until the workspace is open.");
+    ).toHaveAccessibleDescription("Committing waits until the Workspace is open.");
   },
 });
 

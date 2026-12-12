@@ -107,7 +107,7 @@ export function WorkspaceTree() {
       <Dialog open={startingIn !== null} onOpenChange={(open) => open || setStartingIn(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>New workspace in {startingIn?.name}</DialogTitle>
+            <DialogTitle>New Workspace in {startingIn?.name}</DialogTitle>
             <DialogDescription>
               It gets its own Worktree and branch; the agent starts on your first message.
             </DialogDescription>
@@ -192,7 +192,7 @@ function ProjectNode({
         <Button
           variant="ghost"
           size="icon-xs-thumb"
-          aria-label={`New workspace in ${project.name}`}
+          aria-label={`New Workspace in ${project.name}`}
           onClick={() => onStart(project)}
         >
           <Plus />

@@ -99,8 +99,10 @@ export function joinNeighbour(api: DockviewApi, group: DockviewGroupPanel, side:
 
 /**
  * The groups the keyboard moves between, in reading order (left to right,
- * then top to bottom): the ones on screen that hold something, or, with
- * `tabsOnly`, the ones a tab can join. In focus, only the focused group.
+ * then top to bottom): the ones on screen that hold something, and with
+ * `tabsOnly` only those of them that show a tab strip, the ones a tab can
+ * join. An empty group, such as the default layout's bottom area, is passed
+ * over. In focus, only the focused group.
  */
 export function groupsInOrder(
   api: DockviewApi,
@@ -110,7 +112,7 @@ export function groupsInOrder(
   if (focused) return [focused];
   return api.groups
     .filter((group) => group.api.isVisible)
-    .filter((group) => (tabsOnly ? !group.header.hidden : group.panels.length > 0))
+    .filter((group) => group.panels.length > 0 && !(tabsOnly && group.header.hidden))
     .map((group) => ({ group, box: group.element.getBoundingClientRect() }))
     .toSorted((a, b) => a.box.left - b.box.left || a.box.top - b.box.top)
     .map(({ group }) => group);

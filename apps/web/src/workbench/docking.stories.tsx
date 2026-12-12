@@ -49,9 +49,11 @@ interface Group {
 
 /**
  * A stored layout: the workspace tree, the main area's groups side by side,
- * and the Agent panel. The first group is the named main group.
+ * and the Agent panel. The first group is the named main group. With
+ * `bottom`, an empty bottom area lies below the main area, as in the default
+ * layout.
  */
-function layoutOf(groups: Group[]): WorkbenchLayout {
+function layoutOf(groups: Group[], { bottom = false } = {}): WorkbenchLayout {
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
   const add = (params: PanelParams) => {
     const id = panelId(params);
@@ -81,7 +83,18 @@ function layoutOf(groups: Group[]): WorkbenchLayout {
                 hideHeader: true,
               },
             },
-            ...leaves,
+            ...(bottom
+              ? [
+                  {
+                    type: "branch",
+                    size: groups.reduce((sum, group) => sum + group.size, 0),
+                    data: [
+                      { type: "branch", size: 500, data: leaves },
+                      { type: "leaf", size: 200, data: { id: "bottom", views: [] } },
+                    ],
+                  },
+                ]
+              : leaves),
             {
               type: "leaf",
               size: 320,
@@ -100,10 +113,10 @@ function layoutOf(groups: Group[]): WorkbenchLayout {
 }
 
 /** The Workspace with this layout stored, its sample files, and these named layouts. */
-function arranged(groups: Group[], named: NamedLayout[] = []) {
+function arranged(groups: Group[], named: NamedLayout[] = [], options: { bottom?: boolean } = {}) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), layoutOf(groups));
+    queryClient.setQueryData(layoutQueryKey(busy.id), layoutOf(groups, options));
     queryClient.setQueryData(namedLayoutsKey(), named);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
   });
@@ -619,6 +632,38 @@ export const SplittingFromTheKeyboard = meta.story({
     await waitFor(() => expect(holdsFocus(above)).toBe(true));
     await alt("[Period]");
     await waitFor(() => expect(holdsFocus(below)).toBe(true));
+  },
+});
+
+/**
+ * Above an empty bottom area, as in the default layout, Shift Alt , still
+ * moves a split-off tab back into the group it came from: an empty group
+ * holds no tab to join.
+ */
+export const JoiningAboveTheBottomArea = meta.story({
+  ...appAt(at),
+  beforeEach: arranged(
+    [{ id: "main", files: ["README.md", "docs/decisions/ui-and-editor.md"], size: 640 }],
+    [],
+    { bottom: true },
+  ),
+  play: async ({ canvasElement }) => {
+    const main = await groupOf(canvasElement, "README.md");
+    await editorReady(main);
+    await groupOf(canvasElement, "Bottom area");
+    within(main).getByRole("tab", { name: "README.md" }).focus();
+
+    await alt("[Backslash]");
+    await waitFor(async () =>
+      expect(tabsIn(await groupOf(canvasElement, "README.md"))).toEqual(["README.md"]),
+    );
+    await alt("[Comma]", true);
+    await waitFor(async () =>
+      expect(tabsIn(await groupOf(canvasElement, "README.md"))).toEqual([
+        "ui-and-editor.md",
+        "README.md",
+      ]),
+    );
   },
 });
 

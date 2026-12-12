@@ -27,6 +27,9 @@ const desktopDir = join(import.meta.dirname, "..", "apps", "desktop");
 // Resolved on launch: a run against a container has no Electron installed.
 const electronPath = () => createRequire(join(desktopDir, "package.json"))("electron") as string;
 
+/** The repositories a test made, by its profile folder. */
+const reposOf = new Map<string, string[]>();
+
 export const test = base.extend<{
   userData: string;
   app: ElectronApplication;
@@ -40,8 +43,16 @@ export const test = base.extend<{
   // oxlint-disable-next-line no-empty-pattern
   userData: async ({}, use) => {
     const userData = mkdtempSync(join(tmpdir(), "loom-e2e-"));
+    const repos: string[] = [];
+    reposOf.set(userData, repos);
     await use(userData);
-    rmSync(userData, { recursive: true, force: true });
+    reposOf.delete(userData);
+    // The app depends on the profile, so it has closed by now: nothing it ran
+    // still holds a file here or in the test's repositories (Windows refuses
+    // to remove a folder a process works in or watches).
+    for (const dir of [userData, ...repos]) {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   },
   app: async ({ userData }, use) => {
     const app = await launchApp(userData);
@@ -70,14 +81,14 @@ export const test = base.extend<{
     }
   },
   // oxlint-disable-next-line no-empty-pattern
-  repo: async ({}, use) => {
-    const made: string[] = [];
+  // Removed with the profile, after the app that uses them has closed.
+  repo: async ({ userData }, use) => {
+    const made = reposOf.get(userData)!;
     await use(async (name) => {
       const path = await makeRepo(name, "main", process.env.LOOM_E2E_PROJECTS || undefined);
       made.push(dirname(path));
       return path;
     });
-    for (const dir of made) rmSync(dir, { recursive: true, force: true });
   },
 });
 

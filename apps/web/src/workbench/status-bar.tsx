@@ -3,12 +3,12 @@
 // file's editor (where the cursor is, the indentation, the encoding and the
 // language) and the server's health.
 
-import { workspaceActions, type CommandRun } from "@loom/contract";
+import type { CommandRun } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { GitBranch, LoaderCircle } from "lucide-react";
 import { useEditorStatus } from "../code/editor-status.ts";
 import { checkoutOf, fileModelPath } from "../files/files-query.ts";
-import { useGitStatus } from "../git/git-query.ts";
+import { useReadableGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { editsFile, tabParams } from "./panel-kinds.ts";
@@ -41,8 +41,7 @@ export function StatusBar({ place }: { place: WorkbenchPlace }) {
 /** A Workspace's changed files and its latest Check. */
 function WorkspaceStatus({ workspaceId }: { workspaceId: string }) {
   const workspace = useWorkspace(workspaceId);
-  const readable = workspace !== undefined && workspaceActions(workspace).changes.allowed;
-  const status = useGitStatus(readable ? workspaceId : null);
+  const status = useReadableGitStatus(workspaceId);
   // A file both staged and changed again counts once.
   const changed = status.data
     ? new Set(

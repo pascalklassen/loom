@@ -23,7 +23,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { gitBadgeWords, GitStatusBadge } from "../git/git-badge.tsx";
-import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
+import { gitBadgeOf, useReadableGitStatus } from "../git/git-query.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
 import { addToAgentContext } from "./agent-context.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
@@ -49,7 +49,7 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
   const preview = own?.preview === true;
   const pinned = own?.pinned === true;
   const { workspaceId } = useWorkbenchPlace();
-  const status = useGitStatus(workspaceId).data;
+  const status = useReadableGitStatus(workspaceId).data;
   // A diff tab is about the change already; its file's own tab carries the letter.
   const badge = own?.path && own.kind !== "diff" ? gitBadgeOf(status, own.path) : null;
   const face = useRef<HTMLSpanElement>(null);

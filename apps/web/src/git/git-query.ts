@@ -5,10 +5,17 @@
 // cache, and every new status reads the recent commits and the comparison with
 // the base again, since a commit, the agent's too, changes the status.
 
-import type { DiffHunk, DiffSide, GitFile, GitStatus } from "@loom/contract";
+import {
+  workspaceActions,
+  type DiffHunk,
+  type DiffSide,
+  type GitFile,
+  type GitStatus,
+} from "@loom/contract";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { client, orpc } from "../rpc/client.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
+import { useWorkspace } from "../workspaces/workspaces-query.ts";
 
 export function gitStatusKey(workspaceId: string) {
   return orpc.git.status.queryKey({ input: { workspaceId } });
@@ -24,6 +31,22 @@ export function useGitStatus(workspaceId: string | null) {
     ...orpc.git.status.queryOptions({ input: { workspaceId: workspaceId ?? "" } }),
     enabled: workspaceId !== null,
   });
+}
+
+/**
+ * Whether the Workspace's Worktree can be read now, as its lifecycle says:
+ * not while it is being made or set up, nor once it is closed. Asked before
+ * then, the server refuses (409).
+ */
+export function useCheckoutReadable(workspaceId: string | null): boolean {
+  const workspace = useWorkspace(workspaceId ?? "");
+  return workspace !== undefined && workspaceActions(workspace).changes.allowed;
+}
+
+/** The Workspace's git status while its Worktree can be read; nothing otherwise. */
+export function useReadableGitStatus(workspaceId: string | null) {
+  const readable = useCheckoutReadable(workspaceId);
+  return useGitStatus(readable ? workspaceId : null);
 }
 
 export function useGitDiff(workspaceId: string, path: string, side: DiffSide) {

@@ -20,7 +20,7 @@ import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
 import { useSessions } from "../chats/sessions-query.ts";
 import { checkoutOf, useFileTree } from "../files/files-query.ts";
-import { sidePaths, useGitStatus } from "../git/git-query.ts";
+import { sidePaths, useCheckoutReadable, useReadableGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -171,8 +171,10 @@ function CheckoutEntries({
   onOpen: (tab: string) => void;
 }) {
   const checkout = checkoutOf(place);
-  const paths = useFileTree(checkout).data?.paths ?? [];
-  const status = useGitStatus(place.workspaceId).data;
+  // A Workspace's files are read once its Worktree can be; a Project's always.
+  const readable = useCheckoutReadable(place.workspaceId);
+  const paths = useFileTree(place.workspaceId && !readable ? null : checkout).data?.paths ?? [];
+  const status = useReadableGitStatus(place.workspaceId).data;
   if (!checkout) return null;
   const matches = inOrder(search);
   const files = paths.filter(matches).slice(0, filesShown);

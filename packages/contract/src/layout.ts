@@ -23,6 +23,8 @@ export const panelKind = z.enum([
   "doctor",
   /** A Workspace's whole change against where it forked from its base branch. */
   "compare",
+  /** A file's draft against the file on disk, when the disk changed under it. */
+  "draft",
   // Dockable panels.
   "workspaces",
   "files",

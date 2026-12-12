@@ -15,11 +15,11 @@ import { FileWarning, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FileView } from "../code/file-view.tsx";
 import { MarkdownDocument } from "./markdown-document.tsx";
-import { ReviewDiff } from "../code/review-diff.tsx";
 import { useDockApi } from "../workbench/dock-api.ts";
 import { panelId, type FileKind } from "../workbench/panel-kinds.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
+import { useTabOpener } from "../workbench/tab-opener.ts";
 import { keepTab } from "../workbench/tabs.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { draftKey, useDraft, useDrafts } from "./drafts.ts";
@@ -137,7 +137,7 @@ function WorkspaceFile({
   const workspace = useWorkspace(workspaceId);
   const draft = useDraft(workspaceId, path);
   const api = useDockApi((state) => state.api);
-  const [comparing, setComparing] = useState(false);
+  const openTab = useTabOpener();
   const key = draftKey(workspaceId, path);
   const model = fileModelPath({ workspaceId }, path);
   const savable = workspace ? workspaceActions(workspace).save.allowed : false;
@@ -164,8 +164,7 @@ function WorkspaceFile({
       workspaceId={workspaceId}
       path={path}
       file={file}
-      comparing={comparing}
-      onCompare={() => setComparing((was) => !was)}
+      onCompare={() => openTab({ kind: "draft", path })}
     />
   ) : !savable && workspace && !rendered ? (
     <Bar icon={<Lock aria-hidden className="size-3.5" />}>
@@ -175,14 +174,7 @@ function WorkspaceFile({
 
   return (
     <Framed bar={bar}>
-      {comparing && changedOnDisk ? (
-        <ReviewDiff
-          path={path}
-          scope={`compare/${checkoutKey({ workspaceId })}`}
-          original={file.content ?? ""}
-          modified={draft.content}
-        />
-      ) : rendered ? (
+      {rendered ? (
         <MarkdownDocument
           checkout={{ workspaceId }}
           path={path}
@@ -200,19 +192,21 @@ function WorkspaceFile({
   );
 }
 
-/** The choice when the file changed on disk under a draft: keep mine, take theirs, or compare. */
-function ChangedOnDisk({
+/**
+ * The choice when the file changed on disk under a draft: keep mine, take
+ * theirs, or compare them in a draft tab (`onCompare`; the draft tab itself
+ * offers no Compare).
+ */
+export function ChangedOnDisk({
   workspaceId,
   path,
   file,
-  comparing,
   onCompare,
 }: {
   workspaceId: string;
   path: string;
   file: FileContent;
-  comparing: boolean;
-  onCompare: () => void;
+  onCompare?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -245,9 +239,11 @@ function ChangedOnDisk({
           >
             Take theirs
           </Button>
-          <Button size="xs" variant="ghost" aria-pressed={comparing} onClick={onCompare}>
-            Compare
-          </Button>
+          {onCompare && (
+            <Button size="xs" variant="ghost" onClick={onCompare}>
+              Compare
+            </Button>
+          )}
         </>
       }
     >
@@ -260,7 +256,7 @@ function ChangedOnDisk({
 }
 
 /** The editor under an optional bar, filling the tab. */
-function Framed({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+export function Framed({ bar, children }: { bar: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       {bar}

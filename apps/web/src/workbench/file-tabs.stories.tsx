@@ -389,8 +389,9 @@ export const EditingAPreview = meta.story({
 
 /**
  * The file changed on disk under the draft: the bar offers Keep mine, Take
- * theirs and Compare. Compare shows the file on disk beside the draft; Take
- * theirs drops the draft.
+ * theirs and Compare. Compare opens a draft tab, the file on disk beside the
+ * draft; Take theirs there drops the draft, and the file's tab shows the
+ * file on disk again.
  */
 export const ChangedOnDisk = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
@@ -402,13 +403,27 @@ export const ChangedOnDisk = meta.story({
     await expect(within(bar).getByRole("button", { name: "Keep mine" })).toBeEnabled();
 
     await userEvent.click(within(bar).getByRole("button", { name: "Compare" }));
-    await expect(within(bar).getByRole("button", { name: "Compare" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(
+      await canvas.findByRole("tab", { name: "app.ts · Draft vs disk", selected: true }, slow),
+    ).toBeVisible();
     await expect(await editorText(canvasElement, "review-diff")).toContain("loom, edited");
+    // The diff is computed (its changed lines are marked) before the tab goes out of view.
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelector('[data-code-surface="review-diff"] .line-insert'),
+        ).not.toBeNull(),
+      slow,
+    );
 
-    await userEvent.click(within(bar).getByRole("button", { name: "Take theirs" }));
+    // The draft tab offers the same choice, without Compare.
+    const compared = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
+    await expect(within(compared).getByRole("button", { name: "Take theirs" })).toBeEnabled();
+    await expect(within(compared).queryByRole("button", { name: "Compare" })).toBeNull();
+
+    await userEvent.click(canvas.getByRole("tab", { name: "app.ts" }));
+    const own = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
+    await userEvent.click(within(own).getByRole("button", { name: "Take theirs" }));
     await waitFor(() =>
       expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull(),
     );

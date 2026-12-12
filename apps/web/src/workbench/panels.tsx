@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, type ComponentType, type FunctionComponent } from "react";
 import { EditorHostContext, type OnHostChange } from "../code/editor-layout.ts";
 import { DoctorPage } from "../doctor/doctor-page.tsx";
+import { DraftDiffTab } from "../files/draft-diff-tab.tsx";
 import { FileTab } from "../files/file-tab.tsx";
 import { FilesPanel } from "../files/files-panel.tsx";
 import { ImageTab } from "../files/image-tab.tsx";
@@ -42,6 +43,7 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
   markdown: MarkdownTab,
   diff: DiffTab,
   compare: CompareTab,
+  draft: DraftDiffTab,
   agent: AgentPanel,
   inbox: InboxPanel,
   settings: SettingsPage,

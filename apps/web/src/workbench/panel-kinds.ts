@@ -31,6 +31,7 @@ export const panelKinds: Record<PanelKind, PanelKindFacts> = {
   settings: { area: "main", single: true },
   doctor: { area: "main", single: true },
   compare: { area: "main", single: true },
+  draft: { area: "main", single: false },
   workspaces: { area: "left", single: true },
   files: { area: "left", single: true },
   changes: { area: "left", single: true },
@@ -46,6 +47,7 @@ const kindTitles: Record<PanelKind, string> = {
   settings: "Settings",
   doctor: "Doctor",
   compare: "Compare with base",
+  draft: "Draft",
   workspaces: "Workspaces",
   files: "Files",
   changes: "Changes",
@@ -57,7 +59,9 @@ const kindTitles: Record<PanelKind, string> = {
 export function panelTitle(params: PanelParams): string {
   if (!params.path) return kindTitles[params.kind];
   const name = params.path.slice(params.path.lastIndexOf("/") + 1);
-  return params.kind === "diff" ? `${name} · Diff` : name;
+  if (params.kind === "diff") return `${name} · Diff`;
+  if (params.kind === "draft") return `${name} · Draft vs disk`;
+  return name;
 }
 
 /** A tab, as opposed to a dockable panel: it opens in an editor group and the URL names it. */

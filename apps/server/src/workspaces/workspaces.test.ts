@@ -253,6 +253,7 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
     [
       () => workspaces.changes(open.id),
       () => workspaces.fileDiff(open.id, "README.md"),
+      async () => workspaces.worktreePath(open.id),
       () => workspaces.sendNotes(open.id, []),
       () => workspaces.runCheck(open.id),
       () => workspaces.stopCheck(open.id),

@@ -11,6 +11,7 @@ import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Doctor } from "./doctor/doctor.ts";
+import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import { ProjectError, type Projects } from "./projects/projects.ts";
 import { SessionError, type Sessions } from "./sessions/sessions.ts";
@@ -38,6 +39,7 @@ export interface RouterDeps {
   settings: SettingsStore;
   workspaces: Workspaces;
   layouts: Layouts;
+  files: CheckoutFiles;
   doctor: Doctor;
   devices: Devices;
   presence: Presence;
@@ -107,6 +109,7 @@ export function createRouter({
   settings,
   workspaces,
   layouts,
+  files,
   doctor,
   devices,
   presence,
@@ -215,6 +218,10 @@ export function createRouter({
         layouts.save(input.workspaceId, input.layout);
         return { workspaceId: input.workspaceId };
       }),
+    },
+    files: {
+      tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),
+      read: base.files.read.handler(({ input }) => files.read(input.checkout, input.path)),
     },
     workspace: {
       list: base.workspace.list.handler(({ lastEventId, signal }) =>

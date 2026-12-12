@@ -9,7 +9,10 @@ import type { Workspace, WorkspaceState } from "./workspace.ts";
 
 /** Something a person can do to a Workspace. Each is named after its procedure. */
 export const workspaceAction = z.enum([
-  /** Review the changes (`changes` and `fileDiff`). */
+  /**
+   * Read the Worktree: review the changes (`changes` and `fileDiff`) and read
+   * its files (`files.tree` and `files.read`).
+   */
   "changes",
   "sendNotes",
   "runCheck",
@@ -47,6 +50,8 @@ export const workspaceRefusal = z.enum([
   "no-check-command",
   /** The Workspace's Worktree is gone. */
   "worktree-gone",
+  /** The path names a file outside the checkout: absolute, through `..`, or through a link. */
+  "outside-checkout",
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 

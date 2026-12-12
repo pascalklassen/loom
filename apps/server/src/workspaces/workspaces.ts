@@ -240,6 +240,12 @@ export class Workspaces {
     return { base, files: await changedFiles(worktree.path, base) };
   }
 
+  /** Where the workspace's files are, while the lifecycle lets them be read. */
+  worktreePath(id: string): string {
+    this.#allow(id, "changes");
+    return this.#liveWorktree(id).path;
+  }
+
   /** One changed file, before and now. NOT_FOUND when the workspace didn't change it. */
   async fileDiff(id: string, path: string): Promise<FileDiff> {
     this.#allow(id, "changes");

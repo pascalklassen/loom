@@ -131,7 +131,8 @@ export const FindingAFile = meta.story({
     const tree = await treeIn(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Find a file" }));
     const search = await tree.findByPlaceholderText("Find a file by name");
-    await waitFor(() => expect(search).toHaveFocus());
+    // The focus is inside the tree's shadow root: the document sees only its host.
+    await waitFor(() => expect((search.getRootNode() as ShadowRoot).activeElement).toBe(search));
     await userEvent.keyboard("count-lines");
     await expect(await tree.findByRole("treeitem", { name: "count-lines.ts" })).toBeVisible();
     await userEvent.keyboard("{Enter}");

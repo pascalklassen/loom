@@ -6,8 +6,12 @@
 // `panelKind`, place it in `panel-kinds.ts`, and give it a component here.
 
 import type { PanelKind, PanelParams } from "@loom/contract";
-import type { IDockviewPanelProps, IWatermarkPanelProps } from "dockview-react";
-import type { ComponentType, FunctionComponent } from "react";
+import {
+  DockviewGroupPanel,
+  type IDockviewPanelProps,
+  type IWatermarkPanelProps,
+} from "dockview-react";
+import { useEffect, type ComponentType, type FunctionComponent } from "react";
 import { DoctorPage } from "../doctor/doctor-page.tsx";
 import { FileTab } from "../files/file-tab.tsx";
 import { FilesPanel } from "../files/files-panel.tsx";
@@ -56,7 +60,16 @@ export const dockComponents: Record<
 
 /** What an empty group shows: the bottom group waits quietly for the terminal and Preview. */
 export function EmptyGroup({ group }: IWatermarkPanelProps) {
-  if (group?.id === bottomGroupId) return null;
+  const bottom = group?.id === bottomGroupId;
+  // dockview names a group's region after its active panel and leaves an empty one unnamed,
+  // so two empty groups would be landmarks alike (axe's landmark-unique): name it by its area.
+  // A panel added later renames the region.
+  useEffect(() => {
+    if (group instanceof DockviewGroupPanel && !group.activePanel) {
+      group.element.setAttribute("aria-label", bottom ? "Bottom area" : "Main area");
+    }
+  }, [group, bottom]);
+  if (bottom) return null;
   return (
     <div className="flex h-full items-center justify-center bg-background p-6">
       <p className="text-row text-muted-foreground">Nothing is open here.</p>

@@ -23,8 +23,10 @@ export function PublicOriginField({
   const unchanged = next === stored;
   return (
     <section aria-labelledby="public-origin-label" className="flex flex-col gap-2">
+      {/* A label, not only aria-labelledby: axe drops a labelling heading scrolled out of a
+          small panel's view (label-title-only); a label counts wherever it sits. */}
       <h2 id="public-origin-label" className="text-row font-medium">
-        Remote access
+        <label htmlFor="public-origin">Remote access</label>
       </h2>
       <form
         className="flex items-center gap-2"
@@ -38,7 +40,7 @@ export function PublicOriginField({
         }}
       >
         <Input
-          aria-labelledby="public-origin-label"
+          id="public-origin"
           aria-invalid={tried && problem !== null}
           aria-describedby="public-origin-note"
           placeholder="https://your-computer.your-tailnet.ts.net"

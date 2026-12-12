@@ -8,6 +8,7 @@ import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
+import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
 
 /** Set by the Vitest projects, which run every story in each theme; unset in the UI. */
@@ -18,6 +19,7 @@ export default definePreview({
   addons: [addonA11y(), addonDocs(), addonThemes()],
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
+  beforeEach: [followLinks],
   decorators: [
     (Story, { loaded }) => (
       <QueryClientProvider client={loaded.queryClient}>

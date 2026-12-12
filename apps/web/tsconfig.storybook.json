@@ -13,6 +13,8 @@
     ".storybook/main.ts",
     ".storybook/preview.tsx",
     ".storybook/story-data.ts",
+    ".storybook/app-at.ts",
+    ".storybook/follow-links.ts",
     ".storybook/screenshot.ts",
     "src/**/*.stories.tsx",
     "../../packages/ui/src/**/*.stories.tsx"

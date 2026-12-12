@@ -22,13 +22,14 @@ export function FilesPanel() {
   const place = useWorkbenchPlace();
   const checkout = checkoutOf(place);
   return (
-    <section aria-label="Files" className="flex h-full min-h-0 flex-col bg-sidebar">
+    // No landmark of its own: dockview's group region already carries the panel's title.
+    <div className="flex h-full min-h-0 flex-col bg-sidebar">
       {checkout ? (
         <CheckoutFiles key={checkoutKey(checkout)} checkout={checkout} />
       ) : (
         <Note>Choose a Workspace or a Project to see its files.</Note>
       )}
-    </section>
+    </div>
   );
 }
 

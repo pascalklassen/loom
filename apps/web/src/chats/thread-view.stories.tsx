@@ -19,10 +19,21 @@ const meta = preview.meta({
   ],
 });
 
-/** A thread that waits on an approval, with every kind of Transcript row. */
+/**
+ * A thread that waits on an approval, with every kind of Transcript row. The
+ * open approval's card waits above the composer, out of the scrolling
+ * Transcript, which names it in its place.
+ */
 export const WaitingOnApproval = meta.story({
   args: { sessionId: sampleSessions[0]!.id },
   play: async ({ canvas, userEvent }) => {
+    const approval = await canvas.findByRole("region", { name: "Approval" });
+    const transcript = canvas.getByRole("log", { name: "Transcript" });
+    await expect(transcript).not.toContainElement(approval);
+    await expect(approval).toHaveTextContent("Edit: README.md");
+    await expect(transcript).toHaveTextContent("Edit: README.md waits for your answer below.");
+    // An answered one stays in the Transcript, as its record.
+    await expect(transcript).toContainElement(canvas.getByRole("region", { name: "Question" }));
     const note = await canvas.findByRole("textbox", { name: "Note to the agent" });
     await userEvent.type(note, "Use the existing helper");
     await expect(note).toHaveValue("Use the existing helper");

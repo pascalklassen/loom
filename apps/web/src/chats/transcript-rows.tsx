@@ -11,7 +11,9 @@ import {
   CircleSlash,
   CircleX,
   FileDiff,
+  Hand,
   Image as ImageIcon,
+  MessageCircleQuestion,
   LoaderCircle,
   Wrench,
 } from "lucide-react";
@@ -58,7 +60,14 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
     case "tool":
       return <ToolCard row={row} />;
     case "waiting":
-      return <WaitingCard sessionId={sessionId} row={row} />;
+      // While it is open, the card waits above the composer (thread-view.tsx),
+      // where nothing the Transcript draws can move it; here it is named only.
+      // Answered or withdrawn, the card is the Transcript's record of it.
+      return row.answered || row.withdrawn ? (
+        <WaitingCard sessionId={sessionId} row={row} />
+      ) : (
+        <OpenWaitingNote row={row} />
+      );
     case "turn-end":
       return <TurnEnd row={row} />;
     case "notice":
@@ -187,6 +196,21 @@ function TurnEnd({ row }: { row: Extract<TranscriptRow, { kind: "turn-end" }> })
     <p className="flex items-center gap-2 text-row text-muted-foreground">
       <CircleSlash className="size-4 shrink-0" />
       {row.verdict === "cancelled" ? "Stopped." : "Cut off when Loom stopped."}
+    </p>
+  );
+}
+
+/** An open Waiting point's place in the Transcript; its card waits above the composer. */
+function OpenWaitingNote({ row }: { row: Extract<TranscriptRow, { kind: "waiting" }> }) {
+  const { point } = row;
+  const Icon = point.kind === "approval" ? Hand : MessageCircleQuestion;
+  return (
+    <p className="flex items-start gap-2 text-row text-muted-foreground">
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className="min-w-0">
+        {point.kind === "approval" ? point.title : "A question for you"} waits for your answer
+        below.
+      </span>
     </p>
   );
 }

@@ -3,7 +3,15 @@
 // diff on its card.
 
 import type { Page } from "@playwright/test";
-import { addProject, expect, openBrowserTab, serverPid, startChat, test } from "./fixtures.ts";
+import {
+  addProject,
+  expect,
+  openBrowserTab,
+  serverPid,
+  startChat,
+  test,
+  waitingCard,
+} from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const chatState = (page: Page) => page.getByRole("main").getByTestId("chat-state");
@@ -57,7 +65,7 @@ test("a message is answered, the Chat is listed as a thread, and an edit shows i
   const composer = window.getByRole("form", { name: "Send a message" });
   await composer.getByRole("textbox", { name: "Message" }).fill("edit the readme");
   await composer.getByRole("textbox", { name: "Message" }).press("Enter");
-  const approval = transcript(window).getByRole("region", { name: "Approval" });
+  const approval = waitingCard(window, "Approval");
   await expect(approval).toContainText("Edit: README.md");
   await expect(chatState(window)).toHaveText("Needs you");
   const diff = transcript(window).locator('[data-code-surface="edit-diff"]');
@@ -75,14 +83,14 @@ test("approving in a browser tab resolves the same card in the desktop window", 
 }) => {
   await addProject(window, await repo("answering"));
   await startChat(window, "answering", "approve the write");
-  const desktopCard = transcript(window).getByRole("region", { name: "Approval" });
+  const desktopCard = waitingCard(window, "Approval");
   await expect(desktopCard.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
 
   const { browser, tab } = await openBrowserTab(app);
   try {
     const { pathname, search } = new URL(window.url());
     await tab.goto(new URL(pathname + search, tab.url()).href);
-    const tabCard = transcript(tab).getByRole("region", { name: "Approval" });
+    const tabCard = waitingCard(tab, "Approval");
     await tabCard.getByRole("button", { name: "Allow", exact: true }).click();
 
     // The desktop's card resolves without a reload, and offers nothing more to answer.
@@ -95,13 +103,13 @@ test("approving in a browser tab resolves the same card in the desktop window", 
     const composer = window.getByRole("form", { name: "Send a message" });
     await composer.getByRole("textbox", { name: "Message" }).fill("ask me something");
     await composer.getByRole("textbox", { name: "Message" }).press("Enter");
-    const question = transcript(window).getByRole("region", { name: "Question" });
+    const question = waitingCard(window, "Question");
     await question.getByRole("button", { name: "Pear" }).click();
     await question.getByRole("button", { name: "Answer" }).click();
     await expect(transcript(window).getByText("You chose Pear.")).toBeVisible();
-    await expect(
-      transcript(tab).getByRole("region", { name: "Question" }).getByRole("status"),
-    ).toHaveText("Pear. Answered on the desktop.");
+    await expect(waitingCard(tab, "Question").getByRole("status")).toHaveText(
+      "Pear. Answered on the desktop.",
+    );
   } finally {
     await browser.close();
   }

@@ -11,7 +11,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
-import { addProject, expect, selectProject, startWorkspace, test } from "./fixtures.ts";
+import {
+  addProject,
+  expect,
+  openWaiting,
+  selectProject,
+  startWorkspace,
+  test,
+} from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 
@@ -19,12 +26,7 @@ const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" })
 const workspaceState = (page: Page) => page.getByRole("main").getByTestId("workspace-state");
 
 async function allowWrite(page: Page, file: string) {
-  const approval = transcript(page).getByRole("region", { name: "Approval" }).last();
-  // The Write's diff, in the row above the approval, draws a moment after the
-  // card shows and pushes it down: a press in between lands beside Allow.
-  await expect(transcript(page).locator('[data-code-surface="edit-diff"]').last()).toContainText(
-    file,
-  );
+  const approval = openWaiting(page, "Approval");
   await approval.getByRole("button", { name: "Allow", exact: true }).click();
   await expect(transcript(page).getByText(`Wrote ${file}.`).last()).toBeVisible();
   await expect(workspaceState(page)).toHaveText("Idle");

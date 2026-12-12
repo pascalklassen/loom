@@ -177,6 +177,20 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
   return pid;
 }
 
+/**
+ * A thread's Waiting point card ("Approval" or "Question") in the Agent panel:
+ * above the composer while it is open, the Transcript's record of it once it
+ * is answered or withdrawn. For a thread with one Waiting point.
+ */
+export function waitingCard(page: Page, kind: "Approval" | "Question"): Locator {
+  return page.getByRole("region", { name: kind, exact: true });
+}
+
+/** The thread's open Waiting point card: only an open one has buttons. */
+export function openWaiting(page: Page, kind: "Approval" | "Question"): Locator {
+  return waitingCard(page, kind).filter({ has: page.getByRole("button") });
+}
+
 /** The workspace tree, once it shows. */
 export async function workspaceTree(page: Page): Promise<Locator> {
   const tree = page.getByRole("navigation", { name: "Workspaces" });

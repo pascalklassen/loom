@@ -17,6 +17,7 @@ import {
   openBrowserTab,
   startChat,
   test,
+  waitingCard,
 } from "./fixtures.ts";
 
 test.skip(
@@ -78,13 +79,13 @@ test("a real Chat works from the desktop and from a browser, and leaves no proce
         .getByRole("textbox", { name: "Message" })
         .fill("Use the Write tool to create hello.txt containing hi. Then reply DONE.");
       await composer.getByRole("button", { name: "Send" }).click();
-      const approval = transcript(window).getByRole("region", { name: "Approval" });
+      const approval = waitingCard(window, "Approval");
       await approval
         .getByRole("button", { name: "Allow", exact: true })
         .click({ timeout: 120_000 });
-      await expect(
-        transcript(tab).getByRole("region", { name: "Approval" }).getByRole("status"),
-      ).toHaveText("Allow. Answered on the desktop.");
+      await expect(waitingCard(tab, "Approval").getByRole("status")).toHaveText(
+        "Allow. Answered on the desktop.",
+      );
       await expect(transcript(tab).getByText("DONE", { exact: true })).toBeVisible({
         timeout: 120_000,
       });

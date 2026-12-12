@@ -184,7 +184,10 @@ export const SetupFailed = meta.story({
   },
 });
 
-/** A Chat waits on the person: its Waiting points are answered in the thread. */
+/**
+ * A Chat waits on the person: its open Waiting point is answered from a card
+ * pinned above the composer, outside the scrolling Transcript.
+ */
 export const WaitingPoint = meta.story({
   ...at({ projectId: "loom", threadId: needsYou.id }),
   play: async ({ canvas }) => {
@@ -194,6 +197,11 @@ export const WaitingPoint = meta.story({
     await expect(canvas.getByTestId("chat-state")).toHaveTextContent("Needs you");
     const approval = await canvas.findByRole("region", { name: "Approval" });
     await expect(approval).toBeVisible();
+    await expect(canvas.getByRole("log", { name: "Transcript" })).not.toContainElement(approval);
+    const composer = canvas.getByRole("form", { name: "Send a message" });
+    await expect(approval.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      composer.getBoundingClientRect().top,
+    );
     await expect(canvas.getAllByRole("button", { name: "Allow" })[0]).toBeEnabled();
     await expect(canvas.getByRole("link", { name: "All threads" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "New thread" })).toBeVisible();

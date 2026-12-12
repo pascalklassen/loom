@@ -177,7 +177,8 @@ function WorkspaceFile({
     <Framed bar={bar}>
       {comparing && changedOnDisk ? (
         <ReviewDiff
-          path={`compare/${model}`}
+          path={path}
+          scope={`compare/${checkoutKey({ workspaceId })}`}
           original={file.content ?? ""}
           modified={draft.content}
         />

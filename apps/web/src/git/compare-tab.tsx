@@ -130,7 +130,8 @@ function CompareDiff({ workspaceId, file }: { workspaceId: string; file: Changed
         ) : (
           <ReviewDiff
             // Its own models, apart from a diff tab's of the same file.
-            path={`against-base/${file.path}`}
+            path={file.path}
+            scope="against-base"
             original={diff.data.original ?? ""}
             modified={diff.data.modified ?? ""}
             sideBySide={sideBySide}

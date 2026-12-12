@@ -75,6 +75,13 @@ export const AgainstTheBase = meta.story({
       const surface = canvasElement.querySelector('[data-code-surface="review-diff"]');
       expect(surface).toHaveAttribute("aria-busy", "false");
     }, slow);
+    // Each side is named by the file's own path, not the models' scoped one.
+    await waitFor(() => {
+      const names = [...canvasElement.querySelectorAll(".native-edit-context")].map((side) =>
+        side.getAttribute("aria-label"),
+      );
+      expect(names).toEqual(["Original src/count-lines.ts", "Changed src/count-lines.ts"]);
+    }, slow);
   },
 });
 

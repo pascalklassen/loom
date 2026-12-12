@@ -11,7 +11,13 @@ import { loomThemeNames } from "./loom-themes.ts";
 import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
 
 export interface ReviewDiffProps {
+  /** The file's path, which names both sides. */
   path: string;
+  /**
+   * A prefix for the editor models' paths, so two views of one file's
+   * changes keep apart models (such as `against-base`); none by default.
+   */
+  scope?: string;
   original: string;
   modified: string;
   language?: string;
@@ -32,6 +38,7 @@ export function ReviewDiff(props: ReviewDiffProps) {
 
 function ReadyReviewDiff({
   path,
+  scope,
   original,
   modified,
   language,
@@ -86,8 +93,8 @@ function ReadyReviewDiff({
     <div data-code-surface="review-diff" aria-busy={diffEditor === null} className="h-full">
       <DiffEditor
         onMount={(mounted) => setDiffEditor(mounted)}
-        originalModelPath={`original/${path}`}
-        modifiedModelPath={`modified/${path}`}
+        originalModelPath={`${scope ? `${scope}/` : ""}original/${path}`}
+        modifiedModelPath={`${scope ? `${scope}/` : ""}modified/${path}`}
         original={original}
         modified={modified}
         language={language}

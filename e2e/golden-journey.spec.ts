@@ -99,7 +99,12 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
     0,
   );
   await dialog.getByRole("button", { name: "Land on main" }).click();
-  await expect(workspaceState(window)).toHaveText("Landed");
+  // Landing ends by removing the Worktree. On CI's Windows runner, files just
+  // written there (the agent's, the saved edit, the check's run) stay held by
+  // the file system for a while after Loom has let go of them, and the
+  // removal retries for up to about 4 s (worktrees/remove-tree.ts); the same
+  // landing takes about 0.6 s on a desktop.
+  await expect(workspaceState(window)).toHaveText("Landed", { timeout: 15_000 });
   expect(readFileSync(join(path, "notes.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "a first draft\nreviewed by hand\n",
   );

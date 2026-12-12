@@ -94,7 +94,9 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
   await expect(dialog).toContainText("draft.txt");
   await dialog.getByRole("button", { name: "Discard and close" }).click();
-  await expect(workspaceState(window)).toHaveText("Closed");
+  // Removing the Worktree can wait on Windows CI's file system (see the
+  // golden journey's "Landed" wait), so closing gets the same room.
+  await expect(workspaceState(window)).toHaveText("Closed", { timeout: 15_000 });
   await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible();
   expect(existsSync(worktree)).toBe(false);
 });
@@ -197,7 +199,9 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
   await title.fill("Add feature.txt");
   await land.click();
 
-  await expect(workspaceState(window)).toHaveText("Landed");
+  // Removing the Worktree can wait on Windows CI's file system (see the
+  // golden journey's "Landed" wait), so closing gets the same room.
+  await expect(workspaceState(window)).toHaveText("Landed", { timeout: 15_000 });
   await expect(window.getByRole("status").filter({ hasText: "Landed on main as" })).toContainText(
     "A one-line file; nothing to check.",
   );

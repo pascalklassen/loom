@@ -245,6 +245,11 @@ export const EdgeDropSplits = meta.story({
       canvas.getByRole("region", { name: "README.md" }).getBoundingClientRect().left,
     );
     await waitFor(() => expect(editorFills(split)).toBe(true), slow);
+    // The new layout is saved once it has held still (500 ms), and taken.
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await expect(
+      within(canvasElement.ownerDocument.body).queryByText(/Couldn't save the layout/),
+    ).toBeNull();
   },
 });
 

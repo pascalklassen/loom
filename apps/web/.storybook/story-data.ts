@@ -2,7 +2,14 @@
 // seeded so nothing is fetched.
 
 import { defaultSettings, type DoctorCheck, type DoctorReport } from "@loom/contract";
-import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  hashKey,
+  MutationCache,
+  QueryClient,
+  type MutationOptions,
+  type MutationState,
+  type QueryKey,
+} from "@tanstack/react-query";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
@@ -56,9 +63,36 @@ function check(
   return { id, title, status, detail, fix: null, action: null };
 }
 
+/**
+ * Stories have no server. The workbench saves a Workspace's layout after the
+ * person changes it (a story's drag, say); without a server that save failed
+ * and the story showed "Couldn't save the layout". Here it is answered as the
+ * server answers it. Every other call still fails as it would without one.
+ */
+class StoryMutationCache extends MutationCache {
+  override build<TData, TError, TVariables, TOnMutateResult>(
+    client: QueryClient,
+    options: MutationOptions<TData, TError, TVariables, TOnMutateResult>,
+    state?: MutationState<TData, TError, TVariables, TOnMutateResult>,
+  ) {
+    const savesLayout =
+      options.mutationKey !== undefined &&
+      hashKey(options.mutationKey) === hashKey(orpc.layout.save.mutationKey());
+    const answered: typeof options = savesLayout
+      ? {
+          ...options,
+          mutationFn: async (input) =>
+            ({ workspaceId: (input as { workspaceId: string }).workspaceId }) as TData,
+        }
+      : options;
+    return super.build(client, answered, state);
+  }
+}
+
 export function storyQueryClient(): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+    mutationCache: new StoryMutationCache(),
   });
   queryClient.setQueryData(orpc.system.health.queryKey(), {
     status: "ok",

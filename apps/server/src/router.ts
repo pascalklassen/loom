@@ -5,8 +5,8 @@
 import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
 import type { Credentials } from "./credentials.ts";
-import { ReadOnlyDatabaseError } from "./db/database.ts";
-import { DeviceError, type Devices } from "./devices/devices.ts";
+import { wireError } from "./domain-errors.ts";
+import type { Devices } from "./devices/devices.ts";
 import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
@@ -14,10 +14,9 @@ import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
-import { ProjectError, type Projects } from "./projects/projects.ts";
-import { SessionError, type Sessions } from "./sessions/sessions.ts";
+import type { Projects } from "./projects/projects.ts";
+import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
-import { WorkspaceError } from "./workspaces/workspace-error.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
 
@@ -55,18 +54,6 @@ export interface RouterDeps {
   startedAt: number;
 }
 
-const projectErrorCodes = {
-  invalid: "BAD_REQUEST",
-  conflict: "CONFLICT",
-  "not-found": "NOT_FOUND",
-} as const;
-
-const domainErrorCodes = {
-  invalid: "BAD_REQUEST",
-  "not-found": "NOT_FOUND",
-  conflict: "CONFLICT",
-} as const;
-
 const base = implement(contract)
   .$context<RpcContext>()
   .use(async ({ context, procedure, next }) => {
@@ -76,23 +63,7 @@ const base = implement(contract)
     try {
       return await next();
     } catch (error) {
-      if (error instanceof ProjectError) {
-        throw new ORPCError(projectErrorCodes[error.reason], { message: error.message });
-      }
-      if (error instanceof SessionError || error instanceof WorkspaceError) {
-        // A refusal a client acts on carries its code (docs/decisions/workspaces.md).
-        throw new ORPCError(domainErrorCodes[error.reason], {
-          message: error.message,
-          ...(error.refusal ? { data: { reason: error.refusal } } : {}),
-        });
-      }
-      if (error instanceof DeviceError) {
-        throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });
-      }
-      if (error instanceof ReadOnlyDatabaseError) {
-        throw new ORPCError("PRECONDITION_FAILED", { message: error.message });
-      }
-      throw error;
+      throw wireError(error) ?? error;
     }
   });
 

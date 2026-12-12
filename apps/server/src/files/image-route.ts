@@ -6,7 +6,8 @@
 import { createHash } from "node:crypto";
 import { shownImageTypeOf, type CheckoutRef } from "@loom/contract";
 import type { Handler } from "hono";
-import { ProjectError } from "../projects/projects.ts";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { wireError } from "../domain-errors.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 import type { CheckoutFiles } from "./checkout-files.ts";
 
@@ -31,18 +32,11 @@ export function serveImage(files: Pick<CheckoutFiles, "imageBytes">): Handler {
     try {
       bytes = await files.imageBytes(checkout, path);
     } catch (error) {
-      if (error instanceof ProjectError || error instanceof WorkspaceError) {
-        const status =
-          error instanceof WorkspaceError && error.refusal === "outside-checkout"
-            ? 403
-            : error.reason === "not-found"
-              ? 404
-              : error.reason === "conflict"
-                ? 409
-                : 400;
-        return c.text(error.message, status);
-      }
-      throw error;
+      const wire = wireError(error);
+      if (!wire) throw error;
+      // A path out of the checkout is forbidden, not a conflict to resolve.
+      const outside = error instanceof WorkspaceError && error.refusal === "outside-checkout";
+      return c.text(wire.message, outside ? 403 : (wire.status as ContentfulStatusCode));
     }
     const etag = `"${createHash("sha256").update(bytes).digest("hex")}"`;
     c.header("Content-Security-Policy", imagePolicy);

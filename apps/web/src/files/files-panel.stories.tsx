@@ -150,6 +150,35 @@ export const FindingAFile = meta.story({
   },
 });
 
+/**
+ * While searching, Down and Up go to the next and the previous match (the
+ * tree's own keys); Enter opens the one they are on.
+ */
+export const NextAndPreviousMatch = meta.story({
+  ...at({ place: loom }),
+  play: async ({ canvas, canvasElement }) => {
+    const tree = await treeIn(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Find a file" }));
+    const search = await tree.findByPlaceholderText("Find a file by name");
+    const root = search.getRootNode() as ShadowRoot;
+    await waitFor(() => expect(root.activeElement).toBe(search));
+    /** The match the search is on: the row the tree marks as focused. */
+    const onMatch = () =>
+      root.querySelector('[data-item-focused="true"]')?.getAttribute("data-item-path") ?? null;
+    await userEvent.keyboard(".ts");
+    await waitFor(() => expect(onMatch()).toMatch(/\.tsx?$/));
+    const first = onMatch();
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(onMatch()).not.toBe(first));
+    const next = onMatch();
+    await expect(next).toMatch(/\.tsx?$/);
+    await userEvent.keyboard("{ArrowUp}");
+    await waitFor(() => expect(onMatch()).toBe(first));
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(openTab).toHaveBeenLastCalledWith({ kind: "file", path: next, preview: true });
+  },
+});
+
 /** The header reveals the active file, opening its folders, and collapses them all again. */
 export const RevealAndCollapse = meta.story({
   ...at({ place: loom, activeTab: "file:docs/decisions/ui-and-editor.md" }),

@@ -454,3 +454,37 @@ test("a Worktree is watched only while its files may be read: not while setup ru
   await sessionIdle(open.sessionId!);
   await watched.close(created.id, { discard: true });
 });
+
+test("a Worktree watched again waits until its last watch has stopped", async () => {
+  const log: string[] = [];
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: () => {
+      log.push("watch");
+      return {
+        ready: Promise.resolve(),
+        close: async () => {
+          log.push("stopping");
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          log.push("stopped");
+        },
+      };
+    },
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  const first = watched.follow(created.id, undefined);
+  await first.next();
+  // The last follower goes and a new one comes at once, as a client resubscribing does.
+  await first.return();
+  const second = watched.follow(created.id, undefined);
+  await second.next();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(log).toEqual(["watch", "stopping", "stopped", "watch"]);
+  await second.return();
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
+});

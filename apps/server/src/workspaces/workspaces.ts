@@ -900,13 +900,19 @@ export class Workspaces {
       worktree?.state === "ready" &&
       workspaceActions(this.#toWorkspace(row)).changes.allowed;
     if (wanted && !runtime.watch) {
-      const watch = this.#watch(
-        worktree.path,
-        (changes) => {
-          runtime.stream.publish({ type: "files", changes });
-          runtime.gitStatus.poke();
-        },
-        () => runtime.gitStatus.poke(),
+      const path = worktree.path;
+      // After the last watch of this Worktree has stopped: a watch started on
+      // a folder while another still closes on it may get none of its events
+      // (the platform's watch of the folder is one, and the closing one ends it).
+      const watch = watchAfter(runtime.unwatched, () =>
+        this.#watch(
+          path,
+          (changes) => {
+            runtime.stream.publish({ type: "files", changes });
+            runtime.gitStatus.poke();
+          },
+          () => runtime.gitStatus.poke(),
+        ),
       );
       runtime.watch = watch;
       // Followers read the Worktree before the watch was up: they read it again.
@@ -1030,4 +1036,20 @@ export function checkMessage(check: CommandRun): string {
 /** What a failed git command said, for the person. */
 function commandOutput(error: CommandError): string {
   return (error.stderr || error.stdout).trim() || `it exited with ${error.exitCode}`;
+}
+
+/** A watch that starts once `previous` has settled; closed before then, it never starts. */
+function watchAfter(previous: Promise<void>, start: () => CheckoutWatch): CheckoutWatch {
+  let closed = false;
+  const started = previous.then(() => (closed ? null : start()));
+  return {
+    ready: started.then(
+      (watch) => watch?.ready,
+      () => {},
+    ),
+    async close() {
+      closed = true;
+      await (await started.catch(() => null))?.close();
+    },
+  };
 }

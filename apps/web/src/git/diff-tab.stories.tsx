@@ -284,7 +284,7 @@ export const ReadError = meta.story({
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        /The diff of src\/gone\.ts couldn't be read\. The Workspace is closing./,
+        /The diff of src\/gone\.ts couldn't be read\. The Workspace is closing\./,
       ),
     ).toBeVisible();
   },

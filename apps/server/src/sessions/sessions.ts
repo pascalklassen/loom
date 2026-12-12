@@ -236,8 +236,16 @@ export class Sessions {
     input: NewSession & { text: string; images?: readonly NamedImage[] },
   ): Promise<Session> {
     const { images, ...rest } = input;
+    this.#refuseImages(images);
     const session = this.add({ ...rest, title: titleFrom(input.text) });
     return this.send(session.id, input.text, images);
+  }
+
+  /** Images go only to an agent that takes them (docs/decisions/agent-processes.md). */
+  #refuseImages(images: readonly NamedImage[] = []): void {
+    if (images.length > 0 && !this.#adapter.definition.capabilities.imagePrompts) {
+      throw new SessionError("invalid", "This agent doesn't take images. Send the words alone.");
+    }
   }
 
   /** Adds an idle Session; its agent starts with the first `send`. */
@@ -275,6 +283,7 @@ export class Sessions {
    */
   async send(id: string, text: string, images: readonly NamedImage[] = []): Promise<Session> {
     const session = this.#require(id);
+    this.#refuseImages(images);
     const startsTurn = session.state === "idle" || session.state === "interrupted";
     if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
     const runtime = this.#runtime(id);

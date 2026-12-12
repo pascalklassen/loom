@@ -175,6 +175,25 @@ test("unknown Projects and Sessions are refused", async () => {
   );
 });
 
+test("an agent without image prompts is sent no images: the message is refused", async () => {
+  const plain = fakeAdapter({ chunkDelayMs: 1 });
+  const list = open({
+    ...plain,
+    definition: {
+      ...fakeAgentDefinition,
+      capabilities: { ...fakeAgentDefinition.capabilities, imagePrompts: false },
+    },
+  });
+  const created = await list.create({ projectId, text: "hello" });
+  await settled(list, created.id, inState("idle"));
+  const image = { name: "shot.png", mediaType: "image/png" as const, data: "iVBORw0KGgo=" };
+  await expect(list.send(created.id, "look", [image])).rejects.toMatchObject({
+    reason: "invalid",
+  });
+  // Nothing of the refused message reached the Transcript, and no turn started.
+  expect(list.get(created.id)?.state).toBe("idle");
+});
+
 test("titles are the first line, shortened at a word", () => {
   expect(titleFrom("  Fix the login bug\nDetails…")).toBe("Fix the login bug");
   expect(titleFrom("x".repeat(100))).toHaveLength(80);

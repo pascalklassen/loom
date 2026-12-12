@@ -167,7 +167,7 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
 }
 
 /**
- * The workspace tree. The older pages (a Chat, Projects, Needs you) have none,
+ * The workspace tree. The older pages (Projects, Needs you) have none,
  * so from one of them the wordmark leads back to the workbench first.
  */
 export async function workspaceTree(page: Page): Promise<Locator> {
@@ -198,7 +198,7 @@ export async function addProject(page: Page, path: string): Promise<void> {
   await projectLink(tree, basename(path)).waitFor();
 }
 
-/** Selects a Project in the workspace tree, which opens its Chats and Commands. */
+/** Selects a Project in the workspace tree, which opens its threads (Chats) and Commands. */
 export async function selectProject(page: Page, projectName: string): Promise<void> {
   await projectLink(await workspaceTree(page), projectName).click();
   await page
@@ -207,13 +207,13 @@ export async function selectProject(page: Page, projectName: string): Promise<vo
     .waitFor();
 }
 
-/** Starts a Chat in a Project with its first message, and waits for the Chat to open. */
+/** Starts a Chat in a Project with its first message, and waits for its thread to open. */
 export async function startChat(page: Page, projectName: string, text: string): Promise<void> {
   await selectProject(page, projectName);
   const form = page.getByRole("main").getByRole("form", { name: "Start a Chat" });
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
-  await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
+  await page.waitForURL((url) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("thread") ?? ""));
 }
 
 /** Starts a workspace from the workspace tree with its first message, and waits for it to open. */

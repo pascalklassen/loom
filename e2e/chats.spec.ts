@@ -3,15 +3,7 @@
 // diff on its card.
 
 import type { Page } from "@playwright/test";
-import {
-  addProject,
-  expect,
-  openBrowserTab,
-  selectProject,
-  serverPid,
-  startChat,
-  test,
-} from "./fixtures.ts";
+import { addProject, expect, openBrowserTab, serverPid, startChat, test } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
 const chatState = (page: Page) => page.getByRole("main").getByTestId("chat-state");
@@ -45,7 +37,7 @@ test("a reload mid-stream shows the whole answer, with no gap and no repeat", as
   await counted(window);
 });
 
-test("a message is answered, the Chat is listed, and an edit shows its diff", async ({
+test("a message is answered, the Chat is listed as a thread, and an edit shows its diff", async ({
   window,
   repo,
 }) => {
@@ -53,10 +45,10 @@ test("a message is answered, the Chat is listed, and an edit shows its diff", as
   await startChat(window, "editing", "hello loom");
   await expect(transcript(window).getByText("You said: hello loom")).toBeVisible();
   await expect(chatState(window)).toHaveText("Idle");
-  // The Project lists its Chats.
-  await selectProject(window, "editing");
+  // The Project lists its Chats as threads.
+  await window.getByRole("link", { name: "All threads" }).click();
   const listed = window
-    .getByRole("list", { name: "Chats" })
+    .getByRole("list", { name: "Threads" })
     .getByRole("link", { name: "hello loom" });
   await expect(listed).toBeVisible();
   await listed.click();
@@ -88,7 +80,8 @@ test("approving in a browser tab resolves the same card in the desktop window", 
 
   const { browser, tab } = await openBrowserTab(app);
   try {
-    await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+    const { pathname, search } = new URL(window.url());
+    await tab.goto(new URL(pathname + search, tab.url()).href);
     const tabCard = transcript(tab).getByRole("region", { name: "Approval" });
     await tabCard.getByRole("button", { name: "Allow", exact: true }).click();
 

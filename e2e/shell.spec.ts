@@ -135,17 +135,27 @@ test("a Workspace's layout is its own, and survives a reload", async ({ window, 
   await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "doctor");
 });
 
-test("a Chat's URL survives a reload, and an unknown one says so", async ({ window, repo }) => {
+test("a thread's URL survives a reload, an old Chat link opens it, and an unknown one says so", async ({
+  window,
+  repo,
+}) => {
   await addProject(window, await repo("loom-reimagined"));
   await startChat(window, "loom-reimagined", "Pick a colour theme");
   await expect(heading(window, "Pick a colour theme")).toBeVisible();
   await window.reload();
   await expect(heading(window, "Pick a colour theme")).toBeVisible();
 
+  // A link from before threads, such as a push notification's, lands in the thread.
+  const thread = new URL(window.url()).searchParams.get("thread");
+  await window.goto(new URL(`/projects/loom-reimagined/chats/${thread}`, window.url()).href);
+  await expect(heading(window, "Pick a colour theme")).toBeVisible();
+  await expect(window).toHaveURL((url) => url.searchParams.get("thread") === thread);
+
   const unknown = "/projects/loom-reimagined/chats/00000000-0000-4000-8000-000000000000";
   await window.goto(new URL(unknown, window.url()).href);
-  await expect(heading(window, "Nothing here")).toBeVisible();
-  await window.goto(new URL("/projects/loom-reimagined/chats/nope", window.url()).href);
+  await expect(window.getByText("That thread isn't in this Project.")).toBeVisible();
+  await expect(heading(window, "loom-reimagined")).toBeVisible();
+  await window.goto(new URL("/projects/nope/chats/nope", window.url()).href);
   await expect(heading(window, "Nothing here")).toBeVisible();
   await expect(window.getByRole("link", { name: "Go to the workbench" })).toBeVisible();
 });

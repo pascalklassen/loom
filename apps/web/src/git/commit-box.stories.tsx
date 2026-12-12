@@ -46,8 +46,8 @@ const meta = preview.meta({
   ],
   // The message is kept in the composer store: every story starts without one.
   beforeEach: () => {
-    useComposerStore.setState({ drafts: {} });
-    return () => useComposerStore.setState({ drafts: {} });
+    useComposerStore.setState({ words: {} });
+    return () => useComposerStore.setState({ words: {} });
   },
 });
 
@@ -63,7 +63,7 @@ export const Empty = meta.story({
 export const WithAMessage = meta.story({
   beforeEach: () => {
     useComposerStore.setState({
-      drafts: { [commitMessageKey(open.id)]: "Count lines in streams" },
+      words: { [commitMessageKey(open.id)]: "Count lines in streams" },
     });
   },
   play: async ({ canvas }) => {

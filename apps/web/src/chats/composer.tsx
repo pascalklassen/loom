@@ -1,5 +1,5 @@
-// Where the person writes to a Chat. The draft lives in zustand, so it
-// survives moving around; the composer reads only its draft and the Session's
+// Where the person writes to a Chat. Its words live in zustand, so they
+// survive moving around; the composer reads only its words and the Session's
 // record, never the streaming Transcript. The Agent panel's composers take
 // context chips, dropped on them or added by a menu, sent as `@` mentions and
 // images (docs/decisions/ui-and-editor.md, Context chips).
@@ -29,9 +29,9 @@ import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {
-  newChatDraftKey,
-  newThreadDraftKey,
-  newWorkspaceDraftKey,
+  newChatComposerKey,
+  newThreadComposerKey,
+  newWorkspaceComposerKey,
   useComposerStore,
   type Sent,
 } from "./composer-store.ts";
@@ -52,7 +52,7 @@ import { useChatSession } from "./transcript-store.ts";
 export type ComposerMessage = ReturnType<typeof contextMessage>;
 
 function ComposerBox({
-  draftKey,
+  composerKey,
   label,
   placeholder,
   sending,
@@ -62,11 +62,11 @@ function ComposerBox({
   context,
   children,
 }: {
-  draftKey: string;
+  composerKey: string;
   label: string;
   placeholder: string;
   sending: boolean;
-  /** Nothing can be sent now; the draft can still be written. */
+  /** Nothing can be sent now; the message can still be written. */
   blocked?: boolean;
   /** Called with the message and what made it, to put back if sending fails. */
   onSend: (message: ComposerMessage, sent: Sent) => void;
@@ -79,25 +79,25 @@ function ComposerBox({
   context?: boolean;
   children?: ReactNode;
 }) {
-  const text = useComposerStore((state) => state.drafts[draftKey] ?? "");
-  const chips = useComposerStore((state) => state.chips[draftKey] ?? noChips);
-  const setDraft = useComposerStore((state) => state.setDraft);
+  const text = useComposerStore((state) => state.words[composerKey] ?? "");
+  const chips = useComposerStore((state) => state.chips[composerKey] ?? noChips);
+  const setWords = useComposerStore((state) => state.setWords);
   const spinner = useAfter(sending, spinnerAfterMs);
   const message = contextMessage(chips, text);
   const send = () => {
     if (message.text && !sending && !blocked) onSend(message, { words: text, chips });
   };
-  const drop = useContextDrop(draftKey);
+  const drop = useContextDrop(composerKey);
 
   // Context from a menu goes to the Agent panel's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
   useEffect(() => {
     if (!context) return;
-    setAgentComposer(draftKey);
+    setAgentComposer(composerKey);
     return () => {
-      if (useComposerStore.getState().agentComposer === draftKey) setAgentComposer(null);
+      if (useComposerStore.getState().agentComposer === composerKey) setAgentComposer(null);
     };
-  }, [context, draftKey, setAgentComposer]);
+  }, [context, composerKey, setAgentComposer]);
 
   return (
     <form
@@ -111,14 +111,14 @@ function ComposerBox({
       }}
       {...(context ? drop.handlers : {})}
     >
-      {context && chips.length > 0 && <ChipList draftKey={draftKey} chips={chips} />}
+      {context && chips.length > 0 && <ChipList composerKey={composerKey} chips={chips} />}
       <Textarea
         aria-label="Message"
         placeholder={placeholder}
         value={text}
         autoFocus={autoFocus}
         className="max-h-48"
-        onChange={(event) => setDraft(draftKey, event.target.value)}
+        onChange={(event) => setWords(composerKey, event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
@@ -127,7 +127,7 @@ function ComposerBox({
         }}
       />
       <div className="flex items-center justify-end gap-2">
-        {context && <AttachFiles draftKey={draftKey} />}
+        {context && <AttachFiles composerKey={composerKey} />}
         <span className="flex-1" />
         {children}
         <Button type="submit" size="sm" disabled={sending || blocked || !message.text}>
@@ -150,8 +150,8 @@ const chipIcons: Record<ContextChip["kind"], typeof FileText> = {
   attached: Paperclip,
 };
 
-/** The chips of a draft, each removable before sending. */
-function ChipList({ draftKey, chips }: { draftKey: string; chips: readonly ContextChip[] }) {
+/** The chips of a composer, each removable before sending. */
+function ChipList({ composerKey, chips }: { composerKey: string; chips: readonly ContextChip[] }) {
   const removeChip = useComposerStore((state) => state.removeChip);
   return (
     <ul aria-label="Context" className="flex flex-wrap gap-1">
@@ -171,7 +171,7 @@ function ChipList({ draftKey, chips }: { draftKey: string; chips: readonly Conte
               variant="ghost"
               size="icon-xs"
               aria-label={`Remove ${label}`}
-              onClick={() => removeChip(draftKey, chip)}
+              onClick={() => removeChip(composerKey, chip)}
             >
               <X />
             </Button>
@@ -186,7 +186,7 @@ function ChipList({ draftKey, chips }: { draftKey: string; chips: readonly Conte
  * Files from the person's computer, picked rather than dropped: the keyboard's
  * way to what dropping a file does.
  */
-function AttachFiles({ draftKey }: { draftKey: string }) {
+function AttachFiles({ composerKey }: { composerKey: string }) {
   const input = useRef<HTMLInputElement>(null);
   const addChips = useComposerStore((state) => state.addChips);
   return (
@@ -209,7 +209,7 @@ function AttachFiles({ draftKey }: { draftKey: string }) {
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
-          void chipsOfFiles(files).then((chips) => addChips(draftKey, chips));
+          void chipsOfFiles(files).then((chips) => addChips(composerKey, chips));
         }}
       />
     </>
@@ -311,7 +311,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
       )}
       {otherWorking && <AnotherThreadWorking thread={otherWorking} />}
       <ComposerBox
-        draftKey={sessionId}
+        composerKey={sessionId}
         label="Send a message"
         placeholder={running ? "Send a message; it waits for the turn" : "Send a message"}
         sending={send.isPending}
@@ -351,14 +351,14 @@ export function NewChatComposer({
   projectId: string;
   autoFocus?: boolean;
 }) {
-  const draftKey = newChatDraftKey(projectId);
+  const composerKey = newChatComposerKey(projectId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const create = useMutation({
     ...orpc.session.create.mutationOptions(),
     onSuccess: (session) => {
-      clearComposer(draftKey);
+      clearComposer(composerKey);
       // The Agent panel finds the thread in the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
@@ -369,7 +369,7 @@ export function NewChatComposer({
   });
   return (
     <ComposerBox
-      draftKey={draftKey}
+      composerKey={composerKey}
       label="Start a Chat"
       placeholder="What should Claude work on?"
       sending={create.isPending}
@@ -391,7 +391,7 @@ export function NewThreadComposer({
   workspaceId: string;
   autoFocus?: boolean;
 }) {
-  const draftKey = newThreadDraftKey(workspaceId);
+  const composerKey = newThreadComposerKey(workspaceId);
   const otherWorking = useWorkingThread(workspaceId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const navigate = useNavigate();
@@ -399,7 +399,7 @@ export function NewThreadComposer({
   const start = useMutation({
     ...orpc.workspace.startSession.mutationOptions(),
     onSuccess: (session) => {
-      clearComposer(draftKey);
+      clearComposer(composerKey);
       // The Agent panel finds the thread in the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
@@ -417,7 +417,7 @@ export function NewThreadComposer({
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pt-2 pb-3">
       {otherWorking && <AnotherThreadWorking thread={otherWorking} />}
       <ComposerBox
-        draftKey={draftKey}
+        composerKey={composerKey}
         label="Start a thread"
         placeholder="What should Claude work on? It works in this Worktree."
         sending={start.isPending}
@@ -442,14 +442,14 @@ export function NewWorkspaceComposer({
   /** Called once the workspace exists, as its place opens. */
   onStarted?: () => void;
 }) {
-  const draftKey = newWorkspaceDraftKey(projectId);
-  const clearDraft = useComposerStore((state) => state.clearDraft);
+  const composerKey = newWorkspaceComposerKey(projectId);
+  const clearWords = useComposerStore((state) => state.clearWords);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const create = useMutation({
     ...orpc.workspace.create.mutationOptions(),
     onSuccess: (workspace) => {
-      clearDraft(draftKey);
+      clearWords(composerKey);
       onStarted?.();
       // The workspace's page checks the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Workspace[]>(workspacesQuery.queryKey, (workspaces) =>
@@ -464,7 +464,7 @@ export function NewWorkspaceComposer({
   });
   return (
     <ComposerBox
-      draftKey={draftKey}
+      composerKey={composerKey}
       label="Start a workspace"
       placeholder="What should change? The workspace gets its own Worktree and branch."
       sending={create.isPending}

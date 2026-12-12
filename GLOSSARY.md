@@ -46,6 +46,7 @@ How a Workspace's workbench is arranged: its groups, splits and tabs. The server
 
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
+_Avoid_: draft (for a composer's or the commit box's unsent words: those are its words, or the message)
 
 ## Workspace lifecycle
 

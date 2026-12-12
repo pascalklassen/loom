@@ -16,9 +16,9 @@ import { useCommit, useDraftMessage } from "./git-query.ts";
 
 export function CommitBox({ workspace, status }: { workspace: Workspace; status: GitStatus }) {
   const key = commitMessageKey(workspace.id);
-  const message = useComposerStore((state) => state.drafts[key] ?? "");
-  const setDraft = useComposerStore((state) => state.setDraft);
-  const clearDraft = useComposerStore((state) => state.clearDraft);
+  const message = useComposerStore((state) => state.words[key] ?? "");
+  const setWords = useComposerStore((state) => state.setWords);
+  const clearWords = useComposerStore((state) => state.clearWords);
   const commit = useCommit(workspace.id);
   const draft = useDraftMessage(workspace.id);
   const ids = useId();
@@ -40,7 +40,7 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
   const run = () => {
     if (!canCommit) return;
     draft.reset();
-    commit.mutate(message.trim(), { onSuccess: () => clearDraft(key) });
+    commit.mutate(message.trim(), { onSuccess: () => clearWords(key) });
   };
 
   return (
@@ -52,7 +52,7 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
         className="max-h-40 resize-none"
         value={message}
         disabled={!allowed.allowed}
-        onChange={(event) => setDraft(key, event.target.value)}
+        onChange={(event) => setWords(key, event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
@@ -82,7 +82,7 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
           disabled={!canDraft || busy}
           onDraft={() => {
             commit.reset();
-            draft.mutate(undefined, { onSuccess: (drafted) => setDraft(key, drafted) });
+            draft.mutate(undefined, { onSuccess: (drafted) => setWords(key, drafted) });
           }}
         />
         <Button

@@ -40,7 +40,7 @@ const workspace: Workspace = {
 };
 
 const resetComposers = () =>
-  useComposerStore.setState({ drafts: {}, chips: {}, waiting: [], agentComposer: null });
+  useComposerStore.setState({ words: {}, chips: {}, waiting: [], agentComposer: null });
 
 const meta = preview.meta({
   tags: ["ai-generated"],

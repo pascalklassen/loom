@@ -34,7 +34,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
   switch (row.kind) {
     case "user":
       return (
-        <div className="ml-auto max-w-[85%] rounded-lg bg-muted px-3 py-2 text-row whitespace-pre-wrap">
+        <div className="ml-auto max-w-[85%] rounded-lg bg-card px-3 py-2 text-row whitespace-pre-wrap text-card-foreground">
           {row.text}
           {row.images.length > 0 && (
             <p className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">

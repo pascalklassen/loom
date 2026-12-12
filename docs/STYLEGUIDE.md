@@ -29,6 +29,7 @@ brightest surface, and the frame around it greys a step at a time.
 | Modified | `modified` | git status `M`, a changed line count |
 | Added | `added` | git status `A` and `U`, added lines and their count |
 | Removed, conflicted | `destructive` | git status `!`, removed lines and their count |
+| Healthy | `ok` | the server answering, a check that passed; never git status |
 | Destructive | `destructive` | actions that can't be undone, and errors |
 | Diff fills | the syntax palette's `insertedLine`, `insertedText`, `deletedLine`, `deletedText` | a changed line's fill and a changed word's fill over it, behind code |
 | Lines | `border`, `input` | dividers, group edges and field outlines |

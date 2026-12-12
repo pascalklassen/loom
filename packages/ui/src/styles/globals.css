@@ -62,6 +62,7 @@
   --color-strong: var(--strong);
   --color-modified: var(--modified);
   --color-added: var(--added);
+  --color-ok: var(--ok);
   --color-qr: var(--qr);
   --color-qr-foreground: var(--qr-foreground);
 

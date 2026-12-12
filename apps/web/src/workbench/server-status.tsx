@@ -9,7 +9,7 @@ export function ServerStatus() {
     <p className="flex items-center gap-2 px-2 text-2xs text-muted-foreground">
       <span
         aria-hidden
-        className={`size-1.5 rounded-full ${state === "ok" ? "bg-added" : state === "unreachable" ? "bg-destructive" : "bg-muted-foreground"}`}
+        className={`size-1.5 rounded-full ${state === "ok" ? "bg-ok" : state === "unreachable" ? "bg-destructive" : "bg-muted-foreground"}`}
       />
       <span data-testid="health">
         {health.data

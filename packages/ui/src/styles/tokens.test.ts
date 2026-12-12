@@ -46,8 +46,8 @@ const textSurfaces = ["background", "card", "popover", "sidebar", "chrome", "tab
 
 /**
  * Text tokens the kit and the workbench put on every surface: body and strong
- * text, captions, and the git status colours (modified, added, and removed or
- * conflicted, which is `destructive`).
+ * text, captions, the git status colours (modified, added, and removed or
+ * conflicted, which is `destructive`), and healthy (`ok`).
  */
 const surfaceText = [
   "foreground",
@@ -56,6 +56,7 @@ const surfaceText = [
   "destructive",
   "modified",
   "added",
+  "ok",
 ];
 
 /** Every X / X-foreground pair, plus text tokens the kit puts on several surfaces. */

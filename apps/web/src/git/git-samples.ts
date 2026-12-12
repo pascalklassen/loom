@@ -174,7 +174,11 @@ export function seedGit(queryClient: QueryClient, workspaceId: string, status: G
   }
   for (const side of ["staged", "unstaged"] as const) {
     for (const [path, diff] of Object.entries(sampleDiffs[side])) {
-      queryClient.setQueryData(gitDiffKey(workspaceId, path, side), diff);
+      // Any digest will do: no story's staging reaches a server that checks it.
+      queryClient.setQueryData(gitDiffKey(workspaceId, path, side), {
+        ...diff,
+        hash: `sample:${side}:${path}`,
+      });
     }
   }
 }

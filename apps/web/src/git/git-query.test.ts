@@ -72,6 +72,7 @@ test("a new status replaces the cached one, and the Workspace's diffs are read a
       original: "",
       modified: "",
       unshown: null,
+      hash: "",
     });
   }
   applyGitStatus(queryClient, workspaceId, status);

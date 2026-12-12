@@ -80,6 +80,11 @@ export const workspaceRefusal = z.enum([
   "nothing-staged",
   /** A merge left files unresolved; staging them marks them resolved, then the commit can go. */
   "unresolved-conflicts",
+  /**
+   * The hunk to stage or unstage no longer applies: the file, the index or
+   * HEAD changed since its diff was read. Read the diff again.
+   */
+  "stale-hunk",
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 

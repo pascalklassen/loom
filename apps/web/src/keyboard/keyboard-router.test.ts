@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, test } from "vitest";
 import { actions } from "./actions.ts";
 import { shortcutTable } from "./keyboard-router.ts";

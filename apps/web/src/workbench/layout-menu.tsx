@@ -27,7 +27,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Input } from "@loom/ui/components/input";
 import { ChevronDown } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { useLayoutCommands } from "./layout-commands.ts";
 import { useNamedLayoutChanges, useNamedLayouts } from "./layout-query.ts";
 
@@ -44,6 +44,8 @@ export function LayoutMenu({ current, restore }: LayoutMenuProps) {
   // The palette's "Save the layout…" opens the same dialog.
   const saving = useLayoutCommands((state) => state.saving);
   const setSaving = useLayoutCommands((state) => state.setSaving);
+  // The dialog goes with the menu: shown again later, it starts closed.
+  useEffect(() => () => useLayoutCommands.getState().setSaving(false), []);
   return (
     <>
       <DropdownMenu>

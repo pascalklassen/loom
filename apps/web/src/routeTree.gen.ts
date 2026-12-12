@@ -10,11 +10,9 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WorkbenchRouteImport } from './routes/_workbench'
-import { Route as CodeRouteImport } from './routes/code'
 import { Route as DoctorRouteImport } from './routes/doctor'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as TicksRouteImport } from './routes/ticks'
 import { Route as WorkbenchIndexRouteImport } from './routes/_workbench/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as WorkbenchProjectsProjectIdIndexRouteImport } from './routes/_workbench/projects/$projectId/index'
@@ -26,11 +24,6 @@ import { Route as WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImpor
 
 const WorkbenchRoute = WorkbenchRouteImport.update({
   id: '/_workbench',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CodeRoute = CodeRouteImport.update({
-  id: '/code',
-  path: '/code',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DoctorRoute = DoctorRouteImport.update({
@@ -46,11 +39,6 @@ const NeedsYouRoute = NeedsYouRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const TicksRoute = TicksRouteImport.update({
-  id: '/ticks',
-  path: '/ticks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkbenchIndexRoute = WorkbenchIndexRouteImport.update({
@@ -102,11 +90,9 @@ const WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof WorkbenchIndexRoute
-  '/code': typeof CodeRoute
   '/doctor': typeof DoctorRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
-  '/ticks': typeof TicksRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
   '/projects/$projectId/': typeof WorkbenchProjectsProjectIdIndexRoute
@@ -116,11 +102,9 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId/workspaces/$workspaceId/': typeof WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
 }
 export interface FileRoutesByTo {
-  '/code': typeof CodeRoute
   '/doctor': typeof DoctorRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
-  '/ticks': typeof TicksRoute
   '/': typeof WorkbenchIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
@@ -133,11 +117,9 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_workbench': typeof WorkbenchRouteWithChildren
-  '/code': typeof CodeRoute
   '/doctor': typeof DoctorRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
-  '/ticks': typeof TicksRoute
   '/_workbench/': typeof WorkbenchIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
@@ -151,11 +133,9 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/code'
     | '/doctor'
     | '/needs-you'
     | '/settings'
-    | '/ticks'
     | '/projects/'
     | '/projects/$projectId/chats/$chatId'
     | '/projects/$projectId/'
@@ -165,11 +145,9 @@ export interface FileRouteTypes {
     | '/projects/$projectId/workspaces/$workspaceId/'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/code'
     | '/doctor'
     | '/needs-you'
     | '/settings'
-    | '/ticks'
     | '/'
     | '/projects'
     | '/projects/$projectId/chats/$chatId'
@@ -181,11 +159,9 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_workbench'
-    | '/code'
     | '/doctor'
     | '/needs-you'
     | '/settings'
-    | '/ticks'
     | '/_workbench/'
     | '/projects/'
     | '/projects/$projectId/chats/$chatId'
@@ -198,11 +174,9 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   WorkbenchRoute: typeof WorkbenchRouteWithChildren
-  CodeRoute: typeof CodeRoute
   DoctorRoute: typeof DoctorRoute
   NeedsYouRoute: typeof NeedsYouRoute
   SettingsRoute: typeof SettingsRoute
-  TicksRoute: typeof TicksRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
   ProjectsProjectIdChatsChatIdRoute: typeof ProjectsProjectIdChatsChatIdRoute
   ProjectsProjectIdTasksTaskIdChangesRoute: typeof ProjectsProjectIdTasksTaskIdChangesRoute
@@ -217,13 +191,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof WorkbenchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/code': {
-      id: '/code'
-      path: '/code'
-      fullPath: '/code'
-      preLoaderRoute: typeof CodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/doctor': {
@@ -245,13 +212,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ticks': {
-      id: '/ticks'
-      path: '/ticks'
-      fullPath: '/ticks'
-      preLoaderRoute: typeof TicksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_workbench/': {
@@ -332,11 +292,9 @@ const WorkbenchRouteWithChildren = WorkbenchRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   WorkbenchRoute: WorkbenchRouteWithChildren,
-  CodeRoute: CodeRoute,
   DoctorRoute: DoctorRoute,
   NeedsYouRoute: NeedsYouRoute,
   SettingsRoute: SettingsRoute,
-  TicksRoute: TicksRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
   ProjectsProjectIdChatsChatIdRoute: ProjectsProjectIdChatsChatIdRoute,
   ProjectsProjectIdTasksTaskIdChangesRoute:

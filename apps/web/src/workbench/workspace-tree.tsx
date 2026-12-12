@@ -15,6 +15,7 @@ import {
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
+import { useEffect } from "react";
 import { NewWorkspaceComposer } from "../chats/composer.tsx";
 import { useSessions } from "../chats/sessions-query.ts";
 import { AddProjectForm } from "../projects/add-project-form.tsx";
@@ -33,6 +34,8 @@ export function WorkspaceTree() {
   const startingInId = useTreeStore((state) => state.startingIn);
   const setStartingIn = useTreeStore((state) => state.setStartingIn);
   const startingIn = projects?.find((project) => project.id === startingInId) ?? null;
+  // Its dialogs go with it: a tree shown again later starts with them closed.
+  useEffect(() => () => useTreeStore.setState({ adding: false, startingIn: null }), []);
   const navigate = useNavigate();
   const router = useRouter();
 

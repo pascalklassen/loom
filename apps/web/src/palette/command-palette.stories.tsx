@@ -8,6 +8,7 @@ import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { seedGit, mixedStatus } from "../git/git-samples.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
+import { usePaletteStore } from "./palette-store.ts";
 import { useLayoutCommands } from "../workbench/layout-commands.ts";
 import { layoutQueryKey, namedLayoutsKey } from "../workbench/layout-query.ts";
 import { useTreeStore } from "../workbench/tree-store.ts";
@@ -96,6 +97,8 @@ const meta = preview.meta({
   parameters: { layout: "fullscreen" },
   decorators: [withKeyboardShortcuts],
   beforeEach: () => {
+    // Stores outlive a story: each one starts with the palette and the dialogs closed.
+    usePaletteStore.setState({ open: false });
     useTreeStore.setState({ adding: false, startingIn: null });
     useLayoutCommands.setState({ saving: false });
     return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
@@ -160,9 +163,7 @@ export const EveryCommand = meta.story({
     );
     await expect(option("Show the Agent panel")).toHaveTextContent(formatChord("Alt+A", platform));
     await expect(option("Close the tab")).toHaveTextContent(formatChord("Alt+W", platform));
-    await expect(option("Show the next tab")).toHaveTextContent(
-      formatChord("Alt+BracketRight", platform),
-    );
+    await expect(option("Pin the tab")).toBeVisible();
     await expect(option("Focus the next group")).toHaveTextContent(
       formatChord("Alt+Period", platform),
     );

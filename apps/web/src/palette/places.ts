@@ -47,9 +47,8 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       link: { panel: "inbox" },
     },
   ],
-  "/projects": () => [
-    { id: "projects", title: "Projects", keywords: ["home"], link: { to: "/projects" } },
-  ],
+  // A redirect to Settings, which lists the Projects; Settings is listed below.
+  "/projects": () => [],
   "/projects/$projectId": ({ projects, sessions }) => [
     ...projects.map((project): Place => ({
       id: `project:${project.id}`,
@@ -101,7 +100,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
     {
       id: "settings",
       title: "Settings",
-      keywords: ["preferences"],
+      keywords: ["preferences", "projects", "keyboard shortcuts", "remote access"],
       link: { tab: "settings" },
       shortcutOf: "go.settings",
     },
@@ -121,26 +120,11 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         "tailscale",
         "remote",
         "phone",
+        "first run",
+        "live updates",
+        "ticks",
       ],
       link: { tab: "doctor" },
-    },
-  ],
-  "/code": () => [
-    {
-      id: "code",
-      title: "Code views",
-      detail: "Diagnostics",
-      keywords: ["monaco", "shiki", "diff", "highlight"],
-      link: { to: "/code" },
-    },
-  ],
-  "/ticks": () => [
-    {
-      id: "ticks",
-      title: "Ticks",
-      detail: "Diagnostics",
-      keywords: ["live", "stream"],
-      link: { to: "/ticks" },
     },
   ],
 };

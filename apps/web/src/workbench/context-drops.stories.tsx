@@ -288,9 +288,13 @@ export const SelectionDroppedOnTheComposer = meta.story({
     const main = await groupOf(canvasElement, "README.md");
     await editorReady(main);
     const monaco = peekMonaco()!;
-    const editor = monaco.editor
-      .getEditors()
-      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/README.md"))!;
+    const editor = await waitFor(() => {
+      const found = monaco.editor
+        .getEditors()
+        .find((candidate) => candidate.getModel()?.uri.path.endsWith("/README.md"));
+      expect(found).toBeDefined();
+      return found!;
+    }, slow);
     editor.focus();
     editor.setSelection(new monaco.Selection(1, 1, 3, 5));
     const grip = await waitFor(() => {

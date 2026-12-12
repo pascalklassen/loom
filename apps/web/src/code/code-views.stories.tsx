@@ -42,12 +42,15 @@ export const EditableFile = meta.story({
       ),
     );
     // Typed as Monaco types a key: its own "type" command on the focused editor.
-    const editor = peekMonaco()
-      ?.editor.getEditors()
-      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/edit/src/app.ts"));
-    await expect(editor).toBeDefined();
-    editor!.focus();
-    editor!.trigger("keyboard", "type", { text: "// " });
+    const editor = await waitFor(() => {
+      const found = peekMonaco()
+        ?.editor.getEditors()
+        .find((candidate) => candidate.getModel()?.uri.path.endsWith("/edit/src/app.ts"));
+      expect(found).toBeDefined();
+      return found!;
+    });
+    editor.focus();
+    editor.trigger("keyboard", "type", { text: "// " });
     await expect(args.onChange).toHaveBeenCalledWith('// export const app = "loom";\n');
   },
 });

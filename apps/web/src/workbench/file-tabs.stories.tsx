@@ -331,17 +331,38 @@ function withDraftOfApp(base: string) {
   });
 }
 
-/** The editor's text as Monaco draws it (its lines, without the hidden input). */
-async function editorText(canvasElement: HTMLElement, surface = "file-view"): Promise<string> {
+/**
+ * The editor's text as Monaco draws it (its lines, without the hidden input),
+ * once it has mounted and, given `containing`, once it shows that: Monaco
+ * draws its lines a moment after it mounts.
+ */
+async function editorText(
+  canvasElement: HTMLElement,
+  containing?: string,
+  surface = "file-view",
+): Promise<string> {
   return waitFor(() => {
     const editor = canvasElement.querySelector(`[data-code-surface="${surface}"]`);
     expect(editor).toHaveAttribute("aria-busy", "false");
     const lines = [...(editor?.querySelectorAll(".view-lines") ?? [])];
     // Monaco draws spaces as no-break spaces.
-    return lines
+    const text = lines
       .map((line) => line.textContent ?? "")
       .join("\n")
       .replaceAll("\u00a0", " ");
+    if (containing !== undefined) expect(text).toContain(containing);
+    return text;
+  }, slow);
+}
+
+/** The Monaco editor of the model whose path ends with `suffix`, once there is one. */
+function editorOf(suffix: string) {
+  return waitFor(() => {
+    const editor = peekMonaco()
+      ?.editor.getEditors()
+      .find((candidate) => candidate.getModel()?.uri.path.endsWith(suffix));
+    expect(editor).toBeDefined();
+    return editor!;
   }, slow);
 }
 
@@ -353,7 +374,7 @@ export const ADraft = meta.story({
     const tab = await canvas.findByRole("tab", { name: "app.ts", selected: true }, slow);
     await expect(tab).toHaveAccessibleDescription("Unsaved changes");
     await expect(tab.querySelector("[data-draft-dot]")).toBeVisible();
-    await waitFor(async () => expect(await editorText(canvasElement)).toContain("loom, edited"));
+    await editorText(canvasElement, "loom, edited");
     await expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull();
   },
 });
@@ -371,12 +392,9 @@ export const EditingAPreview = meta.story({
       canvasElement.querySelector('[data-code-surface="file-view"][data-editable]'),
     ).not.toBeNull();
     // Typed as Monaco types a key: its own "type" command on the focused editor.
-    const editor = peekMonaco()
-      ?.editor.getEditors()
-      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/.gitignore"));
-    await expect(editor).toBeDefined();
-    editor!.focus();
-    editor!.trigger("keyboard", "type", { text: "Edited. " });
+    const editor = await editorOf("/.gitignore");
+    editor.focus();
+    editor.trigger("keyboard", "type", { text: "Edited. " });
 
     const tab = canvas.getByRole("tab", { name: ".gitignore" });
     await waitFor(() => expect(tab).toHaveAccessibleDescription("Unsaved changes"));
@@ -406,7 +424,7 @@ export const ChangedOnDisk = meta.story({
     await expect(
       await canvas.findByRole("tab", { name: "app.ts · Draft vs disk", selected: true }, slow),
     ).toBeVisible();
-    await expect(await editorText(canvasElement, "review-diff")).toContain("loom, edited");
+    await editorText(canvasElement, "loom, edited", "review-diff");
     // The diff is computed (its changed lines are marked) before the tab goes out of view.
     await waitFor(
       () =>
@@ -427,9 +445,7 @@ export const ChangedOnDisk = meta.story({
     await waitFor(() =>
       expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull(),
     );
-    await waitFor(async () =>
-      expect(await editorText(canvasElement)).toContain('export const app = "loom";'),
-    );
+    await editorText(canvasElement, 'export const app = "loom";');
     await expect(canvas.getByRole("tab", { name: "app.ts" })).not.toHaveAccessibleDescription(
       "Unsaved changes",
     );

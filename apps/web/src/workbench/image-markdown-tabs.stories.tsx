@@ -98,16 +98,30 @@ function renderedDocument(canvasElement: HTMLElement, path: string) {
 }
 
 /** The text Monaco shows for the file view, once it has loaded. */
-async function editorText(canvasElement: HTMLElement): Promise<string> {
+async function editorText(canvasElement: HTMLElement, containing?: string): Promise<string> {
   return waitFor(() => {
     const editor = canvasElement.querySelector('[data-code-surface="file-view"]');
     expect(editor).toHaveAttribute("aria-busy", "false");
     const lines = [...(editor?.querySelectorAll(".view-lines") ?? [])];
     // Monaco draws spaces as no-break spaces.
-    return lines
+    const text = lines
       .map((line) => line.textContent ?? "")
       .join("\n")
       .replaceAll("\u00a0", " ");
+    // Monaco draws its lines a moment after it mounts: wait for what is asked.
+    if (containing !== undefined) expect(text).toContain(containing);
+    return text;
+  }, slow);
+}
+
+/** The Monaco editor of the model whose path ends with `suffix`, once there is one. */
+function editorOf(suffix: string) {
+  return waitFor(() => {
+    const editor = peekMonaco()
+      ?.editor.getEditors()
+      .find((candidate) => candidate.getModel()?.uri.path.endsWith(suffix));
+    expect(editor).toBeDefined();
+    return editor!;
   }, slow);
 }
 
@@ -157,7 +171,7 @@ export const TheSource = meta.story({
       "aria-pressed",
       "true",
     );
-    await expect(await editorText(canvasElement)).toContain("# loom-reimagined");
+    await editorText(canvasElement, "# loom-reimagined");
     await expect(canvas.getByText(/Read-only: this is the Project's main checkout/)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Rendered" }));
     await expect(
@@ -185,12 +199,9 @@ export const EditingTheSource = meta.story({
       canvasElement.querySelector('[data-code-surface="file-view"][data-editable]'),
     ).not.toBeNull();
     // Typed as Monaco types a key: its own "type" command on the focused editor.
-    const editor = peekMonaco()
-      ?.editor.getEditors()
-      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/README.md"));
-    await expect(editor).toBeDefined();
-    editor!.focus();
-    editor!.trigger("keyboard", "type", { text: "A draft line.\n\n" });
+    const editor = await editorOf("/README.md");
+    editor.focus();
+    editor.trigger("keyboard", "type", { text: "A draft line.\n\n" });
 
     const tab = canvas.getByRole("tab", { name: "README.md" });
     await waitFor(() => expect(tab).toHaveAccessibleDescription("Unsaved changes"));

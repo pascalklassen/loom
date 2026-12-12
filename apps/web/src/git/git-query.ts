@@ -44,6 +44,16 @@ export function applyGitStatus(
   invalidateHistory(queryClient, workspaceId);
 }
 
+/**
+ * After a gap in the Workspace's stream: its status, diffs, recent commits
+ * and comparison with the base are all read again.
+ */
+export function refreshGit(queryClient: QueryClient, workspaceId: string): void {
+  void queryClient.invalidateQueries({ queryKey: gitStatusKey(workspaceId), exact: true });
+  invalidateDiffs(queryClient, workspaceId);
+  invalidateHistory(queryClient, workspaceId);
+}
+
 export function recentCommitsKey(workspaceId: string) {
   return orpc.git.recentCommits.queryKey({ input: { workspaceId } });
 }

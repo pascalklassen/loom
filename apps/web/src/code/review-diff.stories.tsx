@@ -104,25 +104,34 @@ const editorAt = (suffix: string) =>
 export const AfterADiffCloses = meta.story({
   render: () => <FileBesideDiff />,
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[data-code-surface][aria-busy="false"]')).toHaveLength(
-        2,
-      ),
+    // Each wait gets the 5 s a slow runner needs: the diff is computed in a worker.
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelectorAll('[data-code-surface][aria-busy="false"]'),
+        ).toHaveLength(2),
+      slow,
     );
     // The diff is computed before it closes.
-    await waitFor(() =>
-      expect(
-        canvasElement.querySelector('[data-code-surface="review-diff"] .line-insert'),
-      ).not.toBeNull(),
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelector('[data-code-surface="review-diff"] .line-insert'),
+        ).not.toBeNull(),
+      slow,
     );
     await userEvent.click(canvas.getByRole("button", { name: "Close the diff" }));
-    await waitFor(() =>
-      expect(canvasElement.querySelector('[data-code-surface="review-diff"]')).toBeNull(),
+    await waitFor(
+      () => expect(canvasElement.querySelector('[data-code-surface="review-diff"]')).toBeNull(),
+      slow,
     );
-    const editor = editorAt("/beside/src/app.ts");
-    await expect(editor).toBeDefined();
-    editor!.focus();
-    expect(() => editor!.trigger("keyboard", "editor.action.triggerSuggest", {})).not.toThrow();
+    const editor = await waitFor(() => {
+      const found = editorAt("/beside/src/app.ts");
+      expect(found).toBeDefined();
+      return found!;
+    }, slow);
+    editor.focus();
+    expect(() => editor.trigger("keyboard", "editor.action.triggerSuggest", {})).not.toThrow();
   },
 });
 

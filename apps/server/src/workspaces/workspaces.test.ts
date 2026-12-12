@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Workspace, WorkspaceState } from "@loom/contract";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
 import { Projects } from "../projects/projects.ts";
@@ -12,6 +12,12 @@ import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
 import { WorkspaceError } from "./workspace-error.ts";
 import { Workspaces } from "./workspaces.ts";
+
+// Each test makes a repository, a Worktree and a Session through a dozen git
+// calls and a fake agent: past 5 s on a busy Windows runner, where a test that
+// timed out was still closing its Worktree when the cleanup removed the
+// repository (EPERM; CI run 48995928501).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let dataDir: string;
 let repoDir: string;

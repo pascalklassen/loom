@@ -289,10 +289,10 @@ export const DeletedWhileOpen = meta.story({
     applyFileChanges(loaded.queryClient as QueryClient, { workspaceId: busy.id }, [
       { kind: "deleted", path: "src/app.ts" },
     ]);
-
-    await expect(
-      await canvas.findByText(/src\/app\.ts was deleted/, undefined, slow),
-    ).toBeVisible();
+    // The path is its own element inside the sentence: find the sentence, then read it whole.
+    await expect(await canvas.findByText(/was deleted/, undefined, slow)).toHaveTextContent(
+      "src/app.ts was deleted.",
+    );
     await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
     await waitFor(() => expect(tree.queryByRole("treeitem", { name: "app.ts" })).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "Close the tab" }));

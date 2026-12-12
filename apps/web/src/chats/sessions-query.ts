@@ -89,12 +89,10 @@ export function useSession(sessionId: string | null | undefined): Session | unde
   }).data;
 }
 
-/** How many Sessions wait on the person; 0 until the first snapshot. */
-export function useNeedsYouCount(): number {
-  return (
-    useQuery({
-      ...sessionsQuery,
-      select: (sessions) => sessions.filter((session) => session.state === "needs-you").length,
-    }).data ?? 0
-  );
+/** How many Sessions wait on the person; undefined until the first snapshot. */
+export function useNeedsYouCount(): number | undefined {
+  return useQuery({
+    ...sessionsQuery,
+    select: (sessions) => sessions.filter((session) => session.state === "needs-you").length,
+  }).data;
 }

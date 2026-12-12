@@ -17,6 +17,7 @@ import {
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
 import { draftKey, useDrafts } from "../files/drafts.ts";
+import type { DockablePanel } from "../search.ts";
 import { useFileEvents } from "../files/file-events.ts";
 import { useGitEvents } from "../git/git-events.ts";
 import { ClosePrompt } from "./close-tabs.tsx";
@@ -27,6 +28,7 @@ import {
   groupsOf,
   openAgent,
   openPanel,
+  showPanel,
   toggleArea,
 } from "./dock.ts";
 import { useDockApi } from "./dock-api.ts";
@@ -54,7 +56,11 @@ import { useWideScreen } from "./use-wide-screen.ts";
 
 export function Workbench() {
   const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
-  const { tab, thread } = useSearch({ strict: false }) as { tab?: string; thread?: string };
+  const { tab, thread, panel } = useSearch({ strict: false }) as {
+    tab?: string;
+    thread?: string;
+    panel?: DockablePanel;
+  };
   const place: WorkbenchPlace = {
     projectId: params.projectId ?? null,
     workspaceId: params.workspaceId ?? null,
@@ -69,9 +75,9 @@ export function Workbench() {
     <WorkbenchPlaceContext value={place}>
       <ActiveTabContext value={tab}>
         {wide ? (
-          <WideWorkbench place={place} tab={tab} />
+          <WideWorkbench place={place} tab={tab} panel={panel} />
         ) : (
-          <PhoneWorkbench place={place} tab={tab} />
+          <PhoneWorkbench place={place} tab={tab} panel={panel} />
         )}
       </ActiveTabContext>
     </WorkbenchPlaceContext>
@@ -87,7 +93,16 @@ const theme: DockviewTheme = {
 
 const allShown: Record<ToggledArea, boolean> = { left: true, bottom: true, right: true };
 
-function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | undefined }) {
+function WideWorkbench({
+  place,
+  tab,
+  panel: askedPanel,
+}: {
+  place: WorkbenchPlace;
+  tab: string | undefined;
+  /** A dockable panel the URL asks to show (`?panel=inbox`). */
+  panel: DockablePanel | undefined;
+}) {
   const navigate = useNavigate();
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [shown, setShown] = useState(allShown);
@@ -101,12 +116,15 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     key,
     workspaceId: place.workspaceId,
     tab,
+    panel: askedPanel,
     /** The place whose layout dockview holds. */
     applied: "",
     /** The place and tab last opened from the URL. */
     opened: "",
     /** The place and thread last shown from the URL. */
     threadShown: "",
+    /** The place and panel last shown from the URL. */
+    panelShown: "",
     /** True while a layout is restored, and until dockview has reported it. */
     applying: false,
     /** The container's size at the last layout change: a change of it is the window's, not the person's. */
@@ -116,7 +134,19 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     current.current.key = key;
     current.current.workspaceId = place.workspaceId;
     current.current.tab = tab;
+    current.current.panel = askedPanel;
   });
+
+  /** Takes a closed panel out of the URL, so a reload doesn't bring it back. */
+  const forgetPanel = () => {
+    if (!current.current.panel) return;
+    current.current.panel = undefined;
+    void navigate({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({ ...prev, panel: undefined }),
+      replace: true,
+    });
+  };
 
   /** Puts a tab in the URL: a new tab is a step Back can undo; a closed one is replaced. */
   const showTab = (next: string | undefined, replace: boolean) => {
@@ -150,6 +180,12 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
         if (active) showTab(active, true);
       }
     }
+    // A panel the URL asks for shows, at every place it is carried to; then the thread.
+    const asked = `${key}|${askedPanel ?? ""}`;
+    if (state.panelShown !== asked) {
+      state.panelShown = asked;
+      if (askedPanel) showPanel(api, askedPanel);
+    }
     // A thread the URL names shows in the Agent panel, which opens again if it was closed.
     const thread = `${key}|${place.threadId ?? ""}`;
     if (state.threadShown !== thread) {
@@ -162,7 +198,7 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     state.opened = wanted;
     const params = tab ? tabParams(tab) : undefined;
     if (params) openPanel(api, params);
-  }, [api, key, stored, tab, place.threadId]);
+  }, [api, key, stored, tab, place.threadId, askedPanel]);
 
   // Keyboard actions reach the layout through the store while this workbench shows.
   useEffect(() => {
@@ -197,6 +233,7 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
           if (removed && removed === state.tab && !api.getPanel(removed)) {
             showTab(activeTab(api), true);
           }
+          if (removed && removed === state.panel && !api.getPanel(removed)) forgetPanel();
           dropEmptyGroups(api);
         });
       }),
@@ -247,6 +284,7 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     }
     setShown(areasShown(api));
     showTab(activeTab(api), true);
+    if (state.panel && !api.getPanel(state.panel)) forgetPanel();
     const kept = storedLayoutOf(api.toJSON());
     if (state.workspaceId && kept) save(state.workspaceId, kept);
   };

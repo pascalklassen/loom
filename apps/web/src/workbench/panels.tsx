@@ -19,6 +19,7 @@ import { FilesPanel } from "../files/files-panel.tsx";
 import { ChangesPanel } from "../git/changes-panel.tsx";
 import { CompareTab } from "../git/compare-tab.tsx";
 import { DiffTab } from "../git/diff-tab.tsx";
+import { InboxPanel } from "../needs-you/inbox-panel.tsx";
 import { SettingsPage } from "../settings/settings-page.tsx";
 import { AgentPanel } from "./agent-panel.tsx";
 import { bottomGroupId } from "./dock.ts";
@@ -38,6 +39,7 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
   diff: DiffTab,
   compare: CompareTab,
   agent: AgentPanel,
+  inbox: InboxPanel,
   settings: SettingsPage,
   doctor: DoctorPage,
 };

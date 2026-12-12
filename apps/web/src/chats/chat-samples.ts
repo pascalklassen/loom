@@ -79,6 +79,17 @@ export const sampleThreads: Session[] = [
   },
 ];
 
+/** A Workspace's thread waiting on the person with a question: the Needs-you inbox lists it. */
+export const sampleWaitingThread: Session = {
+  ...base,
+  id: "8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44",
+  workspaceId: sampleWorkspaceId,
+  title: "Pick the switcher's icons",
+  state: "needs-you",
+  lastTurn: null,
+  createdAt: 3,
+};
+
 const events: TranscriptEvent[] = [
   { type: "user-message", text: "Tidy the README's opening and show me the change." },
   { type: "turn-started" },
@@ -221,18 +232,42 @@ const olderThreadEntries: TranscriptEntry[] = (
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
+/** What the waiting sample thread holds: a question still open. */
+const waitingThreadEntries: TranscriptEntry[] = (
+  [
+    { type: "user-message", text: "Give the phone's panel switcher icons." },
+    { type: "turn-started" },
+    {
+      type: "waiting",
+      waitingPoint: {
+        kind: "question",
+        id: "q1",
+        questions: [
+          {
+            question: "Which icon set should the switcher use?",
+            header: "Icons",
+            multiSelect: false,
+            options: [{ label: "Lucide outlines" }, { label: "Filled glyphs" }],
+          },
+        ],
+      },
+    },
+  ] satisfies TranscriptEvent[]
+).map((event, index) => ({ seq: index + 1, at: 0, event }));
+
 const entriesBySession = new Map([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
   ["2e4f6a8c-0b1d-4e3f-a5b7-c9d1e3f5a799", () => workingEntries],
   ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
   ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderThreadEntries],
+  ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingThreadEntries],
 ]);
 
 /** A transcript store that serves the sample Sessions and threads, with their Transcripts. */
 export function sampleTranscripts(): TranscriptStore {
   return createTranscriptStore(async function* (sessionId) {
-    const session = [...sampleSessions, ...sampleThreads].find(
+    const session = [...sampleSessions, ...sampleThreads, sampleWaitingThread].find(
       (candidate) => candidate.id === sessionId,
     );
     if (!session) return;

@@ -87,7 +87,7 @@ test("away, a Waiting point reaches the phone encrypted, signed with the server'
     title: "shop: approve the write",
     body: "Write: notes.txt",
     tag: `waiting:${open!.waitingId}`,
-    path: `/projects/${project.id}/chats/${chat.id}`,
+    path: `/projects/${project.id}?thread=${chat.id}`,
     open: [`waiting:${open!.waitingId}`],
   });
   const push = service.received.findLast((candidate) => candidate.to === "phone")!;

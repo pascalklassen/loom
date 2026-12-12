@@ -167,7 +167,7 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
 }
 
 /**
- * The workspace tree. The older pages (Projects, Needs you) have none,
+ * The workspace tree. The older pages (Projects, the diagnostics) have none,
  * so from one of them the wordmark leads back to the workbench first.
  */
 export async function workspaceTree(page: Page): Promise<Locator> {

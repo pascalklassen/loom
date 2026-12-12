@@ -383,3 +383,86 @@ export const OnAPhone = meta.story({
     await expect(canvas.queryByRole("button", { name: "Left area" })).toBeNull();
   },
 });
+
+/** The Chat waiting on an approval, from the sample Sessions every story starts with. */
+const waiting = sampleSessions[0] as Session;
+
+/**
+ * Needs you opens the inbox above the Agent panel, and its badge counts live.
+ * Selecting a Session opens its thread beside the inbox; closing the inbox
+ * and pressing Needs you again brings it back.
+ */
+export const NeedsYouInbox = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas, loaded }) => {
+    await canvas.findByRole("list", { name: "Threads" }, slow);
+    await userEvent.click(canvas.getByRole("button", { name: "Needs you (1 waiting)" }));
+    const list = await canvas.findByRole("list", { name: "Waiting for you" }, slow);
+    await expect(canvas.getByRole("tab", { name: "Needs you" })).toBeVisible();
+    // The Agent panel still shows below it.
+    await expect(canvas.getByRole("list", { name: "Threads" })).toBeVisible();
+
+    // Another Session starts waiting: the badge and the list follow, and it is announced.
+    const queryClient = loaded.queryClient as QueryClient;
+    const asking = sampleSessions[1] as Session;
+    queryClient.setQueryData(
+      sessionsQuery.queryKey,
+      sampleSessions.map((session) =>
+        session.id === asking.id ? { ...session, state: "needs-you" as const } : session,
+      ),
+    );
+    await expect(
+      await canvas.findByRole("button", { name: "Needs you (2 waiting)" }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByText("2 waiting for you")).toHaveAttribute("role", "status");
+    await waitFor(() => expect(within(list).getAllByRole("article")).toHaveLength(2));
+
+    // Selecting one opens its thread in the Agent panel, beside the inbox.
+    const item = within(list).getByRole("article", { name: waiting.title });
+    await userEvent.click(within(item).getByRole("link"));
+    await expect(
+      await canvas.findByRole("heading", { name: waiting.title, level: 1 }, slow),
+    ).toBeVisible();
+    await waitFor(() => expect(within(item).getByRole("link")).toHaveAttribute("aria-current"));
+
+    // Closed, it comes back from the top bar.
+    await userEvent.click(
+      within(canvas.getByRole("tab", { name: "Needs you" })).getByTitle("Close"),
+    );
+    await waitFor(() => expect(canvas.queryByRole("tab", { name: "Needs you" })).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Needs you (2 waiting)" }));
+    await expect(await canvas.findByRole("list", { name: "Waiting for you" }, slow)).toBeVisible();
+  },
+});
+
+/** The old Needs-you page's address, where the installed app starts, opens the inbox. */
+export const TheOldNeedsYouLink = meta.story({
+  ...appAt("/needs-you"),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Needs you", level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("article", { name: waiting.title })).toBeVisible();
+  },
+});
+
+/** On a phone the inbox is the column; selecting a Session swaps it for the thread. */
+export const InboxOnAPhone = meta.story({
+  ...appAt("/?panel=inbox"),
+  globals: { viewport: { value: "mobile1" } },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Needs you", level: 1 }, slow),
+    ).toBeVisible();
+    const item = canvas.getByRole("article", { name: waiting.title });
+    await expect(
+      await within(item).findByRole("region", { name: `Approval for ${waiting.title}` }, slow),
+    ).toBeVisible();
+    await userEvent.click(within(item).getByRole("link"));
+    await expect(
+      await canvas.findByRole("heading", { name: waiting.title, level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Needs you", level: 1 })).toBeNull();
+  },
+});

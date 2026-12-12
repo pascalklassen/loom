@@ -1,6 +1,6 @@
 // The workbench's top bar (Relay): the wordmark and the breadcrumb, Back and
-// Forward, the palette, then Needs you, Doctor, Settings, the area toggles
-// and the layout menu.
+// Forward, the palette, then Needs you (the inbox panel, with its count),
+// Doctor, Settings, the area toggles and the layout menu.
 
 import type { Project, Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -18,14 +18,14 @@ import {
   Settings,
   Stethoscope,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
-import { openTab } from "./open-tab.ts";
+import { openPanelHere, openTab } from "./open-tab.ts";
 import type { Area } from "./panel-kinds.ts";
 import type { WorkbenchPlace } from "./place.ts";
 
@@ -110,7 +110,7 @@ export function TopBar({
           <Search />
         </Button>
       </div>
-      <NeedsYouLink />
+      <NeedsYouButton />
       <Button
         variant="ghost"
         size="icon-sm"
@@ -198,15 +198,28 @@ function WorkspaceCrumb({ workspace }: { workspace: Workspace | undefined }) {
   );
 }
 
-/** Needs you, with how many Sessions wait on the person. */
-function NeedsYouLink() {
+/**
+ * Opens the Needs-you inbox. Its badge counts the Sessions waiting on the
+ * person; the count is in the button's name, and a change of it is announced.
+ */
+function NeedsYouButton() {
+  const router = useRouter();
   const count = useNeedsYouCount();
+  // What a screen reader hears when the count changes, not when it first loads.
+  const [heard, setHeard] = useState(count);
+  const [announcement, setAnnouncement] = useState("");
+  if (count !== heard) {
+    setHeard(count);
+    if (heard !== undefined && count !== undefined) {
+      setAnnouncement(count === 0 ? "Nothing needs you" : `${count} waiting for you`);
+    }
+  }
   return (
-    <Button variant="ghost" size="sm" asChild>
-      <Link to="/needs-you">
+    <>
+      <Button variant="ghost" size="sm" onClick={() => openPanelHere(router, "inbox")}>
         <Inbox />
         <span className="sr-only">Needs you</span>
-        {count > 0 && (
+        {count !== undefined && count > 0 && (
           <>
             <span
               aria-hidden
@@ -217,7 +230,10 @@ function NeedsYouLink() {
             <span className="sr-only">({count} waiting)</span>
           </>
         )}
-      </Link>
-    </Button>
+      </Button>
+      <span role="status" className="sr-only">
+        {announcement}
+      </span>
+    </>
   );
 }

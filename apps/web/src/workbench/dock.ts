@@ -3,7 +3,7 @@
 // Loom decides where each kind of panel goes (docs/decisions/ui-and-editor.md,
 // The workbench).
 
-import type { PanelParams } from "@loom/contract";
+import type { PanelKind, PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 import { panelId, panelKinds, panelParamsOf, panelTitle, type Area } from "./panel-kinds.ts";
 
@@ -17,6 +17,8 @@ const rightWidth = 400;
 const bottomHeight = 220;
 /** The Files panel under the workspace tree: most of the left area's height. */
 const filesHeight = 520;
+/** The Needs-you inbox above the Agent panel: a few Waiting points' worth. */
+const inboxHeight = 300;
 
 /**
  * Relay's default layout: the workspace tree on the left with the Files and
@@ -80,6 +82,36 @@ export function openAgent(api: DockviewApi): void {
     addRight(api);
   }
   openPanel(api, { kind: "agent" });
+}
+
+/**
+ * Shows the Needs-you inbox: focused where it is, else in a group of its own
+ * above the Agent panel, so a thread selected in it shows beside it.
+ */
+export function openInbox(api: DockviewApi): void {
+  const params: PanelParams = { kind: "inbox" };
+  const agent = api.getPanel(panelId({ kind: "agent" }));
+  if (api.getPanel(panelId(params)) || !agent) {
+    if (!agent && groupsOf(api, "right").length === 0) addRight(api, params);
+    else openPanel(api, params);
+    return;
+  }
+  if (!agent.group.api.isVisible) agent.group.api.setVisible(true);
+  api.addPanel({
+    id: panelId(params),
+    component: params.kind,
+    title: panelTitle(params),
+    params,
+    position: { referenceGroup: agent.group, direction: "above" },
+    initialHeight: inboxHeight,
+  });
+}
+
+/** Shows a dockable panel the URL asks for (`?panel=`), where its kind goes. */
+export function showPanel(api: DockviewApi, kind: PanelKind): void {
+  if (kind === "agent") openAgent(api);
+  else if (kind === "inbox") openInbox(api);
+  else openPanel(api, { kind });
 }
 
 /** Which area a group belongs to: by its name, else by the panels in it. */
@@ -171,8 +203,7 @@ function addFiles(api: DockviewApi): void {
   });
 }
 
-function addRight(api: DockviewApi): void {
-  const params: PanelParams = { kind: "agent" };
+function addRight(api: DockviewApi, params: PanelParams = { kind: "agent" }): void {
   api.addPanel({
     id: panelId(params),
     component: params.kind,

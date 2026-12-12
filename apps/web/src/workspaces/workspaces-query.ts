@@ -59,8 +59,9 @@ export function applyWorkspaceDelta(
       };
     case "output-reset":
       return { ...value, output: { ...value.output, [delta.command]: "" } };
-    // File events go to Query (files/file-events.ts), not into the snapshot.
+    // File events and git status go to Query (files/file-events.ts), not into the snapshot.
     case "files":
+    case "git-status":
       return value;
   }
 }

@@ -124,9 +124,10 @@ export function safePath(path: string): string {
   return clean;
 }
 
-type Text = { kind: "text"; text: string } | { kind: "binary" } | { kind: "too-large" };
+export type Text = { kind: "text"; text: string } | { kind: "binary" } | { kind: "too-large" };
 
-async function readText(path: string): Promise<Text> {
+/** A file's text, or why it isn't shown. */
+export async function readText(path: string): Promise<Text> {
   const info = await lstat(path);
   if (info.size > maxDiffBytes) return { kind: "too-large" };
   return decode(await readFile(path));
@@ -145,12 +146,12 @@ async function gitShow(worktreePath: string, spec: string): Promise<Text> {
   }
 }
 
-function decode(bytes: Buffer): Text {
+export function decode(bytes: Buffer): Text {
   if (bytes.subarray(0, 8000).includes(0)) return { kind: "binary" };
   return { kind: "text", text: bytes.toString("utf8") };
 }
 
-function lineCount(text: string): number {
+export function lineCount(text: string): number {
   if (text === "") return 0;
   return text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
 }

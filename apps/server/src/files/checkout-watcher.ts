@@ -6,6 +6,11 @@
 // `node_modules` off Linux's inotify, and a batch's paths go through
 // `git check-ignore`. Nor are `.git` or the temp files atomic writes leave
 // beside their target for a moment (atomic-file.ts).
+//
+// The checkout's own git folder is watched apart (plan step 8.9): staging or
+// committing changes no file of the checkout, only the index, HEAD and their
+// logs, so a change there is told on its own, debounced, for git status. In a
+// linked Worktree that folder is `.git/worktrees/<name>` of the main repository.
 
 import { lstat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
@@ -27,10 +32,14 @@ export interface WatchCheckoutOptions {
   binding?: WatcherBinding;
 }
 
-/** Starts watching `root`; `onChanges` gets each settled batch. */
+/**
+ * Starts watching `root`; `onChanges` gets each settled batch, and
+ * `onGitChange` is called a short while after the checkout's git folder changes.
+ */
 export type WatchCheckout = (
   root: string,
   onChanges: (changes: FileChange[]) => void,
+  onGitChange?: () => void,
 ) => CheckoutWatch;
 
 const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
@@ -52,6 +61,7 @@ interface Seen {
 export function watchCheckout(
   root: string,
   onChanges: (changes: FileChange[]) => void,
+  onGitChange?: () => void,
   options: WatchCheckoutOptions = {},
 ): CheckoutWatch {
   const debounceMs = options.debounceMs ?? 100;
@@ -100,13 +110,56 @@ export function watchCheckout(
   })();
   started.catch((error: unknown) => console.error(`[files] can't watch ${root}:`, error));
 
+  const gitWatch = onGitChange ? watchGitFolder(root, binding, debounceMs, onGitChange) : null;
+
   return {
     async close() {
       closed = true;
       if (timer !== null) clearTimeout(timer);
       const watcherOptions = await started.catch(() => null);
       if (watcherOptions) await binding.unsubscribe(root, callback, watcherOptions);
+      await gitWatch?.close();
       await flushing;
+    },
+  };
+}
+
+/** Calls `onChange` once the checkout's git folder has been quiet for `debounceMs` after a change. */
+function watchGitFolder(
+  root: string,
+  binding: WatcherBinding,
+  debounceMs: number,
+  onChange: () => void,
+): CheckoutWatch {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let closed = false;
+  const callback: WatcherCallback = (error) => {
+    if (error) {
+      console.error(`[files] watching git in ${root}:`, error);
+      return;
+    }
+    if (closed) return;
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      if (!closed) onChange();
+    }, debounceMs);
+  };
+  const started = (async () => {
+    const { stdout } = await git(root, ["rev-parse", "--absolute-git-dir"]);
+    const folder = stdout.trim();
+    // A main repository's git folder also holds every object: those change with every write.
+    const watcherOptions = { ignorePaths: [join(folder, "objects")] };
+    await binding.subscribe(folder, callback, watcherOptions);
+    return { folder, watcherOptions };
+  })();
+  started.catch((error: unknown) => console.error(`[files] can't watch git in ${root}:`, error));
+  return {
+    async close() {
+      closed = true;
+      if (timer !== null) clearTimeout(timer);
+      const watching = await started.catch(() => null);
+      if (watching) await binding.unsubscribe(watching.folder, callback, watching.watcherOptions);
     },
   };
 }

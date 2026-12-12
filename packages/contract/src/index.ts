@@ -1,6 +1,7 @@
 import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
 import { filesContract } from "./files.ts";
+import { gitContract } from "./git.ts";
 import { layoutContract } from "./layout.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
@@ -18,6 +19,7 @@ export const contract = defineContract({
   doctor: doctorContract,
   device: deviceContract,
   files: filesContract,
+  git: gitContract,
   layout: layoutContract,
   presence: presenceContract,
   project: projectContract,
@@ -32,6 +34,8 @@ export * from "./device.ts";
 export * from "./doctor.ts";
 export * from "./file-change.ts";
 export * from "./files.ts";
+export * from "./git.ts";
+export * from "./git-status.ts";
 export * from "./layout.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";

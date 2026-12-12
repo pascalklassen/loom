@@ -94,6 +94,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
       },
     ],
     [
@@ -108,6 +109,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
       },
     ],
     [
@@ -122,6 +124,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: true,
         startAnyway: true,
+        stage: "not-ready",
       },
     ],
     [
@@ -136,6 +139,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "not-ready",
         startAnyway: "not-ready",
+        stage: true,
       },
     ],
     [
@@ -150,6 +154,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
       },
     ],
     [
@@ -164,6 +169,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
       },
     ],
     [
@@ -178,6 +184,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "not-ready",
         startAnyway: "not-ready",
+        stage: "not-ready",
       },
     ],
   ])("%s", (state, expected) => {

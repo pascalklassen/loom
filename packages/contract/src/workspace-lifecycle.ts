@@ -22,6 +22,12 @@ export const workspaceAction = z.enum([
   "close",
   "retrySetup",
   "startAnyway",
+  /**
+   * Change the Worktree's index: stage and unstage files (`git.stage`,
+   * `git.unstage`, `git.stageAll`, `git.unstageAll`). The person's own git on
+   * the workspace branch is for an open Workspace only (docs/decisions/landing.md).
+   */
+  "stage",
 ]);
 export type WorkspaceAction = z.infer<typeof workspaceAction>;
 
@@ -127,6 +133,7 @@ export function workspaceActions(
     close: answer(gate(workspace.state, ["setting-up", "setup-failed", "open", "close-failed"])),
     retrySetup: answer(gate(workspace.state, ["setup-failed"])),
     startAnyway: answer(gate(workspace.state, ["setup-failed"])),
+    stage: answer(gate(workspace.state, ["open"])),
   };
 }
 

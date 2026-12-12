@@ -223,6 +223,24 @@ export function createRouter({
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),
       read: base.files.read.handler(({ input }) => files.read(input.checkout, input.path)),
     },
+    git: {
+      status: base.git.status.handler(({ input }) => workspaces.gitStatus(input.workspaceId)),
+      diff: base.git.diff.handler(({ input }) =>
+        workspaces.gitDiff(input.workspaceId, input.path, input.side),
+      ),
+      stage: base.git.stage.handler(({ input }) =>
+        workspaces.stage(input.workspaceId, [input.path]),
+      ),
+      unstage: base.git.unstage.handler(({ input }) =>
+        workspaces.unstage(input.workspaceId, [input.path]),
+      ),
+      stageAll: base.git.stageAll.handler(({ input }) =>
+        workspaces.stage(input.workspaceId, "all"),
+      ),
+      unstageAll: base.git.unstageAll.handler(({ input }) =>
+        workspaces.unstage(input.workspaceId, "all"),
+      ),
+    },
     workspace: {
       list: base.workspace.list.handler(({ lastEventId, signal }) =>
         workspaces.live.follow(lastEventId, signal),

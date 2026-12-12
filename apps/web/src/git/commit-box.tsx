@@ -7,9 +7,10 @@ import type { GitStatus, Workspace, WorkspaceRefusal } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Textarea } from "@loom/ui/components/textarea";
-import { Sparkles } from "lucide-react";
+import { LoaderCircle, Sparkles } from "lucide-react";
 import { useId } from "react";
 import { commitMessageKey, useComposerStore } from "../chats/composer-store.ts";
+import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { useCommit, useDraftMessage } from "./git-query.ts";
 
@@ -71,24 +72,19 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
       )}
       {draft.isError && (
         <p role="alert" className="text-row text-destructive">
-          {draft.error.message}
+          Couldn't draft a message. {draft.error.message}
         </p>
       )}
+      <DraftingWords drafting={draft.isPending} />
       <div className="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Draft message"
-          title="Draft a message from the staged change"
+        <DraftButton
+          drafting={draft.isPending}
           disabled={!canDraft || busy}
-          aria-busy={draft.isPending || undefined}
-          onClick={() => {
+          onDraft={() => {
             commit.reset();
             draft.mutate(undefined, { onSuccess: (drafted) => setDraft(key, drafted) });
           }}
-        >
-          <Sparkles />
-        </Button>
+        />
         <Button
           size="sm"
           className="flex-1"
@@ -100,5 +96,44 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Draft message: one model call, which takes seconds. Disabled at once, a
+ * spinner after about 200 ms (docs/STYLEGUIDE.md, Feedback timing).
+ */
+export function DraftButton({
+  drafting,
+  disabled,
+  onDraft,
+}: {
+  drafting: boolean;
+  disabled: boolean;
+  onDraft: () => void;
+}) {
+  const spinner = useAfter(drafting, spinnerAfterMs);
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Draft message"
+      title="Draft a message from the staged change"
+      disabled={disabled}
+      aria-busy={drafting || undefined}
+      onClick={onDraft}
+    >
+      {spinner ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+    </Button>
+  );
+}
+
+/** What a draft that takes a while is doing, said after about 3 s. */
+export function DraftingWords({ drafting }: { drafting: boolean }) {
+  const late = useAfter(drafting, stageWordsAfterMs);
+  return (
+    <p role="status" className="text-2xs text-muted-foreground empty:hidden">
+      {late ? "Drafting a message from the staged change…" : ""}
+    </p>
   );
 }

@@ -23,8 +23,9 @@ import {
   TextSelect,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { orpc } from "../rpc/client.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {
@@ -46,20 +47,6 @@ import { ownDropAttribute } from "../workbench/drops.ts";
 import { sessionsQuery, useWorkingThread } from "./sessions-query.ts";
 import { threadLink } from "./threads.ts";
 import { useChatSession } from "./transcript-store.ts";
-
-/** True once `active` has held for `ms`: a spinner after a short wait. */
-function useAfter(active: boolean, ms: number): boolean {
-  const [late, setLate] = useState(false);
-  useEffect(() => {
-    if (!active) {
-      setLate(false);
-      return;
-    }
-    const timer = setTimeout(() => setLate(true), ms);
-    return () => clearTimeout(timer);
-  }, [active, ms]);
-  return active && late;
-}
 
 /** What a composer sends: its words with the chips' mentions, and its images. */
 export type ComposerMessage = ReturnType<typeof contextMessage>;
@@ -95,7 +82,7 @@ function ComposerBox({
   const text = useComposerStore((state) => state.drafts[draftKey] ?? "");
   const chips = useComposerStore((state) => state.chips[draftKey] ?? noChips);
   const setDraft = useComposerStore((state) => state.setDraft);
-  const spinner = useAfter(sending, 200);
+  const spinner = useAfter(sending, spinnerAfterMs);
   const message = contextMessage(chips, text);
   const send = () => {
     if (message.text && !sending && !blocked) onSend(message, { words: text, chips });

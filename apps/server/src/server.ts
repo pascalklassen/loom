@@ -28,6 +28,7 @@ import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
+import { Layouts } from "./layouts/layouts.ts";
 import { Doctor } from "./doctor/doctor.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { createRouter, type RpcContext } from "./router.ts";
@@ -158,6 +159,7 @@ async function startClaimed(
     adapter: createAgentAdapter(options.agent ?? "claude"),
   });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
+  const layouts = new Layouts({ db: stores.db, hasWorkspace: (id) => !!workspaces.get(id) });
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     sessions,
@@ -186,6 +188,7 @@ async function startClaimed(
     sessions,
     settings,
     workspaces,
+    layouts,
     doctor,
     devices,
     presence,

@@ -53,8 +53,8 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
   const window = await desktopWindow(first);
   await addProject(window, await repo("older"));
   await addProject(window, await repo("newer"));
-  // The order is set on the Projects page.
-  await (await workspaceTree(window)).getByRole("link", { name: "Manage Projects" }).click();
+  // The order is set in Settings, which the tree's Manage Projects opens.
+  await (await workspaceTree(window)).getByRole("button", { name: "Manage Projects" }).click();
   await window.getByRole("button", { name: "Move newer up" }).click();
   await expect(window.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText([
     /^newer/,

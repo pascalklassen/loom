@@ -1,5 +1,5 @@
-// Phase 1 journeys: the window shows live ticks (on /ticks), survives a server crash, and
-// "Open in browser" signs a browser in to the same page.
+// Phase 1 journeys: the window shows live ticks (the Doctor tab's live updates),
+// survives a server crash, and "Open in browser" signs a browser in to the same page.
 
 import { chromium } from "@playwright/test";
 import { expect, openTicks, serverPid, test, tickCount } from "./fixtures.ts";

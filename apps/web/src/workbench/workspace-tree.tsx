@@ -31,6 +31,7 @@ export function WorkspaceTree() {
   const [adding, setAdding] = useState(false);
   const [startingIn, setStartingIn] = useState<Project | null>(null);
   const navigate = useNavigate();
+  const router = useRouter();
 
   return (
     <nav
@@ -66,12 +67,14 @@ export function WorkspaceTree() {
         )}
       </div>
       <div className="shrink-0 border-t border-sidebar-border px-4 py-2">
-        <Link
-          to="/projects"
+        {/* The Projects are listed, reordered and removed in the Settings tab. */}
+        <button
+          type="button"
+          onClick={() => openTab(router, "settings")}
           className="rounded-sm text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           Manage Projects
-        </Link>
+        </button>
       </div>
 
       <Dialog open={adding} onOpenChange={setAdding}>

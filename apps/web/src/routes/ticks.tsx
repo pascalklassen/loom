@@ -1,38 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { TicksView } from "../live/ticks-view.tsx";
-import { ticksSearch } from "../search.ts";
-import { PageFrame } from "../workbench/page-frame.tsx";
-import { PlaceholderPage } from "../workbench/placeholder-page.tsx";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Diagnostics: the phase 1 live stream, kept for the e2e journeys.
+// The ticks diagnostics page gave way to the Doctor tab's live updates (plan
+// step 8.18). Kept as a redirect while the palette still lists it.
 export const Route = createFileRoute("/ticks")({
-  validateSearch: ticksSearch,
-  component: Ticks,
+  beforeLoad: () => {
+    throw redirect({ to: "/", search: { tab: "doctor" }, replace: true });
+  },
 });
-
-function Ticks() {
-  const { rate } = Route.useSearch();
-  return (
-    <PageFrame>
-      <PlaceholderPage title="Ticks" note="A live stream from the server, for diagnostics.">
-        <p className="flex gap-3 text-row">
-          Rate:
-          {[1, 2, 5, 10, 20].map((r) => (
-            <Link
-              key={r}
-              to="/ticks"
-              search={(prev) => ({ ...prev, rate: r })}
-              className="underline-offset-4 hover:underline data-[status=active]:font-semibold"
-              activeOptions={{ includeSearch: true }}
-            >
-              {r}/s
-            </Link>
-          ))}
-        </p>
-        <div className="text-row">
-          <TicksView rate={rate} />
-        </div>
-      </PlaceholderPage>
-    </PageFrame>
-  );
-}

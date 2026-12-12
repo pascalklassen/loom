@@ -11,6 +11,8 @@ import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
+import { seedLive } from "../src/live/live-store.ts";
+import { liveUpdatesSource } from "../src/live/ticks.ts";
 import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
 
@@ -22,7 +24,11 @@ export default definePreview({
   addons: [addonA11y(), addonDocs(), addonThemes()],
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
-  beforeEach: [followLinks],
+  beforeEach: [
+    followLinks,
+    // The Doctor tab's live updates, at a count, so the tab never connects.
+    () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),
+  ],
   decorators: [
     (Story, { loaded }) => (
       <QueryClientProvider client={loaded.queryClient}>

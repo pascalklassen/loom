@@ -48,7 +48,7 @@ export const installFiles = [
 
 /**
  * Files from `root`. A path without an extension gets `index.html`, so client
- * routes such as `/ticks` load the app.
+ * routes such as `/projects/<id>` load the app.
  */
 export function serveWeb(root: string): MiddlewareHandler {
   const base = resolve(root);

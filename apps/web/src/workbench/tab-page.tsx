@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-/** A place that exists before its feature does. */
-export function PlaceholderPage({
+/** What a single tab such as Settings or Doctor shows: its title, a note, then its sections. */
+export function TabPage({
   title,
   note,
   children,

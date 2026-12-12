@@ -126,17 +126,24 @@ export function CommandPalette() {
             if (shown.length === 0) return null;
             return (
               <CommandGroup key={group} heading={group}>
-                {shown.map((action) => (
-                  <CommandItem
-                    key={action.id}
-                    value={action.id}
-                    keywords={[action.title, ...(action.keywords ?? [])]}
-                    onSelect={() => choose(() => action.run({ router }))}
-                  >
-                    <span>{action.title}</span>
-                    <Shortcut actionId={action.id} overrides={keybindings} />
-                  </CommandItem>
-                ))}
+                {shown.map((action) => {
+                  const withheld = action.withheld?.({ router }) ?? null;
+                  return (
+                    <CommandItem
+                      key={action.id}
+                      value={action.id}
+                      keywords={[action.title, ...(action.keywords ?? [])]}
+                      disabled={withheld !== null}
+                      onSelect={() => choose(() => action.run({ router }))}
+                    >
+                      <span>{action.title}</span>
+                      {withheld && (
+                        <span className="truncate text-row text-muted-foreground">{withheld}</span>
+                      )}
+                      <Shortcut actionId={action.id} overrides={keybindings} />
+                    </CommandItem>
+                  );
+                })}
                 {group === "Layout" && <NamedLayouts onRestore={(restore) => choose(restore)} />}
               </CommandGroup>
             );

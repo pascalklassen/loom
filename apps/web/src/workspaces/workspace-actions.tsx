@@ -19,11 +19,12 @@ import { toast } from "@loom/ui/components/sonner";
 import { workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
 import { LandButton } from "./land-dialog.tsx";
 import { withheldWords } from "./withheld.ts";
+import { useWorkspaceCommands } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
 /** States whose error belongs to the actions: setup's own show with the setup. */
@@ -158,6 +159,13 @@ function CloseWorkspaceButton({
       }
       toast.error(error instanceof Error ? error.message : "Couldn't close the workspace");
     },
+  });
+  // The palette's "Close the workspace" closes it as this button does.
+  const asked = useWorkspaceCommands((state) => state.closing === workspace.id);
+  useEffect(() => {
+    if (!asked) return;
+    useWorkspaceCommands.getState().setClosing(null);
+    if (allowed && !close.isPending) close.mutate({ workspaceId: workspace.id });
   });
   return (
     <>

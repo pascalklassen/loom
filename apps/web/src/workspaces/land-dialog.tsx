@@ -18,8 +18,9 @@ import { Textarea } from "@loom/ui/components/textarea";
 import type { LandingRoute, Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { orpc } from "../rpc/client.ts";
+import { useWorkspaceCommands } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
 export function LandButton({
@@ -48,19 +49,24 @@ export function LandButton({
   });
   const base = workspace.worktree?.baseBranch ?? "the base branch";
   const askOverride = !green || needsOverride;
+  const show = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      land.reset();
+      setNeedsOverride(false);
+      setTitle(workspace.title);
+    }
+  };
+  // The palette's "Land the workspace…" opens the same dialog.
+  const asked = useWorkspaceCommands((state) => state.landing === workspace.id);
+  useEffect(() => {
+    if (!asked) return;
+    useWorkspaceCommands.getState().setLanding(null);
+    if (!disabled) show(true);
+  });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          land.reset();
-          setNeedsOverride(false);
-          setTitle(workspace.title);
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={show}>
       <DialogTrigger asChild>
         <Button size="sm" disabled={disabled} aria-describedby={describedBy}>
           <GitMerge />

@@ -53,6 +53,7 @@ import {
 import { useTreeStore } from "../workbench/tree-store.ts";
 import type { Chord } from "./chords.ts";
 import type { Platform } from "./platform.ts";
+import { workspaceCommands } from "./workspace-commands.ts";
 
 export interface ActionContext {
   router: ReturnType<typeof createAppRouter>;
@@ -85,6 +86,11 @@ export interface Action {
   phase?: "capture" | "bubble";
   /** Hidden from the palette and ignored by the keyboard while false. */
   available?: (context: ActionContext) => boolean;
+  /**
+   * Why it can't run now, in words, while it can't: the palette lists it
+   * disabled with them (a Workspace action the lifecycle withholds).
+   */
+  withheld?: (context: ActionContext) => string | null;
   run: (context: ActionContext) => void;
 }
 
@@ -605,7 +611,7 @@ export const actions: readonly Action[] = [
     run: () => useLayoutCommands.getState().commands?.restore(null),
   },
 
-  // Workspaces: what the workspace tree starts.
+  // Workspaces: what the workspace tree starts, and what a Workspace's Changes panel offers.
   {
     id: "workspace.new",
     title: "New workspace",
@@ -621,6 +627,7 @@ export const actions: readonly Action[] = [
       useTreeStore.getState().setStartingIn(projectId);
     },
   },
+  ...workspaceCommands,
   {
     id: "project.add",
     title: "Add a Project",

@@ -12,6 +12,7 @@ import { usePaletteStore } from "./palette-store.ts";
 import { useLayoutCommands } from "../workbench/layout-commands.ts";
 import { layoutQueryKey, namedLayoutsKey } from "../workbench/layout-query.ts";
 import { useTreeStore } from "../workbench/tree-store.ts";
+import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 
 // The palette (Mod+K) in the whole app at a Workspace: places, the
@@ -101,6 +102,7 @@ const meta = preview.meta({
     usePaletteStore.setState({ open: false });
     useTreeStore.setState({ adding: false, startingIn: null });
     useLayoutCommands.setState({ saving: false });
+    useWorkspaceCommands.setState({ landing: null, closing: null });
     return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
   },
 });
@@ -241,5 +243,27 @@ export const StartingAWorkspace = meta.story({
     await expect(
       await body.findByRole("dialog", { name: "New workspace in loom-reimagined" }),
     ).toBeVisible();
+  },
+});
+
+/**
+ * The Workspace's own actions: Land opens the Land dialog in the Changes
+ * panel; one the Workspace can't take now is listed disabled, saying why.
+ */
+export const WorkspaceActions = meta.story({
+  ...appAt(at),
+  beforeEach: atTheWorkspace,
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = await openPalette(canvasElement);
+    const runCheck = within(dialog).getByRole("option", { name: /^Run the check/ });
+    await expect(runCheck).toHaveAttribute("aria-disabled", "true");
+    await expect(runCheck).toHaveTextContent(
+      "The Project has no check command: set one in Settings.",
+    );
+    const land = within(dialog).getByRole("option", { name: /^Land the workspace…/ });
+    await expect(land).not.toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(land);
+    await expect(await body.findByRole("dialog", { name: "Land on main" }, slow)).toBeVisible();
   },
 });

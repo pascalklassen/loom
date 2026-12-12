@@ -1,6 +1,6 @@
 // The person's own git in a Workspace (plan step 8.9, docs/decisions/landing.md):
 // its Worktree's status, a file's staged or unstaged diff, and staging or
-// unstaging a file or everything; committing what is staged, with a message
+// unstaging a file, one hunk of it (plan step 8.10) or everything; committing what is staged, with a message
 // the person may have drafted by a model, and the branch's recent commits
 // (plan step 8.11). Reads are allowed while the Workspace's files can be read
 // (the `changes` action); changing the index is the `stage` action and
@@ -18,6 +18,43 @@ export const diffSide = z.enum(["staged", "unstaged"]);
 export type DiffSide = z.infer<typeof diffSide>;
 
 export const gitPathInput = z.object({ workspaceId, path: z.string().min(1) });
+
+/**
+ * A file's diff from `git.diff`, with a digest of both sides as they were
+ * read, which staging one of its hunks names.
+ */
+export const gitFileDiff = fileDiff.extend({ hash: z.string() });
+export type GitFileDiff = z.infer<typeof gitFileDiff>;
+
+/**
+ * Lines `start` up to, not including, `end`, counted from 1. When they are
+ * equal the span is empty and names the place before line `start`.
+ */
+export const lineSpan = z
+  .object({ start: z.int().min(1), end: z.int().min(1) })
+  .refine((span) => span.end >= span.start, { message: "A span ends before it starts" });
+export type LineSpan = z.infer<typeof lineSpan>;
+
+/**
+ * One change of a diff, as the diff editor finds it: the original side's lines
+ * that became the modified side's. One of the two may be empty: lines added,
+ * or lines removed.
+ */
+export const diffHunk = z
+  .object({ original: lineSpan, modified: lineSpan })
+  .refine(
+    ({ original, modified }) => original.end > original.start || modified.end > modified.start,
+    { message: "A hunk changes some lines" },
+  );
+export type DiffHunk = z.infer<typeof diffHunk>;
+
+export const hunkInput = z.object({
+  workspaceId,
+  path: z.string().min(1),
+  hunk: diffHunk,
+  /** The `hash` of the diff the hunk was found in: its unstaged diff to stage, its staged one to unstage. */
+  diffHash: z.string().min(1),
+});
 
 export const gitDiffInput = z.object({ workspaceId, path: z.string().min(1), side: diffSide });
 
@@ -69,7 +106,7 @@ export const gitContract = defineContract({
    */
   diff: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(gitDiffInput)
-    .output(fileDiff),
+    .output(gitFileDiff),
   /** Stages a file as it is in the Worktree, deleted or not; a conflicted file becomes resolved. */
   stage: procedure({ permission: "operate", callers: ["person"] })
     .input(gitPathInput)
@@ -77,6 +114,22 @@ export const gitContract = defineContract({
   /** Takes a file out of the index back to HEAD, its Worktree copy untouched. */
   unstage: procedure({ permission: "operate", callers: ["person"] })
     .input(gitPathInput)
+    .output(gitStatus),
+  /**
+   * Stages one hunk of the file's unstaged diff: the index takes exactly those
+   * lines from the Worktree. Refused with `stale-hunk` when the index or the
+   * file changed since that diff was read.
+   */
+  stageHunk: procedure({ permission: "operate", callers: ["person"] })
+    .input(hunkInput)
+    .output(gitStatus),
+  /**
+   * Unstages one hunk of the file's staged diff: the index takes those lines
+   * back from HEAD, the Worktree untouched. Refused with `stale-hunk` when the
+   * index or HEAD changed since that diff was read.
+   */
+  unstageHunk: procedure({ permission: "operate", callers: ["person"] })
+    .input(hunkInput)
     .output(gitStatus),
   /** Stages every change in the Worktree, untracked files too. */
   stageAll: procedure({ permission: "operate", callers: ["person"] })

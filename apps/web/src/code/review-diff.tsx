@@ -1,11 +1,12 @@
 // A change under review: Monaco's DiffEditor, read-only, with the shared
-// highlighter's colours.
+// highlighter's colours, and a button on each hunk when one is given.
 
 import { useDocumentTheme } from "@loom/ui/lib/document-theme";
 import { DiffEditor } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import { Suspense, use, useEffect, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
+import { HunkBars, useHunks, type HunkAction } from "./hunk-bars.tsx";
 import { loomThemeNames } from "./loom-themes.ts";
 import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
 
@@ -16,6 +17,8 @@ export interface ReviewDiffProps {
   language?: string;
   /** Side by side (the default) or one column. */
   sideBySide?: boolean;
+  /** A button on each hunk, such as Stage hunk; none when absent. */
+  hunkAction?: HunkAction;
 }
 
 /** Fills its parent's height. */
@@ -33,6 +36,7 @@ function ReadyReviewDiff({
   modified,
   language,
   sideBySide = true,
+  hunkAction,
 }: ReviewDiffProps) {
   // Suspends only while Monaco is first being set up.
   if (!peekMonaco()) use(monacoReady());
@@ -40,6 +44,7 @@ function ReadyReviewDiff({
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
   useEditorLayout(diffEditor);
+  const hunks = useHunks(diffEditor, hunkAction !== undefined);
 
   // On unmount @monaco-editor/react disposes both models before the diff
   // editor, and Monaco throws "TextModel got disposed before DiffEditorWidget
@@ -97,9 +102,14 @@ function ReadyReviewDiff({
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           renderLineHighlight: "none",
+          // A hunk acted on must hold every change of its lines, whitespace too.
+          ignoreTrimWhitespace: hunkAction === undefined,
           automaticLayout: true,
         }}
       />
+      {diffEditor && hunkAction && (
+        <HunkBars diffEditor={diffEditor} hunks={hunks} action={hunkAction} />
+      )}
     </div>
   );
 }

@@ -1,13 +1,16 @@
 // The person's own git in a Worktree (plan step 8.9, docs/decisions/landing.md):
-// its status, a file's staged or unstaged diff, and staging or unstaging files.
+// its status, a file's staged or unstaged diff, and staging or unstaging files
+// or one hunk of a file (plan step 8.10).
 // Everything goes through the git runner with argument arrays. Reads pass
 // `--no-optional-locks`, so reading the status never rewrites the index, which
 // the status feed watches.
 
+import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import type { DiffSide, FileDiff, GitFile, GitStatus } from "@loom/contract";
+import type { DiffHunk, DiffSide, GitFile, GitFileDiff, GitStatus } from "@loom/contract";
 import { CommandError, runGit } from "../git/git-runner.ts";
+import { hunkFits, reversed, withHunk } from "./index-hunk.ts";
 import { decode, lineCount, maxDiffBytes, readText, type Text } from "./workspace-changes.ts";
 
 const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
@@ -15,8 +18,12 @@ const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] :
 const read = (cwd: string, args: string[]) =>
   runGit([...longPaths, "--no-optional-locks", ...args], { cwd, kind: "read" });
 
-const write = (cwd: string, args: string[]) =>
-  runGit([...longPaths, "--literal-pathspecs", ...args], { cwd, kind: "write" });
+const write = (cwd: string, args: string[], input?: string) =>
+  runGit([...longPaths, "--literal-pathspecs", ...args], {
+    cwd,
+    kind: "write",
+    ...(input === undefined ? {} : { input }),
+  });
 
 /** One entry of `git status --porcelain=v2`, before line counts. */
 interface Entry {
@@ -59,7 +66,11 @@ export async function gitStatus(root: string): Promise<GitStatus> {
 }
 
 /** One file's staged change (HEAD to the index) or unstaged change (the index to the Worktree). */
-export async function gitFileDiff(root: string, path: string, side: DiffSide): Promise<FileDiff> {
+export async function gitFileDiff(
+  root: string,
+  path: string,
+  side: DiffSide,
+): Promise<GitFileDiff> {
   const entry = (await statusEntries(root, path)).find((candidate) => candidate.path === path);
   let before: Text | null;
   let after: Text | null;
@@ -74,12 +85,88 @@ export async function gitFileDiff(root: string, path: string, side: DiffSide): P
   }
   const tooLarge = before?.kind === "too-large" || after?.kind === "too-large";
   const binary = before?.kind === "binary" || after?.kind === "binary";
-  return {
-    path,
-    original: before === null ? null : before.kind === "text" ? before.text : "",
-    modified: after === null ? null : after.kind === "text" ? after.text : "",
-    unshown: tooLarge ? "too-large" : binary ? "binary" : null,
-  };
+  const original = before === null ? null : before.kind === "text" ? before.text : "";
+  const modified = after === null ? null : after.kind === "text" ? after.text : "";
+  const unshown = tooLarge ? "too-large" : binary ? "binary" : null;
+  const hash = createHash("sha256")
+    .update(JSON.stringify([entry?.kind ?? null, original, modified, unshown]))
+    .digest("hex");
+  return { path, original, modified, unshown, hash };
+}
+
+/** Why a hunk couldn't be staged or unstaged; null when it was. */
+export type HunkRefusal =
+  /** The diff it came from is out of date: the file, the index or HEAD changed since. */
+  | "stale"
+  /** The file is in conflict, so it has no one index entry to change. */
+  | "conflicted"
+  /** The file's change isn't text Loom shows: binary, too large, a link, or not UTF-8. */
+  | "unshown";
+
+/**
+ * Stages one hunk of the file's unstaged diff (`side` "unstaged"), or
+ * unstages one of its staged diff (`side` "staged"), when that diff still
+ * reads as `diffHash`. The index's new content for the file is built here and
+ * written as a blob; no patch is applied.
+ */
+export async function moveHunk(
+  root: string,
+  path: string,
+  side: DiffSide,
+  hunk: DiffHunk,
+  diffHash: string,
+): Promise<HunkRefusal | null> {
+  const diff = await gitFileDiff(root, path, side);
+  if (diff.hash !== diffHash) return "stale";
+  const entry = (await statusEntries(root, path)).find((candidate) => candidate.path === path);
+  if (entry?.kind === "conflicted") return "conflicted";
+  if (diff.unshown) return "unshown";
+  const original = diff.original ?? "";
+  const modified = diff.modified ?? "";
+  // A text that wasn't UTF-8 was read with replacement characters: writing it back would change it.
+  if (original.includes("\uFFFD") || modified.includes("\uFFFD")) return "unshown";
+  if (!hunkFits(original, modified, hunk)) return "stale";
+
+  // Staging: the index (original) takes the Worktree's lines. Unstaging: the
+  // index (modified) takes HEAD's lines back.
+  const content =
+    side === "unstaged"
+      ? withHunk(original, modified, hunk)
+      : withHunk(modified, original, reversed(hunk));
+  // What is left with no lines where the other side has no file is that file's absence.
+  const gone = side === "unstaged" ? diff.modified === null : diff.original === null;
+  if (gone && content === "") {
+    if (side === "unstaged") await stagePaths(root, [path]);
+    else await unstagePaths(root, [path]);
+    return null;
+  }
+  const mode = await indexMode(root, path, entry?.oldPath);
+  if (mode === null) return "unshown";
+  const written = (
+    await write(root, ["hash-object", "-w", "--stdin", "--path", path], content)
+  ).stdout.trim();
+  await write(root, ["update-index", "--add", "--cacheinfo", `${mode},${written},${path}`]);
+  return null;
+}
+
+/**
+ * The mode the file's index entry gets: the index's own, else HEAD's, else a
+ * plain or executable file as the Worktree has it. Null for a link or a
+ * submodule, whose content isn't lines.
+ */
+async function indexMode(root: string, path: string, oldPath?: string): Promise<string | null> {
+  const listed =
+    (await read(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", path])).stdout ||
+    (await read(root, ["--literal-pathspecs", "ls-tree", "-z", "HEAD", "--", oldPath ?? path]))
+      .stdout;
+  // `<mode> <blob> <stage>\t<path>` and `<mode> blob <blob>\t<path>`: the mode comes first.
+  let mode = listed.split(" ")[0] ?? "";
+  if (mode === "") {
+    const info = await lstat(join(root, path)).catch(() => null);
+    if (info?.isSymbolicLink()) return null;
+    mode = info && info.mode & 0o111 && process.platform !== "win32" ? "100755" : "100644";
+  }
+  return mode === "100644" || mode === "100755" ? mode : null;
 }
 
 /** Stages each path as the Worktree has it, a deletion included. */

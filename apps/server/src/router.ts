@@ -263,6 +263,12 @@ export function createRouter({
       unstage: base.git.unstage.handler(({ input }) =>
         workspaces.unstage(input.workspaceId, [input.path]),
       ),
+      stageHunk: base.git.stageHunk.handler(({ input }) =>
+        workspaces.moveHunk(input.workspaceId, input.path, "unstaged", input.hunk, input.diffHash),
+      ),
+      unstageHunk: base.git.unstageHunk.handler(({ input }) =>
+        workspaces.moveHunk(input.workspaceId, input.path, "staged", input.hunk, input.diffHash),
+      ),
       stageAll: base.git.stageAll.handler(({ input }) =>
         workspaces.stage(input.workspaceId, "all"),
       ),

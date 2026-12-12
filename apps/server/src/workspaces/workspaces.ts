@@ -9,10 +9,12 @@
 import { randomUUID } from "node:crypto";
 import type {
   CommandRun,
+  DiffHunk,
   DiffSide,
   FileDiff,
   CommitResult,
   GitCommit,
+  GitFileDiff,
   GitStatus,
   PermissionMode,
   ReviewNote,
@@ -60,7 +62,14 @@ import {
   messageFrom,
   recentCommits,
 } from "./workspace-commits.ts";
-import { gitFileDiff, gitStatus, stagePaths, statusPaths, unstagePaths } from "./workspace-git.ts";
+import {
+  gitFileDiff,
+  gitStatus,
+  moveHunk,
+  stagePaths,
+  statusPaths,
+  unstagePaths,
+} from "./workspace-git.ts";
 
 /**
  * A request the server refuses, with a message fit to show the person, and,
@@ -356,7 +365,7 @@ export class Workspaces {
   }
 
   /** One file's staged or unstaged change. */
-  async gitDiff(id: string, path: string, side: DiffSide): Promise<FileDiff> {
+  async gitDiff(id: string, path: string, side: DiffSide): Promise<GitFileDiff> {
     this.#allow(id, "changes");
     return gitFileDiff(this.#liveWorktree(id).path, inWorktree(path), side);
   }
@@ -383,6 +392,45 @@ export class Workspaces {
     this.#allow(id, "stage");
     const root = this.#liveWorktree(id).path;
     await unstagePaths(root, paths === "all" ? "all" : paths.map(inWorktree));
+    return this.#runtime(id).gitStatus.now();
+  }
+
+  /**
+   * Stages one hunk of the file's unstaged diff (`from` "unstaged"), or
+   * unstages one of its staged diff (`from` "staged"), and answers the new
+   * status, which followers get too. Refused with `stale-hunk` when that diff
+   * no longer reads as `diffHash`.
+   */
+  async moveHunk(
+    id: string,
+    path: string,
+    from: DiffSide,
+    hunk: DiffHunk,
+    diffHash: string,
+  ): Promise<GitStatus> {
+    this.#allow(id, "stage");
+    const refusal = await moveHunk(
+      this.#liveWorktree(id).path,
+      inWorktree(path),
+      from,
+      hunk,
+      diffHash,
+    );
+    if (refusal === "stale") {
+      throw refused(
+        "stale-hunk",
+        `${path} changed since its diff was read, so the hunk no longer applies. Look at the diff again.`,
+      );
+    }
+    if (refusal === "conflicted") {
+      throw refused(
+        "unresolved-conflicts",
+        `${path} is in conflict. Resolve it and stage the whole file.`,
+      );
+    }
+    if (refusal === "unshown") {
+      throw new WorkspaceError("invalid", `${path} can only be staged as a whole file.`);
+    }
     return this.#runtime(id).gitStatus.now();
   }
 

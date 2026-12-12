@@ -12,8 +12,10 @@
 //   draft …     a commit message for the diff that follows: "Change <its files>"
 //   anything else is echoed: "You said: <message>"
 //
-// A message with review notes (`User comment: …` lines, plan step 5.4) plays
-// each comment as a message of its own.
+// Context mentions (`@path` lines, which a composer's chips put first) are
+// skipped: the words after them pick the turn. A message with review notes
+// (`User comment: …` lines, plan step 5.4) plays each comment as a message of
+// its own.
 //
 // The stand-in CLI runs this file under Node's type stripping, so it may use
 // only erasable TypeScript and must import nothing.
@@ -49,6 +51,8 @@ export function heard(text: string, images: number): string {
 export function fakeTurn(message: string): FakeStep[] {
   const comments = [...message.matchAll(/^User comment: (.+)$/gm)].map((match) => match[1]!);
   if (comments.length > 0) return comments.flatMap((comment) => fakeTurn(comment));
+  const spoken = withoutMentions(message);
+  if (spoken !== message && spoken !== "") return fakeTurn(spoken);
   const word = message.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   switch (word) {
     case "approve":
@@ -105,6 +109,14 @@ export function fakeTurn(message: string): FakeStep[] {
     default:
       return [{ kind: "say", text: `You said: ${message}` }];
   }
+}
+
+/** The message after its leading `@` mention lines and the blank lines among them. */
+function withoutMentions(message: string): string {
+  const lines = message.split("\n");
+  let at = 0;
+  while (at < lines.length && (lines[at]!.startsWith("@") || lines[at]!.trim() === "")) at += 1;
+  return lines.slice(at).join("\n");
 }
 
 /** The files a unified diff names in its `diff --git a/<path> b/<path>` lines. */

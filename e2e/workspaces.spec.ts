@@ -20,9 +20,10 @@ const workspaceState = (page: Page) => page.getByRole("main").getByTestId("works
 
 /** Allows the write a workspace's agent asks for, and waits for the agent to finish. */
 async function allowWrite(page: Page, file: string) {
-  const approval = transcript(page).getByRole("region", { name: "Approval" });
+  // The latest: a Workspace's thread may hold earlier turns.
+  const approval = transcript(page).getByRole("region", { name: "Approval" }).last();
   await approval.getByRole("button", { name: "Allow", exact: true }).click();
-  await expect(transcript(page).getByText(`Wrote ${file}.`)).toBeVisible();
+  await expect(transcript(page).getByText(`Wrote ${file}.`).last()).toBeVisible();
   await expect(workspaceState(page)).toHaveText("Idle");
 }
 
@@ -98,47 +99,39 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   expect(existsSync(worktree)).toBe(false);
 });
 
-test("a note on a line reaches the agent's next turn, and the next diff shows the fix", async ({
+test("a selection sent as context reaches the agent's next turn, and the next diff shows the fix", async ({
   window,
   repo,
 }) => {
   await addProject(window, await repo("reviewing"));
   await writingWorkspace(window, "reviewing", "notes.txt", "first draft");
 
-  await window.getByRole("link", { name: "Changes" }).click();
-  const files = window.getByRole("navigation", { name: "Changed files" });
-  await expect(files.getByRole("link")).toHaveText(["Anotes.txt+1 −0"]);
-  const diff = window.locator('[data-code-surface="review-diff"]');
-  await expect(diff).toHaveAttribute("aria-busy", "false");
-  await expect(
-    diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)"),
-  ).toContainText("first draft");
+  // Open the agent's file from the Files panel and select its first line.
+  await window.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
+  const editor = window.locator('[data-code-surface="file-view"]');
+  await expect(editor).toHaveAttribute("aria-busy", "false");
+  await expect(editor.locator(".view-lines")).toContainText("first draft");
+  await editor.locator(".view-line").first().click();
+  await window.keyboard.press("Home");
+  await window.keyboard.press("Shift+End");
 
-  // Select line 1 on the changed side and leave a note the fake agent acts on.
-  await diff
-    .locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete) .view-line")
-    .first()
-    .click();
-  const note = window.getByRole("form", { name: "Add a note" });
-  await expect(note.getByRole("textbox", { name: "Note" })).toHaveAttribute(
-    "placeholder",
-    "A note on line 1 of notes.txt",
-  );
-  await note.getByRole("textbox", { name: "Note" }).fill("write notes.txt second draft");
-  await note.getByRole("button", { name: "Add note" }).click();
-  const notes = window.getByRole("region", { name: "Notes" });
-  await expect(notes).toContainText("notes.txt:1");
-  await notes.getByRole("button", { name: "Send the note to the agent" }).click();
-  await expect(notes).toBeHidden();
+  // The grip at the selection's end adds its lines to the composer as a chip.
+  const grip = editor.locator("[data-selection-grip]");
+  await expect(grip).toHaveAttribute("aria-label", "Add line 1 to the agent context");
+  await grip.click();
+  const composer = window.getByRole("form", { name: "Send a message" });
+  await expect(composer.getByRole("list", { name: "Context" })).toHaveText("notes.txt:1");
+  await composer.getByRole("textbox", { name: "Message" }).fill("write notes.txt second draft");
+  await composer.getByRole("button", { name: "Send" }).click();
 
-  // The agent's next turn got the note as File, Lines and User comment blocks.
-  await expect(workspaceState(window)).toHaveText("Needs you");
-  await window.getByRole("link", { name: "Back to the Workspace" }).click();
-  await expect(transcript(window)).toContainText("File: notes.txt");
-  await expect(transcript(window)).toContainText("User comment: write notes.txt second draft");
+  // The agent's next turn got the lines as a mention before the words, and acts on them.
+  await expect(transcript(window)).toContainText("@notes.txt#L1");
   await allowWrite(window, "notes.txt");
 
-  await window.getByRole("link", { name: "Changes" }).click();
+  await window.getByRole("tab", { name: "Changes", exact: true }).click();
+  await window.getByRole("button", { name: /^notes\.txt untracked/ }).click();
+  const diff = window.locator('[data-code-surface="review-diff"]');
+  await expect(diff).toHaveAttribute("aria-busy", "false");
   await expect(
     diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)"),
   ).toContainText("second draft");

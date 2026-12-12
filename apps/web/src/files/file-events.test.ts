@@ -3,7 +3,7 @@
 // and the open files show after the watcher reports.
 
 import type { CheckoutRef, FileContent } from "@loom/contract";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 import { applyFileChanges, refreshCheckout } from "./file-events.ts";
 import { fileKey, fileTreeKey } from "./files-query.ts";
@@ -94,4 +94,55 @@ test("after a gap in the stream, the checkout's tree and files are read again", 
   expect(stale(queryClient, checkout, "src/audio/mix.ts")).toBe(true);
   expect(queryClient.getQueryState(fileTreeKey(other))?.isInvalidated).toBe(false);
   expect(stale(queryClient, other, "README.md")).toBe(false);
+});
+
+test("a file event during a read of the tree is kept: the tree is read again after it", async () => {
+  const queryClient = new QueryClient();
+  // The disk as the server reads it; the first read starts before notes.txt is written.
+  let disk = ["README.md"];
+  const pending: Array<() => void> = [];
+  const observer = new QueryObserver(queryClient, {
+    queryKey: fileTreeKey(checkout),
+    queryFn: () => {
+      const seen = [...disk];
+      return new Promise<{ paths: string[] }>((resolve) =>
+        pending.push(() => resolve({ paths: seen })),
+      );
+    },
+  });
+  const stop = observer.subscribe(() => {});
+  disk = ["README.md", "notes.txt"];
+  applyFileChanges(queryClient, checkout, [{ kind: "created", path: "notes.txt" }]);
+  // Every read started so far answers, in order.
+  for (let round = 0; round < 3; round += 1) {
+    for (const answer of pending.splice(0)) answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  expect(queryClient.getQueryData(fileTreeKey(checkout))?.paths).toContain("notes.txt");
+  stop();
+});
+
+test("reading the checkout afresh during its first read reads it again after that read", async () => {
+  const queryClient = new QueryClient();
+  let disk = ["README.md"];
+  const pending: Array<() => void> = [];
+  const observer = new QueryObserver(queryClient, {
+    queryKey: fileTreeKey(checkout),
+    queryFn: () => {
+      const seen = [...disk];
+      return new Promise<{ paths: string[] }>((resolve) =>
+        pending.push(() => resolve({ paths: seen })),
+      );
+    },
+  });
+  const stop = observer.subscribe(() => {});
+  disk = ["README.md", "notes.txt"];
+  // The watch came up: what changed before it is read afresh.
+  refreshCheckout(queryClient, checkout);
+  for (let round = 0; round < 3; round += 1) {
+    for (const answer of pending.splice(0)) answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  expect(queryClient.getQueryData(fileTreeKey(checkout))?.paths).toContain("notes.txt");
+  stop();
 });

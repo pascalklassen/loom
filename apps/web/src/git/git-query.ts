@@ -13,6 +13,7 @@ import {
   type GitStatus,
 } from "@loom/contract";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { readAgain, readAgainIfReading } from "../live/read-again.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
@@ -63,6 +64,8 @@ export function applyGitStatus(
   status: GitStatus,
 ): void {
   queryClient.setQueryData(gitStatusKey(workspaceId), status);
+  // A read of the status that runs now may answer an older one.
+  readAgainIfReading(queryClient, gitStatusKey(workspaceId));
   invalidateDiffs(queryClient, workspaceId);
   invalidateHistory(queryClient, workspaceId);
 }
@@ -72,7 +75,7 @@ export function applyGitStatus(
  * and comparison with the base are all read again.
  */
 export function refreshGit(queryClient: QueryClient, workspaceId: string): void {
-  void queryClient.invalidateQueries({ queryKey: gitStatusKey(workspaceId), exact: true });
+  readAgain(queryClient, gitStatusKey(workspaceId));
   invalidateDiffs(queryClient, workspaceId);
   invalidateHistory(queryClient, workspaceId);
 }

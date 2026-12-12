@@ -9,6 +9,7 @@ import type { CheckoutRef, FileChange, FileContent } from "@loom/contract";
 import { useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { observeLive } from "../live/live-store.ts";
+import { readAgain, readAgainIfReading } from "../live/read-again.ts";
 import { orpc } from "../rpc/client.ts";
 import { workspaceSource } from "../workspaces/workspaces-query.ts";
 import { checkoutKey, fileKey, fileTreeKey } from "./files-query.ts";
@@ -19,9 +20,12 @@ export function applyFileChanges(
   checkout: CheckoutRef,
   changes: readonly FileChange[],
 ): void {
-  queryClient.setQueryData(fileTreeKey(checkout), (tree) =>
+  const treeKey = fileTreeKey(checkout);
+  queryClient.setQueryData(treeKey, (tree) =>
     tree ? { paths: changedPaths(tree.paths, changes) } : tree,
   );
+  // A read of the tree that runs now may have started before these changes.
+  readAgainIfReading(queryClient, treeKey);
   const files = fileQueries(queryClient, checkout);
   for (const change of changes) {
     if (change.kind === "deleted") {
@@ -37,7 +41,7 @@ export function applyFileChanges(
 
 /** Reads the checkout's tree and open files again: events may have been missed. */
 export function refreshCheckout(queryClient: QueryClient, checkout: CheckoutRef): void {
-  void queryClient.invalidateQueries({ queryKey: fileTreeKey(checkout), exact: true });
+  readAgain(queryClient, fileTreeKey(checkout));
   void queryClient.invalidateQueries({
     queryKey: orpc.files.read.key(),
     predicate: (query) => sameCheckout(query, checkout),

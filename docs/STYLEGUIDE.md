@@ -8,20 +8,38 @@ reasons are in `docs/decisions/ui-and-editor.md`.
 ## Colour roles
 
 Pick a role, never a colour. Each surface token comes with its `-foreground`.
+The palette is Relay's (`docs/decisions/ui-and-editor.md`, Palette): cool
+neutral surfaces a step apart, hairline lines, and one periwinkle accent used
+as a mark, not a fill. The workbench's roles below get their tokens in plan
+step 8.1; until then the old ones stand in.
 
 | Role | Tokens | For |
 |---|---|---|
-| Page | `background`, `foreground` | the main pane |
-| Raised | `card` | panes beside the main one |
+| Page | `background`, `foreground` | an editor group's content: code, a file, a diff, a tab's own page |
+| Chrome | | the top bar, the status bar, the frame around groups |
+| Side areas | `sidebar-*` | the left area: the workspace tree, Files, Changes |
+| Tab strip | | a group's tab strip and header; the active tab takes the page's colour |
+| Raised | `card` | things set on a surface: the composer, a message from the person, a card in the Transcript |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
-| Sidebar | `sidebar-*` | the sidebar only |
-| Secondary text | `muted-foreground` | details, captions, counts, placeholders |
+| Strong text | | titles, the item in use, the active tab's label |
+| Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs |
 | Hover, selected | `accent` | rows and items under the pointer or chosen |
-| Primary | `primary`, `ring` | the one main action of a view, focus |
-| Link | `link` | link text; never `text-primary`, which fails AA as text in dark |
+| Primary | `primary` | the one main action of a view, filled with the strong text colour |
+| Mark | `ring`, `link` | focus rings, the active tab's line, links, hunk headers; never a fill behind text |
+| Modified | | git status `M`, a changed line count |
+| Added | | git status `A` and `U`, added lines and their count |
+| Removed, conflicted | `destructive` | git status `!`, removed lines and their count |
 | Destructive | `destructive` | actions that can't be undone, and errors |
-| Lines | `border`, `input` | dividers and field outlines |
+| Diff fills | | a changed line's fill and a changed word's fill over it, behind code |
+| Lines | `border`, `input` | dividers, group edges and field outlines |
 
+- Code colours come from the syntax palette, never from these roles; each is
+  at least 5.5:1 on the page and meets AA on both diff fills.
+- dockview's chrome and the file tree's own variables are mapped to these
+  roles in one place in the `ui` package. A component never sets a `--dv-*`
+  or tree variable itself.
+- Git status is a letter as well as a colour (`M`, `U`, `A`, `!`), so it
+  reads without colour.
 - A tint is `color-mix(in srgb, var(--token) N%, var(--background))`.
 - A new need (a status colour, say) is a new token in both themes; the token
   test must still pass.
@@ -31,8 +49,23 @@ Pick a role, never a colour. Each surface token comes with its `-foreground`.
 
 ## Type
 
-`text-xl` for a page title, `text-sm` for body, `text-row` for dense list rows,
-`text-2xs` for captions and chips, `font-mono` for code and paths.
+Relay's type: Geist for the interface, JetBrains Mono for code and paths, both
+bundled. The workbench is dense: 13 px is the body size, not 14.
+
+| Step | For |
+|---|---|
+| `text-xl` | a page title inside a tab (Settings, Doctor) |
+| `text-row` | body: rows in the tree and in Changes, the Transcript, menus, dialogs |
+| `text-xs` | chrome: tab labels, the breadcrumb, panel headers, the status bar, buttons in a header |
+| `text-2xs` | captions, git status letters, line counts, chips, shortcut keys |
+| `font-mono` | code, paths, branch names, commit hashes |
+
+- A preview tab's label is italic; a pinned tab carries a pin icon. Neither
+  changes the size.
+- Weight marks what is in use (the current Project, the active tab), never a
+  bigger size.
+- Monaco sets code in the same mono family, half a pixel above body, so code
+  stays readable at this density.
 
 ## Feedback timing
 
@@ -60,17 +93,31 @@ need, so nothing shifts when it changes.
 
 Every action has a quiet way back:
 
-- Esc closes a dialog, a menu or the palette.
-- Back undoes a change of place or pane: every place has a URL.
-- A pane or panel has a Close.
+- Esc closes a dialog, a menu or the palette, and leaves focus mode.
+- Back undoes a change of place or tab: every place has a URL.
+- A tab, a panel and a group have a Close. Closing a tab with a draft asks
+  Save, Don't save or Cancel; Cancel is the default.
+- The layout menu always offers "Default layout".
 
 The way back is quiet: a `ghost` or `outline` button, no shortcut chip, never
 the destructive style, never the default focus of a destructive choice.
 
 ## Small screens
 
-Below Tailwind's `md` (48rem) Loom lays out for a phone: a top bar, the sidebar
-in a drawer, and the main pane alone (`apps/web/src/shell/app-shell.tsx`).
+Below Tailwind's `md` (48rem) the workbench lays out for a phone, without
+docking (plan step 8.17):
+
+- One panel shows at a time: Workspaces, Files, Changes, Agent, or the active
+  tab. A bottom switcher changes between them, and the top bar keeps the
+  breadcrumb and the palette.
+- Nothing is dragged. dockview's drags are off on touch, and menus do what
+  drags do: "Open" for a file, "Add to agent context" for a file or a tab.
+- No splits, groups or focus mode. The layout the server keeps for the
+  Workspace is left untouched, so the wide layout comes back on a wide screen.
+- A notification's link lands in the Session's thread in the Agent panel.
+
+Until step 8.17 lands, the old shell's phone layout (a top bar, the sidebar in
+a drawer, and the main pane alone) stands. Either way:
 
 - Every place fits 360 px wide with no sideways scroll. Let a header wrap its
   actions below the title rather than squeeze the title.
@@ -83,6 +130,16 @@ in a drawer, and the main pane alone (`apps/web/src/shell/app-shell.tsx`).
 
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 `shortcutLabel(actionId)`, so it matches the platform (`⌘,` or `Ctrl+,`).
+The defaults are Relay's (`docs/decisions/ui-and-editor.md`, Keyboard).
+
+## Dragging
+
+- A drag shows what a drop will do before the drop: a group's edge lights the
+  half it would split into, its centre lights the whole group, and a gap
+  between tabs shows a line.
+- Every drag has a menu entry and a keyboard action that does the same.
+- A drop that Loom doesn't accept (bare text, say) does nothing, and says
+  nothing.
 
 ## Checking your work
 

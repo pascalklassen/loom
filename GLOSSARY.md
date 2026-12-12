@@ -9,15 +9,23 @@ their own git repositories, from the desktop or any browser.
 A git repository the person has added to Loom.
 
 **Workspace**:
-One change in one Project, made in its own Worktree by one Session; it stays listed after it closes.
+One change in one Project, made in its own Worktree by one or more Sessions, at most one of them working at a time; it stays listed after it closes.
 _Avoid_: task, job, ticket, effort
+
+**Main checkout**:
+The Project's own folder, the one the person added; it opens read-only in Loom, with the Project's Chats as its threads, so the person edits files only in Workspaces.
+_Avoid_: main worktree, repo
 
 **Worktree**:
 A Workspace's own checkout of its Project, on its own branch, kept outside every Project; it is removed when the Workspace closes.
 _Avoid_: workspace (for the checkout itself)
 
 **Session**:
-One agent conversation. A Workspace's Session works in the Workspace's Worktree.
+One agent conversation. A Workspace's Sessions work in the Workspace's Worktree, and only one of them works at a time.
+
+**Thread**:
+A Session as the Agent panel lists it: a Workspace's threads are its Sessions, a Project's threads are its Chats.
+_Avoid_: conversation (for the list entry)
 
 **Chat**:
 A Session a person starts directly in a Project, outside any Workspace.
@@ -26,8 +34,18 @@ A Session a person starts directly in a Project, outside any Workspace.
 The Project's check command, run in a Workspace's Worktree; a green Check gates Landing.
 
 **Landing**:
-Putting a Workspace's change onto its base branch as one squash commit, locally or through a PR.
+Putting a Workspace's change onto its base branch as one squash commit, locally or through a PR, however many commits its branch holds.
 _Avoid_: merging, shipping
+
+**Workbench**:
+Loom's one window: the workspace tree, files, changes and the agent together, in groups the person can dock, split and drag.
+_Avoid_: app shell, IDE
+
+**Layout**:
+How a Workspace's workbench is arranged: its groups, splits and tabs. The server keeps it per Workspace; a named layout can be restored on any Workspace.
+
+**Draft**:
+A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
 
 ## Workspace lifecycle
 
@@ -35,10 +53,10 @@ _Avoid_: merging, shipping
 The rules for what each Workspace state means: whether work is in progress, what it becomes after a restart, and which Workspace actions it allows.
 
 **Workspace state**:
-Where a Workspace is in its life: creating, setting-up, setup-failed, open, landing, closing, close-failed, closed or failed. How the agent is doing is its Session's state, not the Workspace's.
+Where a Workspace is in its life: creating, setting-up, setup-failed, open, landing, closing, close-failed, closed or failed. How the agent is doing is its Sessions' state, not the Workspace's.
 
 **Workspace action**:
-Something a person can do to a Workspace (review its changes, send notes, run, stop or send a Check, land, close, retry setup, start anyway); the Workspace lifecycle allows or withholds each one, and gives a reason when it withholds.
+Something a person can do to a Workspace (review its changes, send notes, run, stop or send a Check, save a file, stage, commit, land, close, retry setup, start anyway); the Workspace lifecycle allows or withholds each one, and gives a reason when it withholds.
 
 **Busy**:
 A Workspace is busy while work on it is in progress (being created, set up, landed or closed); a Workspace that waits on the person is not busy.

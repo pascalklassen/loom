@@ -1,13 +1,21 @@
-// A checkout's files (plan phase 8, the Files panel): a Workspace's Worktree
-// or a Project's main checkout. The tree is what git sees, tracked or not,
-// without what it ignores; a file is read only when its real path, links
-// followed, stays inside the checkout.
+// A checkout's files (plan phase 8, the Files panel and editing): a
+// Workspace's Worktree or a Project's main checkout. The tree is what git
+// sees, tracked or not, without what it ignores; a file is read or saved only
+// when its real path, links followed, stays inside the checkout. Only a
+// Worktree is saved into, and only over the file the draft started from.
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readFile, realpath, stat } from "node:fs/promises";
-import { isAbsolute, join, normalize, sep } from "node:path";
-import { maxReadBytes, type CheckoutRef, type FileContent, type FileTree } from "@loom/contract";
+import { mkdir, readFile, realpath, stat } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path";
+import {
+  maxReadBytes,
+  type CheckoutRef,
+  type FileContent,
+  type FileSaved,
+  type FileTree,
+} from "@loom/contract";
+import { writeFileAtomic } from "../atomic-file.ts";
 import { runGit } from "../git/git-runner.ts";
 import { isInsideOrSame } from "../paths.ts";
 import { ProjectError, type Projects } from "../projects/projects.ts";
@@ -21,7 +29,7 @@ const sniffBytes = 8000;
 
 export interface CheckoutFilesOptions {
   projects: Pick<Projects, "get">;
-  workspaces: Pick<Workspaces, "worktreePath">;
+  workspaces: Pick<Workspaces, "worktreePath" | "savablePath">;
 }
 
 export class CheckoutFiles {
@@ -61,6 +69,43 @@ export class CheckoutFiles {
     return { path, content: bytes.toString("utf8"), unshown: null, hash };
   }
 
+  /**
+   * Writes a draft over the file it started from (`base`, its hash; null for
+   * no file). A file that changed since is left alone and the save refused.
+   */
+  async save(
+    checkout: CheckoutRef,
+    path: string,
+    content: string,
+    base: string | null,
+  ): Promise<FileSaved> {
+    if ("projectId" in checkout) {
+      this.#root(checkout);
+      throw new WorkspaceError(
+        "conflict",
+        "A Project's main checkout is read-only. Edit its files in a workspace.",
+        "main-checkout",
+      );
+    }
+    const root = this.#workspaces.savablePath(checkout.workspaceId);
+    const existing = await insideCheckout(root, path);
+    const info = existing === null ? null : await stat(existing);
+    if (info && !info.isFile()) throw notFound(path);
+    const current = existing === null ? null : await hashOf(existing);
+    if (current !== base) {
+      throw new WorkspaceError(
+        "conflict",
+        `${path} changed on disk since the draft started.`,
+        "changed-on-disk",
+      );
+    }
+    const target = existing ?? (await newFileIn(root, path));
+    const bytes = Buffer.from(content, "utf8");
+    // The file's permissions stay: an executable script stays executable.
+    await writeFileAtomic(target, bytes, info ? { mode: info.mode & 0o777 } : {});
+    return { hash: createHash("sha256").update(bytes).digest("hex") };
+  }
+
   /** The checkout's folder; a Workspace's only while the lifecycle lets its files be read. */
   #root(checkout: CheckoutRef): string {
     if ("workspaceId" in checkout) return this.#workspaces.worktreePath(checkout.workspaceId);
@@ -88,6 +133,19 @@ async function insideCheckout(root: string, path: string): Promise<string | null
   }
   if (!isInsideOrSame(await realpath(root), real)) throw outside(path);
   return real;
+}
+
+/**
+ * Where a file that isn't there yet goes: its folder is made, and must stay
+ * inside the checkout once links are followed.
+ */
+async function newFileIn(root: string, path: string): Promise<string> {
+  const clean = normalize(path);
+  const folder = join(root, dirname(clean));
+  await mkdir(folder, { recursive: true });
+  const real = await realpath(folder);
+  if (!isInsideOrSame(await realpath(root), real)) throw outside(path);
+  return join(real, basename(clean));
 }
 
 async function hashOf(file: string): Promise<string> {

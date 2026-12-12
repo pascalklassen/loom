@@ -22,6 +22,8 @@ export const workspaceAction = z.enum([
   "close",
   "retrySetup",
   "startAnyway",
+  /** Save a file into the Worktree (`files.save`). */
+  "save",
 ]);
 export type WorkspaceAction = z.infer<typeof workspaceAction>;
 
@@ -52,6 +54,10 @@ export const workspaceRefusal = z.enum([
   "worktree-gone",
   /** The path names a file outside the checkout: absolute, through `..`, or through a link. */
   "outside-checkout",
+  /** The file is in a Project's main checkout, which is read-only. */
+  "main-checkout",
+  /** The file changed on disk since the draft being saved started from it. */
+  "changed-on-disk",
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 
@@ -127,6 +133,7 @@ export function workspaceActions(
     close: answer(gate(workspace.state, ["setting-up", "setup-failed", "open", "close-failed"])),
     retrySetup: answer(gate(workspace.state, ["setup-failed"])),
     startAnyway: answer(gate(workspace.state, ["setup-failed"])),
+    save: answer(gate(workspace.state, ["open"])),
   };
 }
 

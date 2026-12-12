@@ -16,6 +16,7 @@ import { DoctorPage } from "../doctor/doctor-page.tsx";
 import { FileTab } from "../files/file-tab.tsx";
 import { FilesPanel } from "../files/files-panel.tsx";
 import { ChangesPanel } from "../git/changes-panel.tsx";
+import { CompareTab } from "../git/compare-tab.tsx";
 import { DiffTab } from "../git/diff-tab.tsx";
 import { SettingsPage } from "../settings/settings-page.tsx";
 import { AgentPanel } from "./agent-panel.tsx";
@@ -34,6 +35,7 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
   changes: ChangesPanel,
   file: FileTab,
   diff: DiffTab,
+  compare: CompareTab,
   agent: AgentPanel,
   settings: SettingsPage,
   doctor: DoctorPage,

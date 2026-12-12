@@ -25,3 +25,5 @@ export const newChatDraftKey = (projectId: string) => `new:${projectId}`;
 export const newThreadDraftKey = (workspaceId: string) => `new-thread:${workspaceId}`;
 /** The draft of a Project's next workspace. */
 export const newWorkspaceDraftKey = (projectId: string) => `new-workspace:${projectId}`;
+/** The commit message being written in a workspace's Changes panel. */
+export const commitMessageKey = (workspaceId: string) => `commit:${workspaceId}`;

@@ -1,11 +1,12 @@
 // The golden journey (plan step 5.9): one change from a prompt to the base
 // branch, with the fake agent. Add a Project, start a workspace, the agent edits,
-// review the change in its diff tab, ask for a fix, the diff follows it, the
-// check passes, land.
+// review the change in its diff tab, ask for a fix, the diff follows it,
+// commit it, the check passes, land as one squash commit.
 // The release workflow runs it against the installed build, and a red run
 // stops the release. CI also runs it in a browser against the Docker image
 // (plan step 6.6; see `ui` in fixtures.ts).
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -56,6 +57,14 @@ test("golden journey: prompt, edit, review, fix, check, land", async ({ ui: wind
   await allowWrite(window, "notes.txt");
   await expect(changedSide).toContainText("a reviewed draft");
 
+  // Commit it on the Workspace branch: it shows among the recent commits.
+  await window.getByRole("button", { name: "Stage notes.txt" }).click();
+  await window.getByRole("textbox", { name: "Commit message" }).fill("Write the reviewed notes");
+  await window.getByRole("button", { name: "Commit staged (1)" }).click();
+  await expect(
+    window.getByRole("list", { name: "Recent commits" }).getByText("Write the reviewed notes"),
+  ).toBeVisible();
+
   // The Project's check passes on these files.
   const check = window.getByRole("region", { name: "Check" });
   await check.getByRole("button", { name: "Run check" }).click();
@@ -72,4 +81,10 @@ test("golden journey: prompt, edit, review, fix, check, land", async ({ ui: wind
   expect(readFileSync(join(path, "notes.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "a reviewed draft\n",
   );
+  // One squash commit on main, under the title the person confirmed, whatever the branch held.
+  const mainLog = execFileSync("git", ["log", "--format=%s", "main"], {
+    cwd: path,
+    encoding: "utf8",
+  });
+  expect(mainLog).toBe("write notes.txt a first draft\nFirst\n");
 });

@@ -2,10 +2,23 @@
 // answer for the sample files (files/file-samples.ts), seeded into Query so
 // nothing is fetched.
 
-import type { DiffSide, FileDiff, GitFile, GitStatus } from "@loom/contract";
+import type {
+  DiffSide,
+  FileDiff,
+  GitCommit,
+  GitFile,
+  GitStatus,
+  WorkspaceChanges,
+} from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { sampleModified, sampleOriginal } from "../code/code-samples.ts";
-import { gitDiffKey, gitStatusKey } from "./git-query.ts";
+import {
+  compareDiffKey,
+  compareKey,
+  gitDiffKey,
+  gitStatusKey,
+  recentCommitsKey,
+} from "./git-query.ts";
 
 const file = (
   path: string,
@@ -91,9 +104,74 @@ export const sampleDiffs: Record<DiffSide, Record<string, FileDiff>> = {
   },
 };
 
-/** Seeds the Workspace's status, and the sample diffs of both sides. */
+const minute = 60_000;
+const commit = (
+  hash: string,
+  subject: string,
+  author: string,
+  ago: number,
+  onBranch: boolean,
+): GitCommit => ({ hash, subject, author, at: Date.now() - ago, onBranch });
+
+/** The branch's own commits, the person's and the agent's, then its base's. */
+export const sampleCommits: GitCommit[] = [
+  commit(
+    "e19ac42f0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
+    "Count lines in streams",
+    "Pascal",
+    25 * minute,
+    true,
+  ),
+  commit(
+    "bd3a910c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a",
+    "Add the workbench shell",
+    "Claude",
+    130 * minute,
+    true,
+  ),
+  commit(
+    "f707c23a2b3c4d5e6f7a8b9c0d1e2f3a4b4c5d6e",
+    "Land the Changes panel",
+    "Pascal",
+    3 * 24 * 60 * minute,
+    false,
+  ),
+  commit(
+    "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+    "Take Relay's dark tokens",
+    "Pascal",
+    5 * 24 * 60 * minute,
+    false,
+  ),
+];
+
+/** What `workspace.changes` answers for the sample Workspace: its change against the base. */
+export const sampleComparison: WorkspaceChanges = {
+  base: "f707c23a2b3c4d5e6f7a8b9c0d1e2f3a4b4c5d6e",
+  files: [
+    { path: "README.md", status: "modified", additions: 2, deletions: 0, binary: false },
+    { path: "src/app.ts", status: "added", additions: 1, deletions: 0, binary: false },
+    { path: "src/count-lines.ts", status: "modified", additions: 5, deletions: 3, binary: false },
+  ],
+};
+
+const comparedDiffs: FileDiff[] = [
+  sampleDiffs.unstaged["README.md"]!,
+  sampleDiffs.unstaged["src/app.ts"]!,
+  { path: "src/count-lines.ts", original: sampleOriginal, modified: sampleModified, unshown: null },
+];
+
+/**
+ * Seeds the Workspace's status, the sample diffs of both sides, its recent
+ * commits and its comparison with the base.
+ */
 export function seedGit(queryClient: QueryClient, workspaceId: string, status: GitStatus): void {
   queryClient.setQueryData(gitStatusKey(workspaceId), status);
+  queryClient.setQueryData(recentCommitsKey(workspaceId), sampleCommits);
+  queryClient.setQueryData(compareKey(workspaceId), sampleComparison);
+  for (const diff of comparedDiffs) {
+    queryClient.setQueryData(compareDiffKey(workspaceId, diff.path), diff);
+  }
   for (const side of ["staged", "unstaged"] as const) {
     for (const [path, diff] of Object.entries(sampleDiffs[side])) {
       queryClient.setQueryData(gitDiffKey(workspaceId, path, side), diff);

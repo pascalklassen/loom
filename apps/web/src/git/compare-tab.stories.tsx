@@ -1,0 +1,96 @@
+import type { Workspace } from "@loom/contract";
+import { expect, waitFor } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
+import preview from "../../.storybook/preview.tsx";
+import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { layoutQueryKey } from "../workbench/layout-query.ts";
+import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { useDiffView } from "./diff-view-store.ts";
+import { compareKey } from "./git-query.ts";
+import { cleanStatus, seedGit } from "./git-samples.ts";
+
+// The Compare with base tab in the whole workbench (plan step 8.11): a
+// Workspace's whole change against where its branch forked from main, its
+// files listed, the chosen one's diff beside them.
+
+const open: Workspace = {
+  id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
+  projectId: "loom",
+  title: "Make the checkout faster",
+  state: "open",
+  worktree: {
+    path: "D:\\loom-worktrees\\loom\\make-the-checkout-faster",
+    branch: "loom/make-the-checkout-faster",
+    baseBranch: "main",
+    branchKept: null,
+    notes: [],
+  },
+  sessionId: null,
+  setup: null,
+  check: null,
+  landing: null,
+  lastError: null,
+  createdAt: 1,
+  updatedAt: 1,
+};
+
+const meta = preview.meta({
+  tags: ["ai-generated"],
+  parameters: { layout: "fullscreen" },
+  beforeEach: () => {
+    useDiffView.setState({ sides: {}, sideBySide: true });
+    return seedWorkspaceStream({ workspace: open, output: { setup: "", check: "" }, sessions: [] });
+  },
+});
+
+const slow = { timeout: 5000 };
+
+/** The Workspace, its files, its git and its comparison in the cache, with the default layout. */
+const withWorkspace = seeded((queryClient) => {
+  queryClient.setQueryData(workspacesQuery.queryKey, [open]);
+  queryClient.setQueryData(layoutQueryKey(open.id), null);
+  seedCheckoutFiles(queryClient, { workspaceId: open.id });
+  seedGit(queryClient, open.id, cleanStatus);
+});
+
+/** The branch's change: every file it changed, the first one's diff open. */
+export const AgainstTheBase = meta.story({
+  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  beforeEach: withWorkspace,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(
+      await canvas.findByRole("tab", { name: "Compare with base", selected: true }, slow),
+    ).toBeVisible();
+    const files = canvas.getByRole("list", { name: "Files changed against main" });
+    await expect(files.querySelectorAll("li")).toHaveLength(3);
+    await expect(canvas.getByRole("button", { name: /^README\.md modified/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: /^src\/count-lines\.ts modified/ }));
+    await expect(
+      canvas.getByRole("button", { name: /^src\/count-lines\.ts modified/ }),
+    ).toHaveAttribute("aria-current", "true");
+    await waitFor(() => {
+      const surface = canvasElement.querySelector('[data-code-surface="review-diff"]');
+      expect(surface).toHaveAttribute("aria-busy", "false");
+    }, slow);
+  },
+});
+
+/** A branch that matches where it started has nothing to compare. */
+export const NothingChanged = meta.story({
+  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  beforeEach: seeded((queryClient) => {
+    queryClient.setQueryData(workspacesQuery.queryKey, [open]);
+    queryClient.setQueryData(layoutQueryKey(open.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: open.id });
+    seedGit(queryClient, open.id, cleanStatus);
+    queryClient.setQueryData(compareKey(open.id), { base: "f707c23", files: [] });
+  }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(/Nothing changed: the Workspace matches main/, {}, slow),
+    ).toBeVisible();
+  },
+});

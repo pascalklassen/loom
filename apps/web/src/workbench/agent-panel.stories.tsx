@@ -156,6 +156,33 @@ export const NewThread = meta.story({
   },
 });
 
+/**
+ * Before its first Session starts, a Workspace shows its setup: here, it failed,
+ * and the panel offers to run it again or to start anyway. Land and Close are
+ * in the Changes panel.
+ */
+export const SetupFailed = meta.story({
+  ...at({ projectId: "loom", workspaceId: workspace.id }),
+  beforeEach: () =>
+    seedWorkspaceStream({
+      workspace: {
+        ...workspace,
+        state: "setup-failed",
+        sessionId: null,
+        lastError: "Setup failed with exit code 1.",
+      },
+      output: { setup: "ERR_PNPM_FETCH_404 Not Found\n", check: "" },
+      sessions: [],
+    }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Run setup again" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Start anyway" })).toBeEnabled();
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Setup failed with exit code 1.");
+    await expect(canvas.getByLabelText("Setup output")).toHaveTextContent(/ERR_PNPM_FETCH_404/);
+    await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
+  },
+});
+
 /** A Chat waits on the person: its Waiting points are answered in the thread. */
 export const WaitingPoint = meta.story({
   ...at({ projectId: "loom", threadId: needsYou.id }),

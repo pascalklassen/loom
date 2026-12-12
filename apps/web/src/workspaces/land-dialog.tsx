@@ -22,7 +22,16 @@ import { useState } from "react";
 import { orpc } from "../rpc/client.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
-export function LandButton({ workspace, disabled }: { workspace: Workspace; disabled: boolean }) {
+export function LandButton({
+  workspace,
+  disabled,
+  describedBy,
+}: {
+  workspace: Workspace;
+  disabled: boolean;
+  /** The id of the words that say why Land is withheld. */
+  describedBy?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const [route, setRoute] = useState<LandingRoute>("local");
   const green = workspace.check?.state === "passed";
@@ -53,7 +62,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" disabled={disabled}>
+        <Button size="sm" disabled={disabled} aria-describedby={describedBy}>
           <GitMerge />
           Land
         </Button>

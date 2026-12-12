@@ -39,17 +39,31 @@ export type PromptImage = z.infer<typeof promptImage>;
 /** The images of one message. */
 export const promptImages = z.array(promptImage).max(20);
 
-const extensions: Record<string, ImageMediaType> = {
+/**
+ * Every image Loom knows by its name's extension, with its media type: what
+ * an image tab shows. An agent takes only some (`imageMediaType`).
+ */
+const imageTypes: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   gif: "image/gif",
   webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  svg: "image/svg+xml",
 };
+
+/** The media type of the image a file's name says it is, or null when Loom knows no such image. */
+export function imageTypeOf(path: string): string | null {
+  const dot = path.lastIndexOf(".");
+  if (dot === -1 || dot < path.lastIndexOf("/")) return null;
+  return imageTypes[path.slice(dot + 1).toLowerCase()] ?? null;
+}
 
 /** The image kind a file's name says it is, or null when it isn't an image an agent takes. */
 export function imageMediaTypeOf(path: string): ImageMediaType | null {
-  const dot = path.lastIndexOf(".");
-  if (dot === -1 || dot < path.lastIndexOf("/")) return null;
-  return extensions[path.slice(dot + 1).toLowerCase()] ?? null;
+  const parsed = imageMediaType.safeParse(imageTypeOf(path));
+  return parsed.success ? parsed.data : null;
 }

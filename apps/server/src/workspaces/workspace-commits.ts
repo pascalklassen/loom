@@ -4,13 +4,10 @@
 // Everything goes through the git runner with argument arrays.
 
 import type { GitCommit } from "@loom/contract";
-import { CommandError, runGit } from "../git/git-runner.ts";
+import { CommandError, readGitIn, runGitIn } from "../git/git-runner.ts";
 import { forkPoint } from "./workspace-changes.ts";
 
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
-
-const read = (cwd: string, args: string[]) =>
-  runGit([...longPaths, "--no-optional-locks", ...args], { cwd, kind: "read" });
+const read = readGitIn;
 
 /** Whether the index differs from HEAD: something is staged. */
 export async function hasStaged(root: string): Promise<boolean> {
@@ -36,8 +33,7 @@ export async function hasUnresolved(root: string): Promise<boolean> {
  * identity, without hooks, as Landing's own commit does. Answers the new tip.
  */
 export async function commitStaged(root: string, message: string): Promise<string> {
-  await runGit([...longPaths, "commit", "--no-verify", "--quiet", "--file=-"], {
-    cwd: root,
+  await runGitIn(root, ["commit", "--no-verify", "--quiet", "--file=-"], {
     kind: "write",
     input: message.endsWith("\n") ? message : `${message}\n`,
   });

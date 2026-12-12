@@ -9,19 +9,15 @@ import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import type { DiffHunk, DiffSide, GitFile, GitFileDiff, GitStatus } from "@loom/contract";
-import { CommandError, runGit } from "../git/git-runner.ts";
+import { CommandError, readGitIn, runGitIn } from "../git/git-runner.ts";
 import { hunkFits, reversed, withHunk } from "./index-hunk.ts";
 import { checkoutText, decode, maxDiffBytes, type Text } from "../files/checkout-path.ts";
 import { lineCount, untrackedText } from "./workspace-changes.ts";
 
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
-
-const read = (cwd: string, args: string[]) =>
-  runGit([...longPaths, "--no-optional-locks", ...args], { cwd, kind: "read" });
+const read = readGitIn;
 
 const write = (cwd: string, args: string[], input?: string) =>
-  runGit([...longPaths, "--literal-pathspecs", ...args], {
-    cwd,
+  runGitIn(cwd, ["--literal-pathspecs", ...args], {
     kind: "write",
     ...(input === undefined ? {} : { input }),
   });

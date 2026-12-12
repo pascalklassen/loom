@@ -99,6 +99,30 @@ export function runGit(args: readonly string[], options: RunOptions): Promise<Ru
   return run("git", args, options, { ...gitEnvironment(), ...options.env });
 }
 
+/** git's own option for paths past Windows' 260 characters; none elsewhere. */
+const longPaths: readonly string[] =
+  process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
+
+/**
+ * Runs `git <args>` in a checkout, with long paths allowed on Windows: a
+ * read unless `kind` says otherwise.
+ */
+export function runGitIn(
+  cwd: string,
+  args: readonly string[],
+  options: Omit<RunOptions, "cwd" | "kind"> & { kind?: CallKind } = {},
+): Promise<RunResult> {
+  return runGit([...longPaths, ...args], { cwd, kind: "read", ...options });
+}
+
+/**
+ * A read that takes no optional lock (`--no-optional-locks`), so reading the
+ * status never rewrites the index, which the status feed watches.
+ */
+export function readGitIn(cwd: string, args: readonly string[]): Promise<RunResult> {
+  return runGitIn(cwd, ["--no-optional-locks", ...args]);
+}
+
 /**
  * Runs `gh <args>`. Rejects with `CommandError` unless it exits 0.
  *

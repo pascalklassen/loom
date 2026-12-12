@@ -3,7 +3,7 @@
 // and moved onto the base branch by fast-forward or compare-and-swap, or
 // merged through a GitHub pull request with `gh`.
 
-import { CommandError, runGh, runGit, type CallKind } from "../git/git-runner.ts";
+import { CommandError, runGh, runGitIn, type CallKind } from "../git/git-runner.ts";
 
 /** A landing that can't go ahead, with a message fit to show the person. */
 export class LandingError extends Error {
@@ -13,10 +13,8 @@ export class LandingError extends Error {
   }
 }
 
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
-
 function git(cwd: string, args: string[], kind: CallKind = "read") {
-  return runGit([...longPaths, ...args], { cwd, kind }).then(({ stdout }) => stdout.trim());
+  return runGitIn(cwd, args, { kind }).then(({ stdout }) => stdout.trim());
 }
 
 /** What git or gh said when it failed, as one line. */

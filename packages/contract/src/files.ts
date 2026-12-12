@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
-import { fileName } from "./prompt-image.ts";
+import { fileName, imageTypeOf } from "./prompt-image.ts";
 import { workspaceId } from "./workspace.ts";
 
 /**
@@ -114,27 +114,11 @@ export const filesContract = defineContract({
 });
 
 /**
- * The images an image tab shows, by their name's extension, with the type the
- * server serves them as.
+ * The type of image a file's name says it is, which the server serves it as,
+ * or null when an image tab doesn't show it: every image Loom knows, from the
+ * one table an agent's images are read from too (`imageTypeOf`).
  */
-const shownImageTypes: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-  bmp: "image/bmp",
-  ico: "image/x-icon",
-  svg: "image/svg+xml",
-};
-
-/** The type of image a file's name says it is, or null when an image tab doesn't show it. */
-export function shownImageTypeOf(path: string): string | null {
-  const dot = path.lastIndexOf(".");
-  if (dot === -1 || dot < path.lastIndexOf("/")) return null;
-  return shownImageTypes[path.slice(dot + 1).toLowerCase()] ?? null;
-}
+export const shownImageTypeOf = imageTypeOf;
 
 /** Whether a file's name says it is markdown, which opens rendered. */
 export function isMarkdownPath(path: string): boolean {

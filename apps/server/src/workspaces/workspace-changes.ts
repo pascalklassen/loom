@@ -10,11 +10,10 @@ import {
   maxDiffBytes,
   type Text,
 } from "../files/checkout-path.ts";
-import { CommandError, runGit } from "../git/git-runner.ts";
+import { CommandError, runGitIn } from "../git/git-runner.ts";
 
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
 const git = (cwd: string, args: string[], input?: string) =>
-  runGit([...longPaths, ...args], { cwd, kind: "read", ...(input === undefined ? {} : { input }) });
+  runGitIn(cwd, args, input === undefined ? {} : { input });
 
 /** The commit the Worktree's work starts from: where it forked from the base branch. */
 export async function forkPoint(worktreePath: string, baseBranch: string): Promise<string> {

@@ -15,7 +15,7 @@
 import { lstat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { FileChange } from "@loom/contract";
-import { CommandError, runGit } from "../git/git-runner.ts";
+import { CommandError, runGitIn } from "../git/git-runner.ts";
 import { watcherBinding, type WatcherBinding, type WatcherCallback } from "./native-watcher.ts";
 
 export interface CheckoutWatch {
@@ -42,13 +42,8 @@ export type WatchCheckout = (
   onGitChange?: () => void,
 ) => CheckoutWatch;
 
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
 const git = (cwd: string, args: string[], input?: string) =>
-  runGit([...longPaths, ...args], {
-    cwd,
-    kind: "read",
-    ...(input === undefined ? {} : { input }),
-  });
+  runGitIn(cwd, args, input === undefined ? {} : { input });
 
 /** `.<name>.<12 hex>.tmp`, as writeFileAtomic names its temp file. */
 const atomicTemp = /(^|\/)\.[^/]+\.[0-9a-f]{12}\.tmp$/;

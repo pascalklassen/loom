@@ -19,14 +19,13 @@ import {
 } from "@loom/contract";
 import type { NamedImage } from "../agents/agent.ts";
 import { writeFileAtomic } from "../atomic-file.ts";
-import { runGit } from "../git/git-runner.ts";
+import { runGitIn } from "../git/git-runner.ts";
 import { ProjectError, type Projects } from "../projects/projects.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
 import { insideCheckout, newFileIn } from "./checkout-path.ts";
 
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
-const git = (cwd: string, args: string[]) => runGit([...longPaths, ...args], { cwd, kind: "read" });
+const git = (cwd: string, args: string[]) => runGitIn(cwd, args);
 
 /** How many leading bytes decide whether a file is binary: a NUL among them makes it so. */
 const sniffBytes = 8000;

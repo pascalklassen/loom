@@ -25,7 +25,7 @@ import { diffSideOf } from "../chats/context-drop.ts";
 import type { DockablePanel } from "../search.ts";
 import { addToAgentContext } from "./agent-context.ts";
 import { ClosePrompt, useCloseTabOf } from "./close-tabs.tsx";
-import { panelTitle, tabParams } from "./panel-kinds.ts";
+import { editsFile, panelTitle, tabParams } from "./panel-kinds.ts";
 import { panelComponents } from "./panels.tsx";
 import { useWorkbenchPlace, type WorkbenchPlace } from "./place.ts";
 import { TopBar } from "./top-bar.tsx";
@@ -169,7 +169,7 @@ function TabMenu({ params }: { params: PanelParams }) {
   const closeTabOf = useCloseTabOf();
   const chip = chipOfTab(params, diffSideOf(queryClient, workspaceId));
   const close = async () => {
-    if (!(await closeTabOf(params.kind === "file" ? (params.path ?? null) : null))) return;
+    if (!(await closeTabOf(editsFile(params.kind) ? (params.path ?? null) : null))) return;
     void navigate({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, tab: undefined }),

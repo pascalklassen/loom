@@ -3,7 +3,7 @@
 // commits and what isn't committed yet together. The files it changed are
 // listed on the left; the chosen one's diff fills the rest.
 
-import type { ChangedFile, Workspace } from "@loom/contract";
+import { workspaceActions, type ChangedFile, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Columns2 } from "lucide-react";
@@ -22,7 +22,7 @@ export function CompareTab() {
     return <Note>Comparing is for a Workspace's branch. Choose a Workspace to compare it.</Note>;
   }
   if (!workspace) return <Note busy>Loading the Workspace…</Note>;
-  if (workspace.state !== "open" && workspace.state !== "setup-failed") {
+  if (!workspaceActions(workspace).changes.allowed) {
     return <Note>The comparison shows while the Workspace's Worktree is there.</Note>;
   }
   return <WorkspaceCompare key={workspace.id} workspace={workspace} />;

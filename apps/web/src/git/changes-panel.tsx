@@ -50,7 +50,8 @@ function WorkspaceGit({ workspace }: { workspace: Workspace }) {
   const snapshot = useWorkspaceStream(workspace.id);
   const session = useWorkspaceSession(workspace);
   const openTab = useTabOpener();
-  const ready = workspace.state === "open" || workspace.state === "setup-failed";
+  // Its changes can be read once its Worktree is ready, as the lifecycle says.
+  const ready = workspaceActions(workspace).changes.allowed;
   const base = workspace.worktree?.baseBranch ?? "the base branch";
   return (
     <>

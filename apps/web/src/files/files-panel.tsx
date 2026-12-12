@@ -8,7 +8,7 @@
 // doesn't know. A file drags into the layout or onto the agent composer, and
 // its menu does the same (plan step 8.14).
 
-import type { CheckoutRef, GitStatus } from "@loom/contract";
+import { workspaceActions, type CheckoutRef, type GitStatus } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
 import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
@@ -57,8 +57,7 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
   // A Workspace's files can be read once its Worktree is ready, as the lifecycle says.
   const readable =
     !("workspaceId" in checkout) ||
-    workspace?.state === "open" ||
-    workspace?.state === "setup-failed";
+    (workspace !== undefined && workspaceActions(workspace).changes.allowed);
   const tree = useFileTree(readable ? checkout : null);
   const status = useGitStatus(readable && "workspaceId" in checkout ? checkout.workspaceId : null);
   const name = "workspaceId" in checkout ? workspace?.title : project?.name;

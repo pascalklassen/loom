@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from "react";
 import { expect, userEvent, within } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
+import { seedCheckoutFiles } from "../files/file-samples.ts";
 import type { ActionContext } from "../keyboard/actions.ts";
 import { installKeyboardRouter } from "../keyboard/keyboard-router.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -80,6 +81,7 @@ const withWorkspaces = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, sampleWorkspaces);
   for (const workspace of sampleWorkspaces) {
     queryClient.setQueryData(layoutQueryKey(workspace.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
   }
 });
 

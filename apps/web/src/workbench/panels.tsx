@@ -9,6 +9,8 @@ import type { PanelKind, PanelParams } from "@loom/contract";
 import type { IDockviewPanelProps, IWatermarkPanelProps } from "dockview-react";
 import type { ComponentType, FunctionComponent } from "react";
 import { DoctorPage } from "../doctor/doctor-page.tsx";
+import { FileTab } from "../files/file-tab.tsx";
+import { FilesPanel } from "../files/files-panel.tsx";
 import { SettingsPage } from "../settings/settings-page.tsx";
 import { AgentPanel } from "./agent-panel.tsx";
 import { bottomGroupId } from "./dock.ts";
@@ -22,6 +24,8 @@ export interface PanelProps {
 
 export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps>>> = {
   workspaces: WorkspaceTree,
+  files: FilesPanel,
+  file: FileTab,
   agent: AgentPanel,
   settings: SettingsPage,
   doctor: DoctorPage,

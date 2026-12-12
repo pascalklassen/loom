@@ -26,3 +26,13 @@ export function placeKey(place: WorkbenchPlace): string {
       ? `project:${place.projectId}`
       : "nowhere";
 }
+
+/**
+ * The tab the URL names as active (`file:src/app.ts`), or undefined: what the
+ * Files panel reveals. The workbench provides it beside the place.
+ */
+export const ActiveTabContext = createContext<string | undefined>(undefined);
+
+export function useActiveTab(): string | undefined {
+  return use(ActiveTabContext);
+}

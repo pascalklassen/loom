@@ -8,6 +8,8 @@
 @import "./tokens.css";
 /* dockview's variables on the tokens; the web app imports dockview's own sheet. */
 @import "./dockview.css";
+/* The file tree's variables on the tokens. */
+@import "./file-tree.css";
 
 /* The app scans its own sources; the kit's are outside its root. */
 @source "../";

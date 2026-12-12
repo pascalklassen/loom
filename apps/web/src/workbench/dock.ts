@@ -15,11 +15,13 @@ export const bottomGroupId = "bottom";
 const leftWidth = 260;
 const rightWidth = 400;
 const bottomHeight = 220;
+/** The Files panel under the workspace tree: most of the left area's height. */
+const filesHeight = 520;
 
 /**
- * Relay's default layout: the workspace tree on the left, editor groups in the
- * middle, an empty group below them kept for the terminal and Preview, and the
- * Agent panel on the right.
+ * Relay's default layout: the workspace tree on the left with the Files panel
+ * below it, editor groups in the middle, an empty group below them kept for
+ * the terminal and Preview, and the Agent panel on the right.
  */
 export function applyDefaultLayout(api: DockviewApi): void {
   api.clear();
@@ -28,6 +30,7 @@ export function applyDefaultLayout(api: DockviewApi): void {
   api.addGroup({ id: mainGroupId, referenceGroup: tree.group, direction: "right" });
   addRight(api);
   addBottom(api);
+  addFiles(api);
   api.getGroup(mainGroupId)?.api.setActive();
 }
 
@@ -41,7 +44,9 @@ export function openPanel(api: DockviewApi, params: PanelParams): IDockviewPanel
     return existing;
   }
   const area = panelKinds[params.kind].area;
-  const group = groupsOf(api, area)[0];
+  const group = groupFor(api, area);
+  // A tool whose area holds only the workspace tree goes below it: the tree's group has no tabs.
+  const tree = group ? undefined : groupsOf(api, area).find((candidate) => candidate.header.hidden);
   return api.addPanel({
     id,
     component: params.kind,
@@ -49,8 +54,21 @@ export function openPanel(api: DockviewApi, params: PanelParams): IDockviewPanel
     params,
     ...(group
       ? { position: { referenceGroup: group } }
-      : { position: { direction: directionOf(area) } }),
+      : tree
+        ? { position: { referenceGroup: tree, direction: "below" } }
+        : { position: { direction: directionOf(area) } }),
   });
+}
+
+/**
+ * The group a new panel of `area` joins: for a tab, the active group when it
+ * is in the main area, else the main group; for a tool, the area's first group
+ * that shows tabs.
+ */
+export function groupFor(api: DockviewApi, area: Area): DockviewGroupPanel | undefined {
+  const groups = groupsOf(api, area).filter((group) => !group.header.hidden);
+  if (area === "main") return groups.find((group) => group === api.activeGroup) ?? groups[0];
+  return groups[0];
 }
 
 /** Which area a group belongs to: by its name, else by the panels in it. */
@@ -81,8 +99,10 @@ export function areaShown(api: DockviewApi, area: Area): boolean {
 export function toggleArea(api: DockviewApi, area: Exclude<Area, "main">): void {
   const groups = groupsOf(api, area);
   if (groups.length === 0) {
-    if (area === "left") addLeft(api);
-    else if (area === "right") addRight(api);
+    if (area === "left") {
+      addLeft(api);
+      addFiles(api);
+    } else if (area === "right") addRight(api);
     else addBottom(api);
     return;
   }
@@ -114,6 +134,21 @@ function addLeft(api: DockviewApi): void {
   });
   // The tree draws its own header (Relay): a tab strip above it would say "Workspaces" twice.
   tree.group.header.hidden = true;
+}
+
+/** The Files panel, below the workspace tree. */
+function addFiles(api: DockviewApi): void {
+  const tree = api.getPanel("workspaces");
+  const files: PanelParams = { kind: "files" };
+  api.addPanel({
+    id: panelId(files),
+    component: files.kind,
+    title: panelTitle(files),
+    params: files,
+    position: tree ? { referenceGroup: tree.group, direction: "below" } : { direction: "left" },
+    initialHeight: filesHeight,
+    inactive: true,
+  });
 }
 
 function addRight(api: DockviewApi): void {

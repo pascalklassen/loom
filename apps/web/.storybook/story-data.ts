@@ -5,6 +5,7 @@ import { defaultSettings, type DoctorCheck, type DoctorReport } from "@loom/cont
 import { QueryClient } from "@tanstack/react-query";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
+import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
@@ -69,5 +70,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
+  // Each Project's main checkout, for the workbench's Files panel and file tabs.
+  for (const project of sampleProjects) seedCheckoutFiles(queryClient, { projectId: project.id });
   return queryClient;
 }

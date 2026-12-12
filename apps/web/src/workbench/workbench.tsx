@@ -20,8 +20,11 @@ import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.t
 import { isTab, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
 import { dockComponents, EmptyGroup } from "./panels.tsx";
 import { PhoneWorkbench } from "./phone-workbench.tsx";
-import { placeKey, WorkbenchPlaceContext, type WorkbenchPlace } from "./place.ts";
+import { ActiveTabContext, placeKey, WorkbenchPlaceContext, type WorkbenchPlace } from "./place.ts";
 import { StatusBar } from "./status-bar.tsx";
+import { LoomTab } from "./tab.tsx";
+import { TabOpenerContext, type TabOpener } from "./tab-opener.ts";
+import { openTabIn } from "./tabs.ts";
 import { TopBar, type AreaToggles, type ToggledArea } from "./top-bar.tsx";
 import { useWideScreen } from "./use-wide-screen.ts";
 
@@ -35,11 +38,13 @@ export function Workbench() {
   const wide = useWideScreen();
   return (
     <WorkbenchPlaceContext value={place}>
-      {wide ? (
-        <WideWorkbench place={place} tab={tab} />
-      ) : (
-        <PhoneWorkbench place={place} tab={tab} />
-      )}
+      <ActiveTabContext value={tab}>
+        {wide ? (
+          <WideWorkbench place={place} tab={tab} />
+        ) : (
+          <PhoneWorkbench place={place} tab={tab} />
+        )}
+      </ActiveTabContext>
     </WorkbenchPlaceContext>
   );
 }
@@ -156,6 +161,11 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     };
   }, [api]);
 
+  // Panels open tabs through Loom's tab rules, so a preview replaces the last one.
+  const openTab: TabOpener = (params) => {
+    if (api) openTabIn(api, params);
+  };
+
   const areas: AreaToggles = {
     shown,
     toggle: (area) => {
@@ -173,16 +183,19 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
         aria-busy={appliedKey !== key ? true : undefined}
         className="min-h-0 flex-1"
       >
-        <DockviewReact
-          className="h-full"
-          theme={theme}
-          components={dockComponents}
-          watermarkComponent={EmptyGroup}
-          onReady={(event: DockviewReadyEvent) => setApi(event.api)}
-          closeEmptyGroups={false}
-          disableFloatingGroups
-          dndStrategy="html5"
-        />
+        <TabOpenerContext value={openTab}>
+          <DockviewReact
+            className="h-full"
+            theme={theme}
+            components={dockComponents}
+            defaultTabComponent={LoomTab}
+            watermarkComponent={EmptyGroup}
+            onReady={(event: DockviewReadyEvent) => setApi(event.api)}
+            closeEmptyGroups={false}
+            disableFloatingGroups
+            dndStrategy="html5"
+          />
+        </TabOpenerContext>
       </main>
       <StatusBar place={place} />
     </div>

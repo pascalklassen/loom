@@ -24,20 +24,20 @@ import { Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { gitBadgeWords, GitStatusBadge } from "../git/git-badge.tsx";
 import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
-import { chipOfTab } from "../chats/context-chips.ts";
-import { diffSideOf } from "../chats/context-drop.ts";
+import { tabChipOf } from "../chats/context-drop.ts";
 import { addToAgentContext } from "./agent-context.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
 import {
   canSplit,
+  capitalized,
+  groupOnSide,
   isFocused,
   joinGroup,
   moveTabBy,
-  neighbour,
+  sidePlaces,
   sides,
   splitTab,
   toggleFocus,
-  type Side,
 } from "./docking.ts";
 import { panelParamsOf } from "./panel-kinds.ts";
 import { useWorkbenchPlace } from "./place.ts";
@@ -157,17 +157,6 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
   );
 }
 
-function capitalized(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}
-
-const joinWords: Record<Side, string> = {
-  left: "On the left",
-  right: "On the right",
-  up: "Above",
-  down: "Below",
-};
-
 /** The tab menu's items, read from the group as it is when the menu opens. */
 function TabMenuItems({
   panel,
@@ -181,14 +170,14 @@ function TabMenuItems({
   const { workspaceId } = useWorkbenchPlace();
   if (!panel) return null;
   const own = panelParamsOf(panel.params);
-  const chip = own ? chipOfTab(own, diffSideOf(queryClient, workspaceId)) : null;
+  const chip = own ? tabChipOf(own, queryClient, workspaceId) : null;
   const others = otherTabs(panel);
   const toTheRight = tabsToTheRight(panel);
   const pinned = own?.pinned === true;
   const group = panel.group;
   const index = group.panels.indexOf(panel);
   const focused = isFocused(group);
-  const joinable = sides.filter((side) => !focused && neighbour(containerApi, group, side));
+  const joinable = sides.filter((side) => groupOnSide(containerApi, group, side));
   return (
     <>
       <ContextMenuItem onSelect={() => (pinned ? unpinTab(panel) : pinTab(panel))}>
@@ -210,16 +199,14 @@ function TabMenuItems({
         </ContextMenuSubTrigger>
         <ContextMenuSubContent>
           {sides.map((side) => {
-            const target = joinable.includes(side)
-              ? neighbour(containerApi, group, side)
-              : undefined;
+            const target = groupOnSide(containerApi, group, side);
             return (
               <ContextMenuItem
                 key={side}
                 disabled={!target}
                 onSelect={() => target && joinGroup(panel, target)}
               >
-                {joinWords[side]}
+                {capitalized(sidePlaces[side])}
               </ContextMenuItem>
             );
           })}

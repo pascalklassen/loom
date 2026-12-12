@@ -15,15 +15,32 @@ export const sides: readonly Side[] = ["left", "right", "up", "down"];
 
 const edgeOf: Record<Side, Position> = { left: "left", right: "right", up: "top", down: "bottom" };
 
+/** Where a side's group lies, in words: "on the left", "above". */
+export const sidePlaces: Record<Side, string> = {
+  left: "on the left",
+  right: "on the right",
+  up: "above",
+  down: "below",
+};
+
+/** The same words starting a menu item: "On the left", "Up". */
+export function capitalized(words: string): string {
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** A tab can leave its group for a new one only when something stays behind. */
 export function canSplit(panel: IDockviewPanel): boolean {
   return panel.group.panels.length > 1;
 }
 
-/** Split right or down: the tab leaves its group for a new group on that side of it. */
+/**
+ * Split right or down: the tab leaves its group for a new group on that side
+ * of it, and the keyboard goes with it, whether a key or a menu asked.
+ */
 export function splitTab(panel: IDockviewPanel, side: "right" | "down"): void {
   if (!canSplit(panel)) return;
   panel.api.moveTo({ group: panel.group, position: edgeOf[side] });
+  focusInside(panel.group);
 }
 
 /**
@@ -40,10 +57,24 @@ export function neighbour(
   return found && found.api.isVisible && !found.header.hidden ? found : undefined;
 }
 
-/** Joins a tab to another group, as a drop on that group's centre does: it goes last. */
+/** The group a tab or a group can go to on `side`: none while `group` is focused. */
+export function groupOnSide(
+  api: DockviewApi,
+  group: DockviewGroupPanel,
+  side: Side,
+): DockviewGroupPanel | undefined {
+  return isFocused(group) ? undefined : neighbour(api, group, side);
+}
+
+/**
+ * Joins a tab to another group, as a drop on that group's centre does: it
+ * goes last, shows, and the keyboard goes with it.
+ */
 export function joinGroup(panel: IDockviewPanel, target: DockviewGroupPanel): void {
   if (target === panel.group) return;
   panel.api.moveTo({ group: target, position: "center", index: target.panels.length });
+  panel.api.setActive();
+  focusInside(target);
 }
 
 /** Moves a tab `by` places along its strip, as a drop between two tabs does. */
@@ -116,10 +147,7 @@ export function showTabBy(panel: IDockviewPanel, by: -1 | 1): void {
 /** Moves a tab into the next or previous group a tab can join, as a drop on its centre does. */
 export function moveTabToGroupBy(api: DockviewApi, panel: IDockviewPanel, by: -1 | 1): void {
   const target = groupBeside(groupsInOrder(api, { tabsOnly: true }), panel.group, by);
-  if (!target) return;
-  joinGroup(panel, target);
-  panel.api.setActive();
-  focusInside(target);
+  if (target) joinGroup(panel, target);
 }
 
 /** Whether `moveTabToGroupBy` has somewhere to go. */

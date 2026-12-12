@@ -7,8 +7,8 @@
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
-import { chipOfPath, chipOfTab } from "../chats/context-chips.ts";
-import { diffSideOf } from "../chats/context-drop.ts";
+import { chipOfPath } from "../chats/context-chips.ts";
+import { tabChipOf } from "../chats/context-drop.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
 import type { createAppRouter } from "../router.ts";
@@ -23,7 +23,7 @@ import {
   canSplit,
   equalizeAround,
   focusGroupBy,
-  focusInside,
+  groupOnSide,
   isFocused,
   joinGroup,
   joinNeighbour,
@@ -31,11 +31,11 @@ import {
   moveGroup,
   moveTabBy,
   moveTabToGroupBy,
-  neighbour,
   openToTheSide,
   resizeGroup,
   resizeStep,
   showTabBy,
+  sidePlaces,
   sides,
   splitTab,
   toggleFocus,
@@ -181,39 +181,29 @@ function onGroup(
 const close = (router: ActionContext["router"], panels: readonly IDockviewPanel[]) =>
   void closeTabs(panels, workspaceIdIn(router), router.options.context.queryClient);
 
-const sideWords: Record<Side, { tab: string; move: string; join: string }> = {
-  left: { tab: "on the left", move: "left", join: "on the left" },
-  right: { tab: "on the right", move: "right", join: "on the right" },
-  up: { tab: "above", move: "up", join: "above" },
-  down: { tab: "below", move: "down", join: "below" },
-};
-
 /** The drags onto a neighbouring group, one action per side. */
 function bySide(side: Side): Action[] {
-  const words = sideWords[side];
+  const place = sidePlaces[side];
   const free = (api: DockviewApi, group: DockviewGroupPanel) =>
-    !isFocused(group) && neighbour(api, group, side) !== undefined;
+    groupOnSide(api, group, side) !== undefined;
   return [
     {
       id: `tab.toGroup.${side}`,
-      title: `Move the tab to the group ${words.tab}`,
+      title: `Move the tab to the group ${place}`,
       group: "Tabs",
       keywords: ["join", "dock", "move"],
       shortcuts: everywhere(),
       ...onTab(
         ({ api, group, panel }) => {
-          const target = neighbour(api, group, side);
-          if (!target) return;
-          joinGroup(panel, target);
-          panel.api.setActive();
-          focusInside(target);
+          const target = groupOnSide(api, group, side);
+          if (target) joinGroup(panel, target);
         },
         ({ api, group }) => free(api, group),
       ),
     },
     {
       id: `group.move.${side}`,
-      title: `Move the group ${words.move}`,
+      title: `Move the group ${side}`,
       group: "Groups",
       keywords: ["dock", "rearrange", "grip"],
       shortcuts: everywhere(),
@@ -221,7 +211,7 @@ function bySide(side: Side): Action[] {
     },
     {
       id: `group.join.${side}`,
-      title: `Join the group ${words.join}`,
+      title: `Join the group ${place}`,
       group: "Groups",
       keywords: ["merge", "dock", "combine"],
       shortcuts: everywhere(),
@@ -403,10 +393,7 @@ export const actions: readonly Action[] = [
     keywords: ["side by side", "split"],
     shortcuts: everywhere("Alt+Backslash"),
     ...onTab(
-      ({ panel }) => {
-        splitTab(panel, "right");
-        focusInside(panel.group);
-      },
+      ({ panel }) => splitTab(panel, "right"),
       ({ panel }) => canSplit(panel),
     ),
   },
@@ -417,10 +404,7 @@ export const actions: readonly Action[] = [
     keywords: ["split", "below"],
     shortcuts: everywhere("Alt+Shift+Backslash"),
     ...onTab(
-      ({ panel }) => {
-        splitTab(panel, "down");
-        focusInside(panel.group);
-      },
+      ({ panel }) => splitTab(panel, "down"),
       ({ panel }) => canSplit(panel),
     ),
   },
@@ -722,7 +706,7 @@ function tabChip(panel: IDockviewPanel, router: ActionContext["router"]) {
   const params = panelParamsOf(panel.params);
   if (!params) return null;
   const queryClient = router.options.context.queryClient;
-  return chipOfTab(params, diffSideOf(queryClient, workspaceIdIn(router)));
+  return tabChipOf(params, queryClient, workspaceIdIn(router));
 }
 
 /** The Project the router's place is in, or null nowhere. */

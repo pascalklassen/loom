@@ -27,11 +27,13 @@ import { useEffect, useRef, useState } from "react";
 import { useCloseTabs } from "./close-tabs.tsx";
 import {
   canSplit,
+  capitalized,
   equalizeAround,
+  groupOnSide,
   isFocused,
   joinNeighbour,
   moveGroup,
-  neighbour,
+  sidePlaces,
   sides,
   splitTab,
   toggleFocus,
@@ -93,13 +95,6 @@ export function GroupGrip({ containerApi, group, panels }: IDockviewHeaderAction
   );
 }
 
-const sideWords: Record<Side, { move: string; join: string }> = {
-  left: { move: "Left", join: "On the left" },
-  right: { move: "Right", join: "On the right" },
-  up: { move: "Up", join: "Above" },
-  down: { move: "Down", join: "Below" },
-};
-
 /** Focus and the group's menu, at the end of its header. */
 export function GroupActions({
   containerApi,
@@ -154,14 +149,14 @@ export function GroupActions({
           <DropdownMenuSeparator />
           <SideMenu
             label="Move group"
-            words={(side) => sideWords[side].move}
-            has={(side) => !focused && neighbour(containerApi, group, side) !== undefined}
+            words={(side) => capitalized(side)}
+            has={(side) => groupOnSide(containerApi, group, side) !== undefined}
             onSide={(side) => moveGroup(containerApi, group, side)}
           />
           <SideMenu
             label="Join group"
-            words={(side) => sideWords[side].join}
-            has={(side) => !focused && neighbour(containerApi, group, side) !== undefined}
+            words={(side) => capitalized(sidePlaces[side])}
+            has={(side) => groupOnSide(containerApi, group, side) !== undefined}
             onSide={(side) => joinNeighbour(containerApi, group, side)}
           />
           <DropdownMenuSeparator />

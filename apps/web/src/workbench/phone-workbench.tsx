@@ -20,8 +20,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Ellipsis, FileText, Files, FolderTree, GitBranch, MessageSquare } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useComposerStore } from "../chats/composer-store.ts";
-import { chipOfTab } from "../chats/context-chips.ts";
-import { diffSideOf } from "../chats/context-drop.ts";
+import { tabChipOf } from "../chats/context-drop.ts";
 import type { DockablePanel } from "../search.ts";
 import { addToAgentContext } from "./agent-context.ts";
 import { ClosePrompt, useCloseTabOf } from "./close-tabs.tsx";
@@ -167,7 +166,7 @@ function TabMenu({ params }: { params: PanelParams }) {
   const queryClient = useQueryClient();
   const { workspaceId } = useWorkbenchPlace();
   const closeTabOf = useCloseTabOf();
-  const chip = chipOfTab(params, diffSideOf(queryClient, workspaceId));
+  const chip = tabChipOf(params, queryClient, workspaceId);
   const close = async () => {
     if (!(await closeTabOf(editsFile(params.kind) ? (params.path ?? null) : null))) return;
     void navigate({

@@ -9,6 +9,7 @@ import {
   maxImageBytes,
   maxUploadBytes,
   type DiffSide,
+  type PanelParams,
 } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
@@ -51,6 +52,18 @@ export function diffSideOf(
     const chosen = useDiffView.getState().sides[diffKey(workspaceId, path)];
     return chosen ?? defaultSide(queryClient.getQueryData(gitStatusKey(workspaceId)), path);
   };
+}
+
+/**
+ * A tab's context chip, as its menu's "Add to agent context" makes it: a
+ * diff tab's chip names the side its tab shows.
+ */
+export function tabChipOf(
+  params: PanelParams,
+  queryClient: QueryClient,
+  workspaceId: string | null,
+): ContextChip | null {
+  return chipOfTab(params, diffSideOf(queryClient, workspaceId));
 }
 
 /** The editor selection a drag carries: a file's path and its first and last line. */

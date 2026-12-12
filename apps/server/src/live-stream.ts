@@ -9,6 +9,8 @@ export interface LiveStreamOptions<S> {
   snapshot: () => S;
   /** How many recent deltas to keep for replay. Default 1024. */
   capacity?: number;
+  /** Called when a subscriber comes or goes, with how many there are now. */
+  onSubscribers?: (count: number) => void;
 }
 
 export class LiveStream<S, D> {
@@ -16,6 +18,7 @@ export class LiveStream<S, D> {
   readonly id = randomUUID();
   readonly #snapshot: () => S;
   readonly #capacity: number;
+  readonly #onSubscribers: ((count: number) => void) | undefined;
   readonly #recent: { seq: number; data: D }[] = [];
   readonly #subscribers = new Set<(event: LiveEvent<S, D>) => void>();
   #seq = 0;
@@ -23,6 +26,7 @@ export class LiveStream<S, D> {
   constructor(options: LiveStreamOptions<S>) {
     this.#snapshot = options.snapshot;
     this.#capacity = options.capacity ?? 1024;
+    this.#onSubscribers = options.onSubscribers;
   }
 
   get seq(): number {
@@ -65,6 +69,7 @@ export class LiveStream<S, D> {
     this.#subscribers.add(enqueue);
     signal?.addEventListener("abort", onAbort);
     queue.push(...this.#initialEvents(resumeFrom));
+    this.#onSubscribers?.(this.#subscribers.size);
     try {
       for (;;) {
         if (signal?.aborted) return;
@@ -80,6 +85,7 @@ export class LiveStream<S, D> {
     } finally {
       this.#subscribers.delete(enqueue);
       signal?.removeEventListener("abort", onAbort);
+      this.#onSubscribers?.(this.#subscribers.size);
     }
   }
 

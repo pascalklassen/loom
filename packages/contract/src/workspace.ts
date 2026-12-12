@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { permissionMode } from "./agent.ts";
+import { fileChange } from "./file-change.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
@@ -121,6 +122,11 @@ export const workspaceDelta = z.discriminatedUnion("type", [
   z.object({ type: z.literal("output"), command: workspaceCommand, text: z.string() }),
   /** A new run starts: its output so far is cleared. */
   z.object({ type: z.literal("output-reset"), command: workspaceCommand }),
+  /**
+   * Files of its Worktree changed on disk (plan step 8.7), a short while
+   * after they did; sent while the workspace has a subscriber.
+   */
+  z.object({ type: z.literal("files"), changes: z.array(fileChange).min(1) }),
 ]);
 export type WorkspaceDelta = z.infer<typeof workspaceDelta>;
 

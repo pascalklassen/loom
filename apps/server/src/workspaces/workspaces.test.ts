@@ -306,3 +306,46 @@ test("after a restart, a landing goes back to open and a cut-off close can be re
   // Nothing was removed yet: Close removes it now.
   expect((await workspaces.close(closing.id)).state).toBe("closed");
 });
+
+test("a Worktree is watched while its workspace has subscribers, and no longer once closing", async () => {
+  const log: string[] = [];
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: (path) => {
+      log.push(`watch ${path}`);
+      return {
+        close: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          log.push(`unwatched, the Worktree ${existsSync(path) ? "is still there" : "is gone"}`);
+        },
+      };
+    },
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  // `until` reads `workspaces`, which shares the database with `watched`.
+  expect(log).toEqual([]);
+
+  const first = watched.follow(created.id, undefined);
+  const second = watched.follow(created.id, undefined);
+  await first.next();
+  await second.next();
+  expect(log).toEqual([`watch ${open.worktree!.path}`]);
+  await first.return();
+  expect(log).toHaveLength(1);
+  await second.return();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(log).toEqual([`watch ${open.worktree!.path}`, "unwatched, the Worktree is still there"]);
+
+  const again = watched.follow(created.id, undefined);
+  await again.next();
+  expect(log).toHaveLength(3);
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
+  expect(log.at(-1)).toBe("unwatched, the Worktree is still there");
+  expect(existsSync(open.worktree!.path)).toBe(false);
+  await again.return();
+});

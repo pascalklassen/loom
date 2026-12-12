@@ -59,6 +59,9 @@ export function applyWorkspaceDelta(
       };
     case "output-reset":
       return { ...value, output: { ...value.output, [delta.command]: "" } };
+    // File events go to Query (files/file-events.ts), not into the snapshot.
+    case "files":
+      return value;
   }
 }
 
@@ -67,7 +70,9 @@ export function seedWorkspaceStream(snapshot: WorkspaceSnapshot): () => void {
   return seedLive(workspaceSource(snapshot.workspace.id).key, snapshot);
 }
 
-function workspaceSource(workspaceId: string): LiveSource<WorkspaceSnapshot, WorkspaceDelta> {
+export function workspaceSource(
+  workspaceId: string,
+): LiveSource<WorkspaceSnapshot, WorkspaceDelta> {
   return {
     key: `workspace:${workspaceId}`,
     open: (resumeFrom, signal) =>

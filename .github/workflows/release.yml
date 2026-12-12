@@ -124,6 +124,9 @@ jobs:
           if (-not (Test-Path "$target\resources\server\loom-job.exe")) {
             throw "loom-job.exe isn't beside the server, outside the archive"
           }
+          if (-not (Test-Path "$target\resources\server\parcel-watcher.node")) {
+            throw "The file watcher's binary isn't beside the server, outside the archive"
+          }
           "LOOM_E2E_APP=$target\Loom.exe" >> $env:GITHUB_ENV
 
       - name: Install the build
@@ -133,6 +136,8 @@ jobs:
           test -x /opt/Loom/loom || { echo "No /opt/Loom/loom" >&2; exit 1; }
           test -x /opt/Loom/resources/server/loom-job ||
             { echo "loom-job isn't beside the server, outside the archive" >&2; exit 1; }
+          test -f /opt/Loom/resources/server/parcel-watcher.node ||
+            { echo "The file watcher's binary isn't beside the server, outside the archive" >&2; exit 1; }
           [ "$(readlink /usr/bin/loom)" = /opt/Loom/resources/bin/loom ] ||
             { echo "/usr/bin/loom isn't the loom command" >&2; exit 1; }
           echo "LOOM_E2E_APP=/opt/Loom/loom" >> "$GITHUB_ENV"

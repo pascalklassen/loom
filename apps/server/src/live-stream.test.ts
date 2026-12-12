@@ -82,3 +82,18 @@ test("aborting the signal ends the subscription", async () => {
   expect((await pending).done).toBe(true);
   expect(stream.subscriberCount).toBe(0);
 });
+
+test("subscribers coming and going are reported with their count", async () => {
+  const counts: number[] = [];
+  const stream = new LiveStream<number, number>({
+    snapshot: () => 0,
+    onSubscribers: (count) => counts.push(count),
+  });
+  const first = stream.follow(undefined);
+  const second = stream.follow(undefined);
+  await first.next();
+  await second.next();
+  await first.return();
+  await second.return();
+  expect(counts).toEqual([1, 2, 1, 0]);
+});

@@ -25,6 +25,11 @@ import type {
 } from "@loom/contract";
 import { workspaceActions, workspaceStateFacts } from "@loom/contract";
 import type { Database } from "../db/database.ts";
+import {
+  watchCheckout,
+  type CheckoutWatch,
+  type WatchCheckout,
+} from "../files/checkout-watcher.ts";
 import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
@@ -113,6 +118,8 @@ export interface WorkspacesOptions {
   projects: Projects;
   sessions: Sessions;
   worktrees: Worktrees;
+  /** Watches a Worktree's files while its workspace has subscribers. */
+  watch?: WatchCheckout;
   now?: () => number;
 }
 
@@ -148,6 +155,10 @@ interface Runtime {
   checkAbort: AbortController | null;
   /** The step running in the background, so close can wait for it. */
   step: Promise<void> | null;
+  /** Watches the Worktree's files while the stream has subscribers. */
+  watch: CheckoutWatch | null;
+  /** The watches stopping: a Worktree is removed only once they have. */
+  unwatched: Promise<void>;
 }
 
 export class Workspaces {
@@ -156,6 +167,7 @@ export class Workspaces {
   readonly #projects: Projects;
   readonly #sessions: Sessions;
   readonly #worktrees: Worktrees;
+  readonly #watch: WatchCheckout;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
 
@@ -164,6 +176,7 @@ export class Workspaces {
     this.#projects = options.projects;
     this.#sessions = options.sessions;
     this.#worktrees = options.worktrees;
+    this.#watch = options.watch ?? watchCheckout;
     this.#now = options.now ?? Date.now;
     this.live = new LiveList(() => this.list());
   }
@@ -411,6 +424,8 @@ export class Workspaces {
     if (!current.worktree_id) return this.#set(id, { state: "closed" });
     const before = current.state;
     this.#set(id, { state: "closing", last_error: null });
+    // Windows can't remove a folder that is being watched.
+    await this.#runtimes.get(id)?.unwatched;
     try {
       await this.#worktrees.remove(current.worktree_id, {
         ...(options.discard ? { discard: true } : {}),
@@ -597,11 +612,14 @@ export class Workspaces {
       const created: Runtime = {
         stream: new LiveStream({
           snapshot: () => ({ workspace: this.#require(id), output: { ...created.output } }),
+          onSubscribers: () => this.#syncWatch(id),
         }),
         output: { setup: workspace?.setup?.output ?? "", check: workspace?.check?.output ?? "" },
         setupAbort: null,
         checkAbort: null,
         step: null,
+        watch: null,
+        unwatched: Promise.resolve(),
       };
       runtime = created;
       this.#runtimes.set(id, runtime);
@@ -634,7 +652,47 @@ export class Workspaces {
     const workspace = this.#require(id);
     this.#runtimes.get(id)?.stream.publish({ type: "workspace", workspace });
     this.live.upserted(workspace);
+    this.#syncWatch(id);
     return workspace;
+  }
+
+  /**
+   * Watches the workspace's Worktree while its stream has subscribers and the
+   * Worktree is there to watch, and stops otherwise: once closing starts, the
+   * Worktree is about to go.
+   */
+  #syncWatch(id: string): void {
+    const runtime = this.#runtimes.get(id);
+    if (!runtime) return;
+    const row = this.#row(id);
+    const worktree = row?.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    const wanted =
+      runtime.stream.subscriberCount > 0 &&
+      worktree?.state === "ready" &&
+      row?.state !== "closing" &&
+      row?.state !== "closed";
+    if (wanted && !runtime.watch) {
+      runtime.watch = this.#watch(worktree.path, (changes) =>
+        runtime.stream.publish({ type: "files", changes }),
+      );
+    } else if (!wanted && runtime.watch) {
+      this.#unwatch(runtime);
+    }
+  }
+
+  #unwatch(runtime: Runtime): void {
+    const stopping = runtime.watch?.close();
+    runtime.watch = null;
+    runtime.unwatched = Promise.all([runtime.unwatched, stopping]).then(
+      () => {},
+      (error: unknown) => console.error("[workspaces] stopping a watch:", error),
+    );
+  }
+
+  /** Stops watching every Worktree, for the server's shutdown. */
+  async stopWatching(): Promise<void> {
+    for (const runtime of this.#runtimes.values()) this.#unwatch(runtime);
+    await Promise.all([...this.#runtimes.values()].map((runtime) => runtime.unwatched));
   }
 
   #toWorkspace(row: WorkspaceRow): Workspace {

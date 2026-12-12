@@ -12,6 +12,9 @@ allowBuilds:
   esbuild: true
   # electron-builder's Squirrel support; Loom builds NSIS installers only.
   electron-winstaller: false
+  # Its prebuilt binary comes as an optional dependency per platform; its
+  # install script would only build it from source.
+  "@parcel/watcher": false
 
 # A dependency with install scripts that is not listed above fails the install.
 strictDepBuilds: true

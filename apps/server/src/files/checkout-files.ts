@@ -47,6 +47,7 @@ export class CheckoutFiles {
   async read(checkout: CheckoutRef, path: string): Promise<FileContent> {
     const root = this.#root(checkout);
     const file = await insideCheckout(root, path);
+    if (file === null) return { path, content: null, unshown: "deleted", hash: null };
     const info = await stat(file);
     if (!info.isFile()) throw notFound(path);
     if (info.size > maxReadBytes) {
@@ -69,8 +70,11 @@ export class CheckoutFiles {
   }
 }
 
-/** The real path of `path` in `root`, refused when it leaves the checkout. */
-async function insideCheckout(root: string, path: string): Promise<string> {
+/**
+ * The real path of `path` in `root`, or null when nothing is there; refused
+ * when it leaves the checkout.
+ */
+async function insideCheckout(root: string, path: string): Promise<string | null> {
   const clean = normalize(path);
   if (isAbsolute(clean) || clean === ".." || clean.startsWith(`..${sep}`)) {
     throw outside(path);
@@ -79,7 +83,7 @@ async function insideCheckout(root: string, path: string): Promise<string> {
   try {
     real = await realpath(join(root, clean));
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw notFound(path);
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
   if (!isInsideOrSame(await realpath(root), real)) throw outside(path);

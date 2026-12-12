@@ -105,13 +105,15 @@ test("a path outside the checkout is refused with its code", async () => {
   }
 });
 
-test("a missing file is not found", async () => {
+test("a missing file reads as deleted, and a folder is not found", async () => {
   const { client, close } = await connectClient(server);
   try {
-    const missing = await client.files
-      .read({ checkout: { projectId }, path: "nowhere.ts" })
+    const missing = await client.files.read({ checkout: { projectId }, path: "nowhere.ts" });
+    expect(missing).toEqual({ path: "nowhere.ts", content: null, unshown: "deleted", hash: null });
+    const folder = await client.files
+      .read({ checkout: { projectId }, path: "src/audio" })
       .catch((error: unknown) => error);
-    expect(missing).toMatchObject({ code: "NOT_FOUND" });
+    expect(folder).toMatchObject({ code: "NOT_FOUND" });
   } finally {
     close();
   }

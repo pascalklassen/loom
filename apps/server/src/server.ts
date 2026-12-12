@@ -339,6 +339,7 @@ async function startClaimed(
       presence.close();
       ticker.close();
       await sessions.close();
+      await workspaces.stopWatching();
       for (const client of wss.clients) client.terminate();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

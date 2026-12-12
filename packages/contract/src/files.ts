@@ -33,10 +33,14 @@ export const fileContent = z.object({
   path: z.string(),
   /** The text, or null when it isn't shown. */
   content: z.string().nullable(),
-  /** Why the content isn't shown: binary, or larger than `maxReadBytes`. */
-  unshown: z.enum(["binary", "too-large"]).nullable(),
-  /** The SHA-256 of the file's bytes, in hex: what a draft started from. */
-  hash: z.string(),
+  /**
+   * Why the content isn't shown: binary, larger than `maxReadBytes`, or
+   * deleted: there is no file at the path (anymore), as when a watcher saw it
+   * go while its tab was open.
+   */
+  unshown: z.enum(["binary", "too-large", "deleted"]).nullable(),
+  /** The SHA-256 of the file's bytes, in hex: what a draft started from. Null when deleted. */
+  hash: z.string().nullable(),
 });
 export type FileContent = z.infer<typeof fileContent>;
 
@@ -45,7 +49,10 @@ export const filesContract = defineContract({
   tree: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(filesTreeInput)
     .output(fileTree),
-  /** One file. NOT_FOUND when there is none; `outside-checkout` for a path that leaves it. */
+  /**
+   * One file. A path with no file is answered as deleted, a folder is NOT_FOUND,
+   * and a path that leaves the checkout is refused with `outside-checkout`.
+   */
   read: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(fileReadInput)
     .output(fileContent),

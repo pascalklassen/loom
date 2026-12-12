@@ -30,6 +30,7 @@ export type Contract = typeof contract;
 export * from "./agent.ts";
 export * from "./device.ts";
 export * from "./doctor.ts";
+export * from "./file-change.ts";
 export * from "./files.ts";
 export * from "./layout.ts";
 export * from "./live.ts";

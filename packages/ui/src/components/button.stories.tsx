@@ -1,4 +1,13 @@
-import { GitBranch, PanelLeft, Plus, Search as SearchIcon, Trash2 } from "lucide-react";
+import {
+  Files,
+  FolderTree,
+  GitBranch,
+  MessageSquare,
+  PanelLeft,
+  Plus,
+  Search as SearchIcon,
+  Trash2,
+} from "lucide-react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
@@ -62,6 +71,39 @@ export const Toggle = meta.story({
   },
 });
 
+/** The phone's panel switcher: icon over label, the panel showing marked by a line on top. */
+export const Switcher = meta.story({
+  args: { variant: "switcher", size: "switcher" },
+  render: (args) => (
+    <nav aria-label="Panels" className="flex w-90 border-t bg-chrome">
+      {[
+        { label: "Workspaces", icon: <FolderTree />, current: false },
+        { label: "Files", icon: <Files />, current: true },
+        { label: "Changes", icon: <GitBranch />, current: false },
+        { label: "Agent", icon: <MessageSquare />, current: false },
+      ].map(({ label, icon, current }) => (
+        <Button
+          key={label}
+          {...args}
+          className="flex-1"
+          aria-current={current ? "true" : undefined}
+        >
+          {icon}
+          <span className="max-w-full truncate">{label}</span>
+        </Button>
+      ))}
+    </nav>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const files = canvas.getByRole("button", { name: "Files" });
+    await expect(files).toHaveAttribute("aria-current", "true");
+    // A thumb's height: 44 px or more.
+    await expect(files.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    await userEvent.click(canvas.getByRole("button", { name: "Agent" }));
+    await expect(args.onClick).toHaveBeenCalledOnce();
+  },
+});
+
 export const WithIcon = meta.story({
   args: {
     children: (
@@ -121,7 +163,7 @@ export const CssCheck = meta.story({
     // the ui kit's stylesheet or Tailwind did not load.
     // waitFor: the theme decorator swaps the <html> class after the first render.
     await waitFor(() =>
-      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.53 0.1 168)"),
+      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.235 0.008 271)"),
     );
   },
 });

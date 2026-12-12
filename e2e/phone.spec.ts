@@ -1,7 +1,10 @@
-// Plan steps 6.7 and 8.5: on a phone's screen, the Needs-you inbox lists what
-// waits on the person across Projects, and a Waiting point is answered there
-// with a thumb.
+// Plan steps 6.7, 8.5 and 8.17: on a phone's screen the workbench shows one
+// panel at a time, with a switcher at the bottom. The Needs-you inbox lists
+// what waits on the person across Projects, a Waiting point is answered there
+// with a thumb, and menus do what drags do on a wide screen.
 
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
   addProject,
@@ -28,18 +31,33 @@ const openThread = (url: URL) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("th
 /** Nothing on the page is wider than the screen. */
 const pageWidth = (page: Page) => page.evaluate<number>("document.documentElement.scrollWidth");
 
-test("a phone answers a Waiting point from Needs you", async ({ app, window, repo }) => {
+test("a phone answers a Waiting point from Needs you, and works one panel at a time", async ({
+  app,
+  window,
+  repo,
+}) => {
+  const blog = await repo("blog");
+  writeFileSync(join(blog, "notes.txt"), "Draft the post.\n");
   await addProject(window, await repo("shop"));
-  await addProject(window, await repo("blog"));
+  await addProject(window, blog);
   await startChat(window, "shop", "approve the write");
   await startChat(window, "blog", "hang on");
 
   const { browser, tab } = await openBrowserTab(app, phone);
   try {
-    // No docked areas: the workspace tree sits behind a menu button, and the
-    // top bar opens the Needs-you inbox as the column.
-    await expect(tab.getByRole("button", { name: "Workspaces" })).toBeVisible();
+    // No docked areas: one panel shows, the workspace tree while nothing is
+    // chosen, and the switcher below offers the others at a thumb's height.
+    const switcher = tab.getByRole("navigation", { name: "Panels" });
+    const panel = (name: string) => switcher.getByRole("button", { name, exact: true });
     await expect(tab.getByRole("group", { name: "Areas" })).toHaveCount(0);
+    await expect(panel("Workspaces")).toHaveAttribute("aria-current", "true");
+    await expect(tab.getByRole("navigation", { name: "Workspaces" })).toBeVisible();
+    for (const name of ["Workspaces", "Files", "Changes", "Agent"]) {
+      expect((await panel(name).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+
+    // The top bar opens the Needs-you inbox.
     await tab.getByRole("button", { name: "Needs you (1 waiting)" }).tap();
     await expect(tab).toHaveURL(/[?&]panel=inbox/);
 
@@ -60,12 +78,13 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
     // The card stays a moment, with its outcome, while the Session finishes.
     await expect(shop.getByRole("status")).toHaveText("Allow. Answered in a browser.");
 
-    // Its thread opens in place of the inbox, and fits the screen too.
+    // Its thread shows in the Agent panel in place of the inbox, and fits the screen too.
     await shop.getByRole("link").tap();
     await expect(tab).toHaveURL(openThread);
-    await expect(tab).not.toHaveURL(/[?&]panel=/);
+    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
     await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+    const answered = new URL(tab.url());
 
     // The desktop shows the same answer.
     await selectProject(window, "shop");
@@ -78,15 +97,40 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
     ).toContainText("Answered in a browser");
     await expect(tab.getByRole("button", { name: /^Needs you/ })).toHaveAccessibleName("Needs you");
 
-    // In the workbench the workspace tree opens in a drawer, which a link closes.
-    await tab.getByRole("banner").getByRole("link", { name: "Loom", exact: true }).tap();
-    await tab.getByRole("button", { name: "Workspaces" }).tap();
-    const drawer = tab.getByRole("dialog", { name: "Workspaces" });
-    await projectLink(drawer.getByRole("navigation", { name: "Workspaces" }), "blog").tap();
-    await expect(drawer).toBeHidden();
+    // The workspace tree, from the switcher: a Project shows its threads in the Agent panel.
+    await panel("Workspaces").tap();
+    await projectLink(tab.getByRole("navigation", { name: "Workspaces" }), "blog").tap();
+    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
     await tab.getByRole("list", { name: "Threads" }).getByRole("link", { name: "hang on" }).tap();
     await expect(tab).toHaveURL(openThread);
     await expect(tab.getByTestId("chat-state")).toHaveText("Working");
+
+    // Files: tapping a file shows it as the tab, which the switcher then offers.
+    await panel("Files").tap();
+    await tab.getByRole("treeitem", { name: "notes.txt" }).tap();
+    await expect(panel("notes.txt")).toHaveAttribute("aria-current", "true");
+    await expect(tab).toHaveURL((url) => url.searchParams.get("tab") === "file:notes.txt");
+    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+
+    // Nothing is dragged: the tab's menu adds it to the agent's context, and
+    // the Agent panel shows with the file on its composer.
+    await tab.getByRole("button", { name: "Tab menu" }).tap();
+    await tab.getByRole("menuitem", { name: "Add to agent context" }).tap();
+    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
+    await expect(tab.getByRole("list", { name: "Context" })).toContainText("notes.txt");
+    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+
+    // Changes are a Workspace's: at a Project the panel says so, and fits.
+    await panel("Changes").tap();
+    await expect(tab.getByText(/^Changes are a Workspace's/)).toBeVisible();
+    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+
+    // A push notification's link names the thread alone: it lands there.
+    const pushed = new URL(answered.pathname, answered);
+    pushed.searchParams.set("thread", answered.searchParams.get("thread") ?? "");
+    await tab.goto(pushed.href);
+    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
+    await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
   } finally {
     await browser.close();
   }

@@ -105,28 +105,26 @@ the destructive style, never the default focus of a destructive choice.
 ## Small screens
 
 Below Tailwind's `md` (48rem) the workbench lays out for a phone, without
-docking (plan step 8.17):
+docking (plan step 8.17, `apps/web/src/workbench/phone-workbench.tsx`):
 
 - One panel shows at a time: Workspaces, Files, Changes, Agent, or the active
-  tab. A bottom switcher changes between them, and the top bar keeps the
-  breadcrumb and the palette.
-- Nothing is dragged. dockview's drags are off on touch, and menus do what
-  drags do: "Open" for a file, "Add to agent context" for a file or a tab.
+  tab. A bottom switcher changes between them, the active tab offered by its
+  name, and the top bar keeps the breadcrumb, the palette and Needs you.
+- Nothing is dragged. dockview's drags are off on any touch screen, and menus
+  do what drags do: "Open" for a tree file, "Add to agent context" for a
+  file or a tab (the tab's bar has its menu), and the selection's grip adds
+  the selected lines with a tap.
 - No splits, groups or focus mode. The layout the server keeps for the
   Workspace is left untouched, so the wide layout comes back on a wide screen.
 - A notification's link lands in the Session's thread in the Agent panel.
-
-Until step 8.17 lands, a phone gets the workbench's top bar, the workspace
-tree in a drawer, and one column: the panel the URL asks for (the Needs-you
-inbox), else the URL's tab, else the place's Agent panel, else the tree.
-Either way:
-
 - Every place fits 360 px wide with no sideways scroll. Let a header wrap its
   actions below the title rather than squeeze the title.
 - What a thumb answers is at least 44 px tall on a touch screen. Make it a
   named size whose `pointer-coarse:` classes grow it, as Button's `answer`
-  does; a mouse keeps the dense size.
-- Check it at a phone viewport, as `e2e/phone.spec.ts` does.
+  does; a mouse keeps the dense size. The switcher's buttons are that tall
+  under a mouse too.
+- Check it at a phone viewport: stories take `globals: { viewport: { value:
+  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone.
 
 ## Keyboard
 

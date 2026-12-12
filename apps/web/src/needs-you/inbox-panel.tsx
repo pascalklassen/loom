@@ -2,7 +2,7 @@
 // dockable panel listing every Session that waits on the person, across
 // Projects, newest first, each with its open Waiting points to answer on the
 // spot. Selecting a Session opens its place and its thread in the Agent panel.
-// On a phone it is the column, and the installed app opens here.
+// On a phone it is the one panel showing, and the installed app opens here.
 //
 // A Session answered here stays a few seconds with its card's outcome, so
 // nothing moves under the person's thumb, then leaves the list.
@@ -18,7 +18,6 @@ import { WaitingCard } from "../chats/waiting-card.tsx";
 import { useShowingSession } from "../presence/showing.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkbenchPlace } from "../workbench/place.ts";
-import { useWideScreen } from "../workbench/use-wide-screen.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 
 /** How long a Session that stopped waiting stays listed. */
@@ -103,24 +102,18 @@ function WaitingSession({ session }: { session: Session }) {
 }
 
 /**
- * Opens the Session's thread at its place. A wide workbench keeps the inbox
- * docked beside it; a phone's column swaps the inbox for the thread, and Back
- * returns to it.
+ * Opens the Session's thread at its place, in the Agent panel. A wide
+ * workbench keeps the inbox docked beside it; a phone shows the Agent panel in
+ * place of the inbox, and Back returns to it.
  */
 function ThreadLink({ session }: { session: Session }) {
-  const wide = useWideScreen();
   const shown = useWorkbenchPlace().threadId === session.id;
   const project = useProjects()?.find((candidate) => candidate.id === session.projectId);
   const workspace = useWorkspace(session.workspaceId ?? "");
   const where = [project?.name, workspace?.title].filter(Boolean).join(" › ");
-  const link = threadLink(session);
   return (
     <Link
-      {...link}
-      search={(prev: Record<string, unknown>) => ({
-        ...link.search(prev),
-        ...(wide ? {} : { panel: undefined }),
-      })}
+      {...threadLink(session)}
       aria-current={shown ? "true" : undefined}
       className="flex min-h-11 items-center gap-2 px-3 py-2 text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-accent"
     >

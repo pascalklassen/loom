@@ -4,7 +4,8 @@
 // Workspace's own, kept by the server (docs/decisions/frontend-state.md).
 // The person arranges it by dragging tabs, groups and dividers, or by menu,
 // and can restore a named layout or the default one; drafts stay put.
-// Below `md` there is no docking: a phone gets one column.
+// Below `md` there is no docking: a phone shows one panel at a time
+// (`phone-workbench.tsx`). A touch screen drags nothing; menus do what drags do.
 
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import type { PanelParams, WorkbenchLayout } from "@loom/contract";
@@ -52,7 +53,7 @@ import { LoomTab } from "./tab.tsx";
 import { TabOpenerContext, type TabOpener } from "./tab-opener.ts";
 import { openTabIn } from "./tabs.ts";
 import { TopBar, type AreaToggles, type ToggledArea } from "./top-bar.tsx";
-import { useWideScreen } from "./use-wide-screen.ts";
+import { useTouchScreen, useWideScreen } from "./use-wide-screen.ts";
 
 export function Workbench() {
   const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
@@ -110,6 +111,8 @@ function WideWorkbench({
   const stored = useStoredLayout(place.workspaceId);
   const save = useSaveLayout();
   const key = placeKey(place);
+  // A finger scrolls and taps; it doesn't drag tabs and groups. Menus do what drags do.
+  const touch = useTouchScreen();
 
   // What the layout's listeners need to know now, without re-subscribing.
   const current = useRef({
@@ -340,6 +343,7 @@ function WideWorkbench({
             }}
             closeEmptyGroups={false}
             disableFloatingGroups
+            disableDnd={touch}
             dndStrategy="html5"
           />
         </TabOpenerContext>

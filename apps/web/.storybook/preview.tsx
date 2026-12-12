@@ -5,6 +5,7 @@ import { definePreview } from "@storybook/tanstack-react";
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
+import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
@@ -38,6 +39,13 @@ export default definePreview({
       matchers: {
         color: /(background|color)$/i,
         date: /Date$/i,
+      },
+    },
+    viewport: {
+      options: {
+        ...MINIMAL_VIEWPORTS,
+        // The phone Loom is made to fit (docs/STYLEGUIDE.md, Small screens), as e2e/phone.spec.ts sizes it.
+        phone: { name: "Phone", styles: { width: "360px", height: "780px" }, type: "mobile" },
       },
     },
     backgrounds: {

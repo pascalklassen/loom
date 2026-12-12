@@ -46,15 +46,12 @@ export function TopBar({
   place,
   areas,
   layoutMenu,
-  menu,
 }: {
   place: WorkbenchPlace;
   /** The area toggles; left out where there are no areas (a phone, an older page). */
   areas?: AreaToggles;
   /** The layout menu, last; left out where nothing docks. */
   layoutMenu?: ReactNode;
-  /** Shown first, before the wordmark: the phone's menu button. */
-  menu?: ReactNode;
 }) {
   const router = useRouter();
   const canGoBack = useCanGoBack();
@@ -64,7 +61,6 @@ export function TopBar({
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-chrome px-2 text-chrome-foreground">
-      {menu}
       <Link
         to="/"
         className="rounded-md px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"

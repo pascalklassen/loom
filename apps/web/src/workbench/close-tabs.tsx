@@ -71,19 +71,42 @@ async function closeTabs(
   queryClient: QueryClient,
 ): Promise<void> {
   for (const panel of panels) {
-    const path = draftPathOf(panel, workspaceId);
-    if (workspaceId && path !== null) {
-      const choice = await ask(path);
-      if (choice === "cancel") return;
-      if (choice === "save" && !(await saveDraft(queryClient, workspaceId, path))) return;
-      if (choice === "discard") useDrafts.getState().drop(draftKey(workspaceId, path));
-    }
+    if (!(await letGo(draftPathOf(panel, workspaceId), workspaceId, queryClient))) return;
     // It may have gone while the person was asked.
     if (panel.group?.panels.includes(panel)) panel.api.close();
   }
 }
 
-/** The question, while a tab with a draft is closing. The wide workbench mounts it once. */
+/**
+ * Whether the file at `path`, if it has a draft, may go out of view: asked
+ * Save, Don't save or Cancel. Saving or dropping the draft is done here.
+ */
+async function letGo(
+  path: string | null,
+  workspaceId: string | null,
+  queryClient: QueryClient,
+): Promise<boolean> {
+  if (!workspaceId || path === null) return true;
+  if (!useDrafts.getState().drafts[draftKey(workspaceId, path)]) return true;
+  const choice = await ask(path);
+  if (choice === "cancel") return false;
+  if (choice === "save") return saveDraft(queryClient, workspaceId, path);
+  useDrafts.getState().drop(draftKey(workspaceId, path));
+  return true;
+}
+
+/**
+ * Closing a tab without docking (a phone): resolves true once the tab of the
+ * file at `path` (null for a tab that isn't a file) may close, after asking
+ * when it has a draft.
+ */
+export function useCloseTabOf(): (path: string | null) => Promise<boolean> {
+  const { workspaceId } = useWorkbenchPlace();
+  const queryClient = useQueryClient();
+  return useCallback((path) => letGo(path, workspaceId, queryClient), [workspaceId, queryClient]);
+}
+
+/** The question, while a tab with a draft is closing. Each workbench, wide or phone, mounts it once. */
 export function ClosePrompt() {
   const asking = usePrompt((state) => state.asking);
   const cancel = useRef<HTMLButtonElement>(null);

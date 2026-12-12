@@ -373,17 +373,6 @@ export const WithAStoredLayout = meta.story({
   },
 });
 
-/** Below `md`: no docking, the tree behind a menu button. */
-export const OnAPhone = meta.story({
-  ...appAt(`/projects/loom/workspaces/${checkout.id}`),
-  beforeEach: withWorkspaces,
-  globals: { viewport: { value: "mobile1" } },
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("button", { name: "Workspaces" }, slow)).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Left area" })).toBeNull();
-  },
-});
-
 /** The Chat waiting on an approval, from the sample Sessions every story starts with. */
 const waiting = sampleSessions[0] as Session;
 
@@ -444,25 +433,5 @@ export const TheOldNeedsYouLink = meta.story({
       await canvas.findByRole("heading", { name: "Needs you", level: 1 }, slow),
     ).toBeVisible();
     await expect(canvas.getByRole("article", { name: waiting.title })).toBeVisible();
-  },
-});
-
-/** On a phone the inbox is the column; selecting a Session swaps it for the thread. */
-export const InboxOnAPhone = meta.story({
-  ...appAt("/?panel=inbox"),
-  globals: { viewport: { value: "mobile1" } },
-  play: async ({ canvas }) => {
-    await expect(
-      await canvas.findByRole("heading", { name: "Needs you", level: 1 }, slow),
-    ).toBeVisible();
-    const item = canvas.getByRole("article", { name: waiting.title });
-    await expect(
-      await within(item).findByRole("region", { name: `Approval for ${waiting.title}` }, slow),
-    ).toBeVisible();
-    await userEvent.click(within(item).getByRole("link"));
-    await expect(
-      await canvas.findByRole("heading", { name: waiting.title, level: 1 }, slow),
-    ).toBeVisible();
-    await expect(canvas.queryByRole("heading", { name: "Needs you", level: 1 })).toBeNull();
   },
 });

@@ -27,6 +27,10 @@ const buttonVariants = cva(
         // panel's Threads (apps/web/src/workbench/agent-panel.tsx).
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
+        // The phone's panel switcher (apps/web/src/workbench/phone-workbench.tsx):
+        // icon over label; the panel showing is marked by a line on top.
+        switcher:
+          "flex-col text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=true]:text-strong aria-[current=true]:shadow-[inset_0_2px_0_var(--ring)]",
       },
       size: {
         default:
@@ -38,6 +42,9 @@ const buttonVariants = cva(
         // under a mouse, a thumb's size on a touch screen.
         answer:
           "h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] pointer-coarse:h-11 pointer-coarse:px-4 pointer-coarse:text-sm [&_svg:not([class*='size-'])]:size-3.5",
+        // The phone's panel switcher: a thumb's height under a mouse too.
+        switcher:
+          "h-14 min-w-0 gap-1 rounded-none px-1 text-2xs font-normal [&_svg:not([class*='size-'])]:size-5",
         icon: "size-8",
         "icon-xs":
           "size-6 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",

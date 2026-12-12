@@ -6,8 +6,8 @@
 
 import type { PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
-import { groupFor, openPanel } from "./dock.ts";
-import { isTab, panelId, panelKinds, panelParamsOf, panelTitle } from "./panel-kinds.ts";
+import { addLoomPanel, groupFor, openPanel } from "./dock.ts";
+import { isTab, panelId, panelKinds, panelParamsOf } from "./panel-kinds.ts";
 
 /**
  * Opens a tab. A preview goes where the group's preview is, replacing it; a
@@ -25,11 +25,7 @@ export function openTabIn(api: DockviewApi, params: PanelParams): IDockviewPanel
   const group = groupFor(api, "main");
   const replaced = group?.panels.find((panel) => panelParamsOf(panel.params)?.preview);
   if (!group || !replaced) return openPanel(api, params);
-  const opened = api.addPanel({
-    id: panelId(params),
-    component: params.kind,
-    title: panelTitle(params),
-    params,
+  const opened = addLoomPanel(api, params, {
     position: { referenceGroup: group, index: group.panels.indexOf(replaced) },
   });
   replaced.api.close();

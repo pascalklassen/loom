@@ -7,7 +7,8 @@
 import type { CheckoutRef } from "@loom/contract";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
-import { DeletedFile, Note } from "./file-tab.tsx";
+import { Note } from "../workbench/note.tsx";
+import { DeletedFile, FileNotRead } from "./file-tab.tsx";
 import { checkoutKey, checkoutOf, useFile } from "./files-query.ts";
 import { useImageSource } from "./image-source.ts";
 import { ImageView, type Zoom } from "./image-view.tsx";
@@ -41,14 +42,7 @@ function OpenImage({
   // Read for its hash and whether it is there; the bytes come through the image's address.
   const file = useFile(checkout, path);
   const imageSource = useImageSource();
-  if (file.isPending) return <Note busy>Opening {path}…</Note>;
-  if (file.isError) {
-    return (
-      <Note>
-        {path} couldn't be opened. {file.error.message}
-      </Note>
-    );
-  }
+  if (!file.isSuccess) return <FileNotRead file={file} path={path} />;
   if (file.data.unshown === "deleted") return <DeletedFile kind="image" path={path} />;
   return <ImageView src={imageSource(checkout, path, file.data.hash)} path={path} {...zoom} />;
 }

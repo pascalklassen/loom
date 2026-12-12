@@ -7,13 +7,14 @@ import { workspaceActions, type ChangedFile, type Workspace } from "@loom/contra
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Columns2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { ReviewDiff } from "../code/review-diff.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { useDiffView } from "./diff-view-store.ts";
 import { LineCounts } from "./git-badge.tsx";
 import { useCompare, useCompareDiff } from "./git-query.ts";
+import { Note } from "../workbench/note.tsx";
 
 export function CompareTab() {
   const { workspaceId } = useWorkbenchPlace();
@@ -141,13 +142,5 @@ function CompareDiff({ workspaceId, file }: { workspaceId: string; file: Changed
         )}
       </div>
     </div>
-  );
-}
-
-function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p aria-busy={busy || undefined} className="p-4 text-row text-muted-foreground">
-      {children}
-    </p>
   );
 }

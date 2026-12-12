@@ -9,7 +9,7 @@ import type { DiffSide, GitFile, GitFileDiff, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { ArrowRight, Columns2, FileDiff } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 import type { HunkAction } from "../code/hunk-bars.tsx";
 import { ReviewDiff } from "../code/review-diff.tsx";
 import { openPanel } from "../workbench/dock.ts";
@@ -22,6 +22,7 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { LineCounts } from "./git-badge.tsx";
 import { defaultSide, sidePaths, useGitDiff, useGitStatus, useStaging } from "./git-query.ts";
+import { Note } from "../workbench/note.tsx";
 
 export function DiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();
@@ -191,12 +192,4 @@ function fileOn(
   if (!status) return undefined;
   const files = side === "staged" ? status.staged : [...status.conflicted, ...status.unstaged];
   return files.find((file) => file.path === path);
-}
-
-function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p aria-busy={busy || undefined} className="p-4 text-row text-muted-foreground">
-      {children}
-    </p>
-  );
 }

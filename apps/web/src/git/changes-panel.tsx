@@ -27,6 +27,7 @@ import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { GitStatusBadge, LineCounts } from "./git-badge.tsx";
 import { gitBadgeOf, useGitStatus, useStaging, type StageRequest } from "./git-query.ts";
 import { RecentCommits } from "./recent-commits.tsx";
+import { Note } from "../workbench/note.tsx";
 
 export function ChangesPanel() {
   const { workspaceId } = useWorkbenchPlace();
@@ -330,12 +331,4 @@ function statusWords(file: GitFile): string {
 
 function isClean(status: GitStatus): boolean {
   return status.staged.length + status.unstaged.length + status.conflicted.length === 0;
-}
-
-function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p aria-busy={busy || undefined} className="p-4 text-row text-muted-foreground">
-      {children}
-    </p>
-  );
 }

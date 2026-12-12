@@ -6,8 +6,8 @@
 
 import type { PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, Position } from "dockview-react";
-import { groupFor } from "./dock.ts";
-import { panelId, panelTitle } from "./panel-kinds.ts";
+import { addLoomPanel, groupFor } from "./dock.ts";
+import { panelId } from "./panel-kinds.ts";
 
 /** Where a group lies from another, as the menus say it. */
 export type Side = "left" | "right" | "up" | "down";
@@ -295,11 +295,7 @@ export function openToTheSide(api: DockviewApi, params: PanelParams): void {
     return;
   }
   const group = groupFor(api, "main");
-  api.addPanel({
-    id: panelId(params),
-    component: params.kind,
-    title: panelTitle(params),
-    params,
+  addLoomPanel(api, params, {
     position: group ? { referenceGroup: group, direction: "right" } : { direction: "right" },
   });
 }

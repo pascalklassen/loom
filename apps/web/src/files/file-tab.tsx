@@ -10,7 +10,7 @@
 
 import { workspaceActions, type CheckoutRef, type FileContent } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { FileWarning, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FileView } from "../code/file-view.tsx";
@@ -25,6 +25,19 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { draftKey, useDraft, useDrafts } from "./drafts.ts";
 import { checkoutKey, checkoutOf, fileModelPath, useFile } from "./files-query.ts";
 import { saveDraft } from "./save-file.ts";
+import { Note } from "../workbench/note.tsx";
+
+/** What a tab of a checkout file shows until its file is read: the wait, or what failed. */
+export function FileNotRead({ file, path }: { file: UseQueryResult<FileContent>; path: string }) {
+  if (file.isError) {
+    return (
+      <Note>
+        {path} couldn't be opened. {file.error.message}
+      </Note>
+    );
+  }
+  return <Note busy>Opening {path}…</Note>;
+}
 
 export function FileTab({ params }: PanelProps) {
   return <CheckoutFile kind="file" path={params.path} />;
@@ -71,14 +84,7 @@ function OpenFile({
   const file = useFile(checkout, path);
   const workspaceId = "workspaceId" in checkout ? checkout.workspaceId : null;
   const draft = useDraft(workspaceId, path);
-  if (file.isPending) return <Note busy>Opening {path}…</Note>;
-  if (file.isError) {
-    return (
-      <Note>
-        {path} couldn't be opened. {file.error.message}
-      </Note>
-    );
-  }
+  if (!file.isSuccess) return <FileNotRead file={file} path={path} />;
   // A draft outlives its file: the bar offers to save it back.
   if (file.data.unshown === "deleted" && !draft) return <DeletedFile kind={kind} path={path} />;
   if (file.data.unshown === "binary") {
@@ -312,13 +318,5 @@ export function DeletedFile({ kind, path }: { kind: FileKind; path: string }) {
         </Button>
       )}
     </div>
-  );
-}
-
-export function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p aria-busy={busy || undefined} className="p-4 text-row text-muted-foreground">
-      {children}
-    </p>
   );
 }

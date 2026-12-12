@@ -5,13 +5,13 @@
 // in the file's own tab. The tab follows both: a new save or a new file on
 // disk shows at once.
 
-import type { ReactNode } from "react";
 import { ReviewDiff } from "../code/review-diff.tsx";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useDraft } from "./drafts.ts";
 import { ChangedOnDisk, Framed } from "./file-tab.tsx";
 import { checkoutKey, useFile } from "./files-query.ts";
+import { Note } from "../workbench/note.tsx";
 
 export function DraftDiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();
@@ -53,13 +53,5 @@ function DraftAgainstDisk({ workspaceId, path }: { workspaceId: string; path: st
         modified={draft.content}
       />
     </Framed>
-  );
-}
-
-function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p aria-busy={busy || undefined} className="p-4 text-row text-muted-foreground">
-      {children}
-    </p>
   );
 }

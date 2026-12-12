@@ -4,7 +4,12 @@
 // The workbench).
 
 import type { PanelKind, PanelParams } from "@loom/contract";
-import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
+import type {
+  AddPanelOptions,
+  DockviewApi,
+  DockviewGroupPanel,
+  IDockviewPanel,
+} from "dockview-react";
 import { panelId, panelKinds, panelParamsOf, panelTitle, type Area } from "./panel-kinds.ts";
 
 /** Groups the default layout names, so tabs and the reserved bottom area can find them. */
@@ -36,6 +41,27 @@ export function applyDefaultLayout(api: DockviewApi): void {
   api.getGroup(mainGroupId)?.api.setActive();
 }
 
+/** Where a new panel goes, and how big it starts. */
+export type Placement = Pick<
+  AddPanelOptions,
+  "position" | "inactive" | "initialWidth" | "initialHeight"
+>;
+
+/** Adds Loom's panel for `params`: its id, component and title follow from them. */
+export function addLoomPanel(
+  api: DockviewApi,
+  params: PanelParams,
+  placement: Placement = {},
+): IDockviewPanel {
+  return api.addPanel({
+    id: panelId(params),
+    component: params.kind,
+    title: panelTitle(params),
+    params,
+    ...placement,
+  });
+}
+
 /** Opens `params`: an existing panel is focused, a new one goes to its kind's area. */
 export function openPanel(api: DockviewApi, params: PanelParams): IDockviewPanel {
   const id = panelId(params);
@@ -49,17 +75,15 @@ export function openPanel(api: DockviewApi, params: PanelParams): IDockviewPanel
   const group = groupFor(api, area);
   // A tool whose area holds only the workspace tree goes below it: the tree's group has no tabs.
   const tree = group ? undefined : groupsOf(api, area).find((candidate) => candidate.header.hidden);
-  return api.addPanel({
-    id,
-    component: params.kind,
-    title: panelTitle(params),
+  return addLoomPanel(
+    api,
     params,
-    ...(group
+    group
       ? { position: { referenceGroup: group } }
       : tree
         ? { position: { referenceGroup: tree, direction: "below" } }
-        : { position: { direction: directionOf(area) } }),
-  });
+        : { position: { direction: directionOf(area) } },
+  );
 }
 
 /**
@@ -97,11 +121,7 @@ export function openInbox(api: DockviewApi): void {
     return;
   }
   if (!agent.group.api.isVisible) agent.group.api.setVisible(true);
-  api.addPanel({
-    id: panelId(params),
-    component: params.kind,
-    title: panelTitle(params),
-    params,
+  addLoomPanel(api, params, {
     position: { referenceGroup: agent.group, direction: "above" },
     initialHeight: inboxHeight,
   });
@@ -166,15 +186,11 @@ export function dropEmptyGroups(api: DockviewApi): void {
 }
 
 function addLeft(api: DockviewApi): void {
-  const params: PanelParams = { kind: "workspaces" };
-  const tree = api.addPanel({
-    id: panelId(params),
-    component: params.kind,
-    title: panelTitle(params),
-    params,
-    position: { direction: "left" },
-    initialWidth: leftWidth,
-  });
+  const tree = addLoomPanel(
+    api,
+    { kind: "workspaces" },
+    { position: { direction: "left" }, initialWidth: leftWidth },
+  );
   // The tree draws its own header (Relay): a tab strip above it would say "Workspaces" twice.
   tree.group.header.hidden = true;
 }
@@ -182,33 +198,24 @@ function addLeft(api: DockviewApi): void {
 /** The Files panel below the workspace tree, with the Changes panel behind it in its group. */
 function addFiles(api: DockviewApi): void {
   const tree = api.getPanel("workspaces");
-  const files: PanelParams = { kind: "files" };
-  const filesPanel = api.addPanel({
-    id: panelId(files),
-    component: files.kind,
-    title: panelTitle(files),
-    params: files,
-    position: tree ? { referenceGroup: tree.group, direction: "below" } : { direction: "left" },
-    initialHeight: filesHeight,
-    inactive: true,
-  });
-  const changes: PanelParams = { kind: "changes" };
-  api.addPanel({
-    id: panelId(changes),
-    component: changes.kind,
-    title: panelTitle(changes),
-    params: changes,
-    position: { referenceGroup: filesPanel.group },
-    inactive: true,
-  });
+  const filesPanel = addLoomPanel(
+    api,
+    { kind: "files" },
+    {
+      position: tree ? { referenceGroup: tree.group, direction: "below" } : { direction: "left" },
+      initialHeight: filesHeight,
+      inactive: true,
+    },
+  );
+  addLoomPanel(
+    api,
+    { kind: "changes" },
+    { position: { referenceGroup: filesPanel.group }, inactive: true },
+  );
 }
 
 function addRight(api: DockviewApi, params: PanelParams = { kind: "agent" }): void {
-  api.addPanel({
-    id: panelId(params),
-    component: params.kind,
-    title: panelTitle(params),
-    params,
+  addLoomPanel(api, params, {
     position: { direction: "right" },
     initialWidth: rightWidth,
     inactive: true,

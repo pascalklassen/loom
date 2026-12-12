@@ -20,7 +20,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@loom/ui/components/context-menu";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chipOfPath } from "../chats/context-chips.ts";
 import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -33,6 +33,7 @@ import { fileTabOf, showsFile, tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
 import { checkoutKey, checkoutOf, useFileTree } from "./files-query.ts";
+import { Note } from "../workbench/note.tsx";
 
 export function FilesPanel() {
   const place = useWorkbenchPlace();
@@ -350,12 +351,4 @@ function foldersOf(paths: readonly string[]): string[] {
     }
   }
   return [...folders];
-}
-
-function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p aria-busy={busy || undefined} className="p-4 text-row text-muted-foreground">
-      {children}
-    </p>
-  );
 }

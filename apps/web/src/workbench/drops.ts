@@ -12,7 +12,8 @@ import type {
   IDockviewPanel,
 } from "dockview-react";
 import type { PanelParams } from "@loom/contract";
-import { fileTabOf, panelParamsOf, panelId, panelTitle } from "./panel-kinds.ts";
+import { addLoomPanel } from "./dock.ts";
+import { fileTabOf, panelParamsOf, panelId } from "./panel-kinds.ts";
 import { keepTab } from "./tabs.ts";
 
 /** A tab being dragged: its id, as the URL names it (`file:src/app.ts`). */
@@ -77,11 +78,7 @@ function openDropped(api: DockviewApi, params: PanelParams, drop: DockviewDidDro
     existing.api.setActive();
     return;
   }
-  api.addPanel({
-    id: panelId(params),
-    component: params.kind,
-    title: panelTitle(params),
-    params,
+  addLoomPanel(api, params, {
     position: group
       ? drop.position === "center"
         ? { referenceGroup: group, index: drop.index }

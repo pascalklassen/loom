@@ -1,6 +1,6 @@
 // A tab's draft (plan phase 8, editing): a dot marks a file tab whose file
 // has unsaved edits, and a screen reader hears "Unsaved changes" with the
-// tab. dockview closes a focused tab on Delete itself; with a draft, the
+// tab (its description, set in `tab.tsx`). dockview closes a focused tab on Delete itself; with a draft, the
 // close asks first (`close-tabs.tsx`).
 
 import type { PanelParams } from "@loom/contract";
@@ -10,7 +10,10 @@ import { useDraft } from "../files/drafts.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
 import { useWorkbenchPlace } from "./place.ts";
 
-/** Whether the tab's file has a draft; looks after the tab's description and Delete. */
+/**
+ * Whether the tab's file has a draft; looks after Delete. The tab says it in
+ * its description, beside its git status (`tab.tsx`).
+ */
 export function useTabDraft(
   face: RefObject<HTMLElement | null>,
   panel: () => IDockviewPanel | undefined,
@@ -25,13 +28,6 @@ export function useTabDraft(
   useEffect(() => {
     latest.current = panel;
   });
-
-  useEffect(() => {
-    const tab = face.current?.closest(".dv-tab");
-    if (!tab) return;
-    if (draft) tab.setAttribute("aria-description", "Unsaved changes");
-    else tab.removeAttribute("aria-description");
-  }, [face, draft]);
 
   // Before dockview's own listener on the strip: a tab with a draft asks instead.
   useEffect(() => {

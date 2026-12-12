@@ -8,6 +8,7 @@ import { draftKey, useDrafts } from "../files/drafts.ts";
 import { peekMonaco } from "../code/monaco.ts";
 import { applyFileChanges } from "../files/file-events.ts";
 import { sampleFilePaths, seedCheckoutFiles } from "../files/file-samples.ts";
+import { conflictedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 import { panelId, panelTitle } from "./panel-kinds.ts";
@@ -305,10 +306,10 @@ export const DeletedWhileOpen = meta.story({
     applyFileChanges(loaded.queryClient as QueryClient, { workspaceId: busy.id }, [
       { kind: "deleted", path: "src/app.ts" },
     ]);
-
-    await expect(
-      await canvas.findByText(/src\/app\.ts was deleted/, undefined, slow),
-    ).toBeVisible();
+    // The path is its own element inside the sentence: find the sentence, then read it whole.
+    await expect(await canvas.findByText(/was deleted/, undefined, slow)).toHaveTextContent(
+      "src/app.ts was deleted.",
+    );
     await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
     await waitFor(() => expect(tree.queryByRole("treeitem", { name: "app.ts" })).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "Close the tab" }));
@@ -457,5 +458,40 @@ export const ClosingADraft = meta.story({
     await userEvent.click(within(again).getByRole("button", { name: "Don't save" }));
     await waitFor(() => expect(canvas.queryByRole("tab", { name: "app.ts" })).toBeNull());
     await expect(useDrafts.getState().drafts[draftKey(busy.id, "src/app.ts")]).toBeUndefined();
+  },
+});
+
+/** What CSS draws after an element: the tree draws its status letters so. */
+const drawnAfter = (element: Element | null) =>
+  element ? getComputedStyle(element, "::after").content : null;
+
+/**
+ * Git status on tabs and in the tree (plan step 8.9): a modified file's tab
+ * carries M and says "Modified"; the tree marks modified files M and a
+ * conflicted one !.
+ */
+export const GitStatusOnTabsAndTree = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:README.md`),
+  beforeEach: seeded((queryClient) => {
+    queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
+    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: busy.id });
+    seedGit(queryClient, busy.id, conflictedStatus);
+  }),
+  play: async ({ canvas, canvasElement }) => {
+    const tab = await canvas.findByRole("tab", { name: "README.md", selected: true }, slow);
+    await waitFor(() => expect(tab).toHaveAttribute("aria-description", "Modified"));
+    await expect(drawnAfter(tab.querySelector("[data-letter]"))).toBe('"M"');
+
+    const tree = await filesTree(canvasElement);
+    await userEvent.click(tree.getByRole("treeitem", { name: "src" }));
+    const readme = tree.getByRole("treeitem", { name: "README.md" });
+    await waitFor(() =>
+      expect(drawnAfter(readme.querySelector('[data-item-section="git"] > span'))).toBe('"M"'),
+    );
+    const app = await tree.findByRole("treeitem", { name: "app.ts" });
+    await waitFor(() =>
+      expect(drawnAfter(app.querySelector('[data-item-section="decoration"] > span'))).toBe('"!"'),
+    );
   },
 });

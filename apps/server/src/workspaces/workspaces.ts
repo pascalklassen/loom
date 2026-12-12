@@ -9,7 +9,9 @@
 import { randomUUID } from "node:crypto";
 import type {
   CommandRun,
+  DiffSide,
   FileDiff,
+  GitStatus,
   PermissionMode,
   ReviewNote,
   Session,
@@ -44,7 +46,9 @@ import {
 } from "../worktrees/worktrees.ts";
 import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
-import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
+import { GitStatusFeed } from "./git-status-feed.ts";
+import { changedFiles, fileDiff, forkPoint, notesMessage, safePath } from "./workspace-changes.ts";
+import { gitFileDiff, gitStatus, stagePaths, statusPaths, unstagePaths } from "./workspace-git.ts";
 
 /**
  * A request the server refuses, with a message fit to show the person, and,
@@ -106,6 +110,8 @@ function refusalMessage(
           return "No check is running.";
         case "land":
           return "Only an open workspace can land.";
+        case "stage":
+          return "Only an open workspace can stage files.";
         case "save":
           return "Files can be saved only while the workspace is open.";
         default:
@@ -162,6 +168,8 @@ interface Runtime {
   watch: CheckoutWatch | null;
   /** The watches stopping: a Worktree is removed only once they have. */
   unwatched: Promise<void>;
+  /** Sends the Worktree's git status as it changes. */
+  gitStatus: GitStatusFeed;
 }
 
 export class Workspaces {
@@ -310,6 +318,43 @@ export class Workspaces {
     const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
     if (!file) throw new WorkspaceError("not-found", `The workspace didn't change ${path}`);
     return fileDiff(worktree.path, base, file);
+  }
+
+  /** The Worktree's git status: staged, unstaged and conflicted files. */
+  async gitStatus(id: string): Promise<GitStatus> {
+    this.#allow(id, "changes");
+    return gitStatus(this.#liveWorktree(id).path);
+  }
+
+  /** One file's staged or unstaged change. */
+  async gitDiff(id: string, path: string, side: DiffSide): Promise<FileDiff> {
+    this.#allow(id, "changes");
+    return gitFileDiff(this.#liveWorktree(id).path, inWorktree(path), side);
+  }
+
+  /**
+   * Stages `paths` as the Worktree has them, or everything, and answers the
+   * new status, which followers get too. NOT_FOUND for a path with nothing to
+   * stage.
+   */
+  async stage(id: string, paths: readonly string[] | "all"): Promise<GitStatus> {
+    this.#allow(id, "stage");
+    const root = this.#liveWorktree(id).path;
+    if (paths !== "all") {
+      const known = statusPaths(await gitStatus(root));
+      const clean = paths.map(inWorktree).find((path) => !known.has(path));
+      if (clean) throw new WorkspaceError("not-found", `${clean} has no change to stage.`);
+    }
+    await stagePaths(root, paths === "all" ? "all" : paths.map(inWorktree));
+    return this.#runtime(id).gitStatus.now();
+  }
+
+  /** Unstages `paths`, or everything, and answers the new status, which followers get too. */
+  async unstage(id: string, paths: readonly string[] | "all"): Promise<GitStatus> {
+    this.#allow(id, "stage");
+    const root = this.#liveWorktree(id).path;
+    await unstagePaths(root, paths === "all" ? "all" : paths.map(inWorktree));
+    return this.#runtime(id).gitStatus.now();
   }
 
   /** Sends review notes to the workspace's Session as one message. */
@@ -670,6 +715,10 @@ export class Workspaces {
         step: null,
         watch: null,
         unwatched: Promise.resolve(),
+        gitStatus: new GitStatusFeed({
+          read: () => gitStatus(this.#liveWorktree(id).path),
+          publish: (status) => created.stream.publish({ type: "git-status", status }),
+        }),
       };
       runtime = created;
       this.#runtimes.set(id, runtime);
@@ -722,8 +771,13 @@ export class Workspaces {
       row?.state !== "closing" &&
       row?.state !== "closed";
     if (wanted && !runtime.watch) {
-      runtime.watch = this.#watch(worktree.path, (changes) =>
-        runtime.stream.publish({ type: "files", changes }),
+      runtime.watch = this.#watch(
+        worktree.path,
+        (changes) => {
+          runtime.stream.publish({ type: "files", changes });
+          runtime.gitStatus.poke();
+        },
+        () => runtime.gitStatus.poke(),
       );
     } else if (!wanted && runtime.watch) {
       this.#unwatch(runtime);
@@ -741,7 +795,10 @@ export class Workspaces {
 
   /** Stops watching every Worktree, for the server's shutdown. */
   async stopWatching(): Promise<void> {
-    for (const runtime of this.#runtimes.values()) this.#unwatch(runtime);
+    for (const runtime of this.#runtimes.values()) {
+      this.#unwatch(runtime);
+      runtime.gitStatus.close();
+    }
     await Promise.all([...this.#runtimes.values()].map((runtime) => runtime.unwatched));
   }
 
@@ -802,6 +859,16 @@ function afterRestart(
         ? { state: "setup-failed", last_error: "Loom stopped before setup finished." }
         : { state: "failed", last_error: "Loom stopped while making the Worktree." };
   }
+}
+
+/** A Worktree-relative path, refused with `outside-checkout` when it leaves the Worktree. */
+function inWorktree(path: string): string {
+  try {
+    safePath(path);
+  } catch {
+    throw refused("outside-checkout", `${path} is outside the Worktree.`);
+  }
+  return path;
 }
 
 /** Refuses a landing for want of a green check. */

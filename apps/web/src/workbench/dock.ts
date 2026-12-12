@@ -19,8 +19,8 @@ const bottomHeight = 220;
 const filesHeight = 520;
 
 /**
- * Relay's default layout: the workspace tree on the left with the Files panel
- * below it, editor groups in the middle, an empty group below them kept for
+ * Relay's default layout: the workspace tree on the left with the Files and
+ * Changes panels below it, in one group, editor groups in the middle, an empty group below them kept for
  * the terminal and Preview, and the Agent panel on the right.
  */
 export function applyDefaultLayout(api: DockviewApi): void {
@@ -147,17 +147,26 @@ function addLeft(api: DockviewApi): void {
   tree.group.header.hidden = true;
 }
 
-/** The Files panel, below the workspace tree. */
+/** The Files panel below the workspace tree, with the Changes panel behind it in its group. */
 function addFiles(api: DockviewApi): void {
   const tree = api.getPanel("workspaces");
   const files: PanelParams = { kind: "files" };
-  api.addPanel({
+  const filesPanel = api.addPanel({
     id: panelId(files),
     component: files.kind,
     title: panelTitle(files),
     params: files,
     position: tree ? { referenceGroup: tree.group, direction: "below" } : { direction: "left" },
     initialHeight: filesHeight,
+    inactive: true,
+  });
+  const changes: PanelParams = { kind: "changes" };
+  api.addPanel({
+    id: panelId(changes),
+    component: changes.kind,
+    title: panelTitle(changes),
+    params: changes,
+    position: { referenceGroup: filesPanel.group },
     inactive: true,
   });
 }

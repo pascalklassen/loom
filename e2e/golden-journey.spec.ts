@@ -1,6 +1,7 @@
 // The golden journey (plan step 5.9): one change from a prompt to the base
 // branch, with the fake agent. Add a Project, start a workspace, the agent edits,
-// review the change, leave a note, the agent fixes it, the check passes, land.
+// review the change in its diff tab, ask for a fix, the diff follows it, the
+// check passes, land.
 // The release workflow runs it against the installed build, and a red run
 // stops the release. CI also runs it in a browser against the Docker image
 // (plan step 6.6; see `ui` in fixtures.ts).
@@ -20,10 +21,7 @@ async function allowWrite(page: Page, file: string) {
   await expect(workspaceState(page)).toHaveText("Idle");
 }
 
-test("golden journey: prompt, edit, review, note, fix, check, land", async ({
-  ui: window,
-  repo,
-}) => {
+test("golden journey: prompt, edit, review, fix, check, land", async ({ ui: window, repo }) => {
   // Add the Project, with a check that passes only once the note is addressed.
   const path = await repo("golden");
   await addProject(window, path);
@@ -43,25 +41,20 @@ test("golden journey: prompt, edit, review, note, fix, check, land", async ({
   // The Files panel shows the new file as it lands: the Worktree is watched.
   await expect(window.getByRole("treeitem", { name: "notes.txt", exact: true })).toBeVisible();
 
-  // Review the change and leave a note on its line.
-  await window.getByRole("link", { name: "Changes" }).click();
+  // Review the change: Changes lists the new file, and its row opens its diff.
+  await window.getByRole("tab", { name: "Changes", exact: true }).click();
+  await window.getByRole("button", { name: /^notes\.txt untracked/ }).click();
   const diff = window.locator('[data-code-surface="review-diff"]');
   await expect(diff).toHaveAttribute("aria-busy", "false");
   const changedSide = diff.locator(".modified-in-monaco-diff-editor .view-lines:not(.line-delete)");
   await expect(changedSide).toContainText("a first draft");
-  await changedSide.locator(".view-line").first().click();
-  const note = window.getByRole("form", { name: "Add a note" });
-  await note.getByRole("textbox", { name: "Note" }).fill("write notes.txt a reviewed draft");
-  await note.getByRole("button", { name: "Add note" }).click();
-  await window.getByRole("button", { name: "Send the note to the agent" }).click();
 
-  // The agent's next turn fixes it, and the next diff shows the fix.
-  await window.getByRole("link", { name: "Back to the workspace" }).click();
-  await expect(transcript(window)).toContainText("User comment: write notes.txt a reviewed draft");
+  // Ask for a fix: the agent's next turn rewrites the file, and the open diff follows.
+  const composer = window.getByRole("form", { name: "Send a message" });
+  await composer.getByRole("textbox", { name: "Message" }).fill("write notes.txt a reviewed draft");
+  await composer.getByRole("textbox", { name: "Message" }).press("Enter");
   await allowWrite(window, "notes.txt");
-  await window.getByRole("link", { name: "Changes" }).click();
   await expect(changedSide).toContainText("a reviewed draft");
-  await window.getByRole("link", { name: "Back to the workspace" }).click();
 
   // The Project's check passes on these files.
   const check = window.getByRole("region", { name: "Check" });

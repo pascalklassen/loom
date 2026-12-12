@@ -94,7 +94,6 @@ export const Creating = meta.story({
     await expect(canvas.getByText("Making the Worktree from the base branch…")).toBeVisible();
     // Busy: Close waits, and nothing else is offered.
     await expect(canvas.getByRole("button", { name: "Close" })).toBeDisabled();
-    await expect(canvas.queryByRole("link", { name: "Changes" })).toBeNull();
   },
 });
 
@@ -122,7 +121,6 @@ export const SetupFailed = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Run setup again" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Start anyway" })).toBeEnabled();
-    await expect(canvas.getByRole("link", { name: "Changes" })).toBeVisible();
     // No agent yet, so nothing to land.
     await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
   },
@@ -135,7 +133,6 @@ export const Open = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Land" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
-    await expect(canvas.getByRole("link", { name: "Changes" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Run again" })).toBeEnabled();
   },
 });

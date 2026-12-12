@@ -4,6 +4,7 @@
 import type { CheckoutRef, FileContent } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { sampleModified } from "../code/code-samples.ts";
+import { cleanStatus, seedGit } from "../git/git-samples.ts";
 import { fileKey, fileTreeKey } from "./files-query.ts";
 
 const text = (content: string): Omit<FileContent, "path"> => ({
@@ -27,8 +28,12 @@ export const sampleFiles: Record<string, Omit<FileContent, "path">> = {
 
 export const sampleFilePaths = Object.keys(sampleFiles);
 
-/** Seeds the checkout's tree and every file's content. */
+/**
+ * Seeds the checkout's tree and every file's content; a Workspace's checkout
+ * also gets its git status, clean unless the story seeds another after this.
+ */
 export function seedCheckoutFiles(queryClient: QueryClient, checkout: CheckoutRef): void {
+  if ("workspaceId" in checkout) seedGit(queryClient, checkout.workspaceId, cleanStatus);
   queryClient.setQueryData(fileTreeKey(checkout), { paths: sampleFilePaths });
   for (const [path, file] of Object.entries(sampleFiles)) {
     queryClient.setQueryData(fileKey(checkout, path), { path, ...file });

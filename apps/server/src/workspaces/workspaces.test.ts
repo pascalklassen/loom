@@ -246,11 +246,13 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
     stopCheck: await refusalOf(() => workspaces.stopCheck(unstarted.id)),
     sendCheck: await refusalOf(() => workspaces.sendCheck(unstarted.id)),
     land: await refusalOf(() => workspaces.land(unstarted.id, { route: "local" })),
+    stage: await refusalOf(() => workspaces.stage(unstarted.id, "all")),
   }).toEqual({
     sendNotes: "agent-not-started",
     stopCheck: "not-ready",
     sendCheck: "agent-not-started",
     land: "not-ready",
+    stage: "not-ready",
   });
 
   projects.update({ id: projectId, setupCommand: null });
@@ -280,6 +282,10 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
       () => workspaces.close(open.id),
       () => workspaces.retrySetup(open.id),
       () => workspaces.startAnyway(open.id),
+      () => workspaces.gitStatus(open.id),
+      () => workspaces.gitDiff(open.id, "README.md", "unstaged"),
+      () => workspaces.stage(open.id, "all"),
+      () => workspaces.unstage(open.id, "all"),
     ].map(refusalOf),
   );
   expect(new Set(ended)).toEqual(new Set(["workspace-ended"]));

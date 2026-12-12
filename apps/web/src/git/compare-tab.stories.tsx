@@ -2,11 +2,12 @@ import type { Workspace } from "@loom/contract";
 import { expect, waitFor } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
+import { seedQueryError } from "../../.storybook/story-data.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { layoutQueryKey } from "../workbench/layout-query.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { useDiffView } from "./diff-view-store.ts";
-import { compareKey } from "./git-query.ts";
+import { compareDiffKey, compareKey } from "./git-query.ts";
 import { cleanStatus, seedGit } from "./git-samples.ts";
 
 // The Compare with base tab in the whole workbench (plan step 8.11): a
@@ -99,5 +100,98 @@ export const NothingChanged = meta.story({
     await expect(
       await canvas.findByText(/Nothing changed: the Workspace matches main/, {}, slow),
     ).toBeVisible();
+  },
+});
+
+/** A Workspace whose Worktree is still being made has nothing to compare yet. */
+export const NotOpen = meta.story({
+  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  beforeEach: async (context) => {
+    const creating: Workspace = { ...open, state: "creating" };
+    seeded((queryClient) => {
+      queryClient.setQueryData(workspacesQuery.queryKey, [creating]);
+      queryClient.setQueryData(layoutQueryKey(open.id), null);
+    })(context);
+    return seedWorkspaceStream({
+      workspace: creating,
+      output: { setup: "", check: "" },
+      sessions: [],
+    });
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "The comparison shows while the Workspace's Worktree is there.",
+        {},
+        slow,
+      ),
+    ).toBeVisible();
+  },
+});
+
+/** A comparison the server couldn't make says what failed. */
+export const CompareError = meta.story({
+  name: "Error",
+  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  beforeEach: seeded((queryClient) => {
+    queryClient.setQueryData(workspacesQuery.queryKey, [open]);
+    queryClient.setQueryData(layoutQueryKey(open.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: open.id });
+    seedGit(queryClient, open.id, cleanStatus);
+    queryClient.removeQueries({ queryKey: compareKey(open.id), exact: true });
+    seedQueryError(queryClient, compareKey(open.id), "main isn't a branch of this Project.");
+  }),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "The comparison couldn't be made. main isn't a branch of this Project.",
+        {},
+        slow,
+      ),
+    ).toBeVisible();
+  },
+});
+
+/** A renamed file names where it came from, in its row and above its diff. */
+export const Renamed = meta.story({
+  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  beforeEach: seeded((queryClient) => {
+    queryClient.setQueryData(workspacesQuery.queryKey, [open]);
+    queryClient.setQueryData(layoutQueryKey(open.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: open.id });
+    seedGit(queryClient, open.id, cleanStatus);
+    queryClient.setQueryData(compareKey(open.id), {
+      base: "f707c23",
+      files: [
+        {
+          path: "src/lines.ts",
+          oldPath: "src/count-lines.ts",
+          status: "renamed",
+          additions: 1,
+          deletions: 1,
+          binary: false,
+        },
+      ],
+    });
+    queryClient.setQueryData(compareDiffKey(open.id, "src/lines.ts"), {
+      path: "src/lines.ts",
+      original: "export const limit = 10_000;\n",
+      modified: "export const limit = 20_000;\n",
+      unshown: null,
+    });
+  }),
+  play: async ({ canvas, canvasElement }) => {
+    await expect(
+      await canvas.findByRole(
+        "button",
+        { name: /^src\/lines\.ts renamed from src\/count-lines\.ts/ },
+        slow,
+      ),
+    ).toHaveAttribute("aria-current", "true");
+    await expect(canvas.getByText("src/count-lines.ts → src/lines.ts")).toBeVisible();
+    await waitFor(() => {
+      const surface = canvasElement.querySelector('[data-code-surface="review-diff"]');
+      expect(surface).toHaveAttribute("aria-busy", "false");
+    }, slow);
   },
 });

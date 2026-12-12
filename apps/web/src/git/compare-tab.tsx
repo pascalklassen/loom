@@ -78,7 +78,9 @@ function WorkspaceCompare({ workspace }: { workspace: Workspace }) {
                   >
                     {file.path}
                   </span>
-                  <span className="sr-only">{file.status}</span>
+                  <span className="sr-only">
+                    {file.oldPath ? `renamed from ${file.oldPath}` : file.status}
+                  </span>
                   {file.binary ? (
                     <span className="shrink-0 text-2xs text-muted-foreground">binary</span>
                   ) : (

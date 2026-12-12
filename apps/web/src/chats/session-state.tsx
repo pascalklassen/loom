@@ -39,7 +39,10 @@ export function SessionStateIcon({
       return (
         <CircleDot
           aria-label={label}
-          className={cn(classes, label === "Failed" ? "text-destructive" : "text-muted-foreground")}
+          className={cn(
+            classes,
+            session.lastTurn?.verdict === "failure" ? "text-destructive" : "text-muted-foreground",
+          )}
         />
       );
   }

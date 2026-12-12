@@ -179,6 +179,9 @@ function ProjectCrumb({ project, current }: { project: Project; current: boolean
     <Link
       to="/projects/$projectId"
       params={{ projectId: project.id }}
+      // A way back from the Workspace, not the current page, as TanStack
+      // would mark it on the Project's child routes.
+      activeOptions={{ exact: true }}
       className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       {project.name}

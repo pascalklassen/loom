@@ -163,6 +163,12 @@ export const WithAWorkspace = meta.story({
     const crumbs = await canvas.findByRole("navigation", { name: "Breadcrumb" }, slow);
     await expect(crumbs).toHaveTextContent("loom-reimagined");
     await expect(crumbs).toHaveTextContent("Make the checkout faster");
+    // Only the last step is the current page; the Project's step is a way back.
+    await waitFor(() =>
+      expect(
+        [...crumbs.querySelectorAll("[aria-current]")].map((crumb) => crumb.textContent),
+      ).toEqual(["Make the checkout faster"]),
+    );
     await expect(canvas.getByTestId("branch")).toHaveTextContent("loom/make-the-checkout-faster");
     await expect(
       await canvas.findByRole("heading", { name: "Make the checkout faster", level: 1 }, slow),

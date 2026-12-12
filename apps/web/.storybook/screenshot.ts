@@ -67,6 +67,9 @@ function quietDom(deadline: number): Promise<void> {
 /**
  * Applied to the shot only, for what Monaco draws by chance:
  * - a scrollbar's thumb, shown after layout and faded out on a timer;
+ * - the overview ruler beside the scrollbar, a canvas painted a frame after
+ *   layout (its border and the cursor's mark), which a shot may come before;
+ * - the text cursor, which blinks;
  * - the syntax colours of a one-column diff's deleted lines, which it paints
  *   only if the original side finished tokenizing first, and with Shiki's
  *   tokenizer it sometimes never repaints them. The lines, their backgrounds
@@ -74,5 +77,7 @@ function quietDom(deadline: number): Promise<void> {
  */
 const steadyMonaco = `
   .monaco-scrollable-element > .scrollbar > .slider { visibility: hidden !important; }
+  .monaco-editor canvas.decorationsOverviewRuler { visibility: hidden !important; }
+  .monaco-editor .cursors-layer > .cursor { visibility: hidden !important; }
   .view-lines.line-delete span { color: inherit !important; font-style: normal !important; }
 `;

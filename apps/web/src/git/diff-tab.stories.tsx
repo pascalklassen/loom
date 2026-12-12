@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedQueryError } from "../../.storybook/story-data.ts";
+import { monacoReady } from "../code/monaco.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { layoutQueryKey } from "../workbench/layout-query.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -41,6 +42,8 @@ const open: Workspace = {
 const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
+  // Monaco's first setup in a test browser can outlast a play's 5 s wait.
+  loaders: [async () => void (await monacoReady())],
   beforeEach: () => {
     // Which side each tab shows, and side by side, are local UI state: every story starts afresh.
     useDiffView.setState({ sides: {}, sideBySide: true });

@@ -1,10 +1,12 @@
-// Settings (plan step 3.6): opened as a single tab in the workbench (plan step 8.3).
+// Settings (plan step 3.6): opened as a single tab in the workbench (plan step
+// 8.3). The Projects are managed here too (plan step 8.18).
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { useState } from "react";
 import type { Settings } from "@loom/contract";
-import { PlaceholderPage } from "../workbench/placeholder-page.tsx";
+import { ProjectsSection } from "../projects/projects-section.tsx";
+import { TabPage } from "../workbench/tab-page.tsx";
 import { DevicesSection } from "./devices-section.tsx";
 import { KeybindingsEditor } from "./keybindings-editor.tsx";
 import { PublicOriginField } from "./public-origin-field.tsx";
@@ -21,7 +23,7 @@ export function SettingsPage() {
   const settings = useSettings();
   const save = useSaveSettings();
   return (
-    <PlaceholderPage
+    <TabPage
       title="Settings"
       note="Settings are saved by the Loom server, so every window and browser shares them."
     >
@@ -31,6 +33,7 @@ export function SettingsPage() {
         </p>
       ) : (
         <>
+          <ProjectsSection />
           <section aria-labelledby="theme-label" className="flex items-center gap-4">
             <h2 id="theme-label" className="w-24 text-row font-medium">
               Theme
@@ -71,7 +74,7 @@ export function SettingsPage() {
           <DevicesSection />
         </>
       )}
-    </PlaceholderPage>
+    </TabPage>
   );
 }
 

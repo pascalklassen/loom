@@ -14,3 +14,6 @@ export function ticksSource(rate: number): LiveSource<TicksSnapshot, Tick> {
     apply: (value, tick) => ({ ...value, count: tick.count }),
   };
 }
+
+/** The Doctor's live updates: the test stream at one tick a second. */
+export const liveUpdatesSource = () => ticksSource(1);

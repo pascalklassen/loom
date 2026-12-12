@@ -18,11 +18,11 @@ const projectList = (page: Page) => page.getByRole("list", { name: "Projects" })
 const addForm = (page: Page) => page.getByRole("form", { name: "Add a Project" });
 const tree = (page: Page) => page.getByRole("navigation", { name: "Workspaces" });
 
-/** The Projects page, where Projects are listed with their folders, reordered and removed. */
+/** The Settings tab, where Projects are listed with their folders, reordered and removed. */
 async function manageProjects(page: Page) {
-  await (await workspaceTree(page)).getByRole("link", { name: "Manage Projects" }).click();
+  await (await workspaceTree(page)).getByRole("button", { name: "Manage Projects" }).click();
   await expect(
-    page.getByRole("main").getByRole("heading", { level: 1, name: "Projects" }),
+    page.getByRole("main").getByRole("heading", { level: 1, name: "Settings" }),
   ).toBeVisible();
 }
 
@@ -31,7 +31,7 @@ test("a folder outside a repository is refused; a repository is listed", async (
   repo,
 }) => {
   const path = await repo("sample-repo");
-  await manageProjects(window);
+  await tree(window).getByRole("button", { name: "Add a Project" }).first().click();
   await addForm(window).getByRole("textbox").fill(`${path}-not-here`);
   await addForm(window).getByRole("button", { name: "Add" }).click();
   await expect(addForm(window).getByRole("alert")).toHaveText(/There's no folder at/);
@@ -44,10 +44,12 @@ test("a folder outside a repository is refused; a repository is listed", async (
   await addForm(window).getByRole("textbox").fill(path);
   await addForm(window).getByRole("button", { name: "Add" }).click();
   await expect(window.getByText("Added sample-repo")).toBeVisible();
+  await expect(addForm(window)).toBeHidden();
+  // Settings lists it, with its base branch.
+  await manageProjects(window);
   await expect(projectList(window).getByRole("listitem")).toHaveCount(1);
   await expect(projectList(window)).toContainText("sample-repo");
   await expect(projectList(window)).toContainText("main");
-  await expect(addForm(window).getByRole("alert")).toBeHidden();
   // The workspace tree lists it too.
   await expect(projectLink(await workspaceTree(window), "sample-repo")).toBeVisible();
 });

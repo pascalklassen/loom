@@ -141,12 +141,12 @@ function productionEnv(): Record<string, string> {
   return env;
 }
 
-/** Opens the ticks diagnostics page, which shows a live stream from the server. */
+/** Opens the Doctor tab, whose live updates show a test stream from the server. */
 export async function openTicks(page: Page): Promise<void> {
   // Wait for the first load, so its own navigation can't follow this one.
   await page.getByTestId("health").waitFor();
-  await page.goto(new URL("/ticks?rate=5", page.url()).href);
-  await page.getByRole("heading", { name: "Ticks" }).waitFor();
+  await page.goto(new URL("/?tab=doctor", page.url()).href);
+  await page.getByRole("region", { name: "Live updates" }).waitFor();
 }
 
 /** The tick count on the page, once one is shown. */
@@ -166,15 +166,9 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
   return pid;
 }
 
-/**
- * The workspace tree. The older pages (Projects, the diagnostics) have none,
- * so from one of them the wordmark leads back to the workbench first.
- */
+/** The workspace tree, once it shows. */
 export async function workspaceTree(page: Page): Promise<Locator> {
   const tree = page.getByRole("navigation", { name: "Workspaces" });
-  if (!(await tree.isVisible())) {
-    await page.getByRole("banner").getByRole("link", { name: "Loom", exact: true }).click();
-  }
   await tree.waitFor();
   return tree;
 }

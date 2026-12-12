@@ -9,6 +9,7 @@ import { sessionsQuery } from "../chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
+import { routeTree } from "../routeTree.gen.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
@@ -433,5 +434,75 @@ export const TheOldNeedsYouLink = meta.story({
       await canvas.findByRole("heading", { name: "Needs you", level: 1 }, slow),
     ).toBeVisible();
     await expect(canvas.getByRole("article", { name: waiting.title })).toBeVisible();
+  },
+});
+
+/** The tree's Manage Projects opens Settings, which lists the Projects to reorder or remove. */
+export const ManagingProjects = meta.story({
+  ...appAt("/"),
+  play: async ({ canvas }) => {
+    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await userEvent.click(within(tree).getByRole("button", { name: "Manage Projects" }));
+    await expect(
+      await canvas.findByRole("heading", { name: "Settings", level: 1 }, slow),
+    ).toBeVisible();
+    const projects = canvas.getByRole("list", { name: "Projects" });
+    await expect(within(projects).getAllByRole("listitem")).toHaveLength(2);
+    await expect(
+      within(projects).getByRole("button", { name: "Move loom-reimagined up" }),
+    ).toBeDisabled();
+    await expect(
+      within(projects).getByRole("button", { name: "Move loom-docs down" }),
+    ).toBeDisabled();
+    await expect(
+      within(projects).getByRole("button", { name: "Remove loom-docs" }),
+    ).toBeEnabled();
+  },
+});
+
+/**
+ * The first run: the empty tree points at the Doctor tab, which starts with
+ * "Before you start" and ends with the live updates from the server.
+ */
+export const TheFirstRun = meta.story({
+  ...appAt("/"),
+  beforeEach: seeded((queryClient) => queryClient.setQueryData(projectsQuery.queryKey, [])),
+  play: async ({ canvas }) => {
+    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await userEvent.click(
+      within(tree).getByRole("button", { name: "Before you start: check this machine" }),
+    );
+    await expect(
+      await canvas.findByRole("heading", { name: "Doctor", level: 1 }, slow),
+    ).toBeVisible();
+    const firstRun = canvas.getByRole("region", { name: "Before you start" });
+    await expect(within(firstRun).getByRole("button", { name: "Done" })).toBeVisible();
+    await expect(canvas.getByRole("list", { name: "Checks" })).toBeVisible();
+    const live = canvas.getByRole("region", { name: "Live updates" });
+    await expect(within(live).getByTestId("tick-count")).toHaveTextContent("42");
+    await expect(within(live).getByTestId("live-status")).toHaveTextContent("live");
+  },
+});
+
+/** The old Projects page's address, once Loom's home, opens Settings, where the Projects are. */
+export const TheOldProjectsPage = meta.story({
+  ...appAt("/projects"),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Settings", level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("list", { name: "Projects" })).toBeVisible();
+  },
+});
+
+/** An address that names no place says so, and leads back to the workbench. */
+export const NotFound = meta.story({
+  // Bound to the root: no route matches, so `appAt` can't name one.
+  parameters: { tanstack: { router: { route: routeTree, path: "/nowhere" as "/" } } },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Nothing here", level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Go to the workbench" })).toBeVisible();
   },
 });

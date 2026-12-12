@@ -1,10 +1,9 @@
 // The Doctor's checks (plan step 5.7): pass or fail, what Loom found, and a fix
-// in plain words. The /doctor page and the first run's checklist show the same
-// list, except that the first run leaves out what is optional (remote access).
+// in plain words, in the Doctor tab, which the first run starts from.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
-import type { DoctorCheck, DoctorCheckId, DoctorReport } from "@loom/contract";
+import type { DoctorCheck, DoctorReport } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,9 +20,9 @@ export function useDoctorReport() {
   return useQuery({ ...orpc.doctor.run.queryOptions(), staleTime: Infinity, retry: false });
 }
 
-export function DoctorChecks({ omit = [] }: { omit?: readonly DoctorCheckId[] } = {}) {
+export function DoctorChecks() {
   const report = useDoctorReport();
-  const checks = report.data?.checks.filter((check) => !omit.includes(check.id));
+  const checks = report.data?.checks;
   const queryClient = useQueryClient();
   const fix = useMutation({
     ...orpc.doctor.fix.mutationOptions(),

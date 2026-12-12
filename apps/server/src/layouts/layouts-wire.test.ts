@@ -85,6 +85,48 @@ test("a Workspace's layout is stored and read back, by another client too", asyn
   second.close();
 });
 
+test("named layouts are saved, listed by name, replaced and deleted, from any client", async () => {
+  const first = await connectClient(server);
+  expect(await first.client.layout.listNamed()).toEqual([]);
+
+  await first.client.layout.saveNamed({ name: "Review", layout: arranged });
+  const wide = structuredClone(arranged);
+  wide.dockview.activeGroup = "1";
+  await first.client.layout.saveNamed({ name: "  Focus on code ", layout: wide });
+  first.close();
+
+  const second = await connectClient(server);
+  const listed = await second.client.layout.listNamed();
+  // Listed by name, the name as the person meant it (no stray spaces).
+  expect(listed.map(({ name }) => name)).toEqual(["Focus on code", "Review"]);
+  expect(listed[1]).toMatchObject({ name: "Review", layout: arranged });
+
+  // Saving under a name that exists replaces that layout.
+  await second.client.layout.saveNamed({ name: "Review", layout: wide });
+  const replaced = await second.client.layout.listNamed();
+  expect(replaced).toHaveLength(2);
+  expect(replaced.find(({ name }) => name === "Review")?.layout).toEqual(wide);
+
+  await second.client.layout.deleteNamed({ name: "Review" });
+  expect((await second.client.layout.listNamed()).map(({ name }) => name)).toEqual([
+    "Focus on code",
+  ]);
+  await second.client.layout.deleteNamed({ name: "Focus on code" });
+  second.close();
+});
+
+test("a named layout without a name, or an unknown one, is refused with a code", async () => {
+  const { client, close } = await connectClient(server);
+  const unnamed = await client.layout
+    .saveNamed({ name: "   ", layout: arranged })
+    .catch((error) => error);
+  expect(unnamed).toMatchObject({ code: "BAD_REQUEST" });
+
+  const unknown = await client.layout.deleteNamed({ name: "Nothing" }).catch((error) => error);
+  expect(unknown).toMatchObject({ code: "NOT_FOUND" });
+  close();
+});
+
 test("an unknown Workspace's layout is refused with a code", async () => {
   const { client, close } = await connectClient(server);
   const unknown = crypto.randomUUID();

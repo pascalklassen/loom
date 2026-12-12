@@ -2,7 +2,7 @@
 // server keeps each Workspace's layout, so it follows the person between the
 // window and a browser. A layout is dockview's JSON, whose panels carry Loom's
 // panel params and never file contents (docs/decisions/ui-and-editor.md, The
-// workbench).
+// workbench). Named layouts are kept beside them, and restore on any Workspace.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";
@@ -66,12 +66,28 @@ export type WorkbenchLayout = z.infer<typeof workbenchLayout>;
 /** Far above any real layout; it keeps a broken client from filling the database. */
 export const maxLayoutBytes = 256 * 1024;
 
-export const layoutSaveInput = z.object({
-  workspaceId,
-  layout: workbenchLayout.refine((layout) => JSON.stringify(layout).length <= maxLayoutBytes, {
-    error: "The layout is too large to keep.",
-  }),
+const keptLayout = workbenchLayout.refine(
+  (layout) => JSON.stringify(layout).length <= maxLayoutBytes,
+  { error: "The layout is too large to keep." },
+);
+
+export const layoutSaveInput = z.object({ workspaceId, layout: keptLayout });
+
+/** What the person calls a named layout: its key, so saving under a name in use replaces it. */
+export const layoutName = z
+  .string()
+  .trim()
+  .min(1, { error: "A layout needs a name." })
+  .max(80, { error: "A layout's name is at most 80 characters." });
+
+/** A layout saved under a name, which restores on any Workspace. */
+export const namedLayout = z.object({
+  name: z.string(),
+  layout: workbenchLayout,
+  /** When it was last saved, in ms since the epoch. */
+  savedAt: z.number(),
 });
+export type NamedLayout = z.infer<typeof namedLayout>;
 
 export const layoutContract = defineContract({
   /** A Workspace's stored layout, or null before one is saved. NOT_FOUND for an unknown Workspace. */
@@ -82,4 +98,14 @@ export const layoutContract = defineContract({
   save: procedure({ permission: "operate", callers: ["person"] })
     .input(layoutSaveInput)
     .output(z.object({ workspaceId })),
+  /** Every named layout, by name. */
+  listNamed: procedure({ permission: "read", callers: ["person"] }).output(z.array(namedLayout)),
+  /** Saves a layout under a name; a layout of that name is replaced. */
+  saveNamed: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ name: layoutName, layout: keptLayout }))
+    .output(z.object({ name: z.string() })),
+  /** Deletes a named layout. NOT_FOUND when there is none of that name. */
+  deleteNamed: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ name: layoutName }))
+    .output(z.object({ name: z.string() })),
 });

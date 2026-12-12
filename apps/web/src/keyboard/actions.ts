@@ -9,6 +9,7 @@ import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { openAgent, openPanel } from "../workbench/dock.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
+import { toggleFocus } from "../workbench/docking.ts";
 import { openTab } from "../workbench/open-tab.ts";
 import type { Chord } from "./chords.ts";
 import type { Platform } from "./platform.ts";
@@ -95,6 +96,19 @@ export const actions: readonly Action[] = [
     run: () => {
       const api = useDockApi.getState().api;
       if (api) openPanel(api, { kind: "changes" });
+    },
+  },
+  {
+    id: "view.focusGroup",
+    title: "Focus the group, or leave focus",
+    group: "View",
+    keywords: ["maximize", "zoom", "focus mode", "restore panels"],
+    // Relay's chord (docs/decisions/ui-and-editor.md, Keyboard); Esc leaves focus too.
+    shortcuts: everywhere("Alt+F"),
+    available: () => useDockApi.getState().api !== null,
+    run: () => {
+      const api = useDockApi.getState().api;
+      if (api) toggleFocus(api, api.activeGroup);
     },
   },
   {

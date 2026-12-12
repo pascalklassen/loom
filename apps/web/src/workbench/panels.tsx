@@ -11,7 +11,8 @@ import {
   type IDockviewPanelProps,
   type IWatermarkPanelProps,
 } from "dockview-react";
-import { useEffect, type ComponentType, type FunctionComponent } from "react";
+import { useEffect, useMemo, type ComponentType, type FunctionComponent } from "react";
+import { EditorHostContext, type OnHostChange } from "../code/editor-layout.ts";
 import { DoctorPage } from "../doctor/doctor-page.tsx";
 import { FileTab } from "../files/file-tab.tsx";
 import { FilesPanel } from "../files/files-panel.tsx";
@@ -39,19 +40,37 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
   doctor: DoctorPage,
 };
 
-/** One host for every kind: it looks the component up, so dockview's names never go stale. */
-function PanelHost({ params }: IDockviewPanelProps) {
+/**
+ * One host for every kind: it looks the component up, so dockview's names
+ * never go stale. An editor inside lays itself out again when dockview
+ * resizes the panel or moves it to another group.
+ */
+function PanelHost({ params, api }: IDockviewPanelProps) {
   const own = panelParamsOf(params);
   const Component = own && panelComponents[own.kind];
+  const onHostChange = useMemo<OnHostChange>(
+    () => (listener) => {
+      const subscriptions = [
+        api.onDidDimensionsChange(listener),
+        api.onDidGroupChange(listener),
+        api.onDidLocationChange(listener),
+        api.onDidVisibilityChange(listener),
+      ];
+      return () => subscriptions.forEach((subscription) => subscription.dispose());
+    },
+    [api],
+  );
   return (
     <div className="h-full min-h-0 overflow-auto bg-background text-foreground">
-      {Component ? (
-        <Component params={own} />
-      ) : (
-        <p className="p-4 text-row text-muted-foreground">
-          This panel isn't available in this version of Loom.
-        </p>
-      )}
+      <EditorHostContext value={onHostChange}>
+        {Component ? (
+          <Component params={own} />
+        ) : (
+          <p className="p-4 text-row text-muted-foreground">
+            This panel isn't available in this version of Loom.
+          </p>
+        )}
+      </EditorHostContext>
     </div>
   );
 }

@@ -2,12 +2,21 @@
 // workbench): one docked shell for the person's Projects and Workspaces. The
 // URL names the place and the active tab; the layout around them is the
 // Workspace's own, kept by the server (docs/decisions/frontend-state.md).
+// The person arranges it by dragging tabs, groups and dividers, or by menu,
+// and can restore a named layout or the default one; drafts stay put.
 // Below `md` there is no docking: a phone gets one column.
 
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from "dockview-react";
+import type { PanelParams, WorkbenchLayout } from "@loom/contract";
+import {
+  DockviewReact,
+  type DockviewApi,
+  type DockviewReadyEvent,
+  type DockviewTheme,
+} from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
+import { draftKey, useDrafts } from "../files/drafts.ts";
 import { useFileEvents } from "../files/file-events.ts";
 import { useGitEvents } from "../git/git-events.ts";
 import { ClosePrompt } from "./close-tabs.tsx";
@@ -21,6 +30,10 @@ import {
   toggleArea,
 } from "./dock.ts";
 import { useDockApi } from "./dock-api.ts";
+import { equalizeAt, leaveFocus } from "./docking.ts";
+import { acceptUnhandledDrag, dropIntoLayout, markGroupDrag, markTabDrag } from "./drops.ts";
+import { GroupActions, GroupGrip } from "./group-header.tsx";
+import { LayoutMenu } from "./layout-menu.tsx";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
 import { isTab, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
 import { dockComponents, EmptyGroup } from "./panels.tsx";
@@ -59,7 +72,12 @@ export function Workbench() {
   );
 }
 
-const theme = { name: "loom", className: "dockview-theme-loom" };
+const theme: DockviewTheme = {
+  name: "loom",
+  className: "dockview-theme-loom",
+  // A gap between tabs shows a line where the tab would go (docs/STYLEGUIDE.md, Dragging).
+  dndTabIndicator: "line",
+};
 
 const allShown: Record<ToggledArea, boolean> = { left: true, bottom: true, right: true };
 
@@ -154,6 +172,10 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     if (!api) return;
     const state = current.current;
     const listeners = [
+      // Drags carry Loom's types, so targets outside the layout (the composer) know them.
+      api.onWillDragPanel(({ nativeEvent, panel }) => markTabDrag(nativeEvent, panel)),
+      api.onWillDragGroup(({ nativeEvent, group }) => markGroupDrag(nativeEvent, group)),
+      api.onUnhandledDragOver(acceptUnhandledDrag),
       api.onDidActivePanelChange(({ panel }) => {
         if (state.applying) return;
         const params = panelParamsOf(panel?.params);
@@ -188,6 +210,40 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     };
   }, [api]);
 
+  // Esc leaves focus, once a dialog, menu or editor widget hasn't taken it.
+  useEffect(() => {
+    if (!api) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (leaveFocus(api)) event.preventDefault();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [api]);
+
+  /**
+   * Restores a named layout, or the default one (null), on the place shown.
+   * The restore itself isn't saved back as the person's change (`applying`);
+   * the result is saved once, as this Workspace's layout. A tab with a draft
+   * stays open, so restoring never hides unsaved work.
+   */
+  const restoreLayout = (layout: WorkbenchLayout | null) => {
+    if (!api) return;
+    const state = current.current;
+    const drafted = draftedTabs(api, state.workspaceId);
+    state.applying = true;
+    try {
+      restore(api, layout?.dockview);
+      for (const params of drafted) openPanel(api, params);
+    } finally {
+      setTimeout(() => (state.applying = false));
+    }
+    setShown(areasShown(api));
+    showTab(activeTab(api), true);
+    const kept = storedLayoutOf(api.toJSON());
+    if (state.workspaceId && kept) save(state.workspaceId, kept);
+  };
+
   // Panels open tabs through Loom's tab rules, so a preview replaces the last one.
   const openTab: TabOpener = (params) => {
     if (api) openTabIn(api, params);
@@ -204,11 +260,25 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
 
   return (
     <div className="flex h-svh flex-col overflow-hidden bg-chrome">
-      <TopBar place={place} areas={areas} />
+      <TopBar
+        place={place}
+        areas={areas}
+        layoutMenu={
+          <LayoutMenu
+            current={() => (api ? storedLayoutOf(api.toJSON()) : undefined)}
+            restore={restoreLayout}
+          />
+        }
+      />
       <main
         aria-label="Workbench"
         aria-busy={appliedKey !== key ? true : undefined}
         className="min-h-0 flex-1"
+        // Double-clicking a divider makes its two sides the same size.
+        onDoubleClick={(event) => {
+          const sash = event.target instanceof Element && event.target.closest(".dv-sash");
+          if (sash instanceof HTMLElement) equalizeAt(sash);
+        }}
       >
         <TabOpenerContext value={openTab}>
           <DockviewReact
@@ -216,8 +286,13 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
             theme={theme}
             components={dockComponents}
             defaultTabComponent={LoomTab}
+            prefixHeaderActionsComponent={GroupGrip}
+            rightHeaderActionsComponent={GroupActions}
             watermarkComponent={EmptyGroup}
             onReady={(event: DockviewReadyEvent) => setApi(event.api)}
+            onDidDrop={(event) => {
+              if (api) dropIntoLayout(api, event);
+            }}
             closeEmptyGroups={false}
             disableFloatingGroups
             dndStrategy="html5"
@@ -241,6 +316,19 @@ function restore(api: DockviewApi, dockview: unknown): void {
     }
   }
   applyDefaultLayout(api);
+}
+
+/** The file tabs with a draft in this Workspace, kept open across a restore. */
+function draftedTabs(api: DockviewApi, workspaceId: string | null): PanelParams[] {
+  if (!workspaceId) return [];
+  const drafts = useDrafts.getState().drafts;
+  return api.panels.flatMap((panel) => {
+    const params = panelParamsOf(panel.params);
+    if (params?.kind !== "file" || !params.path || !drafts[draftKey(workspaceId, params.path)]) {
+      return [];
+    }
+    return [{ kind: "file", path: params.path, ...(params.pinned ? { pinned: true } : {}) }];
+  });
 }
 
 /** The tab the main area shows: its active group's tab, else its first group's. */

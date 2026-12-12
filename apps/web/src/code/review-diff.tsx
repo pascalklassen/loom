@@ -5,6 +5,7 @@ import { useDocumentTheme } from "@loom/ui/lib/document-theme";
 import { DiffEditor } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import { Suspense, use, useEffect, useState } from "react";
+import { useEditorLayout } from "./editor-layout.ts";
 import { loomThemeNames } from "./loom-themes.ts";
 import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
 
@@ -38,6 +39,7 @@ function ReadyReviewDiff({
   const theme = useDocumentTheme();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
+  useEditorLayout(diffEditor);
 
   // On unmount @monaco-editor/react disposes both models before the diff
   // editor, and Monaco throws "TextModel got disposed before DiffEditorWidget

@@ -1,9 +1,9 @@
 // A Workspace's layout, kept by the server (docs/decisions/frontend-state.md):
 // read through Query, written debounced. A save also lands in the cache at
 // once, so coming back to the Workspace before the server answers restores
-// what the person left.
+// what the person left. Named layouts are read and written through Query too.
 
-import { workbenchLayout, type WorkbenchLayout } from "@loom/contract";
+import { workbenchLayout, type NamedLayout, type WorkbenchLayout } from "@loom/contract";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { orpc } from "../rpc/client.ts";
@@ -83,4 +83,23 @@ function flush(state: Saver): void {
   const next = state.pending;
   state.pending = null;
   if (next) state.send(next);
+}
+
+/** The named layouts' cache key. */
+export function namedLayoutsKey() {
+  return orpc.layout.listNamed.queryKey();
+}
+
+/** The named layouts, by name; undefined while they load. */
+export function useNamedLayouts(): NamedLayout[] | undefined {
+  return useQuery(orpc.layout.listNamed.queryOptions()).data;
+}
+
+/** Saves or deletes a named layout; the list follows once the server has it. */
+export function useNamedLayoutChanges() {
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: namedLayoutsKey() });
+  const save = useMutation({ ...orpc.layout.saveNamed.mutationOptions(), onSuccess: refresh });
+  const remove = useMutation({ ...orpc.layout.deleteNamed.mutationOptions(), onSuccess: refresh });
+  return { save, remove };
 }

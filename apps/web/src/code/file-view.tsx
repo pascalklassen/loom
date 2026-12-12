@@ -2,8 +2,9 @@
 // or editable when the caller takes the edits.
 
 import { useDocumentTheme } from "@loom/ui/lib/document-theme";
-import { Editor } from "@monaco-editor/react";
+import { Editor, type OnMount } from "@monaco-editor/react";
 import { Suspense, use, useState } from "react";
+import { useEditorLayout } from "./editor-layout.ts";
 import { loomThemeNames } from "./loom-themes.ts";
 import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
 
@@ -31,7 +32,9 @@ function ReadyFileView({ path, code, language, onChange }: FileViewProps) {
   if (!peekMonaco()) use(monacoReady());
   const theme = useDocumentTheme();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
-  const [mounted, setMounted] = useState(false);
+  const [editor, setEditor] = useState<Parameters<OnMount>[0] | null>(null);
+  const mounted = editor !== null;
+  useEditorLayout(editor);
   return (
     <div
       data-code-surface="file-view"
@@ -40,7 +43,7 @@ function ReadyFileView({ path, code, language, onChange }: FileViewProps) {
       className="h-full"
     >
       <Editor
-        onMount={() => setMounted(true)}
+        onMount={(mountedEditor) => setEditor(mountedEditor)}
         path={path}
         value={code}
         language={language}

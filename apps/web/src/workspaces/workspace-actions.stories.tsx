@@ -3,9 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { expect } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
-import { ThreadView } from "../chats/thread-view.tsx";
 import { projectsQuery } from "../projects/projects-query.ts";
-import { WorkspacePage } from "./workspace-view.tsx";
+import { WorkspaceActions } from "./workspace-actions.tsx";
+
+// A Workspace's actions on top of the Changes panel (plan step 8.11): Land,
+// Close and the Check, as the Workspace lifecycle allows them. A withheld
+// action shows, disabled, with its reason beside it.
 
 const idle = sampleSessions[1] as Session;
 const working = sampleSessions[3] as Session;
@@ -50,8 +53,6 @@ function run(kind: CommandRun["kind"], state: CommandRun["state"], output = ""):
   };
 }
 
-const noOutput = { setup: "", check: "" };
-
 /** The Project's check command is set, so the check bar shows. */
 function WithCheckCommand({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
@@ -64,16 +65,13 @@ function WithCheckCommand({ children }: { children: React.ReactNode }) {
 }
 
 const meta = preview.meta({
-  component: WorkspacePage,
+  component: WorkspaceActions,
   tags: ["ai-generated"],
-  // The thread under the header, as the Agent panel draws it.
-  args: {
-    output: noOutput,
-    thread: (sessionId) => <ThreadView sessionId={sessionId} checkout={worktree.path} />,
-  },
+  args: { checkOutput: "" },
+  // The Changes panel's width, in the left area.
   decorators: [
     (Story) => (
-      <div className="flex h-[700px] w-[900px] flex-col overflow-hidden rounded-lg border">
+      <div className="w-[300px] bg-sidebar text-sidebar-foreground">
         <Story />
       </div>
     ),
@@ -88,44 +86,6 @@ const withCheck = [
   ),
 ];
 
-export const Creating = meta.story({
-  args: { workspace: workspace({ state: "creating", worktree: null, sessionId: null }) },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByText("Making the Worktree from the base branch…")).toBeVisible();
-    // Busy: Close waits, and nothing else is offered.
-    await expect(canvas.getByRole("button", { name: "Close" })).toBeDisabled();
-  },
-});
-
-export const SettingUp = meta.story({
-  args: {
-    workspace: workspace({ state: "setting-up", sessionId: null }),
-    output: { setup: "Lockfile is up to date\nPackages: +780\nProgress: resolved 780", check: "" },
-  },
-  play: async ({ canvas }) => {
-    // Closing stops the setup.
-    await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
-    await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
-  },
-});
-
-export const SetupFailed = meta.story({
-  args: {
-    workspace: workspace({
-      state: "setup-failed",
-      sessionId: null,
-      setup: run("setup", "failed", "ERR_PNPM_FETCH_404 Not Found\n"),
-      lastError: "Setup failed with exit code 1.",
-    }),
-  },
-  play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Run setup again" })).toBeEnabled();
-    await expect(canvas.getByRole("button", { name: "Start anyway" })).toBeEnabled();
-    // No agent yet, so nothing to land.
-    await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
-  },
-});
-
 /** Open, with a green check: everything is offered. */
 export const Open = meta.story({
   args: { workspace: workspace({ check: run("check", "passed") }), session: idle },
@@ -134,14 +94,18 @@ export const Open = meta.story({
     await expect(canvas.getByRole("button", { name: "Land" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Run again" })).toBeEnabled();
+    await expect(canvas.getByTestId("check-state")).toHaveTextContent("Check passed");
   },
 });
 
-/** Land waits for the agent's turn to end. */
+/** Land waits for the agent's turn to end, and says so. */
 export const AgentWorking = meta.story({
   args: { workspace: workspace({ sessionId: working.id }), session: working },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Land" })).toBeDisabled();
+    const land = canvas.getByRole("button", { name: "Land" });
+    await expect(land).toBeDisabled();
+    await expect(land).toHaveAccessibleDescription("Landing waits until the agent's turn ends.");
+    await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
   },
 });
 
@@ -149,13 +113,15 @@ export const AgentWorking = meta.story({
 export const CheckRunning = meta.story({
   args: {
     workspace: workspace({ check: run("check", "running") }),
-    output: { setup: "", check: "> pnpm run lint\n" },
+    checkOutput: "> pnpm run lint\n",
     session: idle,
   },
   decorators: withCheck,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Stop" })).toBeEnabled();
-    await expect(canvas.getByRole("button", { name: "Land" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Land" })).toHaveAccessibleDescription(
+      "Landing waits until the check finishes.",
+    );
   },
 });
 
@@ -170,6 +136,40 @@ export const CheckFailed = meta.story({
   decorators: withCheck,
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Send to agent" })).toBeEnabled();
+    await expect(canvas.getByLabelText("Check output")).toHaveTextContent(/no-unused-vars/);
+  },
+});
+
+export const Creating = meta.story({
+  args: { workspace: workspace({ state: "creating", worktree: null, sessionId: null }) },
+  play: async ({ canvas }) => {
+    // Busy: both wait, and say why.
+    const close = canvas.getByRole("button", { name: "Close" });
+    await expect(close).toBeDisabled();
+    await expect(close).toHaveAccessibleDescription("Closing waits while the workspace is busy.");
+    await expect(canvas.getByRole("button", { name: "Land" })).toHaveAccessibleDescription(
+      "Landing waits while the workspace is busy.",
+    );
+  },
+});
+
+/** Setup failed: Close is offered, Land waits for an open workspace. */
+export const SetupFailed = meta.story({
+  args: {
+    workspace: workspace({
+      state: "setup-failed",
+      sessionId: null,
+      setup: run("setup", "failed", "ERR_PNPM_FETCH_404 Not Found\n"),
+      lastError: "Setup failed with exit code 1.",
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
+    await expect(canvas.getByRole("button", { name: "Land" })).toHaveAccessibleDescription(
+      "Landing waits until the workspace is open.",
+    );
+    // Setup's own error shows with the setup, in the Agent panel.
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 });
 
@@ -177,8 +177,10 @@ export const Landing = meta.story({
   args: { workspace: workspace({ state: "landing" }), session: idle },
   play: async ({ canvas }) => {
     // A landing closes its own workspace; Close waits for it.
-    await expect(canvas.getByRole("button", { name: "Close" })).toBeDisabled();
-    await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
+    const close = canvas.getByRole("button", { name: "Close" });
+    await expect(close).toBeDisabled();
+    await expect(close).toHaveAccessibleDescription("Landing closes the workspace itself.");
+    await expect(canvas.getByRole("button", { name: "Land" })).toBeDisabled();
   },
 });
 
@@ -205,7 +207,7 @@ export const Closed = meta.story({
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent(/the branch .* is kept/);
-    await expect(canvas.queryByRole("button", { name: /Close/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Close|Land/ })).toBeNull();
   },
 });
 
@@ -230,7 +232,7 @@ export const Landed = meta.story({
   },
 });
 
-/** The Worktree couldn't be created. */
+/** The Worktree couldn't be created: nothing is left to do. */
 export const Failed = meta.story({
   args: {
     workspace: workspace({
@@ -241,7 +243,6 @@ export const Failed = meta.story({
     }),
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("The workspace couldn't start.")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: /Close/ })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /Close|Land/ })).toBeNull();
   },
 });

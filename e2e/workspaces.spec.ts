@@ -87,6 +87,8 @@ test("setup output shows on the workspace, and closing asks before discarding ch
   const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
   expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
 
+  // The Workspace's actions are in the Changes panel.
+  await window.getByRole("tab", { name: "Changes", exact: true }).click();
   await window.getByRole("button", { name: "Close", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
   await expect(dialog).toContainText("draft.txt");
@@ -159,6 +161,8 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
 
   await startWorkspace(window, "checking", "hello");
   await expect(workspaceState(window)).toHaveText("Idle");
+  // The Workspace's actions are in the Changes panel.
+  await window.getByRole("tab", { name: "Changes", exact: true }).click();
   const check = window.getByRole("region", { name: "Check" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
@@ -182,6 +186,8 @@ test("a workspace lands on the base branch from the Land dialog, and closes", as
   await addProject(window, path);
   await writingWorkspace(window, "landing", "feature.txt", "landed from Loom");
 
+  // The Workspace's actions are in the Changes panel.
+  await window.getByRole("tab", { name: "Changes", exact: true }).click();
   await window.getByRole("button", { name: "Land", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Land on main" });
   // No check command: the person says why they land anyway.

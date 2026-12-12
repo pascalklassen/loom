@@ -245,6 +245,15 @@ export function createRouter({
       unstageAll: base.git.unstageAll.handler(({ input }) =>
         workspaces.unstage(input.workspaceId, "all"),
       ),
+      commit: base.git.commit.handler(({ input }) =>
+        workspaces.commit(input.workspaceId, input.message),
+      ),
+      recentCommits: base.git.recentCommits.handler(({ input }) =>
+        workspaces.recentCommits(input.workspaceId, input.limit),
+      ),
+      draftMessage: base.git.draftMessage.handler(async ({ input }) => ({
+        message: await workspaces.draftMessage(input.workspaceId),
+      })),
     },
     workspace: {
       list: base.workspace.list.handler(({ lastEventId, signal }) =>

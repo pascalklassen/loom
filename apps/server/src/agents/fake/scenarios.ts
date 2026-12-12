@@ -9,6 +9,7 @@
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
+//   draft …     a commit message for the diff that follows: "Change <its files>"
 //   anything else is echoed: "You said: <message>"
 //
 // A message with review notes (`User comment: …` lines, plan step 5.4) plays
@@ -91,9 +92,22 @@ export function fakeTurn(message: string): FakeStep[] {
       return [{ kind: "stream-until-stopped" }];
     case "fail":
       return [{ kind: "fail", error: fakeFailure }];
+    case "draft":
+      return [{ kind: "say", text: `Change ${listed(diffFiles(message))}` }];
     default:
       return [{ kind: "say", text: `You said: ${message}` }];
   }
+}
+
+/** The files a unified diff names in its `diff --git a/<path> b/<path>` lines. */
+function diffFiles(diff: string): string[] {
+  return [...diff.matchAll(/^diff --git a\/(\S+) b\//gm)].map((match) => match[1]!);
+}
+
+/** "a", "a and b", "a, b and c". */
+function listed(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "nothing";
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** Splits text the way a model streams it: a few characters at a time. */

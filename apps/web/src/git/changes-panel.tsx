@@ -4,20 +4,28 @@
 // lines. A row's button opens the file's diff in a preview tab (a double-click
 // keeps it); its plus or minus stages or unstages the whole file, and each
 // list moves everything at once.
+//
+// Plan step 8.11 adds the Workspace's actions on top (Land, Close, the
+// Check), Compare with base beside the branch, the branch's recent commits
+// under the lists, and the commit box at the foot.
 
 import type { DiffSide, GitFile, GitStatus, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { Minus, Plus } from "lucide-react";
+import { GitCompareArrows, Minus, Plus } from "lucide-react";
 import type { ReactNode } from "react";
+import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
-import { useWorkspace } from "../workspaces/workspaces-query.ts";
+import { WorkspaceActions } from "../workspaces/workspace-actions.tsx";
+import { useWorkspace, useWorkspaceStream } from "../workspaces/workspaces-query.ts";
+import { CommitBox } from "./commit-box.tsx";
 import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { GitStatusBadge, LineCounts } from "./git-badge.tsx";
 import { gitBadgeOf, useGitStatus, useStaging, type StageRequest } from "./git-query.ts";
+import { RecentCommits } from "./recent-commits.tsx";
 
 export function ChangesPanel() {
   const { workspaceId } = useWorkbenchPlace();
@@ -29,12 +37,50 @@ export function ChangesPanel() {
         <Note>Changes are a Workspace's. Choose a Workspace to see what it changed.</Note>
       ) : !workspace ? (
         <Note busy>Loading the Workspace…</Note>
-      ) : workspace.state !== "open" && workspace.state !== "setup-failed" ? (
-        <Note>Changes show once the Workspace's Worktree is ready.</Note>
       ) : (
-        <WorkspaceChanges key={workspace.id} workspace={workspace} />
+        <WorkspaceGit key={workspace.id} workspace={workspace} />
       )}
     </div>
+  );
+}
+
+/** The Workspace's branch, its actions, and its changes once its Worktree is ready. */
+function WorkspaceGit({ workspace }: { workspace: Workspace }) {
+  // The running Check's output comes with the Workspace's stream.
+  const snapshot = useWorkspaceStream(workspace.id);
+  const session = useWorkspaceSession(workspace);
+  const openTab = useTabOpener();
+  const ready = workspace.state === "open" || workspace.state === "setup-failed";
+  const base = workspace.worktree?.baseBranch ?? "the base branch";
+  return (
+    <>
+      <div className="flex h-8 shrink-0 items-center gap-2 pr-2 pl-4">
+        <h2 className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
+          {workspace.worktree?.branch ?? workspace.title}
+        </h2>
+        {ready && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Compare with ${base}`}
+            title={`Compare with ${base}`}
+            onClick={() => openTab({ kind: "compare" })}
+          >
+            <GitCompareArrows />
+          </Button>
+        )}
+      </div>
+      <WorkspaceActions
+        workspace={workspace}
+        session={session}
+        checkOutput={snapshot?.output.check ?? ""}
+      />
+      {ready ? (
+        <WorkspaceChanges workspace={workspace} />
+      ) : workspace.state !== "closed" && workspace.state !== "failed" ? (
+        <Note>Changes show once the Workspace's Worktree is ready.</Note>
+      ) : null}
+    </>
   );
 }
 
@@ -47,11 +93,6 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
 
   return (
     <>
-      <div className="flex h-8 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
-          {workspace.worktree?.branch ?? workspace.title}
-        </h2>
-      </div>
       {staging.isError && (
         <p role="alert" className="px-4 pb-2 text-row text-destructive">
           Couldn't change what is staged. {staging.error.message}
@@ -109,7 +150,9 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
             />
           </>
         )}
+        <RecentCommits workspace={workspace} />
       </div>
+      {status.data && <CommitBox workspace={workspace} status={status.data} />}
     </>
   );
 }

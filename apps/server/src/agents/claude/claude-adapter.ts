@@ -26,8 +26,10 @@ import {
   type WaitingPoint,
 } from "@loom/contract";
 import {
+  AgentCallError,
   declinedWithoutWords,
   type AgentAdapter,
+  type CompleteSpec,
   type AgentDefinition,
   type AgentOption,
   type AgentSession,
@@ -64,20 +66,77 @@ export interface ClaudeAdapterOptions {
 
 export function claudeAdapter(options: ClaudeAdapterOptions): AgentAdapter {
   let versionChecked: Promise<string> | undefined;
+  const checkVersion = async () => {
+    // Once per adapter; a failed check is tried again next time.
+    versionChecked ??= checkClaudeVersion(options.executable, options.tree, options.env);
+    try {
+      await versionChecked;
+    } catch (error) {
+      versionChecked = undefined;
+      throw error;
+    }
+  };
   return {
     definition: claudeAgentDefinition,
     async start(spec, emit) {
-      // Once per adapter; a failed check is tried again next time.
-      versionChecked ??= checkClaudeVersion(options.executable, options.tree, options.env);
-      try {
-        await versionChecked;
-      } catch (error) {
-        versionChecked = undefined;
-        throw error;
-      }
+      await checkVersion();
       return new ClaudeSession(spec, emit, options);
     },
+    async complete(spec) {
+      await checkVersion();
+      return complete(spec, options);
+    },
   };
+}
+
+/**
+ * One model call through the CLI: no tools, no settings, no MCP servers, and
+ * nothing written to the person's session history.
+ */
+async function complete(spec: CompleteSpec, options: ClaudeAdapterOptions): Promise<string> {
+  const abortController = new AbortController();
+  const abort = () => abortController.abort(spec.signal?.reason);
+  spec.signal?.addEventListener("abort", abort, { once: true });
+  const spawn = claudeSpawner(options.tree, options.graceMs);
+  let root: TreeProcess | undefined;
+  const call = query({
+    prompt: spec.prompt,
+    options: {
+      pathToClaudeCodeExecutable: options.executable,
+      cwd: spec.cwd,
+      env: { ...cleanEnvironment(), ...options.env },
+      abortController,
+      tools: [],
+      settingSources: [],
+      mcpServers: {},
+      strictMcpConfig: true,
+      persistSession: false,
+      maxTurns: 1,
+      ...(spec.model ? { model: spec.model } : {}),
+      spawnClaudeCodeProcess: (spawnOptions) => {
+        root = spawn(spawnOptions);
+        return root;
+      },
+    },
+  });
+  try {
+    for await (const message of call) {
+      if (message.type !== "result") continue;
+      if (!message.is_error && "result" in message) return message.result;
+      const reason =
+        ("errors" in message && message.errors.length > 0 ? message.errors.join("\n") : "") ||
+        `Claude Code ended the call with ${message.subtype}.`;
+      throw new AgentCallError(reason);
+    }
+    throw new AgentCallError("Claude Code ended without an answer.");
+  } catch (error) {
+    if (error instanceof AgentCallError) throw error;
+    throw new AgentCallError(error instanceof Error ? error.message : String(error));
+  } finally {
+    spec.signal?.removeEventListener("abort", abort);
+    call.close();
+    await root?.exited;
+  }
 }
 
 /** Tools that need the person's own answer, which full access never gives. */

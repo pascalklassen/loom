@@ -1,7 +1,9 @@
-// A Workspace's git through Query (plan step 8.9): its status, a file's staged
-// or unstaged diff, and staging. The status is kept fresh by the Workspace's
-// stream (git-events.ts); a staging call answers the new status, which goes
-// straight into the cache.
+// A Workspace's git through Query (plan steps 8.9 and 8.11): its status, a
+// file's staged or unstaged diff, staging, commits and the branch's recent
+// ones. The status is kept fresh by the Workspace's stream (git-events.ts); a
+// staging or commit call answers the new status, which goes straight into the
+// cache, and every new status reads the recent commits and the comparison with
+// the base again, since a commit, the agent's too, changes the status.
 
 import type { DiffSide, GitFile, GitStatus } from "@loom/contract";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -27,7 +29,10 @@ export function useGitDiff(workspaceId: string, path: string, side: DiffSide) {
   return useQuery(orpc.git.diff.queryOptions({ input: { workspaceId, path, side } }));
 }
 
-/** A new status, from a staging call or the stream: the cache takes it, and diffs are read again. */
+/**
+ * A new status, from a staging call or the stream: the cache takes it, and
+ * diffs, recent commits and the comparison with the base are read again.
+ */
 export function applyGitStatus(
   queryClient: QueryClient,
   workspaceId: string,
@@ -35,6 +40,64 @@ export function applyGitStatus(
 ): void {
   queryClient.setQueryData(gitStatusKey(workspaceId), status);
   invalidateDiffs(queryClient, workspaceId);
+  invalidateHistory(queryClient, workspaceId);
+}
+
+export function recentCommitsKey(workspaceId: string) {
+  return orpc.git.recentCommits.queryKey({ input: { workspaceId } });
+}
+
+/** The commits the Workspace's branch reaches, newest first: its own, then its base's. */
+export function useRecentCommits(workspaceId: string) {
+  return useQuery(orpc.git.recentCommits.queryOptions({ input: { workspaceId } }));
+}
+
+export function compareKey(workspaceId: string) {
+  return orpc.workspace.changes.queryKey({ input: { workspaceId } });
+}
+
+/** The files the Workspace changed against where it forked from its base, commits and all. */
+export function useCompare(workspaceId: string) {
+  return useQuery(orpc.workspace.changes.queryOptions({ input: { workspaceId } }));
+}
+
+export function compareDiffKey(workspaceId: string, path: string) {
+  return orpc.workspace.fileDiff.queryKey({ input: { workspaceId, path } });
+}
+
+/** One file against the base, as `useCompare` lists it. */
+export function useCompareDiff(workspaceId: string, path: string) {
+  return useQuery(orpc.workspace.fileDiff.queryOptions({ input: { workspaceId, path } }));
+}
+
+/** Reads the Workspace's recent commits and its comparison with the base again. */
+function invalidateHistory(queryClient: QueryClient, workspaceId: string): void {
+  const ofWorkspace = (query: { queryKey: readonly unknown[] }) =>
+    (query.queryKey[1] as { input?: { workspaceId?: string } } | undefined)?.input?.workspaceId ===
+    workspaceId;
+  for (const key of [
+    orpc.git.recentCommits.key(),
+    orpc.workspace.changes.key(),
+    orpc.workspace.fileDiff.key(),
+  ]) {
+    void queryClient.invalidateQueries({ queryKey: key, predicate: ofWorkspace });
+  }
+}
+
+/** Commits what is staged; the answered status replaces the cached one. */
+export function useCommit(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (message: string) => client.git.commit({ workspaceId, message }),
+    onSuccess: ({ status }) => applyGitStatus(queryClient, workspaceId, status),
+  });
+}
+
+/** Drafts a commit message from what is staged, in one model call. */
+export function useDraftMessage(workspaceId: string) {
+  return useMutation({
+    mutationFn: async () => (await client.git.draftMessage({ workspaceId })).message,
+  });
 }
 
 /** Reads the Workspace's open diffs again, or only those of `paths`. */

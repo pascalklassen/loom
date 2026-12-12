@@ -1,7 +1,7 @@
 // The right area's Agent panel (plan step 8.4, docs/decisions/
 // sessions-and-transcripts.md): the threads of the place.
-// - A Workspace: its Sessions, under the Workspace's own header (Check, Land,
-//   Close), which moves into the workbench with plan step 8.11. `?thread=`
+// - A Workspace: its Sessions, under the Workspace's own header (its actions
+//   are in the Changes panel, plan step 8.11). `?thread=`
 //   opens one; without it, the Workspace's current Session shows. "Threads"
 //   lists them all, "New thread" starts another in the same Worktree (plan
 //   step 8.12).
@@ -24,15 +24,15 @@ import { projectThreadsLink, threadLink } from "../chats/threads.ts";
 import { useChatSession, useTranscriptStatus } from "../chats/transcript-store.ts";
 import { ProjectCommandsForm } from "../projects/project-commands-form.tsx";
 import { useProjects } from "../projects/projects-query.ts";
-import { WorkspaceView } from "../workspaces/workspace-view.tsx";
 import { useWorkbenchPlace } from "./place.ts";
+import { WorkspaceAgent } from "./workspace-agent.tsx";
 
 export function AgentPanel() {
   const { projectId, workspaceId, threadId } = useWorkbenchPlace();
   if (workspaceId) {
     // Keyed, so moving to another Workspace starts from that Workspace's own state.
     return (
-      <WorkspaceView
+      <WorkspaceAgent
         key={workspaceId}
         workspaceId={workspaceId}
         thread={(sessionId, workspace) => (

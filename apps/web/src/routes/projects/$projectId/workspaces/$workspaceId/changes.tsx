@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
+import { panelId } from "../../../../../workbench/panel-kinds.ts";
 
 // The routed Changes page gave way to the workbench's Changes panel and diff
 // tabs (plan step 8.9): an old link opens the Workspace, and the file it named
@@ -10,7 +11,7 @@ export const Route = createFileRoute("/projects/$projectId/workspaces/$workspace
     throw redirect({
       to: "/projects/$projectId/workspaces/$workspaceId",
       params,
-      search: search.file ? { tab: `diff:${search.file}` } : {},
+      search: search.file ? { tab: panelId({ kind: "diff", path: search.file }) } : {},
       replace: true,
     });
   },

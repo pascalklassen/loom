@@ -58,11 +58,8 @@ import { useTouchScreen, useWideScreen } from "./use-wide-screen.ts";
 
 export function Workbench() {
   const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
-  const { tab, thread, panel } = useSearch({ strict: false }) as {
-    tab?: string;
-    thread?: string;
-    panel?: DockablePanel;
-  };
+  // Read through the route's `workbenchSearch`, so a malformed value is already dropped.
+  const { tab, thread, panel } = useSearch({ from: "/_workbench" });
   const place: WorkbenchPlace = {
     projectId: params.projectId ?? null,
     workspaceId: params.workspaceId ?? null,

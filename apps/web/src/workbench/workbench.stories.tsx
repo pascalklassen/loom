@@ -6,7 +6,9 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions, sampleThreads } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { monacoReady } from "../code/monaco.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { mixedStatus, seedGit } from "../git/git-samples.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { routeTree } from "../routeTree.gen.ts";
@@ -165,6 +167,45 @@ export const WithAWorkspace = meta.story({
     await expect(
       await canvas.findByRole("heading", { name: "Make the checkout faster", level: 1 }, slow),
     ).toBeVisible();
+  },
+});
+
+/**
+ * The status bar at a Workspace with a file open: its branch, how many files
+ * it changed, its latest Check, then the editor's cursor, indentation,
+ * encoding and language.
+ */
+export const TheStatusBar = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}?tab=file:src/app.ts`),
+  loaders: [async () => void (await monacoReady())],
+  beforeEach: seeded((queryClient) => {
+    const checked: Workspace = {
+      ...checkout,
+      check: {
+        id: "3c1f6a2e-9b8d-4e7c-a6f5-0d1e2c3b4a59",
+        kind: "check",
+        command: "pnpm check",
+        state: "passed",
+        exitCode: 0,
+        output: "",
+        startedAt: 1,
+        endedAt: 2,
+      },
+    };
+    queryClient.setQueryData(workspacesQuery.queryKey, [checked]);
+    queryClient.setQueryData(layoutQueryKey(checkout.id), null);
+    seedCheckoutFiles(queryClient, { workspaceId: checkout.id });
+    seedGit(queryClient, checkout.id, mixedStatus);
+  }),
+  play: async ({ canvas }) => {
+    const bar = await canvas.findByRole("contentinfo", { name: "Status" }, slow);
+    await expect(within(bar).getByTestId("changes")).toHaveTextContent("5 changes");
+    await expect(within(bar).getByTestId("check")).toHaveTextContent("Check passed");
+    const editor = await within(bar).findByTestId("editor-status", {}, slow);
+    await expect(editor).toHaveTextContent("Ln 1, Col 1");
+    await expect(editor).toHaveTextContent("UTF-8");
+    await expect(editor).toHaveTextContent("TypeScript");
+    await expect(editor).toHaveTextContent(/Spaces: \d|Tab size: \d/);
   },
 });
 

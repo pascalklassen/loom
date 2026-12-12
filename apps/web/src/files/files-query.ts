@@ -21,6 +21,14 @@ export function checkoutKey(checkout: CheckoutRef): string {
     : `project/${checkout.projectId}`;
 }
 
+/**
+ * A checkout file's model path in Monaco, which also keys its editor's status:
+ * the checkout in it keeps two checkouts' copies of a file apart.
+ */
+export function fileModelPath(checkout: CheckoutRef, path: string): string {
+  return `${checkoutKey(checkout)}/${path}`;
+}
+
 export function fileTreeKey(checkout: CheckoutRef) {
   return orpc.files.tree.queryKey({ input: { checkout } });
 }

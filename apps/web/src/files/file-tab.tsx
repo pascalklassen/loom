@@ -23,7 +23,7 @@ import { useWorkbenchPlace } from "../workbench/place.ts";
 import { keepTab } from "../workbench/tabs.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { draftKey, useDraft, useDrafts } from "./drafts.ts";
-import { checkoutKey, checkoutOf, useFile } from "./files-query.ts";
+import { checkoutKey, checkoutOf, fileModelPath, useFile } from "./files-query.ts";
 import { saveDraft } from "./save-file.ts";
 
 export function FileTab({ params }: PanelProps) {
@@ -111,7 +111,7 @@ function OpenFile({
     >
       {/* The checkout in the model's path keeps two checkouts' copies of a file apart. */}
       <FileView
-        path={`${checkoutKey(checkout)}/${path}`}
+        path={fileModelPath(checkout, path)}
         code={file.data.content ?? ""}
         contextPath={path}
       />
@@ -139,7 +139,7 @@ function WorkspaceFile({
   const api = useDockApi((state) => state.api);
   const [comparing, setComparing] = useState(false);
   const key = draftKey(workspaceId, path);
-  const model = `${checkoutKey({ workspaceId })}/${path}`;
+  const model = fileModelPath({ workspaceId }, path);
   const savable = workspace ? workspaceActions(workspace).save.allowed : false;
   // The file on disk isn't the one the draft started from: the agent (or anyone) changed it.
   const changedOnDisk = draft !== undefined && draft.base !== file.hash;

@@ -7,6 +7,7 @@ import { useDocumentTheme } from "@loom/ui/lib/document-theme";
 import { Editor, type OnMount } from "@monaco-editor/react";
 import { Suspense, use, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
+import { useReportEditorStatus } from "./editor-status.ts";
 import { useSelectionContext } from "./selection-context.ts";
 import { loomThemeNames } from "./loom-themes.ts";
 import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
@@ -44,6 +45,8 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
   const mounted = editor !== null;
   useEditorLayout(editor);
   useSelectionContext(editor, contextPath);
+  // The status bar shows where the cursor is, and how the file is set.
+  useReportEditorStatus(editor, path);
   return (
     <div
       data-code-surface="file-view"

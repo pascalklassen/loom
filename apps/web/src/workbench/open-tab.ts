@@ -9,6 +9,15 @@ import type { DockablePanel } from "../search.ts";
 import { showPanel } from "./dock.ts";
 import { useDockApi } from "./dock-api.ts";
 
+/** The Workspace the router's place is in, or null at a Project or nowhere. */
+export function workspaceIdIn(router: AnyRouter): string | null {
+  for (const match of router.state.matches) {
+    const { workspaceId } = match.params as { workspaceId?: string };
+    if (workspaceId) return workspaceId;
+  }
+  return null;
+}
+
 /** The route that renders the workbench; every place inside it shares one dockview. */
 export const workbenchRouteId = "/_workbench";
 

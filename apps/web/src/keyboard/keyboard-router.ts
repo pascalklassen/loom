@@ -1,5 +1,7 @@
-// The one app-level keyboard listener. main.tsx installs it before React
-// renders, in the capture phase, so it sees a chord before any component does.
+// The app-level keyboard listener. main.tsx installs it before React renders,
+// in the capture phase, so it sees a chord before any component does; an
+// action marked `bubble` (Esc leaving focus) is heard last instead, so a
+// dialog, a menu or an editor widget keeps its own use of the key.
 
 import { type Action, type ActionContext, actions } from "./actions.ts";
 import { type Chord, chordFromEvent, firesInTextField, isTextField } from "./chords.ts";
@@ -48,7 +50,7 @@ export function installKeyboardRouter(
     return built.table;
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const listen = (phase: "capture" | "bubble") => (event: KeyboardEvent) => {
     // An IME is composing: the keys belong to it.
     if (event.isComposing || event.defaultPrevented) return;
     if (event.target instanceof Element && event.target.closest(`[${chordRecorderAttribute}]`)) {
@@ -56,13 +58,21 @@ export function installKeyboardRouter(
     }
     const chord = chordFromEvent(event, platform);
     const action = chord === null ? undefined : table().get(chord);
-    if (!chord || !action) return;
-    if (isTextField(event.target) && !firesInTextField(chord)) return;
+    if (!chord || !action || (action.phase ?? "capture") !== phase) return;
+    // Plain keys are typing; a text field that had a use for one took it before `bubble`.
+    if (phase === "capture" && isTextField(event.target) && !firesInTextField(chord)) return;
     if (action.available && !action.available(context)) return;
     event.preventDefault();
     event.stopPropagation();
     action.run(context);
   };
-  window.addEventListener("keydown", onKeyDown, { capture: true });
-  return () => window.removeEventListener("keydown", onKeyDown, { capture: true });
+  // Most actions go first; a `bubble` one only hears a key nothing on the page took.
+  const early = listen("capture");
+  const late = listen("bubble");
+  window.addEventListener("keydown", early, { capture: true });
+  window.addEventListener("keydown", late);
+  return () => {
+    window.removeEventListener("keydown", early, { capture: true });
+    window.removeEventListener("keydown", late);
+  };
 }

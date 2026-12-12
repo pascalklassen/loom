@@ -2,6 +2,7 @@
 // under a name, restore a named one on this Workspace, delete one, or go back
 // to the default layout (docs/STYLEGUIDE.md, A way back out). The server
 // keeps named layouts; restoring one never touches drafts (`workbench.tsx`).
+// The palette offers the same commands (`layout-commands.ts`).
 
 import type { WorkbenchLayout } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -27,6 +28,7 @@ import {
 import { Input } from "@loom/ui/components/input";
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
+import { useLayoutCommands } from "./layout-commands.ts";
 import { useNamedLayoutChanges, useNamedLayouts } from "./layout-query.ts";
 
 export interface LayoutMenuProps {
@@ -39,7 +41,9 @@ export interface LayoutMenuProps {
 export function LayoutMenu({ current, restore }: LayoutMenuProps) {
   const named = useNamedLayouts() ?? [];
   const { remove } = useNamedLayoutChanges();
-  const [saving, setSaving] = useState(false);
+  // The palette's "Save the layout…" opens the same dialog.
+  const saving = useLayoutCommands((state) => state.saving);
+  const setSaving = useLayoutCommands((state) => state.setSaving);
   return (
     <>
       <DropdownMenu>

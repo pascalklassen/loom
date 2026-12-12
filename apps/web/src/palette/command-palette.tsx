@@ -1,4 +1,5 @@
-// Mod+K: every place and every available action, searchable.
+// Mod+K (Relay's palette): every place, the files and changes of the checkout
+// the person is in, the panels, and every workbench command, searchable.
 
 import { Kbd } from "@loom/ui/components/kbd";
 import {
@@ -11,20 +12,28 @@ import {
   CommandList,
   CommandShortcut,
 } from "@loom/ui/components/command";
-import { useRouter } from "@tanstack/react-router";
-import { type Action, actions } from "../keyboard/actions.ts";
+import { useParams, useRouter } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { type Action, actionGroups, actions } from "../keyboard/actions.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
 import { useSessions } from "../chats/sessions-query.ts";
+import { checkoutOf, useFileTree } from "../files/files-query.ts";
+import { sidePaths, useGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
-import { useQuery } from "@tanstack/react-query";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { useLayoutCommands } from "../workbench/layout-commands.ts";
+import { useNamedLayouts } from "../workbench/layout-query.ts";
 import { openPanelHere, openTab } from "../workbench/open-tab.ts";
+import { fileTabOf, panelId, panelTitle } from "../workbench/panel-kinds.ts";
+import type { WorkbenchPlace } from "../workbench/place.ts";
 import { usePaletteStore } from "./palette-store.ts";
 import { allPlaces } from "./places.ts";
 
-const actionGroups = ["View", "Theme"] as const;
+/** How many files a search lists at most; typing more narrows them. */
+export const filesShown = 50;
 
 export function CommandPalette() {
   const open = usePaletteStore((state) => state.open);
@@ -34,11 +43,20 @@ export function CommandPalette() {
   const sessions = useSessions() ?? [];
   const workspaces = useQuery(workspacesQuery).data ?? [];
   const keybindings = useSettings()?.keybindings ?? noOverrides;
+  const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
+  const here: WorkbenchPlace = {
+    projectId: params.projectId ?? null,
+    workspaceId: params.workspaceId ?? null,
+    threadId: null,
+  };
+  const [search, setSearch] = useState("");
+  // What the person chose, run once the palette has closed and focus is back,
+  // so an action that moves focus (into a group, a dialog) keeps it there.
+  const chosen = useRef<(() => void) | null>(null);
 
-  // Close first, so focus returns before the action moves it.
   const choose = (run: () => void) => {
+    chosen.current = run;
     setOpen(false);
-    run();
   };
 
   const available = (action: Action) =>
@@ -47,12 +65,26 @@ export function CommandPalette() {
   return (
     <CommandDialog
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setSearch("");
+      }}
+      onCloseAutoFocus={() => {
+        const run = chosen.current;
+        chosen.current = null;
+        setSearch("");
+        // After the dialog has put focus back where it was.
+        if (run) queueMicrotask(run);
+      }}
       title="Search places and actions"
       description="Type to filter; Enter goes there or runs it."
     >
       <Command>
-        <CommandInput placeholder="Search places and actions" />
+        <CommandInput
+          placeholder="Search places, files and actions"
+          value={search}
+          onValueChange={setSearch}
+        />
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Places">
@@ -81,6 +113,14 @@ export function CommandPalette() {
               </CommandItem>
             ))}
           </CommandGroup>
+          {/* A checkout's files are many: they're listed once the person types. */}
+          {open && search.trim() !== "" && (
+            <CheckoutEntries
+              place={here}
+              search={search.trim()}
+              onOpen={(tab) => choose(() => openTab(router, tab))}
+            />
+          )}
           {actionGroups.map((group) => {
             const shown = actions.filter((action) => action.group === group && available(action));
             if (shown.length === 0) return null;
@@ -97,6 +137,7 @@ export function CommandPalette() {
                     <Shortcut actionId={action.id} overrides={keybindings} />
                   </CommandItem>
                 ))}
+                {group === "Layout" && <NamedLayouts onRestore={(restore) => choose(restore)} />}
               </CommandGroup>
             );
           })}
@@ -107,6 +148,111 @@ export function CommandPalette() {
 }
 
 const noOverrides: Keybindings = {};
+
+/**
+ * The files of the checkout the person is in that match the search (its
+ * letters in order, as the palette matches), and the changes of a
+ * Workspace's files, each opening its tab.
+ */
+function CheckoutEntries({
+  place,
+  search,
+  onOpen,
+}: {
+  place: WorkbenchPlace;
+  search: string;
+  onOpen: (tab: string) => void;
+}) {
+  const checkout = checkoutOf(place);
+  const paths = useFileTree(checkout).data?.paths ?? [];
+  const status = useGitStatus(place.workspaceId).data;
+  if (!checkout) return null;
+  const matches = inOrder(search);
+  const files = paths.filter(matches).slice(0, filesShown);
+  const changed = [
+    ...new Set([...sidePaths(status, "unstaged"), ...sidePaths(status, "staged")]),
+  ].filter(matches);
+  return (
+    <>
+      {files.length > 0 && (
+        <CommandGroup heading="Files">
+          {files.map((path) => {
+            const tab = panelId(fileTabOf(path));
+            return (
+              <CommandItem key={tab} value={tab} keywords={[path]} onSelect={() => onOpen(tab)}>
+                <span>{basename(path)}</span>
+                {path.includes("/") && (
+                  <span className="truncate text-row text-muted-foreground">{folderOf(path)}</span>
+                )}
+              </CommandItem>
+            );
+          })}
+        </CommandGroup>
+      )}
+      {changed.length > 0 && (
+        <CommandGroup heading="Changes">
+          {changed.map((path) => {
+            const params = { kind: "diff", path } as const;
+            const tab = panelId(params);
+            return (
+              <CommandItem
+                key={tab}
+                value={tab}
+                keywords={[path, "diff", "review", "changes"]}
+                onSelect={() => onOpen(tab)}
+              >
+                <span>{panelTitle(params)}</span>
+                {path.includes("/") && (
+                  <span className="truncate text-row text-muted-foreground">{folderOf(path)}</span>
+                )}
+              </CommandItem>
+            );
+          })}
+        </CommandGroup>
+      )}
+    </>
+  );
+}
+
+/** "Restore the layout <name>" for each named layout, while a wide workbench shows. */
+function NamedLayouts({ onRestore }: { onRestore: (restore: () => void) => void }) {
+  const commands = useLayoutCommands((state) => state.commands);
+  const named = useNamedLayouts() ?? [];
+  if (!commands) return null;
+  return named.map(({ name, layout }) => (
+    <CommandItem
+      key={name}
+      value={`layout.restore:${name}`}
+      keywords={[`Restore the layout ${name}`, "named layout", "arrangement"]}
+      onSelect={() => onRestore(() => commands.restore(layout))}
+    >
+      <span>Restore the layout {name}</span>
+    </CommandItem>
+  ));
+}
+
+/** Whether a path holds the search's letters in order, ignoring case and spaces. */
+function inOrder(search: string): (path: string) => boolean {
+  const letters = search.toLowerCase().replaceAll(/\s+/g, "");
+  return (path) => {
+    const text = path.toLowerCase();
+    let at = 0;
+    for (const letter of letters) {
+      at = text.indexOf(letter, at);
+      if (at === -1) return false;
+      at += 1;
+    }
+    return true;
+  };
+}
+
+function basename(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+function folderOf(path: string): string {
+  return path.slice(0, path.lastIndexOf("/"));
+}
 
 function Shortcut({ actionId, overrides }: { actionId: string; overrides: Keybindings }) {
   const label = shortcutLabel(actionId, overrides);

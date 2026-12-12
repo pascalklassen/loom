@@ -66,6 +66,103 @@ export function joinNeighbour(api: DockviewApi, group: DockviewGroupPanel, side:
   if (target) group.api.moveTo({ group: target, position: "center" });
 }
 
+/**
+ * The groups the keyboard moves between, in reading order (left to right,
+ * then top to bottom): the ones on screen that hold something, or, with
+ * `tabsOnly`, the ones a tab can join. In focus, only the focused group.
+ */
+export function groupsInOrder(
+  api: DockviewApi,
+  { tabsOnly = false }: { tabsOnly?: boolean } = {},
+): DockviewGroupPanel[] {
+  const focused = api.groups.find(isFocused);
+  if (focused) return [focused];
+  return api.groups
+    .filter((group) => group.api.isVisible)
+    .filter((group) => (tabsOnly ? !group.header.hidden : group.panels.length > 0))
+    .map((group) => ({ group, box: group.element.getBoundingClientRect() }))
+    .toSorted((a, b) => a.box.left - b.box.left || a.box.top - b.box.top)
+    .map(({ group }) => group);
+}
+
+/** The group `by` places after `group` in reading order, wrapping; undefined when there is no other. */
+function groupBeside(
+  groups: readonly DockviewGroupPanel[],
+  group: DockviewGroupPanel | undefined,
+  by: -1 | 1,
+): DockviewGroupPanel | undefined {
+  const at = group ? groups.indexOf(group) : -1;
+  if (at === -1) return by === 1 ? groups[0] : groups.at(-1);
+  const next = groups[(at + by + groups.length) % groups.length];
+  return next === group ? undefined : next;
+}
+
+/** Moves the keyboard to the next or previous group, as a click in it would. */
+export function focusGroupBy(api: DockviewApi, by: -1 | 1): void {
+  const next = groupBeside(groupsInOrder(api), api.activeGroup, by);
+  if (next) focusInside(next);
+}
+
+/** Shows the next or previous tab of the tab's group, wrapping, as a click on it would. */
+export function showTabBy(panel: IDockviewPanel, by: -1 | 1): void {
+  const panels = panel.group.panels;
+  if (panels.length < 2) return;
+  const next = panels[(panels.indexOf(panel) + by + panels.length) % panels.length];
+  if (!next) return;
+  next.api.setActive();
+  focusInside(next.group);
+}
+
+/** Moves a tab into the next or previous group a tab can join, as a drop on its centre does. */
+export function moveTabToGroupBy(api: DockviewApi, panel: IDockviewPanel, by: -1 | 1): void {
+  const target = groupBeside(groupsInOrder(api, { tabsOnly: true }), panel.group, by);
+  if (!target) return;
+  joinGroup(panel, target);
+  panel.api.setActive();
+  focusInside(target);
+}
+
+/** Whether `moveTabToGroupBy` has somewhere to go. */
+export function canMoveTabToGroup(api: DockviewApi, panel: IDockviewPanel): boolean {
+  return groupsInOrder(api, { tabsOnly: true }).some((group) => group !== panel.group);
+}
+
+const focusable = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "textarea:not([disabled])",
+  "select:not([disabled])",
+  '[tabindex]:not([tabindex="-1"])',
+].join(",");
+
+/**
+ * Makes a group the active one and puts the keyboard in it: on the first
+ * thing its shown panel lets the keyboard reach (an editor, a list), else on
+ * its active tab.
+ */
+export function focusInside(group: DockviewGroupPanel): void {
+  group.api.setActive();
+  const content = group.element.querySelector(".dv-content-container");
+  const target =
+    content?.querySelector<HTMLElement>(focusable) ??
+    group.element.querySelector<HTMLElement>(".dv-tab.dv-active-tab");
+  target?.focus();
+}
+
+/** A step of resizing a group from the keyboard, in pixels. */
+export const resizeStep = 48;
+
+/** Makes a group wider or narrower (`width`), or taller or shorter (`height`), as dragging its divider does. */
+export function resizeGroup(
+  group: DockviewGroupPanel,
+  along: "width" | "height",
+  by: number,
+): void {
+  const now = along === "width" ? group.api.width : group.api.height;
+  group.api.setSize({ [along]: Math.max(0, now + by) });
+}
+
 /** Whether a group fills the workbench alone. */
 export function isFocused(group: DockviewGroupPanel): boolean {
   return group.api.isMaximized();

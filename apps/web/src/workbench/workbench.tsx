@@ -33,7 +33,7 @@ import {
   toggleArea,
 } from "./dock.ts";
 import { useDockApi } from "./dock-api.ts";
-import { equalizeAt, leaveFocus } from "./docking.ts";
+import { equalizeAt } from "./docking.ts";
 import {
   acceptUnhandledDrag,
   dropIntoLayout,
@@ -42,6 +42,7 @@ import {
   markTabDrag,
 } from "./drops.ts";
 import { GroupActions, GroupGrip } from "./group-header.tsx";
+import { type LayoutCommands, useLayoutCommands } from "./layout-commands.ts";
 import { LayoutMenu } from "./layout-menu.tsx";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
 import { editsFile, isTab, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
@@ -257,17 +258,6 @@ function WideWorkbench({
     };
   }, [api]);
 
-  // Esc leaves focus, once a dialog, menu or editor widget hasn't taken it.
-  useEffect(() => {
-    if (!api) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (leaveFocus(api)) event.preventDefault();
-    };
-    addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [api]);
-
   /**
    * Restores a named layout, or the default one (null), on the place shown.
    * The restore itself isn't saved back as the person's change (`applying`);
@@ -305,6 +295,26 @@ function WideWorkbench({
       setShown(areasShown(api));
     },
   };
+
+  // The palette and the keyboard reach the layout menu and the area toggles through the store.
+  const commands = useRef<LayoutCommands>({ restore: () => {}, toggleArea: () => {} });
+  useEffect(() => {
+    commands.current.restore = restoreLayout;
+    commands.current.toggleArea = areas.toggle;
+  });
+  useEffect(() => {
+    const own = commands.current;
+    const mine: LayoutCommands = {
+      restore: (layout) => own.restore(layout),
+      toggleArea: (area) => own.toggleArea(area),
+    };
+    useLayoutCommands.getState().setCommands(mine);
+    return () => {
+      if (useLayoutCommands.getState().commands === mine) {
+        useLayoutCommands.getState().setCommands(null);
+      }
+    };
+  }, []);
 
   return (
     <div className="flex h-svh flex-col overflow-hidden bg-chrome">

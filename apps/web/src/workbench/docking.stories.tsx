@@ -523,3 +523,140 @@ export const SavingALayout = meta.story({
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
   },
 });
+
+/** Presses a chord with Alt (and Shift) held; `key` names the key by position, e.g. `[BracketRight]`. */
+async function alt(key: string, shift = false) {
+  await userEvent.keyboard(shift ? `{Alt>}{Shift>}${key}{/Shift}{/Alt}` : `{Alt>}${key}{/Alt}`);
+}
+
+/** Whether the keyboard is inside a group. */
+const holdsFocus = (group: HTMLElement) => group.contains(group.ownerDocument.activeElement);
+
+/**
+ * Relay's tab keys: Alt ] and Alt [ show the next and previous tab (wrapping),
+ * Shift Alt [ moves the tab left as a drop between tabs does, and Alt W
+ * closes it.
+ */
+export const TabsFromTheKeyboard = meta.story({
+  ...appAt(at),
+  beforeEach: arranged([
+    {
+      id: "main",
+      files: ["README.md", "docs/decisions/ui-and-editor.md", ".gitignore"],
+      size: 640,
+    },
+  ]),
+  play: async ({ canvasElement }) => {
+    const main = await groupOf(canvasElement, "README.md");
+    await editorReady(main);
+    within(main).getByRole("tab", { name: "README.md" }).focus();
+
+    await alt("[BracketRight]");
+    await waitFor(() =>
+      expect(within(main).getByRole("tab", { name: "ui-and-editor.md" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+    await expect(holdsFocus(main)).toBe(true);
+    await alt("[BracketLeft]");
+    await alt("[BracketLeft]");
+    await waitFor(() =>
+      expect(within(main).getByRole("tab", { name: ".gitignore" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
+    );
+
+    await alt("[BracketLeft]", true);
+    await waitFor(() =>
+      expect(tabsIn(main)).toEqual(["README.md", ".gitignore", "ui-and-editor.md"]),
+    );
+
+    await alt("w");
+    await waitFor(() => expect(tabsIn(main)).toEqual(["README.md", "ui-and-editor.md"]));
+  },
+});
+
+/**
+ * Alt \ splits the tab off to the right, Shift Alt , moves it back into the
+ * previous group as a drop on its centre does, Shift Alt \ splits it down,
+ * and Alt , and Alt . move the keyboard between groups.
+ */
+export const SplittingFromTheKeyboard = meta.story({
+  ...appAt(at),
+  beforeEach: arranged([
+    { id: "main", files: ["README.md", "docs/decisions/ui-and-editor.md"], size: 640 },
+  ]),
+  play: async ({ canvasElement }) => {
+    const main = await groupOf(canvasElement, "README.md");
+    await editorReady(main);
+    within(main).getByRole("tab", { name: "README.md" }).focus();
+
+    await alt("[Backslash]");
+    const right = await groupOf(canvasElement, "README.md");
+    const left = await groupOf(canvasElement, "ui-and-editor.md");
+    await expect(right).not.toBe(left);
+    await expect(tabsIn(right)).toEqual(["README.md"]);
+    await expect(right.getBoundingClientRect().left).toBeGreaterThan(
+      left.getBoundingClientRect().left,
+    );
+
+    await alt("[Comma]", true);
+    const joined = await groupOf(canvasElement, "README.md");
+    await waitFor(() => expect(tabsIn(joined)).toEqual(["ui-and-editor.md", "README.md"]));
+
+    await alt("[Backslash]", true);
+    await waitFor(async () => {
+      const below = await groupOf(canvasElement, "README.md");
+      const above = await groupOf(canvasElement, "ui-and-editor.md");
+      expect(below.getBoundingClientRect().top).toBeGreaterThan(above.getBoundingClientRect().top);
+    });
+    const below = await groupOf(canvasElement, "README.md");
+    const above = await groupOf(canvasElement, "ui-and-editor.md");
+
+    await alt("[Comma]");
+    await waitFor(() => expect(holdsFocus(above)).toBe(true));
+    await alt("[Period]");
+    await waitFor(() => expect(holdsFocus(below)).toBe(true));
+  },
+});
+
+/** Alt E and Alt G bring the Files and Changes panels back; Alt N and Alt P do nothing yet. */
+export const PanelsFromTheKeyboard = meta.story({
+  ...appAt(at),
+  beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }]),
+  play: async ({ canvas, canvasElement }) => {
+    await groupOf(canvasElement, "README.md");
+    await expect(canvas.queryByRole("tab", { name: "Files" })).toBeNull();
+    await alt("e");
+    await expect(await canvas.findByRole("tab", { name: "Files" }, slow)).toBeVisible();
+    await alt("g");
+    await waitFor(() =>
+      expect(canvas.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true"),
+    );
+    await alt("n");
+    await alt("p");
+    await expect(canvas.queryByRole("tab", { name: "Note" })).toBeNull();
+    await expect(canvas.queryByRole("tab", { name: "Preview" })).toBeNull();
+  },
+});
+
+/** Alt W on a tab with unsaved changes asks first, as its close mark does. */
+export const ClosingADraftFromTheKeyboard = meta.story({
+  ...appAt(`${at}?tab=file:src/app.ts`),
+  beforeEach: (context) => {
+    arranged([{ id: "main", files: ["README.md", "src/app.ts"], size: 640 }])(context);
+    useDrafts.getState().edit(draftKey(busy.id, "src/app.ts"), draftText, "0".repeat(64));
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const tab = await canvas.findByRole("tab", { name: "app.ts" }, slow);
+    await waitFor(() => expect(tab).toHaveAttribute("aria-selected", "true"));
+    tab.focus();
+    await alt("w");
+    const asking = await body.findByRole("dialog", { name: "Save your changes to app.ts?" });
+    await userEvent.click(within(asking).getByRole("button", { name: "Cancel" }));
+    await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
+  },
+});

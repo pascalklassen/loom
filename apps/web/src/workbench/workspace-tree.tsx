@@ -15,7 +15,6 @@ import {
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, FolderPlus, Plus } from "lucide-react";
-import { useState } from "react";
 import { NewWorkspaceComposer } from "../chats/composer.tsx";
 import { useSessions } from "../chats/sessions-query.ts";
 import { AddProjectForm } from "../projects/add-project-form.tsx";
@@ -28,8 +27,12 @@ import { useTreeStore } from "./tree-store.ts";
 
 export function WorkspaceTree() {
   const projects = useProjects();
-  const [adding, setAdding] = useState(false);
-  const [startingIn, setStartingIn] = useState<Project | null>(null);
+  // In the store, so the palette's "Add a Project" and "New workspace" open them too.
+  const adding = useTreeStore((state) => state.adding);
+  const setAdding = useTreeStore((state) => state.setAdding);
+  const startingInId = useTreeStore((state) => state.startingIn);
+  const setStartingIn = useTreeStore((state) => state.setStartingIn);
+  const startingIn = projects?.find((project) => project.id === startingInId) ?? null;
   const navigate = useNavigate();
 
   return (
@@ -60,7 +63,11 @@ export function WorkspaceTree() {
         ) : (
           <ul className="flex flex-col gap-0.5">
             {projects.map((project) => (
-              <ProjectNode key={project.id} project={project} onStart={setStartingIn} />
+              <ProjectNode
+                key={project.id}
+                project={project}
+                onStart={(started) => setStartingIn(started.id)}
+              />
             ))}
           </ul>
         )}

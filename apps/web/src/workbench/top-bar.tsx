@@ -26,10 +26,10 @@ import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { openPanelHere, openTab } from "./open-tab.ts";
-import type { Area } from "./panel-kinds.ts";
+import type { ToggledArea } from "./layout-commands.ts";
 import type { WorkbenchPlace } from "./place.ts";
 
-export type ToggledArea = Exclude<Area, "main">;
+export type { ToggledArea };
 
 export interface AreaToggles {
   shown: Record<ToggledArea, boolean>;

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { expect, test } from "vitest";
-import { actions } from "./actions.ts";
-import { shortcutTable } from "./keyboard-router.ts";
+import type { DockviewApi } from "dockview-react";
+import { beforeEach, describe, expect, test } from "vitest";
+import { useDockApi } from "../workbench/dock-api.ts";
+import { type ActionContext, actions, reservedChords } from "./actions.ts";
+import { installKeyboardRouter, shortcutTable } from "./keyboard-router.ts";
 import type { Platform } from "./platform.ts";
 
 test("action ids are unique", () => {
@@ -29,4 +31,98 @@ test("an empty override leaves an action without a shortcut", () => {
   const table = shortcutTable("mac", { "palette.toggle": [] });
   expect(table.get("Mod+K")).toBeUndefined();
   expect(table.get("Mod+Comma")?.id).toBe("go.settings");
+});
+
+// Relay's shortcut table (docs/decisions/ui-and-editor.md, Keyboard): these
+// chords are the defaults, and win over anything that had them before.
+const relay: Record<string, string> = {
+  "Mod+K": "palette.toggle",
+  "Alt+E": "view.files",
+  "Alt+G": "view.changes",
+  "Alt+A": "view.agent",
+  "Alt+BracketLeft": "tab.previous",
+  "Alt+BracketRight": "tab.next",
+  "Alt+W": "tab.close",
+  "Alt+Backslash": "tab.splitRight",
+  "Alt+Shift+Backslash": "tab.splitDown",
+  "Alt+F": "view.focusGroup",
+  Escape: "view.leaveFocus",
+  "Mod+S": "file.save",
+};
+
+test.each<Platform>(["mac", "windows", "linux"])(
+  "Relay's chords are the defaults on %s",
+  (platform) => {
+    const table = shortcutTable(platform);
+    for (const [chord, id] of Object.entries(relay))
+      expect([chord, table.get(chord)?.id]).toEqual([chord, id]);
+  },
+);
+
+test("Alt+N and Alt+P stay free for Note and Preview", () => {
+  for (const platform of ["mac", "windows", "linux"] as const) {
+    const table = shortcutTable(platform);
+    for (const chord of reservedChords) expect(table.get(chord)).toBeUndefined();
+  }
+  expect(reservedChords).toEqual(["Alt+N", "Alt+P"]);
+});
+
+test("moving focus between groups and moving a tab to another group have keys", () => {
+  const table = shortcutTable("windows");
+  expect(table.get("Alt+Period")?.id).toBe("group.next");
+  expect(table.get("Alt+Comma")?.id).toBe("group.previous");
+  expect(table.get("Alt+Shift+Period")?.id).toBe("tab.toNextGroup");
+  expect(table.get("Alt+Shift+Comma")?.id).toBe("tab.toPreviousGroup");
+  expect(table.get("Alt+Shift+BracketLeft")?.id).toBe("tab.moveLeft");
+  expect(table.get("Alt+Shift+BracketRight")?.id).toBe("tab.moveRight");
+});
+
+/** Esc, as a key press on `target`. */
+const pressEscape = (target: EventTarget) =>
+  target.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "Escape",
+      code: "Escape",
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+
+describe("Esc leaves focus", () => {
+  // The workbench in focus mode, as far as the action sees it.
+  let left = 0;
+  beforeEach(() => {
+    left = 0;
+    const api = { hasMaximizedGroup: () => true, exitMaximizedGroup: () => (left += 1) };
+    useDockApi.setState({ api: api as unknown as DockviewApi });
+    return () => useDockApi.setState({ api: null });
+  });
+
+  test("when nothing on the page took the key", () => {
+    const uninstall = installKeyboardRouter({} as ActionContext, "windows");
+    pressEscape(document.body);
+    uninstall();
+    expect(left).toBe(1);
+  });
+
+  test("from an editor that had no use for it", () => {
+    const editor = document.createElement("textarea");
+    document.body.append(editor);
+    const uninstall = installKeyboardRouter({} as ActionContext, "windows");
+    pressEscape(editor);
+    uninstall();
+    editor.remove();
+    expect(left).toBe(1);
+  });
+
+  test("not when a dialog or a menu closed on it first", () => {
+    const menu = document.createElement("div");
+    document.body.append(menu);
+    menu.addEventListener("keydown", (event) => event.preventDefault());
+    const uninstall = installKeyboardRouter({} as ActionContext, "windows");
+    pressEscape(menu);
+    uninstall();
+    menu.remove();
+    expect(left).toBe(0);
+  });
 });

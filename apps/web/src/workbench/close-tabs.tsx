@@ -1,7 +1,8 @@
 // Closing tabs (docs/STYLEGUIDE.md, A way back out): a tab whose file has a
 // draft asks Save, Don't save or Cancel before it closes, and Cancel is the
-// default. Every close the person asks for goes through `useCloseTabs`: the
-// close mark, the tab menu, and Delete on a focused tab.
+// default. Every close the person asks for goes through `useCloseTabs` (or
+// `closeTabs` outside React): the close mark, the tab menu, Delete on a
+// focused tab, and Alt W.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -65,7 +66,7 @@ export function useCloseTabs(): (panels: readonly IDockviewPanel[]) => Promise<v
   );
 }
 
-async function closeTabs(
+export async function closeTabs(
   panels: readonly IDockviewPanel[],
   workspaceId: string | null,
   queryClient: QueryClient,

@@ -98,7 +98,11 @@ function WorkspaceChanges({ workspace }: { workspace: Workspace }) {
           Couldn't change what is staged. {staging.error.message}
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-auto pb-2">
+      {/* Focusable, so the keyboard can scroll it when a short panel holds only a note. */}
+      <div
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-auto pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
         {status.isPending ? (
           <Note busy>Reading the changes…</Note>
         ) : status.isError ? (

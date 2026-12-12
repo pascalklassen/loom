@@ -66,7 +66,10 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     applied: "",
     /** The place and tab last opened from the URL. */
     opened: "",
+    /** True while a layout is restored, and until dockview has reported it. */
     applying: false,
+    /** The container's size at the last layout change: a change of it is the window's, not the person's. */
+    size: "",
   });
   useEffect(() => {
     current.current.key = key;
@@ -94,7 +97,8 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
       try {
         restore(api, stored?.dockview);
       } finally {
-        state.applying = false;
+        // dockview reports the restore in a microtask; what follows is the person's.
+        setTimeout(() => (state.applying = false));
       }
       state.applied = key;
       setAppliedKey(key);
@@ -135,8 +139,13 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
           dropEmptyGroups(api);
         });
       }),
-      api.onDidLayoutChange(() => {
+      api.onDidLayoutChange(({ reasons }) => {
         setShown(areasShown(api));
+        const size = `${api.width}x${api.height}`;
+        const resized = size !== state.size;
+        state.size = size;
+        // Only the person's changes are saved: not a restore, nor the window resizing it.
+        if (resized && [...reasons].every((reason) => reason === "geometry")) return;
         if (state.applying || state.applied !== state.key || !state.workspaceId) return;
         const layout = storedLayoutOf(api.toJSON());
         if (layout) save(state.workspaceId, layout);

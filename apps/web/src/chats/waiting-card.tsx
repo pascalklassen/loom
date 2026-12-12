@@ -36,12 +36,25 @@ function useAnswer() {
   });
 }
 
-export function WaitingCard({ sessionId, row }: { sessionId: string; row: WaitingRow }) {
+export function WaitingCard({
+  sessionId,
+  row,
+  of,
+}: {
+  sessionId: string;
+  row: WaitingRow;
+  /**
+   * The Session's title, where cards of several Sessions show together (the
+   * Needs-you inbox beside a thread): each card's region is then named apart.
+   */
+  of?: string;
+}) {
   const { point } = row;
   const open = !row.answered && !row.withdrawn;
+  const kind = point.kind === "approval" ? "Approval" : "Question";
   return (
     <section
-      aria-label={point.kind === "approval" ? "Approval" : "Question"}
+      aria-label={of ? `${kind} for ${of}` : kind}
       className={cn(
         "flex flex-col gap-3 rounded-lg border p-3 text-row",
         open ? "border-ring" : "text-muted-foreground",

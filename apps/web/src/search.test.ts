@@ -32,3 +32,15 @@ test("the workbench's thread names a Session and drops anything else", () => {
   expect(workbenchSearch.parse({ thread: "" })).toEqual({ tab: undefined, thread: undefined });
   expect(workbenchSearch.parse({ thread: 7 })).toEqual({ tab: undefined, thread: undefined });
 });
+
+test("the workbench's panel names a dockable panel and drops anything else", () => {
+  expect(workbenchSearch.parse({ panel: "inbox" })).toEqual({ panel: "inbox" });
+  expect(workbenchSearch.parse({ panel: "agent", tab: "settings" })).toEqual({
+    panel: "agent",
+    tab: "settings",
+  });
+  // A tab is named by `tab`, never by `panel`.
+  expect(workbenchSearch.parse({ panel: "settings" })).toEqual({ panel: undefined });
+  expect(workbenchSearch.parse({ panel: "file" })).toEqual({ panel: undefined });
+  expect(workbenchSearch.parse({ panel: "nothing" })).toEqual({ panel: undefined });
+});

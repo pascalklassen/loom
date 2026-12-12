@@ -1,5 +1,6 @@
-// Plan step 6.7: on a phone's screen, "Needs you" lists what waits on the
-// person across Projects, and a Waiting point is answered there with a thumb.
+// Plan steps 6.7 and 8.5: on a phone's screen, the Needs-you inbox lists what
+// waits on the person across Projects, and a Waiting point is answered there
+// with a thumb.
 
 import type { Page } from "@playwright/test";
 import {
@@ -36,29 +37,36 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
   const { browser, tab } = await openBrowserTab(app, phone);
   try {
     // No docked areas: the workspace tree sits behind a menu button, and the
-    // top bar leads to Needs you.
+    // top bar opens the Needs-you inbox as the column.
     await expect(tab.getByRole("button", { name: "Workspaces" })).toBeVisible();
     await expect(tab.getByRole("group", { name: "Areas" })).toHaveCount(0);
-    await tab.getByRole("link", { name: "Needs you (1 waiting)" }).tap();
-    await expect(tab).toHaveURL(/\/needs-you$/);
+    await tab.getByRole("button", { name: "Needs you (1 waiting)" }).tap();
+    await expect(tab).toHaveURL(/[?&]panel=inbox/);
 
-    const waiting = tab.getByRole("region", { name: "Waiting for you" });
+    // Only what waits is listed: the working Chat isn't.
+    const waiting = tab.getByRole("list", { name: "Waiting for you" });
+    await expect(waiting.getByRole("article")).toHaveCount(1);
     const shop = waiting.getByRole("article", { name: "approve the write" });
     await expect(shop.getByRole("link")).toContainText("shop");
-    await expect(tab.getByRole("region", { name: "Working" }).getByRole("link")).toContainText(
-      "hang on",
-    );
 
     const allow = shop
-      .getByRole("region", { name: "Approval" })
+      .getByRole("region", { name: "Approval for approve the write" })
       .getByRole("button", { name: "Allow", exact: true });
     const box = await allow.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
     await allow.tap();
-    // The card stays, with its outcome, while the Session finishes.
+    // The card stays a moment, with its outcome, while the Session finishes.
     await expect(shop.getByRole("status")).toHaveText("Allow. Answered in a browser.");
+
+    // Its thread opens in place of the inbox, and fits the screen too.
+    await shop.getByRole("link").tap();
+    await expect(tab).toHaveURL(openThread);
+    await expect(tab).not.toHaveURL(/[?&]panel=/);
+    await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
+    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+
     // The desktop shows the same answer.
     await selectProject(window, "shop");
     await window
@@ -68,13 +76,7 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
     await expect(
       window.getByRole("log", { name: "Transcript" }).getByRole("region", { name: "Approval" }),
     ).toContainText("Answered in a browser");
-    await expect(tab.getByRole("link", { name: /^Needs you/ })).toHaveText("Needs you");
-
-    // The Chat itself fits the screen too.
-    await shop.getByRole("link").tap();
-    await expect(tab).toHaveURL(openThread);
-    await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
-    expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
+    await expect(tab.getByRole("button", { name: /^Needs you/ })).toHaveAccessibleName("Needs you");
 
     // In the workbench the workspace tree opens in a drawer, which a link closes.
     await tab.getByRole("banner").getByRole("link", { name: "Loom", exact: true }).tap();
@@ -135,7 +137,9 @@ test("a page opened from outside the site, as the installed app's icon does, ope
     await tab.goto("about:blank");
     await tab.setContent(`<a href="${target}">Loom</a>`);
     await tab.getByRole("link", { name: "Loom" }).tap();
+    // The old Needs-you address opens the inbox in the workbench.
     await expect(tab.getByRole("heading", { name: "Needs you", level: 1 })).toBeVisible();
+    await expect(tab).toHaveURL(/\/\?panel=inbox$/);
 
     // A browser that isn't signed in still hears so.
     const stranger = await (await browser.newContext(phone)).newPage();

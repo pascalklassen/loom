@@ -1,7 +1,11 @@
 // Opening a tab is a navigation: the URL names the active tab
 // (docs/decisions/frontend-state.md), and the workbench opens what it names.
+// A dockable panel a link asks for (`?panel=inbox`) is named the same way.
 
 import type { AnyRouter } from "@tanstack/react-router";
+import type { DockablePanel } from "../search.ts";
+import { showPanel } from "./dock.ts";
+import { useDockApi } from "./dock-api.ts";
 
 /** The route that renders the workbench; every place inside it shares one dockview. */
 export const workbenchRouteId = "/_workbench";
@@ -17,5 +21,22 @@ export function openTab(router: AnyRouter, tab: string): void {
     inWorkbench
       ? { to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, tab }) }
       : { to: "/", search: { tab } },
+  );
+}
+
+/**
+ * Shows a dockable panel (`inbox`) where the person is, and names it in the
+ * URL (`?panel=`) so a reload or a link keeps it. A wide workbench shows it at
+ * once, even when the URL named it already and the person had closed it.
+ * Outside the workbench it opens the workbench with nothing chosen.
+ */
+export function openPanelHere(router: AnyRouter, panel: DockablePanel): void {
+  const api = useDockApi.getState().api;
+  if (api) showPanel(api, panel);
+  const inWorkbench = router.state.matches.some((match) => match.routeId === workbenchRouteId);
+  void router.navigate(
+    inWorkbench
+      ? { to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, panel }) }
+      : { to: "/", search: { panel } },
   );
 }

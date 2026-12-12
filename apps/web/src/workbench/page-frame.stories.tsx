@@ -23,13 +23,6 @@ export const Projects = meta.story({
   },
 });
 
-export const NeedsYou = meta.story({
-  ...pageAt("/needs-you/"),
-  play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("heading", { name: "Needs you", level: 1 })).toBeVisible();
-  },
-});
-
 export const NotFound = meta.story({
   ...pageAt("/nowhere"),
   play: async ({ canvas }) => {

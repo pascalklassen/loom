@@ -5,6 +5,7 @@
 import type { NavigateOptions } from "@tanstack/react-router";
 import { workspaceStateFacts, type Project, type Session, type Workspace } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
+import type { DockablePanel } from "../search.ts";
 
 type RoutePath = keyof FileRoutesByTo;
 
@@ -15,8 +16,11 @@ export interface Place {
   /** Shown after the title, e.g. the Project a Chat belongs to. */
   detail?: string;
   keywords?: string[];
-  /** Where it goes: a navigation, or a tab opened where the person is (`openTab`). */
-  link: NavigateOptions | { tab: string };
+  /**
+   * Where it goes: a navigation, or a tab or a dockable panel opened where the
+   * person is (`openTab`, `openPanelHere`).
+   */
+  link: NavigateOptions | { tab: string } | { panel: DockablePanel };
   /** An action whose shortcut also goes here; its chip is shown. */
   shortcutOf?: string;
 }
@@ -34,12 +38,13 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   // Old links from before Tasks were Workspaces; they redirect to listed places.
   "/projects/$projectId/tasks/$taskId": () => [],
   "/projects/$projectId/tasks/$taskId/changes": () => [],
+  // A redirect to the inbox panel, which opens where the person is.
   "/needs-you": () => [
     {
       id: "needs-you",
       title: "Needs you",
-      keywords: ["waiting", "working", "inbox", "approvals", "questions"],
-      link: { to: "/needs-you" },
+      keywords: ["waiting", "inbox", "approvals", "questions"],
+      link: { panel: "inbox" },
     },
   ],
   "/projects": () => [

@@ -1,5 +1,5 @@
 // A Session's state in words and as an icon, wherever a thread is listed or
-// shown: the Agent panel, the workspace tree, Needs you.
+// shown: the Agent panel, the workspace tree, the Needs-you inbox.
 
 import type { Session } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";

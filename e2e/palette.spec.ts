@@ -37,7 +37,7 @@ test("every place in the palette opens that place, and survives a reload", async
     if ((await option.getAttribute("data-value"))?.startsWith("theme.")) break;
     titles.push(await option.locator("span").first().innerText());
   }
-  // Needs you, Projects, the Project, its Chat, Settings and the Doctor (tabs
+  // Needs you (a panel), Projects, the Project, its Chat, Settings and the Doctor (tabs
   // in the workbench) and two diagnostics.
   expect(titles).toHaveLength(8);
   await window.keyboard.press("Escape");

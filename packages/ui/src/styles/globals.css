@@ -122,15 +122,6 @@
   font-weight: var(--shiki-dark-font-weight);
 }
 
-/* Lines with a review note, in the review diff (apps/web/src/code/review-diff.tsx). */
-.loom-noted-line {
-  background-color: color-mix(in srgb, var(--ring) 14%, transparent);
-}
-.loom-noted-gutter {
-  border-left: 3px solid var(--ring);
-  margin-left: 3px;
-}
-
 /*
  * @pierre/diffs (apps/web/src/chats/edit-diff.tsx) sets code in its own
  * fallback stack unless given a family; give it Loom's mono.

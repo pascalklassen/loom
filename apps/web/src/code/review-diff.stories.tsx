@@ -25,5 +25,3 @@ const meta = preview.meta({
 export const SideBySide = meta.story();
 
 export const OneColumn = meta.story({ args: { sideBySide: false } });
-
-export const WithNotedLines = meta.story({ args: { markedLines: [{ startLine: 4, endLine: 6 }] } });

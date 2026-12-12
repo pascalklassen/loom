@@ -7,7 +7,7 @@ import { activeFile, saveDraft } from "../files/save-file.ts";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
-import { openAgent } from "../workbench/dock.ts";
+import { openAgent, openPanel } from "../workbench/dock.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
 import { openTab } from "../workbench/open-tab.ts";
 import type { Chord } from "./chords.ts";
@@ -82,6 +82,19 @@ export const actions: readonly Action[] = [
     run: () => {
       const api = useDockApi.getState().api;
       if (api) openAgent(api);
+    },
+  },
+  {
+    id: "view.changes",
+    title: "Show the Changes panel",
+    group: "View",
+    keywords: ["git", "staged", "unstaged", "diff", "commit", "status"],
+    // Relay's chord (docs/decisions/ui-and-editor.md, Keyboard).
+    shortcuts: everywhere("Alt+G"),
+    available: () => useDockApi.getState().api !== null,
+    run: () => {
+      const api = useDockApi.getState().api;
+      if (api) openPanel(api, { kind: "changes" });
     },
   },
   {

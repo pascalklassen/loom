@@ -3,7 +3,8 @@
 // title is italic, and a double-click keeps it. A pinned tab shows a pin in
 // place of its close button. The menu opens on right-click or the keyboard's
 // menu key (Shift+F10) on the focused tab. A dot marks a file with a draft,
-// and closing it asks first.
+// and closing it asks first. A file's tab carries its git status letter (plan
+// step 8.9).
 
 import {
   ContextMenu,
@@ -16,8 +17,11 @@ import { cn } from "@loom/ui/lib/class-names";
 import type { IDockviewPanel, IDockviewPanelHeaderProps } from "dockview-react";
 import { Pin, X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { gitBadgeWords, GitStatusBadge } from "../git/git-badge.tsx";
+import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
 import { panelParamsOf } from "./panel-kinds.ts";
+import { useWorkbenchPlace } from "./place.ts";
 import { DraftDot, useTabDraft } from "./tab-draft.tsx";
 import { keepTab, otherTabs, pinTab, tabsToTheRight, unpinTab } from "./tabs.ts";
 
@@ -25,11 +29,27 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
   const own = panelParamsOf(params);
   const preview = own?.preview === true;
   const pinned = own?.pinned === true;
+  const { workspaceId } = useWorkbenchPlace();
+  const status = useGitStatus(workspaceId).data;
+  // A diff tab is about the change already; its file's own tab carries the letter.
+  const badge = own?.path && own.kind !== "diff" ? gitBadgeOf(status, own.path) : null;
   const face = useRef<HTMLSpanElement>(null);
   const close = useRef<HTMLSpanElement>(null);
   const panel = () => containerApi.getPanel(api.id);
   const draft = useTabDraft(face, panel, own);
   const closeTabs = useCloseTabs();
+
+  // dockview names the tab by its title; the rest is its description, as Relay reads it:
+  // "Modified · Unsaved changes".
+  const description = [badge && capitalized(gitBadgeWords[badge]), draft && "Unsaved changes"]
+    .filter(Boolean)
+    .join(" · ");
+  useEffect(() => {
+    const tab = face.current?.closest(".dv-tab");
+    if (!tab) return;
+    if (description) tab.setAttribute("aria-description", description);
+    else tab.removeAttribute("aria-description");
+  }, [description]);
 
   // The close mark acts before dockview's tab sees the press, so the tab isn't activated first.
   useEffect(() => {
@@ -86,6 +106,7 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
           }}
         >
           <span className={cn("truncate", preview && "italic")}>{api.title}</span>
+          {badge && <GitStatusBadge badge={badge} />}
           {pinned ? (
             <>
               {draft && <DraftDot />}
@@ -115,6 +136,10 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
       </ContextMenuContent>
     </ContextMenu>
   );
+}
+
+function capitalized(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 /** The tab menu's items, read from the group as it is when the menu opens. */

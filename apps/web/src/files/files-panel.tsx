@@ -3,14 +3,17 @@
 // preview tab, a double-click keeps it; Enter opens the focused file, and
 // typing searches by name. Its header collapses the tree and reveals the
 // active file. Moves inside the tree are refused until files can be changed
-// from it.
+// from it. A Workspace's files carry their git status (plan step 8.9): the
+// tree draws M, U and A itself, and Loom adds ! for a conflict, which it
+// doesn't know.
 
-import type { CheckoutRef } from "@loom/contract";
+import type { CheckoutRef, GitStatus } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import type { FileTreeDirectoryHandle, FileTreeItemHandle } from "@pierre/trees";
+import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
 import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
 import { ChevronsDownUp, LocateFixed, Search } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { useGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { tabParams } from "../workbench/panel-kinds.ts";
@@ -44,6 +47,7 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
     workspace?.state === "open" ||
     workspace?.state === "setup-failed";
   const tree = useFileTree(readable ? checkout : null);
+  const status = useGitStatus(readable && "workspaceId" in checkout ? checkout.workspaceId : null);
   const name = "workspaceId" in checkout ? workspace?.title : project?.name;
 
   if (!readable) {
@@ -55,10 +59,18 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
   if (tree.isError) {
     return <Note>The files couldn't be read. {tree.error.message}</Note>;
   }
-  return <Tree name={name ?? "Files"} paths={tree.data.paths} />;
+  return <Tree name={name ?? "Files"} paths={tree.data.paths} status={status.data} />;
 }
 
-function Tree({ name, paths }: { name: string; paths: readonly string[] }) {
+function Tree({
+  name,
+  paths,
+  status,
+}: {
+  name: string;
+  paths: readonly string[];
+  status: GitStatus | undefined;
+}) {
   const openTab = useTabOpener();
   const activeTab = useActiveTab();
   const active = activeTab ? tabParams(activeTab) : undefined;
@@ -71,6 +83,9 @@ function Tree({ name, paths }: { name: string; paths: readonly string[] }) {
     opener.current = openTab;
   });
 
+  // The tree asks for a row's decoration as it draws it: the latest conflicts answer.
+  const conflicted = useRef(new Set<string>());
+
   const { model } = useTreeModel({
     paths,
     search: true,
@@ -79,6 +94,10 @@ function Tree({ name, paths }: { name: string; paths: readonly string[] }) {
     labels: { searchPlaceholder: "Find a file by name" },
     // Moves inside the tree wait for file changes from the tree (a later step).
     dragAndDrop: { canDrop: () => false },
+    // The letter itself comes from `statusLetters`, as the tree's own do.
+    renderRowDecoration: ({ item }) =>
+      conflicted.current.has(item.path) ? { text: "", title: conflictTitle } : null,
+    unsafeCSS: statusLetters,
     // Enter on a search match selects it: that opens it, as a click does.
     onSelectionChange: (selected) => {
       const [path] = selected;
@@ -95,6 +114,12 @@ function Tree({ name, paths }: { name: string; paths: readonly string[] }) {
     shown.current = paths;
     model.resetPaths(paths);
   }, [model, paths]);
+
+  // The status's letters, redrawn as it changes.
+  useEffect(() => {
+    conflicted.current = new Set(status?.conflicted.map((file) => file.path));
+    model.setGitStatus(treeStatusOf(status));
+  }, [model, status]);
 
   // A click (or Enter, which clicks the focused row) previews a file; a double-click keeps it.
   useEffect(() => {
@@ -166,6 +191,54 @@ function Tree({ name, paths }: { name: string; paths: readonly string[] }) {
     </>
   );
 }
+
+const conflictTitle = "Git status: conflicted";
+
+/**
+ * The tree writes a status letter as text inside a row whose name is its
+ * file alone, which axe's label-content-name-mismatch refuses: what shows
+ * must be part of the name. Drawn by CSS instead, a letter isn't text: the
+ * tree's own (by the row's `data-item-git-status`) and the conflict mark Loom
+ * adds as an empty decoration. Colours are the tokens file-tree.css maps.
+ */
+const statusLetters = `
+  [data-item-section="git"] > span { visibility: hidden; font-size: 0; }
+  [data-item-section="git"] > span::after { visibility: visible; font-size: var(--trees-font-size); }
+  [data-item-git-status="modified"] [data-item-section="git"] > span::after { content: "M"; }
+  [data-item-git-status="added"] [data-item-section="git"] > span::after { content: "A"; }
+  [data-item-git-status="untracked"] [data-item-section="git"] > span::after { content: "U"; }
+  [data-item-git-status="deleted"] [data-item-section="git"] > span::after { content: "D"; }
+  [data-item-git-status="renamed"] [data-item-section="git"] > span::after { content: "R"; }
+  [data-item-section="decoration"] > span[title="${conflictTitle}"]::after {
+    content: "!";
+    color: var(--destructive);
+    font-weight: 600;
+  }
+`;
+
+/** The tree's own statuses: an unstaged change shows over a staged one, as `git status` reads. */
+function treeStatusOf(status: GitStatus | undefined): GitStatusEntry[] {
+  if (!status) return [];
+  const entries = new Map<string, GitStatusEntry["status"]>();
+  for (const file of [...status.staged, ...status.unstaged]) {
+    const current = entries.get(file.path);
+    // Added stays added when it changes again before a commit.
+    if (current === "added" && file.status === "modified") continue;
+    entries.set(file.path, treeStatuses[file.status] ?? "modified");
+  }
+  return [...entries].map(([path, each]) => ({ path, status: each }));
+}
+
+const treeStatuses: Partial<
+  Record<GitStatus["staged"][number]["status"], GitStatusEntry["status"]>
+> = {
+  modified: "modified",
+  added: "added",
+  deleted: "deleted",
+  // A renamed file is new at its path: A, as the tabs say.
+  renamed: "added",
+  untracked: "untracked",
+};
 
 /** The file a click or double-click landed on, if it landed on a file's row. */
 function filePathOf(event: Event): string | undefined {

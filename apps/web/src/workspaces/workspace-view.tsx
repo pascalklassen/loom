@@ -22,8 +22,7 @@ import {
   type WorkspaceSnapshot,
 } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { FileDiff, Play, RotateCcw, X } from "lucide-react";
+import { Play, RotateCcw, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useSession } from "../chats/sessions-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -118,17 +117,6 @@ export function WorkspacePage({
           {workspaceStateLabel(workspace, session)}
         </span>
         {actions}
-        {can.changes.allowed && (
-          <Button size="sm" variant="outline" asChild>
-            <Link
-              to="/projects/$projectId/workspaces/$workspaceId/changes"
-              params={{ projectId: workspace.projectId, workspaceId: workspace.id }}
-            >
-              <FileDiff />
-              Changes
-            </Link>
-          </Button>
-        )}
         {(land.allowed || landWaitsFor.has(land.reason)) && (
           <LandButton workspace={workspace} disabled={!land.allowed} />
         )}

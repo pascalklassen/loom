@@ -9,6 +9,7 @@ import { DockviewReact, type DockviewApi, type DockviewReadyEvent } from "dockvi
 import "dockview-react/dist/styles/dockview.css";
 import { useEffect, useRef, useState } from "react";
 import { useFileEvents } from "../files/file-events.ts";
+import { useGitEvents } from "../git/git-events.ts";
 import { ClosePrompt } from "./close-tabs.tsx";
 import {
   applyDefaultLayout,
@@ -43,6 +44,8 @@ export function Workbench() {
   const wide = useWideScreen();
   // The Workspace's files follow its Worktree on disk, in the tree and in their tabs.
   useFileEvents(place.workspaceId);
+  // Its git status follows the Worktree's files and index, in Changes, the tree and its tabs.
+  useGitEvents(place.workspaceId);
   return (
     <WorkbenchPlaceContext value={place}>
       <ActiveTabContext value={tab}>

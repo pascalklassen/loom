@@ -37,11 +37,12 @@ function lines({ start, end }: LineSpan): string {
 
 /** The hunk's header as git writes it: where each side's lines start, and how many. */
 export function hunkHeader({ original, modified }: DiffHunk): string {
-  return `@@ −${side(original)} +${side(modified)} @@`;
+  return `@@ -${side(original)} +${side(modified)} @@`;
 }
 
 function side({ start, end }: LineSpan): string {
   const count = end - start;
-  // git names an empty side by the line before it.
-  return `${count === 0 ? start - 1 : start},${count}`;
+  // git names an empty side by the line before it, and leaves out a count of one.
+  if (count === 0) return `${start - 1},0`;
+  return count === 1 ? `${start}` : `${start},${count}`;
 }

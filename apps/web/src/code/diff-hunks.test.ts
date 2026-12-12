@@ -40,7 +40,7 @@ test("a hunk is named by the lines it leaves, or by the lines it removes", () =>
   expect(hunkWords(changed)).toBe("line 2");
   expect(hunkWords(added)).toBe("lines 5 to 6");
   expect(hunkWords(removed)).toBe("lines 9 to 11 removed");
-  expect(hunkHeader(changed)).toBe("@@ −2,1 +2,1 @@");
-  expect(hunkHeader(added)).toBe("@@ −4,0 +5,2 @@");
-  expect(hunkHeader(removed)).toBe("@@ −9,3 +8,0 @@");
+  expect(hunkHeader(changed)).toBe("@@ -2 +2 @@");
+  expect(hunkHeader(added)).toBe("@@ -4,0 +5,2 @@");
+  expect(hunkHeader(removed)).toBe("@@ -9,3 +8,0 @@");
 });

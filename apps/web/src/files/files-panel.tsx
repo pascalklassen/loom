@@ -22,7 +22,7 @@ import {
 } from "@loom/ui/components/context-menu";
 import { useEffect, useRef, useState } from "react";
 import { chipOfPath } from "../chats/context-chips.ts";
-import { gitBadgeOf, useGitStatus } from "../git/git-query.ts";
+import { gitBadgeOf, useGitStatus, type GitBadge } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
@@ -294,8 +294,6 @@ const statusLetters = `
   [data-item-git-status="modified"] [data-item-section="git"] > span::after { content: "M"; }
   [data-item-git-status="added"] [data-item-section="git"] > span::after { content: "A"; }
   [data-item-git-status="untracked"] [data-item-section="git"] > span::after { content: "U"; }
-  [data-item-git-status="deleted"] [data-item-section="git"] > span::after { content: "D"; }
-  [data-item-git-status="renamed"] [data-item-section="git"] > span::after { content: "R"; }
   [data-item-section="decoration"] > span[title="${conflictTitle}"]::after {
     content: "!";
     color: var(--destructive);
@@ -303,28 +301,25 @@ const statusLetters = `
   }
 `;
 
-/** The tree's own statuses: an unstaged change shows over a staged one, as `git status` reads. */
+/**
+ * The tree's own statuses, read from the letter a tab and the Changes panel
+ * show (`gitBadgeOf`), so the three never disagree. A conflict is Loom's
+ * decoration, not a status of the tree's.
+ */
 function treeStatusOf(status: GitStatus | undefined): GitStatusEntry[] {
   if (!status) return [];
-  const entries = new Map<string, GitStatusEntry["status"]>();
-  for (const file of [...status.staged, ...status.unstaged]) {
-    const current = entries.get(file.path);
-    // Added stays added when it changes again before a commit.
-    if (current === "added" && file.status === "modified") continue;
-    entries.set(file.path, treeStatuses[file.status] ?? "modified");
-  }
-  return [...entries].map(([path, each]) => ({ path, status: each }));
+  const paths = new Set([...status.staged, ...status.unstaged].map((file) => file.path));
+  return [...paths].flatMap((path) => {
+    const badge = gitBadgeOf(status, path);
+    const each = badge ? treeStatuses[badge] : undefined;
+    return each ? [{ path, status: each }] : [];
+  });
 }
 
-const treeStatuses: Partial<
-  Record<GitStatus["staged"][number]["status"], GitStatusEntry["status"]>
-> = {
-  modified: "modified",
-  added: "added",
-  deleted: "deleted",
-  // A renamed file is new at its path: A, as the tabs say.
-  renamed: "added",
-  untracked: "untracked",
+const treeStatuses: Partial<Record<GitBadge, GitStatusEntry["status"]>> = {
+  M: "modified",
+  A: "added",
+  U: "untracked",
 };
 
 /** The file a click or double-click landed on, if it landed on a file's row. */

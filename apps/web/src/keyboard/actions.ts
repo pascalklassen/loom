@@ -6,6 +6,8 @@ import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
+import { openAgent } from "../workbench/dock.ts";
+import { useDockApi } from "../workbench/dock-api.ts";
 import { openTab } from "../workbench/open-tab.ts";
 import type { Chord } from "./chords.ts";
 import type { Platform } from "./platform.ts";
@@ -51,6 +53,20 @@ export const actions: readonly Action[] = [
     group: null,
     shortcuts: everywhere("Mod+Comma"),
     run: ({ router }) => openTab(router, "settings"),
+  },
+  {
+    id: "view.agent",
+    title: "Show the Agent panel",
+    group: "View",
+    keywords: ["agent", "claude", "thread", "chat", "transcript"],
+    // Relay's chord (docs/decisions/ui-and-editor.md, Keyboard).
+    shortcuts: everywhere("Alt+A"),
+    // Only the wide workbench docks panels; a phone shows the Agent panel by place.
+    available: () => useDockApi.getState().api !== null,
+    run: () => {
+      const api = useDockApi.getState().api;
+      if (api) openAgent(api);
+    },
   },
   {
     id: "theme.dark",

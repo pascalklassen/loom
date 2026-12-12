@@ -141,7 +141,58 @@ export const WithAProject = meta.story({
     const crumbs = await canvas.findByRole("navigation", { name: "Breadcrumb" }, slow);
     await expect(crumbs).toHaveTextContent("loom-reimagined");
     await expect(canvas.getByTestId("branch")).toHaveTextContent("main");
-    await expect(await canvas.findByRole("heading", { name: "Chats" }, slow)).toBeVisible();
+    await expect(await canvas.findByRole("heading", { name: "Threads" }, slow)).toBeVisible();
+  },
+});
+
+/** A Project's thread opens in the Agent panel and puts itself in the URL; Back returns to the list. */
+export const OpeningAThread = meta.story({
+  ...appAt("/projects/loom"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    const threads = await canvas.findByRole("list", { name: "Threads" }, slow);
+    await userEvent.click(within(threads).getByRole("link", { name: idle.title }));
+    await expect(
+      await canvas.findByRole("heading", { name: idle.title, level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("log", { name: "Transcript" })).toBeVisible();
+    // New thread goes back to the list, ready to write.
+    await userEvent.click(canvas.getByRole("link", { name: "New thread" }));
+    await expect(await canvas.findByRole("textbox", { name: "Message" }, slow)).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(
+      await canvas.findByRole("heading", { name: idle.title, level: 1 }, slow),
+    ).toBeVisible();
+  },
+});
+
+/** An old Chat link, from a notification say, opens its thread in the workbench. */
+export const AnOldChatLink = meta.story({
+  ...appAt(`/projects/loom/chats/${idle.id}`),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: idle.title, level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+      "loom-reimagined",
+    );
+  },
+});
+
+/** The Agent panel closes from its tab, and Alt A brings it back. */
+export const ReopeningTheAgentPanel = meta.story({
+  ...appAt("/projects/loom"),
+  decorators: [withWorkspaces],
+  play: async ({ canvas }) => {
+    await canvas.findByRole("list", { name: "Threads" }, slow);
+    const tab = canvas.getByRole("tab", { name: "Agent" });
+    await userEvent.click(within(tab).getByRole("button"));
+    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
+    await expect(canvas.queryByRole("list", { name: "Threads" })).toBeNull();
+    await userEvent.keyboard("{Alt>}a{/Alt}");
+    await expect(await canvas.findByRole("tab", { name: "Agent" }, slow)).toBeVisible();
+    await expect(await canvas.findByRole("list", { name: "Threads" }, slow)).toBeVisible();
   },
 });
 

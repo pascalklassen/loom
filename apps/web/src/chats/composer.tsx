@@ -14,6 +14,7 @@ import { orpc } from "../rpc/client.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { newChatDraftKey, newWorkspaceDraftKey, useComposerStore } from "./composer-store.ts";
 import { sessionsQuery } from "./sessions-query.ts";
+import { threadLink } from "./threads.ts";
 import { useChatSession } from "./transcript-store.ts";
 
 /** True once `active` has held for `ms`: a spinner after a short wait. */
@@ -36,6 +37,7 @@ function ComposerBox({
   placeholder,
   sending,
   onSend,
+  autoFocus,
   children,
 }: {
   draftKey: string;
@@ -43,6 +45,8 @@ function ComposerBox({
   placeholder: string;
   sending: boolean;
   onSend: (text: string) => void;
+  /** Takes the focus when it appears: the person asked to write here. */
+  autoFocus?: boolean;
   children?: ReactNode;
 }) {
   const text = useComposerStore((state) => state.drafts[draftKey] ?? "");
@@ -65,6 +69,7 @@ function ComposerBox({
         aria-label="Message"
         placeholder={placeholder}
         value={text}
+        autoFocus={autoFocus}
         className="max-h-48"
         onChange={(event) => setDraft(draftKey, event.target.value)}
         onKeyDown={(event) => {
@@ -85,7 +90,7 @@ function ComposerBox({
   );
 }
 
-/** The composer under an open Chat, with Stop while a turn runs. */
+/** The composer under an open thread, with Stop while a turn runs. */
 export function ChatComposer({ sessionId }: { sessionId: string }) {
   const session = useChatSession(sessionId);
   const clearDraft = useComposerStore((state) => state.clearDraft);
@@ -108,7 +113,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
   const running = session?.state === "working" || session?.state === "needs-you";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-6 pt-2 pb-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pt-2 pb-3">
       {session?.state === "interrupted" && (
         <div
           role="status"
@@ -164,8 +169,14 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Starts a Chat in a Project, then opens it. */
-export function NewChatComposer({ projectId }: { projectId: string }) {
+/** Starts a Chat in a Project, then opens it as the Agent panel's thread. */
+export function NewChatComposer({
+  projectId,
+  autoFocus,
+}: {
+  projectId: string;
+  autoFocus?: boolean;
+}) {
   const draftKey = newChatDraftKey(projectId);
   const clearDraft = useComposerStore((state) => state.clearDraft);
   const navigate = useNavigate();
@@ -174,14 +185,11 @@ export function NewChatComposer({ projectId }: { projectId: string }) {
     ...orpc.session.create.mutationOptions(),
     onSuccess: (session) => {
       clearDraft(draftKey);
-      // The Chat's page checks the list, which the server's delta may not have reached yet.
+      // The Agent panel finds the thread in the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
       );
-      void navigate({
-        to: "/projects/$projectId/chats/$chatId",
-        params: { projectId, chatId: session.id },
-      });
+      void navigate(threadLink(session));
     },
     onError: () => toast.error("Couldn't start the Chat"),
   });
@@ -191,6 +199,7 @@ export function NewChatComposer({ projectId }: { projectId: string }) {
       label="Start a Chat"
       placeholder="What should Claude work on?"
       sending={create.isPending}
+      autoFocus={autoFocus}
       onSend={(text) => create.mutate({ projectId, text })}
     />
   );

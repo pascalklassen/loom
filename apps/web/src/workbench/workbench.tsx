@@ -13,9 +13,11 @@ import {
   areaShown,
   dropEmptyGroups,
   groupsOf,
+  openAgent,
   openPanel,
   toggleArea,
 } from "./dock.ts";
+import { useDockApi } from "./dock-api.ts";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
 import { isTab, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
 import { dockComponents, EmptyGroup } from "./panels.tsx";
@@ -27,10 +29,11 @@ import { useWideScreen } from "./use-wide-screen.ts";
 
 export function Workbench() {
   const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
-  const { tab } = useSearch({ strict: false }) as { tab?: string };
+  const { tab, thread } = useSearch({ strict: false }) as { tab?: string; thread?: string };
   const place: WorkbenchPlace = {
     projectId: params.projectId ?? null,
     workspaceId: params.workspaceId ?? null,
+    threadId: thread ?? null,
   };
   const wide = useWideScreen();
   return (
@@ -66,6 +69,8 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
     applied: "",
     /** The place and tab last opened from the URL. */
     opened: "",
+    /** The place and thread last shown from the URL. */
+    threadShown: "",
     /** True while a layout is restored, and until dockview has reported it. */
     applying: false,
     /** The container's size at the last layout change: a change of it is the window's, not the person's. */
@@ -109,13 +114,28 @@ function WideWorkbench({ place, tab }: { place: WorkbenchPlace; tab: string | un
         if (active) showTab(active, true);
       }
     }
+    // A thread the URL names shows in the Agent panel, which opens again if it was closed.
+    const thread = `${key}|${place.threadId ?? ""}`;
+    if (state.threadShown !== thread) {
+      state.threadShown = thread;
+      if (place.threadId) openAgent(api);
+    }
     // Only when the URL's tab changes: a save that refreshes `stored` mustn't steal focus.
     const wanted = `${key}|${tab ?? ""}`;
     if (state.opened === wanted) return;
     state.opened = wanted;
     const params = tab ? tabParams(tab) : undefined;
     if (params) openPanel(api, params);
-  }, [api, key, stored, tab]);
+  }, [api, key, stored, tab, place.threadId]);
+
+  // Keyboard actions reach the layout through the store while this workbench shows.
+  useEffect(() => {
+    if (!api) return;
+    useDockApi.getState().setApi(api);
+    return () => {
+      if (useDockApi.getState().api === api) useDockApi.getState().setApi(null);
+    };
+  }, [api]);
 
   // The layout's own changes: the active tab goes to the URL, the layout to the server.
   useEffect(() => {

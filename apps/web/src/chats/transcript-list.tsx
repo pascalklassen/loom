@@ -63,7 +63,7 @@ export function TranscriptList({ sessionId }: { sessionId: string }) {
             key={item.key}
             ref={virtualizer.measureElement}
             data-index={item.index}
-            className="absolute top-0 left-0 flex w-full flex-col px-6 py-2"
+            className="absolute top-0 left-0 flex w-full flex-col px-4 py-2"
             style={{ transform: `translateY(${item.start}px)` }}
           >
             <TranscriptRowView sessionId={sessionId} rowId={order[item.index]!} />

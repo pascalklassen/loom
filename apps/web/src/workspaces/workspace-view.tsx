@@ -1,5 +1,7 @@
 // A workspace's page (plan step 5.3): its header with the branch and Close, then
-// either its setup (while the Worktree is made and set up) or its Chat.
+// either its setup (while the Worktree is made and set up) or its thread, which
+// the Agent panel draws (plan step 8.4). Its header moves into the workbench
+// with plan step 8.11.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -23,7 +25,6 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileDiff, Play, RotateCcw, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { ChatView } from "../chats/chat-view.tsx";
 import { useSession } from "../chats/sessions-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
@@ -33,12 +34,17 @@ import { refusalOf } from "./workspace-refusal.ts";
 import { WorkspaceStateIcon, workspaceStateLabel } from "./workspace-state.tsx";
 import { useWorkspaceStream } from "./workspaces-query.ts";
 
+/** What shows once the workspace's Session exists: its thread. */
+export type ThreadSlot = (sessionId: string, workspace: Workspace) => ReactNode;
+
 export function WorkspaceView({
   workspaceId,
   actions,
+  thread,
 }: {
   workspaceId: string;
   actions?: ReactNode;
+  thread: ThreadSlot;
 }) {
   const snapshot = useWorkspaceStream(workspaceId);
   const session = useSession(snapshot?.workspace.sessionId);
@@ -58,6 +64,7 @@ export function WorkspaceView({
       output={snapshot.output}
       session={session}
       actions={actions}
+      thread={thread}
     />
   );
 }
@@ -78,15 +85,17 @@ export function WorkspacePage({
   output,
   session,
   actions,
+  thread,
 }: {
   workspace: Workspace;
   output: WorkspaceSnapshot["output"];
   /** The workspace's Session, once the client knows it. */
   session?: Session | undefined;
   actions?: ReactNode;
+  thread: ThreadSlot;
 }) {
   const can = workspaceActions(workspace, session);
-  const showChat = workspace.sessionId !== null && workspace.state !== "setting-up";
+  const showThread = workspace.sessionId !== null && workspace.state !== "setting-up";
   const land = can.land;
 
   return (
@@ -131,8 +140,8 @@ export function WorkspacePage({
       {(can.runCheck.allowed || can.runCheck.reason === "check-running") && (
         <CheckBar workspace={workspace} output={output.check} />
       )}
-      {showChat ? (
-        <ChatView sessionId={workspace.sessionId!} header={false} />
+      {showThread ? (
+        thread(workspace.sessionId!, workspace)
       ) : (
         <SetupPanel workspace={workspace} output={output.setup} canRetry={can.retrySetup.allowed} />
       )}

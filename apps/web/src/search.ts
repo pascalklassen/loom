@@ -12,7 +12,11 @@ export const tabId = z.string().refine((id) => tabParams(id) !== undefined);
 
 /**
  * The workbench's search params: `tab` is the active tab, the one thing about
- * the layout the URL holds. A malformed value is dropped.
+ * the layout the URL holds; `thread` is the Session the Agent panel shows
+ * (docs/decisions/sessions-and-transcripts.md). A malformed value is dropped.
  */
-export const workbenchSearch = z.object({ tab: tabId.optional().catch(undefined) });
+export const workbenchSearch = z.object({
+  tab: tabId.optional().catch(undefined),
+  thread: z.string().min(1).optional().catch(undefined),
+});
 export type WorkbenchSearch = z.infer<typeof workbenchSearch>;

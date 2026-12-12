@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import type { Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
@@ -280,6 +281,28 @@ export const AFilesMenu = meta.story({
 
     menu = await menuOf(canvasElement, "README.md");
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));
+    await expect(useComposerStore.getState().waiting).toEqual([
+      { kind: "file", path: "README.md" },
+    ]);
+  },
+});
+
+/**
+ * By key, the focused file does what dragging it does: Alt Shift A adds it
+ * to the agent's context (Mod Enter opens it to the side in the docked
+ * workbench).
+ */
+export const ByKeyLikeADrag = meta.story({
+  decorators: [...at({ place: loom }).decorators, withKeyboardShortcuts],
+  beforeEach: () => {
+    useComposerStore.setState({ chips: {}, waiting: [], agentComposer: null });
+    return () => useComposerStore.setState({ chips: {}, waiting: [], agentComposer: null });
+  },
+  play: async ({ canvasElement }) => {
+    const row = await rowOf(canvasElement, "README.md");
+    row.focus();
+    await waitFor(() => expect((row.getRootNode() as ShadowRoot).activeElement).toBe(row));
+    await userEvent.keyboard("{Alt>}{Shift>}A{/Shift}{/Alt}");
     await expect(useComposerStore.getState().waiting).toEqual([
       { kind: "file", path: "README.md" },
     ]);

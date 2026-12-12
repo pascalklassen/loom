@@ -7,8 +7,9 @@
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
-import { chipOfTab } from "../chats/context-chips.ts";
+import { chipOfPath, chipOfTab } from "../chats/context-chips.ts";
 import { diffSideOf } from "../chats/context-drop.ts";
+import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
@@ -31,6 +32,7 @@ import {
   moveTabBy,
   moveTabToGroupBy,
   neighbour,
+  openToTheSide,
   resizeGroup,
   resizeStep,
   showTabBy,
@@ -41,7 +43,7 @@ import {
 } from "../workbench/docking.ts";
 import { type ToggledArea, useLayoutCommands } from "../workbench/layout-commands.ts";
 import { openPanelHere, openTab, workspaceIdIn } from "../workbench/open-tab.ts";
-import { panelParamsOf } from "../workbench/panel-kinds.ts";
+import { fileTabOf, panelParamsOf } from "../workbench/panel-kinds.ts";
 import {
   isPinned,
   keepTab,
@@ -497,6 +499,32 @@ export const actions: readonly Action[] = [
       ({ panel }) => keepTab(panel),
       ({ panel }) => panelParamsOf(panel.params)?.preview === true,
     ),
+  },
+  // The focused tree file: what dragging it out of the Files panel does.
+  {
+    id: "files.openToTheSide",
+    title: "Open the focused file to the side",
+    group: "Panels",
+    keywords: ["tree", "split", "beside"],
+    shortcuts: everywhere("Mod+Enter"),
+    available: () => docked() && focusedTreeFile() !== null,
+    run: () => {
+      const api = dock();
+      const path = focusedTreeFile();
+      if (api && path) openToTheSide(api, fileTabOf(path));
+    },
+  },
+  {
+    id: "files.addToAgent",
+    title: "Add the focused file to the agent context",
+    group: "Panels",
+    keywords: ["tree", "context", "chip", "attach", "mention", "composer"],
+    shortcuts: everywhere("Alt+Shift+A"),
+    available: () => focusedTreeFile() !== null,
+    run: () => {
+      const path = focusedTreeFile();
+      if (path) addToAgentContext([chipOfPath(path)]);
+    },
   },
   {
     id: "tab.addToAgent",

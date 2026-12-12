@@ -1,4 +1,5 @@
 import type { PanelParams, Session, WorkbenchLayout, Workspace } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -244,23 +245,21 @@ export const TabsThatDontFit = meta.story({
   },
 });
 
-/** The Workspace with the default layout and the sample files, one of them already deleted on disk. */
+/** The Workspace with the default layout and the sample files, some of them already deleted on disk. */
 function withWorkspaceFiles(deleted: string[]) {
-  return (Story: () => ReactNode, context: { loaded: Record<string, unknown> }) => {
-    const queryClient = context.loaded.queryClient as QueryClient;
+  return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
     queryClient.setQueryData(layoutQueryKey(busy.id), null);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
     const changes = deleted.map((path) => ({ kind: "deleted" as const, path }));
     if (changes.length > 0) applyFileChanges(queryClient, { workspaceId: busy.id }, changes);
-    return <Story />;
-  };
+  });
 }
 
 /** A tab whose file isn't on disk stays open and says so, with a way to close it. */
 export const ADeletedFile = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
-  decorators: [withWorkspaceFiles(["src/app.ts"])],
+  beforeEach: withWorkspaceFiles(["src/app.ts"]),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/was deleted/, undefined, slow)).toHaveTextContent(
       "src/app.ts was deleted. If it comes back, it shows here again.",
@@ -276,7 +275,7 @@ export const ADeletedFile = meta.story({
  */
 export const DeletedWhileOpen = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts`),
-  decorators: [withWorkspaceFiles([])],
+  beforeEach: withWorkspaceFiles([]),
   play: async ({ canvas, canvasElement, loaded }) => {
     await waitFor(() => {
       const editor = canvasElement.querySelector('[data-code-surface="file-view"]');

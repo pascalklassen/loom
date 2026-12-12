@@ -7,7 +7,7 @@
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { Textarea } from "@loom/ui/components/textarea";
-import { applyListDelta, type Session, type Workspace } from "@loom/contract";
+import { applyListDelta, midTurn, type Session, type Workspace } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -290,7 +290,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
     ...orpc.session.resume.mutationOptions(),
     onError: () => toast.error("Couldn't resume the Chat"),
   });
-  const running = session?.state === "working" || session?.state === "needs-you";
+  const running = midTurn(session?.state);
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pt-2 pb-3">

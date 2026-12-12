@@ -25,6 +25,14 @@ export const sessionState = z.enum([
 ]);
 export type SessionState = z.infer<typeof sessionState>;
 
+/**
+ * Whether a turn is under way: running, or waiting on the person and going
+ * on once answered. At most one Session per Worktree is (docs/decisions/sessions-and-transcripts.md).
+ */
+export function midTurn(state: SessionState | undefined): boolean {
+  return state === "working" || state === "needs-you";
+}
+
 export const session = z.object({
   id: sessionId,
   projectId,

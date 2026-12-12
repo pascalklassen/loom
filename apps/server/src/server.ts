@@ -13,7 +13,7 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { imageRoute, publicOriginProblem, workspaceStateFacts } from "@loom/contract";
+import { imageRoute, midTurn, publicOriginProblem, workspaceStateFacts } from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
@@ -322,9 +322,7 @@ async function startClaimed(
     publicOrigins,
     linkOrigin,
     busy: () => {
-      const working = sessions
-        .list()
-        .filter((session) => session.state === "working" || session.state === "needs-you");
+      const working = sessions.list().filter((session) => midTurn(session.state));
       if (working.length > 0) {
         return working.length === 1
           ? `An agent is working on “${working[0]!.title}”.`

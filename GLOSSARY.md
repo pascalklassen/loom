@@ -9,7 +9,7 @@ their own git repositories, from the desktop or any browser.
 A git repository the person has added to Loom.
 
 **Workspace**:
-One change in one Project, made in its own Worktree by one or more Sessions, at most one of them working at a time; it stays listed after it closes.
+One change in one Project, made in its own Worktree by one or more Sessions, at most one of them mid-turn (working or needing the person) at a time; it stays listed after it closes.
 _Avoid_: task, job, ticket, effort
 
 **Main checkout**:
@@ -21,7 +21,7 @@ A Workspace's own checkout of its Project, on its own branch, kept outside every
 _Avoid_: workspace (for the checkout itself)
 
 **Session**:
-One agent conversation. A Workspace's Sessions work in the Workspace's Worktree, and only one of them works at a time.
+One agent conversation. A Workspace's Sessions work in the Workspace's Worktree, and only one of them is mid-turn at a time: working, or waiting on the person to go on.
 
 **Thread**:
 A Session as the Agent panel lists it: a Workspace's threads are its Sessions, a Project's threads are its Chats.

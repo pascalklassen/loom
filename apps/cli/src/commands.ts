@@ -2,14 +2,15 @@
 // asks the server through existing procedures and prints the answer: as text,
 // or with --json as the procedure gave it. No command holds domain logic.
 
-import type {
-  Health,
-  Project,
-  Session,
-  SessionSnapshot,
-  SignInLink,
-  Workspace,
-  TranscriptEntry,
+import {
+  midTurn,
+  type Health,
+  type Project,
+  type Session,
+  type SessionSnapshot,
+  type SignInLink,
+  type Workspace,
+  type TranscriptEntry,
 } from "@loom/contract";
 import { snapshotOf, type Connection } from "./connect.ts";
 
@@ -24,9 +25,7 @@ export async function status({ origin, server, client }: Connection, out: Output
     client.system.health() as Promise<Health>,
     snapshotOf<Session[]>(client.session.list()),
   ]);
-  const busy = all.filter(
-    (session) => session.state === "working" || session.state === "needs-you",
-  );
+  const busy = all.filter((session) => midTurn(session.state));
   if (out.json) {
     return print(out, {
       origin,

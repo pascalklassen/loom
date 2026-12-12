@@ -4,7 +4,7 @@
 // from this one table.
 
 import { z } from "zod";
-import type { Session } from "./session.ts";
+import { midTurn, type Session } from "./session.ts";
 import type { Workspace, WorkspaceState } from "./workspace.ts";
 
 /** Something a person can do to a Workspace. Each is named after its procedure. */
@@ -135,11 +135,8 @@ export function workspaceSession<S extends Pick<Session, "id" | "state" | "works
   sessions: readonly S[],
 ): S | undefined {
   return (
-    sessions.find(
-      (session) =>
-        session.workspaceId === workspace.id &&
-        (session.state === "working" || session.state === "needs-you"),
-    ) ?? sessions.find((session) => session.id === workspace.sessionId)
+    sessions.find((session) => session.workspaceId === workspace.id && midTurn(session.state)) ??
+    sessions.find((session) => session.id === workspace.sessionId)
   );
 }
 
@@ -173,7 +170,7 @@ export function workspaceActions(
     land: answer(
       gate(workspace.state, ["open"]) ??
         (workspace.sessionId && session ? null : "agent-not-started") ??
-        (session?.state === "working" || session?.state === "needs-you" ? "agent-working" : null) ??
+        (midTurn(session?.state) ? "agent-working" : null) ??
         (checkRunning ? "check-running" : null),
     ),
     close: answer(gate(workspace.state, ["setting-up", "setup-failed", "open", "close-failed"])),

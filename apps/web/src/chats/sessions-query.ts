@@ -5,6 +5,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   applyListDelta,
+  midTurn,
   workspaceSession,
   type ListDelta,
   type Session,
@@ -75,7 +76,7 @@ export function useWorkingThread(
             (session) =>
               session.workspaceId === workspaceId &&
               session.id !== exceptId &&
-              (session.state === "working" || session.state === "needs-you"),
+              midTurn(session.state),
           )
         : undefined,
   }).data;

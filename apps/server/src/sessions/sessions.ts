@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
+  midTurn,
   providerHandle,
   waitingPoint,
   type AgentEvent,
@@ -209,12 +210,12 @@ export class Sessions {
 
   /**
    * Refuses while a Session other than `exceptId` works in the workspace's
-   * Worktree: only one may at a time (docs/decisions/sessions-and-transcripts.md).
+   * Worktree: only one may at a time, and one waiting on the person is still
+   * mid-turn (docs/decisions/sessions-and-transcripts.md).
    */
   refuseWhileAnotherWorks(workspaceId: string, exceptId?: string): void {
     const working = this.forWorkspace(workspaceId).some(
-      (session) =>
-        session.id !== exceptId && (session.state === "working" || session.state === "needs-you"),
+      (session) => session.id !== exceptId && midTurn(session.state),
     );
     if (working) {
       throw new SessionError(
@@ -325,7 +326,7 @@ export class Sessions {
   async stop(id: string): Promise<Session> {
     const session = this.#require(id);
     const runtime = this.#runtimes.get(id);
-    if (runtime?.agent && (session.state === "working" || session.state === "needs-you")) {
+    if (runtime?.agent && midTurn(session.state)) {
       await runtime.agent.stop();
     } else if (session.state !== "idle") {
       this.#update(id, { state: "idle" });
@@ -417,7 +418,7 @@ export class Sessions {
     const agent = runtime.agent ?? (await runtime.starting?.catch(() => null));
     if (!agent) return;
     const state = this.get(id)?.state;
-    if (state === "working" || state === "needs-you") await agent.stop();
+    if (midTurn(state)) await agent.stop();
     await agent.close();
   }
 
@@ -527,7 +528,7 @@ export class Sessions {
         this.#closeWaitingPoints(id);
         this.#clearIdleTimer(runtime);
         const state = this.get(id)?.state;
-        if (state === "working" || state === "needs-you") this.#setState(id, "interrupted");
+        if (midTurn(state)) this.#setState(id, "interrupted");
         return;
       }
       default:

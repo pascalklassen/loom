@@ -6,6 +6,7 @@ import { workspaceState } from "./workspace.ts";
 import {
   workspaceAction,
   workspaceActions,
+  workspaceSession,
   workspaceStateFacts,
   type WorkspaceAction,
   type WorkspaceFacts,
@@ -94,6 +95,10 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
+        save: "in-progress",
+        commit: "in-progress",
+        startSession: "in-progress",
       },
     ],
     [
@@ -108,6 +113,10 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
+        save: "in-progress",
+        commit: "in-progress",
+        startSession: "in-progress",
       },
     ],
     [
@@ -122,6 +131,10 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: true,
         startAnyway: true,
+        stage: "not-ready",
+        save: "not-ready",
+        commit: "not-ready",
+        startSession: "not-ready",
       },
     ],
     [
@@ -136,6 +149,10 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "not-ready",
         startAnyway: "not-ready",
+        stage: true,
+        save: true,
+        commit: true,
+        startSession: true,
       },
     ],
     [
@@ -150,6 +167,10 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
+        save: "in-progress",
+        commit: "in-progress",
+        startSession: "in-progress",
       },
     ],
     [
@@ -164,6 +185,10 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        stage: "in-progress",
+        save: "in-progress",
+        commit: "in-progress",
+        startSession: "in-progress",
       },
     ],
     [
@@ -178,6 +203,10 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "not-ready",
         startAnyway: "not-ready",
+        stage: "not-ready",
+        save: "not-ready",
+        commit: "not-ready",
+        startSession: "not-ready",
       },
     ],
   ])("%s", (state, expected) => {
@@ -220,6 +249,39 @@ describe("an open Workspace, by its agent and its Check", () => {
     expect(answers(workspace("open", { check: check("passed") }), idle).sendCheck).toBe(
       "no-failed-check",
     );
+  });
+});
+
+/** A Session of Workspace `w`, or of another. */
+const threadOf = (id: string, state: Session["state"], workspaceId = "w") => ({
+  id,
+  state,
+  workspaceId,
+});
+
+describe("the Session a Workspace shows", () => {
+  const ws = { id: "w", sessionId: "current" };
+
+  test("is its current Session while none works", () => {
+    const shown = workspaceSession(ws, [threadOf("older", "idle"), threadOf("current", "idle")]);
+    expect(shown?.id).toBe("current");
+  });
+
+  test.each<Session["state"]>(["working", "needs-you"])("is the one that is %s", (state) => {
+    const shown = workspaceSession(ws, [threadOf("older", state), threadOf("current", "idle")]);
+    expect(shown?.id).toBe("older");
+  });
+
+  test("never another Workspace's working Session", () => {
+    const shown = workspaceSession(ws, [
+      threadOf("elsewhere", "working", "other"),
+      threadOf("current", "interrupted"),
+    ]);
+    expect(shown?.id).toBe("current");
+  });
+
+  test("is unknown until the client has its Sessions", () => {
+    expect(workspaceSession(ws, [])).toBeUndefined();
   });
 });
 

@@ -7,9 +7,10 @@
 // The installed app needs no node_modules: Electron main bundles what it uses,
 // and the server is one bundled file. So the app folder electron-builder packs
 // is staged by hand (apps/desktop/stage): main, preload and a package.json.
-// The server's build (with loom-job and the migrations) and the web build go
-// beside the archive as extra resources, never inside it: no system can start
-// a program from inside an asar archive. The `loom` command goes there too
+// The server's build (with loom-job, the file watcher's native binary and the
+// migrations) and the web build go beside the archive as extra resources,
+// never inside it: no system can start a program, or load an addon, from
+// inside an asar archive. The `loom` command goes there too
 // (plan step 6.4): its bundle in resources/cli, and its launcher in
 // resources/bin. On Windows that is loom.cmd, which the installer puts on the
 // user's PATH (apps/desktop/installer/loom.nsh); on Linux it is `loom`, which
@@ -59,6 +60,7 @@ for (const needed of [
   join(desktop, "out", "main", "index.js"),
   join(serverDist, "main.mjs"),
   join(serverDist, windows ? "loom-job.exe" : "loom-job"),
+  join(serverDist, "parcel-watcher.node"),
   join(webDist, "index.html"),
   join(cliDist, "loom.mjs"),
 ]) {

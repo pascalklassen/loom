@@ -2,7 +2,7 @@
 // one-wire.md, "capabilities"). The desktop preload sets `window.loomHost`; in
 // a browser it is missing and every capability is absent.
 
-export type Capability = "folderPicker" | "systemPresence";
+export type Capability = "folderPicker" | "systemPresence" | "filePaths";
 
 interface SystemPresence {
   idleMs: number | null;
@@ -12,6 +12,7 @@ interface SystemPresence {
 interface LoomHost {
   capabilities(): readonly string[];
   pickFolder?(): Promise<string | null>;
+  pathForFile?(file: File): string;
   systemPresence?(): Promise<SystemPresence>;
   onSystemPresenceChange?(listener: (presence: SystemPresence) => void): () => void;
 }
@@ -34,6 +35,13 @@ export const host = {
         onChange: (listener: () => void) => loomHost.onSystemPresenceChange?.(listener) ?? noop,
       }
     : undefined,
+  /**
+   * Where a file dropped from the computer lies on it (the desktop window);
+   * null in a browser, which uploads the file's bytes instead.
+   */
+  pathForFile(file: File): string | null {
+    return loomHost?.pathForFile?.(file) || null;
+  },
   /** The folder the person chose, or null when they cancelled. */
   pickFolder(): Promise<string | null> {
     if (!loomHost?.pickFolder) return Promise.reject(new Error("No folder picker here"));

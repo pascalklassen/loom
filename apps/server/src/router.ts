@@ -5,16 +5,19 @@
 import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
 import type { Credentials } from "./credentials.ts";
-import { ReadOnlyDatabaseError } from "./db/database.ts";
-import { DeviceError, type Devices } from "./devices/devices.ts";
+import { wireError } from "./domain-errors.ts";
+import type { Devices } from "./devices/devices.ts";
 import type { Notifier } from "./notifications/notifier.ts";
 import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { Doctor } from "./doctor/doctor.ts";
-import { ProjectError, type Projects } from "./projects/projects.ts";
-import { SessionError, type Sessions } from "./sessions/sessions.ts";
+import type { CheckoutFiles } from "./files/checkout-files.ts";
+import type { Uploads } from "./files/uploads.ts";
+import type { Layouts } from "./layouts/layouts.ts";
+import type { Projects } from "./projects/projects.ts";
+import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
-import { WorkspaceError, type Workspaces } from "./workspaces/workspaces.ts";
+import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
 
 /** Who is calling. Set from the credential, never from params. */
@@ -36,6 +39,9 @@ export interface RouterDeps {
   sessions: Sessions;
   settings: SettingsStore;
   workspaces: Workspaces;
+  layouts: Layouts;
+  files: CheckoutFiles;
+  uploads: Uploads;
   doctor: Doctor;
   devices: Devices;
   presence: Presence;
@@ -48,24 +54,6 @@ export interface RouterDeps {
   startedAt: number;
 }
 
-const projectErrorCodes = {
-  invalid: "BAD_REQUEST",
-  conflict: "CONFLICT",
-  "not-found": "NOT_FOUND",
-} as const;
-
-const domainErrorCodes = {
-  invalid: "BAD_REQUEST",
-  "not-found": "NOT_FOUND",
-  conflict: "CONFLICT",
-} as const;
-
-const sessionErrorCodes = {
-  invalid: "BAD_REQUEST",
-  "not-found": "NOT_FOUND",
-  conflict: "CONFLICT",
-} as const;
-
 const base = implement(contract)
   .$context<RpcContext>()
   .use(async ({ context, procedure, next }) => {
@@ -75,26 +63,7 @@ const base = implement(contract)
     try {
       return await next();
     } catch (error) {
-      if (error instanceof ProjectError) {
-        throw new ORPCError(projectErrorCodes[error.reason], { message: error.message });
-      }
-      if (error instanceof SessionError) {
-        throw new ORPCError(sessionErrorCodes[error.reason], { message: error.message });
-      }
-      if (error instanceof WorkspaceError) {
-        // A refusal a client acts on carries its code (docs/decisions/workspaces.md).
-        throw new ORPCError(domainErrorCodes[error.reason], {
-          message: error.message,
-          ...(error.refusal ? { data: { reason: error.refusal } } : {}),
-        });
-      }
-      if (error instanceof DeviceError) {
-        throw new ORPCError(domainErrorCodes[error.reason], { message: error.message });
-      }
-      if (error instanceof ReadOnlyDatabaseError) {
-        throw new ORPCError("PRECONDITION_FAILED", { message: error.message });
-      }
-      throw error;
+      throw wireError(error) ?? error;
     }
   });
 
@@ -104,6 +73,9 @@ export function createRouter({
   sessions,
   settings,
   workspaces,
+  layouts,
+  files,
+  uploads,
   doctor,
   devices,
   presence,
@@ -198,13 +170,92 @@ export function createRouter({
       subscribe: base.session.subscribe.handler(({ input, lastEventId, signal }) =>
         sessions.follow(input.sessionId, lastEventId, signal),
       ),
-      create: base.session.create.handler(({ input }) => sessions.create(input)),
-      send: base.session.send.handler(({ input }) => sessions.send(input.sessionId, input.text)),
+      create: base.session.create.handler(async ({ input }) =>
+        sessions.create({
+          ...input,
+          images: await files.promptImages({ projectId: input.projectId }, input.images ?? []),
+        }),
+      ),
+      send: base.session.send.handler(async ({ input }) => {
+        const session = sessions.get(input.sessionId);
+        // A Session that isn't there is refused by `send` itself.
+        const images =
+          session && input.images
+            ? await files.promptImages(
+                session.workspaceId
+                  ? { workspaceId: session.workspaceId }
+                  : { projectId: session.projectId },
+                input.images,
+              )
+            : [];
+        return sessions.send(input.sessionId, input.text, images);
+      }),
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
       ),
       resume: base.session.resume.handler(({ input }) => sessions.resume(input.sessionId)),
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
+    },
+    layout: {
+      get: base.layout.get.handler(({ input }) => layouts.get(input.workspaceId)),
+      save: base.layout.save.handler(({ input }) => {
+        layouts.save(input.workspaceId, input.layout);
+        return { workspaceId: input.workspaceId };
+      }),
+      listNamed: base.layout.listNamed.handler(() => layouts.listNamed()),
+      saveNamed: base.layout.saveNamed.handler(({ input }) => {
+        layouts.saveNamed(input.name, input.layout);
+        return { name: input.name };
+      }),
+      deleteNamed: base.layout.deleteNamed.handler(({ input }) => {
+        if (!layouts.deleteNamed(input.name)) {
+          throw new ORPCError("NOT_FOUND", { message: `There's no layout named ${input.name}` });
+        }
+        return { name: input.name };
+      }),
+    },
+    files: {
+      tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),
+      read: base.files.read.handler(({ input }) => files.read(input.checkout, input.path)),
+      save: base.files.save.handler(({ input }) =>
+        files.save(input.checkout, input.path, input.content, input.base),
+      ),
+      upload: base.files.upload.handler(({ input }) =>
+        uploads.keep(input.name, Buffer.from(input.data, "base64")),
+      ),
+    },
+    git: {
+      status: base.git.status.handler(({ input }) => workspaces.gitStatus(input.workspaceId)),
+      diff: base.git.diff.handler(({ input }) =>
+        workspaces.gitDiff(input.workspaceId, input.path, input.side),
+      ),
+      stage: base.git.stage.handler(({ input }) =>
+        workspaces.stage(input.workspaceId, [input.path]),
+      ),
+      unstage: base.git.unstage.handler(({ input }) =>
+        workspaces.unstage(input.workspaceId, [input.path]),
+      ),
+      stageHunk: base.git.stageHunk.handler(({ input }) =>
+        workspaces.moveHunk(input.workspaceId, input.path, "unstaged", input.hunk, input.diffHash),
+      ),
+      unstageHunk: base.git.unstageHunk.handler(({ input }) =>
+        workspaces.moveHunk(input.workspaceId, input.path, "staged", input.hunk, input.diffHash),
+      ),
+      stageAll: base.git.stageAll.handler(({ input }) =>
+        workspaces.stage(input.workspaceId, "all"),
+      ),
+      unstageAll: base.git.unstageAll.handler(({ input }) =>
+        workspaces.unstage(input.workspaceId, "all"),
+      ),
+      commit: base.git.commit.handler(({ input }) =>
+        workspaces.commit(input.workspaceId, input.message),
+      ),
+      recentCommits: base.git.recentCommits.handler(({ input }) =>
+        workspaces.recentCommits(input.workspaceId, input.limit),
+      ),
+      draftMessage: base.git.draftMessage.handler(async ({ input }) => ({
+        message: await workspaces.draftMessage(input.workspaceId),
+      })),
     },
     workspace: {
       list: base.workspace.list.handler(({ lastEventId, signal }) =>
@@ -219,6 +270,17 @@ export function createRouter({
       ),
       startAnyway: base.workspace.startAnyway.handler(({ input }) =>
         workspaces.startAnyway(input.workspaceId),
+      ),
+      sessions: base.workspace.sessions.handler(({ input }) =>
+        workspaces.sessions(input.workspaceId),
+      ),
+      startSession: base.workspace.startSession.handler(async ({ input }) =>
+        workspaces.startSession(input.workspaceId, {
+          text: input.text,
+          images: await files.promptImages({ workspaceId: input.workspaceId }, input.images ?? []),
+          ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+          ...(input.model ? { model: input.model } : {}),
+        }),
       ),
       changes: base.workspace.changes.handler(({ input }) => workspaces.changes(input.workspaceId)),
       fileDiff: base.workspace.fileDiff.handler(({ input }) =>

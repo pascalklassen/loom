@@ -3,7 +3,14 @@
 // palette that read it stay still while an answer streams.
 
 import { useQuery } from "@tanstack/react-query";
-import { applyListDelta, type ListDelta, type Session } from "@loom/contract";
+import {
+  applyListDelta,
+  midTurn,
+  workspaceSession,
+  type ListDelta,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client } from "../rpc/client.ts";
 
@@ -30,6 +37,51 @@ export function useProjectChats(projectId: string): Session[] {
   );
 }
 
+/** A workspace's Sessions, its threads, newest first. */
+export function useWorkspaceThreads(workspaceId: string): Session[] {
+  return (
+    useQuery({
+      ...sessionsQuery,
+      select: (sessions) => sessions.filter((session) => session.workspaceId === workspaceId),
+    }).data ?? []
+  );
+}
+
+/**
+ * The Session a workspace shows: the one working in its Worktree, if any, else
+ * its current one (docs/decisions/workspaces.md).
+ */
+export function useWorkspaceSession(
+  workspace: Pick<Workspace, "id" | "sessionId"> | undefined,
+): Session | undefined {
+  return useQuery({
+    ...sessionsQuery,
+    select: (sessions) => (workspace ? workspaceSession(workspace, sessions) : undefined),
+  }).data;
+}
+
+/**
+ * The thread working in a workspace's Worktree other than `exceptId`, if any:
+ * while it works, no other thread there may start a turn.
+ */
+export function useWorkingThread(
+  workspaceId: string | undefined,
+  exceptId?: string,
+): Session | undefined {
+  return useQuery({
+    ...sessionsQuery,
+    select: (sessions) =>
+      workspaceId
+        ? sessions.find(
+            (session) =>
+              session.workspaceId === workspaceId &&
+              session.id !== exceptId &&
+              midTurn(session.state),
+          )
+        : undefined,
+  }).data;
+}
+
 /** One Session from the list, or undefined. */
 export function useSession(sessionId: string | null | undefined): Session | undefined {
   return useQuery({
@@ -38,12 +90,10 @@ export function useSession(sessionId: string | null | undefined): Session | unde
   }).data;
 }
 
-/** How many Sessions wait on the person; 0 until the first snapshot. */
-export function useNeedsYouCount(): number {
-  return (
-    useQuery({
-      ...sessionsQuery,
-      select: (sessions) => sessions.filter((session) => session.state === "needs-you").length,
-    }).data ?? 0
-  );
+/** How many Sessions wait on the person; undefined until the first snapshot. */
+export function useNeedsYouCount(): number | undefined {
+  return useQuery({
+    ...sessionsQuery,
+    select: (sessions) => sessions.filter((session) => session.state === "needs-you").length,
+  }).data;
 }

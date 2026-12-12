@@ -1,5 +1,5 @@
-// One TypeScript sample for the three code surfaces' stories and the /code
-// diagnostics page, so their colours can be compared token for token.
+// One TypeScript sample for the three code surfaces' stories, so their colours
+// can be compared token for token. e2e/code.spec.ts holds a copy, for the tabs.
 
 export const sampleOriginal = `import { readFile } from "node:fs/promises";
 

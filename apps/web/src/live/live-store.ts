@@ -18,9 +18,17 @@ export interface LiveSource<S, D> {
   apply: (value: S, delta: D) => S;
 }
 
+/** Sees a stream's events as they arrive, for a reader that acts on them. */
+export interface LiveObserver<S, D> {
+  /** A snapshot: the first, or a fresh one after a gap, when deltas were missed. */
+  snapshot?: (value: S) => void;
+  delta?: (delta: D) => void;
+}
+
 interface Entry {
   state: LiveState<unknown>;
   listeners: Set<() => void>;
+  observers: Set<LiveObserver<unknown, unknown>>;
   stop: (() => void) | null;
 }
 
@@ -30,7 +38,7 @@ const entries = new Map<string, Entry>();
 function entryFor(key: string): Entry {
   let entry = entries.get(key);
   if (!entry) {
-    entry = { state: initial, listeners: new Set(), stop: null };
+    entry = { state: initial, listeners: new Set(), observers: new Set(), stop: null };
     entries.set(key, entry);
   }
   return entry;
@@ -50,11 +58,15 @@ function subscribe<S, D>(source: LiveSource<S, D>, listener: () => void): () => 
     void followLive<S, D>(
       source.open,
       {
-        snapshot: (value) => write(entry, { ...entry.state, value }),
+        snapshot: (value) => {
+          write(entry, { ...entry.state, value });
+          for (const observer of entry.observers) observer.snapshot?.(value);
+        },
         delta: (delta) => {
           const value = entry.state.value as S | undefined;
           if (value !== undefined)
             write(entry, { ...entry.state, value: source.apply(value, delta) });
+          for (const observer of entry.observers) observer.delta?.(delta);
         },
         status: (status) => write(entry, { ...entry.state, status }),
       },
@@ -79,4 +91,40 @@ export function useLive<S, D>(source: LiveSource<S, D>): LiveState<S> {
     (listener) => subscribe(source, listener),
     () => entryFor(source.key).state as LiveState<S>,
   );
+}
+
+/**
+ * Keeps the stream running and tells `observer` its events, without a
+ * render. Returns the cleanup.
+ */
+export function observeLive<S, D>(
+  source: LiveSource<S, D>,
+  observer: LiveObserver<S, D>,
+): () => void {
+  const unsubscribe = subscribe(source, () => {});
+  const entry = entryFor(source.key);
+  const seen = observer as LiveObserver<unknown, unknown>;
+  entry.observers.add(seen);
+  return () => {
+    entry.observers.delete(seen);
+    unsubscribe();
+  };
+}
+
+/**
+ * Puts a value under `key` with no stream behind it: a reader gets it and
+ * nothing connects. For stories, whose data is seeded rather than served.
+ * Returns the cleanup.
+ */
+export function seedLive<S>(key: string, value: S): () => void {
+  const entry: Entry = {
+    state: { status: "live", value },
+    listeners: new Set(),
+    observers: new Set(),
+    stop: () => {},
+  };
+  entries.set(key, entry);
+  return () => {
+    if (entries.get(key) === entry) entries.delete(key);
+  };
 }

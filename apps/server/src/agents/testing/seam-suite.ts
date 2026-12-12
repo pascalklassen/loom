@@ -19,6 +19,7 @@ import { agentEvent } from "@loom/contract";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   AgentAnswerError,
+  AgentCallError,
   declinedWithoutWords,
   type AgentAdapter,
   type AgentSession,
@@ -138,6 +139,18 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
         .join("");
       expect(streamed).toBe(text.text);
       expect(log.events.indexOf(text)).toBeLessThan(log.events.indexOf(ended));
+    });
+
+    test("a message's images reach the agent with its words", async () => {
+      expect(adapter.definition.capabilities.imagePrompts).toBe(true);
+      const { session, log } = await open();
+      // A 1×1 transparent PNG.
+      const data =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+      expect(await session.send("look", [{ mediaType: "image/png", data }])).toBe("accepted");
+      const text = await log.until("text", (event) => event.kind === "text");
+      // The fake agents count the images they were given (scenarios.ts, `heard`).
+      expect(text.text).toBe("You said: look [1 image]");
     });
 
     test("an approval waits, and allowing it runs the tool", async () => {
@@ -325,6 +338,20 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(second.session.handle.nativeId).toBe(first.session.handle.nativeId);
       await second.session.send("again");
       expect((await second.log.until("turn-ended")).verdict).toBe("success");
+    });
+
+    test("a one-shot call answers its prompt's text", async () => {
+      expect(await adapter.complete({ cwd, prompt: "hello there" })).toBe("You said: hello there");
+      // A commit message is drafted from the files of the diff it is given.
+      const prompt = "Draft a commit message.\ndiff --git a/x.ts b/x.ts\n+1\n";
+      expect(await adapter.complete({ cwd, prompt })).toBe("Change x.ts");
+    });
+
+    test("a one-shot call that fails throws, with the reason", async () => {
+      await expect(adapter.complete({ cwd, prompt: "fail" })).rejects.toThrow(fakeFailure);
+      await expect(adapter.complete({ cwd, prompt: "fail" })).rejects.toBeInstanceOf(
+        AgentCallError,
+      );
     });
   });
 }

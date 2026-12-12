@@ -1,30 +1,31 @@
 // A change under review: Monaco's DiffEditor, read-only, with the shared
-// highlighter's colours.
+// highlighter's colours, and a button on each hunk when one is given.
 
 import { useDocumentTheme } from "@loom/ui/lib/document-theme";
 import { DiffEditor } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import { Suspense, use, useEffect, useState } from "react";
+import { useEditorLayout } from "./editor-layout.ts";
+import { HunkBars, useHunks, type HunkAction } from "./hunk-bars.tsx";
 import { loomThemeNames } from "./loom-themes.ts";
-import { editorFont, monacoReady, peekMonaco } from "./monaco.ts";
+import { editorFont, languageOf, monacoReady, restoreSharedHovers } from "./monaco.ts";
 
 export interface ReviewDiffProps {
+  /** The file's path, which names both sides. */
   path: string;
+  /**
+   * A prefix for the editor models' paths, so two views of one file's
+   * changes keep apart models (such as `against-base`); none by default.
+   */
+  scope?: string;
   original: string;
   modified: string;
+  /** Picked by the file's name when absent, as a file tab's is. */
   language?: string;
   /** Side by side (the default) or one column. */
   sideBySide?: boolean;
-  /** Called with the lines selected on the changed side, or null when none are. */
-  onSelectLines?: (lines: LineRange | null) => void;
-  /** Lines on the changed side to mark, such as those with review notes. */
-  markedLines?: readonly LineRange[];
-}
-
-/** Lines of a file, from 1, both ends included. */
-export interface LineRange {
-  startLine: number;
-  endLine: number;
+  /** A button on each hunk, such as Stage hunk; none when absent. */
+  hunkAction?: HunkAction;
 }
 
 /** Fills its parent's height. */
@@ -38,18 +39,20 @@ export function ReviewDiff(props: ReviewDiffProps) {
 
 function ReadyReviewDiff({
   path,
+  scope,
   original,
   modified,
   language,
   sideBySide = true,
-  onSelectLines,
-  markedLines,
+  hunkAction,
 }: ReviewDiffProps) {
   // Suspends only while Monaco is first being set up.
-  if (!peekMonaco()) use(monacoReady());
+  use(monacoReady());
   const theme = useDocumentTheme();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
+  useEditorLayout(diffEditor);
+  const hunks = useHunks(diffEditor, hunkAction !== undefined);
 
   // On unmount @monaco-editor/react disposes both models before the diff
   // editor, and Monaco throws "TextModel got disposed before DiffEditorWidget
@@ -87,71 +90,37 @@ function ReadyReviewDiff({
     return () => subscriptions.forEach((subscription) => subscription.dispose());
   }, [diffEditor, path]);
 
-  useEffect(() => {
-    if (!diffEditor || !onSelectLines) return;
-    const modifiedEditor = diffEditor.getModifiedEditor();
-    const subscription = modifiedEditor.onDidChangeCursorSelection(({ selection }) => {
-      // A bare cursor counts as its line only after a click in the text.
-      const empty = selection.isEmpty();
-      onSelectLines(
-        empty && !modifiedEditor.hasTextFocus()
-          ? null
-          : {
-              startLine: selection.startLineNumber,
-              // A selection that ends at the start of a line doesn't take that line.
-              endLine:
-                !empty &&
-                selection.endColumn === 1 &&
-                selection.endLineNumber > selection.startLineNumber
-                  ? selection.endLineNumber - 1
-                  : selection.endLineNumber,
-            },
-      );
-    });
-    return () => subscription.dispose();
-  }, [diffEditor, onSelectLines]);
-
-  useEffect(() => {
-    if (!diffEditor) return;
-    const decorations = diffEditor.getModifiedEditor().createDecorationsCollection(
-      (markedLines ?? []).map((lines) => ({
-        range: {
-          startLineNumber: lines.startLine,
-          startColumn: 1,
-          endLineNumber: lines.endLine,
-          endColumn: 1,
-        },
-        options: {
-          isWholeLine: true,
-          className: "loom-noted-line",
-          linesDecorationsClassName: "loom-noted-gutter",
-        },
-      })),
-    );
-    return () => decorations.clear();
-  }, [diffEditor, markedLines]);
-
   return (
     <div data-code-surface="review-diff" aria-busy={diffEditor === null} className="h-full">
       <DiffEditor
-        onMount={(mounted) => setDiffEditor(mounted)}
-        originalModelPath={`original/${path}`}
-        modifiedModelPath={`modified/${path}`}
+        onMount={(mounted) => {
+          restoreSharedHovers();
+          setDiffEditor(mounted);
+        }}
+        originalModelPath={`${scope ? `${scope}/` : ""}original/${path}`}
+        modifiedModelPath={`${scope ? `${scope}/` : ""}modified/${path}`}
         original={original}
         modified={modified}
-        language={language}
+        language={language ?? languageOf(path)}
         theme={loomThemeNames[theme]}
         options={{
           ...editorFont,
           readOnly: true,
           originalEditable: false,
           renderSideBySide: sideBySide,
+          // Side by side means side by side, even in a narrow group.
+          useInlineViewWhenSpaceIsLimited: false,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           renderLineHighlight: "none",
+          // A hunk acted on must hold every change of its lines, whitespace too.
+          ignoreTrimWhitespace: hunkAction === undefined,
           automaticLayout: true,
         }}
       />
+      {diffEditor && hunkAction && (
+        <HunkBars diffEditor={diffEditor} hunks={hunks} action={hunkAction} />
+      )}
     </div>
   );
 }

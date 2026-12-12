@@ -5,10 +5,22 @@ import { definePreview } from "@storybook/tanstack-react";
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
+import { configure } from "storybook/test";
+import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
+import { ImageSourceContext } from "../src/files/image-source.ts";
+import { storyImageSource } from "../src/files/image-samples.ts";
+import { seedLive } from "../src/live/live-store.ts";
+import { liveUpdatesSource } from "../src/live/ticks.ts";
+import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
+
+// Every findBy and waitFor waits up to 5 s, not testing-library's 1 s: Monaco
+// sets itself up, tokenizes and computes diffs in workers, which on a busy CI
+// runner took past a second (CI runs 49013059966, 49015499613).
+configure({ asyncUtilTimeout: 5000 });
 
 /** Set by the Vitest projects, which run every story in each theme; unset in the UI. */
 declare const LOOM_STORY_THEME: "light" | "dark" | undefined;
@@ -18,11 +30,19 @@ export default definePreview({
   addons: [addonA11y(), addonDocs(), addonThemes()],
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
+  beforeEach: [
+    followLinks,
+    // The Doctor tab's live updates, at a count, so the tab never connects.
+    () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),
+  ],
   decorators: [
     (Story, { loaded }) => (
       <QueryClientProvider client={loaded.queryClient}>
         <TranscriptStoreContext value={loaded.transcripts}>
-          <Story />
+          {/* Images come from bundled samples, never from the server's image route. */}
+          <ImageSourceContext value={storyImageSource}>
+            <Story />
+          </ImageSourceContext>
         </TranscriptStoreContext>
       </QueryClientProvider>
     ),
@@ -36,6 +56,13 @@ export default definePreview({
       matchers: {
         color: /(background|color)$/i,
         date: /Date$/i,
+      },
+    },
+    viewport: {
+      options: {
+        ...MINIMAL_VIEWPORTS,
+        // The phone Loom is made to fit (docs/STYLEGUIDE.md, Small screens), as e2e/phone.spec.ts sizes it.
+        phone: { name: "Phone", styles: { width: "360px", height: "780px" }, type: "mobile" },
       },
     },
     backgrounds: {

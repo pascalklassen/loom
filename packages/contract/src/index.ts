@@ -1,5 +1,8 @@
 import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
+import { filesContract } from "./files.ts";
+import { gitContract } from "./git.ts";
+import { layoutContract } from "./layout.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
@@ -15,6 +18,9 @@ export const contract = defineContract({
   system,
   doctor: doctorContract,
   device: deviceContract,
+  files: filesContract,
+  git: gitContract,
+  layout: layoutContract,
   presence: presenceContract,
   project: projectContract,
   session: sessionContract,
@@ -26,11 +32,17 @@ export type Contract = typeof contract;
 export * from "./agent.ts";
 export * from "./device.ts";
 export * from "./doctor.ts";
+export * from "./file-change.ts";
+export * from "./files.ts";
+export * from "./git.ts";
+export * from "./git-status.ts";
+export * from "./layout.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";
+export * from "./prompt-image.ts";
 export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";

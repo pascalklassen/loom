@@ -9,11 +9,10 @@ const phoneAgent =
   "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36";
 
 async function openSettings(page: Page) {
-  await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "Settings" })
-    .click();
-  await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveText("Settings");
+  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page.getByRole("main").getByRole("heading", { level: 1, name: "Settings", exact: true }),
+  ).toBeVisible();
 }
 
 const devices = (page: Page) => page.getByRole("list", { name: "Devices" });
@@ -31,7 +30,7 @@ test("a sign-in link adds a Device that can be renamed and revoked", async ({ wi
   try {
     const phone = await (await browser.newContext({ userAgent: phoneAgent })).newPage();
     await phone.goto(url);
-    await phone.waitForURL((u) => u.pathname === "/projects");
+    await phone.waitForURL((u) => u.pathname === "/");
 
     await openSettings(phone);
     await expect(devices(phone).getByRole("listitem")).toContainText("Chrome on Android");
@@ -72,7 +71,7 @@ test("a used link can't sign in a second browser", async ({ window }) => {
   try {
     const first = await (await browser.newContext()).newPage();
     await first.goto(url);
-    await first.waitForURL((u) => u.pathname === "/projects");
+    await first.waitForURL((u) => u.pathname === "/");
 
     const second = await (await browser.newContext()).newPage();
     await second.goto(url);

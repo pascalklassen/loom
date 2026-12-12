@@ -1,14 +1,21 @@
 // Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project, made
-// in its own Worktree by one Session. This module walks a workspace through its
-// states: the Worktree, the Project's setup, the Session, and closing.
+// in its own Worktree by its Sessions, one working at a time. This module walks a
+// workspace through its states: the Worktree, the Project's setup, its first
+// Session, and closing.
 //
 // The list (`live`) changes when a workspace's state does. Each workspace's own stream
-// (`follow`) also carries its setup output as it is printed.
+// (`follow`) also carries its setup output as it is printed, and its Sessions' changes.
 
 import { randomUUID } from "node:crypto";
 import type {
   CommandRun,
+  DiffHunk,
+  DiffSide,
   FileDiff,
+  CommitResult,
+  GitCommit,
+  GitFileDiff,
+  GitStatus,
   PermissionMode,
   ReviewNote,
   Session,
@@ -23,8 +30,15 @@ import type {
   WorkspaceAction,
   WorkspaceRefusal,
 } from "@loom/contract";
-import { workspaceActions, workspaceStateFacts } from "@loom/contract";
+import { workspaceActions, workspaceSession, workspaceStateFacts } from "@loom/contract";
+import { AgentCallError, type AgentAdapter, type NamedImage } from "../agents/agent.ts";
 import type { Database } from "../db/database.ts";
+import { CommandError } from "../git/git-runner.ts";
+import {
+  watchCheckout,
+  type CheckoutWatch,
+  type WatchCheckout,
+} from "../files/checkout-watcher.ts";
 import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
@@ -38,28 +52,26 @@ import {
 } from "../worktrees/worktrees.ts";
 import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
+import { checkoutRelative } from "../files/checkout-path.ts";
+import { GitStatusFeed } from "./git-status-feed.ts";
+import { WorkspaceError, refused } from "./workspace-error.ts";
 import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
-
-/**
- * A request the server refuses, with a message fit to show the person, and,
- * for a refusal a client acts on, its code (docs/decisions/workspaces.md).
- */
-export class WorkspaceError extends Error {
-  readonly reason: "invalid" | "not-found" | "conflict";
-  readonly refusal: WorkspaceRefusal | undefined;
-
-  constructor(reason: WorkspaceError["reason"], message: string, refusal?: WorkspaceRefusal) {
-    super(message);
-    this.name = "WorkspaceError";
-    this.reason = reason;
-    this.refusal = refusal;
-  }
-}
-
-/** Refuses with a CONFLICT that carries its code. */
-function refused(refusal: WorkspaceRefusal, message: string): WorkspaceError {
-  return new WorkspaceError("conflict", message, refusal);
-}
+import {
+  commitStaged,
+  draftPrompt,
+  hasStaged,
+  hasUnresolved,
+  messageFrom,
+  recentCommits,
+} from "./workspace-commits.ts";
+import {
+  gitFileDiff,
+  gitStatus,
+  moveHunk,
+  stagePaths,
+  statusPaths,
+  unstagePaths,
+} from "./workspace-git.ts";
 
 /** What busy states are doing, in words. */
 const doing: Partial<Record<WorkspaceState, string>> = {
@@ -77,11 +89,11 @@ function refusalMessage(
 ): string {
   switch (refusal) {
     case "in-progress":
-      return `The workspace is busy. ${doing[state] ?? ""} Try again once it's done.`;
+      return `The Workspace is busy. ${doing[state] ?? ""} Try again once it's done.`;
     case "workspace-ended":
-      return state === "failed" ? "The workspace couldn't start." : "The workspace is closed.";
+      return state === "failed" ? "The Workspace couldn't start." : "The Workspace is closed.";
     case "agent-not-started":
-      return "The workspace's agent hasn't started.";
+      return "The Workspace's agent hasn't started.";
     case "agent-working":
       return "The agent is still working. Wait for its turn to end, or stop it.";
     case "check-running":
@@ -95,16 +107,22 @@ function refusalMessage(
         case "retrySetup":
           return "Setup can be retried only after it failed.";
         case "startAnyway":
-          return "Only a workspace whose setup failed can start anyway.";
+          return "Only a Workspace whose setup failed can start anyway.";
         case "stopCheck":
           return "No check is running.";
         case "land":
-          return "Only an open workspace can land.";
+          return "Only an open Workspace can land.";
+        case "stage":
+          return "Only an open Workspace can stage files.";
+        case "save":
+          return "Files can be saved only while the Workspace is open.";
+        case "commit":
+          return "Only an open Workspace can commit.";
         default:
-          return "The workspace has no Worktree to work in now.";
+          return "The Workspace has no Worktree to work in now.";
       }
     default:
-      return "The workspace can't do that now.";
+      return "The Workspace can't do that now.";
   }
 }
 
@@ -113,8 +131,18 @@ export interface WorkspacesOptions {
   projects: Projects;
   sessions: Sessions;
   worktrees: Worktrees;
+  /** Watches a Worktree's files while its workspace has subscribers. */
+  watch?: WatchCheckout;
+  /** Makes the one-shot model call a commit message is drafted with; drafting refuses without it. */
+  agent?: Pick<AgentAdapter, "complete">;
   now?: () => number;
 }
+
+/** How long drafting a commit message may take. */
+const draftTimeoutMs = 120_000;
+
+/** How many commits `recentCommits` answers when the caller doesn't say. */
+const defaultRecentCommits = 20;
 
 interface WorkspaceRow {
   id: string;
@@ -148,6 +176,12 @@ interface Runtime {
   checkAbort: AbortController | null;
   /** The step running in the background, so close can wait for it. */
   step: Promise<void> | null;
+  /** Watches the Worktree's files while the stream has subscribers. */
+  watch: CheckoutWatch | null;
+  /** The watches stopping: a Worktree is removed only once they have. */
+  unwatched: Promise<void>;
+  /** Sends the Worktree's git status as it changes. */
+  gitStatus: GitStatusFeed;
 }
 
 export class Workspaces {
@@ -156,6 +190,8 @@ export class Workspaces {
   readonly #projects: Projects;
   readonly #sessions: Sessions;
   readonly #worktrees: Worktrees;
+  readonly #watch: WatchCheckout;
+  readonly #agent: Pick<AgentAdapter, "complete"> | undefined;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
 
@@ -164,8 +200,14 @@ export class Workspaces {
     this.#projects = options.projects;
     this.#sessions = options.sessions;
     this.#worktrees = options.worktrees;
+    this.#watch = options.watch ?? watchCheckout;
+    this.#agent = options.agent;
     this.#now = options.now ?? Date.now;
     this.live = new LiveList(() => this.list());
+    this.#sessions.onChange((session) => {
+      if (!session.workspaceId) return;
+      this.#runtimes.get(session.workspaceId)?.stream.publish({ type: "session", session });
+    });
   }
 
   /** Newest first. */
@@ -218,6 +260,41 @@ export class Workspaces {
     return workspace;
   }
 
+  /** The workspace's Sessions, its threads, newest first. */
+  sessions(id: string): Session[] {
+    this.#requireRow(id);
+    return this.#sessions.forWorkspace(id);
+  }
+
+  /**
+   * Starts another thread: a Session in the Worktree, working on `text`, which
+   * becomes the workspace's current Session. Refused while another works there.
+   */
+  async startSession(
+    id: string,
+    input: {
+      text: string;
+      images?: readonly NamedImage[];
+      permissionMode?: PermissionMode;
+      model?: string;
+    },
+  ): Promise<Session> {
+    const row = this.#allow(id, "startSession");
+    const worktree = this.#liveWorktree(id);
+    // Before the Session is added, so a refused one leaves nothing behind.
+    this.#sessions.refuseWhileAnotherWorks(id);
+    const model = input.model ?? row.model;
+    const session = this.#sessions.add({
+      projectId: row.project_id,
+      title: titleFrom(input.text),
+      permissionMode: input.permissionMode ?? row.permission_mode,
+      ...(model ? { model } : {}),
+      workspace: { id, cwd: worktree.path },
+    });
+    this.#set(id, { session_id: session.id });
+    return this.#sessions.send(session.id, input.text, input.images);
+  }
+
   /** Runs setup again after it failed. */
   retrySetup(id: string): Workspace {
     this.#allow(id, "retrySetup");
@@ -240,14 +317,170 @@ export class Workspaces {
     return { base, files: await changedFiles(worktree.path, base) };
   }
 
+  /** Where the workspace's files are, while the lifecycle lets them be read. */
+  worktreePath(id: string): string {
+    this.#allow(id, "changes");
+    return this.#liveWorktree(id).path;
+  }
+
+  /** The Worktree's folder, for saving a file into it: only while the lifecycle allows `save`. */
+  savablePath(id: string): string {
+    this.#allow(id, "save");
+    return this.#liveWorktree(id).path;
+  }
+
   /** One changed file, before and now. NOT_FOUND when the workspace didn't change it. */
   async fileDiff(id: string, path: string): Promise<FileDiff> {
     this.#allow(id, "changes");
     const worktree = this.#liveWorktree(id);
     const base = await forkPoint(worktree.path, worktree.baseBranch);
     const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
-    if (!file) throw new WorkspaceError("not-found", `The workspace didn't change ${path}`);
+    if (!file) throw new WorkspaceError("not-found", `The Workspace didn't change ${path}`);
     return fileDiff(worktree.path, base, file);
+  }
+
+  /** The Worktree's git status: staged, unstaged and conflicted files. */
+  async gitStatus(id: string): Promise<GitStatus> {
+    this.#allow(id, "changes");
+    return gitStatus(this.#liveWorktree(id).path);
+  }
+
+  /** One file's staged or unstaged change. */
+  async gitDiff(id: string, path: string, side: DiffSide): Promise<GitFileDiff> {
+    this.#allow(id, "changes");
+    return gitFileDiff(this.#liveWorktree(id).path, checkoutRelative(path), side);
+  }
+
+  /**
+   * Stages `paths` as the Worktree has them, or everything, and answers the
+   * new status, which followers get too. NOT_FOUND for a path with nothing to
+   * stage.
+   */
+  async stage(id: string, paths: readonly string[] | "all"): Promise<GitStatus> {
+    this.#allow(id, "stage");
+    const root = this.#liveWorktree(id).path;
+    if (paths !== "all") {
+      const known = statusPaths(await gitStatus(root));
+      const clean = paths.map(checkoutRelative).find((path) => !known.has(path));
+      if (clean) throw new WorkspaceError("not-found", `${clean} has no change to stage.`);
+    }
+    await stagePaths(root, paths === "all" ? "all" : paths.map(checkoutRelative));
+    return this.#runtime(id).gitStatus.now();
+  }
+
+  /** Unstages `paths`, or everything, and answers the new status, which followers get too. */
+  async unstage(id: string, paths: readonly string[] | "all"): Promise<GitStatus> {
+    this.#allow(id, "stage");
+    const root = this.#liveWorktree(id).path;
+    await unstagePaths(root, paths === "all" ? "all" : paths.map(checkoutRelative));
+    return this.#runtime(id).gitStatus.now();
+  }
+
+  /**
+   * Stages one hunk of the file's unstaged diff (`from` "unstaged"), or
+   * unstages one of its staged diff (`from` "staged"), and answers the new
+   * status, which followers get too. Refused with `stale-hunk` when that diff
+   * no longer reads as `diffHash`.
+   */
+  async moveHunk(
+    id: string,
+    path: string,
+    from: DiffSide,
+    hunk: DiffHunk,
+    diffHash: string,
+  ): Promise<GitStatus> {
+    this.#allow(id, "stage");
+    const refusal = await moveHunk(
+      this.#liveWorktree(id).path,
+      checkoutRelative(path),
+      from,
+      hunk,
+      diffHash,
+    );
+    if (refusal === "stale") {
+      throw refused(
+        "stale-hunk",
+        `${path} changed since its diff was read, so the hunk no longer applies. Look at the diff again.`,
+      );
+    }
+    if (refusal === "conflicted") {
+      throw refused(
+        "unresolved-conflicts",
+        `${path} is in conflict. Resolve it and stage the whole file.`,
+      );
+    }
+    if (refusal === "unshown") {
+      throw new WorkspaceError("invalid", `${path} can only be staged as a whole file.`);
+    }
+    return this.#runtime(id).gitStatus.now();
+  }
+
+  /**
+   * Commits what is staged onto the workspace branch, and answers the commit
+   * and the new status, which followers get too.
+   */
+  async commit(id: string, message: string): Promise<CommitResult> {
+    this.#allow(id, "commit");
+    const worktree = this.#liveWorktree(id);
+    await this.#requireCommittable(worktree.path);
+    try {
+      await commitStaged(worktree.path, message);
+    } catch (error) {
+      if (error instanceof CommandError && error.failure === "exit") {
+        throw new WorkspaceError("conflict", `git couldn't commit: ${commandOutput(error)}`);
+      }
+      throw error;
+    }
+    const [commit] = await recentCommits(worktree.path, worktree.baseBranch, 1);
+    return { commit: commit!, status: await this.#runtime(id).gitStatus.now() };
+  }
+
+  /** The commits the workspace branch reaches, newest first, at most `limit`. */
+  async recentCommits(id: string, limit = defaultRecentCommits): Promise<GitCommit[]> {
+    this.#allow(id, "changes");
+    const worktree = this.#liveWorktree(id);
+    return recentCommits(worktree.path, worktree.baseBranch, limit);
+  }
+
+  /** A commit message for what is staged, from one model call that never touches a Session. */
+  async draftMessage(id: string): Promise<string> {
+    const row = this.#allow(id, "commit");
+    const worktree = this.#liveWorktree(id);
+    if (!(await hasStaged(worktree.path))) {
+      throw refused("nothing-staged", "Nothing is staged. Stage the change to draft its message.");
+    }
+    if (!this.#agent) throw new WorkspaceError("conflict", "No model is set up to draft with.");
+    const subjects = (await recentCommits(worktree.path, worktree.baseBranch, 5))
+      .filter((commit) => commit.onBranch)
+      .map((commit) => commit.subject);
+    const prompt = await draftPrompt(worktree.path, subjects);
+    try {
+      const reply = await this.#agent.complete({
+        cwd: worktree.path,
+        prompt,
+        ...(row.model ? { model: row.model } : {}),
+        signal: AbortSignal.timeout(draftTimeoutMs),
+      });
+      const message = messageFrom(reply);
+      if (!message) throw new AgentCallError("The model answered nothing.");
+      return message;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new WorkspaceError("conflict", `Couldn't draft a message. ${reason}`);
+    }
+  }
+
+  /** Refuses a commit with nothing staged, or while a merge left files unresolved. */
+  async #requireCommittable(root: string): Promise<void> {
+    if (await hasUnresolved(root)) {
+      throw refused(
+        "unresolved-conflicts",
+        "Some files are still in conflict. Resolve them and stage them, then commit.",
+      );
+    }
+    if (!(await hasStaged(root))) {
+      throw refused("nothing-staged", "Nothing is staged. Stage what the commit should take.");
+    }
   }
 
   /** Sends review notes to the workspace's Session as one message. */
@@ -384,7 +617,7 @@ export class Workspaces {
   }
 
   /**
-   * Stops the Session and removes the Worktree. Refuses uncommitted changes
+   * Stops every Session and removes the Worktree. Refuses uncommitted changes
    * unless `discard` is set; then the workspace keeps its state. A removal
    * that fails, or a landed workspace's that is refused, leaves it
    * `close-failed`, with the error; Close retries it.
@@ -405,12 +638,16 @@ export class Workspaces {
     if (!current.worktree_id) return this.#set(id, { state: "closed" });
     const before = current.state;
     this.#set(id, { state: "closing", last_error: null });
+    // Windows can't remove a folder that is being watched.
+    await this.#runtimes.get(id)?.unwatched;
     try {
       await this.#worktrees.remove(current.worktree_id, {
         ...(options.discard ? { discard: true } : {}),
         ...(options.landedTip ? { landedTip: options.landedTip } : {}),
         stopProcesses: async () => {
-          if (current.session_id) await this.#sessions.release(current.session_id);
+          await Promise.all(
+            this.#sessions.forWorkspace(id).map((session) => this.#sessions.release(session.id)),
+          );
         },
       });
     } catch (error) {
@@ -510,7 +747,7 @@ export class Workspaces {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      this.#set(id, { state: "failed", last_error: "The workspace's Worktree is gone." });
+      this.#set(id, { state: "failed", last_error: "The Workspace's Worktree is gone." });
       return;
     }
     const session = this.#sessions.add({
@@ -553,7 +790,7 @@ export class Workspaces {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      throw refused("worktree-gone", "The workspace has no Worktree to review.");
+      throw refused("worktree-gone", "The Workspace has no Worktree to review.");
     }
     return worktree;
   }
@@ -561,8 +798,9 @@ export class Workspaces {
   /** Refuses `action` unless the Workspace lifecycle allows it now. */
   #allow(id: string, action: WorkspaceAction): WorkspaceRow {
     const row = this.#requireRow(id);
-    const session = row.session_id ? this.#sessions.get(row.session_id) : undefined;
-    const answer = workspaceActions(this.#toWorkspace(row), session)[action];
+    const workspace = this.#toWorkspace(row);
+    const session = workspaceSession(workspace, this.#sessions.forWorkspace(id));
+    const answer = workspaceActions(workspace, session)[action];
     if (!answer.allowed) {
       throw refused(answer.reason, refusalMessage(action, answer.reason, row.state));
     }
@@ -575,7 +813,7 @@ export class Workspaces {
 
   #requireRow(id: string): WorkspaceRow {
     const row = this.#row(id);
-    if (!row) throw new WorkspaceError("not-found", `There's no workspace ${id}`);
+    if (!row) throw new WorkspaceError("not-found", `There's no Workspace ${id}`);
     return row;
   }
 
@@ -590,12 +828,23 @@ export class Workspaces {
       const workspace = this.get(id);
       const created: Runtime = {
         stream: new LiveStream({
-          snapshot: () => ({ workspace: this.#require(id), output: { ...created.output } }),
+          snapshot: () => ({
+            workspace: this.#require(id),
+            output: { ...created.output },
+            sessions: this.#sessions.forWorkspace(id),
+          }),
+          onSubscribers: () => this.#syncWatch(id),
         }),
         output: { setup: workspace?.setup?.output ?? "", check: workspace?.check?.output ?? "" },
         setupAbort: null,
         checkAbort: null,
         step: null,
+        watch: null,
+        unwatched: Promise.resolve(),
+        gitStatus: new GitStatusFeed({
+          read: () => gitStatus(this.#liveWorktree(id).path),
+          publish: (status) => created.stream.publish({ type: "git-status", status }),
+        }),
       };
       runtime = created;
       this.#runtimes.set(id, runtime);
@@ -628,7 +877,70 @@ export class Workspaces {
     const workspace = this.#require(id);
     this.#runtimes.get(id)?.stream.publish({ type: "workspace", workspace });
     this.live.upserted(workspace);
+    this.#syncWatch(id);
     return workspace;
+  }
+
+  /**
+   * Watches the workspace's Worktree while its stream has subscribers and its
+   * files may be read (the lifecycle's `changes`: open, or setup failed), and
+   * stops otherwise. While setup runs, a landing merges or a close removes
+   * the Worktree, nobody may read what changes, so nothing is watched and no
+   * status is read: on Windows every git call is costly, and one working in
+   * the Worktree keeps its folder from being removed.
+   */
+  #syncWatch(id: string): void {
+    const runtime = this.#runtimes.get(id);
+    if (!runtime) return;
+    const row = this.#row(id);
+    const worktree = row?.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
+    const wanted =
+      runtime.stream.subscriberCount > 0 &&
+      row !== undefined &&
+      worktree?.state === "ready" &&
+      workspaceActions(this.#toWorkspace(row)).changes.allowed;
+    if (wanted && !runtime.watch) {
+      const path = worktree.path;
+      // After the last watch of this Worktree has stopped: a watch started on
+      // a folder while another still closes on it may get none of its events
+      // (the platform's watch of the folder is one, and the closing one ends it).
+      const watch = watchAfter(runtime.unwatched, () =>
+        this.#watch(
+          path,
+          (changes) => {
+            runtime.stream.publish({ type: "files", changes });
+            runtime.gitStatus.poke();
+          },
+          () => runtime.gitStatus.poke(),
+        ),
+      );
+      runtime.watch = watch;
+      // Followers read the Worktree before the watch was up: they read it again.
+      void watch.ready.then(() => {
+        if (runtime.watch === watch) runtime.stream.publish({ type: "watching" });
+      });
+    } else if (!wanted && runtime.watch) {
+      this.#unwatch(runtime);
+    }
+  }
+
+  #unwatch(runtime: Runtime): void {
+    const stopping = runtime.watch?.close();
+    runtime.watch = null;
+    // A status read the watch asked for is dropped, and one that runs is waited for.
+    runtime.unwatched = Promise.all([runtime.unwatched, stopping, runtime.gitStatus.settle()]).then(
+      () => {},
+      (error: unknown) => console.error("[workspaces] stopping a watch:", error),
+    );
+  }
+
+  /** Stops watching every Worktree, for the server's shutdown. */
+  async stopWatching(): Promise<void> {
+    for (const runtime of this.#runtimes.values()) {
+      this.#unwatch(runtime);
+      runtime.gitStatus.close();
+    }
+    await Promise.all([...this.#runtimes.values()].map((runtime) => runtime.unwatched));
   }
 
   #toWorkspace(row: WorkspaceRow): Workspace {
@@ -719,4 +1031,25 @@ export function checkMessage(check: CommandRun): string {
     "",
     "Please fix what it reports.",
   ].join("\n");
+}
+
+/** What a failed git command said, for the person. */
+function commandOutput(error: CommandError): string {
+  return (error.stderr || error.stdout).trim() || `it exited with ${error.exitCode}`;
+}
+
+/** A watch that starts once `previous` has settled; closed before then, it never starts. */
+function watchAfter(previous: Promise<void>, start: () => CheckoutWatch): CheckoutWatch {
+  let closed = false;
+  const started = previous.then(() => (closed ? null : start()));
+  return {
+    ready: started.then(
+      (watch) => watch?.ready,
+      () => {},
+    ),
+    async close() {
+      closed = true;
+      await (await started.catch(() => null))?.close();
+    },
+  };
 }

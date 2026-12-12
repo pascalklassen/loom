@@ -87,8 +87,15 @@ export async function spawnServer(
       // A child killed by a signal has a signalCode and no exitCode.
       if (child.exitCode === null && child.signalCode === null) {
         const exited = new Promise((resolve) => child.once("exit", resolve));
-        child.kill();
+        // As a parent that goes away: the server shuts down, stopping its
+        // Sessions and its watches, which on Windows hold their folders
+        // until they are closed. A kill (TerminateProcess there) left the
+        // folders held for a while after the exit. Killed if it hangs.
+        if (child.connected) child.disconnect();
+        else child.kill();
+        const killing = setTimeout(() => child.kill(), 10_000);
         await exited;
+        clearTimeout(killing);
       }
       if (ownsDataDir) rmSync(dataDir, { recursive: true, force: true });
     },

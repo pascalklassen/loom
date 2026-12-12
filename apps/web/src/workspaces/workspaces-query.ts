@@ -1,6 +1,8 @@
 // Workspaces, live from the server (plan step 5.3, docs/decisions/workspaces.md). The
 // list changes when a workspace's state does. A workspace's setup output is hot data, so
-// it comes through the workspace's own stream in the live store.
+// it comes through the workspace's own stream in the live store. Screens read a
+// workspace's Sessions from the Session list (chats/sessions-query.ts), as they
+// read every Session's state; the stream's copy keeps its snapshot whole.
 
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,7 +13,7 @@ import {
   type WorkspaceSnapshot,
 } from "@loom/contract";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { useLive, type LiveSource } from "../live/live-store.ts";
+import { seedLive, useLive, type LiveSource } from "../live/live-store.ts";
 import { client } from "../rpc/client.ts";
 
 export const workspacesQuery = liveQueryOptions<Workspace[], ListDelta<Workspace>>({
@@ -59,10 +61,34 @@ export function applyWorkspaceDelta(
       };
     case "output-reset":
       return { ...value, output: { ...value.output, [delta.command]: "" } };
+    // File events and git status go to Query (files/file-events.ts), not into the snapshot.
+    case "files":
+    case "git-status":
+    case "watching":
+      return value;
+    case "session": {
+      // A Session it doesn't know yet is the newest: a new thread.
+      const known = value.sessions.some((session) => session.id === delta.session.id);
+      return {
+        ...value,
+        sessions: known
+          ? value.sessions.map((session) =>
+              session.id === delta.session.id ? delta.session : session,
+            )
+          : [delta.session, ...value.sessions],
+      };
+    }
   }
 }
 
-function workspaceSource(workspaceId: string): LiveSource<WorkspaceSnapshot, WorkspaceDelta> {
+/** A story's workspace stream: the snapshot, with nothing connected. Returns the cleanup. */
+export function seedWorkspaceStream(snapshot: WorkspaceSnapshot): () => void {
+  return seedLive(workspaceSource(snapshot.workspace.id).key, snapshot);
+}
+
+export function workspaceSource(
+  workspaceId: string,
+): LiveSource<WorkspaceSnapshot, WorkspaceDelta> {
   return {
     key: `workspace:${workspaceId}`,
     open: (resumeFrom, signal) =>

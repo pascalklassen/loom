@@ -1,9 +1,15 @@
 /* Loom's stylesheet. The web app imports this once; tokens come in three layers. */
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Relay's type, bundled: never from a CDN. The italic is for preview tabs. */
 @import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/geist/wght-italic.css";
+@import "@fontsource-variable/jetbrains-mono";
 @import "./tokens.css";
+/* dockview's variables on the tokens; the web app imports dockview's own sheet. */
+@import "./dockview.css";
+/* The file tree's variables on the tokens. */
+@import "./file-tree.css";
 
 /* The app scans its own sources; the kit's are outside its root. */
 @source "../";
@@ -20,7 +26,7 @@
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -49,6 +55,14 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-chrome: var(--chrome);
+  --color-chrome-foreground: var(--chrome-foreground);
+  --color-tab-strip: var(--tab-strip);
+  --color-tab-strip-foreground: var(--tab-strip-foreground);
+  --color-strong: var(--strong);
+  --color-modified: var(--modified);
+  --color-added: var(--added);
+  --color-ok: var(--ok);
   --color-qr: var(--qr);
   --color-qr-foreground: var(--qr-foreground);
 
@@ -79,8 +93,9 @@
   html {
     @apply font-sans;
   }
+  /* Relay's density: 13 px is the body size (on body, so rem stays 16 px). */
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-row text-foreground antialiased;
   }
 }
 
@@ -108,11 +123,10 @@
   font-weight: var(--shiki-dark-font-weight);
 }
 
-/* Lines with a review note, in the review diff (apps/web/src/code/review-diff.tsx). */
-.loom-noted-line {
-  background-color: color-mix(in srgb, var(--primary) 14%, transparent);
-}
-.loom-noted-gutter {
-  border-left: 3px solid var(--primary);
-  margin-left: 3px;
+/*
+ * @pierre/diffs (apps/web/src/chats/edit-diff.tsx) sets code in its own
+ * fallback stack unless given a family; give it Loom's mono.
+ */
+[data-code-surface="edit-diff"] {
+  --diffs-font-family: "JetBrains Mono Variable", ui-monospace, monospace;
 }

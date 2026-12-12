@@ -1,7 +1,7 @@
 // Which Sessions' Waiting cards this page has on screen, for presence
 // (docs/decisions/notifications.md): a Device showing a Session gets no push
-// for it. A Chat view (main, beside or a workspace's) and each Session on Needs
-// you register while mounted.
+// for it. A thread in the Agent panel and each Session in the Needs-you
+// inbox register while mounted.
 
 import { useEffect } from "react";
 

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 // Plan step 4.5's check: while a long answer streams, the composer and the
-// sidebar don't re-render for each delta. The real sidebar and Chat view run
-// against a transcript stream this test feeds; React Profilers around the
-// sidebar and the composer count their commits.
+// workspace tree don't re-render for each delta. The real tree and thread view
+// run against a transcript stream this test feeds; React Profilers around the
+// tree and the composer count their commits.
 
 import {
   defaultSettings,
@@ -26,8 +26,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { settingsQuery } from "../settings/settings-query.ts";
-import { ChatView } from "./chat-view.tsx";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { sessionsQuery } from "./sessions-query.ts";
+import { ThreadView } from "./thread-view.tsx";
 import { createTranscriptStore, TranscriptStoreContext } from "./transcript-store.ts";
 
 const commits = { sidebar: 0, composer: 0 };
@@ -40,9 +41,9 @@ function counted<P extends object>(id: keyof typeof commits, Component: Componen
   );
 }
 
-vi.mock("../shell/app-sidebar.tsx", async (load) => {
-  const real = await load<typeof import("../shell/app-sidebar.tsx")>();
-  return { AppSidebar: counted("sidebar", real.AppSidebar) };
+vi.mock("../workbench/workspace-tree.tsx", async (load) => {
+  const real = await load<typeof import("../workbench/workspace-tree.tsx")>();
+  return { WorkspaceTree: counted("sidebar", real.WorkspaceTree) };
 });
 vi.mock("./composer.tsx", async (load) => {
   const real = await load<typeof import("./composer.tsx")>();
@@ -50,7 +51,7 @@ vi.mock("./composer.tsx", async (load) => {
 });
 
 // Imported after the mocks are declared (vi.mock is hoisted).
-const { AppSidebar } = await import("../shell/app-sidebar.tsx");
+const { WorkspaceTree } = await import("../workbench/workspace-tree.tsx");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -125,6 +126,7 @@ test("streaming deltas re-render the streaming row, not the composer or the side
   });
   queryClient.setQueryData(projectsQuery.queryKey, [project]);
   queryClient.setQueryData(sessionsQuery.queryKey, [session]);
+  queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);
   queryClient.setQueryData(orpc.system.health.queryKey(), {
     status: "ok",
@@ -135,14 +137,14 @@ test("streaming deltas re-render the streaming row, not the composer or the side
   const rootRoute = createRootRoute({
     component: () => (
       <div className="flex">
-        <AppSidebar />
-        <ChatView sessionId={session.id} />
+        <WorkspaceTree />
+        <ThreadView sessionId={session.id} checkout={null} />
       </div>
     ),
   });
   const router = createRouter({
     routeTree: rootRoute,
-    history: createMemoryHistory({ initialEntries: [`/projects/demo/chats/${session.id}`] }),
+    history: createMemoryHistory({ initialEntries: [`/projects/demo?thread=${session.id}`] }),
   });
 
   const container = document.createElement("div");

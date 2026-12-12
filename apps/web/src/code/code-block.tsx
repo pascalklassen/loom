@@ -6,7 +6,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import { type ComponentProps, Fragment, Suspense, use } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
-import { knownLanguage, loadHighlighter, peekHighlighter } from "./highlighter.ts";
+import { knownLanguage, loadHighlighter } from "./highlighter.ts";
 import { loomThemeNames } from "./loom-themes.ts";
 
 const blockClasses = "overflow-x-auto rounded-lg border p-3 font-mono text-row";
@@ -27,7 +27,7 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
 
 function HighlightedCode({ code, lang }: { code: string; lang?: string }) {
   // Suspends only while the highlighter is first loading.
-  const highlighter = peekHighlighter() ?? use(loadHighlighter());
+  const highlighter = use(loadHighlighter());
   const tree = highlighter.codeToHast(code, {
     lang: knownLanguage(highlighter, lang),
     themes: loomThemeNames,

@@ -1,0 +1,48 @@
+/*
+ * The workbench's file tree (docs/decisions/ui-and-editor.md, The file tree):
+ * `@pierre/trees`' theme variables, mapped to Loom's tokens in this one
+ * place, so the tree brings no colours of its own. Custom properties cross
+ * into its shadow root from the host element, which is what this targets.
+ * A component never sets a `--trees-*` itself.
+ */
+file-tree-container {
+  /* Surfaces and text: the left area's, as the workspace tree's. */
+  --trees-bg-override: var(--sidebar);
+  --trees-fg-override: var(--sidebar-foreground);
+  --trees-fg-muted-override: var(--muted-foreground);
+  --trees-bg-muted-override: var(--sidebar-accent);
+  --trees-border-color-override: var(--sidebar-border);
+  --trees-indent-guide-bg-override: var(--sidebar-border);
+  --trees-scrollbar-thumb-override: var(--border);
+
+  /* The row in use, and the keyboard's focus: the accent fill and the ring. */
+  --trees-selected-bg-override: var(--sidebar-accent);
+  --trees-selected-fg-override: var(--sidebar-accent-foreground);
+  --trees-selected-focused-border-color-override: var(--sidebar-ring);
+  --trees-focus-ring-color-override: var(--sidebar-ring);
+  --trees-accent-override: var(--sidebar-ring);
+
+  /* The search bar sits on an input's surface. */
+  --trees-input-bg-override: var(--background);
+  --trees-search-bg-override: var(--background);
+  --trees-search-fg-override: var(--foreground);
+  --trees-search-font-weight-override: 400;
+
+  /* Git status: sand for changed, green for new, red for removed. */
+  --trees-status-modified-override: var(--modified);
+  --trees-status-renamed-override: var(--modified);
+  --trees-status-added-override: var(--added);
+  --trees-status-untracked-override: var(--added);
+  --trees-status-deleted-override: var(--destructive);
+  --trees-status-ignored-override: var(--muted-foreground);
+
+  /* File icons take the muted text colour rather than a colour per language. */
+  --trees-file-icon-color: var(--muted-foreground);
+  --trees-file-icon-vermilion: var(--muted-foreground);
+  --trees-file-icon-cyan: var(--muted-foreground);
+
+  /* Type: the interface's, at the row step (docs/STYLEGUIDE.md, Type). */
+  --trees-font-family-override: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --trees-font-size-override: 0.8125rem;
+  --trees-border-radius-override: calc(var(--radius) - 4px);
+}

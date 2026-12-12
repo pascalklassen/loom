@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
+  midTurn,
   providerHandle,
   waitingPoint,
   type AgentEvent,
@@ -23,12 +24,14 @@ import {
   type TurnVerdict,
   type WaitingAnswer,
   type WaitingPoint,
+  type WorkspaceRefusal,
 } from "@loom/contract";
 import {
   AgentAnswerError,
   AgentStartError,
   type AgentAdapter,
   type AgentSession,
+  type NamedImage,
 } from "../agents/agent.ts";
 import { checkAnswer } from "../agents/waiting-points.ts";
 import type { Database } from "../db/database.ts";
@@ -38,14 +41,19 @@ import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
 import { TranscriptStore } from "./transcript-store.ts";
 
-/** A request the server refuses, with a message fit to show the person. */
+/**
+ * A request the server refuses, with a message fit to show the person, and,
+ * for a refusal a client acts on, its code (docs/decisions/workspaces.md).
+ */
 export class SessionError extends Error {
   readonly reason: "invalid" | "not-found" | "conflict";
+  readonly refusal: WorkspaceRefusal | undefined;
 
-  constructor(reason: SessionError["reason"], message: string) {
+  constructor(reason: SessionError["reason"], message: string, refusal?: WorkspaceRefusal) {
     super(message);
     this.name = "SessionError";
     this.reason = reason;
+    this.refusal = refusal;
   }
 }
 
@@ -145,6 +153,7 @@ export class Sessions {
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
   readonly #waitingListeners = new Set<(sessionId: string, point: WaitingPoint) => void>();
+  readonly #changeListeners = new Set<(session: Session) => void>();
   #closing = false;
 
   constructor(options: SessionsOptions) {
@@ -162,6 +171,12 @@ export class Sessions {
   onWaitingOpened(listener: (sessionId: string, point: WaitingPoint) => void): () => void {
     this.#waitingListeners.add(listener);
     return () => this.#waitingListeners.delete(listener);
+  }
+
+  /** Calls `listener` with each Session that is added or changes. */
+  onChange(listener: (session: Session) => void): () => void {
+    this.#changeListeners.add(listener);
+    return () => this.#changeListeners.delete(listener);
   }
 
   /** The Waiting points open now, newest first. */
@@ -183,15 +198,54 @@ export class Sessions {
       .map(fromRow);
   }
 
+  /** A workspace's Sessions, its threads, newest first. */
+  forWorkspace(workspaceId: string): Session[] {
+    return this.#db
+      .all<SessionRow>(
+        "SELECT * FROM sessions WHERE workspace_id = ? ORDER BY created_at DESC, id",
+        workspaceId,
+      )
+      .map(fromRow);
+  }
+
+  /**
+   * Refuses while a Session other than `exceptId` works in the workspace's
+   * Worktree: only one may at a time, and one waiting on the person is still
+   * mid-turn (docs/decisions/sessions-and-transcripts.md).
+   */
+  refuseWhileAnotherWorks(workspaceId: string, exceptId?: string): void {
+    const working = this.forWorkspace(workspaceId).some(
+      (session) => session.id !== exceptId && midTurn(session.state),
+    );
+    if (working) {
+      throw new SessionError(
+        "conflict",
+        "Another thread is working in this Worktree. Stop it, or wait for its turn to end.",
+        "another-session-working",
+      );
+    }
+  }
+
   get(id: string): Session | undefined {
     const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id);
     return row && fromRow(row);
   }
 
   /** Starts a Chat in a Project, working on its first message. */
-  async create(input: NewSession & { text: string }): Promise<Session> {
-    const session = this.add({ ...input, title: titleFrom(input.text) });
-    return this.send(session.id, input.text);
+  async create(
+    input: NewSession & { text: string; images?: readonly NamedImage[] },
+  ): Promise<Session> {
+    const { images, ...rest } = input;
+    this.#refuseImages(images);
+    const session = this.add({ ...rest, title: titleFrom(input.text) });
+    return this.send(session.id, input.text, images);
+  }
+
+  /** Images go only to an agent that takes them (docs/decisions/agent-processes.md). */
+  #refuseImages(images: readonly NamedImage[] = []): void {
+    if (images.length > 0 && !this.#adapter.definition.capabilities.imagePrompts) {
+      throw new SessionError("invalid", "This agent doesn't take images. Send the words alone.");
+    }
   }
 
   /** Adds an idle Session; its agent starts with the first `send`. */
@@ -219,18 +273,26 @@ export class Sessions {
       ),
     );
     const session = this.#require(id);
-    this.live.upserted(session);
+    this.#changed(session);
     return session;
   }
 
-  /** Sends the person's message, starting or resuming the agent when needed. */
-  async send(id: string, text: string): Promise<Session> {
+  /**
+   * Sends the person's message, starting or resuming the agent when needed. A
+   * workspace's Session refuses to start a turn while another works there.
+   */
+  async send(id: string, text: string, images: readonly NamedImage[] = []): Promise<Session> {
     const session = this.#require(id);
+    this.#refuseImages(images);
+    const startsTurn = session.state === "idle" || session.state === "interrupted";
+    if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
     const runtime = this.#runtime(id);
-    this.#record(id, { type: "user-message", text });
-    if (session.state === "idle" || session.state === "interrupted") {
-      this.#update(id, { state: "working" });
-    }
+    this.#record(id, {
+      type: "user-message",
+      text,
+      ...(images.length > 0 ? { images: images.map((image) => image.name) } : {}),
+    });
+    if (startsTurn) this.#update(id, { state: "working" });
     this.#clearIdleTimer(runtime);
 
     let agent: AgentSession;
@@ -245,7 +307,10 @@ export class Sessions {
       this.#finishTurn(id, "failure", message);
       return this.#require(id);
     }
-    const outcome = await agent.send(text);
+    const outcome = await agent.send(
+      text,
+      images.map(({ mediaType, data }) => ({ mediaType, data })),
+    );
     if (outcome !== "accepted") {
       const message = "The agent didn't take the message. Send it again.";
       this.#record(id, { type: "agent-error", text: message });
@@ -270,7 +335,7 @@ export class Sessions {
   async stop(id: string): Promise<Session> {
     const session = this.#require(id);
     const runtime = this.#runtimes.get(id);
-    if (runtime?.agent && (session.state === "working" || session.state === "needs-you")) {
+    if (runtime?.agent && midTurn(session.state)) {
       await runtime.agent.stop();
     } else if (session.state !== "idle") {
       this.#update(id, { state: "idle" });
@@ -362,7 +427,7 @@ export class Sessions {
     const agent = runtime.agent ?? (await runtime.starting?.catch(() => null));
     if (!agent) return;
     const state = this.get(id)?.state;
-    if (state === "working" || state === "needs-you") await agent.stop();
+    if (midTurn(state)) await agent.stop();
     await agent.close();
   }
 
@@ -410,7 +475,7 @@ export class Sessions {
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This Session's Project was removed.");
       if (row.cwd && !existsSync(row.cwd)) {
-        throw new SessionError("invalid", "This workspace is closed: its Worktree was removed.");
+        throw new SessionError("invalid", "This Workspace is closed: its Worktree was removed.");
       }
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(
@@ -472,7 +537,7 @@ export class Sessions {
         this.#closeWaitingPoints(id);
         this.#clearIdleTimer(runtime);
         const state = this.get(id)?.state;
-        if (state === "working" || state === "needs-you") this.#setState(id, "interrupted");
+        if (midTurn(state)) this.#setState(id, "interrupted");
         return;
       }
       default:
@@ -550,7 +615,12 @@ export class Sessions {
     });
     const session = this.#require(id);
     this.#runtimes.get(id)?.stream.publish({ type: "session", session });
+    this.#changed(session);
+  }
+
+  #changed(session: Session): void {
     this.live.upserted(session);
+    for (const listener of this.#changeListeners) listener(session);
   }
 
   #record(id: string, event: TranscriptEvent): void {

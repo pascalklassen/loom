@@ -133,7 +133,7 @@ function CheckSummary({ workspace, command }: { workspace: Workspace; command: s
     }
   })();
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+    <span className="flex min-w-0 flex-1 items-center gap-2 text-row">
       {words.icon}
       <span data-testid="check-state" className="shrink-0 whitespace-nowrap">
         {words.text}

@@ -11,7 +11,10 @@ export const contentSecurityPolicy =
 
 export const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
-  c.header("Content-Security-Policy", contentSecurityPolicy);
+  // A route may set a stricter policy of its own (an image tab's bytes).
+  if (!c.res.headers.has("Content-Security-Policy")) {
+    c.header("Content-Security-Policy", contentSecurityPolicy);
+  }
   c.header("X-Content-Type-Options", "nosniff");
   c.header("Referrer-Policy", "no-referrer");
 };
@@ -45,7 +48,7 @@ export const installFiles = [
 
 /**
  * Files from `root`. A path without an extension gets `index.html`, so client
- * routes such as `/ticks` load the app.
+ * routes such as `/projects/<id>` load the app.
  */
 export function serveWeb(root: string): MiddlewareHandler {
   const base = resolve(root);

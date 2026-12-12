@@ -3,14 +3,21 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Workspace, WorkspaceState } from "@loom/contract";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
 import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
-import { WorkspaceError, Workspaces } from "./workspaces.ts";
+import { WorkspaceError } from "./workspace-error.ts";
+import { Workspaces } from "./workspaces.ts";
+
+// Each test makes a repository, a Worktree and a Session through a dozen git
+// calls and a fake agent: past 5 s on a busy Windows runner, where a test that
+// timed out was still closing its Worktree when the cleanup removed the
+// repository (EPERM; CI run 48995928501).
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let dataDir: string;
 let repoDir: string;
@@ -41,6 +48,8 @@ beforeEach(async () => {
   workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
 });
 afterEach(async () => {
+  // A watch still holds its Worktree's folder on Windows until it has stopped.
+  await workspaces.stopWatching();
   await sessions.close();
   stores.close();
   for (const dir of [dataDir, repoDir, dirname(root)]) {
@@ -66,7 +75,7 @@ async function sessionIdle(id: string): Promise<void> {
   throw new Error(`Session ${id} stayed ${sessions.get(id)?.state}`);
 }
 
-test("a new workspace gets a Worktree, then a Session working in it on the first message", async () => {
+test("a new Workspace gets a Worktree, then a Session working in it on the first message", async () => {
   const created = workspaces.create({ projectId, text: "Make the checkout faster\nwith details" });
   expect(created).toMatchObject({ title: "Make the checkout faster", state: "creating" });
 
@@ -84,24 +93,24 @@ test("a new workspace gets a Worktree, then a Session working in it on the first
 test("two workspaces run side by side in one Project without touching each other's files", async () => {
   const one = workspaces.create({
     projectId,
-    text: "write shared.txt from workspace one",
+    text: "write shared.txt from Workspace one",
     permissionMode: "full-access",
   });
   const two = workspaces.create({
     projectId,
-    text: "write shared.txt from workspace two",
+    text: "write shared.txt from Workspace two",
     permissionMode: "full-access",
   });
   const [a, b] = await Promise.all([until(one.id, "open"), until(two.id, "open")]);
   await Promise.all([sessionIdle(a.sessionId!), sessionIdle(b.sessionId!)]);
 
   expect(a.worktree!.path).not.toBe(b.worktree!.path);
-  expect(readFileSync(join(a.worktree!.path, "shared.txt"), "utf8")).toBe("from workspace one\n");
-  expect(readFileSync(join(b.worktree!.path, "shared.txt"), "utf8")).toBe("from workspace two\n");
+  expect(readFileSync(join(a.worktree!.path, "shared.txt"), "utf8")).toBe("from Workspace one\n");
+  expect(readFileSync(join(b.worktree!.path, "shared.txt"), "utf8")).toBe("from Workspace two\n");
   expect(existsSync(join(repo, "shared.txt"))).toBe(false);
 });
 
-test("the first message waits for setup, whose output streams on the workspace", async () => {
+test("the first message waits for setup, whose output streams on the Workspace", async () => {
   projects.update({ id: projectId, setupCommand: "echo installing && echo ready> setup-done.txt" });
   const created = workspaces.create({ projectId, text: "hello" });
 
@@ -128,7 +137,7 @@ test("the first message waits for setup, whose output streams on the workspace",
   expect(existsSync(join(open.worktree!.path, "setup-done.txt"))).toBe(true);
 });
 
-test("a failed setup holds the workspace until the person retries or starts anyway", async () => {
+test("a failed setup holds the Workspace until the person retries or starts anyway", async () => {
   projects.update({ id: projectId, setupCommand: "exit 4" });
   const created = workspaces.create({ projectId, text: "hello" });
   const failed = await until(created.id, "setup-failed");
@@ -167,10 +176,28 @@ test("closing stops the Session, removes the Worktree, and keeps unmerged work",
   // The Transcript stays, but the Session takes no more messages.
   const after = await sessions.send(open.sessionId!, "hello");
   expect(after.lastTurn).toMatchObject({ verdict: "failure" });
-  expect(after.lastTurn!.error).toMatch(/workspace is closed/);
+  expect(after.lastTurn!.error).toMatch(/Workspace is closed/);
 });
 
-test("a workspace whose branch has commits keeps its branch when closed", async () => {
+test("closing stops every Session of the Workspace first", async () => {
+  const created = workspaces.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  await sessionIdle(open.sessionId!);
+  const second = await workspaces.startSession(created.id, { text: "hello again" });
+  expect(workspaces.get(created.id)!.sessionId).toBe(second.id);
+  await sessionIdle(second.id);
+  // The first thread, no longer the current one, is mid-turn as the workspace closes.
+  await sessions.send(open.sessionId!, "hang on");
+  expect(sessions.get(open.sessionId!)!.state).toBe("working");
+
+  const closed = await workspaces.close(created.id, { discard: true });
+  expect(closed.state).toBe("closed");
+  expect(existsSync(open.worktree!.path)).toBe(false);
+  expect(workspaces.sessions(created.id).map((session) => session.state)).toEqual(["idle", "idle"]);
+  expect(sessions.get(open.sessionId!)!.lastTurn).toMatchObject({ verdict: "cancelled" });
+});
+
+test("a Workspace whose branch has commits keeps its branch when closed", async () => {
   const created = workspaces.create({ projectId, text: "hello" });
   const open = await until(created.id, "open");
   await writeFile(join(open.worktree!.path, "kept.txt"), "kept\n");
@@ -228,11 +255,17 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
     stopCheck: await refusalOf(() => workspaces.stopCheck(unstarted.id)),
     sendCheck: await refusalOf(() => workspaces.sendCheck(unstarted.id)),
     land: await refusalOf(() => workspaces.land(unstarted.id, { route: "local" })),
+    stage: await refusalOf(() => workspaces.stage(unstarted.id, "all")),
+    commit: await refusalOf(() => workspaces.commit(unstarted.id, "Commit")),
+    draftMessage: await refusalOf(() => workspaces.draftMessage(unstarted.id)),
   }).toEqual({
     sendNotes: "agent-not-started",
     stopCheck: "not-ready",
     sendCheck: "agent-not-started",
     land: "not-ready",
+    stage: "not-ready",
+    commit: "not-ready",
+    draftMessage: "not-ready",
   });
 
   projects.update({ id: projectId, setupCommand: null });
@@ -253,6 +286,7 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
     [
       () => workspaces.changes(open.id),
       () => workspaces.fileDiff(open.id, "README.md"),
+      async () => workspaces.worktreePath(open.id),
       () => workspaces.sendNotes(open.id, []),
       () => workspaces.runCheck(open.id),
       () => workspaces.stopCheck(open.id),
@@ -261,6 +295,13 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
       () => workspaces.close(open.id),
       () => workspaces.retrySetup(open.id),
       () => workspaces.startAnyway(open.id),
+      () => workspaces.gitStatus(open.id),
+      () => workspaces.gitDiff(open.id, "README.md", "unstaged"),
+      () => workspaces.stage(open.id, "all"),
+      () => workspaces.unstage(open.id, "all"),
+      () => workspaces.commit(open.id, "Commit"),
+      () => workspaces.recentCommits(open.id),
+      () => workspaces.draftMessage(open.id),
     ].map(refusalOf),
   );
   expect(new Set(ended)).toEqual(new Set(["workspace-ended"]));
@@ -304,4 +345,146 @@ test("after a restart, a landing goes back to open and a cut-off close can be re
 
   // Nothing was removed yet: Close removes it now.
   expect((await workspaces.close(closing.id)).state).toBe("closed");
+});
+
+test("a Worktree is watched while its Workspace has subscribers, and no longer once closing", async () => {
+  const log: string[] = [];
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: (path) => {
+      log.push(`watch ${path}`);
+      return {
+        ready: Promise.resolve(),
+        close: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          log.push(`unwatched, the Worktree ${existsSync(path) ? "is still there" : "is gone"}`);
+        },
+      };
+    },
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  // `until` reads `workspaces`, which shares the database with `watched`.
+  expect(log).toEqual([]);
+
+  const first = watched.follow(created.id, undefined);
+  const second = watched.follow(created.id, undefined);
+  await first.next();
+  await second.next();
+  expect(log).toEqual([`watch ${open.worktree!.path}`]);
+  await first.return();
+  expect(log).toHaveLength(1);
+  await second.return();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(log).toEqual([`watch ${open.worktree!.path}`, "unwatched, the Worktree is still there"]);
+
+  const again = watched.follow(created.id, undefined);
+  await again.next();
+  expect(log).toHaveLength(3);
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
+  expect(log.at(-1)).toBe("unwatched, the Worktree is still there");
+  expect(existsSync(open.worktree!.path)).toBe(false);
+  await again.return();
+});
+
+test("once the watch is up, followers are told, so they read what changed before it afresh", async () => {
+  let up: (() => void) | undefined;
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: () => ({
+      ready: new Promise<void>((resolve) => (up = resolve)),
+      close: async () => {},
+    }),
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  const follower = watched.follow(created.id, undefined);
+  expect((await follower.next()).value).toMatchObject({ type: "snapshot" });
+
+  // The agent writes while the watch is still starting: no event can say so.
+  await writeFile(join(open.worktree!.path, "early.txt"), "early\n");
+  up?.();
+  // Other deltas, the Session's say, may come first.
+  const told = async (): Promise<boolean> => {
+    for (;;) {
+      const event = await follower.next();
+      if (event.done) return false;
+      if (event.value.type === "delta" && event.value.data.type === "watching") return true;
+    }
+  };
+  const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000));
+  expect(await Promise.race([told(), timeout])).toBe(true);
+  await follower.return();
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
+});
+
+test("a Worktree is watched only while its files may be read: not while setup runs", async () => {
+  projects.update({
+    id: projectId,
+    setupCommand: 'node -e "setTimeout(() => {}, 1500)"',
+  });
+  const watching: string[] = [];
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: (path) => {
+      watching.push(path);
+      return { ready: Promise.resolve(), close: async () => {} };
+    },
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const follower = watched.follow(created.id, undefined);
+  await follower.next();
+  await until(created.id, "setting-up");
+  expect(watching).toEqual([]);
+
+  const open = await until(created.id, "open");
+  expect(watching).toEqual([open.worktree!.path]);
+  await follower.return();
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
+});
+
+test("a Worktree watched again waits until its last watch has stopped", async () => {
+  const log: string[] = [];
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: () => {
+      log.push("watch");
+      return {
+        ready: Promise.resolve(),
+        close: async () => {
+          log.push("stopping");
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          log.push("stopped");
+        },
+      };
+    },
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  const first = watched.follow(created.id, undefined);
+  await first.next();
+  // The last follower goes and a new one comes at once, as a client resubscribing does.
+  await first.return();
+  const second = watched.follow(created.id, undefined);
+  await second.next();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(log).toEqual(["watch", "stopping", "stopped", "watch"]);
+  await second.return();
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
 });

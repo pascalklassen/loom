@@ -75,3 +75,14 @@ test("only turns that didn't succeed leave a row", () => {
     "notice",
   ]);
 });
+
+test("a message's row names the images sent with it", () => {
+  const state = foldTranscript(session, [
+    entry({ type: "user-message", text: "Look", images: ["shot.png", "logo.png"] }),
+  ]);
+  expect(state.rows.get(state.order[0]!)).toMatchObject({
+    kind: "user",
+    text: "Look",
+    images: ["shot.png", "logo.png"],
+  });
+});

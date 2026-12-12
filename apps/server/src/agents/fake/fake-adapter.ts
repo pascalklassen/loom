@@ -8,9 +8,11 @@ import { dirname, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AgentEvent, PermissionMode, WaitingAnswer, WaitingPoint } from "@loom/contract";
 import {
+  AgentCallError,
   declinedWithoutWords,
   type AgentAdapter,
   type AgentDefinition,
+  type AgentImage,
   type AgentOption,
   type AgentSession,
   type AnswerOutcome,
@@ -20,13 +22,13 @@ import {
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
 import { approvalOptions, checkAnswer } from "../waiting-points.ts";
-import { chunks, fakeTurn, type FakeStep } from "./scenarios.ts";
+import { chunks, fakeTurn, heard, type FakeStep } from "./scenarios.ts";
 
 export const fakeAgentDefinition: AgentDefinition = {
   id: "fake",
   transport: "fake",
   label: "Fake agent",
-  capabilities: { steering: "queue", imagePrompts: false, resume: true },
+  capabilities: { steering: "queue", imagePrompts: true, resume: true },
 };
 
 export interface FakeAdapterOptions {
@@ -38,6 +40,21 @@ export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): Agen
   return {
     definition: fakeAgentDefinition,
     start: async (spec, emit) => new FakeSession(spec, emit, chunkDelayMs),
+    complete: async ({ prompt, signal }) => {
+      // A one-shot call has no tools: its turn's words are the answer.
+      let answer = "";
+      for (const step of fakeTurn(prompt)) {
+        await sleep(chunkDelayMs, undefined, { signal });
+        if (step.kind === "say") answer = step.text;
+        else if (step.kind === "fail") throw new AgentCallError(step.error);
+        else if (step.kind === "stream-until-stopped") {
+          await new Promise((_, reject) =>
+            signal?.addEventListener("abort", () => reject(signal.reason), { once: true }),
+          );
+        }
+      }
+      return answer;
+    },
   };
 }
 
@@ -77,9 +94,9 @@ class FakeSession implements AgentSession {
     this.#mode = spec.permissionMode;
   }
 
-  async send(text: string): Promise<SendOutcome> {
+  async send(text: string, images: readonly AgentImage[] = []): Promise<SendOutcome> {
     if (this.#closed) return "rejected";
-    this.#queue.push(text);
+    this.#queue.push(heard(text, images.length));
     this.#draining ??= this.#drain();
     return "accepted";
   }

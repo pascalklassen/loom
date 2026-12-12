@@ -1,12 +1,15 @@
 // Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project,
-// made in its own Worktree by one Session.
+// made in its own Worktree by its Sessions, one working at a time.
 
 import { z } from "zod";
 import { permissionMode } from "./agent.ts";
+import { fileChange } from "./file-change.ts";
+import { gitStatus } from "./git-status.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
+import { promptImages } from "./prompt-image.ts";
 import { session, sessionId } from "./session.ts";
 
 export const workspaceId = z.uuid();
@@ -18,7 +21,7 @@ export const workspaceState = z.enum([
   "setting-up",
   /** Setup exited non-zero or was cut off: retry it, or start anyway. */
   "setup-failed",
-  /** The Session exists; its own state says how the agent is doing. */
+  /** Its first Session exists; the Sessions' own state says how the agent is doing. */
   "open",
   /** The change is going onto the base branch (docs/decisions/landing.md). */
   "landing",
@@ -88,7 +91,10 @@ export const workspace = z.object({
   state: workspaceState,
   /** Null until the Worktree is reserved. */
   worktree: workspaceWorktree.nullable(),
-  /** Null until the Session starts. */
+  /**
+   * Its current Session, the one shown by default: the first until another
+   * thread starts, then the newest. Null until the first starts.
+   */
   sessionId: sessionId.nullable(),
   /** The latest setup run, once it has ended. */
   setup: commandRun.nullable(),
@@ -108,10 +114,14 @@ export type Workspace = z.infer<typeof workspace>;
 export const workspaceCommand = z.enum(["setup", "check"]);
 export type WorkspaceCommand = z.infer<typeof workspaceCommand>;
 
-/** A workspace and the output of its setup and check, as printed so far or stored last. */
+/**
+ * A workspace, the output of its setup and check, as printed so far or stored
+ * last, and its Sessions, newest first.
+ */
 export const workspaceSnapshot = z.object({
   workspace,
   output: z.object({ setup: z.string(), check: z.string() }),
+  sessions: z.array(session),
 });
 export type WorkspaceSnapshot = z.infer<typeof workspaceSnapshot>;
 
@@ -121,6 +131,24 @@ export const workspaceDelta = z.discriminatedUnion("type", [
   z.object({ type: z.literal("output"), command: workspaceCommand, text: z.string() }),
   /** A new run starts: its output so far is cleared. */
   z.object({ type: z.literal("output-reset"), command: workspaceCommand }),
+  /**
+   * Files of its Worktree changed on disk (plan step 8.7), a short while
+   * after they did; sent while the workspace has a subscriber.
+   */
+  z.object({ type: z.literal("files"), changes: z.array(fileChange).min(1) }),
+  /**
+   * Its Worktree is watched from now on. The watch starts a while after the
+   * first subscriber does, and what changed in between was never told, so a
+   * client reads its files and git status afresh.
+   */
+  z.object({ type: z.literal("watching") }),
+  /**
+   * Its Worktree's git status changed (plan step 8.9): recomputed a short
+   * while after its files or its index change, and sent when it differs.
+   */
+  z.object({ type: z.literal("git-status"), status: gitStatus }),
+  /** One of its Sessions started or changed (plan step 8.12). */
+  z.object({ type: z.literal("session"), session }),
 ]);
 export type WorkspaceDelta = z.infer<typeof workspaceDelta>;
 
@@ -133,6 +161,18 @@ export const workspaceCreateInput = z.object({
 });
 
 export const workspaceRef = z.object({ workspaceId });
+
+/** A new thread: another Session in the workspace's Worktree, with its first message. */
+export const workspaceStartSessionInput = z.object({
+  workspaceId,
+  text: z.string().trim().min(1).max(100_000),
+  /** Sent with the message, as images; one naming a file is read from the Worktree. */
+  images: promptImages.optional(),
+  /** The workspace's own when absent. */
+  permissionMode: permissionMode.optional(),
+  /** The workspace's own when absent. */
+  model: z.string().min(1).optional(),
+});
 
 export const workspaceLandInput = z.object({
   workspaceId,
@@ -218,6 +258,18 @@ export const workspaceContract = defineContract({
   startAnyway: procedure({ permission: "operate", callers: ["person"] })
     .input(workspaceRef)
     .output(workspace),
+  /** The workspace's Sessions, its threads, newest first. */
+  sessions: procedure({ permission: "read", callers: ["person", "agent"] })
+    .input(workspaceRef)
+    .output(z.array(session)),
+  /**
+   * Starts another Session in the workspace's Worktree, working on `text`, and
+   * makes it the workspace's current Session. CONFLICT, with the code
+   * `another-session-working`, while another of its Sessions works.
+   */
+  startSession: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceStartSessionInput)
+    .output(session),
   /** The files the workspace changed. CONFLICT once its Worktree is gone. */
   changes: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(workspaceRef)
@@ -259,7 +311,7 @@ export const workspaceContract = defineContract({
     .input(workspaceLandInput)
     .output(workspace),
   /**
-   * Stops the Session and removes the Worktree, keeping its branch if the work
+   * Stops every Session and removes the Worktree, keeping its branch if the work
    * isn't in the base branch. CONFLICT when the Worktree has uncommitted
    * changes and `discard` isn't set.
    */

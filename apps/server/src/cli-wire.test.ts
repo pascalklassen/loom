@@ -31,7 +31,7 @@ beforeAll(async () => {
   project = await owner.client.project.add({ path: repo });
   chat = await owner.client.session.create({ projectId: project.id, text: "hello there" });
   asking = await owner.client.session.create({ projectId: project.id, text: "ask which colour" });
-  await owner.client.workspace.create({ projectId: project.id, text: "hello from a workspace" });
+  await owner.client.workspace.create({ projectId: project.id, text: "hello from a Workspace" });
   await until(async () => {
     const sessions = await sessionList();
     return (
@@ -96,7 +96,7 @@ test("projects, workspaces and sessions list what the server has", async () => {
   const workspaces = JSON.parse((await ask("workspaces", "--json", "--project", "shop")).out) as {
     title: string;
   }[];
-  expect(workspaces.map((workspace) => workspace.title)).toEqual(["hello from a workspace"]);
+  expect(workspaces.map((workspace) => workspace.title)).toEqual(["hello from a Workspace"]);
   expect((await ask("workspaces", "--project", "elsewhere")).out).toBe(
     "No workspaces in elsewhere.\n",
   );

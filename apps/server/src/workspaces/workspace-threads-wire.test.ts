@@ -1,0 +1,112 @@
+// A workspace's threads over the wire (docs/decisions/sessions-and-transcripts.md):
+// several Sessions work in its one Worktree, one at a time. Sending to one while
+// another works is refused with a code, and the client offers Stop on that one.
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  workspaceRefusalData,
+  type LiveEvent,
+  type Session,
+  type WorkspaceDelta,
+  type WorkspaceSnapshot,
+} from "@loom/contract";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { makeRepo } from "../testing/git-repo.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { connectClient } from "../testing/ws-client.ts";
+
+let server: SpawnedServer;
+let repo: string;
+let worktrees: string;
+beforeAll(async () => {
+  repo = await makeRepo("threads");
+  worktrees = mkdtempSync(join(tmpdir(), "loom-wire-worktrees-"));
+  server = await spawnServer(["--agent", "fake", "--worktree-root", worktrees]);
+});
+afterAll(async () => {
+  await server?.stop();
+  if (repo) rmSync(dirname(repo), { recursive: true, force: true });
+  if (worktrees) rmSync(worktrees, { recursive: true, force: true });
+});
+
+/** What a client following the workspace knows of its Sessions. */
+class Threads {
+  readonly sessions = new Map<string, Session>();
+  sessionId: string | null = null;
+
+  apply(event: LiveEvent<WorkspaceSnapshot, WorkspaceDelta>): void {
+    if (event.type === "snapshot") {
+      this.sessions.clear();
+      for (const session of event.data.sessions) this.sessions.set(session.id, session);
+      this.sessionId = event.data.workspace.sessionId;
+    } else if (event.data.type === "session") {
+      this.sessions.set(event.data.session.id, event.data.session);
+    } else if (event.data.type === "workspace") {
+      this.sessionId = event.data.workspace.sessionId;
+    }
+  }
+}
+
+test("a Workspace holds two Sessions, and only one of them works at a time", async () => {
+  const { client, close } = await connectClient(server);
+  const project = await client.project.add({ path: repo });
+  const created = await client.workspace.create({ projectId: project.id, text: "hang first" });
+
+  const threads = new Threads();
+  const events = (await client.workspace.subscribe({ workspaceId: created.id }))[
+    Symbol.asyncIterator
+  ]();
+  /** Follows the workspace until `done` holds. */
+  const until = async (done: () => boolean) => {
+    while (!done()) {
+      const result = await events.next();
+      if (result.done) throw new Error("the stream ended");
+      threads.apply(result.value);
+    }
+  };
+
+  // The first Session works on the first message, and keeps working.
+  await until(() => [...threads.sessions.values()].some((s) => s.state === "working"));
+  const first = threads.sessionId!;
+  expect(threads.sessions.get(first)).toMatchObject({ workspaceId: created.id, state: "working" });
+
+  // A second thread can't start while the first works.
+  const refused = await client.workspace
+    .startSession({ workspaceId: created.id, text: "hello" })
+    .catch((error) => error);
+  expect(refused).toMatchObject({ code: "CONFLICT", message: expect.any(String) });
+  expect(workspaceRefusalData.parse(refused.data)).toEqual({ reason: "another-session-working" });
+  expect(await client.workspace.sessions({ workspaceId: created.id })).toHaveLength(1);
+
+  // Once it is stopped, the second starts, and becomes the workspace's current Session.
+  await client.session.stop({ sessionId: first });
+  await until(() => threads.sessions.get(first)?.state === "idle");
+  const second = await client.workspace.startSession({
+    workspaceId: created.id,
+    text: "hang second",
+  });
+  expect(second).toMatchObject({ workspaceId: created.id });
+  await until(
+    () => threads.sessionId === second.id && threads.sessions.get(second.id)?.state === "working",
+  );
+
+  // Sending to the first while the second works is refused with the same code.
+  const refusedSend = await client.session
+    .send({ sessionId: first, text: "again" })
+    .catch((error) => error);
+  expect(refusedSend).toMatchObject({ code: "CONFLICT" });
+  expect(workspaceRefusalData.parse(refusedSend.data)).toEqual({
+    reason: "another-session-working",
+  });
+
+  // Both are listed, newest first, and the first stayed idle.
+  const listed = await client.workspace.sessions({ workspaceId: created.id });
+  expect(listed.map((session) => session.id)).toEqual([second.id, first]);
+  expect(listed[1]!.state).toBe("idle");
+
+  await client.session.stop({ sessionId: second.id });
+  await events.return?.();
+  close();
+});

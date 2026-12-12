@@ -1,5 +1,5 @@
-// Phase 1 journeys: the window shows live ticks (on /ticks), survives a server crash, and
-// "Open in browser" signs a browser in to the same page.
+// Phase 1 journeys: the window shows live ticks (the Doctor tab's live updates),
+// survives a server crash, and "Open in browser" signs a browser in to the same page.
 
 import { chromium } from "@playwright/test";
 import { expect, openTicks, serverPid, test, tickCount } from "./fixtures.ts";
@@ -25,7 +25,13 @@ test("the window holds no Node and no secret", async ({ window }) => {
     };
   });
   expect(exposed).toEqual({
-    hostKeys: ["capabilities", "pickFolder", "systemPresence", "onSystemPresenceChange"],
+    hostKeys: [
+      "capabilities",
+      "pickFolder",
+      "pathForFile",
+      "systemPresence",
+      "onSystemPresenceChange",
+    ],
     require: "undefined",
     process: "undefined",
     cookie: "",
@@ -67,7 +73,7 @@ test("Open in browser signs a browser in to the same ticking page, once", async 
   try {
     const tab = await (await browser.newContext()).newPage();
     await tab.goto(url);
-    await tab.waitForURL((u) => u.pathname === "/projects");
+    await tab.waitForURL((u) => u.pathname === "/");
     await expect(tab.getByTestId("health")).toHaveText(/ok/);
     await openTicks(tab);
     const first = await tickCount(tab);

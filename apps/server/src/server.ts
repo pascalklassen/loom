@@ -13,7 +13,7 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { publicOriginProblem, workspaceStateFacts } from "@loom/contract";
+import { imageRoute, midTurn, publicOriginProblem, workspaceStateFacts } from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
@@ -28,6 +28,10 @@ import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
+import { CheckoutFiles } from "./files/checkout-files.ts";
+import { serveImage } from "./files/image-route.ts";
+import { Uploads } from "./files/uploads.ts";
+import { Layouts } from "./layouts/layouts.ts";
 import { Doctor } from "./doctor/doctor.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { createRouter, type RpcContext } from "./router.ts";
@@ -152,12 +156,12 @@ async function startClaimed(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
-  const sessions = new Sessions({
-    db: stores.db,
-    projects,
-    adapter: createAgentAdapter(options.agent ?? "claude"),
-  });
-  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
+  const agent = createAgentAdapter(options.agent ?? "claude");
+  const sessions = new Sessions({ db: stores.db, projects, adapter: agent });
+  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent });
+  const layouts = new Layouts({ db: stores.db, hasWorkspace: (id) => !!workspaces.get(id) });
+  const files = new CheckoutFiles({ projects, workspaces });
+  const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     sessions,
@@ -186,6 +190,9 @@ async function startClaimed(
     sessions,
     settings,
     workspaces,
+    layouts,
+    files,
+    uploads,
     doctor,
     devices,
     presence,
@@ -236,6 +243,9 @@ async function startClaimed(
     c.header("Set-Cookie", credentials.deviceCookie(port, token, { secure }));
     return c.body(null, 204);
   });
+
+  // An image tab's bytes, same-origin (loopback-security.md, CSP widenings).
+  app.get(imageRoute, serveImage(files));
 
   app.all("/rpc/*", async (c) => {
     const context: RpcContext = { caller: c.get("caller")! };
@@ -312,9 +322,7 @@ async function startClaimed(
     publicOrigins,
     linkOrigin,
     busy: () => {
-      const working = sessions
-        .list()
-        .filter((session) => session.state === "working" || session.state === "needs-you");
+      const working = sessions.list().filter((session) => midTurn(session.state));
       if (working.length > 0) {
         return working.length === 1
           ? `An agent is working on “${working[0]!.title}”.`
@@ -324,7 +332,7 @@ async function startClaimed(
         .list()
         .find((candidate) => workspaceStateFacts[candidate.state].busy);
       return workspace
-        ? `The workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
+        ? `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
         : null;
     },
     close: async () => {
@@ -333,6 +341,7 @@ async function startClaimed(
       presence.close();
       ticker.close();
       await sessions.close();
+      await workspaces.stopWatching();
       for (const client of wss.clients) client.terminate();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

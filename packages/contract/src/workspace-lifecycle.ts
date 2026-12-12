@@ -4,12 +4,15 @@
 // from this one table.
 
 import { z } from "zod";
-import type { Session } from "./session.ts";
+import { midTurn, type Session } from "./session.ts";
 import type { Workspace, WorkspaceState } from "./workspace.ts";
 
 /** Something a person can do to a Workspace. Each is named after its procedure. */
 export const workspaceAction = z.enum([
-  /** Review the changes (`changes` and `fileDiff`). */
+  /**
+   * Read the Worktree: review the changes (`changes` and `fileDiff`) and read
+   * its files (`files.tree` and `files.read`).
+   */
   "changes",
   "sendNotes",
   "runCheck",
@@ -19,6 +22,21 @@ export const workspaceAction = z.enum([
   "close",
   "retrySetup",
   "startAnyway",
+  /**
+   * Change the Worktree's index: stage and unstage files (`git.stage`,
+   * `git.unstage`, `git.stageAll`, `git.unstageAll`). The person's own git on
+   * the workspace branch is for an open Workspace only (docs/decisions/landing.md).
+   */
+  "stage",
+  /** Save a file into the Worktree (`files.save`). */
+  "save",
+  /** Start another thread: a Session in the Worktree (`startSession`). */
+  "startSession",
+  /**
+   * Commit what is staged onto the workspace branch (`git.commit`), and draft
+   * its message from the staged diff (`git.draftMessage`).
+   */
+  "commit",
 ]);
 export type WorkspaceAction = z.infer<typeof workspaceAction>;
 
@@ -47,6 +65,26 @@ export const workspaceRefusal = z.enum([
   "no-check-command",
   /** The Workspace's Worktree is gone. */
   "worktree-gone",
+  /** The path names a file outside the checkout: absolute, through `..`, or through a link. */
+  "outside-checkout",
+  /** The file is in a Project's main checkout, which is read-only. */
+  "main-checkout",
+  /** The file changed on disk since the draft being saved started from it. */
+  "changed-on-disk",
+  /**
+   * Another Session works in the Worktree, and only one may at a time: stop it,
+   * or wait for its turn to end.
+   */
+  "another-session-working",
+  /** Nothing is staged, so there is nothing to commit or to draft a message for. */
+  "nothing-staged",
+  /** A merge left files unresolved; staging them marks them resolved, then the commit can go. */
+  "unresolved-conflicts",
+  /**
+   * The hunk to stage or unstage no longer applies: the file, the index or
+   * HEAD changed since its diff was read. Read the diff again.
+   */
+  "stale-hunk",
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 
@@ -88,8 +126,24 @@ export type WorkspaceActionAnswer =
 export type WorkspaceFacts = Pick<Workspace, "state" | "sessionId" | "check">;
 
 /**
+ * The Session a Workspace shows (docs/decisions/workspaces.md): the one working
+ * in its Worktree, if any, else its current Session. `sessions` may hold
+ * other Workspaces' Sessions too; undefined when the shown one isn't among them.
+ */
+export function workspaceSession<S extends Pick<Session, "id" | "state" | "workspaceId">>(
+  workspace: Pick<Workspace, "id" | "sessionId">,
+  sessions: readonly S[],
+): S | undefined {
+  return (
+    sessions.find((session) => session.workspaceId === workspace.id && midTurn(session.state)) ??
+    sessions.find((session) => session.id === workspace.sessionId)
+  );
+}
+
+/**
  * Every Workspace action, allowed or withheld with its reason. `session` is the
- * Workspace's Session; a client that hasn't loaded it yet passes nothing.
+ * Session the Workspace shows (`workspaceSession`); a client that hasn't
+ * loaded it yet passes nothing.
  */
 export function workspaceActions(
   workspace: WorkspaceFacts,
@@ -116,12 +170,16 @@ export function workspaceActions(
     land: answer(
       gate(workspace.state, ["open"]) ??
         (workspace.sessionId && session ? null : "agent-not-started") ??
-        (session?.state === "working" || session?.state === "needs-you" ? "agent-working" : null) ??
+        (midTurn(session?.state) ? "agent-working" : null) ??
         (checkRunning ? "check-running" : null),
     ),
     close: answer(gate(workspace.state, ["setting-up", "setup-failed", "open", "close-failed"])),
     retrySetup: answer(gate(workspace.state, ["setup-failed"])),
     startAnyway: answer(gate(workspace.state, ["setup-failed"])),
+    stage: answer(gate(workspace.state, ["open"])),
+    save: answer(gate(workspace.state, ["open"])),
+    startSession: answer(gate(workspace.state, ["open"])),
+    commit: answer(gate(workspace.state, ["open"])),
   };
 }
 

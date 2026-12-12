@@ -12,7 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
-import { chunks, fakeTurn, type FakeStep } from "../../fake/scenarios.ts";
+import { chunks, fakeTurn, heard, type FakeStep } from "../../fake/scenarios.ts";
 
 type Frame = Record<string, unknown>;
 type PermissionReply = {
@@ -87,10 +87,12 @@ function onControlRequest(frame: Frame): void {
 function messageText(message: Frame): string {
   const content = (message.message as Frame).content;
   if (typeof content === "string") return content;
-  return (content as Frame[])
+  const blocks = content as Frame[];
+  const text = blocks
     .filter((block) => block.type === "text")
     .map((block) => String(block.text))
     .join("");
+  return heard(text, blocks.filter((block) => block.type === "image").length);
 }
 
 const lines = createInterface({ input: process.stdin });

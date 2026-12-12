@@ -1,10 +1,9 @@
 // The Doctor's checks (plan step 5.7): pass or fail, what Loom found, and a fix
-// in plain words. The /doctor page and the first run's checklist show the same
-// list, except that the first run leaves out what is optional (remote access).
+// in plain words, in the Doctor tab, which the first run starts from.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
-import type { DoctorCheck, DoctorCheckId, DoctorReport } from "@loom/contract";
+import type { DoctorCheck, DoctorReport } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -21,9 +20,9 @@ export function useDoctorReport() {
   return useQuery({ ...orpc.doctor.run.queryOptions(), staleTime: Infinity, retry: false });
 }
 
-export function DoctorChecks({ omit = [] }: { omit?: readonly DoctorCheckId[] } = {}) {
+export function DoctorChecks() {
   const report = useDoctorReport();
-  const checks = report.data?.checks.filter((check) => !omit.includes(check.id));
+  const checks = report.data?.checks;
   const queryClient = useQueryClient();
   const fix = useMutation({
     ...orpc.doctor.fix.mutationOptions(),
@@ -46,7 +45,7 @@ export function DoctorChecks({ omit = [] }: { omit?: readonly DoctorCheckId[] } 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        <p className="min-w-0 flex-1 text-row text-muted-foreground">
           {report.isFetching
             ? "Checking Claude Code, the GitHub CLI, Git, long paths, the Worktree root, Defender and remote access…"
             : checks
@@ -64,7 +63,7 @@ export function DoctorChecks({ omit = [] }: { omit?: readonly DoctorCheckId[] } 
         </Button>
       </div>
       {report.isError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-row text-destructive">
           Loom couldn't run the checks: {report.error.message}
         </p>
       )}
@@ -83,7 +82,7 @@ export function DoctorChecks({ omit = [] }: { omit?: readonly DoctorCheckId[] } 
               />
             ))
           : report.isPending && (
-              <li className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+              <li className="flex items-center gap-2 px-4 py-3 text-row text-muted-foreground">
                 <LoaderCircle className="size-4 animate-spin" />
                 Checking…
               </li>
@@ -117,9 +116,9 @@ function CheckRow({
     >
       <StatusIcon status={check.status} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-sm font-medium">{check.title}</span>
-        <span className="text-sm break-words text-muted-foreground">{check.detail}</span>
-        {check.fix && <span className="text-sm break-words">{check.fix}</span>}
+        <span className="text-row font-medium">{check.title}</span>
+        <span className="text-row break-words text-muted-foreground">{check.detail}</span>
+        {check.fix && <span className="text-row break-words">{check.fix}</span>}
       </div>
       {check.action === "add-defender-exclusion" && (
         <Button size="sm" disabled={fixing} onClick={onFix}>

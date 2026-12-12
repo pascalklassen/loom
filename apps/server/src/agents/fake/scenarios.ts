@@ -9,10 +9,13 @@
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
+//   draft …     a commit message for the diff that follows: "Change <its files>"
 //   anything else is echoed: "You said: <message>"
 //
-// A message with review notes (`User comment: …` lines, plan step 5.4) plays
-// each comment as a message of its own.
+// Context mentions (`@path` lines, which a composer's chips put first) are
+// skipped: the words after them pick the turn. A message with review notes
+// (`User comment: …` lines, plan step 5.4) plays each comment as a message of
+// its own.
 //
 // The stand-in CLI runs this file under Node's type stripping, so it may use
 // only erasable TypeScript and must import nothing.
@@ -37,9 +40,19 @@ export type FakeStep =
 
 export const fakeFailure = "The fake model is unavailable.";
 
+/**
+ * What the fake agents hear of a message with images: its words, then how many
+ * images came with it ("look [1 image]"), which the echo repeats.
+ */
+export function heard(text: string, images: number): string {
+  return images === 0 ? text : `${text} [${images} image${images === 1 ? "" : "s"}]`;
+}
+
 export function fakeTurn(message: string): FakeStep[] {
   const comments = [...message.matchAll(/^User comment: (.+)$/gm)].map((match) => match[1]!);
   if (comments.length > 0) return comments.flatMap((comment) => fakeTurn(comment));
+  const spoken = withoutMentions(message);
+  if (spoken !== message && spoken !== "") return fakeTurn(spoken);
   const word = message.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   switch (word) {
     case "approve":
@@ -91,9 +104,30 @@ export function fakeTurn(message: string): FakeStep[] {
       return [{ kind: "stream-until-stopped" }];
     case "fail":
       return [{ kind: "fail", error: fakeFailure }];
+    case "draft":
+      return [{ kind: "say", text: `Change ${listed(diffFiles(message))}` }];
     default:
       return [{ kind: "say", text: `You said: ${message}` }];
   }
+}
+
+/** The message after its leading `@` mention lines and the blank lines among them. */
+function withoutMentions(message: string): string {
+  const lines = message.split("\n");
+  let at = 0;
+  while (at < lines.length && (lines[at]!.startsWith("@") || lines[at]!.trim() === "")) at += 1;
+  return lines.slice(at).join("\n");
+}
+
+/** The files a unified diff names in its `diff --git a/<path> b/<path>` lines. */
+function diffFiles(diff: string): string[] {
+  return [...diff.matchAll(/^diff --git a\/(\S+) b\//gm)].map((match) => match[1]!);
+}
+
+/** "a", "a and b", "a, b and c". */
+function listed(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "nothing";
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** Splits text the way a model streams it: a few characters at a time. */

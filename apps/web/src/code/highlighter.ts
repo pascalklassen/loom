@@ -26,22 +26,26 @@ const languages = [
   import("shiki/langs/sql.mjs"),
 ];
 
-let instance: HighlighterCore | null = null;
 let loading: Promise<HighlighterCore> | null = null;
 
+/**
+ * Resolves once the highlighter has loaded. Always the same promise, marked
+ * fulfilled as React's `use()` reads it, so a component that calls
+ * `use(loadHighlighter())` on every render suspends only while it first loads.
+ */
 export function loadHighlighter(): Promise<HighlighterCore> {
-  loading ??= createHighlighterCore({
-    themes: loomThemes,
-    langs: languages,
-    engine: createJavaScriptRegexEngine(),
-  }).then((highlighter) => (instance = highlighter));
+  if (!loading) {
+    const settling = createHighlighterCore({
+      themes: loomThemes,
+      langs: languages,
+      engine: createJavaScriptRegexEngine(),
+    }).then((highlighter) => {
+      Object.assign(settling, { status: "fulfilled", value: highlighter });
+      return highlighter;
+    });
+    loading = settling;
+  }
   return loading;
-}
-
-/** The highlighter if it has loaded, else null (and loading starts). */
-export function peekHighlighter(): HighlighterCore | null {
-  if (!instance) void loadHighlighter();
-  return instance;
 }
 
 /** `lang` if the highlighter knows it (by name or alias), else plain text. */

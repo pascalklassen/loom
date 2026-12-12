@@ -73,7 +73,7 @@ async function openWorkspace(text = "hello", permissionMode?: "full-access"): Pr
       return workspace;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
-  throw new Error("The workspace didn't open");
+  throw new Error("The Workspace didn't open");
 }
 
 test("changes list commits, uncommitted edits, new, deleted and renamed files", async () => {

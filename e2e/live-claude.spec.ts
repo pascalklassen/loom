@@ -17,6 +17,7 @@ import {
   openBrowserTab,
   startChat,
   test,
+  waitingCard,
 } from "./fixtures.ts";
 
 test.skip(
@@ -71,19 +72,20 @@ test("a real Chat works from the desktop and from a browser, and leaves no proce
     // The browser asks for a file; the desktop allows it.
     const { browser, tab } = await openBrowserTab(app);
     try {
-      await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+      const { pathname, search } = new URL(window.url());
+      await tab.goto(new URL(pathname + search, tab.url()).href);
       const composer = tab.getByRole("form", { name: "Send a message" });
       await composer
         .getByRole("textbox", { name: "Message" })
         .fill("Use the Write tool to create hello.txt containing hi. Then reply DONE.");
       await composer.getByRole("button", { name: "Send" }).click();
-      const approval = transcript(window).getByRole("region", { name: "Approval" });
+      const approval = waitingCard(window, "Approval");
       await approval
         .getByRole("button", { name: "Allow", exact: true })
         .click({ timeout: 120_000 });
-      await expect(
-        transcript(tab).getByRole("region", { name: "Approval" }).getByRole("status"),
-      ).toHaveText("Allow. Answered on the desktop.");
+      await expect(waitingCard(tab, "Approval").getByRole("status")).toHaveText(
+        "Allow. Answered on the desktop.",
+      );
       await expect(transcript(tab).getByText("DONE", { exact: true })).toBeVisible({
         timeout: 120_000,
       });

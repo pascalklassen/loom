@@ -1,0 +1,349 @@
+// The Files panel (plan phase 8, docs/decisions/ui-and-editor.md, The file
+// tree): the checkout's files in `@pierre/trees`. A click opens a file in a
+// preview tab, a double-click keeps it; Enter opens the focused file, and
+// typing searches by name. Its header collapses the tree and reveals the
+// active file. Moves inside the tree are refused until files can be changed
+// from it. A Workspace's files carry their git status (plan step 8.9): the
+// tree draws M, U and A itself, and Loom adds ! for a conflict, which it
+// doesn't know. A file drags into the layout or onto the agent composer, and
+// its menu does the same (plan step 8.14).
+
+import { workspaceActions, type CheckoutRef, type GitStatus } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
+import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
+import { ChevronsDownUp, LocateFixed, Search } from "lucide-react";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@loom/ui/components/context-menu";
+import { useEffect, useRef, useState } from "react";
+import { chipOfPath } from "../chats/context-chips.ts";
+import { gitBadgeOf, useGitStatus, type GitBadge } from "../git/git-query.ts";
+import { useProjects } from "../projects/projects-query.ts";
+import { useWorkspace } from "../workspaces/workspaces-query.ts";
+import { addToAgentContext } from "../workbench/agent-context.ts";
+import { useDockApi } from "../workbench/dock-api.ts";
+import { openToTheSide } from "../workbench/docking.ts";
+import { markPathDrag } from "../workbench/drops.ts";
+import { fileTabOf, showsFile, tabParams } from "../workbench/panel-kinds.ts";
+import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
+import { useTabOpener } from "../workbench/tab-opener.ts";
+import { checkoutKey, checkoutOf, useFileTree } from "./files-query.ts";
+import { Note } from "../workbench/note.tsx";
+
+export function FilesPanel() {
+  const place = useWorkbenchPlace();
+  const checkout = checkoutOf(place);
+  return (
+    // No landmark of its own: dockview's group region already carries the panel's title.
+    <div className="flex h-full min-h-0 flex-col bg-sidebar">
+      {checkout ? (
+        <CheckoutFiles key={checkoutKey(checkout)} checkout={checkout} />
+      ) : (
+        <Note>Choose a Workspace or a Project to see its files.</Note>
+      )}
+    </div>
+  );
+}
+
+function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
+  const workspace = useWorkspace("workspaceId" in checkout ? checkout.workspaceId : "");
+  const project = useProjects()?.find(
+    (candidate) => "projectId" in checkout && candidate.id === checkout.projectId,
+  );
+  // A Workspace's files can be read once its Worktree is ready, as the lifecycle says.
+  const readable =
+    !("workspaceId" in checkout) ||
+    (workspace !== undefined && workspaceActions(workspace).changes.allowed);
+  const tree = useFileTree(readable ? checkout : null);
+  const status = useGitStatus(readable && "workspaceId" in checkout ? checkout.workspaceId : null);
+  const name = "workspaceId" in checkout ? workspace?.title : project?.name;
+
+  if (!readable) {
+    return <Note>The files show once the Workspace's Worktree is ready.</Note>;
+  }
+  if (tree.isPending) {
+    return <Note busy>Loading files…</Note>;
+  }
+  if (tree.isError) {
+    return <Note>The files couldn't be read. {tree.error.message}</Note>;
+  }
+  return (
+    <Tree
+      name={name ?? "Files"}
+      paths={tree.data.paths}
+      status={status.data}
+      changes={"workspaceId" in checkout}
+    />
+  );
+}
+
+function Tree({
+  name,
+  paths,
+  status,
+  changes,
+}: {
+  name: string;
+  paths: readonly string[];
+  status: GitStatus | undefined;
+  /** The checkout is a Workspace's, whose files have diffs. */
+  changes: boolean;
+}) {
+  const openTab = useTabOpener();
+  const activeTab = useActiveTab();
+  const active = activeTab ? tabParams(activeTab) : undefined;
+  const activePath = active && showsFile(active.kind) ? active.path : undefined;
+  const host = useRef<HTMLDivElement>(null);
+
+  // The tree keeps the callbacks it was made with; they call the latest opener.
+  const opener = useRef(openTab);
+  useEffect(() => {
+    opener.current = openTab;
+  });
+
+  // The tree asks for a row's decoration as it draws it: the latest conflicts answer.
+  const conflicted = useRef(new Set<string>());
+
+  const { model } = useTreeModel({
+    paths,
+    search: true,
+    flattenEmptyDirectories: true,
+    initialExpansion: "closed",
+    labels: { searchPlaceholder: "Find a file by name" },
+    // Moves inside the tree wait for file changes from the tree (a later step).
+    dragAndDrop: { canDrop: () => false },
+    // The letter itself comes from `statusLetters`, as the tree's own do.
+    renderRowDecoration: ({ item }) =>
+      conflicted.current.has(item.path) ? { text: "", title: conflictTitle } : null,
+    unsafeCSS: statusLetters,
+    // Enter on a search match selects it: that opens it, as a click does.
+    onSelectionChange: (selected) => {
+      const [path] = selected;
+      if (selected.length === 1 && path && model.getItem(path)?.isDirectory() === false) {
+        opener.current({ ...fileTabOf(path), preview: true });
+      }
+    },
+  });
+
+  // A new tree from the server replaces the paths; what is expanded stays where it can.
+  const shown = useRef(paths);
+  useEffect(() => {
+    if (shown.current === paths) return;
+    shown.current = paths;
+    model.resetPaths(paths);
+  }, [model, paths]);
+
+  // The status's letters, redrawn as it changes.
+  useEffect(() => {
+    conflicted.current = new Set(status?.conflicted.map((file) => file.path));
+    model.setGitStatus(treeStatusOf(status));
+  }, [model, status]);
+
+  // A click (or Enter, which clicks the focused row) previews a file; a double-click keeps it.
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    const onClick = (event: Event) => {
+      const path = filePathOf(event);
+      if (path) opener.current({ ...fileTabOf(path), preview: true });
+    };
+    const onDoubleClick = (event: Event) => {
+      const path = filePathOf(event);
+      if (path) opener.current(fileTabOf(path));
+    };
+    // A file's drag carries Loom's type beside the tree's own: dragstart crosses the
+    // shadow boundary with the same dataTransfer (docs/decisions/ui-and-editor.md).
+    const onDragStart = (event: DragEvent) => {
+      const path = filePathOf(event);
+      if (path) markPathDrag(event, path);
+    };
+    element.addEventListener("click", onClick);
+    element.addEventListener("dblclick", onDoubleClick);
+    element.addEventListener("dragstart", onDragStart);
+    return () => {
+      element.removeEventListener("click", onClick);
+      element.removeEventListener("dblclick", onDoubleClick);
+      element.removeEventListener("dragstart", onDragStart);
+    };
+  }, []);
+
+  // The file a menu was opened on; nothing opens one on a folder.
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+
+  const collapseAll = () => {
+    for (const folder of foldersOf(paths)) {
+      const item = model.getItem(folder);
+      if (isFolder(item) && item.isExpanded()) item.collapse();
+    }
+  };
+
+  const reveal = () => {
+    if (!activePath) return;
+    for (const folder of foldersOf([activePath])) {
+      const item = model.getItem(folder);
+      if (isFolder(item) && !item.isExpanded()) item.expand();
+    }
+    model.scrollToPath(activePath, { focus: true, offset: "center" });
+  };
+
+  return (
+    <>
+      <div className="flex h-8 shrink-0 items-center gap-0.5 pr-2 pl-4">
+        <h2 className="min-w-0 flex-1 truncate text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+          {name}
+        </h2>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Find a file"
+          onClick={() => model.openSearch()}
+        >
+          <Search />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Reveal the active file"
+          disabled={!activePath || !paths.includes(activePath)}
+          onClick={reveal}
+        >
+          <LocateFixed />
+        </Button>
+        <Button variant="ghost" size="icon-xs" aria-label="Collapse all" onClick={collapseAll}>
+          <ChevronsDownUp />
+        </Button>
+      </div>
+      <ContextMenu onOpenChange={(open) => !open && setMenuPath(null)}>
+        <ContextMenuTrigger asChild>
+          {/* Clicks from inside the tree's shadow root reach this wrapper, retargeted. */}
+          <div
+            ref={host}
+            className="flex min-h-0 flex-1 flex-col"
+            onContextMenu={(event) => {
+              const path = filePathOf(event.nativeEvent);
+              // A folder's row, or no row, has no menu.
+              if (!path) event.preventDefault();
+              else setMenuPath(path);
+            }}
+          >
+            <TreeView model={model} className="block min-h-0 flex-1" />
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent aria-label={menuPath ? `${nameOf(menuPath)} menu` : "File menu"}>
+          {menuPath && (
+            <FileMenuItems
+              path={menuPath}
+              changed={changes && gitBadgeOf(status, menuPath) !== null}
+            />
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+    </>
+  );
+}
+
+/**
+ * A tree file's menu (docs/decisions/ui-and-editor.md, Context chips): what
+ * dragging it does, by menu. Open keeps the tab; Open to the side puts it in a
+ * new group beside the editor; View diff opens its change; Add to agent
+ * context makes it a chip on the Agent panel's composer.
+ */
+function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
+  const openTab = useTabOpener();
+  const api = useDockApi((state) => state.api);
+  return (
+    <>
+      <ContextMenuItem onSelect={() => openTab(fileTabOf(path))}>Open</ContextMenuItem>
+      {api && (
+        <ContextMenuItem onSelect={() => openToTheSide(api, fileTabOf(path))}>
+          Open to the side
+        </ContextMenuItem>
+      )}
+      <ContextMenuItem disabled={!changed} onSelect={() => openTab({ kind: "diff", path })}>
+        View diff
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+      <ContextMenuItem onSelect={() => addToAgentContext([chipOfPath(path)])}>
+        Add to agent context
+      </ContextMenuItem>
+    </>
+  );
+}
+
+function nameOf(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+const conflictTitle = "Git status: conflicted";
+
+/**
+ * The tree writes a status letter as text inside a row whose name is its
+ * file alone, which axe's label-content-name-mismatch refuses: what shows
+ * must be part of the name. Drawn by CSS instead, a letter isn't text: the
+ * tree's own (by the row's `data-item-git-status`) and the conflict mark Loom
+ * adds as an empty decoration. Colours are the tokens file-tree.css maps.
+ */
+const statusLetters = `
+  [data-item-section="git"] > span { visibility: hidden; font-size: 0; }
+  [data-item-section="git"] > span::after { visibility: visible; font-size: var(--trees-font-size); }
+  [data-item-git-status="modified"] [data-item-section="git"] > span::after { content: "M"; }
+  [data-item-git-status="added"] [data-item-section="git"] > span::after { content: "A"; }
+  [data-item-git-status="untracked"] [data-item-section="git"] > span::after { content: "U"; }
+  [data-item-section="decoration"] > span[title="${conflictTitle}"]::after {
+    content: "!";
+    color: var(--destructive);
+    font-weight: 600;
+  }
+`;
+
+/**
+ * The tree's own statuses, read from the letter a tab and the Changes panel
+ * show (`gitBadgeOf`), so the three never disagree. A conflict is Loom's
+ * decoration, not a status of the tree's.
+ */
+function treeStatusOf(status: GitStatus | undefined): GitStatusEntry[] {
+  if (!status) return [];
+  const paths = new Set([...status.staged, ...status.unstaged].map((file) => file.path));
+  return [...paths].flatMap((path) => {
+    const badge = gitBadgeOf(status, path);
+    const each = badge ? treeStatuses[badge] : undefined;
+    return each ? [{ path, status: each }] : [];
+  });
+}
+
+const treeStatuses: Partial<Record<GitBadge, GitStatusEntry["status"]>> = {
+  M: "modified",
+  A: "added",
+  U: "untracked",
+};
+
+/** The file a click or double-click landed on, if it landed on a file's row. */
+function filePathOf(event: Event): string | undefined {
+  for (const target of event.composedPath()) {
+    if (!(target instanceof HTMLElement) || target.dataset.type !== "item") continue;
+    return target.dataset.itemType === "file" ? target.dataset.itemPath : undefined;
+  }
+  return undefined;
+}
+
+function isFolder(item: FileTreeItemHandle | null): item is FileTreeDirectoryHandle {
+  return item?.isDirectory() === true;
+}
+
+/** Every folder the paths lie in, outermost first. */
+function foldersOf(paths: readonly string[]): string[] {
+  const folders = new Set<string>();
+  for (const path of paths) {
+    let slash = path.indexOf("/");
+    while (slash !== -1) {
+      folders.add(path.slice(0, slash));
+      slash = path.indexOf("/", slash + 1);
+    }
+  }
+  return [...folders];
+}

@@ -1,7 +1,7 @@
 // Monaco, set up once (docs/decisions/ui-and-editor.md): the bundled module,
 // never a CDN; workers from Vite `?worker` imports; TS and JS diagnostics off,
-// since a sandboxed worker can't resolve project imports; and Shiki as the
-// tokenizer and theme source.
+// since a sandboxed worker can't resolve project imports; JSON, CSS and HTML
+// language services off; and Shiki as the tokenizer and theme source.
 
 import { loader } from "@monaco-editor/react";
 import { shikiToMonaco } from "@shikijs/monaco";
@@ -29,13 +29,32 @@ const noDiagnostics = {
 monaco.typescript.typescriptDefaults.setDiagnosticsOptions(noDiagnostics);
 monaco.typescript.javascriptDefaults.setDiagnosticsOptions(noDiagnostics);
 
+// JSON's, CSS's and HTML's language services run in workers of their own,
+// which Loom doesn't ship: on the editor's worker they failed with "Missing
+// requestHandler". Shiki colours those files; nothing else is wanted from
+// them, so every service is off and no worker is asked for.
+for (const defaults of [
+  monaco.json.jsonDefaults,
+  monaco.css.cssDefaults,
+  monaco.css.lessDefaults,
+  monaco.css.scssDefaults,
+  monaco.html.htmlDefaults,
+  monaco.html.handlebarDefaults,
+  monaco.html.razorDefaults,
+]) {
+  defaults.setModeConfiguration({});
+}
+
 loader.config({ monaco });
 
-/** The editor font, also used by code blocks. */
+/**
+ * The editor font: the mono family code blocks use too, half a pixel above the
+ * 13 px body so code stays readable at the workbench's density.
+ */
 export const editorFont = {
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  fontSize: 13,
-  lineHeight: 20,
+  fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
+  fontSize: 13.5,
+  lineHeight: 22,
 };
 
 async function setUp(): Promise<typeof monaco> {
@@ -52,10 +71,56 @@ async function setUp(): Promise<typeof monaco> {
 let ready: Promise<typeof monaco> | null = null;
 let readyMonaco: typeof monaco | null = null;
 
-/** Resolves once Monaco highlights with Loom's themes. */
+/**
+ * Resolves once Monaco highlights with Loom's themes. Always the same
+ * promise, marked fulfilled as React's `use()` reads it, so a component that
+ * calls `use(monacoReady())` on every render suspends only while Monaco is
+ * first being set up.
+ */
 export function monacoReady(): Promise<typeof monaco> {
-  ready ??= setUp().then((instance) => (readyMonaco = instance));
+  if (!ready) {
+    const settling = setUp().then((instance) => {
+      readyMonaco = instance;
+      Object.assign(settling, { status: "fulfilled", value: instance });
+      return instance;
+    });
+    ready = settling;
+  }
   return ready;
+}
+
+/**
+ * The language Monaco gives a file by its name, as an editor's model does
+ * when it is given none: a known file name first, then the longest known
+ * extension; "plaintext" when nothing fits. A diff editor needs it said,
+ * since @monaco-editor/react's DiffEditor falls back to plain text.
+ */
+export function languageOf(path: string): string {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  let found = { id: "plaintext", length: 0 };
+  for (const language of monaco.languages.getLanguages()) {
+    if (language.filenames?.some((filename) => filename.toLowerCase() === name)) return language.id;
+    for (const extension of language.extensions ?? []) {
+      const ending = extension.toLowerCase();
+      if (name.endsWith(ending) && ending.length > found.length) {
+        found = { id: language.id, length: ending.length };
+      }
+    }
+  }
+  return found.id;
+}
+
+/**
+ * Points Monaco's shared hover factory back at its global services. Each
+ * standalone editor sets that factory to the services it was built with, and
+ * a diff editor builds its two sides with services of its own, which go when
+ * it is disposed: a suggest or hover widget made after that, in any editor,
+ * threw "InstantiationService has been disposed". An editor built and
+ * dropped at once, with the global services, sets the factory back. Called
+ * after each diff editor is built.
+ */
+export function restoreSharedHovers(): void {
+  monaco.editor.create(document.createElement("div")).dispose();
 }
 
 /** Monaco if it is set up, else null (and setting up starts). */

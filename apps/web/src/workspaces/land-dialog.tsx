@@ -18,11 +18,21 @@ import { Textarea } from "@loom/ui/components/textarea";
 import type { LandingRoute, Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { orpc } from "../rpc/client.ts";
+import { useWorkspaceCommands } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
-export function LandButton({ workspace, disabled }: { workspace: Workspace; disabled: boolean }) {
+export function LandButton({
+  workspace,
+  disabled,
+  describedBy,
+}: {
+  workspace: Workspace;
+  disabled: boolean;
+  /** The id of the words that say why Land is withheld. */
+  describedBy?: string | undefined;
+}) {
   const [open, setOpen] = useState(false);
   const [route, setRoute] = useState<LandingRoute>("local");
   const green = workspace.check?.state === "passed";
@@ -39,21 +49,26 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
   });
   const base = workspace.worktree?.baseBranch ?? "the base branch";
   const askOverride = !green || needsOverride;
+  const show = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      land.reset();
+      setNeedsOverride(false);
+      setTitle(workspace.title);
+    }
+  };
+  // The palette's "Land the workspace…" opens the same dialog.
+  const asked = useWorkspaceCommands((state) => state.landing === workspace.id);
+  useEffect(() => {
+    if (!asked) return;
+    useWorkspaceCommands.getState().setLanding(null);
+    if (!disabled) show(true);
+  });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) {
-          land.reset();
-          setNeedsOverride(false);
-          setTitle(workspace.title);
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={show}>
       <DialogTrigger asChild>
-        <Button size="sm" disabled={disabled}>
+        <Button size="sm" disabled={disabled} aria-describedby={describedBy}>
           <GitMerge />
           Land
         </Button>
@@ -66,7 +81,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
             removed.
           </DialogDescription>
         </DialogHeader>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1 text-row">
           Commit title
           <Input
             value={title}
@@ -75,7 +90,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
             placeholder="Say what the change does"
           />
         </label>
-        <fieldset className="flex flex-col gap-2 text-sm">
+        <fieldset className="flex flex-col gap-2 text-row">
           <legend className="sr-only">How to land</legend>
           <label className="flex items-start gap-2">
             <input
@@ -110,7 +125,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
           </label>
         </fieldset>
         {askOverride && (
-          <label className="flex flex-col gap-1 text-sm">
+          <label className="flex flex-col gap-1 text-row">
             {green ? "The check isn't green for these files." : "There's no passing check."} Why
             land anyway?
             <Textarea
@@ -122,7 +137,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
           </label>
         )}
         {land.isError && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-row text-destructive">
             {land.error.message}
           </p>
         )}

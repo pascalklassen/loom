@@ -1,0 +1,21 @@
+diff --git a/dist/render/FileTreeView.js b/dist/render/FileTreeView.js
+index 6cb0eb9a29265f7389d18254af39b54eb1f7f682..39a4d1e7807d17228325ec870225ebf42b312399 100644
+--- a/dist/render/FileTreeView.js
++++ b/dist/render/FileTreeView.js
+@@ -1807,7 +1807,6 @@ function FileTreeView({ composition, controller, gitStatusByPath, ignoredGitDire
+ 		onKeyDown: handleTreeKeyDown,
+ 		onPointerLeave: contextMenuEnabled ? handleTreePointerLeave : void 0,
+ 		onPointerOver: contextMenuEnabled ? handleTreePointerOver : void 0,
+-		role: "tree",
+ 		tabIndex: -1,
+ 		style: {
+ 			outline: "none",
+@@ -1849,6 +1848,8 @@ function FileTreeView({ composition, controller, gitStatusByPath, ignoredGitDire
+ 			/* @__PURE__ */ jsxs("div", {
+ 				ref: scrollRef,
+ 				"data-file-tree-virtualized-scroll": "true",
++				role: "tree",
++				style: { display: "block" },
+ 				children: [stickyFolders && hasStickyUiMount && stickyRows.length > 0 ? /* @__PURE__ */ jsx("div", {
+ 					"aria-hidden": "true",
+ 					"data-file-tree-sticky-overlay": "true",

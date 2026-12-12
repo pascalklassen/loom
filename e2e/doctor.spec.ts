@@ -1,5 +1,6 @@
-// Phase 5 journey: the first run shows the Doctor's checks as a checklist, and
-// the Doctor page shows the same checks, each passing or failing with a fix.
+// Phase 5 journey, in the workbench (plan step 8.18): the first run points at
+// the Doctor tab, which starts with "Before you start" and shows each check
+// passing or failing with a fix.
 
 import { expect, test } from "./fixtures.ts";
 
@@ -11,41 +12,45 @@ const checkIds = [
   "long-paths",
   "worktree-root",
   "defender",
+  "path",
+  "remote-access",
 ];
-/** Information or optional, so only the Doctor page shows them. */
-const doctorOnly = ["path", "remote-access"];
 
-test("the first run shows the checks as a checklist, and the Doctor shows them too", async ({
+test("the first run opens the Doctor's checks, until the person is done with them", async ({
   window,
 }) => {
-  const checklist = window.getByRole("region", { name: "Before you start" });
-  const rows = checklist.getByRole("list", { name: "Checks" }).getByRole("listitem");
+  // The empty workspace tree points at the checks.
+  const tree = window.getByRole("navigation", { name: "Workspaces" });
+  const beforeYouStart = tree.getByRole("button", { name: "Before you start: check this machine" });
+  await beforeYouStart.click();
+  const main = window.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1, name: "Doctor" })).toBeVisible();
+  const firstRun = main.getByRole("region", { name: "Before you start" });
+  await expect(firstRun).toBeVisible();
+
+  const rows = main.getByRole("list", { name: "Checks" }).getByRole("listitem");
   await expect(rows).toHaveCount(checkIds.length, { timeout: 30_000 });
   for (const [index, id] of checkIds.entries()) {
     await expect(rows.nth(index)).toHaveAttribute("data-check", id);
     await expect(rows.nth(index)).toHaveAttribute("data-status", /^(pass|fail|skip)$/);
   }
   // Each failure says what to do.
-  for (const row of await checklist.locator('[data-status="fail"]').all()) {
+  for (const row of await main.locator('[data-status="fail"]').all()) {
     await expect(row.locator("span").nth(2)).not.toBeEmpty();
   }
-
-  await checklist.getByRole("button", { name: "Done" }).click();
-  await expect(checklist).toBeHidden();
-  await window.reload();
-  await expect(window.getByRole("main").getByRole("heading", { name: "Projects" })).toBeVisible();
-  await expect(checklist).toBeHidden();
-
-  await window
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "Doctor" })
-    .click();
-  const doctorRows = window
-    .getByRole("main")
-    .getByRole("list", { name: "Checks" })
-    .getByRole("listitem");
-  await expect(doctorRows).toHaveCount(checkIds.length + doctorOnly.length, { timeout: 30_000 });
-  await expect(doctorRows.last()).toHaveAttribute("data-check", "remote-access");
   // Git is new enough on every machine that runs these tests.
   await expect(window.locator('[data-check="git"]')).toHaveAttribute("data-status", "pass");
+
+  // Done: the first run's note and the tree's pointer go, and stay gone.
+  await firstRun.getByRole("button", { name: "Done" }).click();
+  await expect(firstRun).toBeHidden();
+  await expect(beforeYouStart).toBeHidden();
+  await window.reload();
+  await expect(main.getByRole("heading", { level: 1, name: "Doctor" })).toBeVisible();
+  await expect(firstRun).toBeHidden();
+  await expect(beforeYouStart).toBeHidden();
+
+  // The top bar opens the Doctor too.
+  await window.getByRole("banner").getByRole("button", { name: "Doctor", exact: true }).click();
+  await expect(main.getByRole("heading", { level: 1, name: "Doctor" })).toBeVisible();
 });

@@ -18,7 +18,7 @@ const meta = preview.meta({
   tags: ["ai-generated"],
   // As the Workspace page shows it: the icon, then the state in words.
   render: (args) => (
-    <span className="flex items-center gap-2 text-sm">
+    <span className="flex items-center gap-2 text-row">
       <WorkspaceStateIcon {...args} />
       {workspaceStateLabel(args.workspace, args.session)}
     </span>

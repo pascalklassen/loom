@@ -1,0 +1,85 @@
+// File drafts (docs/decisions/frontend-state.md, "Drafts are local UI
+// state"): the person's unsaved edits, one per Workspace and path, kept in the
+// browser's storage so a reload doesn't lose them. Each draft records the hash
+// of the file it started from; saving sends it, and the server refuses when
+// the file on disk is another one now. A Project's main checkout is read-only,
+// so it has no drafts.
+
+import { z } from "zod";
+import { workspaceFileKey } from "./file-keys.ts";
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+
+export interface Draft {
+  /** The edited text. */
+  content: string;
+  /** The hash of the file the draft started from, or null when it started from no file. */
+  base: string | null;
+}
+
+interface DraftsState {
+  drafts: Record<string, Draft>;
+  /**
+   * Records the edited text. A new draft starts from `base`; an existing one
+   * keeps its own, so an edit never hides a change on disk.
+   */
+  edit(key: string, content: string, base: string | null): void;
+  /** The draft now starts from another file: the one on disk, which it will overwrite. */
+  rebase(key: string, base: string | null): void;
+  /** The draft was saved as `content`, giving the file `hash`: it is gone unless typed on since. */
+  saved(key: string, content: string, hash: string): void;
+  drop(key: string): void;
+}
+
+const draft = z.object({ content: z.string(), base: z.string().nullable() });
+const stored = z.object({ drafts: z.record(z.string(), draft) });
+
+export const useDrafts = create<DraftsState>()(
+  persist(
+    (set) => ({
+      drafts: {},
+      edit: (key, content, base) =>
+        set((state) => ({
+          drafts: { ...state.drafts, [key]: { content, base: state.drafts[key]?.base ?? base } },
+        })),
+      rebase: (key, base) =>
+        set((state) => {
+          const current = state.drafts[key];
+          return current ? { drafts: { ...state.drafts, [key]: { ...current, base } } } : state;
+        }),
+      saved: (key, content, hash) =>
+        set((state) => {
+          const current = state.drafts[key];
+          if (!current) return state;
+          if (current.content === content) return { drafts: without(state.drafts, key) };
+          return { drafts: { ...state.drafts, [key]: { ...current, base: hash } } };
+        }),
+      drop: (key) => set((state) => ({ drafts: without(state.drafts, key) })),
+    }),
+    {
+      name: "loom.drafts",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({ drafts: state.drafts }),
+      // What another build or a hand left in storage is checked, not trusted.
+      merge: (persisted, current) => {
+        const parsed = stored.safeParse(persisted);
+        return parsed.success ? { ...current, drafts: parsed.data.drafts } : current;
+      },
+    },
+  ),
+);
+
+/** A draft's key: its Workspace and its path in the Worktree. */
+export const draftKey = workspaceFileKey;
+
+/** The draft of a Workspace's file, if the person has one. */
+export function useDraft(workspaceId: string | null, path: string | undefined): Draft | undefined {
+  return useDrafts((state) =>
+    workspaceId && path ? state.drafts[draftKey(workspaceId, path)] : undefined,
+  );
+}
+
+function without(drafts: Record<string, Draft>, key: string): Record<string, Draft> {
+  const { [key]: _gone, ...rest } = drafts;
+  return rest;
+}

@@ -5,13 +5,14 @@
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { toast } from "@loom/ui/components/sonner";
+import type { Project } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { FolderOpen } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 
-export function AddProjectForm() {
+export function AddProjectForm({ onAdded }: { onAdded?: (project: Project) => void } = {}) {
   const [path, setPath] = useState("");
   const fieldId = useId();
   const errorId = useId();
@@ -20,6 +21,7 @@ export function AddProjectForm() {
     onSuccess: (project) => {
       setPath("");
       toast.success(`Added ${project.name}`);
+      onAdded?.(project);
     },
   });
 
@@ -37,7 +39,7 @@ export function AddProjectForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2" aria-label="Add a Project">
-      <label htmlFor={fieldId} className="text-sm font-medium">
+      <label htmlFor={fieldId} className="text-row font-medium">
         Add a repository
       </label>
       <div className="flex gap-2">
@@ -70,7 +72,7 @@ export function AddProjectForm() {
         </Button>
       </div>
       {add.isError && (
-        <p id={errorId} role="alert" className="text-sm text-destructive">
+        <p id={errorId} role="alert" className="text-row text-destructive">
           {add.error.message}
         </p>
       )}

@@ -21,7 +21,7 @@ import type { Project, WorkspaceRefusal } from "@loom/contract";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
 import type { Database } from "../db/database.ts";
-import { CommandError, runGit, type CallKind } from "../git/git-runner.ts";
+import { CommandError, runGit, runGitIn, type CallKind } from "../git/git-runner.ts";
 import { isInsideOrSame, pathKey } from "../paths.ts";
 import type { Projects } from "../projects/projects.ts";
 import { removeBranchIfLanded, revParse } from "./branch-removal.ts";
@@ -176,10 +176,8 @@ export function slugFrom(title: string): string {
 }
 
 /** Long paths on Windows, per call, without touching the person's config. */
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
-
 function git(cwd: string, args: string[], kind: CallKind = "read") {
-  return runGit([...longPaths, ...args], { cwd, kind });
+  return runGitIn(cwd, args, { kind });
 }
 
 export class Worktrees {
@@ -626,8 +624,7 @@ export async function workingTreeHash(worktreePath: string): Promise<string> {
   await mkdir(join(gitDir, "loom"), { recursive: true });
   const index = join(gitDir, "loom", `tree-${randomUUID()}.index`);
   const scratch = (args: string[]) =>
-    runGit([...longPaths, ...args], {
-      cwd: worktreePath,
+    runGitIn(worktreePath, args, {
       kind: "write",
       env: { GIT_INDEX_FILE: index },
     });

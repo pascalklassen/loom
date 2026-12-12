@@ -6,6 +6,7 @@
 import type {
   AgentCapabilities,
   AgentEvent,
+  ImageMediaType,
   PermissionMode,
   ProviderHandle,
   WaitingAnswer,
@@ -31,6 +32,17 @@ export interface StartSpec {
   resume?: ProviderHandle;
 }
 
+/** An image sent with a message: its kind and its bytes in base64. */
+export interface AgentImage {
+  mediaType: ImageMediaType;
+  data: string;
+}
+
+/** An image with the name the person knows it by, as a Transcript records it. */
+export interface NamedImage extends AgentImage {
+  name: string;
+}
+
 /** Whether the agent took a message. `unknown` means it may have: never resend
  * one automatically. */
 export type SendOutcome = "accepted" | "rejected" | "unknown";
@@ -45,9 +57,10 @@ export type AgentOption =
 export interface AgentSession {
   /** Known from the start, so a crash right after it loses nothing. */
   readonly handle: ProviderHandle;
-  /** Sends the person's message. A turn starts, or, with `steering: "queue"`,
-   * the message waits for the running one. */
-  send(text: string): Promise<SendOutcome>;
+  /** Sends the person's message, with its images when it has any (an agent
+   * whose `imagePrompts` is false gets none). A turn starts, or, with
+   * `steering: "queue"`, the message waits for the running one. */
+  send(text: string, images?: readonly AgentImage[]): Promise<SendOutcome>;
   /** Settles a Waiting point. Throws `AgentAnswerError` for an answer that
    * doesn't fit it (an unknown option, answers to an approval). */
   answer(waitingId: string, answer: WaitingAnswer): Promise<AnswerOutcome>;
@@ -59,11 +72,33 @@ export interface AgentSession {
   close(): Promise<void>;
 }
 
+/** One prompt for one model call, outside any Session. */
+export interface CompleteSpec {
+  /** The folder the agent runs in; it reads nothing there. */
+  cwd: string;
+  prompt: string;
+  /** A model id the agent knows; its default when absent. */
+  model?: string;
+  /** Ends the call early; it then throws. */
+  signal?: AbortSignal;
+}
+
 export interface AgentAdapter {
   readonly definition: AgentDefinition;
   /** Starts a session that reports to `emit`. Throws `AgentStartError` when
    * the agent can't run (missing, too old). */
   start(spec: StartSpec, emit: (event: AgentEvent) => void): Promise<AgentSession>;
+  /**
+   * One model call: the prompt's answer as text, with no tools, nothing
+   * remembered and no Session (drafting a commit message, plan step 8.11).
+   * Throws `AgentStartError` when the agent can't run, and `AgentCallError`
+   * when the call fails.
+   */
+  complete(spec: CompleteSpec): Promise<string>;
+}
+
+export class AgentCallError extends Error {
+  override name = "AgentCallError";
 }
 
 export class AgentStartError extends Error {

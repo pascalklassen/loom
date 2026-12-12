@@ -3,7 +3,7 @@
 // and moved onto the base branch by fast-forward or compare-and-swap, or
 // merged through a GitHub pull request with `gh`.
 
-import { CommandError, runGh, runGit, type CallKind } from "../git/git-runner.ts";
+import { CommandError, runGh, runGitIn, type CallKind } from "../git/git-runner.ts";
 
 /** A landing that can't go ahead, with a message fit to show the person. */
 export class LandingError extends Error {
@@ -13,10 +13,8 @@ export class LandingError extends Error {
   }
 }
 
-const longPaths = process.platform === "win32" ? ["-c", "core.longpaths=true"] : [];
-
 function git(cwd: string, args: string[], kind: CallKind = "read") {
-  return runGit([...longPaths, ...args], { cwd, kind }).then(({ stdout }) => stdout.trim());
+  return runGitIn(cwd, args, { kind }).then(({ stdout }) => stdout.trim());
 }
 
 /** What git or gh said when it failed, as one line. */
@@ -55,7 +53,7 @@ export async function commitAll(worktreePath: string, message: string): Promise<
     try {
       await git(worktreePath, ["commit", "--no-verify", "-m", message], "write");
     } catch (error) {
-      throw new LandingError(`Loom couldn't commit the workspace's files: ${said(error)}`);
+      throw new LandingError(`Loom couldn't commit the Workspace's files: ${said(error)}`);
     }
   }
   return git(worktreePath, ["rev-parse", "HEAD"]);
@@ -201,7 +199,7 @@ async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
   if (unpushed === 0) return;
   const commits = unpushed === 1 ? "1 commit" : `${unpushed} commits`;
   throw new LandingError(
-    `This workspace started from ${commits} on ${spec.baseBranch} that origin doesn't have, and a pull request would carry ${unpushed === 1 ? "it" : "them"} along. Push ${spec.baseBranch} first (git push origin ${spec.baseBranch}), then land again, or choose Merge here.`,
+    `This Workspace started from ${commits} on ${spec.baseBranch} that origin doesn't have, and a pull request would carry ${unpushed === 1 ? "it" : "them"} along. Push ${spec.baseBranch} first (git push origin ${spec.baseBranch}), then land again, or choose Merge here.`,
   );
 }
 
@@ -218,7 +216,7 @@ async function squashOnto(spec: LandSpec, baseTip: string, tip: string): Promise
       const conflicted = error.stdout.split("\n\n")[0]!.split("\n").slice(1).filter(Boolean);
       const shown = conflicted.slice(0, 10).join(", ");
       throw new LandingError(
-        `The workspace's change conflicts with ${spec.baseBranch}${shown ? ` in ${shown}` : ""}. Ask the agent to merge ${spec.baseBranch} into its branch and resolve it.`,
+        `The Workspace's change conflicts with ${spec.baseBranch}${shown ? ` in ${shown}` : ""}. Ask the agent to merge ${spec.baseBranch} into its branch and resolve it.`,
       );
     }
     throw error;

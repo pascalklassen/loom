@@ -15,7 +15,8 @@ import type {
 } from "@loom/contract";
 
 export type TranscriptRow =
-  | { kind: "user"; id: string; text: string }
+  /** The person's message, with the names of the images sent with it. */
+  | { kind: "user"; id: string; text: string; images: string[] }
   | { kind: "text"; id: string; text: string; thinking: boolean; streaming: boolean }
   | {
       kind: "tool";
@@ -70,7 +71,12 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
 
   switch (event.type) {
     case "user-message":
-      return put({ kind: "user", id: `user:${entry.seq}`, text: event.text });
+      return put({
+        kind: "user",
+        id: `user:${entry.seq}`,
+        text: event.text,
+        images: event.images ?? [],
+      });
     case "text-delta": {
       const row = state.rows.get(event.blockId);
       const text = row?.kind === "text" ? row.text + event.text : event.text;

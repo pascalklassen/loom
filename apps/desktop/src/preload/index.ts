@@ -1,9 +1,13 @@
 // The only bridge into the page: what a browser tab cannot do, reported as
 // capabilities (docs/decisions/one-wire.md). The web app works without it.
 
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
-const capabilities: readonly string[] = Object.freeze(["folderPicker", "systemPresence"]);
+const capabilities: readonly string[] = Object.freeze([
+  "folderPicker",
+  "systemPresence",
+  "filePaths",
+]);
 
 interface SystemPresence {
   idleMs: number | null;
@@ -14,6 +18,12 @@ contextBridge.exposeInMainWorld("loomHost", {
   capabilities: () => capabilities,
   /** The system's folder picker: the chosen path, or null when cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("loom:pick-folder"),
+  /**
+   * Where a file dropped on the page lies on the computer, for the agent to
+   * read (docs/decisions/ui-and-editor.md, One drag system). A page can't
+   * learn it; the sandboxed preload can, through webUtils, without IPC.
+   */
+  pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** Input anywhere on the computer, and the lock: for presence. */
   systemPresence: (): Promise<SystemPresence> => ipcRenderer.invoke("loom:system-presence"),
   /** Calls `listener` when the screen locks or unlocks, or the computer sleeps or wakes. */

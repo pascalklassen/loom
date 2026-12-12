@@ -1,10 +1,18 @@
 // The query cache every story starts with: what the server would have answered,
-// seeded so nothing is fetched (the same data as shell/app-shell.fixture.tsx).
+// seeded so nothing is fetched.
 
 import { defaultSettings, type DoctorCheck, type DoctorReport } from "@loom/contract";
-import { QueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  MutationCache,
+  QueryClient,
+  type MutationOptions,
+  type MutationState,
+  type QueryKey,
+} from "@tanstack/react-query";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
+import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
@@ -55,9 +63,36 @@ function check(
   return { id, title, status, detail, fix: null, action: null };
 }
 
+/**
+ * Stories have no server. The workbench saves a Workspace's layout after the
+ * person changes it (a story's drag, say); without a server that save failed
+ * and the story showed "Couldn't save the layout". Here it is answered as the
+ * server answers it. Every other call still fails as it would without one.
+ */
+class StoryMutationCache extends MutationCache {
+  override build<TData, TError, TVariables, TOnMutateResult>(
+    client: QueryClient,
+    options: MutationOptions<TData, TError, TVariables, TOnMutateResult>,
+    state?: MutationState<TData, TError, TVariables, TOnMutateResult>,
+  ) {
+    const savesLayout =
+      options.mutationKey !== undefined &&
+      hashKey(options.mutationKey) === hashKey(orpc.layout.save.mutationKey());
+    const answered: typeof options = savesLayout
+      ? {
+          ...options,
+          mutationFn: async (input) =>
+            ({ workspaceId: (input as { workspaceId: string }).workspaceId }) as TData,
+        }
+      : options;
+    return super.build(client, answered, state);
+  }
+}
+
 export function storyQueryClient(): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+    mutationCache: new StoryMutationCache(),
   });
   queryClient.setQueryData(orpc.system.health.queryKey(), {
     status: "ok",
@@ -69,5 +104,32 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
+  // The layout menu's named layouts: none saved yet.
+  queryClient.setQueryData(orpc.layout.listNamed.queryKey(), []);
+  // Each Project's main checkout, for the workbench's Files panel and file tabs.
+  for (const project of sampleProjects) seedCheckoutFiles(queryClient, { projectId: project.id });
   return queryClient;
+}
+
+/**
+ * Seeds a query that failed with `message`, as the server's refusal would
+ * leave it. It isn't tried again on mount, so the story fetches nothing.
+ */
+export function seedQueryError(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  message: string,
+): void {
+  queryClient.setQueryDefaults(queryKey, { retryOnMount: false });
+  queryClient
+    .getQueryCache()
+    .build(queryClient, { queryKey })
+    .setState({
+      status: "error",
+      fetchStatus: "idle",
+      error: new Error(message),
+      errorUpdatedAt: 1,
+      fetchFailureCount: 1,
+      fetchFailureReason: new Error(message),
+    });
 }

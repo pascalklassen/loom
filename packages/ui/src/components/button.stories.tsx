@@ -1,4 +1,13 @@
-import { GitBranch, Plus, Trash2 } from "lucide-react";
+import {
+  Files,
+  FolderTree,
+  GitBranch,
+  MessageSquare,
+  PanelLeft,
+  Plus,
+  Search as SearchIcon,
+  Trash2,
+} from "lucide-react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
@@ -28,6 +37,71 @@ export const Destructive = meta.story({
 
 export const Link = meta.story({
   args: { variant: "link", children: "Open in browser" },
+});
+
+/** The workbench's palette button, drawn as a search field. */
+export const Search = meta.story({
+  args: {
+    variant: "search",
+    size: "sm",
+    className: "w-80",
+    children: (
+      <>
+        <SearchIcon />
+        Search or run a command
+      </>
+    ),
+  },
+});
+
+/** The workbench's area toggles: pressed while the area shows. */
+export const Toggle = meta.story({
+  args: {
+    variant: "toggle",
+    size: "icon-sm",
+    "aria-label": "Left area",
+    "aria-pressed": true,
+    children: <PanelLeft />,
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const toggle = canvas.getByRole("button", { name: "Left area" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(toggle);
+    await expect(args.onClick).toHaveBeenCalledOnce();
+  },
+});
+
+/** The phone's panel switcher: icon over label, the panel showing marked by a line on top. */
+export const Switcher = meta.story({
+  args: { variant: "switcher", size: "switcher" },
+  render: (args) => (
+    <nav aria-label="Panels" className="flex w-90 border-t bg-chrome">
+      {[
+        { label: "Workspaces", icon: <FolderTree />, current: false },
+        { label: "Files", icon: <Files />, current: true },
+        { label: "Changes", icon: <GitBranch />, current: false },
+        { label: "Agent", icon: <MessageSquare />, current: false },
+      ].map(({ label, icon, current }) => (
+        <Button
+          key={label}
+          {...args}
+          className="flex-1"
+          aria-current={current ? "true" : undefined}
+        >
+          {icon}
+          <span className="max-w-full truncate">{label}</span>
+        </Button>
+      ))}
+    </nav>
+  ),
+  play: async ({ args, canvas, userEvent }) => {
+    const files = canvas.getByRole("button", { name: "Files" });
+    await expect(files).toHaveAttribute("aria-current", "true");
+    // A thumb's height: 44 px or more.
+    await expect(files.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    await userEvent.click(canvas.getByRole("button", { name: "Agent" }));
+    await expect(args.onClick).toHaveBeenCalledOnce();
+  },
 });
 
 export const WithIcon = meta.story({
@@ -70,14 +144,38 @@ export const Sizes = meta.story({
       ))}
       <div className="flex items-center gap-2">
         <span className="w-24 text-2xs text-muted-foreground">icon</span>
-        {(["icon-xs", "icon-sm", "icon", "icon-lg"] as const).map((size) => (
-          <Button key={size} size={size} variant="ghost" aria-label="Delete">
-            <Trash2 />
-          </Button>
-        ))}
+        {(["icon-xs", "icon-sm", "icon", "icon-lg", "icon-xs-thumb", "icon-thumb"] as const).map(
+          (size) => (
+            <Button key={size} size={size} variant="ghost" aria-label="Delete">
+              <Trash2 />
+            </Button>
+          ),
+        )}
       </div>
     </div>
   ),
+});
+
+/**
+ * The thumb sizes: dense under a mouse, as here, and at least 44 px on a
+ * touch screen (their `pointer-coarse:` classes).
+ */
+export const ThumbSizes = meta.story({
+  render: () => (
+    <div className="flex items-center gap-2">
+      <Button size="icon-xs-thumb" variant="ghost" aria-label="Add a Project">
+        <Plus />
+      </Button>
+      <Button size="icon-thumb" variant="ghost" aria-label="Search or run a command">
+        <SearchIcon />
+      </Button>
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const thumb = (name: string) => canvas.getByRole("button", { name }).className;
+    await expect(thumb("Add a Project")).toContain("pointer-coarse:size-11");
+    await expect(thumb("Search or run a command")).toContain("pointer-coarse:size-11");
+  },
 });
 
 export const CssCheck = meta.story({
@@ -89,7 +187,7 @@ export const CssCheck = meta.story({
     // the ui kit's stylesheet or Tailwind did not load.
     // waitFor: the theme decorator swaps the <html> class after the first render.
     await waitFor(() =>
-      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.53 0.1 168)"),
+      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.235 0.008 271)"),
     );
   },
 });

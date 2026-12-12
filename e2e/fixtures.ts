@@ -9,7 +9,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   _electron,
   chromium,
@@ -18,6 +18,7 @@ import {
   type Browser,
   type BrowserContextOptions,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from "@playwright/test";
 import { makeRepo } from "../apps/server/src/testing/git-repo.ts";
@@ -25,6 +26,9 @@ import { makeRepo } from "../apps/server/src/testing/git-repo.ts";
 const desktopDir = join(import.meta.dirname, "..", "apps", "desktop");
 // Resolved on launch: a run against a container has no Electron installed.
 const electronPath = () => createRequire(join(desktopDir, "package.json"))("electron") as string;
+
+/** The repositories a test made, by its profile folder. */
+const reposOf = new Map<string, string[]>();
 
 export const test = base.extend<{
   userData: string;
@@ -39,8 +43,16 @@ export const test = base.extend<{
   // oxlint-disable-next-line no-empty-pattern
   userData: async ({}, use) => {
     const userData = mkdtempSync(join(tmpdir(), "loom-e2e-"));
+    const repos: string[] = [];
+    reposOf.set(userData, repos);
     await use(userData);
-    rmSync(userData, { recursive: true, force: true });
+    reposOf.delete(userData);
+    // The app depends on the profile, so it has closed by now: nothing it ran
+    // still holds a file here or in the test's repositories (Windows refuses
+    // to remove a folder a process works in or watches).
+    for (const dir of [userData, ...repos]) {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   },
   app: async ({ userData }, use) => {
     const app = await launchApp(userData);
@@ -62,21 +74,21 @@ export const test = base.extend<{
     try {
       const tab = await (await browser.newContext()).newPage();
       await tab.goto(signIn);
-      await tab.waitForURL((url) => url.pathname === "/projects");
+      await tab.waitForURL((url) => url.pathname === "/");
       await use(tab);
     } finally {
       await browser.close();
     }
   },
   // oxlint-disable-next-line no-empty-pattern
-  repo: async ({}, use) => {
-    const made: string[] = [];
+  // Removed with the profile, after the app that uses them has closed.
+  repo: async ({ userData }, use) => {
+    const made = reposOf.get(userData)!;
     await use(async (name) => {
       const path = await makeRepo(name, "main", process.env.LOOM_E2E_PROJECTS || undefined);
       made.push(dirname(path));
       return path;
     });
-    for (const dir of made) rmSync(dir, { recursive: true, force: true });
   },
 });
 
@@ -140,12 +152,12 @@ function productionEnv(): Record<string, string> {
   return env;
 }
 
-/** Opens the ticks diagnostics page, which shows a live stream from the server. */
+/** Opens the Doctor tab, whose live updates show a test stream from the server. */
 export async function openTicks(page: Page): Promise<void> {
-  // Wait for the first load, whose redirect from / would otherwise win.
+  // Wait for the first load, so its own navigation can't follow this one.
   await page.getByTestId("health").waitFor();
-  await page.goto(new URL("/ticks?rate=5", page.url()).href);
-  await page.getByRole("heading", { name: "Ticks" }).waitFor();
+  await page.goto(new URL("/?tab=doctor", page.url()).href);
+  await page.getByRole("region", { name: "Live updates" }).waitFor();
 }
 
 /** The tick count on the page, once one is shown. */
@@ -165,40 +177,75 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
   return pid;
 }
 
-/** Adds a Project by typing its path on the Projects page, as a browser does. */
+/**
+ * A thread's Waiting point card ("Approval" or "Question") in the Agent panel:
+ * above the composer while it is open, the Transcript's record of it once it
+ * is answered or withdrawn. For a thread with one Waiting point.
+ */
+export function waitingCard(page: Page, kind: "Approval" | "Question"): Locator {
+  return page.getByRole("region", { name: kind, exact: true });
+}
+
+/** The thread's open Waiting point card: only an open one has buttons. */
+export function openWaiting(page: Page, kind: "Approval" | "Question"): Locator {
+  return waitingCard(page, kind).filter({ has: page.getByRole("button") });
+}
+
+/** The workspace tree, once it shows. */
+export async function workspaceTree(page: Page): Promise<Locator> {
+  const tree = page.getByRole("navigation", { name: "Workspaces" });
+  await tree.waitFor();
+  return tree;
+}
+
+/** A Project's link in `tree`; its name goes on with how many Workspaces it has. */
+export function projectLink(tree: Locator, name: string): Locator {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return tree.getByRole("link", { name: new RegExp(`^${escaped}(?![\\w-])`) });
+}
+
+/** Adds a Project from the workspace tree by typing its path, as a browser does. */
 export async function addProject(page: Page, path: string): Promise<void> {
-  await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: "Projects" })
-    .click();
-  const form = page.getByRole("form", { name: "Add a Project" });
+  const tree = await workspaceTree(page);
+  // An empty tree offers a second "Add a Project" button; either opens the dialog.
+  await tree.getByRole("button", { name: "Add a Project" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Add a Project" });
+  const form = dialog.getByRole("form", { name: "Add a Project" });
   await form.getByRole("textbox").fill(path);
   await form.getByRole("button", { name: "Add" }).click();
-  await page.getByRole("list", { name: "Projects" }).getByText(path).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  await projectLink(tree, basename(path)).waitFor();
 }
 
-/** Starts a Chat on a Project's page with its first message, and waits for the Chat to open. */
+/** Selects a Project in the workspace tree, which opens its threads (Chats) and Commands. */
+export async function selectProject(page: Page, projectName: string): Promise<void> {
+  await projectLink(await workspaceTree(page), projectName).click();
+  await page
+    .getByRole("main")
+    .getByRole("heading", { level: 1, name: projectName, exact: true })
+    .waitFor();
+}
+
+/** Starts a Chat in a Project with its first message, and waits for its thread to open. */
 export async function startChat(page: Page, projectName: string, text: string): Promise<void> {
-  await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: projectName, exact: true })
-    .click();
-  const form = page.getByRole("form", { name: "Start a Chat" });
+  await selectProject(page, projectName);
+  const form = page.getByRole("main").getByRole("form", { name: "Start a Chat" });
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
-  await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
+  await page.waitForURL((url) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("thread") ?? ""));
 }
 
-/** Starts a workspace on a Project's page with its first message, and waits for the workspace to open. */
+/** Starts a workspace from the workspace tree with its first message, and waits for it to open. */
 export async function startWorkspace(page: Page, projectName: string, text: string): Promise<void> {
-  await page
-    .getByRole("navigation", { name: "Places" })
-    .getByRole("link", { name: projectName, exact: true })
-    .click();
-  const form = page.getByRole("form", { name: "Start a workspace" });
+  const tree = await workspaceTree(page);
+  await tree.getByRole("button", { name: `New Workspace in ${projectName}`, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `New Workspace in ${projectName}` });
+  const form = dialog.getByRole("form", { name: "Start a Workspace" });
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
-  await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}$/);
+  // The workbench may name the active tab after it in the URL.
+  await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}(\?|$)/);
+  await dialog.waitFor({ state: "hidden" });
 }
 
 /**
@@ -229,6 +276,6 @@ export async function openBrowserTab(
   const browser = await chromium.launch();
   const tab = await (await browser.newContext(context)).newPage();
   await tab.goto(url);
-  await tab.waitForURL((u) => u.pathname === "/projects");
+  await tab.waitForURL((u) => u.pathname === "/");
   return { browser, tab };
 }

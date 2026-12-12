@@ -1,37 +1,33 @@
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  createRootRouteWithContext,
-  Link,
-  Outlet,
-  retainSearchParams,
-} from "@tanstack/react-router";
-import { shellSearch } from "../search.ts";
-import { AppShell } from "../shell/app-shell.tsx";
-import { PlaceholderPage } from "../shell/placeholder-page.tsx";
+import { Toaster } from "@loom/ui/components/sonner";
+import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
+import { CommandPalette } from "../palette/command-palette.tsx";
+import { TabPage } from "../workbench/tab-page.tsx";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  validateSearch: shellSearch,
-  // The beside pane stays open across navigations until it is closed.
-  search: { middlewares: [retainSearchParams(["beside"])] },
   component: Root,
   notFoundComponent: NotFound,
 });
 
 function Root() {
-  const { beside } = Route.useSearch();
   return (
-    <AppShell beside={beside}>
+    <>
       <Outlet />
-    </AppShell>
+      <CommandPalette />
+      <Toaster />
+    </>
   );
 }
 
+/** An address that names no place: a page of its own, which leads to the workbench. */
 function NotFound() {
   return (
-    <PlaceholderPage title="Nothing here" note="This address doesn't name a place in Loom.">
-      <Link to="/projects" className="text-sm text-link underline-offset-4 hover:underline">
-        Go to Projects
-      </Link>
-    </PlaceholderPage>
+    <main className="h-svh overflow-auto bg-background">
+      <TabPage title="Nothing here" note="This address doesn't name a place in Loom.">
+        <Link to="/" className="text-row text-link underline-offset-4 hover:underline">
+          Go to the workbench
+        </Link>
+      </TabPage>
+    </main>
   );
 }

@@ -29,7 +29,7 @@ import { addToAgentContext } from "../workbench/agent-context.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
 import { openToTheSide } from "../workbench/docking.ts";
 import { markPathDrag } from "../workbench/drops.ts";
-import { tabParams } from "../workbench/panel-kinds.ts";
+import { fileTabOf, showsFile, tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
 import { checkoutKey, checkoutOf, useFileTree } from "./files-query.ts";
@@ -97,7 +97,7 @@ function Tree({
   const openTab = useTabOpener();
   const activeTab = useActiveTab();
   const active = activeTab ? tabParams(activeTab) : undefined;
-  const activePath = active?.kind === "file" ? active.path : undefined;
+  const activePath = active && showsFile(active.kind) ? active.path : undefined;
   const host = useRef<HTMLDivElement>(null);
 
   // The tree keeps the callbacks it was made with; they call the latest opener.
@@ -125,7 +125,7 @@ function Tree({
     onSelectionChange: (selected) => {
       const [path] = selected;
       if (selected.length === 1 && path && model.getItem(path)?.isDirectory() === false) {
-        opener.current({ kind: "file", path, preview: true });
+        opener.current({ ...fileTabOf(path), preview: true });
       }
     },
   });
@@ -150,11 +150,11 @@ function Tree({
     if (!element) return;
     const onClick = (event: Event) => {
       const path = filePathOf(event);
-      if (path) opener.current({ kind: "file", path, preview: true });
+      if (path) opener.current({ ...fileTabOf(path), preview: true });
     };
     const onDoubleClick = (event: Event) => {
       const path = filePathOf(event);
-      if (path) opener.current({ kind: "file", path });
+      if (path) opener.current(fileTabOf(path));
     };
     // A file's drag carries Loom's type beside the tree's own: dragstart crosses the
     // shadow boundary with the same dataTransfer (docs/decisions/ui-and-editor.md).
@@ -258,9 +258,9 @@ function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
   const api = useDockApi((state) => state.api);
   return (
     <>
-      <ContextMenuItem onSelect={() => openTab({ kind: "file", path })}>Open</ContextMenuItem>
+      <ContextMenuItem onSelect={() => openTab(fileTabOf(path))}>Open</ContextMenuItem>
       {api && (
-        <ContextMenuItem onSelect={() => openToTheSide(api, { kind: "file", path })}>
+        <ContextMenuItem onSelect={() => openToTheSide(api, fileTabOf(path))}>
           Open to the side
         </ContextMenuItem>
       )}

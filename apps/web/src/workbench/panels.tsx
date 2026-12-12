@@ -16,6 +16,8 @@ import { EditorHostContext, type OnHostChange } from "../code/editor-layout.ts";
 import { DoctorPage } from "../doctor/doctor-page.tsx";
 import { FileTab } from "../files/file-tab.tsx";
 import { FilesPanel } from "../files/files-panel.tsx";
+import { ImageTab } from "../files/image-tab.tsx";
+import { MarkdownTab } from "../files/markdown-tab.tsx";
 import { ChangesPanel } from "../git/changes-panel.tsx";
 import { CompareTab } from "../git/compare-tab.tsx";
 import { DiffTab } from "../git/diff-tab.tsx";
@@ -36,6 +38,8 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
   files: FilesPanel,
   changes: ChangesPanel,
   file: FileTab,
+  image: ImageTab,
+  markdown: MarkdownTab,
   diff: DiffTab,
   compare: CompareTab,
   agent: AgentPanel,

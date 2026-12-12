@@ -8,6 +8,7 @@ import type { IDockviewPanel } from "dockview-react";
 import { useEffect, useRef, type RefObject } from "react";
 import { useDraft } from "../files/drafts.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
+import { editsFile } from "./panel-kinds.ts";
 import { useWorkbenchPlace } from "./place.ts";
 
 /**
@@ -20,7 +21,7 @@ export function useTabDraft(
   params: PanelParams | undefined,
 ): boolean {
   const { workspaceId } = useWorkbenchPlace();
-  const path = params?.kind === "file" ? params.path : undefined;
+  const path = params && editsFile(params.kind) ? params.path : undefined;
   const draft = useDraft(workspaceId, path) !== undefined;
   const closeTabs = useCloseTabs();
   // The tab's panel as the key listener needs it now, without subscribing again on each render.

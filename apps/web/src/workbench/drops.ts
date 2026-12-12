@@ -12,7 +12,7 @@ import type {
   IDockviewPanel,
 } from "dockview-react";
 import type { PanelParams } from "@loom/contract";
-import { panelParamsOf, panelId, panelTitle } from "./panel-kinds.ts";
+import { fileTabOf, panelParamsOf, panelId, panelTitle } from "./panel-kinds.ts";
 import { keepTab } from "./tabs.ts";
 
 /** A tab being dragged: its id, as the URL names it (`file:src/app.ts`). */
@@ -54,7 +54,7 @@ export type DropHandler = (api: DockviewApi, value: string, drop: DockviewDidDro
 export const dropHandlers: Partial<Record<string, DropHandler>> = {
   // A file from the tree (plan step 8.14) opens where it was dropped, as a kept tab: on a
   // group's edge in a new group there, on its centre or its tab strip in that group.
-  [loomPathType]: (api, path, drop) => openDropped(api, { kind: "file", path }, drop),
+  [loomPathType]: (api, path, drop) => openDropped(api, fileTabOf(path), drop),
 };
 
 const directions = {

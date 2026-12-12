@@ -4,6 +4,7 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedQueryError } from "../../.storybook/story-data.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { monacoReady } from "../code/monaco.ts";
 import { layoutQueryKey } from "../workbench/layout-query.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { useDiffView } from "./diff-view-store.ts";
@@ -55,8 +56,16 @@ const withWorkspace = seeded((queryClient) => {
 });
 
 /** The branch's change: every file it changed, the first one's diff open. */
+/**
+ * Monaco set up before the story starts: its first setup in a test browser
+ * (workers, Shiki, fonts) took past the 5 s a play waits on a busy CI runner,
+ * while the diff showed only its suspense placeholder.
+ */
+const monacoFirst = [async () => void (await monacoReady())];
+
 export const AgainstTheBase = meta.story({
   ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  loaders: monacoFirst,
   beforeEach: withWorkspace,
   play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(
@@ -155,6 +164,7 @@ export const CompareError = meta.story({
 /** A renamed file names where it came from, in its row and above its diff. */
 export const Renamed = meta.story({
   ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  loaders: monacoFirst,
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [open]);
     queryClient.setQueryData(layoutQueryKey(open.id), null);

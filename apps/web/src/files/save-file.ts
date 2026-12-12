@@ -8,7 +8,7 @@ import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { orpc } from "../rpc/client.ts";
-import { tabParams } from "../workbench/panel-kinds.ts";
+import { editsFile, tabParams } from "../workbench/panel-kinds.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { draftKey, useDrafts } from "./drafts.ts";
 import { fileKey } from "./files-query.ts";
@@ -67,6 +67,6 @@ export function activeFile(router: AnyRouter): { workspaceId: string; path: stri
     .find(Boolean);
   const tab = (router.state.location.search as { tab?: unknown }).tab;
   const params = typeof tab === "string" ? tabParams(tab) : undefined;
-  if (!workspaceId || params?.kind !== "file" || !params.path) return null;
+  if (!workspaceId || !params?.path || !editsFile(params.kind)) return null;
   return { workspaceId, path: params.path };
 }

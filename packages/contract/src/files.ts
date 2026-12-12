@@ -112,3 +112,49 @@ export const filesContract = defineContract({
     .input(fileUploadInput)
     .output(fileUploaded),
 });
+
+/**
+ * The images an image tab shows, by their name's extension, with the type the
+ * server serves them as.
+ */
+const shownImageTypes: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  svg: "image/svg+xml",
+};
+
+/** The type of image a file's name says it is, or null when an image tab doesn't show it. */
+export function shownImageTypeOf(path: string): string | null {
+  const dot = path.lastIndexOf(".");
+  if (dot === -1 || dot < path.lastIndexOf("/")) return null;
+  return shownImageTypes[path.slice(dot + 1).toLowerCase()] ?? null;
+}
+
+/** Whether a file's name says it is markdown, which opens rendered. */
+export function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path);
+}
+
+/** Where an image tab's bytes come from: a route of the server's own origin. */
+export const imageRoute = "/files/image";
+
+/**
+ * The address of a checkout's image (docs/decisions/loopback-security.md, CSP
+ * widenings). `version` (the file's hash) makes a changed file a new address.
+ */
+export function imageUrl(checkout: CheckoutRef, path: string, version?: string | null): string {
+  const query = new URLSearchParams(
+    "workspaceId" in checkout
+      ? { workspaceId: checkout.workspaceId }
+      : { projectId: checkout.projectId },
+  );
+  query.set("path", path);
+  if (version) query.set("v", version);
+  return `${imageRoute}?${query.toString()}`;
+}

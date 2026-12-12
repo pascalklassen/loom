@@ -133,6 +133,17 @@ export class CheckoutFiles {
     );
   }
 
+  /**
+   * An image tab's bytes, read like `read`: inside the checkout, links
+   * followed. NOT_FOUND when nothing is there.
+   */
+  async imageBytes(checkout: CheckoutRef, path: string): Promise<Buffer> {
+    const file = await insideCheckout(this.#root(checkout), path);
+    const info = file === null ? null : await stat(file);
+    if (file === null || !info?.isFile()) throw notFound(path);
+    return readFile(file);
+  }
+
   /** The checkout's folder; a Workspace's only while the lifecycle lets its files be read. */
   #root(checkout: CheckoutRef): string {
     if ("workspaceId" in checkout) return this.#workspaces.worktreePath(checkout.workspaceId);

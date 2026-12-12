@@ -1,5 +1,7 @@
 // Markdown through react-markdown and remark-gfm; fenced code goes to
-// CodeBlock, so it shares Monaco's highlighter and colours.
+// CodeBlock, so it shares Monaco's highlighter and colours. A message keeps
+// the Transcript's plain look; a document (a markdown tab) also sets its
+// headings, lists, quotes and tables.
 
 import { Children, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -24,10 +26,86 @@ const components: Components = {
   ),
 };
 
-export function Markdown({ text }: { text: string }) {
+const documentComponents: Components = {
+  ...components,
+  h1: ({ children }) => (
+    <h1 className="mt-2 border-b pb-2 text-xl font-semibold text-strong first:mt-0">{children}</h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-3 border-b pb-1.5 text-base font-semibold text-strong first:mt-0">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => <h3 className="mt-2 font-semibold text-strong first:mt-0">{children}</h3>,
+  h4: ({ children }) => <h4 className="font-semibold text-strong">{children}</h4>,
+  h5: ({ children }) => <h5 className="font-semibold text-strong">{children}</h5>,
+  h6: ({ children }) => <h6 className="font-semibold text-muted-foreground">{children}</h6>,
+  ul: ({ children, className }) => (
+    <ul
+      className={
+        className?.includes("contains-task-list")
+          ? "flex flex-col gap-1"
+          : "flex list-disc flex-col gap-1 pl-6"
+      }
+    >
+      {children}
+    </ul>
+  ),
+  ol: ({ children, start }) => (
+    <ol start={start} className="flex list-decimal flex-col gap-1 pl-6">
+      {children}
+    </ol>
+  ),
+  // A task's box says whether it is done; it can't be ticked here.
+  input: ({ type, checked }) =>
+    type === "checkbox" ? (
+      <input
+        type="checkbox"
+        checked={checked ?? false}
+        disabled
+        readOnly
+        aria-label={checked ? "Done" : "Not done"}
+        className="mr-1.5 align-middle"
+      />
+    ) : null,
+  blockquote: ({ children }) => (
+    <blockquote className="flex flex-col gap-3 border-l-2 pl-3 text-muted-foreground">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="border-border" />,
+  table: ({ children }) => (
+    <div className="overflow-x-auto">
+      <table className="border-collapse text-row">{children}</table>
+    </div>
+  ),
+  th: ({ children, style }) => (
+    <th style={style} className="border px-2 py-1 text-left font-semibold text-strong">
+      {children}
+    </th>
+  ),
+  td: ({ children, style }) => (
+    <td style={style} className="border px-2 py-1">
+      {children}
+    </td>
+  ),
+};
+
+export function Markdown({
+  text,
+  variant = "message",
+  components: own,
+}: {
+  text: string;
+  /** A message in the Transcript, or a document in a markdown tab. */
+  variant?: "message" | "document";
+  /** Elements drawn differently here, such as a document's links and images. */
+  components?: Components;
+}) {
+  const base = variant === "document" ? documentComponents : components;
   return (
     <div className="flex flex-col gap-3 text-row leading-6">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={own ? { ...base, ...own } : base}>
         {text}
       </ReactMarkdown>
     </div>

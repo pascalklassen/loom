@@ -364,8 +364,8 @@ export const EditingAPreview = meta.story({
   beforeEach: withWorkspaceFiles([]),
   play: async ({ canvas, canvasElement }) => {
     const tree = await filesTree(canvasElement);
-    await userEvent.click(tree.getByRole("treeitem", { name: "README.md" }));
-    await expect(await italic(canvasElement, "README.md")).toBe(true);
+    await userEvent.click(tree.getByRole("treeitem", { name: ".gitignore" }));
+    await expect(await italic(canvasElement, ".gitignore")).toBe(true);
     await editorText(canvasElement);
     await expect(
       canvasElement.querySelector('[data-code-surface="file-view"][data-editable]'),
@@ -373,15 +373,15 @@ export const EditingAPreview = meta.story({
     // Typed as Monaco types a key: its own "type" command on the focused editor.
     const editor = peekMonaco()
       ?.editor.getEditors()
-      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/README.md"));
+      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/.gitignore"));
     await expect(editor).toBeDefined();
     editor!.focus();
     editor!.trigger("keyboard", "type", { text: "Edited. " });
 
-    const tab = canvas.getByRole("tab", { name: "README.md" });
+    const tab = canvas.getByRole("tab", { name: ".gitignore" });
     await waitFor(() => expect(tab).toHaveAccessibleDescription("Unsaved changes"));
-    await expect(await italic(canvasElement, "README.md")).toBe(false);
-    await expect(useDrafts.getState().drafts[draftKey(busy.id, "README.md")]?.base).toBe(
+    await expect(await italic(canvasElement, ".gitignore")).toBe(false);
+    await expect(useDrafts.getState().drafts[draftKey(busy.id, ".gitignore")]?.base).toBe(
       sampleHash,
     );
   },

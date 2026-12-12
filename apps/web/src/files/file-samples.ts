@@ -39,3 +39,39 @@ export function seedCheckoutFiles(queryClient: QueryClient, checkout: CheckoutRe
     queryClient.setQueryData(fileKey(checkout, path), { path, ...file });
   }
 }
+
+/**
+ * A README as a markdown tab renders it: headings, a link to another file, a
+ * task list, a code block, a table, a quote and an image of the checkout.
+ */
+export const sampleDocument = `# loom-reimagined
+
+A personal software factory. The [UI decisions](docs/decisions/ui-and-editor.md) say how it looks.
+
+## Getting started
+
+- [x] Install the dependencies
+- [ ] Add a Project
+
+\`\`\`ts
+export const app = "loom";
+\`\`\`
+
+| Step | Command |
+| --- | --- |
+| Check | \`pnpm check\` |
+
+> Decisions live in \`docs/decisions/\`.
+
+![The logo](logo.png)
+`;
+
+/** Seeds the checkout's README as \`sampleDocument\`; seed the checkout's files first. */
+export function seedSampleDocument(queryClient: QueryClient, checkout: CheckoutRef): void {
+  queryClient.setQueryData(fileKey(checkout, "README.md"), {
+    path: "README.md",
+    content: sampleDocument,
+    unshown: null,
+    hash: "0".repeat(64),
+  });
+}

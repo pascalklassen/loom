@@ -91,13 +91,14 @@ export const AProjectsFiles = meta.story({
     const tree = await treeIn(canvasElement);
     await expect(tree.getByRole("tree")).toBeVisible();
     await userEvent.click(tree.getByRole("treeitem", { name: "README.md" }));
+    // Markdown opens rendered, in a markdown tab.
     await expect(openTab).toHaveBeenLastCalledWith({
-      kind: "file",
+      kind: "markdown",
       path: "README.md",
       preview: true,
     });
     await userEvent.dblClick(tree.getByRole("treeitem", { name: "README.md" }));
-    await expect(openTab).toHaveBeenLastCalledWith({ kind: "file", path: "README.md" });
+    await expect(openTab).toHaveBeenLastCalledWith({ kind: "markdown", path: "README.md" });
   },
 });
 
@@ -275,7 +276,7 @@ export const AFilesMenu = meta.story({
     // Without the docked workbench there is no side to open to.
     await expect(within(menu).queryByRole("menuitem", { name: "Open to the side" })).toBeNull();
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Open" }));
-    await expect(openTab).toHaveBeenCalledWith({ kind: "file", path: "README.md" });
+    await expect(openTab).toHaveBeenCalledWith({ kind: "markdown", path: "README.md" });
 
     menu = await menuOf(canvasElement, "README.md");
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));

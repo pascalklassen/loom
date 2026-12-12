@@ -9,6 +9,8 @@ import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
+import { ImageSourceContext } from "../src/files/image-source.ts";
+import { storyImageSource } from "../src/files/image-samples.ts";
 import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
 
@@ -25,7 +27,10 @@ export default definePreview({
     (Story, { loaded }) => (
       <QueryClientProvider client={loaded.queryClient}>
         <TranscriptStoreContext value={loaded.transcripts}>
-          <Story />
+          {/* Images come from bundled samples, never from the server's image route. */}
+          <ImageSourceContext value={storyImageSource}>
+            <Story />
+          </ImageSourceContext>
         </TranscriptStoreContext>
       </QueryClientProvider>
     ),

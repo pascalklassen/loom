@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Markdown } from "../code/markdown.tsx";
 import { openTab } from "../workbench/open-tab.ts";
-import { panelId } from "../workbench/panel-kinds.ts";
+import { fileTabOf, panelId } from "../workbench/panel-kinds.ts";
 import { useCheckoutPath } from "./checkout-path.ts";
 import { EditDiff } from "./edit-diff.tsx";
 import type { TranscriptRow } from "./transcript.ts";
@@ -104,7 +104,7 @@ function FileLinks({ path, edited }: { path: string; edited: boolean }) {
         type="button"
         title={`Open ${path}`}
         className="min-w-0 flex-1 truncate text-left font-mono text-link underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => openTab(router, panelId({ kind: "file", path }))}
+        onClick={() => openTab(router, panelId(fileTabOf(path)))}
       >
         {path}
       </button>

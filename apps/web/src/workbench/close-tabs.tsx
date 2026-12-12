@@ -18,7 +18,7 @@ import { useCallback, useRef } from "react";
 import { create } from "zustand";
 import { draftKey, useDrafts } from "../files/drafts.ts";
 import { saveDraft } from "../files/save-file.ts";
-import { panelParamsOf } from "./panel-kinds.ts";
+import { editsFile, panelParamsOf } from "./panel-kinds.ts";
 import { useWorkbenchPlace } from "./place.ts";
 
 type Choice = "save" | "discard" | "cancel";
@@ -48,7 +48,7 @@ function ask(path: string): Promise<Choice> {
 /** The path of the tab's file, when the person has a draft of it in this Workspace. */
 export function draftPathOf(panel: IDockviewPanel, workspaceId: string | null): string | null {
   const params = panelParamsOf(panel.params);
-  if (!workspaceId || params?.kind !== "file" || !params.path) return null;
+  if (!workspaceId || !params?.path || !editsFile(params.kind)) return null;
   return useDrafts.getState().drafts[draftKey(workspaceId, params.path)] ? params.path : null;
 }
 

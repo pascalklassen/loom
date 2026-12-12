@@ -5,7 +5,8 @@
 // disk (plan step 8.7): without a draft, new content shows as it lands; with
 // one, a "Changed on disk" bar lets the person keep theirs, take the file on
 // disk, or compare the two. A deleted file's tab stays, saying so, until the
-// person closes it.
+// person closes it. A markdown tab is this tab too, with its file rendered
+// until the person turns to its source (`markdown-tab.tsx`).
 
 import { workspaceActions, type CheckoutRef, type FileContent } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -13,9 +14,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { FileWarning, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FileView } from "../code/file-view.tsx";
+import { MarkdownDocument } from "./markdown-document.tsx";
 import { ReviewDiff } from "../code/review-diff.tsx";
 import { useDockApi } from "../workbench/dock-api.ts";
-import { panelId } from "../workbench/panel-kinds.ts";
+import { panelId, type FileKind } from "../workbench/panel-kinds.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { keepTab } from "../workbench/tabs.ts";
@@ -25,13 +27,47 @@ import { checkoutKey, checkoutOf, useFile } from "./files-query.ts";
 import { saveDraft } from "./save-file.ts";
 
 export function FileTab({ params }: PanelProps) {
-  const checkout = checkoutOf(useWorkbenchPlace());
-  if (!params.path) return <Note>This tab names no file.</Note>;
-  if (!checkout) return <Note>Choose a Workspace or a Project to open {params.path}.</Note>;
-  return <OpenFile key={checkoutKey(checkout)} checkout={checkout} path={params.path} />;
+  return <CheckoutFile kind="file" path={params.path} />;
 }
 
-function OpenFile({ checkout, path }: { checkout: CheckoutRef; path: string }) {
+/**
+ * The place's file at `path`, in Monaco, or rendered as markdown while
+ * `rendered`. `kind` is the tab's, so the tab can keep or close itself.
+ */
+export function CheckoutFile({
+  kind,
+  path,
+  rendered = false,
+}: {
+  kind: FileKind;
+  path: string | undefined;
+  rendered?: boolean;
+}) {
+  const checkout = checkoutOf(useWorkbenchPlace());
+  if (!path) return <Note>This tab names no file.</Note>;
+  if (!checkout) return <Note>Choose a Workspace or a Project to open {path}.</Note>;
+  return (
+    <OpenFile
+      key={checkoutKey(checkout)}
+      checkout={checkout}
+      kind={kind}
+      path={path}
+      rendered={rendered}
+    />
+  );
+}
+
+function OpenFile({
+  checkout,
+  kind,
+  path,
+  rendered,
+}: {
+  checkout: CheckoutRef;
+  kind: FileKind;
+  path: string;
+  rendered: boolean;
+}) {
   const file = useFile(checkout, path);
   const workspaceId = "workspaceId" in checkout ? checkout.workspaceId : null;
   const draft = useDraft(workspaceId, path);
@@ -44,14 +80,27 @@ function OpenFile({ checkout, path }: { checkout: CheckoutRef; path: string }) {
     );
   }
   // A draft outlives its file: the bar offers to save it back.
-  if (file.data.unshown === "deleted" && !draft) return <DeletedFile path={path} />;
+  if (file.data.unshown === "deleted" && !draft) return <DeletedFile kind={kind} path={path} />;
   if (file.data.unshown === "binary") {
     return <Note>{path} is a binary file, which isn't shown here.</Note>;
   }
   if (file.data.unshown === "too-large") {
     return <Note>{path} is too large to show here.</Note>;
   }
-  if (workspaceId) return <WorkspaceFile workspaceId={workspaceId} path={path} file={file.data} />;
+  if (workspaceId) {
+    return (
+      <WorkspaceFile
+        workspaceId={workspaceId}
+        kind={kind}
+        path={path}
+        file={file.data}
+        rendered={rendered}
+      />
+    );
+  }
+  if (rendered) {
+    return <MarkdownDocument checkout={checkout} path={path} text={file.data.content ?? ""} />;
+  }
   return (
     <Framed
       bar={
@@ -73,12 +122,17 @@ function OpenFile({ checkout, path }: { checkout: CheckoutRef; path: string }) {
 /** A file of a Workspace's Worktree: editable while the Workspace may save. */
 function WorkspaceFile({
   workspaceId,
+  kind,
   path,
   file,
+  rendered,
 }: {
   workspaceId: string;
+  kind: FileKind;
   path: string;
   file: FileContent;
+  /** Markdown shown rendered: nothing is typed, so the read-only note has nothing to say. */
+  rendered: boolean;
 }) {
   const workspace = useWorkspace(workspaceId);
   const draft = useDraft(workspaceId, path);
@@ -99,7 +153,7 @@ function WorkspaceFile({
     }
     if (!draft) {
       // Starting to edit a preview tab keeps it open.
-      const panel = api?.getPanel(panelId({ kind: "file", path }));
+      const panel = api?.getPanel(panelId({ kind, path }));
       if (panel) keepTab(panel);
     }
     drafts.edit(key, text, file.hash);
@@ -113,7 +167,7 @@ function WorkspaceFile({
       comparing={comparing}
       onCompare={() => setComparing((was) => !was)}
     />
-  ) : !savable && workspace ? (
+  ) : !savable && workspace && !rendered ? (
     <Bar icon={<Lock aria-hidden className="size-3.5" />}>
       Read-only for now: files are saved only while the Workspace is open.
     </Bar>
@@ -126,6 +180,12 @@ function WorkspaceFile({
           path={`compare/${model}`}
           original={file.content ?? ""}
           modified={draft.content}
+        />
+      ) : rendered ? (
+        <MarkdownDocument
+          checkout={{ workspaceId }}
+          path={path}
+          text={draft?.content ?? file.content ?? ""}
         />
       ) : (
         <FileView
@@ -237,7 +297,7 @@ function Bar({
 }
 
 /** The tab of a file that isn't on disk: it stays until closed, and shows the file again if it comes back. */
-function DeletedFile({ path }: { path: string }) {
+export function DeletedFile({ kind, path }: { kind: FileKind; path: string }) {
   const api = useDockApi((state) => state.api);
   return (
     <div className="flex flex-col items-start gap-3 p-4">
@@ -249,7 +309,7 @@ function DeletedFile({ path }: { path: string }) {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => api.getPanel(panelId({ kind: "file", path }))?.api.close()}
+          onClick={() => api.getPanel(panelId({ kind, path }))?.api.close()}
         >
           Close the tab
         </Button>
@@ -258,7 +318,7 @@ function DeletedFile({ path }: { path: string }) {
   );
 }
 
-function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
+export function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
   return (
     <p aria-busy={busy || undefined} className="p-4 text-row text-muted-foreground">
       {children}

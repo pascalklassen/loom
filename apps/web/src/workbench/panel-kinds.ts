@@ -4,7 +4,13 @@
 // one of it, and `panels.tsx` gives it a component. A new kind fails to
 // typecheck here until it is placed.
 
-import { panelKind, type PanelKind, type PanelParams } from "@loom/contract";
+import {
+  isMarkdownPath,
+  panelKind,
+  shownImageTypeOf,
+  type PanelKind,
+  type PanelParams,
+} from "@loom/contract";
 
 /** The four areas of the default layout. Tabs open in `main`. */
 export type Area = "left" | "main" | "bottom" | "right";
@@ -82,4 +88,27 @@ export function tabParams(tabId: string): PanelParams | undefined {
 export function panelParamsOf(params: unknown): PanelParams | undefined {
   const kind = panelKind.safeParse((params as { kind?: unknown } | undefined)?.kind);
   return kind.success ? (params as PanelParams) : undefined;
+}
+
+/** The kinds of tab that show a file of the checkout itself, by its path. */
+export type FileKind = "file" | "image" | "markdown";
+
+/**
+ * The tab a file of the checkout opens in: an image in an image tab, markdown
+ * rendered, anything else in Monaco.
+ */
+export function fileTabOf(path: string): { kind: FileKind; path: string } {
+  if (shownImageTypeOf(path)) return { kind: "image", path };
+  if (isMarkdownPath(path)) return { kind: "markdown", path };
+  return { kind: "file", path };
+}
+
+/** Whether a tab shows its file itself (not its diff): the Files panel reveals it. */
+export function showsFile(kind: PanelKind): kind is FileKind {
+  return kind === "file" || kind === "image" || kind === "markdown";
+}
+
+/** Whether a tab edits its file into a draft: a file tab, or a markdown tab's source. */
+export function editsFile(kind: PanelKind): boolean {
+  return kind === "file" || kind === "markdown";
 }

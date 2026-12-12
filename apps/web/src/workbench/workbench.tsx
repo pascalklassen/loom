@@ -44,7 +44,7 @@ import {
 import { GroupActions, GroupGrip } from "./group-header.tsx";
 import { LayoutMenu } from "./layout-menu.tsx";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
-import { isTab, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
+import { editsFile, isTab, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
 import { dockComponents, EmptyGroup } from "./panels.tsx";
 import { PhoneWorkbench } from "./phone-workbench.tsx";
 import { ActiveTabContext, placeKey, WorkbenchPlaceContext, type WorkbenchPlace } from "./place.ts";
@@ -373,10 +373,10 @@ function draftedTabs(api: DockviewApi, workspaceId: string | null): PanelParams[
   const drafts = useDrafts.getState().drafts;
   return api.panels.flatMap((panel) => {
     const params = panelParamsOf(panel.params);
-    if (params?.kind !== "file" || !params.path || !drafts[draftKey(workspaceId, params.path)]) {
+    if (!params?.path || !editsFile(params.kind) || !drafts[draftKey(workspaceId, params.path)]) {
       return [];
     }
-    return [{ kind: "file", path: params.path, ...(params.pinned ? { pinned: true } : {}) }];
+    return [{ kind: params.kind, path: params.path, ...(params.pinned ? { pinned: true } : {}) }];
   });
 }
 

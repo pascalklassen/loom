@@ -13,7 +13,7 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { publicOriginProblem, workspaceStateFacts } from "@loom/contract";
+import { imageRoute, publicOriginProblem, workspaceStateFacts } from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
@@ -29,6 +29,7 @@ import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { CheckoutFiles } from "./files/checkout-files.ts";
+import { serveImage } from "./files/image-route.ts";
 import { Uploads } from "./files/uploads.ts";
 import { Layouts } from "./layouts/layouts.ts";
 import { Doctor } from "./doctor/doctor.ts";
@@ -242,6 +243,9 @@ async function startClaimed(
     c.header("Set-Cookie", credentials.deviceCookie(port, token, { secure }));
     return c.body(null, 204);
   });
+
+  // An image tab's bytes, same-origin (loopback-security.md, CSP widenings).
+  app.get(imageRoute, serveImage(files));
 
   app.all("/rpc/*", async (c) => {
     const context: RpcContext = { caller: c.get("caller")! };

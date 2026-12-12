@@ -24,15 +24,27 @@ export interface SaveOptions {
 /**
  * Saves the Workspace's draft of `path`. Resolves true once it is saved (or
  * when there was nothing to save), false when the save failed and the person
- * was told why.
+ * was told why. A save of a draft already being saved waits for that one,
+ * then saves what is left: a second Ctrl S starts from the file the first
+ * wrote, so it isn't refused as changed on disk.
  */
-export async function saveDraft(
+export function saveDraft(
   queryClient: QueryClient,
   workspaceId: string,
   path: string,
   options: SaveOptions = {},
 ): Promise<boolean> {
   const key = draftKey(workspaceId, path);
+  return oneAtATime(key, () => saveNow(queryClient, workspaceId, path, key, options));
+}
+
+async function saveNow(
+  queryClient: QueryClient,
+  workspaceId: string,
+  path: string,
+  key: string,
+  options: SaveOptions,
+): Promise<boolean> {
   const draft = useDrafts.getState().drafts[key];
   if (!draft) return true;
   const checkout = { workspaceId };
@@ -58,6 +70,23 @@ export async function saveDraft(
     }
     return false;
   }
+}
+
+const running = new Map<string, Promise<unknown>>();
+
+/** Runs `run` once the last run for `key` has ended, whether it worked or not. */
+export function oneAtATime<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const before = running.get(key) ?? Promise.resolve();
+  const next = before.then(run, run);
+  const settled = next.then(
+    () => {},
+    () => {},
+  );
+  running.set(key, settled);
+  void settled.then(() => {
+    if (running.get(key) === settled) running.delete(key);
+  });
+  return next;
 }
 
 /** The file tab the URL names as active, in a Workspace: what Ctrl S saves. */

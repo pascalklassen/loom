@@ -19,6 +19,11 @@ import { CommandError, runGitIn } from "../git/git-runner.ts";
 import { watcherBinding, type WatcherBinding, type WatcherCallback } from "./native-watcher.ts";
 
 export interface CheckoutWatch {
+  /**
+   * Resolves once changes are told, or the watch failed to start; what
+   * changed before then never is. Never rejects.
+   */
+  ready: Promise<void>;
   /** Stops watching; resolves once nothing more will be told. */
   close(): Promise<void>;
 }
@@ -108,6 +113,7 @@ export function watchCheckout(
   const gitWatch = onGitChange ? watchGitFolder(root, binding, debounceMs, onGitChange) : null;
 
   return {
+    ready: Promise.all([settled(started), gitWatch?.ready]).then(() => {}),
     async close() {
       closed = true;
       if (timer !== null) clearTimeout(timer);
@@ -117,6 +123,14 @@ export function watchCheckout(
       await flushing;
     },
   };
+}
+
+/** Resolves when `promise` settles, either way. */
+function settled(promise: Promise<unknown>): Promise<void> {
+  return promise.then(
+    () => {},
+    () => {},
+  );
 }
 
 /** Calls `onChange` once the checkout's git folder has been quiet for `debounceMs` after a change. */
@@ -150,6 +164,7 @@ function watchGitFolder(
   })();
   started.catch((error: unknown) => console.error(`[files] can't watch git in ${root}:`, error));
   return {
+    ready: settled(started),
     async close() {
       closed = true;
       if (timer !== null) clearTimeout(timer);

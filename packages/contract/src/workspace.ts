@@ -137,6 +137,12 @@ export const workspaceDelta = z.discriminatedUnion("type", [
    */
   z.object({ type: z.literal("files"), changes: z.array(fileChange).min(1) }),
   /**
+   * Its Worktree is watched from now on. The watch starts a while after the
+   * first subscriber does, and what changed in between was never told, so a
+   * client reads its files and git status afresh.
+   */
+  z.object({ type: z.literal("watching") }),
+  /**
    * Its Worktree's git status changed (plan step 8.9): recomputed a short
    * while after its files or its index change, and sent when it differs.
    */

@@ -58,6 +58,8 @@ export function useFileEvents(workspaceId: string | null): void {
       snapshot: () => refreshCheckout(queryClient, checkout),
       delta: (delta) => {
         if (delta.type === "files") applyFileChanges(queryClient, checkout, delta.changes);
+        // Changes from before the watch was up were never told.
+        if (delta.type === "watching") refreshCheckout(queryClient, checkout);
       },
     });
   }, [queryClient, workspaceId]);

@@ -355,6 +355,7 @@ test("a Worktree is watched while its Workspace has subscribers, and no longer o
     watch: (path) => {
       log.push(`watch ${path}`);
       return {
+        ready: Promise.resolve(),
         close: async () => {
           await new Promise((resolve) => setTimeout(resolve, 20));
           log.push(`unwatched, the Worktree ${existsSync(path) ? "is still there" : "is gone"}`);
@@ -386,4 +387,39 @@ test("a Worktree is watched while its Workspace has subscribers, and no longer o
   expect(log.at(-1)).toBe("unwatched, the Worktree is still there");
   expect(existsSync(open.worktree!.path)).toBe(false);
   await again.return();
+});
+
+test("once the watch is up, followers are told, so they read what changed before it afresh", async () => {
+  let up: (() => void) | undefined;
+  const watched = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    watch: () => ({
+      ready: new Promise<void>((resolve) => (up = resolve)),
+      close: async () => {},
+    }),
+  });
+  const created = watched.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  const follower = watched.follow(created.id, undefined);
+  expect((await follower.next()).value).toMatchObject({ type: "snapshot" });
+
+  // The agent writes while the watch is still starting: no event can say so.
+  await writeFile(join(open.worktree!.path, "early.txt"), "early\n");
+  up?.();
+  // Other deltas, the Session's say, may come first.
+  const told = async (): Promise<boolean> => {
+    for (;;) {
+      const event = await follower.next();
+      if (event.done) return false;
+      if (event.value.type === "delta" && event.value.data.type === "watching") return true;
+    }
+  };
+  const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000));
+  expect(await Promise.race([told(), timeout])).toBe(true);
+  await follower.return();
+  await sessionIdle(open.sessionId!);
+  await watched.close(created.id, { discard: true });
 });

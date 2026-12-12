@@ -897,7 +897,7 @@ export class Workspaces {
       row?.state !== "closing" &&
       row?.state !== "closed";
     if (wanted && !runtime.watch) {
-      runtime.watch = this.#watch(
+      const watch = this.#watch(
         worktree.path,
         (changes) => {
           runtime.stream.publish({ type: "files", changes });
@@ -905,6 +905,11 @@ export class Workspaces {
         },
         () => runtime.gitStatus.poke(),
       );
+      runtime.watch = watch;
+      // Followers read the Worktree before the watch was up: they read it again.
+      void watch.ready.then(() => {
+        if (runtime.watch === watch) runtime.stream.publish({ type: "watching" });
+      });
     } else if (!wanted && runtime.watch) {
       this.#unwatch(runtime);
     }

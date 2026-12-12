@@ -19,6 +19,7 @@ export function useGitEvents(workspaceId: string | null): void {
       snapshot: () => refreshGit(queryClient, workspaceId),
       delta: (delta) => {
         if (delta.type === "git-status") applyGitStatus(queryClient, workspaceId, delta.status);
+        if (delta.type === "watching") refreshGit(queryClient, workspaceId);
         if (delta.type === "files") {
           invalidateDiffs(
             queryClient,

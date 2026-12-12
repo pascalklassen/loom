@@ -64,6 +64,7 @@ export function applyWorkspaceDelta(
     // File events and git status go to Query (files/file-events.ts), not into the snapshot.
     case "files":
     case "git-status":
+    case "watching":
       return value;
     case "session": {
       // A Session it doesn't know yet is the newest: a new thread.

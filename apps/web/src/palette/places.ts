@@ -51,30 +51,36 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   "/projects": () => [
     { id: "projects", title: "Projects", keywords: ["home"], link: { to: "/projects" } },
   ],
-  "/projects/$projectId": ({ projects }) =>
-    projects.map((project) => ({
+  "/projects/$projectId": ({ projects, sessions }) => [
+    ...projects.map((project): Place => ({
       id: `project:${project.id}`,
       title: project.name,
       detail: "Project",
       link: { to: "/projects/$projectId", params: { projectId: project.id } },
     })),
-  "/projects/$projectId/chats/$chatId": ({ projects, sessions }) =>
-    sessions.flatMap((chat) => {
+    // A Project's Chats are threads in its Agent panel.
+    ...sessions.flatMap((chat): Place[] => {
       // A workspace's Session is reached through its workspace.
       if (chat.workspaceId) return [];
       const project = projects.find((candidate) => candidate.id === chat.projectId);
       if (!project) return [];
-      return {
-        id: `chat:${chat.id}`,
-        title: chat.title,
-        detail: project.name,
-        keywords: ["chat"],
-        link: {
-          to: "/projects/$projectId/chats/$chatId",
-          params: { projectId: project.id, chatId: chat.id },
+      return [
+        {
+          id: `chat:${chat.id}`,
+          title: chat.title,
+          detail: project.name,
+          keywords: ["chat", "thread"],
+          link: {
+            to: "/projects/$projectId",
+            params: { projectId: project.id },
+            search: { thread: chat.id },
+          },
         },
-      };
+      ];
     }),
+  ],
+  // An old Chat link; a Chat is listed as its thread, at its Project.
+  "/projects/$projectId/chats/$chatId": () => [],
   "/projects/$projectId/workspaces/$workspaceId": ({ projects, workspaces }) =>
     workspaces.flatMap((workspace) => {
       const project = projects.find((candidate) => candidate.id === workspace.projectId);

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { expect } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
+import { ThreadView } from "../chats/thread-view.tsx";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { WorkspacePage } from "./workspace-view.tsx";
 
@@ -65,7 +66,11 @@ function WithCheckCommand({ children }: { children: React.ReactNode }) {
 const meta = preview.meta({
   component: WorkspacePage,
   tags: ["ai-generated"],
-  args: { output: noOutput },
+  // The thread under the header, as the Agent panel draws it.
+  args: {
+    output: noOutput,
+    thread: (sessionId) => <ThreadView sessionId={sessionId} checkout={worktree.path} />,
+  },
   decorators: [
     (Story) => (
       <div className="flex h-[700px] w-[900px] flex-col overflow-hidden rounded-lg border">

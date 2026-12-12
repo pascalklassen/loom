@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Plan step 4.5's check: while a long answer streams, the composer and the
-// workspace tree don't re-render for each delta. The real tree and Chat view
+// workspace tree don't re-render for each delta. The real tree and thread view
 // run against a transcript stream this test feeds; React Profilers around the
 // tree and the composer count their commits.
 
@@ -27,8 +27,8 @@ import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { settingsQuery } from "../settings/settings-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { ChatView } from "./chat-view.tsx";
 import { sessionsQuery } from "./sessions-query.ts";
+import { ThreadView } from "./thread-view.tsx";
 import { createTranscriptStore, TranscriptStoreContext } from "./transcript-store.ts";
 
 const commits = { sidebar: 0, composer: 0 };
@@ -138,13 +138,13 @@ test("streaming deltas re-render the streaming row, not the composer or the side
     component: () => (
       <div className="flex">
         <WorkspaceTree />
-        <ChatView sessionId={session.id} />
+        <ThreadView sessionId={session.id} checkout={null} />
       </div>
     ),
   });
   const router = createRouter({
     routeTree: rootRoute,
-    history: createMemoryHistory({ initialEntries: [`/projects/demo/chats/${session.id}`] }),
+    history: createMemoryHistory({ initialEntries: [`/projects/demo?thread=${session.id}`] }),
   });
 
   const container = document.createElement("div");

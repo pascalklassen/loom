@@ -138,9 +138,46 @@ const interruptedEntries: TranscriptEntry[] = [
   { type: "turn-ended", verdict: "interrupted" },
 ].map((event, index) => ({ seq: index + 1, at: 0, event: event as TranscriptEvent }));
 
+/** What the working sample thread holds: a turn under way, an edit done and a tool still running. */
+const workingEntries: TranscriptEntry[] = (
+  [
+    { type: "user-message", text: "Make the thread view fit a phone." },
+    { type: "turn-started" },
+    {
+      type: "text",
+      blockId: "w1:0",
+      kind: "text",
+      text: "Counting the routes that render a thread first.",
+    },
+    {
+      type: "tool-call",
+      toolCallId: "w-t1",
+      name: "Edit",
+      // Claude Code names files by absolute path.
+      input: { file_path: "D:\\loom-reimagined\\apps\\web\\src\\chats\\composer.tsx" },
+      edits: [
+        {
+          path: "D:\\loom-reimagined\\apps\\web\\src\\chats\\composer.tsx",
+          oldText: '<div className="px-6 pt-2 pb-4">\n',
+          newText: '<div className="px-3 pt-2 pb-3">\n',
+        },
+      ],
+    },
+    { type: "tool-result", toolCallId: "w-t1", isError: false, output: "Edited." },
+    {
+      type: "tool-call",
+      toolCallId: "w-t2",
+      name: "Bash",
+      input: { command: "pnpm exec vitest run src/chats" },
+    },
+    { type: "text-delta", blockId: "w2:0", kind: "text", text: "Running the Chat tests while" },
+  ] satisfies TranscriptEvent[]
+).map((event, index) => ({ seq: index + 1, at: 0, event }));
+
 const entriesBySession = new Map([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
+  ["2e4f6a8c-0b1d-4e3f-a5b7-c9d1e3f5a799", () => workingEntries],
 ]);
 
 /** A transcript store that serves the sample Sessions and their Transcripts. */

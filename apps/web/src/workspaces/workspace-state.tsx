@@ -11,7 +11,7 @@ import {
   LoaderCircle,
   TriangleAlert,
 } from "lucide-react";
-import { SessionStateIcon, stateLabel } from "../chats/chat-view.tsx";
+import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
 
 export function workspaceStateLabel(
   workspace: Pick<Workspace, "state"> & { landing?: Workspace["landing"] },

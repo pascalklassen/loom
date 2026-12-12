@@ -1,6 +1,5 @@
 import { expect } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
-import { sampleSessions } from "../chats/chat-samples.ts";
 import { routeTree } from "../routeTree.gen.ts";
 
 /**
@@ -30,8 +29,6 @@ export const NeedsYou = meta.story({
     await expect(await canvas.findByRole("heading", { name: "Needs you", level: 1 })).toBeVisible();
   },
 });
-
-export const Chat = meta.story({ ...pageAt(`/projects/loom/chats/${sampleSessions[0]!.id}`) });
 
 export const NotFound = meta.story({
   ...pageAt("/nowhere"),

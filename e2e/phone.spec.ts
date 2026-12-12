@@ -21,6 +21,9 @@ const phone = {
     "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
 };
 
+/** A thread is open: the workbench's URL names its Session. */
+const openThread = (url: URL) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("thread") ?? "");
+
 /** Nothing on the page is wider than the screen. */
 const pageWidth = (page: Page) => page.evaluate<number>("document.documentElement.scrollWidth");
 
@@ -59,7 +62,7 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
     // The desktop shows the same answer.
     await selectProject(window, "shop");
     await window
-      .getByRole("list", { name: "Chats" })
+      .getByRole("list", { name: "Threads" })
       .getByRole("link", { name: "approve the write" })
       .click();
     await expect(
@@ -69,7 +72,7 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
 
     // The Chat itself fits the screen too.
     await shop.getByRole("link").tap();
-    await expect(tab).toHaveURL(/\/chats\/[0-9a-f-]{36}$/);
+    await expect(tab).toHaveURL(openThread);
     await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
@@ -79,8 +82,8 @@ test("a phone answers a Waiting point from Needs you", async ({ app, window, rep
     const drawer = tab.getByRole("dialog", { name: "Workspaces" });
     await projectLink(drawer.getByRole("navigation", { name: "Workspaces" }), "blog").tap();
     await expect(drawer).toBeHidden();
-    await tab.getByRole("list", { name: "Chats" }).getByRole("link", { name: "hang on" }).tap();
-    await expect(tab).toHaveURL(/\/chats\/[0-9a-f-]{36}$/);
+    await tab.getByRole("list", { name: "Threads" }).getByRole("link", { name: "hang on" }).tap();
+    await expect(tab).toHaveURL(openThread);
     await expect(tab.getByTestId("chat-state")).toHaveText("Working");
   } finally {
     await browser.close();

@@ -9,8 +9,9 @@
 import type { Session } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import { SessionStateIcon, stateLabel } from "../chats/chat-view.tsx";
+import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
 import { useSessions } from "../chats/sessions-query.ts";
+import { threadLink } from "../chats/threads.ts";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "../chats/transcript-store.ts";
 import { WaitingCard } from "../chats/waiting-card.tsx";
 import { useShowingSession } from "../presence/showing.ts";
@@ -118,11 +119,7 @@ function SessionLink({ session }: { session: Session }) {
       {body}
     </Link>
   ) : (
-    <Link
-      to="/projects/$projectId/chats/$chatId"
-      params={{ projectId: session.projectId, chatId: session.id }}
-      className={classes}
-    >
+    <Link {...threadLink(session)} className={classes}>
       {body}
     </Link>
   );

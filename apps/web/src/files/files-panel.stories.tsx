@@ -48,7 +48,7 @@ function at({ place = nowhere, activeTab, workspaces }: Where) {
   };
 }
 
-const loom: WorkbenchPlace = { projectId: "loom", workspaceId: null };
+const loom: WorkbenchPlace = { projectId: "loom", workspaceId: null, threadId: null };
 
 const meta = preview.meta({
   component: FilesPanel,
@@ -186,7 +186,7 @@ const settingUp: Workspace = {
 /** A Workspace still setting up has no files to show yet. */
 export const WorktreeNotReady = meta.story({
   ...at({
-    place: { projectId: "loom", workspaceId: settingUp.id },
+    place: { projectId: "loom", workspaceId: settingUp.id, threadId: null },
     workspaces: [settingUp],
   }),
   play: async ({ canvas }) => {

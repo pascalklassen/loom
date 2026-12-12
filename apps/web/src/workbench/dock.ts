@@ -71,6 +71,17 @@ export function groupFor(api: DockviewApi, area: Area): DockviewGroupPanel | und
   return groups[0];
 }
 
+/**
+ * Shows the Agent panel: focused where it is, or back in the right area at
+ * its default width when it was closed with everything there.
+ */
+export function openAgent(api: DockviewApi): void {
+  if (!api.getPanel(panelId({ kind: "agent" })) && groupsOf(api, "right").length === 0) {
+    addRight(api);
+  }
+  openPanel(api, { kind: "agent" });
+}
+
 /** Which area a group belongs to: by its name, else by the panels in it. */
 export function areaOf(group: DockviewGroupPanel): Area {
   if (group.id === mainGroupId) return "main";

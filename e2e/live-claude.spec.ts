@@ -71,7 +71,8 @@ test("a real Chat works from the desktop and from a browser, and leaves no proce
     // The browser asks for a file; the desktop allows it.
     const { browser, tab } = await openBrowserTab(app);
     try {
-      await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+      const { pathname, search } = new URL(window.url());
+      await tab.goto(new URL(pathname + search, tab.url()).href);
       const composer = tab.getByRole("form", { name: "Send a message" });
       await composer
         .getByRole("textbox", { name: "Message" })

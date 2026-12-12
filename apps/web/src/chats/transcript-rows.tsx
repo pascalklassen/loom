@@ -2,9 +2,22 @@
 // transcript store, so a streamed delta re-renders the row it grows and
 // nothing else.
 
+import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { CircleAlert, CircleCheck, CircleSlash, CircleX, LoaderCircle, Wrench } from "lucide-react";
+import { useRouter } from "@tanstack/react-router";
+import {
+  CircleAlert,
+  CircleCheck,
+  CircleSlash,
+  CircleX,
+  FileDiff,
+  LoaderCircle,
+  Wrench,
+} from "lucide-react";
 import { Markdown } from "../code/markdown.tsx";
+import { openTab } from "../workbench/open-tab.ts";
+import { panelId } from "../workbench/panel-kinds.ts";
+import { useCheckoutPath } from "./checkout-path.ts";
 import { EditDiff } from "./edit-diff.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 import { WaitingCard } from "./waiting-card.tsx";
@@ -65,8 +78,47 @@ function toolSubject(input: Record<string, unknown>): string | null {
   return null;
 }
 
+/** The file a tool call reads or writes, as it names it. */
+function toolFile(row: Extract<TranscriptRow, { kind: "tool" }>): string | null {
+  const named = row.input.file_path ?? row.input.notebook_path;
+  if (typeof named === "string" && named) return named;
+  return row.edits?.[0]?.path ?? null;
+}
+
+/**
+ * A file the agent touched, opening as a tab in the workbench; an edit also
+ * offers the file's diff (plan step 8.4: edits in the Transcript link to the file).
+ */
+function FileLinks({ path, edited }: { path: string; edited: boolean }) {
+  const router = useRouter();
+  return (
+    <>
+      <button
+        type="button"
+        title={`Open ${path}`}
+        className="min-w-0 flex-1 truncate text-left font-mono text-link underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => openTab(router, panelId({ kind: "file", path }))}
+      >
+        {path}
+      </button>
+      {edited && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Open the diff of ${path}`}
+          title="Open the diff"
+          onClick={() => openTab(router, panelId({ kind: "diff", path }))}
+        >
+          <FileDiff />
+        </Button>
+      )}
+    </>
+  );
+}
+
 function ToolCard({ row }: { row: Extract<TranscriptRow, { kind: "tool" }> }) {
   const subject = toolSubject(row.input);
+  const file = useCheckoutPath(toolFile(row));
   const status = !row.result ? (
     <LoaderCircle aria-label="Running" className="size-4 animate-spin text-muted-foreground" />
   ) : row.result.isError ? (
@@ -82,8 +134,14 @@ function ToolCard({ row }: { row: Extract<TranscriptRow, { kind: "tool" }> }) {
       <header className="flex items-center gap-2 text-row">
         <Wrench className="size-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">{row.name}</span>
-        {subject && (
-          <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{subject}</span>
+        {file ? (
+          <FileLinks path={file} edited={Boolean(row.edits?.length)} />
+        ) : (
+          subject && (
+            <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">
+              {subject}
+            </span>
+          )
         )}
         <span className="ml-auto">{status}</span>
       </header>

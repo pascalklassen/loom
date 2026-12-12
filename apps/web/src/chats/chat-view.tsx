@@ -37,7 +37,7 @@ export function SessionStateIcon({
     case "working":
       return <LoaderCircle aria-label={label} className={cn(classes, "animate-spin")} />;
     case "needs-you":
-      return <CircleAlert aria-label={label} className={cn(classes, "text-primary")} />;
+      return <CircleAlert aria-label={label} className={cn(classes, "text-link")} />;
     case "interrupted":
       return <PauseCircle aria-label={label} className={cn(classes, "text-muted-foreground")} />;
     case "idle":
@@ -66,7 +66,7 @@ export function ChatView({
     return (
       <div
         aria-busy="true"
-        className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground"
+        className="flex flex-1 items-center justify-center p-6 text-row text-muted-foreground"
       >
         Loading the Chat…
       </div>

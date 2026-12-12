@@ -41,26 +41,38 @@ function opaque(theme: Map<string, string>): Map<string, LinearRgb> {
   );
 }
 
+/** Surfaces text is set on directly, besides each surface's own `-foreground`. */
+const textSurfaces = ["background", "card", "popover", "sidebar", "chrome", "tab-strip"];
+
+/**
+ * Text tokens the kit and the workbench put on every surface: body and strong
+ * text, captions, and the git status colours (modified, added, and removed or
+ * conflicted, which is `destructive`).
+ */
+const surfaceText = [
+  "foreground",
+  "strong",
+  "muted-foreground",
+  "destructive",
+  "modified",
+  "added",
+];
+
 /** Every X / X-foreground pair, plus text tokens the kit puts on several surfaces. */
 function pairs(theme: Map<string, LinearRgb>): [text: string, surface: string][] {
   const partnered = [...theme.keys()]
     .filter((name) => name.endsWith("-foreground"))
     .map((name): [string, string] => [name, name.replace(/-foreground$/, "")])
     .filter(([, surface]) => theme.has(surface));
-  const mutedText = ["background", "card", "popover", "sidebar"].map(
-    (surface): [string, string] => ["muted-foreground", surface],
+  const onSurfaces = surfaceText.flatMap((text) =>
+    textSurfaces.map((surface): [string, string] => [text, surface]),
   );
-  const linkText = ["background", "card", "popover"].map((surface): [string, string] => [
+  // Links sit in content, never in the chrome or the side areas.
+  const links = ["background", "card", "popover"].map((surface): [string, string] => [
     "link",
     surface,
   ]);
-  return [
-    ...partnered,
-    ["foreground", "background"],
-    ["destructive", "background"],
-    ...mutedText,
-    ...linkText,
-  ];
+  return [...partnered, ...onSurfaces, ...links, ["muted-foreground", "accent"]];
 }
 
 describe.each(Object.entries(values))("%s theme", (name, theme) => {
@@ -76,9 +88,10 @@ describe.each(Object.entries(values))("%s theme", (name, theme) => {
     expect(palette[key as keyof typeof mirroredTokens]).toBe(theme.get(token));
   });
 
-  test.each(textRoles)("syntax %s meets AA on the background", (role) => {
+  // 5.5:1, not AA's 4.5: the headroom is what keeps code at AA on a diff's fills.
+  test.each(textRoles)("syntax %s is at least 5.5:1 on the background", (role) => {
     const ratio = contrastRatio(linearSrgbOf(palette[role]), linearSrgbOf(palette.background));
-    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(5.5);
   });
 
   // Diffs draw code on a changed line's fill, and a changed word's fill over

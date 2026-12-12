@@ -60,10 +60,13 @@ export const textRoles = [
 ] as const satisfies readonly (keyof SyntaxPalette)[];
 
 /**
- * One Light and One Dark's syntax colours (docs/decisions/ui-and-editor.md,
- * "Palette"), each nudged in lightness only where it was under 5.5:1 on Loom's
- * background; the theme's hex is beside it. The headroom over AA (4.5:1) is
- * what lets a diff's fills sit behind code and keep every colour at AA.
+ * Light: One Light's syntax colours. Dark: Relay's code colours
+ * (docs/decisions/ui-and-editor.md, "Palette"): keywords in periwinkle,
+ * functions in sand, types in sky blue, strings in sage, numbers in apricot,
+ * comments in grey italic. Each is nudged in lightness only where it was under
+ * 5.5:1 on Loom's background; the source hex is beside it. The headroom over
+ * AA (4.5:1) is what lets a diff's fills sit behind code and keep every colour
+ * at AA.
  */
 export const syntaxPalettes: Record<"light" | "dark", SyntaxPalette> = {
   light: {
@@ -92,28 +95,28 @@ export const syntaxPalettes: Record<"light" | "dark", SyntaxPalette> = {
     deletedLine: "oklch(0.75 0.15 28 / 9%)",
   },
   dark: {
-    background: "oklch(0.293 0.016 264.3)",
-    foreground: "oklch(0.762 0.02 263)",
-    mutedForeground: "oklch(0.701 0.021 263)",
-    border: "oklch(0.218 0.01 268.2)",
-    popover: "oklch(0.263 0.013 258.4)",
-    muted: "oklch(0.312 0.018 262.2)",
-    comment: "oklch(0.714 0.016 264.4)", // #7f848e, lightened
-    keyword: "oklch(0.733 0.164 318.2)", // #c678dd, lightened
-    string: "oklch(0.768 0.11 133)", // #98c379
-    number: "oklch(0.727 0.095 63.8)", // #d19a66
-    function: "oklch(0.73 0.121 245.3)", // #61afef
-    type: "oklch(0.825 0.097 82.3)", // #e5c07b
-    property: "oklch(0.732 0.145 17)", // #e06c75, lightened
-    punctuation: "oklch(0.762 0.02 263)", // #abb2bf
-    regexp: "oklch(0.723 0.092 206.3)", // #56b6c2
-    tag: "oklch(0.732 0.145 17)", // #e06c75, lightened
-    inserted: "oklch(0.768 0.11 133)", // #98c379
-    deleted: "oklch(0.732 0.145 17)", // #e06c75, lightened
-    selection: "oklch(0.54 0.095 170 / 35%)",
-    insertedText: "oklch(0.65 0.13 133 / 7%)",
-    deletedText: "oklch(0.62 0.16 17 / 10%)",
-    insertedLine: "oklch(0.6 0.11 133 / 6%)",
-    deletedLine: "oklch(0.6 0.14 17 / 7%)",
+    background: "oklch(0.231 0.006 271.2)",
+    foreground: "oklch(0.815 0.01 273.3)",
+    mutedForeground: "oklch(0.674 0.014 271.2)",
+    border: "oklch(0.314 0.009 276.8)",
+    popover: "oklch(0.269 0.008 274.7)",
+    muted: "oklch(0.269 0.008 274.7)",
+    comment: "oklch(0.71 0.014 255.5)", // #81878f, lightened
+    keyword: "oklch(0.774 0.097 304.3)", // #c3a6e8
+    string: "oklch(0.816 0.05 157.1)", // #a9cdb6
+    number: "oklch(0.803 0.079 66.3)", // #e2b588
+    function: "oklch(0.852 0.066 89)", // #e0cd9d
+    type: "oklch(0.784 0.077 242.4)", // #8dbfe6
+    property: "oklch(0.815 0.01 273.3)", // #c0c2c9, Relay's identifiers
+    punctuation: "oklch(0.733 0.015 277)", // #a6a8b2
+    regexp: "oklch(0.816 0.05 157.1)", // #a9cdb6, as Relay's string escapes
+    tag: "oklch(0.774 0.097 304.3)", // #c3a6e8
+    inserted: "oklch(0.796 0.07 161.2)", // #94cbae
+    deleted: "oklch(0.753 0.097 20.4)", // #e69695
+    selection: "oklch(0.427 0.045 276.2)", // #484d68
+    insertedText: "oklch(0.627 0.094 148.6 / 8%)", // Relay's added line, fainter
+    deletedText: "oklch(0.613 0.132 21.7 / 8%)", // Relay's removed line, fainter
+    insertedLine: "oklch(0.627 0.094 148.6 / 16.9%)", // #5e98682b
+    deletedLine: "oklch(0.613 0.132 21.7 / 14.5%)", // #c7606025
   },
 };

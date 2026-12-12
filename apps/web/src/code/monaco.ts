@@ -31,11 +31,14 @@ monaco.typescript.javascriptDefaults.setDiagnosticsOptions(noDiagnostics);
 
 loader.config({ monaco });
 
-/** The editor font, also used by code blocks. */
+/**
+ * The editor font: the mono family code blocks use too, half a pixel above the
+ * 13 px body so code stays readable at the workbench's density.
+ */
 export const editorFont = {
-  fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
-  fontSize: 13,
-  lineHeight: 20,
+  fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
+  fontSize: 13.5,
+  lineHeight: 22,
 };
 
 async function setUp(): Promise<typeof monaco> {

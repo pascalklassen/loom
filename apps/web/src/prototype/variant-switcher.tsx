@@ -88,7 +88,7 @@ export function VariantSwitcher({
       >
         <ChevronLeft />
       </Button>
-      <p aria-live="polite" className="flex min-w-0 items-baseline gap-2 px-1 text-sm">
+      <p aria-live="polite" className="flex min-w-0 items-baseline gap-2 px-1 text-row">
         <span className="font-semibold">{variant.key.toUpperCase()}</span>
         <span className="truncate">{variant.name}</span>
         <span className="text-2xs whitespace-nowrap text-muted-foreground tabular-nums">

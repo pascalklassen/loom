@@ -31,7 +31,7 @@ export function NeedsYouView() {
   if (!sessions) {
     return (
       <Page>
-        <p aria-busy="true" className="text-sm text-muted-foreground">
+        <p aria-busy="true" className="text-row text-muted-foreground">
           Loading…
         </p>
       </Page>
@@ -48,13 +48,13 @@ export function NeedsYouView() {
   return (
     <Page>
       {waiting.length === 0 && working.length === 0 && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-row text-muted-foreground">
           Nothing needs you. Agents waiting on you or working show up here.
         </p>
       )}
       {waiting.length > 0 && (
         <section aria-labelledby="waiting-for-you" className="flex flex-col gap-3">
-          <h2 id="waiting-for-you" className="text-sm font-semibold">
+          <h2 id="waiting-for-you" className="text-row font-semibold">
             Waiting for you
           </h2>
           <ul className="flex flex-col gap-4">
@@ -68,7 +68,7 @@ export function NeedsYouView() {
       )}
       {working.length > 0 && (
         <section aria-labelledby="working" className="flex flex-col gap-3">
-          <h2 id="working" className="text-sm font-semibold">
+          <h2 id="working" className="text-row font-semibold">
             Working
           </h2>
           <ul className="flex flex-col divide-y rounded-lg border">
@@ -98,7 +98,7 @@ function SessionLink({ session }: { session: Session }) {
   const project = useProjects()?.find((candidate) => candidate.id === session.projectId);
   const where = project?.name ?? "";
   const classes =
-    "flex min-h-11 items-center gap-2 px-3 py-2 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
+    "flex min-h-11 items-center gap-2 px-3 py-2 text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
   const body = (
     <>
       <SessionStateIcon session={session} />

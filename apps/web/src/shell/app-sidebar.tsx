@@ -21,7 +21,7 @@ export function AppSidebar({ drawer = false }: { drawer?: boolean }) {
         drawer ? "min-h-0 flex-1" : "w-56 shrink-0 border-r border-sidebar-border",
       )}
     >
-      <div className="px-4 pt-4 pb-3 text-sm font-semibold">Loom</div>
+      <div className="px-4 pt-4 pb-3 text-row font-semibold">Loom</div>
       <div className="flex flex-1 flex-col gap-0.5 overflow-auto px-2">
         <SidebarLink to="/needs-you" icon={<Inbox />}>
           Needs you

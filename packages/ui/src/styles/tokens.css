@@ -1,13 +1,16 @@
 /*
  * Layer 1: raw colour tokens for light and dark. Colour values live only here
  * and, for code (Monaco takes only literal colours), in lib/syntax-palette.ts.
- * Every surface token X with an X-foreground partner must meet WCAG AA
- * (tokens.test.ts checks it). Make tints with
- * color-mix(in srgb, var(--token) N%, var(--background)); never add a value.
+ * Every surface token X with an X-foreground partner must meet WCAG AA, and so
+ * must the text tokens set on every surface (tokens.test.ts checks both). Make
+ * tints with color-mix(in srgb, var(--token) N%, var(--background)); never add
+ * a value.
  *
- * Palette (docs/decisions/ui-and-editor.md, "Palette"): Atom One's surfaces
- * and text (One Light, One Dark) and one teal-green accent. Dark is a soft
- * dark: One Dark's raised background, not near-black, and text dimmed from white.
+ * Palette (docs/decisions/ui-and-editor.md, "Palette"): dark is Relay's, the
+ * workbench's design prototype: cool neutral surfaces a step apart, text dimmed
+ * from white with a brighter ink for what is in use, and one periwinkle accent
+ * used as a mark. Each value is Relay's hex, converted; none needed nudging.
+ * Light stays on Atom One's One Light until plan step 8.2 replaces it.
  */
 
 :root {
@@ -44,6 +47,18 @@
   --sidebar-border: oklch(0.892 0 0);
   --sidebar-ring: oklch(0.64 0.1 168);
 
+  /* The top bar, the status bar and the frame around groups. */
+  --chrome: oklch(0.937 0 0);
+  --chrome-foreground: oklch(0.35 0.014 274.5);
+  /* A group's tab strip and header; the active tab takes --background. */
+  --tab-strip: oklch(0.937 0 0);
+  --tab-strip-foreground: oklch(0.35 0.014 274.5);
+  /* Titles, the item in use, the active tab's label. */
+  --strong: oklch(0.257 0 0);
+  /* Git status. Removed and conflicted are --destructive. */
+  --modified: oklch(0.514 0.116 76.9);
+  --added: oklch(0.496 0.142 143.5);
+
   /* QR codes stay dark on light in both themes: not every phone camera reads
      an inverted code. Not redefined under .dark on purpose. */
   --qr: oklch(1 0 0);
@@ -53,32 +68,54 @@
 .dark {
   color-scheme: dark;
 
-  --background: oklch(0.293 0.016 264.3);
-  --foreground: oklch(0.762 0.02 263);
-  --card: oklch(0.263 0.013 258.4);
-  --card-foreground: oklch(0.762 0.02 263);
-  --popover: oklch(0.263 0.013 258.4);
-  --popover-foreground: oklch(0.762 0.02 263);
-  --primary: oklch(0.54 0.095 170);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.312 0.018 262.2);
-  --secondary-foreground: oklch(0.762 0.02 263);
-  --muted: oklch(0.312 0.018 262.2);
-  --muted-foreground: oklch(0.701 0.021 263);
-  --accent: oklch(0.312 0.018 262.2);
-  --accent-foreground: oklch(0.888 0.009 264.5);
-  --destructive: oklch(0.76 0.135 17.7);
-  --border: oklch(0.218 0.01 268.2);
-  --input: oklch(0.386 0.024 265.7);
-  --ring: oklch(0.64 0.1 170);
-  --link: oklch(0.72 0.1 172);
+  /* Relay's --panel: an editor group's page. */
+  --background: oklch(0.231 0.006 271.2);
+  /* Relay's --text. */
+  --foreground: oklch(0.815 0.01 273.3);
+  /* Relay's --raise. */
+  --card: oklch(0.269 0.008 274.7);
+  --card-foreground: oklch(0.815 0.01 273.3);
+  --popover: oklch(0.269 0.008 274.7);
+  --popover-foreground: oklch(0.815 0.01 273.3);
+  /* The one main action: filled with Relay's --ink, labelled in its --back. */
+  --primary: oklch(0.931 0.004 271.4);
+  --primary-foreground: oklch(0.205 0.006 271.1);
+  --secondary: oklch(0.269 0.008 274.7);
+  --secondary-foreground: oklch(0.815 0.01 273.3);
+  --muted: oklch(0.269 0.008 274.7);
+  /* Relay's --muted. */
+  --muted-foreground: oklch(0.674 0.014 271.2);
+  /* Relay's selected row (#ffffff13 over --mid), made opaque. */
+  --accent: oklch(0.29 0.007 274.7);
+  --accent-foreground: oklch(0.931 0.004 271.4);
+  /* Relay's --red. */
+  --destructive: oklch(0.753 0.097 20.4);
+  /* Relay's --line and --edge. */
+  --border: oklch(0.314 0.009 276.8);
+  --input: oklch(0.333 0.009 268.4);
+  /* Relay's periwinkle --accent, a mark: focus rings, the active tab's line, links. */
+  --ring: oklch(0.847 0.063 265);
+  --link: oklch(0.847 0.063 265);
 
-  --sidebar: oklch(0.263 0.013 258.4);
-  --sidebar-foreground: oklch(0.762 0.02 263);
-  --sidebar-primary: oklch(0.54 0.095 170);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.312 0.018 262.2);
-  --sidebar-accent-foreground: oklch(0.888 0.009 264.5);
-  --sidebar-border: oklch(0.218 0.01 268.2);
-  --sidebar-ring: oklch(0.64 0.1 170);
+  /* Relay's --mid. */
+  --sidebar: oklch(0.218 0.006 271.1);
+  --sidebar-foreground: oklch(0.815 0.01 273.3);
+  --sidebar-primary: oklch(0.931 0.004 271.4);
+  --sidebar-primary-foreground: oklch(0.205 0.006 271.1);
+  --sidebar-accent: oklch(0.29 0.007 274.7);
+  --sidebar-accent-foreground: oklch(0.931 0.004 271.4);
+  --sidebar-border: oklch(0.314 0.009 276.8);
+  --sidebar-ring: oklch(0.847 0.063 265);
+
+  /* Relay's --back. */
+  --chrome: oklch(0.205 0.006 271.1);
+  --chrome-foreground: oklch(0.815 0.01 273.3);
+  /* Relay's strip, on --mid. */
+  --tab-strip: oklch(0.218 0.006 271.1);
+  --tab-strip-foreground: oklch(0.815 0.01 273.3);
+  /* Relay's --ink. */
+  --strong: oklch(0.931 0.004 271.4);
+  /* Relay's --modified and --green. */
+  --modified: oklch(0.743 0.073 76.8);
+  --added: oklch(0.796 0.07 161.2);
 }

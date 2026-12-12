@@ -78,13 +78,13 @@ export function ChangesView({
         </Button>
       </header>
       {workspace && !can?.changes.allowed ? (
-        <p className="p-6 text-sm text-muted-foreground">
+        <p className="p-6 text-row text-muted-foreground">
           {workspace.state === "closed"
             ? "The workspace is closed; its Worktree is gone."
             : "Nothing to review yet."}
         </p>
       ) : changes.isError ? (
-        <p role="alert" className="p-6 text-sm text-destructive">
+        <p role="alert" className="p-6 text-row text-destructive">
           Couldn't read the changes: {changes.error.message}
         </p>
       ) : (
@@ -101,7 +101,7 @@ export function ChangesView({
               <FileReview key={selected.path} workspaceId={workspaceId} file={selected} />
             ) : (
               !changes.isPending && (
-                <p className="p-6 text-sm text-muted-foreground">
+                <p className="p-6 text-row text-muted-foreground">
                   No changes yet. They appear here as the agent makes them.
                 </p>
               )
@@ -183,14 +183,14 @@ function FileReview({ workspaceId, file }: { workspaceId: string; file: ChangedF
   }
   if (diff.isError) {
     return (
-      <p role="alert" className="p-6 text-sm text-destructive">
+      <p role="alert" className="p-6 text-row text-destructive">
         Couldn't read {file.path}: {diff.error.message}
       </p>
     );
   }
   if (diff.data.unshown) {
     return (
-      <p className="p-6 text-sm text-muted-foreground">
+      <p className="p-6 text-row text-muted-foreground">
         {file.path} is {diff.data.unshown === "binary" ? "a binary file" : "too large to show"}.
       </p>
     );
@@ -274,7 +274,7 @@ function NotesPanel({ workspaceId, canSend }: { workspaceId: string; canSend: bo
     <section aria-label="Notes" className="flex max-h-64 shrink-0 flex-col border-t">
       <ul className="flex flex-col divide-y overflow-auto">
         {notes.map((note) => (
-          <li key={note.id} className="flex items-start gap-2 px-3 py-2 text-sm">
+          <li key={note.id} className="flex items-start gap-2 px-3 py-2 text-row">
             <button
               type="button"
               className="shrink-0 font-mono text-2xs text-muted-foreground hover:underline"

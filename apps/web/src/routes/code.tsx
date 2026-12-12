@@ -15,11 +15,11 @@ function CodeViews() {
       title="Code views"
       note="One sample in the file view, the review diff and a markdown code block. Their colours come from one highlighter."
     >
-      <h2 className="text-sm font-medium">File view</h2>
+      <h2 className="text-row font-medium">File view</h2>
       <div className="h-48 overflow-hidden rounded-lg border">
         <FileView path="src/count-lines.ts" language="typescript" code={sampleModified} />
       </div>
-      <h2 className="text-sm font-medium">Review diff</h2>
+      <h2 className="text-row font-medium">Review diff</h2>
       <div className="h-56 overflow-hidden rounded-lg border">
         <ReviewDiff
           path="src/count-lines.ts"
@@ -29,7 +29,7 @@ function CodeViews() {
           sideBySide={false}
         />
       </div>
-      <h2 className="text-sm font-medium">Markdown</h2>
+      <h2 className="text-row font-medium">Markdown</h2>
       <Markdown text={sampleMarkdown} />
     </PlaceholderPage>
   );

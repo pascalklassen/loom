@@ -113,7 +113,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
         <div
           role="status"
           aria-label="Interrupted"
-          className="flex flex-wrap items-center gap-2 rounded-lg border p-2 pl-3 text-sm"
+          className="flex flex-wrap items-center gap-2 rounded-lg border p-2 pl-3 text-row"
         >
           <PauseCircle className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">

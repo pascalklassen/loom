@@ -66,7 +66,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
             removed.
           </DialogDescription>
         </DialogHeader>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1 text-row">
           Commit title
           <Input
             value={title}
@@ -75,7 +75,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
             placeholder="Say what the change does"
           />
         </label>
-        <fieldset className="flex flex-col gap-2 text-sm">
+        <fieldset className="flex flex-col gap-2 text-row">
           <legend className="sr-only">How to land</legend>
           <label className="flex items-start gap-2">
             <input
@@ -110,7 +110,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
           </label>
         </fieldset>
         {askOverride && (
-          <label className="flex flex-col gap-1 text-sm">
+          <label className="flex flex-col gap-1 text-row">
             {green ? "The check isn't green for these files." : "There's no passing check."} Why
             land anyway?
             <Textarea
@@ -122,7 +122,7 @@ export function LandButton({ workspace, disabled }: { workspace: Workspace; disa
           </label>
         )}
         {land.isError && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-row text-destructive">
             {land.error.message}
           </p>
         )}

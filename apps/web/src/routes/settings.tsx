@@ -26,13 +26,13 @@ function SettingsPage() {
       note="Settings are saved by the Loom server, so every window and browser shares them."
     >
       {settings === undefined ? (
-        <p aria-busy="true" className="text-sm text-muted-foreground">
+        <p aria-busy="true" className="text-row text-muted-foreground">
           Loading settings…
         </p>
       ) : (
         <>
           <section aria-labelledby="theme-label" className="flex items-center gap-4">
-            <h2 id="theme-label" className="w-24 text-sm font-medium">
+            <h2 id="theme-label" className="w-24 text-row font-medium">
               Theme
             </h2>
             <div role="group" aria-labelledby="theme-label" className="flex gap-1">
@@ -55,7 +55,7 @@ function SettingsPage() {
             onSave={(worktreeRoot) => save({ worktreeRoot })}
           />
           <section aria-labelledby="keys-label" className="flex flex-col gap-2">
-            <h2 id="keys-label" className="text-sm font-medium">
+            <h2 id="keys-label" className="text-row font-medium">
               Keyboard shortcuts
             </h2>
             <KeybindingsEditor
@@ -87,7 +87,7 @@ function WorktreeRootField({
   const next = value.trim() || null;
   return (
     <section aria-labelledby="root-label" className="flex flex-col gap-2">
-      <h2 id="root-label" className="text-sm font-medium">
+      <h2 id="root-label" className="text-row font-medium">
         Worktree root
       </h2>
       <form

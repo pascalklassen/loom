@@ -20,14 +20,14 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
   switch (row.kind) {
     case "user":
       return (
-        <div className="ml-auto max-w-[85%] rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
+        <div className="ml-auto max-w-[85%] rounded-lg bg-muted px-3 py-2 text-row whitespace-pre-wrap">
           {row.text}
         </div>
       );
     case "text":
       if (row.thinking) {
         return (
-          <p className="text-sm whitespace-pre-wrap text-muted-foreground italic">{row.text}</p>
+          <p className="text-row whitespace-pre-wrap text-muted-foreground italic">{row.text}</p>
         );
       }
       return (
@@ -45,7 +45,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
       return (
         <p
           className={cn(
-            "flex items-start gap-2 text-sm",
+            "flex items-start gap-2 text-row",
             row.level === "error" ? "text-destructive" : "text-muted-foreground",
           )}
         >
@@ -112,7 +112,7 @@ function ToolCard({ row }: { row: Extract<TranscriptRow, { kind: "tool" }> }) {
 function TurnEnd({ row }: { row: Extract<TranscriptRow, { kind: "turn-end" }> }) {
   if (row.verdict === "failure") {
     return (
-      <p className="flex items-start gap-2 text-sm text-destructive">
+      <p className="flex items-start gap-2 text-row text-destructive">
         <CircleX className="mt-0.5 size-4 shrink-0" />
         <span>The turn failed{row.error ? `: ${row.error}` : "."}</span>
       </p>

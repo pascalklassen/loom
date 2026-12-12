@@ -38,7 +38,7 @@ function ProjectPage() {
   if (!project) {
     return (
       <PlaceholderPage title="Project removed" note="This Project is no longer in Loom.">
-        <Link to="/projects" className="text-sm text-link underline-offset-4 hover:underline">
+        <Link to="/projects" className="text-row text-link underline-offset-4 hover:underline">
           Go to Projects
         </Link>
       </PlaceholderPage>
@@ -50,7 +50,7 @@ function ProjectPage() {
       title={project.name}
       note="A workspace makes one change in its own Worktree and branch. A Chat works in the Project's folder."
     >
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-row">
         <dt className="text-muted-foreground">Folder</dt>
         <dd className="font-mono">{project.path}</dd>
         <dt className="text-muted-foreground">Base branch</dt>
@@ -62,7 +62,7 @@ function ProjectPage() {
           Copy link
         </Button>
       </div>
-      <h2 className="pt-2 text-sm font-semibold">Workspaces</h2>
+      <h2 className="pt-2 text-row font-semibold">Workspaces</h2>
       <NewWorkspaceComposer projectId={project.id} />
       {workspaces.length > 0 && (
         <ul aria-label="Workspaces" className="flex flex-col divide-y rounded-lg border">
@@ -74,7 +74,7 @@ function ProjectPage() {
                 <Link
                   to="/projects/$projectId/workspaces/$workspaceId"
                   params={{ projectId: project.id, workspaceId: workspace.id }}
-                  className="min-w-0 flex-1 truncate text-sm hover:underline"
+                  className="min-w-0 flex-1 truncate text-row hover:underline"
                 >
                   {workspace.title}
                 </Link>
@@ -91,9 +91,9 @@ function ProjectPage() {
           })}
         </ul>
       )}
-      <h2 className="pt-2 text-sm font-semibold">Commands</h2>
+      <h2 className="pt-2 text-row font-semibold">Commands</h2>
       <ProjectCommandsForm key={project.id} project={project} />
-      <h2 className="pt-2 text-sm font-semibold">Chats</h2>
+      <h2 className="pt-2 text-row font-semibold">Chats</h2>
       <NewChatComposer projectId={project.id} />
       {chats.length > 0 && (
         <ul aria-label="Chats" className="flex flex-col divide-y rounded-lg border">
@@ -103,7 +103,7 @@ function ProjectPage() {
               <Link
                 to="/projects/$projectId/chats/$chatId"
                 params={{ projectId: project.id, chatId: chat.id }}
-                className="min-w-0 flex-1 truncate text-sm hover:underline"
+                className="min-w-0 flex-1 truncate text-row hover:underline"
               >
                 {chat.title}
               </Link>

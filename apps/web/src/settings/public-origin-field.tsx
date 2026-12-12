@@ -23,7 +23,7 @@ export function PublicOriginField({
   const unchanged = next === stored;
   return (
     <section aria-labelledby="public-origin-label" className="flex flex-col gap-2">
-      <h2 id="public-origin-label" className="text-sm font-medium">
+      <h2 id="public-origin-label" className="text-row font-medium">
         Remote access
       </h2>
       <form

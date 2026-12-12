@@ -43,8 +43,8 @@ export function WaitingCard({ sessionId, row }: { sessionId: string; row: Waitin
     <section
       aria-label={point.kind === "approval" ? "Approval" : "Question"}
       className={cn(
-        "flex flex-col gap-3 rounded-lg border p-3 text-sm",
-        open ? "border-primary" : "text-muted-foreground",
+        "flex flex-col gap-3 rounded-lg border p-3 text-row",
+        open ? "border-ring" : "text-muted-foreground",
       )}
     >
       <header className="flex items-center gap-2 font-medium text-foreground">

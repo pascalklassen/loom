@@ -37,7 +37,7 @@ export function AddProjectForm() {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2" aria-label="Add a Project">
-      <label htmlFor={fieldId} className="text-sm font-medium">
+      <label htmlFor={fieldId} className="text-row font-medium">
         Add a repository
       </label>
       <div className="flex gap-2">
@@ -70,7 +70,7 @@ export function AddProjectForm() {
         </Button>
       </div>
       {add.isError && (
-        <p id={errorId} role="alert" className="text-sm text-destructive">
+        <p id={errorId} role="alert" className="text-row text-destructive">
           {add.error.message}
         </p>
       )}

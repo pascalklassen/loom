@@ -46,7 +46,7 @@ export function WorkspaceView({
     return (
       <div
         aria-busy="true"
-        className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground"
+        className="flex flex-1 items-center justify-center p-6 text-row text-muted-foreground"
       >
         Loading the workspace…
       </div>
@@ -146,7 +146,7 @@ function ClosedNote({ workspace }: { workspace: Workspace }) {
   return (
     <div
       role="status"
-      className="flex flex-col gap-1 border-b px-4 py-2 text-sm text-muted-foreground"
+      className="flex flex-col gap-1 border-b px-4 py-2 text-row text-muted-foreground"
     >
       {landing && (
         <p>
@@ -208,9 +208,9 @@ function SetupPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
-      <p className="text-sm text-muted-foreground">{stageNote(workspace)}</p>
+      <p className="text-row text-muted-foreground">{stageNote(workspace)}</p>
       {workspace.lastError && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-row text-destructive">
           {workspace.lastError}
         </p>
       )}

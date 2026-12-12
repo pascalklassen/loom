@@ -37,7 +37,7 @@ export function DevicesSection() {
   return (
     <section aria-labelledby="devices-label" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-4">
-        <h2 id="devices-label" className="text-sm font-medium">
+        <h2 id="devices-label" className="text-row font-medium">
           Devices
         </h2>
         <SignInLinkButton />
@@ -47,11 +47,11 @@ export function DevicesSection() {
         unused for 30 days.
       </p>
       {devices === undefined ? (
-        <p aria-busy="true" className="text-sm text-muted-foreground">
+        <p aria-busy="true" className="text-row text-muted-foreground">
           Loading devices…
         </p>
       ) : devices.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-row text-muted-foreground">
           No browsers yet. The desktop window doesn't count as one.
         </p>
       ) : (
@@ -287,9 +287,9 @@ function SignInLinkButton() {
         {link.data ? (
           <LinkView link={link.data} onRenew={() => link.mutate(undefined)} />
         ) : link.isError ? (
-          <p className="text-sm text-destructive">Couldn't make a link: {link.error.message}</p>
+          <p className="text-row text-destructive">Couldn't make a link: {link.error.message}</p>
         ) : (
-          <p aria-busy="true" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <p aria-busy="true" className="flex items-center gap-2 text-row text-muted-foreground">
             <Loader2 className="animate-spin" />
             Making a link…
           </p>
@@ -312,7 +312,7 @@ function LinkView({ link, onRenew }: { link: SignInLink; onRenew: () => void }) 
   if (expired) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p className="text-sm text-muted-foreground">This link has expired.</p>
+        <p className="text-row text-muted-foreground">This link has expired.</p>
         <Button size="sm" onClick={onRenew}>
           Make a new link
         </Button>

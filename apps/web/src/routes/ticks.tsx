@@ -13,7 +13,7 @@ function Ticks() {
   const { rate } = Route.useSearch();
   return (
     <PlaceholderPage title="Ticks" note="A live stream from the server, for diagnostics.">
-      <p className="flex gap-3 text-sm">
+      <p className="flex gap-3 text-row">
         Rate:
         {[1, 2, 5, 10, 20].map((r) => (
           <Link
@@ -27,7 +27,7 @@ function Ticks() {
           </Link>
         ))}
       </p>
-      <div className="text-sm">
+      <div className="text-row">
         <TicksView rate={rate} />
       </div>
     </PlaceholderPage>

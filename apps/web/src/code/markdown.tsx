@@ -26,7 +26,7 @@ const components: Components = {
 
 export function Markdown({ text }: { text: string }) {
   return (
-    <div className="flex flex-col gap-3 text-sm leading-6">
+    <div className="flex flex-col gap-3 text-row leading-6">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </ReactMarkdown>

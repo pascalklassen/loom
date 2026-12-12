@@ -90,7 +90,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
             <AppSidebar drawer />
           </SheetContent>
         </Sheet>
-        <span className="flex-1 text-sm font-semibold">Loom</span>
+        <span className="flex-1 text-row font-semibold">Loom</span>
         <Button variant="ghost" size="lg" asChild>
           <Link to="/needs-you">
             Needs you

@@ -50,7 +50,7 @@ export function BesidePane({ target }: { target: BesideTarget }) {
             {close}
           </header>
           {sessions && (
-            <p className="p-4 text-sm text-muted-foreground">This Chat is no longer in Loom.</p>
+            <p className="p-4 text-row text-muted-foreground">This Chat is no longer in Loom.</p>
           )}
         </>
       )}

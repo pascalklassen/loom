@@ -17,7 +17,7 @@ const projectVariants: Variant[] = [
         {sampleProjects.map((project) => (
           <li key={project.id} className="flex items-center gap-3 px-4 py-3">
             <FolderGit2 className="size-4 text-muted-foreground" />
-            <span className="text-sm font-medium">{project.name}</span>
+            <span className="text-row font-medium">{project.name}</span>
             <span className="font-mono text-2xs text-muted-foreground">{project.path}</span>
           </li>
         ))}
@@ -31,7 +31,7 @@ const projectVariants: Variant[] = [
       <div className="m-6 grid max-w-xl grid-cols-2 gap-3">
         {sampleProjects.map((project) => (
           <section key={project.id} className="flex flex-col gap-2 rounded-lg border bg-card p-4">
-            <h2 className="text-sm font-medium">{project.name}</h2>
+            <h2 className="text-row font-medium">{project.name}</h2>
             <p className="flex items-center gap-1 text-2xs text-muted-foreground">
               <GitBranch className="size-3" />
               {project.baseBranch}
@@ -50,7 +50,7 @@ const projectVariants: Variant[] = [
     render: () => (
       <div className="m-6 flex max-w-xl flex-col gap-3">
         <Input aria-label="Find a project" placeholder="Find a project" />
-        <p className="text-sm text-muted-foreground">{sampleProjects.length} Projects</p>
+        <p className="text-row text-muted-foreground">{sampleProjects.length} Projects</p>
       </div>
     ),
   },

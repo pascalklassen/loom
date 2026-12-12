@@ -10,27 +10,26 @@ reasons are in `docs/decisions/ui-and-editor.md`.
 Pick a role, never a colour. Each surface token comes with its `-foreground`.
 The palette is Relay's (`docs/decisions/ui-and-editor.md`, Palette): cool
 neutral surfaces a step apart, hairline lines, and one periwinkle accent used
-as a mark, not a fill. The workbench's roles below get their tokens in plan
-step 8.1; until then the old ones stand in.
+as a mark, not a fill. Light stays on One Light until plan step 8.2.
 
 | Role | Tokens | For |
 |---|---|---|
 | Page | `background`, `foreground` | an editor group's content: code, a file, a diff, a tab's own page |
-| Chrome | | the top bar, the status bar, the frame around groups |
+| Chrome | `chrome`, `chrome-foreground` | the top bar, the status bar, the frame around groups |
 | Side areas | `sidebar-*` | the left area: the workspace tree, Files, Changes |
-| Tab strip | | a group's tab strip and header; the active tab takes the page's colour |
+| Tab strip | `tab-strip`, `tab-strip-foreground` | a group's tab strip and header; the active tab takes the page's colour |
 | Raised | `card` | things set on a surface: the composer, a message from the person, a card in the Transcript |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
-| Strong text | | titles, the item in use, the active tab's label |
+| Strong text | `strong` | titles, the item in use, the active tab's label |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs |
 | Hover, selected | `accent` | rows and items under the pointer or chosen |
 | Primary | `primary` | the one main action of a view, filled with the strong text colour |
 | Mark | `ring`, `link` | focus rings, the active tab's line, links, hunk headers; never a fill behind text |
-| Modified | | git status `M`, a changed line count |
-| Added | | git status `A` and `U`, added lines and their count |
+| Modified | `modified` | git status `M`, a changed line count |
+| Added | `added` | git status `A` and `U`, added lines and their count |
 | Removed, conflicted | `destructive` | git status `!`, removed lines and their count |
 | Destructive | `destructive` | actions that can't be undone, and errors |
-| Diff fills | | a changed line's fill and a changed word's fill over it, behind code |
+| Diff fills | the syntax palette's `insertedLine`, `insertedText`, `deletedLine`, `deletedText` | a changed line's fill and a changed word's fill over it, behind code |
 | Lines | `border`, `input` | dividers, group edges and field outlines |
 
 - Code colours come from the syntax palette, never from these roles; each is

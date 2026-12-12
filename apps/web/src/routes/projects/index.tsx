@@ -30,8 +30,8 @@ function Projects() {
           aria-label="Before you start"
           className="flex flex-col gap-3 rounded-lg border bg-card p-4"
         >
-          <h2 className="text-sm font-semibold">Before you start</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="text-row font-semibold">Before you start</h2>
+          <p className="text-row text-muted-foreground">
             Loom checks what it needs on this machine. Fix what fails, or come back to it later on
             the Doctor page.
           </p>
@@ -45,11 +45,11 @@ function Projects() {
       )}
       <AddProjectForm />
       {projects === undefined ? (
-        <p aria-busy="true" className="text-sm text-muted-foreground">
+        <p aria-busy="true" className="text-row text-muted-foreground">
           Loading Projects…
         </p>
       ) : projects.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No Projects yet.</p>
+        <p className="text-row text-muted-foreground">No Projects yet.</p>
       ) : (
         <ul aria-label="Projects" className="flex flex-col divide-y rounded-lg border">
           {projects.map((project, index) => (
@@ -96,7 +96,7 @@ function ProjectRow({
         params={{ projectId: project.id }}
         className="flex min-w-0 flex-1 flex-col hover:underline"
       >
-        <span className="text-sm font-medium">{project.name}</span>
+        <span className="text-row font-medium">{project.name}</span>
         <span className="truncate font-mono text-2xs text-muted-foreground">{project.path}</span>
       </Link>
       <span className="text-2xs text-muted-foreground">{project.baseBranch}</span>

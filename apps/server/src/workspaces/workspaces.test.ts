@@ -6,6 +6,7 @@ import type { Workspace, WorkspaceState } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
+import { runGit } from "../git/git-runner.ts";
 import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
@@ -44,7 +45,12 @@ beforeEach(async () => {
     adapter: fakeAdapter({ chunkDelayMs: 1 }),
     flushMs: 5,
   });
-  worktrees = new Worktrees({ db: stores.db, projects, root: () => root });
+  worktrees = new Worktrees({
+    db: stores.db,
+    projects,
+    root: () => root,
+    branchPrefix: async () => "ada",
+  });
   workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees });
 });
 afterEach(async () => {
@@ -82,12 +88,94 @@ test("a new Workspace gets a Worktree, then a Session working in it on the first
   const open = await until(created.id, "open");
   expect(open.worktree).toMatchObject({
     path: join(root, projectId, "make-the-checkout-faster"),
-    branch: "loom/make-the-checkout-faster",
+    branch: "ada/make-the-checkout-faster",
     baseBranch: "main",
   });
   const session = sessions.get(open.sessionId!)!;
   expect(session).toMatchObject({ workspaceId: created.id, title: "Make the checkout faster" });
   await sessionIdle(session.id);
+});
+
+test("a Workspace made from a name opens with no Session, for the person to work in", async () => {
+  const created = workspaces.create({ projectId, name: "🐛 Fix login" });
+  expect(created).toMatchObject({ title: "🐛 Fix login", state: "creating", source: null });
+
+  const open = await until(created.id, "open");
+  expect(open.sessionId).toBeNull();
+  expect(open.worktree).toMatchObject({ branch: "ada/fix-login", baseBranch: "main" });
+  expect(sessions.forWorkspace(created.id)).toEqual([]);
+});
+
+test("a name is the title, and the first message goes to the Session", async () => {
+  const created = workspaces.create({ projectId, name: "Checkout", text: "Make it faster" });
+  expect(created.title).toBe("Checkout");
+  const open = await until(created.id, "open");
+  expect(open.worktree!.branch).toBe("ada/checkout");
+  await sessionIdle(open.sessionId!);
+  expect(sessions.get(open.sessionId!)!.title).toBe("Checkout");
+});
+
+test("a Workspace on the person's branch works on it as it is, named after it", async () => {
+  await runGit(["branch", "feature"], { cwd: repo, kind: "write" });
+  const created = workspaces.create({ projectId, branch: "feature" });
+  expect(created.title).toBe("feature");
+  const open = await until(created.id, "open");
+  expect(open.worktree).toMatchObject({ branch: "feature", baseBranch: "main" });
+});
+
+test("a Workspace can start from another base branch, and lands back on it", async () => {
+  await runGit(["branch", "release"], { cwd: repo, kind: "write" });
+  const created = workspaces.create({ projectId, name: "Hotfix", baseBranch: "release" });
+  const open = await until(created.id, "open");
+  expect(open.worktree).toMatchObject({ branch: "ada/hotfix", baseBranch: "release" });
+});
+
+test("with setup turned off, the Workspace opens without running it", async () => {
+  projects.update({ id: projectId, setupCommand: "echo ran> setup-ran.txt" });
+  const created = workspaces.create({ projectId, name: "Quick", runSetup: false });
+  const open = await until(created.id, "open");
+  expect(open.setup).toBeNull();
+  expect(existsSync(join(open.worktree!.path, "setup-ran.txt"))).toBe(false);
+});
+
+test("Run setup runs it later in an open Workspace, which stays as it was", async () => {
+  const created = workspaces.create({ projectId, name: "No setup", runSetup: false });
+  await until(created.id, "open");
+  expect(() => workspaces.runSetup(created.id)).toThrow(
+    "The Project has no setup command. Set one on its page.",
+  );
+
+  projects.update({ id: projectId, setupCommand: "echo ran> setup-ran.txt" });
+  workspaces.runSetup(created.id);
+  const open = await until(created.id, "open");
+  await vi.waitFor(() => expect(workspaces.get(created.id)!.setup?.state).toBe("passed"));
+  expect(existsSync(join(open.worktree!.path, "setup-ran.txt"))).toBe(true);
+  expect(sessions.forWorkspace(created.id)).toEqual([]);
+});
+
+test("Run setup never starts a second first Session", async () => {
+  const created = workspaces.create({ projectId, text: "hello" });
+  const open = await until(created.id, "open");
+  await sessionIdle(open.sessionId!);
+  projects.update({ id: projectId, setupCommand: "echo again" });
+  workspaces.runSetup(created.id);
+  await vi.waitFor(() => expect(workspaces.get(created.id)!.setup?.state).toBe("passed"));
+  expect(await until(created.id, "open")).toMatchObject({ sessionId: open.sessionId });
+  expect(sessions.forWorkspace(created.id)).toHaveLength(1);
+});
+
+test("a Workspace made from an issue is named after it and keeps it as its Source", async () => {
+  const source = {
+    kind: "issue" as const,
+    number: 12,
+    title: "Login fails on Safari",
+    url: "https://github.com/ada/shop/issues/12",
+  };
+  const created = workspaces.create({ projectId, source });
+  expect(created).toMatchObject({ title: "Login fails on Safari", source });
+  const open = await until(created.id, "open");
+  expect(open.worktree!.branch).toBe("ada/login-fails-on-safari");
+  expect(workspaces.get(created.id)!.source).toEqual(source);
 });
 
 test("two workspaces run side by side in one Project without touching each other's files", async () => {
@@ -201,7 +289,6 @@ test("a Workspace whose branch has commits keeps its branch when closed", async 
   const created = workspaces.create({ projectId, text: "hello" });
   const open = await until(created.id, "open");
   await writeFile(join(open.worktree!.path, "kept.txt"), "kept\n");
-  const { runGit } = await import("../git/git-runner.ts");
   const git = (...args: string[]) =>
     runGit(["-c", "user.name=T", "-c", "user.email=t@t.invalid", ...args], {
       cwd: open.worktree!.path,

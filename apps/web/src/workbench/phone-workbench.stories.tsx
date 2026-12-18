@@ -34,6 +34,7 @@ const workspace: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 0,
   updatedAt: 0,

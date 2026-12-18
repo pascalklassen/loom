@@ -49,13 +49,13 @@ const logFormat = "--format=%H%x00%s%x00%an%x00%ct%x1e";
  */
 export async function recentCommits(
   root: string,
-  baseBranch: string,
+  baseRef: string,
   limit: number,
   from = "HEAD",
 ): Promise<GitCommit[]> {
   const [log, fork] = await Promise.all([
     read(root, ["log", `-n${limit}`, logFormat, from, "--"]),
-    forkPoint(root, baseBranch).catch(() => null),
+    forkPoint(root, baseRef).catch(() => null),
   ]);
   const own = fork
     ? new Set(

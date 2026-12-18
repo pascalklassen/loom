@@ -21,6 +21,8 @@ export const workspaceAction = z.enum([
   "close",
   "retrySetup",
   "startAnyway",
+  /** Run the Project's setup again in an open Workspace, or for the first time when it was skipped. */
+  "runSetup",
   /**
    * Change the Worktree's index: stage and unstage files (`git.stage`,
    * `git.unstage`, `git.stageAll`, `git.unstageAll`). The person's own git on
@@ -168,13 +170,21 @@ export function workspaceActions(
     ),
     land: answer(
       gate(workspace.state, ["open"]) ??
-        (workspace.sessionId && session ? null : "agent-not-started") ??
+        // Without a Session the person made the change by hand; with one, a
+        // client that hasn't loaded it can't know whether it works.
+        (workspace.sessionId && !session ? "agent-not-started" : null) ??
         (midTurn(session?.state) ? "agent-working" : null) ??
         (checkRunning ? "check-running" : null),
     ),
     close: answer(gate(workspace.state, ["setting-up", "setup-failed", "open", "close-failed"])),
     retrySetup: answer(gate(workspace.state, ["setup-failed"])),
     startAnyway: answer(gate(workspace.state, ["setup-failed"])),
+    runSetup: answer(
+      gate(workspace.state, ["open"]) ??
+        (workspace.sessionId && !session ? "agent-not-started" : null) ??
+        (midTurn(session?.state) ? "agent-working" : null) ??
+        (checkRunning ? "check-running" : null),
+    ),
     stage: answer(gate(workspace.state, ["open"])),
     save: answer(gate(workspace.state, ["open"])),
     startSession: answer(gate(workspace.state, ["open"])),

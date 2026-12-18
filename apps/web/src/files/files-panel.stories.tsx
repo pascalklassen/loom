@@ -214,6 +214,7 @@ const settingUp: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 2,
   updatedAt: 2,

@@ -55,6 +55,7 @@ function workspace(
     setup: null,
     check: null,
     landing: null,
+    source: null,
     lastError: null,
     createdAt,
     updatedAt: now - 6 * 60 * minute,

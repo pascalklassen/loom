@@ -7,7 +7,7 @@
 //
 //   pr list --head <b> --base <b> --state open --json number,url --limit 1
 //   pr create --head <b> --base <b> --title <t> --body <x>
-//   pr view <number|branch> --json <fields>
+//   pr view <number|branch> --json <fields>  (also headRefName, baseRefName, isCrossRepository)
 //   pr merge <number> --squash --match-head-commit <sha> --subject <t>
 
 import { existsSync, readFileSync } from "node:fs";
@@ -20,6 +20,9 @@ interface PullRequest {
   head: string;
   base: string;
   title: string;
+  body?: string;
+  /** From another repository: gh's `isCrossRepository`. */
+  fromFork?: boolean;
   state: "open" | "merged";
   mergeCommit: string | null;
 }
@@ -64,6 +67,7 @@ switch (verb) {
       head: flag("head")!,
       base: flag("base")!,
       title: flag("title")!,
+      body: flag("body") ?? "",
       state: "open",
       mergeCommit: null,
     };
@@ -82,7 +86,13 @@ switch (verb) {
           ? pr.mergeCommit
             ? { oid: pr.mergeCommit }
             : null
-          : pr[field as keyof PullRequest];
+          : field === "headRefName"
+            ? pr.head
+            : field === "baseRefName"
+              ? pr.base
+              : field === "isCrossRepository"
+                ? (pr.fromFork ?? false)
+                : pr[field as keyof PullRequest];
     }
     print(shown);
     break;
@@ -97,7 +107,8 @@ switch (verb) {
     }
     const baseTip = await git("rev-parse", `refs/heads/${pr.base}`);
     const tree = (await git("merge-tree", "--write-tree", baseTip, head)).split("\n")[0]!;
-    const commit = await git("commit-tree", tree, "-p", baseTip, "-m", flag("subject") ?? pr.title);
+    const message = [flag("subject") ?? pr.title, flag("body")].filter(Boolean).join("\n\n");
+    const commit = await git("commit-tree", tree, "-p", baseTip, "-m", message);
     await git("update-ref", `refs/heads/${pr.base}`, commit, baseTip);
     pr.state = "merged";
     pr.mergeCommit = commit;

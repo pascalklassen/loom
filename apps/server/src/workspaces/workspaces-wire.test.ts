@@ -13,6 +13,8 @@ import { connectClient } from "../testing/ws-client.ts";
 let server: SpawnedServer;
 let repo: string;
 let worktrees: string;
+/** A second Project's repository, for a test of its own. */
+let other: string | undefined;
 beforeAll(async () => {
   repo = await makeRepo("refusing");
   worktrees = mkdtempSync(join(tmpdir(), "loom-wire-worktrees-"));
@@ -22,6 +24,7 @@ afterAll(async () => {
   await server?.stop();
   if (repo) rmSync(dirname(repo), { recursive: true, force: true });
   if (worktrees) rmSync(worktrees, { recursive: true, force: true });
+  if (other) rmSync(dirname(other), { recursive: true, force: true });
 });
 
 test("a refused Workspace action carries its reason's code", async () => {
@@ -44,5 +47,18 @@ test("a refused Workspace action carries its reason's code", async () => {
     .catch((error) => error);
   expect(refusal).toMatchObject({ code: "CONFLICT", message: expect.any(String) });
   expect(workspaceRefusalData.parse(refusal.data)).toEqual({ reason: "not-ready" });
+  close();
+});
+
+test("a Workspace is made with no first message, but not with nothing to name it by", async () => {
+  const { client, close } = await connectClient(server);
+  other = await makeRepo("naming");
+  const project = await client.project.add({ path: other });
+  const named = await client.workspace.create({ projectId: project.id, name: "By hand" });
+  expect(named).toMatchObject({ title: "By hand", sessionId: null, source: null });
+
+  await expect(client.workspace.create({ projectId: project.id })).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+  });
   close();
 });

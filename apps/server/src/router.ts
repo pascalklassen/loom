@@ -264,9 +264,18 @@ export function createRouter({
       subscribe: base.workspace.subscribe.handler(({ input, lastEventId, signal }) =>
         workspaces.follow(input.workspaceId, lastEventId, signal),
       ),
-      create: base.workspace.create.handler(({ input }) => workspaces.create(input)),
+      create: base.workspace.create.handler(async ({ input }) =>
+        workspaces.create({
+          ...input,
+          // A path names a file of the Main checkout: the Worktree doesn't exist yet.
+          images: await files.promptImages({ projectId: input.projectId }, input.images ?? []),
+        }),
+      ),
       retrySetup: base.workspace.retrySetup.handler(({ input }) =>
         workspaces.retrySetup(input.workspaceId),
+      ),
+      runSetup: base.workspace.runSetup.handler(({ input }) =>
+        workspaces.runSetup(input.workspaceId),
       ),
       startAnyway: base.workspace.startAnyway.handler(({ input }) =>
         workspaces.startAnyway(input.workspaceId),

@@ -13,6 +13,7 @@ function workspace(id: string, createdAt: number, state: Workspace["state"] = "o
     setup: null,
     check: null,
     landing: null,
+    source: null,
     lastError: null,
     createdAt,
     updatedAt: createdAt,

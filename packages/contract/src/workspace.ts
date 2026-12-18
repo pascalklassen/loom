@@ -49,9 +49,21 @@ export const commandRun = z.object({
 });
 export type CommandRun = z.infer<typeof commandRun>;
 
+/** The GitHub issue or PR a Workspace was made from. */
+export const workspaceSource = z.object({
+  kind: z.enum(["issue", "pr"]),
+  number: z.int().positive(),
+  title: z.string().min(1).max(1000),
+  url: z.url(),
+});
+export type WorkspaceSource = z.infer<typeof workspaceSource>;
+
 export const workspaceWorktree = z.object({
   path: z.string(),
-  /** `loom/<slug>`. */
+  /**
+   * `<prefix>/<slug>` for a branch Loom made; a branch the person had (an
+   * existing branch, or a PR's) keeps its own name.
+   */
   branch: z.string(),
   baseBranch: z.string(),
   /** After closing: whether the branch held work that isn't in the base branch. */
@@ -89,6 +101,8 @@ export const workspace = z.object({
   projectId,
   title: z.string(),
   state: workspaceState,
+  /** The issue or PR it was made from, if any. */
+  source: workspaceSource.nullable(),
   /** Null until the Worktree is reserved. */
   worktree: workspaceWorktree.nullable(),
   /**
@@ -152,13 +166,38 @@ export const workspaceDelta = z.discriminatedUnion("type", [
 ]);
 export type WorkspaceDelta = z.infer<typeof workspaceDelta>;
 
-export const workspaceCreateInput = z.object({
-  projectId,
-  /** The first message, sent once setup is done. */
-  text: z.string().trim().min(1).max(100_000),
-  permissionMode: permissionMode.optional(),
-  model: z.string().min(1).optional(),
-});
+export const workspaceCreateInput = z
+  .object({
+    projectId,
+    /**
+     * Its title as typed. Without one, the title is the Source's, the
+     * existing branch's, or the first message's first line.
+     */
+    name: z.string().trim().min(1).max(200).optional(),
+    /** The first message, sent once setup is done. Without one, no Session starts. */
+    text: z.string().trim().min(1).max(100_000).optional(),
+    /** Sent with the first message, as images. */
+    images: promptImages.optional(),
+    /** The issue or PR it is made from. A PR's Workspace works on the PR's own branch. */
+    source: workspaceSource.optional(),
+    /** The branch it starts from and lands on; the Project's when absent. A PR's is the PR's base. */
+    baseBranch: z.string().trim().min(1).max(250).optional(),
+    /** A branch the person has, checked out as it is instead of a new one. */
+    branch: z.string().trim().min(1).max(250).optional(),
+    /** The new branch's exact name, instead of `<prefix>/<slug>`. */
+    branchName: z.string().trim().min(1).max(250).optional(),
+    /** Runs the Project's setup command first; true when absent. */
+    runSetup: z.boolean().optional(),
+    permissionMode: permissionMode.optional(),
+    model: z.string().min(1).optional(),
+  })
+  .refine((input) => input.name ?? input.text ?? input.source ?? input.branch, {
+    error: "Give the Workspace a name, a Source, a branch or a first message",
+  })
+  .refine((input) => !(input.branch && input.branchName), {
+    error: "Check out an existing branch, or name a new one, not both",
+  });
+export type WorkspaceCreateInput = z.infer<typeof workspaceCreateInput>;
 
 export const workspaceRef = z.object({ workspaceId });
 
@@ -246,12 +285,22 @@ export const workspaceContract = defineContract({
   subscribe: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(workspaceRef)
     .output(liveOutput(workspaceSnapshot, workspaceDelta)),
-  /** Starts a workspace: a Worktree, its setup, then a Session working on `text`. */
+  /**
+   * Starts a workspace: a Worktree, its setup, then a Session working on
+   * `text`; without `text`, no Session starts.
+   */
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(workspaceCreateInput)
     .output(workspace),
   /** Runs setup again after it failed. */
   retrySetup: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceRef)
+    .output(workspace),
+  /**
+   * Runs the Project's setup in an open Workspace, again or for the first
+   * time. CONFLICT when the Project has no setup command.
+   */
+  runSetup: procedure({ permission: "operate", callers: ["person"] })
     .input(workspaceRef)
     .output(workspace),
   /** Starts the Session although setup failed. */

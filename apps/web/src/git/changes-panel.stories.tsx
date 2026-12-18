@@ -37,6 +37,7 @@ const open: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 1,
   updatedAt: 1,

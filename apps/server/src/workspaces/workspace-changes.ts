@@ -16,8 +16,8 @@ const git = (cwd: string, args: string[], input?: string) =>
   runGitIn(cwd, args, input === undefined ? {} : { input });
 
 /** The commit the Worktree's work starts from: where it forked from the base branch. */
-export async function forkPoint(worktreePath: string, baseBranch: string): Promise<string> {
-  const { stdout } = await git(worktreePath, ["merge-base", `refs/heads/${baseBranch}`, "HEAD"]);
+export async function forkPoint(worktreePath: string, baseRef: string): Promise<string> {
+  const { stdout } = await git(worktreePath, ["merge-base", baseRef, "HEAD"]);
   return stdout.trim();
 }
 

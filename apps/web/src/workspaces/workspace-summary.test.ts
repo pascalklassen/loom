@@ -88,6 +88,20 @@ describe("workspaceDetail", () => {
     expect(workspaceDetail(workspace, undefined, 0)).toBe("Starting");
   });
 
+  test("a Workspace made from an issue or a PR leads with its number", () => {
+    const source = {
+      kind: "issue" as const,
+      number: 12,
+      title: "t",
+      url: "https://github.com/a/b/issues/12",
+    };
+    expect(workspaceDetail({ ...workspace, source }, session("idle"), 1)).toBe("#12 · Idle");
+  });
+
+  test("an open Workspace with no Session has no agent, rather than one starting", () => {
+    expect(workspaceDetail({ ...workspace, sessionId: null }, undefined, 0)).toBe("No agent");
+  });
+
   test("setup's exit code, and how a closed Workspace ended", () => {
     const setup = { ...run("failed"), kind: "setup" as const, exitCode: 2 };
     expect(workspaceDetail({ ...workspace, state: "setup-failed", setup }, undefined, 0)).toBe(

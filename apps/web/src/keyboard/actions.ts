@@ -6,12 +6,14 @@
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
+import type { Project } from "@loom/contract";
 import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
 import { closeTabs } from "../workbench/close-tabs.tsx";
@@ -627,12 +629,13 @@ export const actions: readonly Action[] = [
     id: "workspace.new",
     title: "New Workspace",
     group: "Workspaces",
-    keywords: ["start", "create", "worktree", "branch"],
-    shortcuts: everywhere(),
-    // In the Project the person is at.
-    available: ({ router }) => projectIdIn(router) !== null,
+    keywords: ["start", "create", "worktree", "branch", "issue", "pull request"],
+    // Not Mod+N, which a browser keeps for a new window, nor Alt+N, kept for Note.
+    shortcuts: everywhere("Alt+Shift+N"),
+    // In the Project the person is at, or else their first.
+    available: ({ router }) => newWorkspaceProject(router) !== null,
     run: ({ router }) => {
-      const projectId = projectIdIn(router);
+      const projectId = newWorkspaceProject(router);
       if (!projectId) return;
       openPanelHere(router, "workspaces");
       useTreeStore.getState().setStartingIn(projectId);
@@ -709,6 +712,16 @@ function tabChip(panel: IDockviewPanel, router: ActionContext["router"]) {
 }
 
 /** The Project the router's place is in, or null nowhere. */
+/** Where New Workspace opens: the Project the person is at, or else their first. */
+function newWorkspaceProject(router: ActionContext["router"]): string | null {
+  const here = projectIdIn(router);
+  if (here) return here;
+  const projects = router.options.context.queryClient.getQueryData<Project[]>(
+    projectsQuery.queryKey,
+  );
+  return projects?.[0]?.id ?? null;
+}
+
 function projectIdIn(router: ActionContext["router"]): string | null {
   for (const match of router.state.matches) {
     const { projectId } = match.params as { projectId?: string };

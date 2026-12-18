@@ -1,7 +1,8 @@
 // What a Workspace's card in the tree says: its status at the title's right
 // edge (words when it needs the person or failed, a spinner while work is under
-// way, else how long ago it last moved), and its second line: the state in
-// words, how many threads when more than one, and the Check.
+// way, else how long ago it last moved), and its second line: the issue or PR
+// it was made from, the state in words, how many threads when more than one,
+// and the Check.
 
 import { workspaceStateFacts, type Session, type Workspace } from "@loom/contract";
 import { stateLabel } from "../chats/session-state.tsx";
@@ -40,13 +41,15 @@ export function lastMoved(workspace: Workspace, session?: Session): number {
   return Math.max(workspace.updatedAt, session?.updatedAt ?? 0);
 }
 
-/** The card's second line: "Idle · 3 threads · Check failed". */
+/** The card's second line: "#12 · Idle · 3 threads · Check failed". */
 export function workspaceDetail(
   workspace: Workspace,
   session: Session | undefined,
   threads: number,
 ): string {
   const parts = [stateWords(workspace, session)];
+  // The Source, not the branch: a branch Loom makes repeats the title (docs/adr/0001-workspace-tree.md).
+  if (workspace.source) parts.unshift(`#${workspace.source.number}`);
   if (threads > 1) parts.push(`${threads} threads`);
   if (!workspaceStateFacts[workspace.state].ended && workspace.check) {
     parts.push(checkWords[workspace.check.state]);
@@ -64,6 +67,8 @@ const checkWords = {
 function stateWords(workspace: Workspace, session: Session | undefined): string {
   switch (workspace.state) {
     case "open":
+      // Made without a first message: the person works in it, or starts a thread.
+      if (!workspace.sessionId) return "No agent";
       if (!session) return "Starting";
       return session.state === "needs-you" ? "Waiting on you" : stateLabel(session);
     case "setup-failed":

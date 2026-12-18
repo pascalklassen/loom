@@ -23,10 +23,12 @@ import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { sidePaths, useCheckoutReadable, useReadableGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { useLayoutCommands } from "../workbench/layout-commands.ts";
 import { useNamedLayouts } from "../workbench/layout-query.ts";
 import { openPanelHere, openTab } from "../workbench/open-tab.ts";
+import { useTreeStore } from "../workbench/tree-store.ts";
 import { fileTabOf, panelId, panelTitle } from "../workbench/panel-kinds.ts";
 import type { WorkbenchPlace } from "../workbench/place.ts";
 import { usePaletteStore } from "./palette-store.ts";
@@ -113,6 +115,27 @@ export function CommandPalette() {
               </CommandItem>
             ))}
           </CommandGroup>
+          {/* `#123` or an issue's or PR's URL: a Workspace can be made from it. */}
+          {open && namesAnItem(search.trim()) && (params.projectId ?? projects[0]?.id) && (
+            <CommandGroup heading="Workspaces">
+              <CommandItem
+                value={`New Workspace from ${search.trim()}`}
+                keywords={[search.trim()]}
+                onSelect={() =>
+                  choose(() => {
+                    const projectId = (params.projectId ?? projects[0]?.id)!;
+                    useNewWorkspaceStore
+                      .getState()
+                      .update(projectId, { tab: "smart", query: search.trim(), picked: null });
+                    openPanelHere(router, "workspaces");
+                    useTreeStore.getState().setStartingIn(projectId);
+                  })
+                }
+              >
+                <span className="truncate">New Workspace from {search.trim()}</span>
+              </CommandItem>
+            </CommandGroup>
+          )}
           {/* A checkout's files are many: they're listed once the person types. */}
           {open && search.trim() !== "" && (
             <CheckoutEntries
@@ -155,6 +178,14 @@ export function CommandPalette() {
 }
 
 const noOverrides: Keybindings = {};
+
+/** Whether the search names a GitHub issue or PR: `#123`, or its URL. */
+function namesAnItem(search: string): boolean {
+  return (
+    /^#\d+$/.test(search) ||
+    /^https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+/.test(search)
+  );
+}
 
 /**
  * The files of the checkout the person is in that match the search (its

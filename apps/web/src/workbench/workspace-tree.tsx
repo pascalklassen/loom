@@ -3,8 +3,8 @@
 // folded away in a Closed group. The person arranges both by dragging, by the
 // menus' Move up and Move down, or with Alt+↑ ↓; the order is kept on the
 // server (docs/adr/0001-workspace-tree.md). Selecting one is a navigation, so
-// Back returns to the one before. A new Workspace starts here, with its first
-// message.
+// Back returns to the one before. New Workspace opens from here
+// (workspaces/new-workspace-dialog.tsx).
 
 import { workspaceSession, type Project, type Session, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -29,7 +29,6 @@ import {
   Plus,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type DragEvent, type ReactNode } from "react";
-import { NewWorkspaceComposer } from "../chats/composer.tsx";
 import { useSessions } from "../chats/sessions-query.ts";
 import { AddProjectForm } from "../projects/add-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
@@ -39,6 +38,7 @@ import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { moveId, orderWorkspaces, placeId } from "../workspaces/workspace-order.ts";
 import { threadCount } from "../workspaces/workspace-summary.ts";
+import { NewWorkspaceDialog } from "../workspaces/new-workspace-dialog.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { openTab } from "./open-tab.ts";
 import { onTreeKeyDown } from "./tree-keys.ts";
@@ -208,19 +208,15 @@ export function WorkspaceTree() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={startingIn !== null} onOpenChange={(open) => open || setStartingIn(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>New Workspace in {startingIn?.name}</DialogTitle>
-            <DialogDescription>
-              It gets its own Worktree and branch; the agent starts on your first message.
-            </DialogDescription>
-          </DialogHeader>
-          {startingIn && (
-            <NewWorkspaceComposer projectId={startingIn.id} onStarted={() => setStartingIn(null)} />
-          )}
-        </DialogContent>
-      </Dialog>
+      <NewWorkspaceDialog
+        projectId={startingIn?.id ?? null}
+        onProjectChange={setStartingIn}
+        onClose={() => setStartingIn(null)}
+        onAddProject={() => {
+          setStartingIn(null);
+          setAdding(true);
+        }}
+      />
     </nav>
   );
 }

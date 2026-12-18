@@ -17,7 +17,7 @@ import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import type { Project, WorkspaceRefusal } from "@loom/contract";
+import { slugFrom, type Project, type WorkspaceRefusal } from "@loom/contract";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
 import type { Database } from "../db/database.ts";
@@ -176,21 +176,6 @@ const runFromRow = (row: CommandRunRow): CommandRun => ({
   endedAt: row.ended_at,
   tree: row.tree,
 });
-
-/** At most this many characters of a title go into a slug. */
-const slugLength = 40;
-
-/** The slug for a title: lower-case ASCII words joined by `-`. */
-export function slugFrom(title: string): string {
-  const words = title
-    .normalize("NFKD")
-    .replaceAll(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-+|-+$/g, "");
-  const cut = words.slice(0, slugLength).replace(/-+$/, "");
-  return cut || "workspace";
-}
 
 /** Whether the repository has a remote called origin. */
 async function hasOrigin(repoPath: string): Promise<boolean> {

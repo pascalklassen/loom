@@ -7,7 +7,7 @@
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { Textarea } from "@loom/ui/components/textarea";
-import { applyListDelta, midTurn, type Session, type Workspace } from "@loom/contract";
+import { applyListDelta, midTurn, type Session } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -27,11 +27,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
-import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {
   newChatComposerKey,
   newThreadComposerKey,
-  newWorkspaceComposerKey,
   useComposerStore,
   type Sent,
 } from "./composer-store.ts";
@@ -151,7 +149,13 @@ const chipIcons: Record<ContextChip["kind"], typeof FileText> = {
 };
 
 /** The chips of a composer, each removable before sending. */
-function ChipList({ composerKey, chips }: { composerKey: string; chips: readonly ContextChip[] }) {
+export function ChipList({
+  composerKey,
+  chips,
+}: {
+  composerKey: string;
+  chips: readonly ContextChip[];
+}) {
   const removeChip = useComposerStore((state) => state.removeChip);
   return (
     <ul aria-label="Context" className="flex flex-wrap gap-1">
@@ -186,7 +190,7 @@ function ChipList({ composerKey, chips }: { composerKey: string; chips: readonly
  * Files from the person's computer, picked rather than dropped: the keyboard's
  * way to what dropping a file does.
  */
-function AttachFiles({ composerKey }: { composerKey: string }) {
+export function AttachFiles({ composerKey }: { composerKey: string }) {
   const input = useRef<HTMLInputElement>(null);
   const addChips = useComposerStore((state) => state.addChips);
   return (
@@ -427,48 +431,5 @@ export function NewThreadComposer({
         onSend={(message) => start.mutate({ workspaceId, ...message })}
       />
     </div>
-  );
-}
-
-/**
- * Starts a workspace in a Project, then opens it: a Worktree, its setup, then a
- * Session working on the message.
- */
-export function NewWorkspaceComposer({
-  projectId,
-  onStarted,
-}: {
-  projectId: string;
-  /** Called once the workspace exists, as its place opens. */
-  onStarted?: () => void;
-}) {
-  const composerKey = newWorkspaceComposerKey(projectId);
-  const clearWords = useComposerStore((state) => state.clearWords);
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const create = useMutation({
-    ...orpc.workspace.create.mutationOptions(),
-    onSuccess: (workspace) => {
-      clearWords(composerKey);
-      onStarted?.();
-      // The workspace's page checks the list, which the server's delta may not have reached yet.
-      queryClient.setQueryData<Workspace[]>(workspacesQuery.queryKey, (workspaces) =>
-        workspaces ? applyListDelta(workspaces, { type: "upsert", item: workspace }) : workspaces,
-      );
-      void navigate({
-        to: "/projects/$projectId/workspaces/$workspaceId",
-        params: { projectId, workspaceId: workspace.id },
-      });
-    },
-    onError: () => toast.error("Couldn't start the Workspace"),
-  });
-  return (
-    <ComposerBox
-      composerKey={composerKey}
-      label="Start a Workspace"
-      placeholder="What should change? The Workspace gets its own Worktree and branch."
-      sending={create.isPending}
-      onSend={({ text }) => create.mutate({ projectId, text })}
-    />
   );
 }

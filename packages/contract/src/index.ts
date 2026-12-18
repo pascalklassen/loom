@@ -30,6 +30,7 @@ export const contract = defineContract({
 export type Contract = typeof contract;
 
 export * from "./agent.ts";
+export * from "./branch-name.ts";
 export * from "./device.ts";
 export * from "./doctor.ts";
 export * from "./file-change.ts";

@@ -13,7 +13,13 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { imageRoute, midTurn, publicOriginProblem, workspaceStateFacts } from "@loom/contract";
+import {
+  imageRoute,
+  midTurn,
+  publicOriginProblem,
+  workspaceStateFacts,
+  type Project,
+} from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
@@ -148,11 +154,13 @@ async function startClaimed(
   const worktreeRoot = () =>
     settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot();
   const ghLogin = ghLoginOnce();
+  const prefixFor = (project: Project) =>
+    branchPrefix(project.path, settings.read().branchPrefix, ghLogin);
   const worktrees = new Worktrees({
     db: stores.db,
     projects,
     root: worktreeRoot,
-    branchPrefix: (project) => branchPrefix(project.path, settings.read().branchPrefix, ghLogin),
+    branchPrefix: prefixFor,
   });
   const doctor = new Doctor({
     worktreeRoot,
@@ -169,6 +177,7 @@ async function startClaimed(
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent });
   const sources = new Sources({
     projects,
+    branchPrefix: prefixFor,
     openWorkspaces: () =>
       workspaces.list().filter((workspace) => !workspaceStateFacts[workspace.state].ended),
   });

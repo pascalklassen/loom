@@ -78,7 +78,7 @@ beforeEach(async () => {
   process.env.LOOM_FAKE_GH = fileURLToPath(new URL("../testing/fake-gh.ts", import.meta.url));
   process.env.LOOM_FAKE_GH_STATE = state;
   open = [];
-  sources = new Sources({ projects, openWorkspaces: () => open });
+  sources = new Sources({ projects, openWorkspaces: () => open, branchPrefix: async () => "ada" });
 });
 afterEach(() => {
   delete process.env.LOOM_FAKE_GH;
@@ -193,7 +193,7 @@ test("the smart search finds branches only once something is typed", async () =>
   );
 });
 
-test("base branches are origin's, then local ones origin lacks, the Project's first", async () => {
+test("base branches are origin's, then local ones origin lacks, the Project's first, with the prefix", async () => {
   await git(repo, "push", "origin", "main:refs/heads/release");
   await git(repo, "branch", "local-only");
   await git(repo, "fetch", "origin");
@@ -204,5 +204,6 @@ test("base branches are origin's, then local ones origin lacks, the Project's fi
       { name: "release", remote: true },
       { name: "local-only", remote: false },
     ],
+    prefix: "ada",
   });
 });

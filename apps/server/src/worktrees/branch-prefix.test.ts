@@ -1,9 +1,12 @@
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { branchPrefix, gitUsername } from "./branch-prefix.ts";
+
+// A dozen git calls a test: past 5 s on a busy Windows machine.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let repo: string;
 const config = (key: string, value: string) =>

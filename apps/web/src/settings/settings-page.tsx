@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { Settings } from "@loom/contract";
 import { ProjectsSection } from "../projects/projects-section.tsx";
 import { TabPage } from "../workbench/tab-page.tsx";
+import { BranchPrefixField } from "./branch-prefix-field.tsx";
 import { DevicesSection } from "./devices-section.tsx";
 import { KeybindingsEditor } from "./keybindings-editor.tsx";
 import { PublicOriginField } from "./public-origin-field.tsx";
@@ -56,6 +57,11 @@ export function SettingsPage() {
             key={settings.worktreeRoot ?? ""}
             root={settings.worktreeRoot}
             onSave={(worktreeRoot) => save({ worktreeRoot })}
+          />
+          <BranchPrefixField
+            key={JSON.stringify(settings.branchPrefix)}
+            setting={settings.branchPrefix}
+            onSave={(branchPrefix) => save({ branchPrefix })}
           />
           <section aria-labelledby="keys-label" className="flex flex-col gap-2">
             <h2 id="keys-label" className="text-row font-medium">

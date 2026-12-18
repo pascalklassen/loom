@@ -7,7 +7,8 @@ import { openStores, type Stores } from "../db/stores.ts";
 import { runGit } from "../git/git-runner.ts";
 import { Projects } from "../projects/projects.ts";
 import { makeRepo } from "../testing/git-repo.ts";
-import { slugFrom, WorktreeError, Worktrees } from "./worktrees.ts";
+import { slugFrom } from "@loom/contract";
+import { WorktreeError, Worktrees } from "./worktrees.ts";
 
 let dataDir: string;
 let repoDir: string;

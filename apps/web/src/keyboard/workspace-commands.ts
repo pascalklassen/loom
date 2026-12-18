@@ -62,6 +62,17 @@ function noCheckCommand(router: Router, workspace: Workspace): string | null {
     : null;
 }
 
+/** Why setup can't run: the Workspace's Project has no setup command. */
+function noSetupCommand(router: Router, workspace: Workspace): string | null {
+  const projects = router.options.context.queryClient.getQueryData<Project[]>(
+    projectsQuery.queryKey,
+  );
+  const project = projects?.find((candidate) => candidate.id === workspace.projectId);
+  return project && !project.setupCommand
+    ? "The Project has no setup command: set one in Settings."
+    : null;
+}
+
 /** Calls the server through Query; a failure says what failed, and why. */
 function call<O, I>(
   router: Router,
@@ -173,6 +184,22 @@ const commands: WorkspaceCommand[] = [
         orpc.workspace.retrySetup.mutationOptions(),
         { workspaceId: workspace.id },
         "Couldn't run the setup again",
+      ),
+  },
+  {
+    // An open Workspace's setup: again, or for the first time when it was skipped.
+    id: "workspace.runSetup",
+    title: "Run the setup",
+    keywords: ["setup", "install", "run setup"],
+    action: "runSetup",
+    doing: "Running the setup",
+    also: noSetupCommand,
+    run: (router, workspace) =>
+      call(
+        router,
+        orpc.workspace.runSetup.mutationOptions(),
+        { workspaceId: workspace.id },
+        "Couldn't run the setup",
       ),
   },
   {

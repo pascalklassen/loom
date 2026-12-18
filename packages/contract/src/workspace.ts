@@ -250,6 +250,8 @@ export const baseBranches = z.object({
   default: z.string(),
   /** origin's branches, then local ones origin lacks; the Project's first. */
   branches: z.array(z.object({ name: z.string(), remote: z.boolean() })),
+  /** What goes before the slug of a branch Loom makes for the Project; null for none. */
+  prefix: z.string().nullable(),
 });
 export type BaseBranches = z.infer<typeof baseBranches>;
 

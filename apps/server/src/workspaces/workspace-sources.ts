@@ -103,15 +103,19 @@ export interface SourcesOptions {
   projects: Projects;
   /** Every Workspace not closed or failed. */
   openWorkspaces: () => readonly Workspace[];
+  /** What goes before the slug of a branch Loom makes for the Project. None when absent. */
+  branchPrefix?: (project: Project) => Promise<string | null>;
 }
 
 export class Sources {
   readonly #projects: Projects;
   readonly #openWorkspaces: () => readonly Workspace[];
+  readonly #branchPrefix: (project: Project) => Promise<string | null>;
 
   constructor(options: SourcesOptions) {
     this.#projects = options.projects;
     this.#openWorkspaces = options.openWorkspaces;
+    this.#branchPrefix = options.branchPrefix ?? (async () => null);
   }
 
   /**
@@ -162,7 +166,10 @@ export class Sources {
     return result;
   }
 
-  /** origin's branches, then local ones origin lacks; the Project's base branch first. */
+  /**
+   * origin's branches, then local ones origin lacks, the Project's base branch
+   * first; and the prefix of a branch Loom makes for it.
+   */
   async baseBranches(projectId: string): Promise<BaseBranches> {
     const project = this.#project(projectId);
     const { local, remote } = await refs(project.path);
@@ -172,7 +179,7 @@ export class Sources {
     ];
     const first = branches.findIndex((branch) => branch.name === project.baseBranch);
     if (first > 0) branches.unshift(...branches.splice(first, 1));
-    return { default: project.baseBranch, branches };
+    return { default: project.baseBranch, branches, prefix: await this.#branchPrefix(project) };
   }
 
   /** The item `number` names: a PR when it is one, else an issue; none when neither. */

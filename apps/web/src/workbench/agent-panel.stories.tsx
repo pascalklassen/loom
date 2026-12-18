@@ -186,6 +186,24 @@ export const SetupFailed = meta.story({
 });
 
 /**
+ * A Workspace made without a first message: no agent works in it yet, and it
+ * opens on the composer that starts its first thread.
+ */
+export const NoAgentYet = meta.story({
+  ...at({ projectId: "loom", workspaceId: workspace.id }),
+  beforeEach: () =>
+    seedWorkspaceStream({
+      workspace: { ...workspace, sessionId: null },
+      output: { setup: "", check: "" },
+      sessions: [],
+    }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/No agent works here yet/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  },
+});
+
+/**
  * A Chat waits on the person: its open Waiting point is answered from a card
  * pinned above the composer, outside the scrolling Transcript.
  */

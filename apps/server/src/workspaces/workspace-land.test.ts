@@ -368,6 +368,32 @@ test("a Workspace made from a PR works on the PR's branch, and lands by merging 
   expect(await git(repo, "rev-parse", "--verify", "fix-cart")).toMatch(/^[0-9a-f]{40}$/);
 });
 
+test("a Workspace made from a PR lands only by merging that PR, never locally", async () => {
+  const state = useFakeGh();
+  const source = await openPullRequest(state);
+  const created = workspaces.create({ projectId, source });
+  await poll(() => {
+    const workspace = workspaces.get(created.id)!;
+    return workspace.state === "open" ? workspace : undefined;
+  }, "the Workspace to open");
+  const before = await git(repo, "rev-parse", "main");
+
+  await expect(
+    workspaces.land(created.id, { route: "local", checkOverride: "No check." }),
+  ).rejects.toThrow("A PR's Workspace lands by merging its PR. Land it through the PR.");
+  expect(workspaces.get(created.id)).toMatchObject({ state: "open", landing: null });
+  expect(await git(repo, "rev-parse", "main")).toBe(before);
+});
+
+test("a PR from a fork is refused before its Workspace exists", async () => {
+  const state = useFakeGh();
+  const source = await openPullRequest(state, true);
+  await expect(workspaces.assertMakeable({ projectId, source })).rejects.toThrow(
+    "PRs from forks aren't supported yet",
+  );
+  expect(workspaces.list()).toEqual([]);
+});
+
 test("a Workspace made from a PR from a fork is refused", async () => {
   const state = useFakeGh();
   const source = await openPullRequest(state, true);

@@ -21,6 +21,7 @@ import { slugFrom, type Project, type WorkspaceRefusal } from "@loom/contract";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
 import type { Database } from "../db/database.ts";
+import { checkouts, fetchBranch, hasOrigin, originRef } from "../git/branches.ts";
 import { CommandError, runGit, runGitIn, type CallKind } from "../git/git-runner.ts";
 import { isInsideOrSame, pathKey } from "../paths.ts";
 import type { Projects } from "../projects/projects.ts";
@@ -34,7 +35,7 @@ export interface Worktree {
   id: string;
   projectId: string;
   path: string;
-  /** `loom/<slug>`. */
+  /** `<prefix>/<slug>` for a branch Loom made; the person's own keeps its name. */
   branch: string;
   baseBranch: string;
   /**
@@ -177,17 +178,11 @@ const runFromRow = (row: CommandRunRow): CommandRun => ({
   tree: row.tree,
 });
 
-/** Whether the repository has a remote called origin. */
-async function hasOrigin(repoPath: string): Promise<boolean> {
-  const { stdout } = await git(repoPath, ["remote"]);
-  return stdout.split(/\r?\n/).includes("origin");
-}
-
 /** Whether `branch` exists here, or on origin as last fetched: a later push or PR would collide. */
 async function branchTaken(repoPath: string, branch: string): Promise<boolean> {
   return (
     (await revParse(repoPath, `refs/heads/${branch}`)) !== null ||
-    (await revParse(repoPath, `refs/remotes/origin/${branch}`)) !== null
+    (await revParse(repoPath, originRef(branch))) !== null
   );
 }
 
@@ -234,6 +229,32 @@ export class Worktrees {
             projectId,
           );
     return rows.map(fromRow);
+  }
+
+  /**
+   * Refuses what `create` would refuse, before anything is made: a base branch
+   * that is nowhere, a new branch name that is invalid or taken, or a branch of
+   * the person's that doesn't exist or is checked out already.
+   */
+  async check(input: {
+    projectId: string;
+    baseBranch?: string;
+    branchName?: string;
+    existingBranch?: string;
+  }): Promise<void> {
+    const project = this.#project(input.projectId);
+    this.#checkedRoot(project);
+    const base = input.baseBranch ?? project.baseBranch;
+    const known =
+      (await revParse(project.path, `refs/heads/${base}`)) ??
+      (await revParse(project.path, originRef(base)));
+    if (!known) {
+      throw new WorktreeError("invalid", `${project.name} has no branch ${base} to start from`);
+    }
+    if (input.branchName !== undefined) await this.#requireFreeBranch(project, input.branchName);
+    if (input.existingBranch !== undefined) {
+      await this.#existingBranch(project, input.existingBranch);
+    }
   }
 
   /** The latest run of a kind in a Worktree. */
@@ -557,14 +578,10 @@ export class Worktrees {
     branch: string,
     notes: string[],
   ): Promise<{ baseRef: string; baseCommit: string }> {
-    const remote = `refs/remotes/origin/${branch}`;
+    const remote = originRef(branch);
     if (await hasOrigin(project.path)) {
       try {
-        await git(
-          project.path,
-          ["fetch", "--no-tags", "origin", `+refs/heads/${branch}:${remote}`],
-          "network",
-        );
+        await fetchBranch(project.path, branch);
       } catch (error) {
         const said = error instanceof CommandError ? error.stderr.trim() : String(error);
         if (!/couldn't find remote ref/i.test(said) && (await revParse(project.path, remote))) {
@@ -593,31 +610,20 @@ export class Worktrees {
     project: Project,
     branch: string,
   ): Promise<{ branch: string; tip: string; local: boolean }> {
-    const { stdout } = await git(project.path, ["worktree", "list", "--porcelain", "-z"]);
-    let path: string | null = null;
-    for (const field of stdout.split("\0")) {
-      if (field.startsWith("worktree ")) path = resolve(field.slice("worktree ".length));
-      if (field === `branch refs/heads/${branch}` && path) {
-        const where =
-          pathKey(path) === pathKey(resolve(project.path))
-            ? "the Main checkout"
-            : this.list(project.id).some((worktree) => pathKey(worktree.path) === pathKey(path!))
-              ? "another Workspace"
-              : path;
-        throw new WorktreeError("conflict", `${branch} is checked out in ${where}`);
-      }
+    const path = (await checkouts(project.path)).get(branch);
+    if (path) {
+      const where =
+        pathKey(path) === pathKey(resolve(project.path))
+          ? "the Main checkout"
+          : this.list(project.id).some((worktree) => pathKey(worktree.path) === pathKey(path))
+            ? "another Workspace"
+            : path;
+      throw new WorktreeError("conflict", `${branch} is checked out in ${where}`);
     }
     const local = await revParse(project.path, `refs/heads/${branch}`);
     if (local) return { branch, tip: local, local: true };
-    const remote = `refs/remotes/origin/${branch}`;
-    if (await hasOrigin(project.path)) {
-      await git(
-        project.path,
-        ["fetch", "--no-tags", "origin", `+refs/heads/${branch}:${remote}`],
-        "network",
-      ).catch(() => {});
-    }
-    const tip = await revParse(project.path, remote);
+    if (await hasOrigin(project.path)) await fetchBranch(project.path, branch).catch(() => {});
+    const tip = await revParse(project.path, originRef(branch));
     if (!tip) throw new WorktreeError("not-found", `There's no branch ${branch}`);
     return { branch, tip, local: false };
   }

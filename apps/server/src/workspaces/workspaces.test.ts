@@ -178,6 +178,24 @@ test("a Workspace made from an issue is named after it and keeps it as its Sourc
   expect(workspaces.get(created.id)!.source).toEqual(source);
 });
 
+test("a Workspace the server can't make is refused before it exists, saying why", async () => {
+  await runGit(["branch", "ada/taken"], { cwd: repo, kind: "write" });
+  await expect(
+    workspaces.assertMakeable({ projectId, name: "x", branchName: "ada/taken" }),
+  ).rejects.toThrow("There's already a branch ada/taken");
+  await expect(workspaces.assertMakeable({ projectId, branch: "main" })).rejects.toThrow(
+    "main is checked out in the Main checkout",
+  );
+  await expect(workspaces.assertMakeable({ projectId, branch: "nowhere" })).rejects.toThrow(
+    "There's no branch nowhere",
+  );
+  await expect(
+    workspaces.assertMakeable({ projectId, name: "x", baseBranch: "nope" }),
+  ).rejects.toThrow("shop has no branch nope to start from");
+  await expect(workspaces.assertMakeable({ projectId, name: "Fine" })).resolves.toBeUndefined();
+  expect(workspaces.list()).toEqual([]);
+});
+
 test("two workspaces run side by side in one Project without touching each other's files", async () => {
   const one = workspaces.create({
     projectId,

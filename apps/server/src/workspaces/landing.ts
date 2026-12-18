@@ -2,6 +2,7 @@
 // without a working tree and moved onto the base branch by fast-forward or
 // compare-and-swap, or merged through a GitHub pull request with `gh`.
 
+import { fetchBranch, originRef } from "../git/branches.ts";
 import { CommandError, runGh, runGitIn, type CallKind } from "../git/git-runner.ts";
 
 /** A landing that can't go ahead, with a message fit to show the person. */
@@ -28,7 +29,7 @@ export interface LandSpec {
   /** The Project's main checkout. */
   repoPath: string;
   worktreePath: string;
-  /** `loom/<slug>`. */
+  /** The Workspace's branch: one Loom made, or the person's or a PR's. */
   branch: string;
   baseBranch: string;
   /**
@@ -194,13 +195,9 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
  * local branch with commits of its own leave the local branch as it is.
  */
 async function catchUpWithOrigin(spec: LandSpec): Promise<void> {
-  const remote = `refs/remotes/origin/${spec.baseBranch}`;
+  const remote = originRef(spec.baseBranch);
   if (spec.startRef !== remote) return;
-  await git(
-    spec.repoPath,
-    ["fetch", "--no-tags", "origin", `+refs/heads/${spec.baseBranch}:${remote}`],
-    "network",
-  ).catch(() => {});
+  await fetchBranch(spec.repoPath, spec.baseBranch).catch(() => {});
   const remoteTip = await git(spec.repoPath, ["rev-parse", remote]);
   const localTip = await git(spec.repoPath, ["rev-parse", `refs/heads/${spec.baseBranch}`]);
   if (localTip !== remoteTip && (await isAncestor(spec.repoPath, localTip, remoteTip))) {
@@ -215,7 +212,7 @@ async function catchUpWithOrigin(spec: LandSpec): Promise<void> {
  * can have them.
  */
 async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
-  if (spec.startRef === `refs/remotes/origin/${spec.baseBranch}`) return;
+  if (spec.startRef === originRef(spec.baseBranch)) return;
   try {
     await git(spec.repoPath, ["fetch", "origin", spec.baseBranch], "network");
   } catch (error) {

@@ -8,7 +8,7 @@ import { openStores, type Stores } from "../db/stores.ts";
 import { runGit } from "../git/git-runner.ts";
 import { Projects } from "../projects/projects.ts";
 import { makeRepo } from "../testing/git-repo.ts";
-import { Sources } from "./workspace-sources.ts";
+import { CreateFromSearch } from "./create-from-search.ts";
 
 // Each test runs the fake gh, a Node process, a few times.
 vi.setConfig({ testTimeout: 30_000 });
@@ -20,7 +20,7 @@ let stores: Stores;
 let projects: Projects;
 let projectId: string;
 let open: Workspace[];
-let sources: Sources;
+let sources: CreateFromSearch;
 
 const git = (cwd: string, ...args: string[]) =>
   runGit(["-c", "user.name=T", "-c", "user.email=t@t.invalid", ...args], {
@@ -78,7 +78,11 @@ beforeEach(async () => {
   process.env.LOOM_FAKE_GH = fileURLToPath(new URL("../testing/fake-gh.ts", import.meta.url));
   process.env.LOOM_FAKE_GH_STATE = state;
   open = [];
-  sources = new Sources({ projects, openWorkspaces: () => open, branchPrefix: async () => "ada" });
+  sources = new CreateFromSearch({
+    projects,
+    workspacesNotEnded: () => open,
+    branchPrefix: async () => "ada",
+  });
 });
 afterEach(() => {
   delete process.env.LOOM_FAKE_GH;

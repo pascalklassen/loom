@@ -1,8 +1,8 @@
-// Sources: what a new Workspace can be made from. GitHub's issues and PRs are
-// read with `gh` in the Project's folder, so they are its repository's; the
-// Project's branches with git. Each says whether it can be picked: an issue
-// or PR an open Workspace already has, a PR from a fork, a branch checked out
-// somewhere already.
+// New Workspace's Create From: what a new Workspace can be made from. Its
+// Sources (GitHub's issues and PRs) are read with `gh` in the Project's
+// folder, so they are its repository's; the Project's branches with git. Each
+// says whether it can be picked: a Source a Workspace already has, a PR from
+// a fork, a branch checked out somewhere already.
 
 import { resolve } from "node:path";
 import type {
@@ -10,10 +10,11 @@ import type {
   BranchItem,
   Project,
   SourceItem,
-  SourceSearch,
-  SourceSearchInput,
+  CreateFromResults,
+  CreateFromQuery,
   Workspace,
 } from "@loom/contract";
+import { checkouts, originRef } from "../git/branches.ts";
 import { CommandError, runGh, runGit } from "../git/git-runner.ts";
 import { pathKey } from "../paths.ts";
 import type { Projects } from "../projects/projects.ts";
@@ -99,22 +100,22 @@ interface GhItem {
   isCrossRepository?: boolean;
 }
 
-export interface SourcesOptions {
+export interface CreateFromSearchOptions {
   projects: Projects;
   /** Every Workspace not closed or failed. */
-  openWorkspaces: () => readonly Workspace[];
+  workspacesNotEnded: () => readonly Workspace[];
   /** What goes before the slug of a branch Loom makes for the Project. None when absent. */
   branchPrefix?: (project: Project) => Promise<string | null>;
 }
 
-export class Sources {
+export class CreateFromSearch {
   readonly #projects: Projects;
-  readonly #openWorkspaces: () => readonly Workspace[];
+  readonly #workspacesNotEnded: () => readonly Workspace[];
   readonly #branchPrefix: (project: Project) => Promise<string | null>;
 
-  constructor(options: SourcesOptions) {
+  constructor(options: CreateFromSearchOptions) {
     this.#projects = options.projects;
-    this.#openWorkspaces = options.openWorkspaces;
+    this.#workspacesNotEnded = options.workspacesNotEnded;
     this.#branchPrefix = options.branchPrefix ?? (async () => null);
   }
 
@@ -123,12 +124,19 @@ export class Sources {
    * are wanted, and for everything once words are typed). A failing gh is
    * `githubError`; the branches still come.
    */
-  async search(input: SourceSearchInput): Promise<SourceSearch> {
+  async search(input: CreateFromQuery): Promise<CreateFromResults> {
     const project = this.#project(input.projectId);
     const query = input.query.trim();
     const reference = referenceIn(query);
-    const open = this.#openWorkspaces().filter((workspace) => workspace.projectId === project.id);
-    const result: SourceSearch = { items: [], branches: [], elsewhere: null, githubError: null };
+    const open = this.#workspacesNotEnded().filter(
+      (workspace) => workspace.projectId === project.id,
+    );
+    const result: CreateFromResults = {
+      items: [],
+      branches: [],
+      elsewhere: null,
+      githubError: null,
+    };
 
     if (input.among !== "branches") {
       try {
@@ -302,22 +310,7 @@ async function refs(repoPath: string): Promise<{ local: string[]; remote: string
   const remote: string[] = [];
   for (const ref of listed.split("\n").filter(Boolean)) {
     if (ref.startsWith("refs/heads/")) local.push(ref.slice("refs/heads/".length));
-    else if (ref !== "refs/remotes/origin/HEAD")
-      remote.push(ref.slice("refs/remotes/origin/".length));
+    else if (ref !== originRef("HEAD")) remote.push(ref.slice(originRef("").length));
   }
   return { local: local.toSorted(), remote: remote.toSorted() };
-}
-
-/** Each checked-out branch's folder. */
-async function checkouts(repoPath: string): Promise<Map<string, string>> {
-  const listed = await git(repoPath, ["worktree", "list", "--porcelain", "-z"]);
-  const found = new Map<string, string>();
-  let path: string | null = null;
-  for (const field of listed.split("\0")) {
-    if (field.startsWith("worktree ")) path = resolve(field.slice("worktree ".length));
-    if (field.startsWith("branch refs/heads/") && path) {
-      found.set(field.slice("branch refs/heads/".length), path);
-    }
-  }
-  return found;
 }

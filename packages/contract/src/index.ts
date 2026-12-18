@@ -47,6 +47,7 @@ export * from "./prompt-image.ts";
 export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";
+export * from "./title.ts";
 export * from "./workspace.ts";
 export * from "./workspace-lifecycle.ts";
 export * from "./host.ts";

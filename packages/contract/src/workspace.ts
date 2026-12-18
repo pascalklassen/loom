@@ -202,14 +202,14 @@ export type WorkspaceCreateInput = z.infer<typeof workspaceCreateInput>;
 export const workspaceRef = z.object({ workspaceId });
 
 /** What a new Workspace can be made from, as the person types it. */
-export const sourceSearchInput = z.object({
+export const createFromQuery = z.object({
   projectId,
   /** Words, `#123`, `123`, or a GitHub issue or PR URL. */
   query: z.string().max(2048),
   /** Everything, GitHub's issues and PRs only, or branches only. */
   among: z.enum(["all", "github", "branches"]),
 });
-export type SourceSearchInput = z.infer<typeof sourceSearchInput>;
+export type CreateFromQuery = z.infer<typeof createFromQuery>;
 
 export const sourceItem = workspaceSource.extend({
   /** A PR from another repository: a Workspace can't be made from it yet. */
@@ -234,7 +234,7 @@ export const branchItem = z.object({
 });
 export type BranchItem = z.infer<typeof branchItem>;
 
-export const sourceSearch = z.object({
+export const createFromResults = z.object({
   /** Open issues and PRs, newest first; or the one a number or URL names. */
   items: z.array(sourceItem),
   branches: z.array(branchItem),
@@ -243,7 +243,7 @@ export const sourceSearch = z.object({
   /** Why GitHub couldn't be searched, in words for the person. */
   githubError: z.string().nullable(),
 });
-export type SourceSearch = z.infer<typeof sourceSearch>;
+export type CreateFromResults = z.infer<typeof createFromResults>;
 
 export const baseBranches = z.object({
   /** The Project's base branch. */
@@ -354,9 +354,9 @@ export const workspaceContract = defineContract({
    * What a new Workspace can be made from: GitHub's issues and PRs (through
    * gh; a failure is `githubError`, not an error) and the Project's branches.
    */
-  searchSources: procedure({ permission: "read", callers: ["person"] })
-    .input(sourceSearchInput)
-    .output(sourceSearch),
+  createFrom: procedure({ permission: "read", callers: ["person"] })
+    .input(createFromQuery)
+    .output(createFromResults),
   /** The branches a new Workspace can start from. */
   baseBranches: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ projectId }))

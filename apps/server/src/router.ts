@@ -17,7 +17,7 @@ import type { Layouts } from "./layouts/layouts.ts";
 import type { Projects } from "./projects/projects.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
-import type { Sources } from "./workspaces/workspace-sources.ts";
+import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
 
@@ -41,7 +41,7 @@ export interface RouterDeps {
   settings: SettingsStore;
   workspaces: Workspaces;
   /** What a new Workspace can be made from. */
-  sources: Sources;
+  sources: CreateFromSearch;
   layouts: Layouts;
   files: CheckoutFiles;
   uploads: Uploads;
@@ -268,17 +268,18 @@ export function createRouter({
       subscribe: base.workspace.subscribe.handler(({ input, lastEventId, signal }) =>
         workspaces.follow(input.workspaceId, lastEventId, signal),
       ),
-      create: base.workspace.create.handler(async ({ input }) =>
-        workspaces.create({
+      create: base.workspace.create.handler(async ({ input }) => {
+        await workspaces.assertMakeable(input);
+        return workspaces.create({
           ...input,
           // A path names a file of the Main checkout: the Worktree doesn't exist yet.
           images: await files.promptImages({ projectId: input.projectId }, input.images ?? []),
-        }),
-      ),
+        });
+      }),
       retrySetup: base.workspace.retrySetup.handler(({ input }) =>
         workspaces.retrySetup(input.workspaceId),
       ),
-      searchSources: base.workspace.searchSources.handler(({ input }) => sources.search(input)),
+      createFrom: base.workspace.createFrom.handler(({ input }) => sources.search(input)),
       baseBranches: base.workspace.baseBranches.handler(({ input }) =>
         sources.baseBranches(input.projectId),
       ),

@@ -31,7 +31,13 @@ import type {
   WorkspaceRefusal,
   WorkspaceSource,
 } from "@loom/contract";
-import { workspaceActions, workspaceSession, workspaceStateFacts } from "@loom/contract";
+import {
+  workspaceActions,
+  workspaceSession,
+  workspaceStateFacts,
+  titleFrom,
+  workspaceTitle,
+} from "@loom/contract";
 import { AgentCallError, type AgentAdapter, type NamedImage } from "../agents/agent.ts";
 import type { Database } from "../db/database.ts";
 import { CommandError } from "../git/git-runner.ts";
@@ -44,7 +50,7 @@ import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
-import { titleFrom, type Sessions } from "../sessions/sessions.ts";
+import type { Sessions } from "../sessions/sessions.ts";
 import {
   WorktreeError,
   type CommandRun as WorktreeCommandRun,
@@ -55,7 +61,7 @@ import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
 import { checkoutRelative } from "../files/checkout-path.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
-import { pullRequestBranches } from "./workspace-sources.ts";
+import { pullRequestBranches } from "./create-from-search.ts";
 import { WorkspaceError, refused } from "./workspace-error.ts";
 import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
 import {
@@ -247,11 +253,7 @@ export class Workspaces {
     if (!this.#projects.get(input.projectId)) {
       throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
     }
-    const title =
-      input.name ??
-      input.source?.title ??
-      input.branch ??
-      (input.text ? titleFrom(input.text) : "");
+    const title = workspaceTitle(input);
     if (!title) {
       throw new WorkspaceError(
         "invalid",
@@ -338,6 +340,33 @@ export class Workspaces {
     }
     this.#inBackground(id, () => this.#setupThenStart(id));
     return this.#require(id);
+  }
+
+  /**
+   * Refuses a create that would fail once under way, so the person hears why
+   * before the Workspace exists: a PR from a fork, a base branch that is
+   * nowhere, a new branch name that is invalid or taken, or a branch of the
+   * person's (or the PR's) that is checked out already or doesn't exist.
+   */
+  async assertMakeable(input: Omit<WorkspaceCreateInput, "images">): Promise<void> {
+    const project = this.#projects.get(input.projectId);
+    if (!project) throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
+    const pr =
+      input.source?.kind === "pr"
+        ? await pullRequestBranches(project.path, input.source.number)
+        : null;
+    try {
+      await this.#worktrees.check({
+        projectId: project.id,
+        ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+        ...(input.branch ? { existingBranch: input.branch } : {}),
+        ...(input.branchName ? { branchName: input.branchName } : {}),
+        ...(pr ? { baseBranch: pr.base, existingBranch: pr.head } : {}),
+      });
+    } catch (error) {
+      if (error instanceof WorktreeError) throw new WorkspaceError(error.reason, error.message);
+      throw error;
+    }
   }
 
   /** Runs setup again after it failed. */
@@ -550,6 +579,13 @@ export class Workspaces {
   ): Promise<Workspace> {
     const row = this.#allow(id, "land");
     const source = sourceOf(row);
+    if (source?.kind === "pr" && input.route === "local") {
+      // Its change goes in with its PR, which a local landing would leave open.
+      throw new WorkspaceError(
+        "conflict",
+        "A PR's Workspace lands by merging its PR. Land it through the PR.",
+      );
+    }
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.get(row.project_id);
     if (!project) throw new WorkspaceError("not-found", `There's no Project ${row.project_id}`);

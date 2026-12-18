@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import {
   midTurn,
   providerHandle,
+  titleFrom,
   waitingPoint,
   type AgentEvent,
   type AnsweringClient,
@@ -120,18 +121,8 @@ export interface NewSession {
 /** What Resume tells an agent that was cut off. */
 export const resumeMessage = "Continue.";
 
-/**
- * The first line of a message, short enough for a sidebar: at most 80
- * characters, cut at a word when one ends late enough, never mid-word.
- */
-export function titleFrom(text: string): string {
-  const line = text.trim().split(/\r?\n/, 1)[0] ?? "";
-  if (line.length <= 80) return line;
-  const cut = line.slice(0, 79);
-  const space = cut.lastIndexOf(" ");
-  const kept = space >= 40 ? cut.slice(0, space) : cut;
-  return `${kept.replace(/[\s,;:.]+$/, "")}…`;
-}
+/** A Session's title, from its first message (the contract's, shared with clients). */
+export { titleFrom };
 
 /** What a Session holds while the server runs. */
 interface Runtime {

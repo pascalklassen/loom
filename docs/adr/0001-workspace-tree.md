@@ -6,7 +6,7 @@ The workspace tree lists Projects and, under each, its live Workspaces as two-li
 
 - **Sort by attention, busiest agent first.** Rejected. The "Needs you" pill and the inbox already point at urgent work, and an automatic sort needs an anti-jitter delay to stay usable.
 - **Keep the order per device.** Rejected. Loom is one person reaching the same Workspaces from a desktop and a phone, so an order that differs between them reads as a bug.
-- **Show the branch on the card's second line.** Rejected. A Workspace's branch is `loom/<slug>` and the slug comes from its title, so the line would repeat the title. Line 2 shows the state in words, the thread count and the Check result instead.
+- **Show the branch on the card's second line.** Rejected. A branch Loom makes is `<prefix>/<slug>` with the slug from the title (docs/adr/0002-new-workspace-from-a-source.md), so the line would mostly repeat the title; a Workspace made from an issue or a PR shows its Source's `#123` on the card instead. Line 2 shows the state in words, the thread count and the Check result instead.
 
 ## Consequences
 

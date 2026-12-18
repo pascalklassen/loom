@@ -42,6 +42,29 @@ export const publicOrigin = z.string().refine((text) => publicOriginProblem(text
   error: (issue) => publicOriginProblem(String(issue.input)) ?? "Not a public origin.",
 });
 
+/** One or more parts of a branch name, joined by `/`, as git takes them. */
+export const branchPrefixText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/,
+    "Letters, digits, `.`, `_`, `-` and `/` between parts",
+  )
+  .refine((text) => !text.includes("..") && !/(?:\.|\.lock)(?:\/|$)/.test(text), {
+    error: "A part can't end in `.` or `.lock`, or hold `..`",
+  });
+
+/** What goes before the slug of a branch Loom makes: `<prefix>/<slug>`. */
+export const branchPrefixSetting = z.discriminatedUnion("kind", [
+  /** The person's git username for the Project, resolved per Project; none if it has none. */
+  z.object({ kind: z.literal("git-username") }),
+  z.object({ kind: z.literal("custom"), prefix: branchPrefixText }),
+  z.object({ kind: z.literal("none") }),
+]);
+export type BranchPrefixSetting = z.infer<typeof branchPrefixSetting>;
+
 export const settings = z.object({
   theme: themePreference,
   /**
@@ -61,6 +84,8 @@ export const settings = z.object({
    * default, `<home>/loom/worktrees`.
    */
   worktreeRoot: z.string().min(1).nullable(),
+  /** What goes before the slug of a branch Loom makes. */
+  branchPrefix: branchPrefixSetting,
   /** The person has been through the first run's checklist. */
   firstRunDone: z.boolean(),
   /** The Worktree root Loom excluded from Windows Defender, as it can't always read the list back. */
@@ -83,6 +108,7 @@ export const defaultSettings: Settings = {
   projectOrder: [],
   workspaceOrder: {},
   worktreeRoot: null,
+  branchPrefix: { kind: "git-username" },
   firstRunDone: false,
   defenderExcludedRoot: null,
   publicOrigins: [],

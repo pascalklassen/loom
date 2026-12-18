@@ -38,6 +38,7 @@ import { createRouter, type RpcContext } from "./router.ts";
 import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
 import type { PathSource } from "./login-shell.ts";
 import { Ticker } from "./ticker.ts";
+import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
 import {
   installFiles,
@@ -145,7 +146,13 @@ async function startClaimed(
     publicOrigins[0] ?? options.extraOrigins?.[0] ?? `http://127.0.0.1:${port}`;
   const worktreeRoot = () =>
     settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot();
-  const worktrees = new Worktrees({ db: stores.db, projects, root: worktreeRoot });
+  const ghLogin = ghLoginOnce();
+  const worktrees = new Worktrees({
+    db: stores.db,
+    projects,
+    root: worktreeRoot,
+    branchPrefix: (project) => branchPrefix(project.path, settings.read().branchPrefix, ghLogin),
+  });
   const doctor = new Doctor({
     worktreeRoot,
     projects: () => projects.list(),

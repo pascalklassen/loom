@@ -711,9 +711,8 @@ function tabChip(panel: IDockviewPanel, router: ActionContext["router"]) {
   return tabChipOf(params, queryClient, workspaceIdIn(router));
 }
 
-/** The Project the router's place is in, or null nowhere. */
 /** Where New Workspace opens: the Project the person is at, or else their first. */
-function newWorkspaceProject(router: ActionContext["router"]): string | null {
+export function newWorkspaceProject(router: ActionContext["router"]): string | null {
   const here = projectIdIn(router);
   if (here) return here;
   const projects = router.options.context.queryClient.getQueryData<Project[]>(
@@ -722,6 +721,7 @@ function newWorkspaceProject(router: ActionContext["router"]): string | null {
   return projects?.[0]?.id ?? null;
 }
 
+/** The Project the router's place is in, or null nowhere. */
 function projectIdIn(router: ActionContext["router"]): string | null {
   for (const match of router.state.matches) {
     const { projectId } = match.params as { projectId?: string };

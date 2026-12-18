@@ -27,6 +27,9 @@ const buttonVariants = cva(
         // panel's Threads (apps/web/src/workbench/agent-panel.tsx).
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
+        // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
+        // with role="tab": the selected one is marked by a line underneath.
+        tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-[inset_0_-2px_0_var(--ring)]",
         // The phone's panel switcher (apps/web/src/workbench/phone-workbench.tsx):
         // icon over label; the panel showing is marked by a line on top.
         switcher:

@@ -1,10 +1,16 @@
 // New Workspace's left pane: what the Workspace is made from. Four tabs
-// (anything, GitHub, a branch, a name), the base branch it starts from, a
+// (anything, GitHub, branches, a name), the base branch it starts from, a
 // search field, and the results always listed under it: a name, issues and
 // PRs, branches, emoji for a `:shortcode`. A result that can't be picked says
-// why, or opens what already holds it.
+// why, or opens the Workspace that holds it.
 
-import type { BaseBranches, BranchItem, SourceItem, SourceSearch } from "@loom/contract";
+import {
+  itemReference,
+  type BaseBranches,
+  type BranchItem,
+  type CreateFromResults,
+  type SourceItem,
+} from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   Command,
@@ -19,6 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
@@ -34,22 +41,32 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
 import { orpc } from "../rpc/client.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { emoji, emojiFor, typedShortcode, withEmoji } from "./emoji.ts";
-import type { CreateFromTab, NewWorkspaceDraft, Picked } from "./new-workspace-store.ts";
+import {
+  isPullRequest,
+  type CreateFromTab,
+  type NewWorkspaceDraft,
+  type Picked,
+} from "./new-workspace-store.ts";
 
 const tabs: readonly { key: CreateFromTab; label: string; icon: typeof Sparkles }[] = [
-  { key: "smart", label: "Anything", icon: Sparkles },
+  { key: "anything", label: "Anything", icon: Sparkles },
   { key: "github", label: "GitHub issues and PRs", icon: GitPullRequest },
-  { key: "branch", label: "Branches", icon: GitBranch },
+  { key: "branches", label: "Branches", icon: GitBranch },
   { key: "name", label: "A name", icon: Type },
 ];
 
 const placeholders: Record<CreateFromTab, string> = {
-  smart: "A name, #123, a branch or a GitHub URL",
+  anything: "A name, #123, a branch or a GitHub URL",
   github: "Search issues and PRs, or #123",
-  branch: "Search branches",
+  branches: "Search branches",
   name: "The Workspace's name",
 };
+
+/** A row's detail, muted, and as strong as the row while it is highlighted. */
+const rowDetail =
+  "text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground";
 
 /** Waits until the person stops typing for `ms`. */
 function useSettled<T>(value: T, ms: number): T {
@@ -61,8 +78,14 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
-/** Whether `query` names one item: `#12`, `12`, or a URL. */
-const namesOne = (query: string) => /^#?\d+$/.test(query) || /^https?:\/\//.test(query);
+/** The base branches and the branch prefix: also what a new branch name may not take. */
+export function useBaseBranches(projectId: string): BaseBranches | undefined {
+  return useQuery({
+    ...orpc.workspace.baseBranches.queryOptions({ input: { projectId } }),
+    // Fresh each time New Workspace opens: a branch made meanwhile is taken.
+    refetchOnMount: "always",
+  }).data;
+}
 
 export interface CreateFromProps {
   projectId: string;
@@ -70,6 +93,8 @@ export interface CreateFromProps {
   update: (patch: Partial<NewWorkspaceDraft>) => void;
   /** An issue, PR or branch was picked. */
   onPick: (picked: Picked) => void;
+  /** What was picked is put back. */
+  onUnpick: () => void;
   /** Opens the open Workspace that holds a result. */
   onOpenWorkspace: (workspaceId: string) => void;
   /** The titles of open Workspaces, by id, for "Open <title>". */
@@ -88,26 +113,29 @@ export function CreateFrom(props: CreateFromProps) {
   const typed = isName ? draft.name : draft.query;
   const settled = useSettled(draft.query.trim(), 200);
   const search = useQuery({
-    ...orpc.workspace.searchSources.queryOptions({
+    ...orpc.workspace.createFrom.queryOptions({
       input: {
         projectId,
         query: settled,
-        among: draft.tab === "branch" ? "branches" : draft.tab === "github" ? "github" : "all",
+        among: draft.tab === "branches" ? "branches" : draft.tab === "github" ? "github" : "all",
       },
     }),
     enabled: !isName,
     staleTime: 30_000,
     placeholderData: keepPreviousData,
   });
-  const found: SourceSearch | undefined = isName ? undefined : search.data;
-  const searching = !isName && (search.isFetching || settled !== draft.query.trim());
+  const found: CreateFromResults | undefined = isName ? undefined : search.data;
+  const searching = useAfter(
+    !isName && (search.isFetching || settled !== draft.query.trim()),
+    spinnerAfterMs,
+  );
 
   const shortcode = typedShortcode(typed);
   const emojiRows = shortcode ? emojiFor(shortcode) : [];
   const offerName =
-    (draft.tab === "smart" || isName) &&
+    (draft.tab === "anything" || isName) &&
     typed.trim() !== "" &&
-    !namesOne(typed.trim()) &&
+    itemReference(typed.trim()) === null &&
     !shortcode;
   const setTyped = (text: string) => update(isName ? { name: text } : { query: text });
   const rows =
@@ -116,8 +144,19 @@ export function CreateFrom(props: CreateFromProps) {
     (found ? found.items.length + found.branches.length + (found.elsewhere ? 1 : 0) : 0);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" || event.ctrlKey || event.metaKey) return;
-    if (rows === 0) {
+    const picked = draft.picked;
+    // Backspace in an empty field puts back what was picked; Alt+Enter opens it on GitHub.
+    if (event.key === "Backspace" && typed === "" && picked) {
+      event.preventDefault();
+      props.onUnpick();
+      return;
+    }
+    if (event.key === "Enter" && event.altKey && picked?.kind === "source") {
+      event.preventDefault();
+      window.open(picked.source.url, "_blank", "noopener");
+      return;
+    }
+    if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && rows === 0) {
       event.preventDefault();
       props.next.current?.focus();
     }
@@ -128,9 +167,11 @@ export function CreateFrom(props: CreateFromProps) {
       <div className="flex items-center gap-2">
         <div role="tablist" aria-label="Create from" className="flex gap-0.5">
           {tabs.map(({ key, label, icon: Icon }) => (
-            <button
+            <Button
               key={key}
               type="button"
+              variant="tab"
+              size="icon-thumb"
               role="tab"
               aria-selected={draft.tab === key}
               aria-label={label}
@@ -139,14 +180,13 @@ export function CreateFrom(props: CreateFromProps) {
                 update({ tab: key });
                 props.inputRef.current?.focus();
               }}
-              className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:text-strong aria-selected:shadow-[inset_0_-2px_0_var(--ring)] pointer-coarse:size-11"
             >
-              <Icon className="size-3.5" />
-            </button>
+              <Icon />
+            </Button>
           ))}
         </div>
         <span className="flex-1" />
-        {draft.picked?.kind === "source" && draft.picked.source.kind === "pr" ? (
+        {isPullRequest(draft.picked) ? (
           <span className="text-2xs text-muted-foreground">Starts from the PR's branch</span>
         ) : (
           <BaseBranchPicker
@@ -158,13 +198,11 @@ export function CreateFrom(props: CreateFromProps) {
       </div>
 
       <Command shouldFilter={false} label="Create from results" loop>
-        <div className="flex h-8 items-center gap-2 rounded-lg border border-input px-2 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-          {searching ? (
-            <LoaderCircle aria-hidden className="size-4 animate-spin text-muted-foreground" />
-          ) : (
-            <Search aria-hidden className="size-4 text-muted-foreground" />
-          )}
-          <input
+        <InputGroup>
+          <InputGroupAddon>
+            {searching ? <LoaderCircle className="animate-spin" /> : <Search />}
+          </InputGroupAddon>
+          <InputGroupInput
             ref={props.inputRef}
             // The dialog opens on what to make it from.
             autoFocus
@@ -173,16 +211,17 @@ export function CreateFrom(props: CreateFromProps) {
             placeholder={placeholders[draft.tab]}
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={onKeyDown}
-            className="min-w-0 flex-1 bg-transparent text-row outline-none placeholder:text-muted-foreground"
           />
-          {(draft.tab === "smart" || isName) && (
-            <EmojiButton
-              onPick={(char) =>
-                setTyped(`${typed}${typed && !typed.endsWith(" ") ? " " : ""}${char}`)
-              }
-            />
+          {(draft.tab === "anything" || isName) && (
+            <InputGroupAddon align="inline-end">
+              <EmojiButton
+                onPick={(char) =>
+                  setTyped(`${typed}${typed && !typed.endsWith(" ") ? " " : ""}${char}`)
+                }
+              />
+            </InputGroupAddon>
           )}
-        </div>
+        </InputGroup>
         {/* The results scroll here, a Tab stop, so they scroll from the keyboard too: cmdk keeps its list out of the Tab order. */}
         <div
           tabIndex={0}
@@ -200,9 +239,7 @@ export function CreateFrom(props: CreateFromProps) {
                     onSelect={() => setTyped(withEmoji(typed, each.char))}
                   >
                     <span aria-hidden>{each.char}</span>
-                    <span className="text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-                      :{each.code}:
-                    </span>
+                    <span className={rowDetail}>:{each.code}:</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -235,7 +272,7 @@ export function CreateFrom(props: CreateFromProps) {
             )}
             {!isName && found && !searching && (
               <CommandEmpty>
-                {draft.tab === "branch" ? "No branch matches." : "Nothing matches."}
+                {draft.tab === "branches" ? "No branch matches." : "Nothing matches."}
               </CommandEmpty>
             )}
           </CommandList>
@@ -278,20 +315,10 @@ function SourceRow({
       }}
     >
       <Icon aria-label={item.kind === "pr" ? "PR" : "Issue"} />
-      <span className="text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-        #{item.number}
-      </span>
+      <span className={rowDetail}>#{item.number}</span>
       <span className="min-w-0 flex-1 truncate">{item.title}</span>
-      {item.fromFork && (
-        <span className="text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-          From a fork
-        </span>
-      )}
-      {holder && (
-        <span className="truncate text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-          Open {holder}
-        </span>
-      )}
+      {item.fromFork && <span className={rowDetail}>From a fork</span>}
+      {holder && <span className={`truncate ${rowDetail}`}>Open {holder}</span>}
     </CommandItem>
   );
 }
@@ -318,26 +345,14 @@ function BranchRow({
     >
       <GitBranch aria-hidden />
       <span className="min-w-0 flex-1 truncate font-mono">{branch.name}</span>
-      {branch.remoteOnly && !where && (
-        <span className="text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-          origin
-        </span>
-      )}
-      {where?.kind === "main" && (
-        <span className="text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-          In the Main checkout
-        </span>
-      )}
+      {branch.remoteOnly && !where && <span className={rowDetail}>origin</span>}
+      {where?.kind === "main" && <span className={rowDetail}>In the Main checkout</span>}
       {where?.kind === "elsewhere" && (
-        <span className="truncate text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-          Checked out elsewhere
+        <span title={where.path} className={`max-w-48 truncate ${rowDetail}`}>
+          Checked out in {where.path}
         </span>
       )}
-      {holder && (
-        <span className="truncate text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-          Open {holder}
-        </span>
-      )}
+      {holder && <span className={`truncate ${rowDetail}`}>Open {holder}</span>}
     </CommandItem>
   );
 }
@@ -346,7 +361,7 @@ function Elsewhere({
   elsewhere,
   onSwitchProject,
   projectNames,
-}: { elsewhere: NonNullable<SourceSearch["elsewhere"]> } & CreateFromProps) {
+}: { elsewhere: NonNullable<CreateFromResults["elsewhere"]> } & CreateFromProps) {
   const name = elsewhere.projectId ? projectNames.get(elsewhere.projectId) : undefined;
   return (
     <CommandGroup>
@@ -376,10 +391,7 @@ function BaseBranchPicker({
   value: string | null;
   onChange: (branch: string | null) => void;
 }) {
-  const bases = useQuery({
-    ...orpc.workspace.baseBranches.queryOptions({ input: { projectId } }),
-    staleTime: 30_000,
-  }).data;
+  const bases = useBaseBranches(projectId);
   const current = value ?? bases?.default;
   const shown = current ? refName(bases, current) : "…";
   return (
@@ -420,7 +432,7 @@ function EmojiButton({ onPick }: { onPick: (char: string) => void }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-xs"
+          size="icon-xs-thumb"
           aria-label="Add an emoji"
           title="Add an emoji (or type :)"
         >

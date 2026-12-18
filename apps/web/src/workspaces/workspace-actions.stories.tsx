@@ -1,6 +1,6 @@
 import type { CommandRun, Project, Session, Workspace } from "@loom/contract";
 import { useQueryClient } from "@tanstack/react-query";
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -96,6 +96,31 @@ export const Open = meta.story({
     await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: "Run again" })).toBeEnabled();
     await expect(canvas.getByTestId("check-state")).toHaveTextContent("Check passed");
+  },
+});
+
+/** A PR's Workspace lands only by merging its PR: Land offers no local merge. */
+export const LandingAPullRequestsWorkspace = meta.story({
+  args: {
+    workspace: workspace({
+      check: run("check", "passed"),
+      source: {
+        kind: "pr",
+        number: 14,
+        title: "Fix the login redirect",
+        url: "https://github.com/pascalklassen/loom-reimagined/pull/14",
+      },
+    }),
+    session: idle,
+  },
+  decorators: withCheck,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Land" }));
+    const dialog = within(
+      await within(canvasElement.ownerDocument.body).findByRole("dialog", { name: "Land on main" }),
+    );
+    await expect(dialog.getByText(/Squash-merges PR #14 on GitHub/)).toBeVisible();
+    await expect(dialog.queryByRole("radio", { name: /Merge here/ })).not.toBeInTheDocument();
   },
 });
 

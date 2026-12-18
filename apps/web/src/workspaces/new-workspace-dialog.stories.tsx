@@ -1,4 +1,4 @@
-import type { BaseBranches, SourceSearch, SourceSearchInput, Workspace } from "@loom/contract";
+import type { BaseBranches, CreateFromResults, CreateFromQuery, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
@@ -53,7 +53,7 @@ const bases: BaseBranches = {
   prefix: "pascalklassen",
 };
 
-const recent: SourceSearch = {
+const recent: CreateFromResults = {
   items: [
     {
       kind: "pr",
@@ -85,7 +85,7 @@ const recent: SourceSearch = {
   githubError: null,
 };
 
-const login: SourceSearch = {
+const login: CreateFromResults = {
   items: [
     {
       kind: "pr",
@@ -130,11 +130,11 @@ const login: SourceSearch = {
 
 function seedSearch(
   queryClient: QueryClient,
-  input: Omit<SourceSearchInput, "projectId">,
-  answer: SourceSearch,
+  input: Omit<CreateFromQuery, "projectId">,
+  answer: CreateFromResults,
 ) {
   queryClient.setQueryData(
-    orpc.workspace.searchSources.queryKey({ input: { projectId: "loom", ...input } }),
+    orpc.workspace.createFrom.queryKey({ input: { projectId: "loom", ...input } }),
     answer,
   );
 }
@@ -305,6 +305,68 @@ export const ANameWithAnEmoji = meta.story({
     await userEvent.click(await dialog.findByRole("option", { name: /:bug:/ }));
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Fix login 🐛");
     await expect(dialog.getByText("pascalklassen/fix-login")).toBeVisible();
+  },
+});
+
+/** A PR picked works on the PR's own branch, from the PR's base: no base branch to choose, no branch to name. */
+export const PickingAPullRequest = meta.story({
+  beforeEach: withData({ query: "login" }),
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    await userEvent.click(
+      await dialog.findByRole("option", { name: /#14 Fix the login redirect/ }),
+    );
+    await expect(dialog.getByText("Starts from the PR's branch")).toBeVisible();
+    await expect(dialog.getByText("The PR's own branch")).toBeVisible();
+    await expect(dialog.queryByRole("button", { name: /^Base branch/ })).not.toBeInTheDocument();
+  },
+});
+
+/** A name whose branch exists already gets the `-2` the server will give it. */
+export const ATakenBranchName = meta.story({
+  beforeEach: withData({ name: "Login tests" }),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(await dialog.findByText("pascalklassen/login-tests-2")).toBeVisible();
+  },
+});
+
+/** Removing what was picked keeps a name the person typed; Backspace in the empty field removes it too. */
+export const RemovingThePick = meta.story({
+  beforeEach: withData({ query: "login" }),
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
+    const name = dialog.getByRole("textbox", { name: "Name" });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Safari login");
+    await userEvent.click(dialog.getByRole("button", { name: "Remove #12 Login fails on Safari" }));
+    await expect(name).toHaveValue("Safari login");
+
+    await userEvent.type(dialog.getByRole("textbox", { name: "Create from" }), "login");
+    await userEvent.click(await dialog.findByRole("option", { name: /login-rework/ }));
+    await userEvent.click(dialog.getByRole("textbox", { name: "Create from" }));
+    await userEvent.keyboard("{Backspace}");
+    await expect(
+      dialog.queryByRole("button", { name: "Remove login-rework" }),
+    ).not.toBeInTheDocument();
+  },
+});
+
+/** The first Session's model and permissions sit under the first message. */
+export const HowTheAgentWorks = meta.story({
+  beforeEach: withData({ name: "Fix login" }),
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    await userEvent.click(dialog.getByRole("button", { name: "Permissions: Ask first" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Accept edits" }));
+    await expect(dialog.getByRole("button", { name: "Permissions: Accept edits" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Model: Default model" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Create more" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   },
 });
 

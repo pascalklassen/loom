@@ -1,6 +1,7 @@
 // Mod+K (Relay's palette): every place, the files and changes of the checkout
 // the person is in, the panels, and every workbench command, searchable.
 
+import { itemReference } from "@loom/contract";
 import { Kbd } from "@loom/ui/components/kbd";
 import {
   Command,
@@ -15,7 +16,13 @@ import {
 import { useParams, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { type Action, actionGroups, actions } from "../keyboard/actions.ts";
+import {
+  type Action,
+  actionById,
+  actionGroups,
+  actions,
+  newWorkspaceProject,
+} from "../keyboard/actions.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
 import { useSessions } from "../chats/sessions-query.ts";
@@ -28,7 +35,6 @@ import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { useLayoutCommands } from "../workbench/layout-commands.ts";
 import { useNamedLayouts } from "../workbench/layout-query.ts";
 import { openPanelHere, openTab } from "../workbench/open-tab.ts";
-import { useTreeStore } from "../workbench/tree-store.ts";
 import { fileTabOf, panelId, panelTitle } from "../workbench/panel-kinds.ts";
 import type { WorkbenchPlace } from "../workbench/place.ts";
 import { usePaletteStore } from "./palette-store.ts";
@@ -116,19 +122,19 @@ export function CommandPalette() {
             ))}
           </CommandGroup>
           {/* `#123` or an issue's or PR's URL: a Workspace can be made from it. */}
-          {open && namesAnItem(search.trim()) && (params.projectId ?? projects[0]?.id) && (
+          {open && namesAnItem(search.trim()) && newWorkspaceProject(router) && (
             <CommandGroup heading="Workspaces">
               <CommandItem
                 value={`New Workspace from ${search.trim()}`}
                 keywords={[search.trim()]}
                 onSelect={() =>
                   choose(() => {
-                    const projectId = (params.projectId ?? projects[0]?.id)!;
+                    // The draft of the Project New Workspace opens in, then New Workspace itself.
+                    const projectId = newWorkspaceProject(router)!;
                     useNewWorkspaceStore
                       .getState()
-                      .update(projectId, { tab: "smart", query: search.trim(), picked: null });
-                    openPanelHere(router, "workspaces");
-                    useTreeStore.getState().setStartingIn(projectId);
+                      .update(projectId, { tab: "anything", query: search.trim(), picked: null });
+                    actionById("workspace.new")?.run({ router });
                   })
                 }
               >
@@ -179,12 +185,9 @@ export function CommandPalette() {
 
 const noOverrides: Keybindings = {};
 
-/** Whether the search names a GitHub issue or PR: `#123`, or its URL. */
+/** Whether the search names a GitHub issue or PR: `#123`, or its URL; a bare number may be a file's. */
 function namesAnItem(search: string): boolean {
-  return (
-    /^#\d+$/.test(search) ||
-    /^https?:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/(?:issues|pull)\/\d+/.test(search)
-  );
+  return itemReference(search) !== null && !/^\d+$/.test(search);
 }
 
 /**

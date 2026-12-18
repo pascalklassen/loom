@@ -5,6 +5,7 @@
 // a fork, a branch checked out somewhere already.
 
 import { resolve } from "node:path";
+import { itemReference } from "@loom/contract";
 import type {
   BaseBranches,
   BranchItem,
@@ -71,28 +72,6 @@ export async function pullRequestBranches(
   return { head: pr.headRefName, base: pr.baseRefName };
 }
 
-/** What the person typed names one item: by its number, or by its URL. */
-type Reference =
-  | { number: number }
-  | { number: number; kind: SourceItem["kind"]; repo: string }
-  | null;
-
-function referenceIn(query: string): Reference {
-  const number = /^#?(\d+)$/.exec(query);
-  if (number) return { number: Number(number[1]) };
-  const url = /^https?:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/(issues|pull)\/(\d+)(?:[/?#]\S*)?$/.exec(
-    query,
-  );
-  if (url) {
-    return {
-      repo: url[1]!,
-      kind: url[2] === "pull" ? "pr" : "issue",
-      number: Number(url[3]),
-    };
-  }
-  return null;
-}
-
 interface GhItem {
   number: number;
   title: string;
@@ -127,7 +106,7 @@ export class CreateFromSearch {
   async search(input: CreateFromQuery): Promise<CreateFromResults> {
     const project = this.#project(input.projectId);
     const query = input.query.trim();
-    const reference = referenceIn(query);
+    const reference = itemReference(query);
     const open = this.#workspacesNotEnded().filter(
       (workspace) => workspace.projectId === project.id,
     );

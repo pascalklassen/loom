@@ -50,7 +50,7 @@ export function BranchPrefixField({
         ? parsed.success
           ? branchNameFor(parsed.data, example)
           : null
-        : resolved !== undefined
+        : resolved !== undefined && setting.kind === "git-username"
           ? branchNameFor(resolved, example)
           : null;
   const next: BranchPrefixSetting | null =
@@ -107,8 +107,15 @@ export function BranchPrefixField({
         </p>
       )}
       <p className="text-2xs text-muted-foreground">
-        New Workspaces get a branch named <span className="font-mono">{preview ?? "…"}</span> for “
-        {example}”.{" "}
+        {preview ? (
+          <>
+            A Workspace called “{example}”
+            {kind === "git-username" && first ? ` in ${first.name}` : ""} gets a branch named{" "}
+            <span className="font-mono">{preview}</span>.{" "}
+          </>
+        ) : (
+          <>A Workspace's branch starts with your git username, once saved. </>
+        )}
         {kind === "git-username" &&
           "The username is each Project's: its git config, else your gh login, else user.name."}
       </p>

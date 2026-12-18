@@ -33,6 +33,7 @@ import { serveImage } from "./files/image-route.ts";
 import { Uploads } from "./files/uploads.ts";
 import { Layouts } from "./layouts/layouts.ts";
 import { Doctor } from "./doctor/doctor.ts";
+import { Sources } from "./workspaces/workspace-sources.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
@@ -166,6 +167,11 @@ async function startClaimed(
   const agent = createAgentAdapter(options.agent ?? "claude");
   const sessions = new Sessions({ db: stores.db, projects, adapter: agent });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent });
+  const sources = new Sources({
+    projects,
+    openWorkspaces: () =>
+      workspaces.list().filter((workspace) => !workspaceStateFacts[workspace.state].ended),
+  });
   const layouts = new Layouts({ db: stores.db, hasWorkspace: (id) => !!workspaces.get(id) });
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
@@ -197,6 +203,7 @@ async function startClaimed(
     sessions,
     settings,
     workspaces,
+    sources,
     layouts,
     files,
     uploads,

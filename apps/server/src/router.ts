@@ -17,6 +17,7 @@ import type { Layouts } from "./layouts/layouts.ts";
 import type { Projects } from "./projects/projects.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
+import type { Sources } from "./workspaces/workspace-sources.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
 
@@ -39,6 +40,8 @@ export interface RouterDeps {
   sessions: Sessions;
   settings: SettingsStore;
   workspaces: Workspaces;
+  /** What a new Workspace can be made from. */
+  sources: Sources;
   layouts: Layouts;
   files: CheckoutFiles;
   uploads: Uploads;
@@ -73,6 +76,7 @@ export function createRouter({
   sessions,
   settings,
   workspaces,
+  sources,
   layouts,
   files,
   uploads,
@@ -273,6 +277,10 @@ export function createRouter({
       ),
       retrySetup: base.workspace.retrySetup.handler(({ input }) =>
         workspaces.retrySetup(input.workspaceId),
+      ),
+      searchSources: base.workspace.searchSources.handler(({ input }) => sources.search(input)),
+      baseBranches: base.workspace.baseBranches.handler(({ input }) =>
+        sources.baseBranches(input.projectId),
       ),
       runSetup: base.workspace.runSetup.handler(({ input }) =>
         workspaces.runSetup(input.workspaceId),

@@ -201,6 +201,58 @@ export type WorkspaceCreateInput = z.infer<typeof workspaceCreateInput>;
 
 export const workspaceRef = z.object({ workspaceId });
 
+/** What a new Workspace can be made from, as the person types it. */
+export const sourceSearchInput = z.object({
+  projectId,
+  /** Words, `#123`, `123`, or a GitHub issue or PR URL. */
+  query: z.string().max(2048),
+  /** Everything, GitHub's issues and PRs only, or branches only. */
+  among: z.enum(["all", "github", "branches"]),
+});
+export type SourceSearchInput = z.infer<typeof sourceSearchInput>;
+
+export const sourceItem = workspaceSource.extend({
+  /** A PR from another repository: a Workspace can't be made from it yet. */
+  fromFork: z.boolean(),
+  /** An open Workspace already made from it. */
+  workspaceId: workspaceId.nullable(),
+});
+export type SourceItem = z.infer<typeof sourceItem>;
+
+export const branchItem = z.object({
+  name: z.string(),
+  /** Only origin has it; checking it out makes the local branch from origin's. */
+  remoteOnly: z.boolean(),
+  /** Where it is checked out, so it can't be picked: git checks a branch out in one place. */
+  checkedOut: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("main") }),
+      z.object({ kind: z.literal("workspace"), workspaceId }),
+      z.object({ kind: z.literal("elsewhere"), path: z.string() }),
+    ])
+    .nullable(),
+});
+export type BranchItem = z.infer<typeof branchItem>;
+
+export const sourceSearch = z.object({
+  /** Open issues and PRs, newest first; or the one a number or URL names. */
+  items: z.array(sourceItem),
+  branches: z.array(branchItem),
+  /** A URL of another repository: the Project that holds it, if any. */
+  elsewhere: z.object({ repo: z.string(), projectId: projectId.nullable() }).nullable(),
+  /** Why GitHub couldn't be searched, in words for the person. */
+  githubError: z.string().nullable(),
+});
+export type SourceSearch = z.infer<typeof sourceSearch>;
+
+export const baseBranches = z.object({
+  /** The Project's base branch. */
+  default: z.string(),
+  /** origin's branches, then local ones origin lacks; the Project's first. */
+  branches: z.array(z.object({ name: z.string(), remote: z.boolean() })),
+});
+export type BaseBranches = z.infer<typeof baseBranches>;
+
 /** A new thread: another Session in the workspace's Worktree, with its first message. */
 export const workspaceStartSessionInput = z.object({
   workspaceId,
@@ -296,6 +348,17 @@ export const workspaceContract = defineContract({
   retrySetup: procedure({ permission: "operate", callers: ["person"] })
     .input(workspaceRef)
     .output(workspace),
+  /**
+   * What a new Workspace can be made from: GitHub's issues and PRs (through
+   * gh; a failure is `githubError`, not an error) and the Project's branches.
+   */
+  searchSources: procedure({ permission: "read", callers: ["person"] })
+    .input(sourceSearchInput)
+    .output(sourceSearch),
+  /** The branches a new Workspace can start from. */
+  baseBranches: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ projectId }))
+    .output(baseBranches),
   /**
    * Runs the Project's setup in an open Workspace, again or for the first
    * time. CONFLICT when the Project has no setup command.

@@ -9,10 +9,30 @@
 //   pr create --head <b> --base <b> --title <t> --body <x>
 //   pr view <number|branch> --json <fields>  (also headRefName, baseRefName, isCrossRepository)
 //   pr merge <number> --squash --match-head-commit <sha> --subject <t>
+//   pr list --search <words> --state open --limit <n> --json <fields>
+//   issue list --search <words> --state open --limit <n> --json <fields>
+//   issue view <number> --json <fields>
+//   repo view --json nameWithOwner
+//
+// The state file holds the PRs as a list, or `{ prs, issues, repo }`: open
+// issues, and the repository's `owner/name` (loom/shop when absent).
 
 import { existsSync, readFileSync } from "node:fs";
 import { writeFileAtomic } from "../atomic-file.ts";
 import { runGit } from "../git/git-runner.ts";
+
+interface Issue {
+  number: number;
+  url: string;
+  title: string;
+  state: "open" | "closed";
+}
+
+interface State {
+  prs: PullRequest[];
+  issues?: Issue[];
+  repo?: string;
+}
 
 interface PullRequest {
   number: number;
@@ -29,13 +49,13 @@ interface PullRequest {
 
 const statePath = process.env.LOOM_FAKE_GH_STATE;
 if (!statePath) fail("LOOM_FAKE_GH_STATE isn't set");
-const prs: PullRequest[] = existsSync(statePath)
-  ? (JSON.parse(readFileSync(statePath, "utf8")) as PullRequest[])
-  : [];
-const save = () => writeFileAtomic(statePath, JSON.stringify(prs, null, 2));
+const stored: unknown = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : [];
+const state: State = Array.isArray(stored) ? { prs: stored as PullRequest[] } : (stored as State);
+const prs = state.prs;
+const save = () =>
+  writeFileAtomic(statePath, JSON.stringify(Array.isArray(stored) ? prs : state, null, 2));
 
 const [noun, verb, ...rest] = process.argv.slice(2);
-if (noun !== "pr") fail(`fake gh knows only "pr", not ${noun}`);
 const flag = (name: string) => {
   const at = rest.indexOf(`--${name}`);
   return at < 0 ? undefined : rest[at + 1];
@@ -43,16 +63,64 @@ const flag = (name: string) => {
 const git = async (...args: string[]) =>
   (
     await runGit(["-c", "user.name=GitHub", "-c", "user.email=noreply@github.invalid", ...args], {
-      cwd: origin,
+      cwd: await origin(),
       kind: "write",
     })
   ).stdout.trim();
-const origin = (
-  await runGit(["remote", "get-url", "origin"], { cwd: process.cwd(), kind: "read" })
-).stdout.trim();
+const origin = async () =>
+  (
+    await runGit(["remote", "get-url", "origin"], { cwd: process.cwd(), kind: "read" })
+  ).stdout.trim();
+
+/** Whether `title` holds every word of the --search flag, as GitHub's search roughly does. */
+const matches = (title: string) =>
+  (flag("search") ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => title.toLowerCase().includes(word));
+/** An item with only the --json fields, in gh's names. */
+const only = (item: Record<string, unknown>) =>
+  Object.fromEntries((flag("json") ?? "").split(",").map((field) => [field, item[field]]));
+const limit = () => Number(flag("limit") ?? 30);
+
+if (noun === "repo" && verb === "view") {
+  print({ nameWithOwner: state.repo ?? "loom/shop" });
+  process.exit(0);
+}
+if (noun === "issue") {
+  const issues = state.issues ?? [];
+  if (verb === "list") {
+    print(
+      issues
+        .filter((issue) => issue.state === "open" && matches(issue.title))
+        .slice(0, limit())
+        .map((issue) => only({ ...issue })),
+    );
+  } else if (verb === "view") {
+    const issue = issues.find((candidate) => String(candidate.number) === rest[0]);
+    if (!issue) fail(`GraphQL: Could not resolve to an issue with the number of ${rest[0]}.`);
+    print(only({ ...issue }));
+  } else {
+    fail(`fake gh doesn't know "issue ${verb}"`);
+  }
+  process.exit(0);
+}
+if (noun !== "pr") fail(`fake gh knows only "pr", "issue" and "repo", not ${noun}`);
 
 switch (verb) {
   case "list": {
+    if (flag("search") !== undefined) {
+      print(
+        prs
+          .filter((pr) => pr.state === "open" && matches(pr.title))
+          .slice(0, limit())
+          .map((pr) =>
+            only({ ...pr, isCrossRepository: pr.fromFork ?? false, headRefName: pr.head }),
+          ),
+      );
+      break;
+    }
     const found = prs.filter(
       (pr) => pr.head === flag("head") && pr.base === flag("base") && pr.state === "open",
     );

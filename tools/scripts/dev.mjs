@@ -4,19 +4,27 @@
 //   node tools/scripts/dev.mjs web       server (from source) + Vite; sign in
 //                                        with the link the server prints
 //   node tools/scripts/dev.mjs desktop   server dev build (watch) + Vite +
-//                                        Electron, which starts the server.
+//                                        Electron, which starts the server
+//                                        once the watch has written its build.
 //                                        Further arguments go to electron-vite,
 //                                        e.g. `pnpm dev --remoteDebuggingPort 9222`.
 
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const devOrigin = "http://localhost:5173";
 const serverPort = "7420";
 
-/** @type {Record<string, { name: string, command: string, cwd?: string }[]>} */
+/**
+ * `after` holds a process back until the one it names prints a line matching
+ * that one's `readyLine`.
+ * @typedef {{ name: string, command: string, readyLine?: RegExp, after?: string }} DevProcess
+ */
+
+/** @type {Record<string, DevProcess[]>} */
 const sets = {
   web: [
     {
@@ -27,10 +35,15 @@ const sets = {
     { name: "web", command: "pnpm --filter @loom/web dev" },
   ],
   desktop: [
-    { name: "server", command: "pnpm --filter @loom/server dev" },
+    // Electron loads dist/main.mjs as it starts. The watch's first build
+    // empties dist and rewrites it, so Electron waits for that build to end:
+    // started alongside it, the server finds no file, or a half-written one
+    // and hangs. A dev build, not a production one, which refuses --dev-origin.
+    { name: "server", command: "pnpm --filter @loom/server dev", readyLine: /\bbuilt in\b/ },
     { name: "web", command: "pnpm --filter @loom/web dev" },
     {
       name: "desktop",
+      after: "server",
       command: ["pnpm --filter @loom/desktop dev", ...process.argv.slice(3)].join(" "),
     },
   ],
@@ -55,42 +68,42 @@ if (!set) {
   process.exit(1);
 }
 
-if (which === "desktop") {
-  // Electron forks the server's built entry. Build it in dev mode before
-  // Electron starts; a production build would refuse --dev-origin.
-  const result = spawnSync("pnpm --filter @loom/server build:dev", {
-    cwd: repoRoot,
-    stdio: "inherit",
-    shell: true,
-  });
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
-
 const env = { ...process.env, LOOM_SERVER_PORT: serverPort, LOOM_DEV_ORIGIN: devOrigin };
-const children = set.map(({ name, command }) => {
+/** @type {import("node:child_process").ChildProcess[]} */
+const children = [];
+let stopping = false;
+
+/** @param {DevProcess} devProcess */
+function start({ name, command, readyLine }) {
+  if (stopping) return;
   const child = spawn(command, {
     cwd: repoRoot,
     env,
     shell: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  children.push(child);
+  let ready = false;
   const prefix = `[${name}] `;
   for (const stream of [child.stdout, child.stderr]) {
     let pending = "";
     stream.on("data", (chunk) => {
       const lines = (pending + String(chunk)).split(/\r?\n/);
       pending = lines.pop() ?? "";
-      for (const line of lines) process.stdout.write(prefix + line + "\n");
+      for (const line of lines) {
+        process.stdout.write(prefix + line + "\n");
+        if (ready || !readyLine?.test(stripVTControlCharacters(line))) continue;
+        ready = true;
+        for (const next of set) if (next.after === name) start(next);
+      }
     });
   }
   child.on("exit", (code) => {
     console.log(`${prefix}exited with ${code}`);
     stopAll(code ?? 1);
   });
-  return child;
-});
+}
 
-let stopping = false;
 /** @param {number} code */
 function stopAll(code) {
   if (stopping) return;
@@ -107,3 +120,5 @@ function stopAll(code) {
 
 process.on("SIGINT", () => stopAll(0));
 process.on("SIGTERM", () => stopAll(0));
+
+for (const devProcess of set) if (!devProcess.after) start(devProcess);

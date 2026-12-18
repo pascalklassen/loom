@@ -3,6 +3,7 @@
 // them, oldest first. Ids of removed Projects are skipped.
 
 import type { Project } from "@loom/contract";
+import { moveId } from "../workspaces/workspace-order.ts";
 
 export function orderProjects(projects: readonly Project[], order: readonly string[]): Project[] {
   const rank = new Map(order.map((id, index) => [id, index]));
@@ -14,10 +15,9 @@ export function orderProjects(projects: readonly Project[], order: readonly stri
 
 /** The ids after moving one Project a place up (-1) or down (+1). */
 export function moveProject(ordered: readonly Project[], id: string, by: -1 | 1): string[] {
-  const ids = ordered.map((project) => project.id);
-  const from = ids.indexOf(id);
-  const to = from + by;
-  if (from === -1 || to < 0 || to >= ids.length) return ids;
-  [ids[from], ids[to]] = [ids[to]!, ids[from]!];
-  return ids;
+  return moveId(
+    ordered.map((project) => project.id),
+    id,
+    by,
+  );
 }

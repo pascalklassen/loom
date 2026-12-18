@@ -29,6 +29,7 @@ at a time.
 | Added | `added` | git status `A` and `U`, added lines and their count |
 | Removed, conflicted | `destructive` | git status `!`, removed lines and their count |
 | Healthy | `ok` | the server answering, a check that passed; never git status |
+| Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Destructive | `destructive` | actions that can't be undone, and errors |
 | Diff fills | the syntax palette's `insertedLine`, `insertedText`, `deletedLine`, `deletedText` | a changed line's fill and a changed word's fill over it, behind code |
 | Lines | `border`, `input` | dividers, group edges and field outlines |

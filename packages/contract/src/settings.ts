@@ -52,6 +52,11 @@ export const settings = z.object({
   /** Project ids as the person ordered them; Projects not listed follow, oldest first. */
   projectOrder: z.array(projectId),
   /**
+   * Each Project's Workspace ids as the person ordered them. Workspaces not
+   * listed (new ones) come first, newest first; closed ones are left out.
+   */
+  workspaceOrder: z.record(projectId, z.array(z.uuid())),
+  /**
    * Where new Worktrees go, as an absolute path on the server. Null is the
    * default, `<home>/loom/worktrees`.
    */
@@ -76,6 +81,7 @@ export const defaultSettings: Settings = {
   theme: "system",
   keybindings: {},
   projectOrder: [],
+  workspaceOrder: {},
   worktreeRoot: null,
   firstRunDone: false,
   defenderExcludedRoot: null,

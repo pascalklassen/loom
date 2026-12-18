@@ -75,7 +75,11 @@ function pairs(theme: Map<string, LinearRgb>): [text: string, surface: string][]
     ["muted-foreground", "accent"],
     ["muted-foreground", "sidebar-accent"],
   ];
-  return [...partnered, ...onSurfaces, ...links, ...onRows];
+  // A Project's initial on its mark's swatch.
+  const marks = [...theme.keys()]
+    .filter((name) => /^project-\d$/.test(name))
+    .map((swatch): [string, string] => ["strong", swatch]);
+  return [...partnered, ...onSurfaces, ...links, ...onRows, ...marks];
 }
 
 describe.each(Object.entries(values))("%s theme", (name, theme) => {

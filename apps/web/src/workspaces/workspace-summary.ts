@@ -1,0 +1,84 @@
+// What a Workspace's card in the tree says: its status at the title's right
+// edge (words when it needs the person or failed, a spinner while work is under
+// way, else how long ago it last moved), and its second line: the state in
+// words, how many threads when more than one, and the Check.
+
+import { workspaceStateFacts, type Session, type Workspace } from "@loom/contract";
+import { stateLabel } from "../chats/session-state.tsx";
+import { workspaceStateLabel } from "./workspace-state.tsx";
+
+export type WorkspaceStatus =
+  | { kind: "pill"; text: string; tone: "mark" | "destructive" }
+  | { kind: "spinner"; label: string }
+  | { kind: "age"; at: number };
+
+/** `session` is the Session the Workspace shows (`workspaceSession`). */
+export function workspaceStatus(workspace: Workspace, session?: Session): WorkspaceStatus {
+  switch (workspace.state) {
+    case "creating":
+    case "setting-up":
+    case "landing":
+    case "closing":
+      return { kind: "spinner", label: workspaceStateLabel(workspace) };
+    case "setup-failed":
+      return { kind: "pill", text: "Setup failed", tone: "destructive" };
+    case "close-failed":
+      return { kind: "pill", text: "Close failed", tone: "destructive" };
+    case "failed":
+      return { kind: "pill", text: "Couldn't start", tone: "destructive" };
+    case "open":
+      if (session?.state === "needs-you") return { kind: "pill", text: "Needs you", tone: "mark" };
+      if (session?.state === "working") return { kind: "spinner", label: "Working" };
+      return { kind: "age", at: lastMoved(workspace, session) };
+    case "closed":
+      return { kind: "age", at: workspace.updatedAt };
+  }
+}
+
+/** When the Workspace or the Session it shows last changed. */
+export function lastMoved(workspace: Workspace, session?: Session): number {
+  return Math.max(workspace.updatedAt, session?.updatedAt ?? 0);
+}
+
+/** The card's second line: "Idle · 3 threads · Check failed". */
+export function workspaceDetail(
+  workspace: Workspace,
+  session: Session | undefined,
+  threads: number,
+): string {
+  const parts = [stateWords(workspace, session)];
+  if (threads > 1) parts.push(`${threads} threads`);
+  if (!workspaceStateFacts[workspace.state].ended && workspace.check) {
+    parts.push(checkWords[workspace.check.state]);
+  }
+  return parts.join(" · ");
+}
+
+const checkWords = {
+  running: "Check running",
+  passed: "Check passed",
+  failed: "Check failed",
+  stopped: "Check stopped",
+} as const;
+
+function stateWords(workspace: Workspace, session: Session | undefined): string {
+  switch (workspace.state) {
+    case "open":
+      if (!session) return "Starting";
+      return session.state === "needs-you" ? "Waiting on you" : stateLabel(session);
+    case "setup-failed":
+      return workspace.setup?.exitCode != null
+        ? `Setup exited with ${workspace.setup.exitCode}`
+        : "Setup failed";
+    case "closed":
+      if (!workspace.landing) return "Closed";
+      return workspace.landing.route === "pr" ? "Landed through PR" : "Landed locally";
+    default:
+      return workspaceStateLabel(workspace);
+  }
+}
+
+/** The Sessions working in the Workspace's Worktree: its threads. */
+export function threadCount(workspace: Workspace, sessions: readonly Session[]): number {
+  return sessions.filter((session) => session.workspaceId === workspace.id).length;
+}

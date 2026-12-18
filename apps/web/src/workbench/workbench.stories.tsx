@@ -484,12 +484,14 @@ export const TheOldNeedsYouLink = meta.story({
   },
 });
 
-/** The tree's Manage Projects opens Settings, which lists the Projects to reorder or remove. */
+/** A Project's menu opens Settings, which lists the Projects to reorder or remove. */
 export const ManagingProjects = meta.story({
   ...appAt("/"),
   play: async ({ canvas }) => {
     const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
-    await userEvent.click(within(tree).getByRole("button", { name: "Manage Projects" }));
+    await userEvent.click(within(tree).getByRole("button", { name: "loom-reimagined actions" }));
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Project settings" }));
     await expect(
       await canvas.findByRole("heading", { name: "Settings", level: 1 }, slow),
     ).toBeVisible();

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// Saves of one draft go one at a time (plan phase 8, editing): a second
-// Ctrl S while the first is on its way waits for it, so it starts from the
-// file the first one wrote rather than the one both began with.
+// Saves of one draft go one at a time: a second Ctrl S while the first is on
+// its way waits for it, so it starts from the file the first one wrote rather
+// than the one both began with.
 
 import { expect, test } from "vitest";
 import { oneAtATime } from "./save-file.ts";

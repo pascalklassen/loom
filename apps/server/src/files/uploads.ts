@@ -1,8 +1,8 @@
-// Files a browser uploads from the person's computer (plan step 8.14): a file
-// dropped on the composer has no path the server can read, so its bytes come
-// over the wire and are kept here, each in a folder of its own under its own
-// name, for the agent to read by that path. The desktop window sends the
-// dropped file's path instead.
+// Files a browser uploads from the person's computer: a file dropped on the
+// composer has no path the server can read, so its bytes come over the wire and
+// are kept here, each in a folder of its own under its own name, for the agent
+// to read by that path. The desktop window sends the dropped file's path
+// instead.
 
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";

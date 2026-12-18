@@ -1,8 +1,8 @@
-// Loom's tab rules on top of dockview (docs/decisions/ui-and-editor.md, Tabs):
-// preview tabs, which the next preview replaces; keeping a tab; pinned tabs,
-// which sit at the front of their group; and which tabs the tab menu closes. dockview
-// keeps the tabs; Loom decides what opening, keeping and pinning do to them,
-// and records it in the panel's params, so a stored layout keeps it.
+// Loom's tab rules on top of dockview: preview tabs, which the next preview
+// replaces; keeping a tab; pinned tabs, which sit at the front of their group;
+// and which tabs the tab menu closes. dockview keeps the tabs; Loom decides
+// what opening, keeping and pinning do to them, and records it in the panel's
+// params, so a stored layout keeps it.
 
 import type { PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";

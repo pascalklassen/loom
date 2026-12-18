@@ -1,5 +1,5 @@
-// The Doctor's checks (plan step 5.7): pass or fail, what Loom found, and a fix
-// in plain words, in the Doctor tab, which the first run starts from.
+// The Doctor's checks: pass or fail, what Loom found, and a fix in plain words,
+// in the Doctor tab, which the first run starts from.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";

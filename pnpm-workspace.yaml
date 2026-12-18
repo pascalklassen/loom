@@ -28,12 +28,12 @@ permissions:
   "@tanstack/router-plugin":
     skills: true
 
-# The Agent SDK drives the user's installed Claude Code CLI
-# (docs/decisions/agent-processes.md), so its bundled CLI binaries stay out.
+# The Agent SDK drives the user's installed Claude Code CLI, so its bundled CLI
+# binaries stay out.
 ignoredOptionalDependencies:
   - "@anthropic-ai/claude-agent-sdk-*"
 
-# Fixes to a dependency's published code, each recorded in its decision:
-# @pierre/trees' search input sits inside its role=tree (docs/decisions/ui-and-editor.md).
+# Fixes to a dependency's published code, each with what it fixes:
+# @pierre/trees' search input sits inside its role=tree.
 patchedDependencies:
   "@pierre/trees@1.1.1": patches/@pierre__trees@1.1.1.patch

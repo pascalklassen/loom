@@ -1,5 +1,5 @@
-// The one module that runs the user's own `git` and `gh` (plan step 3.3). The
-// `git-spawns` ratchet keeps every other module from spawning them.
+// The one module that runs the user's own `git` and `gh`. The `git-spawns`
+// ratchet keeps every other module from spawning them.
 //
 // Every call runs with an English locale, so messages parse the same on every
 // machine; with every credential prompt off, so a call fails instead of

@@ -1,6 +1,6 @@
 // The server's two databases in the data folder: `loom.db`, which holds the
 // user's work and is never rebuilt, and `cache.db`, which may be deleted at
-// any time (docs/decisions/stack-and-tooling.md, "Persistence").
+// any time.
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

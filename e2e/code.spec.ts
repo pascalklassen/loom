@@ -1,7 +1,6 @@
-// Phase 2 journey, in the workbench (plan step 8.18): the three code surfaces,
-// a file tab, a diff tab and a markdown tab's code block, load under the
-// server's CSP with no violation, and colour the same tokens the same way, in
-// both themes.
+// Code journey, in the workbench: the three code surfaces, a file tab, a
+// diff tab and a markdown tab's code block, load under the server's CSP with no
+// violation, and colour the same tokens the same way, in both themes.
 
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -1,7 +1,6 @@
-// The person's commits on the workspace branch (plan step 8.11,
-// docs/decisions/landing.md): what is staged, the commit made of it, the
-// branch's recent commits, and the prompt a commit message is drafted from.
-// Everything goes through the git runner with argument arrays.
+// The person's commits on the workspace branch: what is staged, the commit made
+// of it, the branch's recent commits, and the prompt a commit message is
+// drafted from. Everything goes through the git runner with argument arrays.
 
 import type { GitCommit } from "@loom/contract";
 import { CommandError, readGitIn, runGitIn } from "../git/git-runner.ts";

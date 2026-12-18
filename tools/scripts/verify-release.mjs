@@ -1,8 +1,7 @@
-// Checks a release's files against the feeds electron-updater reads (plan
-// step 7.7, docs/decisions/stack-and-tooling.md, "Packaging"): every platform's
-// files are there, and each feed names this version and the exact size and
-// sha512 of its files. The release workflow runs it on the files the builds
-// made, and again on what it downloads from the draft before publishing.
+// Checks a release's files against the feeds electron-updater reads: every
+// platform's files are there, and each feed names this version and the exact
+// size and sha512 of its files. The release workflow runs it on the files the
+// builds made, and again on what it downloads from the draft before publishing.
 //
 //   node tools/scripts/verify-release.mjs <folder> <version>
 

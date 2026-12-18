@@ -1,5 +1,5 @@
-// Presence (docs/decisions/notifications.md): whether the owner is present or
-// away, from what each connected client last reported.
+// Presence: whether the owner is present or away, from what each connected
+// client last reported.
 //
 // A client counts as present while its report is fresh (under a minute old),
 // it is on screen, it isn't a locked desktop, and its last input was under

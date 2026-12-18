@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Tasks are now Workspaces (docs/decisions/workspaces.md). Links sent before
-// the rename, such as a push notification on a phone, still open.
+// Tasks are now Workspaces. Links sent before the rename, such as a push
+// notification on a phone, still open.
 export const Route = createFileRoute("/projects/$projectId/tasks/$taskId/")({
   beforeLoad: ({ params }) => {
     throw redirect({

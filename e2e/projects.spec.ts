@@ -1,4 +1,4 @@
-// Phase 3 journeys: Projects are real git repositories, stay live in every
+// Project journeys: Projects are real git repositories, stay live in every
 // client, and survive a restart.
 
 import { dirname } from "node:path";

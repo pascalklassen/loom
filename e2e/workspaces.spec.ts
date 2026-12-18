@@ -1,4 +1,4 @@
-// Phase 5 journeys, against the fake agent: two workspaces in one Project each get
+// Workspace journeys, against the fake agent: two workspaces in one Project each get
 // their own Worktree, and each agent's edits stay in its own; closing removes
 // the Worktree.
 

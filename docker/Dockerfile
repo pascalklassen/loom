@@ -1,14 +1,12 @@
-# Loom with no window (plan step 6.6, docs/docker.md): `loom serve` with Node,
-# git, the GitHub CLI and Claude Code. It listens on 127.0.0.1 inside the
-# container only (docs/decisions/loopback-security.md, "Remote access");
-# reach it through the Tailscale sidecar in docker/compose.yaml.
+# Loom with no window (docs/docker.md): `loom serve` with Node, git, the GitHub
+# CLI and Claude Code. It listens on 127.0.0.1 inside the container only; reach
+# it through the Tailscale sidecar in docker/compose.yaml.
 #
 #   docker build -f docker/Dockerfile -t loom .
 
 ARG NODE_VERSION=24
 
-# loom-job, the launcher every child of the server runs under
-# (docs/decisions/agent-processes.md).
+# loom-job, the launcher every child of the server runs under.
 FROM rust:1-bookworm AS loom-job
 WORKDIR /src
 COPY native/loom-job ./

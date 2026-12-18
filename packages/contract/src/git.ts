@@ -1,12 +1,12 @@
-// The person's own git in a Workspace (plan step 8.9, docs/decisions/landing.md):
-// its Worktree's status, a file's staged or unstaged diff, and staging or
-// unstaging a file, one hunk of it (plan step 8.10) or everything; committing what is staged, with a message
-// the person may have drafted by a model, and the branch's recent commits
-// (plan step 8.11). Reads are allowed while the Workspace's files can be read
-// (the `changes` action); changing the index is the `stage` action and
-// committing the `commit` action, both for an open Workspace only. A path
-// outside the Worktree is refused with `outside-checkout`. Comparing the
-// branch with its base is `workspace.changes` and `workspace.fileDiff`.
+// The person's own git in a Workspace: its Worktree's status, a file's staged
+// or unstaged diff, and staging or unstaging a file, one hunk of it or
+// everything; committing what is staged, with a message the person may have
+// drafted by a model, and the branch's recent commits. Reads are allowed while
+// the Workspace's files can be read (the `changes` action); changing the index
+// is the `stage` action and committing the `commit` action, both for an open
+// Workspace only. A path outside the Worktree is refused with
+// `outside-checkout`. Comparing the branch with its base is `workspace.changes`
+// and `workspace.fileDiff`.
 
 import { z } from "zod";
 import { gitStatus } from "./git-status.ts";

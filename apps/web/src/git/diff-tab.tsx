@@ -1,9 +1,9 @@
-// A diff tab (plan step 8.9, "crossfade.ts · Diff"): one file's staged or
-// unstaged change in Monaco's DiffEditor, side by side or in one column. Its
-// header switches between the two changes and stages or unstages the whole
-// file; each hunk has its own Stage hunk or Unstage hunk (plan step 8.10);
-// Next file goes on to the next file with a change on the same side.
-// It follows the Worktree: a new status or a change on disk reads it again.
+// A diff tab ("crossfade.ts · Diff"): one file's staged or unstaged change in
+// Monaco's DiffEditor, side by side or in one column. Its header switches
+// between the two changes and stages or unstages the whole file; each hunk has
+// its own Stage hunk or Unstage hunk; Next file goes on to the next file with a
+// change on the same side. It follows the Worktree: a new status or a change on
+// disk reads it again.
 
 import type { DiffSide, GitFile, GitFileDiff, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";

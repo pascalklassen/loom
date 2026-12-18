@@ -7,9 +7,9 @@ import { recentCommitsKey } from "./git-query.ts";
 import { sampleCommits } from "./git-samples.ts";
 import { RecentCommits } from "./recent-commits.tsx";
 
-// Recent commits in the Changes panel (plan step 8.11): the branch's own
-// commits, newest first with their age, then the last few of the base branch
-// before the branch forked.
+// Recent commits in the Changes panel: the branch's own commits, newest first
+// with their age, then the last few of the base branch before the branch
+// forked.
 
 const open: Workspace = {
   id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",

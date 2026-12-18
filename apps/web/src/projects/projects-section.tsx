@@ -1,6 +1,6 @@
-// The Projects, in the Settings tab (plan step 8.18): each with its folder and
-// base branch, moved up or down (the workspace tree's order) and removed.
-// Adding one is the workspace tree's.
+// The Projects, in the Settings tab: each with its folder and base branch,
+// moved up or down (the workspace tree's order) and removed. Adding one is the
+// workspace tree's.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";

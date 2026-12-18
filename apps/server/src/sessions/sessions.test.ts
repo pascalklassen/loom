@@ -199,9 +199,9 @@ test("titles are the first line, shortened at a word", () => {
   expect(titleFrom("x".repeat(100))).toHaveLength(80);
   // The owner's second workspace, whose title was cut to "…, unlike th…".
   const long =
-    "In docs/plan/README.md, phase 6's status starts with a bold **done**, unlike the other rows. Make it read like them.";
+    "In docs/todo/README.md, phase 6's status starts with a bold **done**, unlike the other rows. Make it read like them.";
   expect(titleFrom(long)).toBe(
-    "In docs/plan/README.md, phase 6's status starts with a bold **done**, unlike…",
+    "In docs/todo/README.md, phase 6's status starts with a bold **done**, unlike…",
   );
 });
 

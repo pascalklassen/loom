@@ -3,9 +3,8 @@ import preview from "../../.storybook/preview.tsx";
 import { sampleImage } from "./image-samples.ts";
 import { ImageView } from "./image-view.tsx";
 
-// An image tab's view (docs/decisions/ui-and-editor.md, Image tabs): fitted to
-// the tab, at its actual size, zoomed in and out by the header or the keys.
-// The sample is 800 × 500, larger than the tab here.
+// An image tab's view: fitted to the tab, at its actual size, zoomed in and out
+// by the header or the keys. The sample is 800 × 500, larger than the tab here.
 
 const meta = preview.meta({
   component: ImageView,

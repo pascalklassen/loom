@@ -1,5 +1,5 @@
 //! loom-job runs one command so that nothing it starts outlives it, or the
-//! Loom server that started it (docs/decisions/agent-processes.md).
+//! Loom server that started it.
 //!
 //!     loom-job --watch <pid> [--kill-grace-ms <ms>] -- <command> [args...]
 //!

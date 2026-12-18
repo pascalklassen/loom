@@ -1,7 +1,6 @@
-// The person's own git in a Worktree (plan step 8.9, docs/decisions/landing.md):
-// its status, a file's staged or unstaged diff, and staging or unstaging files
-// or one hunk of a file (plan step 8.10).
-// Everything goes through the git runner with argument arrays. Reads pass
+// The person's own git in a Worktree: its status, a file's staged or unstaged
+// diff, and staging or unstaging files or one hunk of a file. Everything goes
+// through the git runner with argument arrays. Reads pass
 // `--no-optional-locks`, so reading the status never rewrites the index, which
 // the status feed watches.
 

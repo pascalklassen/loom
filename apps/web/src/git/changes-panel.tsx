@@ -1,13 +1,13 @@
-// The Changes panel (plan step 8.9, Alt G): what the next commit takes and
-// what it doesn't yet. Conflicted files are listed first, on their own; then
-// the staged files and the unstaged ones, each with its added and removed
-// lines. A row's button opens the file's diff in a preview tab (a double-click
-// keeps it); its plus or minus stages or unstages the whole file, and each
-// list moves everything at once.
+// The Changes panel (Alt G): what the next commit takes and what it doesn't
+// yet. Conflicted files are listed first, on their own; then the staged files
+// and the unstaged ones, each with its added and removed lines. A row's button
+// opens the file's diff in a preview tab (a double-click keeps it); its plus or
+// minus stages or unstages the whole file, and each list moves everything at
+// once.
 //
-// Plan step 8.11 adds the Workspace's actions on top (Land, Close, the
-// Check), Compare with base beside the branch, the branch's recent commits
-// under the lists, and the commit box at the foot.
+// The Workspace's actions sit on top (Land, Close, the Check), Compare with
+// base beside the branch, the branch's recent commits under the lists, and the
+// commit box at the foot.
 
 import type { DiffSide, GitFile, GitStatus, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";

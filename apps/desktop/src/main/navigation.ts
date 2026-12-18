@@ -1,5 +1,5 @@
-// The window stays on the server's origin (docs/decisions/loopback-security.md,
-// "Window"). Pure, so the rules are testable without Electron.
+// The window stays on the server's origin. Pure, so the rules are testable
+// without Electron.
 
 /** Whether the window may navigate to `url`: only within `origin`. */
 export function mayNavigate(url: string, origin: string): boolean {

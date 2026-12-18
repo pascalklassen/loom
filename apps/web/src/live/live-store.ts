@@ -1,6 +1,6 @@
-// The home of live streams (docs/decisions/frontend-state.md): a keyed store
-// read through useSyncExternalStore. A write to one key wakes only that key's
-// subscribers. A stream runs while at least one component reads its key.
+// The home of live streams: a keyed store read through useSyncExternalStore. A
+// write to one key wakes only that key's subscribers. A stream runs while at
+// least one component reads its key.
 
 import { useSyncExternalStore } from "react";
 import { followLive, type LiveEvent, type LiveStatus } from "@loom/contract";

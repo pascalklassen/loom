@@ -1,6 +1,5 @@
-// Electron main: a shell around the Loom server (docs/decisions/one-wire.md).
-// It owns the window and the server's lifecycle; the window is a browser on
-// the server's loopback URL, secured as loopback-security.md says.
+// Electron main: a shell around the Loom server. It owns the window and the
+// server's lifecycle; the window is a browser on the server's loopback URL.
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -131,7 +130,7 @@ function serverEntry(): string {
 /**
  * Signs the default browser in with a one-time code. The code sits in the URL
  * fragment, so it reaches neither server logs nor the browser's request
- * history (loopback-security.md, "Opening a browser on the same machine").
+ * history.
  */
 async function openInBrowser(server: ServerHost, origin: string): Promise<void> {
   try {

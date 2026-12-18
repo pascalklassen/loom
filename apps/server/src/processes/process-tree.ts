@@ -1,10 +1,9 @@
-// Every child the server starts runs as a process tree that it can end whole
-// (docs/decisions/agent-processes.md). Its root is the `loom-job` launcher:
-// on Windows it holds the tree in a kill-on-close Job Object, on Linux it is a
-// child subreaper that ends everything under it. Elsewhere (macOS, later) a
-// tree is a process group. Ending a tree ends every process in it, detached
-// and orphaned ones included, so nothing a Session or a git call started keeps
-// a Worktree's files open.
+// Every child the server starts runs as a process tree that it can end whole.
+// Its root is the `loom-job` launcher: on Windows it holds the tree in a
+// kill-on-close Job Object, on Linux it is a child subreaper that ends
+// everything under it. Elsewhere (macOS, later) a tree is a process group.
+// Ending a tree ends every process in it, detached and orphaned ones included,
+// so nothing a Session or a git call started keeps a Worktree's files open.
 //
 // A tree also ends, whole, when its root exits on its own, and when the server
 // dies.

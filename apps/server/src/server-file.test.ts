@@ -1,6 +1,6 @@
-// One server per data folder (plan step 6.4): `server.json` is claimed before
-// the databases open, names the port and owner token once the server listens,
-// and is taken over when the server that wrote it is gone.
+// One server per data folder: `server.json` is claimed before the databases
+// open, names the port and owner token once the server listens, and is taken
+// over when the server that wrote it is gone.
 
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";

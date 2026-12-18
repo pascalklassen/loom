@@ -1,7 +1,6 @@
 name: release
 
-# A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 and Linux x64 (plan steps
-# 5.8, 5.9 and 7.7):
+# A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 and Linux x64:
 #
 # 1. `check`: pnpm check on both operating systems.
 # 2. `build`: on each, package the installer (NSIS, or the deb), install it,

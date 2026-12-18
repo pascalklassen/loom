@@ -1,6 +1,6 @@
-; Installer hooks (plan step 6.4): put the `loom` command's folder on the
-; user's PATH, and take it off again on uninstall. An update runs the old
-; uninstaller first, so the folder stays on PATH through it.
+; Installer hooks: put the `loom` command's folder on the user's PATH, and take
+; it off again on uninstall. An update runs the old uninstaller first, so the
+; folder stays on PATH through it.
 
 !include WinMessages.nsh
 

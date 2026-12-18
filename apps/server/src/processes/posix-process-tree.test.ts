@@ -1,7 +1,7 @@
-// The POSIX ProcessTree (plan step 6.6): the group gets SIGTERM, then SIGKILL
-// for whatever ignores it. A background job of the root stays in its group,
-// so it goes with the tree. (A grandchild that starts its own session leaves
-// the group; that is the limit of process groups.)
+// The POSIX ProcessTree: the group gets SIGTERM, then SIGKILL for whatever
+// ignores it. A background job of the root stays in its group, so it goes with
+// the tree. (A grandchild that starts its own session leaves the group; that is
+// the limit of process groups.)
 
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

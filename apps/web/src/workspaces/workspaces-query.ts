@@ -1,8 +1,8 @@
-// Workspaces, live from the server (plan step 5.3, docs/decisions/workspaces.md). The
-// list changes when a workspace's state does. A workspace's setup output is hot data, so
-// it comes through the workspace's own stream in the live store. Screens read a
-// workspace's Sessions from the Session list (chats/sessions-query.ts), as they
-// read every Session's state; the stream's copy keeps its snapshot whole.
+// Workspaces, live from the server. The list changes when a workspace's state
+// does. A workspace's setup output is hot data, so it comes through the
+// workspace's own stream in the live store. Screens read a workspace's Sessions
+// from the Session list (chats/sessions-query.ts), as they read every Session's
+// state; the stream's copy keeps its snapshot whole.
 
 import { useQuery } from "@tanstack/react-query";
 import {

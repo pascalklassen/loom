@@ -1,4 +1,4 @@
-// Phase 3 journeys: settings live on the server, so a change in one client
+// Settings journeys: settings live on the server, so a change in one client
 // shows in the other, and everything survives a restart.
 
 import type { Page } from "@playwright/test";

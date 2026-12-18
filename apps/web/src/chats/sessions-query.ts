@@ -1,6 +1,6 @@
-// Every Session, live from the server (plan step 4.4). The list changes when
-// a Session's state does, never for a streamed delta, so the sidebar and the
-// palette that read it stay still while an answer streams.
+// Every Session, live from the server. The list changes when a Session's state
+// does, never for a streamed delta, so the sidebar and the palette that read it
+// stay still while an answer streams.
 
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -49,7 +49,7 @@ export function useWorkspaceThreads(workspaceId: string): Session[] {
 
 /**
  * The Session a workspace shows: the one working in its Worktree, if any, else
- * its current one (docs/decisions/workspaces.md).
+ * its current one.
  */
 export function useWorkspaceSession(
   workspace: Pick<Workspace, "id" | "sessionId"> | undefined,

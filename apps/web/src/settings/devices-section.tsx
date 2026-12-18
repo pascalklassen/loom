@@ -1,8 +1,6 @@
-// Settings → Devices (plan step 6.2, docs/decisions/loopback-security.md):
-// the browsers signed in to this Loom, with Rename and Revoke, and a sign-in
-// link for another device. Each can get notifications (plan step 6.9,
-// docs/decisions/notifications.md): turned on in that browser, sent a test,
-// or turned off from anywhere.
+// Settings → Devices: the browsers signed in to this Loom, with Rename and
+// Revoke, and a sign-in link for another device. Each can get notifications:
+// turned on in that browser, sent a test, or turned off from anywhere.
 
 import { Button } from "@loom/ui/components/button";
 import {

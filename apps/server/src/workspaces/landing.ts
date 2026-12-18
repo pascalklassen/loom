@@ -1,7 +1,6 @@
-// Putting a workspace's change on the base branch (plan step 5.6,
-// docs/decisions/landing.md): one squash commit, made without a working tree
-// and moved onto the base branch by fast-forward or compare-and-swap, or
-// merged through a GitHub pull request with `gh`.
+// Putting a workspace's change on the base branch: one squash commit, made
+// without a working tree and moved onto the base branch by fast-forward or
+// compare-and-swap, or merged through a GitHub pull request with `gh`.
 
 import { CommandError, runGh, runGitIn, type CallKind } from "../git/git-runner.ts";
 
@@ -174,8 +173,8 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
 
 /**
  * Refuses a PR landing whose workspace started from base-branch commits origin
- * doesn't have (landing.md, "Through a PR"): pushed with the workspace branch,
- * they would be squashed into the PR under its title.
+ * doesn't have: pushed with the workspace branch, they would be squashed into
+ * the PR under its title.
  */
 async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
   try {

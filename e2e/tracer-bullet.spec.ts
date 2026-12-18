@@ -1,4 +1,4 @@
-// Phase 1 journeys: the window shows live ticks (the Doctor tab's live updates),
+// Tracer-bullet journeys: the window shows live ticks (the Doctor tab's live updates),
 // survives a server crash, and "Open in browser" signs a browser in to the same page.
 
 import { chromium } from "@playwright/test";

@@ -1,6 +1,6 @@
-// The `loom` command's read commands (plan step 6.5) against the real server,
-// running the fake agent: it finds the server through server.json, signs in
-// with the owner token, and prints what the procedures answer.
+// The `loom` command's read commands against the real server, running the fake
+// agent: it finds the server through server.json, signs in with the owner
+// token, and prints what the procedures answer.
 
 import { fork } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

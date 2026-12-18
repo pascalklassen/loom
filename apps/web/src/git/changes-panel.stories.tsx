@@ -14,10 +14,9 @@ import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-q
 import { ChangesPanel } from "./changes-panel.tsx";
 import { cleanStatus, conflictedStatus, mixedStatus, seedGit } from "./git-samples.ts";
 
-// The Changes panel (plan steps 8.9 and 8.11) in the left area's width: a
-// Workspace's actions, its staged, unstaged and conflicted files, each with
-// its line counts and its Stage or Unstage button, its recent commits, and the
-// commit box.
+// The Changes panel in the left area's width: a Workspace's actions, its
+// staged, unstaged and conflicted files, each with its line counts and its
+// Stage or Unstage button, its recent commits, and the commit box.
 
 /** What the panel asks the workbench to open. */
 const openTab = fn();

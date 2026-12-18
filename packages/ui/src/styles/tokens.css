@@ -6,14 +6,14 @@
  * tints with color-mix(in srgb, var(--token) N%, var(--background)); never add
  * a value.
  *
- * Palette (docs/decisions/ui-and-editor.md, "Palette"): dark is Relay's, the
- * workbench's design prototype: cool neutral surfaces a step apart, text dimmed
- * from white with a brighter ink for what is in use, and one periwinkle accent
- * used as a mark. Each value is Relay's hex, converted; none needed nudging.
- * Light is Relay's structure turned to light (the owner's pick of three
- * variants): the page is the brightest surface, the side areas and tab strips
- * a grey step down, the top and status bars a step further. Text, the mark and
- * the status colours keep Relay's hues, deep enough for a light page.
+ * Palette: dark is Relay's, the workbench's design prototype: cool neutral
+ * surfaces a step apart, text dimmed from white with a brighter ink for what is
+ * in use, and one periwinkle accent used as a mark. Each value is Relay's hex,
+ * converted; none needed nudging. Light is Relay's structure turned to light
+ * (the owner's pick of three variants): the page is the brightest surface, the
+ * side areas and tab strips a grey step down, the top and status bars a step
+ * further. Text, the mark and the status colours keep Relay's hues, deep enough
+ * for a light page.
  */
 
 :root {

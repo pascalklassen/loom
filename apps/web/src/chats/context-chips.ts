@@ -1,7 +1,7 @@
-// Context chips (docs/decisions/ui-and-editor.md, Context chips): what the
-// person adds to a message besides its words, by dropping a tab, a tree file,
-// an editor selection or a file from their computer on the composer, or by a
-// menu. Each is sent as an `@path` mention Claude Code reads, or as an image.
+// Context chips: what the person adds to a message besides its words, by
+// dropping a tab, a tree file, an editor selection or a file from their
+// computer on the composer, or by a menu. Each is sent as an `@path` mention
+// Claude Code reads, or as an image.
 
 import type { DiffSide, ImageMediaType, PanelParams, PromptImage } from "@loom/contract";
 import { imageMediaTypeOf } from "@loom/contract";

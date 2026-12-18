@@ -1,5 +1,5 @@
-// Plan step 4.7: a server killed mid-Session comes back with the Session
-// interrupted, and Resume continues the same conversation.
+// A server killed mid-Session comes back with the Session interrupted, and
+// Resume continues the same conversation.
 
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";

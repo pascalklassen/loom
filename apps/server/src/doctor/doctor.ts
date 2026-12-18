@@ -1,9 +1,8 @@
-// The Doctor (plan step 5.7): what Loom needs on this machine, checked, with
-// a fix in plain words for each failure. Checks run in parallel. They change
-// nothing, except that the root check makes the Worktree root when it is
-// missing, as the first workspace would. The one fix Loom makes itself, the
-// Defender exclusion, asks for the person's approval through Windows' own
-// prompt.
+// The Doctor: what Loom needs on this machine, checked, with a fix in plain
+// words for each failure. Checks run in parallel. They change nothing, except
+// that the root check makes the Worktree root when it is missing, as the first
+// workspace would. The one fix Loom makes itself, the Defender exclusion, asks
+// for the person's approval through Windows' own prompt.
 
 import { mkdir, mkdtemp, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
@@ -52,7 +51,7 @@ export interface DoctorDeps {
   now?: () => number;
 }
 
-/** `merge-tree --write-tree` arrived in git 2.38 (docs/decisions/landing.md). */
+/** `merge-tree --write-tree` arrived in git 2.38. */
 export const minimumGitVersion = "2.38.0";
 /** Less free space than this under the Worktree root fails the check. */
 export const minimumFreeBytes = 2 * 1024 ** 3;

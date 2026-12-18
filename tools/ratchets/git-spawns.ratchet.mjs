@@ -1,6 +1,6 @@
 // git and gh run only through apps/server/src/git/git-runner.ts, which pins
-// the locale, turns prompts off and kills hung calls (plan step 3.3). This
-// flags, in every app, package and end-to-end source file, tests included:
+// the locale, turns prompts off and kills hung calls. This flags, in every app,
+// package and end-to-end source file, tests included:
 //
 // - a child_process call whose command is git or gh;
 // - a child_process call whose command is computed, which could be either

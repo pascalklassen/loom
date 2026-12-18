@@ -1,8 +1,8 @@
-// Reading and saving a checkout's files over the wire (plan phase 8, the
-// Files panel and editing): the tree of a Workspace's Worktree or a Project's
-// main checkout, one file's content, and saving a draft into a Worktree. A
-// path outside the checkout, a save over a file that changed since, and a save
-// into a main checkout are refused with codes.
+// Reading and saving a checkout's files over the wire (the Files panel and
+// editing): the tree of a Workspace's Worktree or a Project's main checkout,
+// one file's content, and saving a draft into a Worktree. A path outside the
+// checkout, a save over a file that changed since, and a save into a main
+// checkout are refused with codes.
 
 import { createHash } from "node:crypto";
 import {

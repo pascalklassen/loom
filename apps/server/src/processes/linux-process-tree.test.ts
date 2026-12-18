@@ -1,6 +1,6 @@
-// The Linux ProcessTree (plan step 7.3): loom-job ends everything the command
-// started, even a process that left the group or the session, and even when
-// the server dies without a word.
+// The Linux ProcessTree: loom-job ends everything the command started, even a
+// process that left the group or the session, and even when the server dies
+// without a word.
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";

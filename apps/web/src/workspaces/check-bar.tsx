@@ -1,6 +1,6 @@
-// The Project's check on a workspace's page (plan step 5.5): run it, watch its
-// output, and send a failure to the agent. The output shown is what Loom
-// keeps: the last 100 lines and earlier error lines, at most 16 KiB.
+// The Project's check on a workspace's page: run it, watch its output, and send
+// a failure to the agent. The output shown is what Loom keeps: the last 100
+// lines and earlier error lines, at most 16 KiB.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";

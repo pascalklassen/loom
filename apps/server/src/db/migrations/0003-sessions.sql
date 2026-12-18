@@ -1,8 +1,7 @@
--- Sessions and their Transcripts (plan step 4.4,
--- docs/decisions/sessions-and-transcripts.md). A Chat is a Session of kind
--- 'chat'. `handle` is the agent's provider handle as JSON, null until the
--- agent first starts. A Session outlives its Project's removal; clients hide
--- the ones whose Project is gone.
+-- Sessions and their Transcripts. A Chat is a Session of kind 'chat'. `handle`
+-- is the agent's provider handle as JSON, null until the agent first starts. A
+-- Session outlives its Project's removal; clients hide the ones whose Project
+-- is gone.
 CREATE TABLE sessions (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL,

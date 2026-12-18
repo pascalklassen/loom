@@ -11,9 +11,9 @@ import { mixedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
-// The workbench on a phone (plan step 8.17, docs/STYLEGUIDE.md, Small
-// screens): no docking, one panel at a time, and the switcher at the bottom.
-// Every story checks that the place fits the phone's width.
+// The workbench on a phone (docs/STYLEGUIDE.md, Small screens): no docking, one
+// panel at a time, and the switcher at the bottom. Every story checks that the
+// place fits the phone's width.
 
 /** The Workspace's one thread, idle: its composer takes context. */
 const thread = sampleThreads[1] as Session;

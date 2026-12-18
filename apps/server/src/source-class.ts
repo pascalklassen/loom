@@ -1,6 +1,5 @@
-// Where a Device was last seen from, as a label for Settings → Devices
-// (docs/decisions/loopback-security.md, "Source of a request"). Shown, never
-// trusted for a decision: any local process can send these headers.
+// Where a Device was last seen from, as a label for Settings → Devices. Shown,
+// never trusted for a decision: any local process can send these headers.
 
 import { isIPv4, isIPv6 } from "node:net";
 

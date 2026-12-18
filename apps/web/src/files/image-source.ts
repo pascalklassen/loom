@@ -1,6 +1,5 @@
-// Where an image of a checkout loads from: the server's own route
-// (docs/decisions/loopback-security.md, CSP widenings). Stories, which reach
-// no server, put a bundled sample in its place.
+// Where an image of a checkout loads from: the server's own route. Stories,
+// which reach no server, put a bundled sample in its place.
 
 import { imageUrl, type CheckoutRef } from "@loom/contract";
 import { createContext, use } from "react";

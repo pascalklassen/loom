@@ -4,7 +4,7 @@
 
 import { BrowserWindow, dialog, ipcMain, powerMonitor, type IpcMainInvokeEvent } from "electron";
 
-/** What the window reports as its presence (docs/decisions/notifications.md). */
+/** What the window reports as its presence. */
 interface SystemPresence {
   /** Milliseconds since the last input anywhere on the computer; null when
    * the system can't tell, and the page counts its own input instead. */

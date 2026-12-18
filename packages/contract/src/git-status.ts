@@ -1,6 +1,6 @@
-// A Worktree's git status (plan step 8.9): what is staged, what isn't, and
-// what is in conflict, each file with its added and removed lines. Sent by
-// `git.status` and, as it changes, through `workspace.subscribe`.
+// A Worktree's git status: what is staged, what isn't, and what is in conflict,
+// each file with its added and removed lines. Sent by `git.status` and, as it
+// changes, through `workspace.subscribe`.
 
 import { z } from "zod";
 

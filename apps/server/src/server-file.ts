@@ -1,9 +1,8 @@
-// `server.json` in the data folder (docs/decisions/loopback-security.md,
-// "Credentials"): which server holds the folder, on which port, with which
-// owner credential. One server per data folder, so the desktop app and
-// `loom serve` never share one: a server claims the file before it opens the
-// databases and refuses to start while another live server holds it. The CLI
-// reads the file to find the server and its token.
+// `server.json` in the data folder: which server holds the folder, on which
+// port, with which owner credential. One server per data folder, so the desktop
+// app and `loom serve` never share one: a server claims the file before it
+// opens the databases and refuses to start while another live server holds it.
+// The CLI reads the file to find the server and its token.
 
 import { readFile, rm } from "node:fs/promises";
 import { connect } from "node:net";

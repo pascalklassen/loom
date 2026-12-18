@@ -1,8 +1,7 @@
 // A Transcript as the Chat screen shows it: rows, folded from the entries the
-// server sends (plan step 4.5). A row is one thing on screen: the person's
-// message, a block of text, a tool call with its result, a Waiting point, how
-// a turn ended, or a notice. Entries that only move state (a turn starting)
-// make no row.
+// server sends. A row is one thing on screen: the person's message, a block of
+// text, a tool call with its result, a Waiting point, how a turn ended, or a
+// notice. Entries that only move state (a turn starting) make no row.
 
 import type {
   AnsweringClient,

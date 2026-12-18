@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The presence reporter (plan step 6.8): what a client tells the server, and
-// when. The server's side is apps/server/src/notifications/presence.test.ts.
+// The presence reporter: what a client tells the server, and when. The server's
+// side is apps/server/src/notifications/presence.test.ts.
 
 import type { PresenceReport } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";

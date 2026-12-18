@@ -1,8 +1,8 @@
-// A checkout's files (plan phase 8, the Files panel and editing): the tree of
-// a Workspace's Worktree or of a Project's main checkout, one file's content,
-// and saving a draft into a Worktree. A path outside the checkout is refused
-// with the code `outside-checkout` (docs/decisions/workspaces.md). And a file
-// from the person's computer, uploaded from a browser for the agent to read.
+// A checkout's files (the Files panel and editing): the tree of a Workspace's
+// Worktree or of a Project's main checkout, one file's content, and saving a
+// draft into a Worktree. A path outside the checkout is refused with the code
+// `outside-checkout`. And a file from the person's computer, uploaded from a
+// browser for the agent to read.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";
@@ -129,8 +129,8 @@ export function isMarkdownPath(path: string): boolean {
 export const imageRoute = "/files/image";
 
 /**
- * The address of a checkout's image (docs/decisions/loopback-security.md, CSP
- * widenings). `version` (the file's hash) makes a changed file a new address.
+ * The address of a checkout's image. `version` (the file's hash) makes a
+ * changed file a new address.
  */
 export function imageUrl(checkout: CheckoutRef, path: string, version?: string | null): string {
   const query = new URLSearchParams(

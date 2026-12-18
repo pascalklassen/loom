@@ -1,6 +1,6 @@
-// resources/bin/user-path.ps1 (plan step 6.4), which the installer runs to put
-// the `loom` command on the user's PATH. Run against a scratch key under
-// HKCU, never the real Environment key.
+// resources/bin/user-path.ps1, which the installer runs to put the `loom`
+// command on the user's PATH. Run against a scratch key under HKCU, never the
+// real Environment key.
 
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";

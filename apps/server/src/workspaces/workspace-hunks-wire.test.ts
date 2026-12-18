@@ -1,6 +1,6 @@
-// Staging and unstaging single hunks over the wire (plan step 8.10): one hunk
-// of several moves into the index, as `git diff --cached` and `git diff` show,
-// and back out; a hunk whose diff is out of date is refused with a code.
+// Staging and unstaging single hunks over the wire: one hunk of several moves
+// into the index, as `git diff --cached` and `git diff` show, and back out; a
+// hunk whose diff is out of date is refused with a code.
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

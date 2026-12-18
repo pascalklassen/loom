@@ -1,5 +1,5 @@
-// Presence (docs/decisions/notifications.md, plan step 6.8): "away" follows
-// input, being on screen, the lock and disconnects, and unknown is away.
+// Presence: "away" follows input, being on screen, the lock and disconnects,
+// and unknown is away.
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { PresenceReport } from "@loom/contract";

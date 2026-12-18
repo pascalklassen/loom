@@ -1,7 +1,7 @@
 // Where the workbench is: a Workspace, a Project's main checkout, or nothing
-// chosen yet, and the thread its Agent panel shows. The URL is its home (docs/decisions/frontend-state.md); panels
-// read it from this context rather than from the route, so they render the
-// same in a story and in a phone's single column.
+// chosen yet, and the thread its Agent panel shows. The URL is its home; panels
+// read it from this context rather than from the route, so they render the same
+// in a story and in a phone's single column.
 
 import { createContext, use } from "react";
 

@@ -1,7 +1,6 @@
-// A Workspace's git status, sent as it changes (plan step 8.9,
-// docs/decisions/stack-and-tooling.md): recomputed a short while after its
-// files or its index change, and published only when it differs from what was
-// published last. Recomputes never overlap.
+// A Workspace's git status, sent as it changes: recomputed a short while after
+// its files or its index change, and published only when it differs from what
+// was published last. Recomputes never overlap.
 
 import type { GitStatus } from "@loom/contract";
 

@@ -1,7 +1,6 @@
-// This browser's push subscription (plan step 6.9, docs/decisions/
-// notifications.md). Turning notifications on asks the browser's permission,
-// subscribes with the server's VAPID key, and hands the subscription to the
-// server for this Device.
+// This browser's push subscription. Turning notifications on asks the browser's
+// permission, subscribes with the server's VAPID key, and hands the
+// subscription to the server for this Device.
 
 import type { PushSubscription as LoomPushSubscription } from "@loom/contract";
 import { host } from "../host.ts";

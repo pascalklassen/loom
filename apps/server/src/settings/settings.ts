@@ -1,5 +1,5 @@
-// Settings on the server (plan step 3.6): one row per setting in loom.db,
-// served as a live stream so a change in one client reaches every other.
+// Settings on the server: one row per setting in loom.db, served as a live
+// stream so a change in one client reaches every other.
 
 import { defaultSettings, settings, type Settings, type SettingsPatch } from "@loom/contract";
 import type { Database } from "../db/database.ts";

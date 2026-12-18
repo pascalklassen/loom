@@ -1,8 +1,8 @@
 // The Agent SDK is imported only by the Claude adapter, in
-// apps/server/src/agents/claude/ (docs/decisions/agent-processes.md). Code above
-// the agent seam sees neutral events and Waiting points, never the SDK's
-// shapes. This flags an import of the SDK anywhere else, tests included, and
-// any package.json but the server's that depends on it.
+// apps/server/src/agents/claude/. Code above the agent seam sees neutral events
+// and Waiting points, never the SDK's shapes. This flags an import of the SDK
+// anywhere else, tests included, and any package.json but the server's that
+// depends on it.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

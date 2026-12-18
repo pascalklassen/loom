@@ -1,5 +1,5 @@
 // Devices: the browsers signed in to this Loom, and the sign-in links that add
-// them (plan step 6.2, docs/decisions/loopback-security.md).
+// them.
 
 import { z } from "zod";
 import { liveListOutput } from "./live-list.ts";
@@ -18,7 +18,7 @@ export const device = z.object({
   lastSeenAt: z.int().nonnegative(),
   /** Where it was last seen from, when the server can tell; shown, never trusted. */
   lastSeenFrom: z.string().nullable(),
-  /** It has a push subscription: Loom notifies it (docs/decisions/notifications.md). */
+  /** It has a push subscription: Loom notifies it. */
   push: z.boolean(),
 });
 export type Device = z.infer<typeof device>;

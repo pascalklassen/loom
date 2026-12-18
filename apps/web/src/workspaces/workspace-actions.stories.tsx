@@ -6,9 +6,9 @@ import { sampleSessions } from "../chats/chat-samples.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { WorkspaceActions } from "./workspace-actions.tsx";
 
-// A Workspace's actions on top of the Changes panel (plan step 8.11): Land,
-// Close and the Check, as the Workspace lifecycle allows them. A withheld
-// action shows, disabled, with its reason beside it.
+// A Workspace's actions on top of the Changes panel: Land, Close and the Check,
+// as the Workspace lifecycle allows them. A withheld action shows, disabled,
+// with its reason beside it.
 
 const idle = sampleSessions[1] as Session;
 const working = sampleSessions[3] as Session;

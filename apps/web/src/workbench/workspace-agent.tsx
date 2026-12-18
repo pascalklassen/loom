@@ -1,8 +1,7 @@
 // A Workspace in the Agent panel: its header (title, branch and state), then
-// its threads once its first Session exists (plan steps 8.4 and 8.12), or,
-// before that, how its Worktree and setup are doing, with Retry and Start
-// anyway when setup failed. Its actions (Land, Close, the Check) are in the
-// Changes panel (plan step 8.11).
+// its threads once its first Session exists, or, before that, how its Worktree
+// and setup are doing, with Retry and Start anyway when setup failed. Its
+// actions (Land, Close, the Check) are in the Changes panel.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";

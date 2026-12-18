@@ -1,7 +1,6 @@
-// Settings → Remote access (plan step 6.3): the `https:` origin Tailscale
-// Serve reaches this Loom at. The server reads it at start, so a change
-// applies the next time Loom starts. The Doctor's "Remote access" check says
-// whether it works.
+// Settings → Remote access: the `https:` origin Tailscale Serve reaches this
+// Loom at. The server reads it at start, so a change applies the next time Loom
+// starts. The Doctor's "Remote access" check says whether it works.
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";

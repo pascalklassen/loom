@@ -1,6 +1,6 @@
-// Landing a workspace (plan step 5.6, docs/decisions/landing.md): one squash commit
-// on the base branch, made here or through a PR, under a title the person
-// confirms. Without a green check the person says why they land anyway.
+// Landing a workspace: one squash commit on the base branch, made here or
+// through a PR, under a title the person confirms. Without a green check the
+// person says why they land anyway.
 
 import { Button } from "@loom/ui/components/button";
 import {

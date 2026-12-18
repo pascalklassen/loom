@@ -1,4 +1,4 @@
-// Whether the palette is open: local UI state (docs/decisions/frontend-state.md).
+// Whether the palette is open: local UI state.
 
 import { create } from "zustand";
 

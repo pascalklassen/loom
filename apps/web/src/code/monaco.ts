@@ -1,7 +1,7 @@
-// Monaco, set up once (docs/decisions/ui-and-editor.md): the bundled module,
-// never a CDN; workers from Vite `?worker` imports; TS and JS diagnostics off,
-// since a sandboxed worker can't resolve project imports; JSON, CSS and HTML
-// language services off; and Shiki as the tokenizer and theme source.
+// Monaco, set up once: the bundled module, never a CDN; workers from Vite
+// `?worker` imports; TS and JS diagnostics off, since a sandboxed worker can't
+// resolve project imports; JSON, CSS and HTML language services off; and Shiki
+// as the tokenizer and theme source.
 
 import { loader } from "@monaco-editor/react";
 import { shikiToMonaco } from "@shikijs/monaco";

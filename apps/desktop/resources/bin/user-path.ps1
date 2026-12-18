@@ -1,4 +1,4 @@
-# Adds a folder to the user's PATH, or removes it (plan step 6.4). The
+# Adds a folder to the user's PATH, or removes it. The
 # installer runs it with -Add on install and update, and the uninstaller with
 # -Remove. It edits HKCU\Environment directly, keeping the value's type and any
 # %VARIABLES% in it unexpanded, which [Environment]::SetEnvironmentVariable

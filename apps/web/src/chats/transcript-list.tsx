@@ -1,7 +1,7 @@
-// The Transcript as a virtualized list (docs/decisions/ui-and-editor.md:
-// @tanstack/react-virtual). It reads only the row order, so it re-renders when
-// a row is added, not while one streams; each row reads its own key. While the
-// person is at the bottom, the list follows new text down.
+// The Transcript as a virtualized list (@tanstack/react-virtual). It reads only
+// the row order, so it re-renders when a row is added, not while one streams;
+// each row reads its own key. While the person is at the bottom, the list
+// follows new text down.
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef } from "react";

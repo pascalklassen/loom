@@ -1,7 +1,7 @@
 // What the server refuses about a Workspace or a checkout, with a message fit
-// to show the person, and, for a refusal a client acts on, its code
-// (docs/decisions/workspaces.md). Kept apart from workspaces.ts so the checkout
-// path helpers, which Workspaces itself uses, can throw it.
+// to show the person, and, for a refusal a client acts on, its code. Kept apart
+// from workspaces.ts so the checkout path helpers, which Workspaces itself
+// uses, can throw it.
 
 import type { WorkspaceRefusal } from "@loom/contract";
 

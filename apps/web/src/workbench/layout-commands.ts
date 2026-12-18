@@ -1,7 +1,6 @@
 // The layout menu's and the area toggles' commands, for the palette and the
-// keyboard (docs/decisions/frontend-state.md, "Local UI"): the wide workbench
-// puts its own here while it shows, and the Save the layout dialog opens from
-// here. Null while no wide workbench is on screen.
+// keyboard: the wide workbench puts its own here while it shows, and the Save
+// the layout dialog opens from here. Null while no wide workbench is on screen.
 
 import type { WorkbenchLayout } from "@loom/contract";
 import { create } from "zustand";

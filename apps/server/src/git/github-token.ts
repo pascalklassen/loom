@@ -1,7 +1,6 @@
 // The person's own GitHub token, for the desktop's updater: Loom's repository
-// is private, so its releases are read with it (docs/decisions/
-// stack-and-tooling.md, "Packaging"). gh keeps the token; Loom asks for it
-// each time and never writes or logs it.
+// is private, so its releases are read with it. gh keeps the token; Loom asks
+// for it each time and never writes or logs it.
 
 import { homedir } from "node:os";
 import { runGh } from "./git-runner.ts";

@@ -1,6 +1,6 @@
-// A Project's setup and check commands (docs/decisions/worktrees.md): stored
-// in Loom, typed by the person. Setup runs once in each new Worktree; the
-// check says whether a workspace's change is fit to land (plan step 5.5).
+// A Project's setup and check commands: stored in Loom, typed by the person.
+// Setup runs once in each new Worktree; the check says whether a workspace's
+// change is fit to land.
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";

@@ -1,8 +1,7 @@
-// A Workspace's layout, kept by the server (docs/decisions/frontend-state.md):
-// read through Query, written debounced. A save also lands in the cache at
-// once, so coming back to the Workspace before the server answers restores
-// what the person left; a refused save rolls it back. Named layouts are read
-// and written through Query too.
+// A Workspace's layout, kept by the server: read through Query, written
+// debounced. A save also lands in the cache at once, so coming back to the
+// Workspace before the server answers restores what the person left; a refused
+// save rolls it back. Named layouts are read and written through Query too.
 
 import { workbenchLayout, type NamedLayout, type WorkbenchLayout } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";

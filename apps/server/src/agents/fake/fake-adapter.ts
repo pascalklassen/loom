@@ -1,6 +1,6 @@
 // The fake agent: plays the scripted turns of scenarios.ts in-process, as
-// neutral events. Tests and end-to-end runs use it in place of Claude Code
-// (plan step 4.3); it passes the same seam tests as the Claude adapter.
+// neutral events. Tests and end-to-end runs use it in place of Claude Code; it
+// passes the same seam tests as the Claude adapter.
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";

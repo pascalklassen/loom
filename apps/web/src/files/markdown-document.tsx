@@ -1,8 +1,7 @@
-// A markdown file rendered, as a markdown tab opens it (docs/decisions/
-// ui-and-editor.md, Markdown tabs). A link to another file of the checkout
-// opens it in a tab; an image of the checkout loads from the server's own
-// route. An image from elsewhere isn't loaded (the CSP allows only Loom's
-// own origin), so its words stand in for it.
+// A markdown file rendered, as a markdown tab opens it. A link to another file
+// of the checkout opens it in a tab; an image of the checkout loads from the
+// server's own route. An image from elsewhere isn't loaded (the CSP allows only
+// Loom's own origin), so its words stand in for it.
 
 import { shownImageTypeOf, type CheckoutRef } from "@loom/contract";
 import { useMemo } from "react";

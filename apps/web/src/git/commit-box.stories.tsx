@@ -5,9 +5,9 @@ import { commitMessageKey, useComposerStore } from "../chats/composer-store.ts";
 import { CommitBox, DraftButton, DraftingWords } from "./commit-box.tsx";
 import { conflictedStatus, mixedStatus } from "./git-samples.ts";
 
-// The commit box at the foot of the Changes panel (plan step 8.11): a
-// message, Draft message, and Commit staged. No story presses Commit or
-// Draft message: both call the server, and no story has one.
+// The commit box at the foot of the Changes panel: a message, Draft message,
+// and Commit staged. No story presses Commit or Draft message: both call the
+// server, and no story has one.
 
 const open: Workspace = {
   id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",

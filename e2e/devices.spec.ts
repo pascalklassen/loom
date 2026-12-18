@@ -1,6 +1,5 @@
-// Plan step 6.2: a sign-in link from the desktop signs another browser in as
-// a Device, which shows in Settings, can be renamed, and is shut out at once
-// when revoked.
+// A sign-in link from the desktop signs another browser in as a Device, which
+// shows in Settings, can be renamed, and is shut out at once when revoked.
 
 import { chromium, type Page } from "@playwright/test";
 import { expect, test } from "./fixtures.ts";

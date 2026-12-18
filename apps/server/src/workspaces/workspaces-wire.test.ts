@@ -1,5 +1,5 @@
 // Workspaces over the wire: a refusal reaches the client with its code, so a
-// client branches on the reason, never on the words (docs/decisions/workspaces.md).
+// client branches on the reason, never on the words.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

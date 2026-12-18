@@ -1,6 +1,5 @@
-// Workbench layouts over the wire (plan step 8.3, docs/decisions/frontend-state.md):
-// the server keeps each Workspace's layout, so it comes back after a reload and
-// in another browser.
+// Workbench layouts over the wire: the server keeps each Workspace's layout, so
+// it comes back after a reload and in another browser.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

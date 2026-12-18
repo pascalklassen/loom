@@ -33,7 +33,7 @@
     "shadcn": {
       "ui": "@loom/ui/components",
       "themeImports": ["^@loom/ui/"],
-      "note": "Restyle a primitive by adding a named variant in packages/ui/src/components, with a comment naming the one place it is for (docs/decisions/ui-and-editor.md). Colour values live only in packages/ui/src/styles/tokens.css."
+      "note": "Restyle a primitive by adding a named variant in packages/ui/src/components, with a comment naming the one place it is for. Colour values live only in packages/ui/src/styles/tokens.css."
     }
   },
   "overrides": [

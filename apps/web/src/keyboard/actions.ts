@@ -1,9 +1,8 @@
 // Every app action with a default shortcut or a palette entry: one typed list,
 // dispatched by the keyboard router and listed by the palette and Settings.
 // The `keybindings` setting overrides shortcuts by `id`. Relay's chords are
-// the defaults (docs/decisions/ui-and-editor.md, Keyboard), and every drag in
-// the workbench has an action here that does the same (docs/STYLEGUIDE.md,
-// Dragging).
+// the defaults, and every drag in the workbench has an action here that does
+// the same (docs/STYLEGUIDE.md, Dragging).
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";

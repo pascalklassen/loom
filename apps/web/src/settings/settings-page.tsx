@@ -1,5 +1,5 @@
-// Settings (plan step 3.6): opened as a single tab in the workbench (plan step
-// 8.3). The Projects are managed here too (plan step 8.18).
+// Settings: opened as a single tab in the workbench. The Projects are managed
+// here too.
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
@@ -78,7 +78,7 @@ export function SettingsPage() {
   );
 }
 
-/** Where new Worktrees go; blank is the default (docs/decisions/worktrees.md). */
+/** Where new Worktrees go; blank is the default. */
 function WorktreeRootField({
   root,
   onSave,

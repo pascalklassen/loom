@@ -1,8 +1,8 @@
-// Opening a tab is a navigation: the URL names the active tab
-// (docs/decisions/frontend-state.md), and the workbench opens what it names.
-// A dockable panel a link asks for (`?panel=inbox`) is named the same way.
-// The tab is then what the person looks at: a phone's column shows it in
-// place of the panel `?panel=` named, so opening one drops `?panel=`.
+// Opening a tab is a navigation: the URL names the active tab, and the
+// workbench opens what it names. A dockable panel a link asks for
+// (`?panel=inbox`) is named the same way. The tab is then what the person looks
+// at: a phone's column shows it in place of the panel `?panel=` named, so
+// opening one drops `?panel=`.
 
 import type { AnyRouter } from "@tanstack/react-router";
 import type { DockablePanel } from "../search.ts";

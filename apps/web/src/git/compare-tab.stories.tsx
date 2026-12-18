@@ -11,9 +11,9 @@ import { useDiffView } from "./diff-view-store.ts";
 import { compareDiffKey, compareKey } from "./git-query.ts";
 import { cleanStatus, seedGit } from "./git-samples.ts";
 
-// The Compare with base tab in the whole workbench (plan step 8.11): a
-// Workspace's whole change against where its branch forked from main, its
-// files listed, the chosen one's diff beside them.
+// The Compare with base tab in the whole workbench: a Workspace's whole change
+// against where its branch forked from main, its files listed, the chosen one's
+// diff beside them.
 
 const open: Workspace = {
   id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",

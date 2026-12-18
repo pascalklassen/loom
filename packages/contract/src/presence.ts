@@ -1,7 +1,7 @@
-// Presence (docs/decisions/notifications.md, plan step 6.8): each client
-// reports, over its WebSocket, whether it is on screen, how long ago its last
-// input was, and which Sessions it shows. The server stamps each report and
-// works out whether the owner is present or away; unknown counts as away.
+// Presence: each client reports, over its WebSocket, whether it is on screen,
+// how long ago its last input was, and which Sessions it shows. The server
+// stamps each report and works out whether the owner is present or away;
+// unknown counts as away.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";

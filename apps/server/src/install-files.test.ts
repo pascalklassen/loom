@@ -1,6 +1,6 @@
-// The installable app's own files (plan step 6.7, loopback-security.md): the
-// manifest, its icons and the service worker load without a credential,
-// because a browser fetches the manifest without cookies. Nothing else does.
+// The installable app's own files: the manifest, its icons and the service
+// worker load without a credential, because a browser fetches the manifest
+// without cookies. Nothing else does.
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

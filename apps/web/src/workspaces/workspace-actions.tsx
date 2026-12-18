@@ -1,7 +1,6 @@
-// A Workspace's actions in the workbench (plan step 8.11): Land, Close and
-// the Check, on top of the Changes panel, where the change they act on is.
-// What it offers is what the Workspace lifecycle allows now
-// (docs/decisions/workspaces.md): an action that is withheld still shows,
+// A Workspace's actions in the workbench: Land, Close and the Check, on top of
+// the Changes panel, where the change they act on is. What it offers is what
+// the Workspace lifecycle allows now: an action that is withheld still shows,
 // disabled, with the reason in words beside it. A closed Workspace says how it
 // ended instead.
 

@@ -1,7 +1,7 @@
-// The tests every agent adapter passes (plan step 4.3). They drive a session
-// through the scripted turns in fake/scenarios.ts, so an adapter runs them
-// against something that replays those scripts: the fake adapter itself, or
-// the Claude adapter over the stand-in CLI.
+// The tests every agent adapter passes. They drive a session through the
+// scripted turns in fake/scenarios.ts, so an adapter runs them against
+// something that replays those scripts: the fake adapter itself, or the Claude
+// adapter over the stand-in CLI.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

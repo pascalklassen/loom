@@ -1,9 +1,8 @@
-// File drafts (docs/decisions/frontend-state.md, "Drafts are local UI
-// state"): the person's unsaved edits, one per Workspace and path, kept in the
-// browser's storage so a reload doesn't lose them. Each draft records the hash
-// of the file it started from; saving sends it, and the server refuses when
-// the file on disk is another one now. A Project's main checkout is read-only,
-// so it has no drafts.
+// File drafts: the person's unsaved edits, one per Workspace and path, kept in
+// the browser's storage so a reload doesn't lose them. Each draft records the
+// hash of the file it started from; saving sends it, and the server refuses
+// when the file on disk is another one now. A Project's main checkout is
+// read-only, so it has no drafts.
 
 import { z } from "zod";
 import { workspaceFileKey } from "./file-keys.ts";

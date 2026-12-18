@@ -6,8 +6,7 @@ Tailscale container beside it shares its network and publishes Loom over HTTPS
 on your tailnet. No port is opened on the Docker host, and nothing is open to
 the internet.
 
-The rules behind this are in `docs/decisions/loopback-security.md`, "Remote
-access". `docs/remote-access.md` covers the same setup for the desktop app.
+`docs/remote-access.md` covers the same setup for the desktop app.
 
 ## Once
 

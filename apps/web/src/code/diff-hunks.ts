@@ -1,5 +1,5 @@
-// A diff's hunks as the diff editor finds them (plan step 8.10): its line
-// changes, as line spans the server can stage or unstage one at a time.
+// A diff's hunks as the diff editor finds them: its line changes, as line spans
+// the server can stage or unstage one at a time.
 
 import type { DiffHunk, LineSpan } from "@loom/contract";
 

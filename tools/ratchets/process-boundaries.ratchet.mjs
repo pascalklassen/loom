@@ -1,7 +1,7 @@
 // The server runs under plain Node as well as Electron, so it never depends on
 // or imports `electron`. Desktop lists @loom/server only to find the server's
-// built entry; it never imports server modules (docs/decisions/one-wire.md).
-// The `loom` command (apps/cli) imports neither the server nor electron.
+// built entry; it never imports server modules. The `loom` command (apps/cli)
+// imports neither the server nor electron.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

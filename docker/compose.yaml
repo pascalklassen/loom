@@ -1,7 +1,6 @@
-# Loom on your tailnet (plan step 6.6, docs/docker.md). The Tailscale sidecar
-# owns the network; Loom shares it and listens on 127.0.0.1:7430, which
-# Tailscale Serve publishes over HTTPS on the tailnet only. No port is opened
-# on the Docker host.
+# Loom on your tailnet (docs/docker.md). The Tailscale sidecar owns the network;
+# Loom shares it and listens on 127.0.0.1:7430, which Tailscale Serve publishes
+# over HTTPS on the tailnet only. No port is opened on the Docker host.
 #
 #   cp docker/.env.example docker/.env   # then fill it in
 #   docker compose -f docker/compose.yaml up -d --build

@@ -1,6 +1,6 @@
-// A workspace's threads over the wire (docs/decisions/sessions-and-transcripts.md):
-// several Sessions work in its one Worktree, one at a time. Sending to one while
-// another works is refused with a code, and the client offers Stop on that one.
+// A workspace's threads over the wire: several Sessions work in its one
+// Worktree, one at a time. Sending to one while another works is refused with a
+// code, and the client offers Stop on that one.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

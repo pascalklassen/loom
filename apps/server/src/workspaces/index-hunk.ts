@@ -1,9 +1,8 @@
-// The index content for staging or unstaging one hunk (plan step 8.10,
-// docs/decisions/stack-and-tooling.md, Git): the file as the index has it,
-// with one hunk's lines taken from the other side. Staging takes them from the
-// Worktree; unstaging takes HEAD's back. Lines are counted as the diff editor
-// counts them: every \r\n, \r or \n ends one, and the text after the last
-// break is a line too, empty when the text ends with a break.
+// The index content for staging or unstaging one hunk: the file as the index
+// has it, with one hunk's lines taken from the other side. Staging takes them
+// from the Worktree; unstaging takes HEAD's back. Lines are counted as the diff
+// editor counts them: every \r\n, \r or \n ends one, and the text after the
+// last break is a line too, empty when the text ends with a break.
 
 import type { DiffHunk } from "@loom/contract";
 

@@ -1,9 +1,8 @@
-// A Workspace's files, kept fresh by its watcher (plan step 8.7,
-// docs/decisions/frontend-state.md, "Pushed events keep Query fresh"): file
-// events from `workspace.subscribe` are applied to the checkout's queries. The
-// tree takes them with `setQueryData`; a deleted file reads as deleted at
-// once; a created or changed file is read again, since an event doesn't carry
-// its content. After a gap in the stream, everything is read again.
+// A Workspace's files, kept fresh by its watcher: file events from
+// `workspace.subscribe` are applied to the checkout's queries. The tree takes
+// them with `setQueryData`; a deleted file reads as deleted at once; a created
+// or changed file is read again, since an event doesn't carry its content.
+// After a gap in the stream, everything is read again.
 
 import type { CheckoutRef, FileChange, FileContent } from "@loom/contract";
 import { useQueryClient, type Query, type QueryClient } from "@tanstack/react-query";

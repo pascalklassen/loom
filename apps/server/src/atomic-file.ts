@@ -1,8 +1,7 @@
-// The one way Loom writes a file outside SQLite (docs/decisions/
-// stack-and-tooling.md, "Persistence"): write a temp file beside the target,
-// fsync it, then rename it over the target. A crash at any point leaves either
-// the old file or the new one, never a torn mix. The `file-writes` ratchet
-// keeps other fs writes out of the server and the desktop shell.
+// The one way Loom writes a file outside SQLite: write a temp file beside the
+// target, fsync it, then rename it over the target. A crash at any point leaves
+// either the old file or the new one, never a torn mix. The `file-writes`
+// ratchet keeps other fs writes out of the server and the desktop shell.
 
 import { randomBytes } from "node:crypto";
 import { open, rename, rm } from "node:fs/promises";

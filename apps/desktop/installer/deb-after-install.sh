@@ -1,9 +1,9 @@
 #!/bin/bash
-# The deb's after-install script (plan step 7.5): electron-builder 26's own,
-# with one change. /usr/bin/loom is the `loom` command (resources/bin/loom),
-# not the app's binary, which the desktop entry starts by its full path.
-# electron-builder fills in ${sanitizedProductName}; shell variables here are
-# written $NAME, since it refuses any braced name it does not know.
+# The deb's after-install script: electron-builder 26's own, with one change.
+# /usr/bin/loom is the `loom` command (resources/bin/loom), not the app's
+# binary, which the desktop entry starts by its full path. electron-builder
+# fills in ${sanitizedProductName}; shell variables here are written $NAME,
+# since it refuses any braced name it does not know.
 
 app='/opt/${sanitizedProductName}'
 

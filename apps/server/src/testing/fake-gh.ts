@@ -1,9 +1,9 @@
-// A stand-in for the GitHub CLI, for landing tests (docs/decisions/landing.md).
-// git-runner's runGh starts it with Node when LOOM_FAKE_GH names this file.
-// Pull requests live in the JSON file LOOM_FAKE_GH_STATE names; "GitHub" is
-// the repository's `origin`, a bare repository on disk. Merging squashes the
-// head onto the base there, as GitHub does. Node strips this file's types
-// itself, so it uses only erasable TypeScript.
+// A stand-in for the GitHub CLI, for landing tests. git-runner's runGh starts
+// it with Node when LOOM_FAKE_GH names this file. Pull requests live in the
+// JSON file LOOM_FAKE_GH_STATE names; "GitHub" is the repository's `origin`, a
+// bare repository on disk. Merging squashes the head onto the base there, as
+// GitHub does. Node strips this file's types itself, so it uses only erasable
+// TypeScript.
 //
 //   pr list --head <b> --base <b> --state open --json number,url --limit 1
 //   pr create --head <b> --base <b> --title <t> --body <x>

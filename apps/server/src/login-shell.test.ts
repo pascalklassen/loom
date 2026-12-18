@@ -1,6 +1,5 @@
-// The login shell's PATH (plan step 7.4): read between markers whatever the
-// rc files print, given up on after the timeout, and never worse than the
-// server's own PATH.
+// The login shell's PATH: read between markers whatever the rc files print,
+// given up on after the timeout, and never worse than the server's own PATH.
 
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

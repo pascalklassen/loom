@@ -1,6 +1,6 @@
-// Projects: the git repositories Loom works in (plan step 3.4). Adding one
-// asks git for the repository's top level and its base branch; the list is
-// live, so every client sees an add or a remove at once.
+// Projects: the git repositories Loom works in. Adding one asks git for the
+// repository's top level and its base branch; the list is live, so every client
+// sees an add or a remove at once.
 
 import { stat } from "node:fs/promises";
 import { basename, isAbsolute, resolve } from "node:path";

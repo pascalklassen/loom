@@ -1,5 +1,5 @@
-// Worktrees (plan step 5.2, docs/decisions/worktrees.md): one git worktree per
-// workspace, on its own branch, under one root outside every Project.
+// Worktrees: one git worktree per workspace, on its own branch, under one root
+// outside every Project.
 //
 // - A path is handed out once, ever: every row stays, and removal only marks
 //   it `removed`.

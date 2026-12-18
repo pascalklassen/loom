@@ -1,7 +1,6 @@
-// The Workspace lifecycle (docs/decisions/workspaces.md): what each Workspace
-// state means, and which Workspace actions a Workspace allows now. The server
-// enforces it; clients read it to decide what to offer, so every tier answers
-// from this one table.
+// The Workspace lifecycle: what each Workspace state means, and which Workspace
+// actions a Workspace allows now. The server enforces it; clients read it to
+// decide what to offer, so every tier answers from this one table.
 
 import { z } from "zod";
 import { midTurn, type Session } from "./session.ts";
@@ -25,7 +24,7 @@ export const workspaceAction = z.enum([
   /**
    * Change the Worktree's index: stage and unstage files (`git.stage`,
    * `git.unstage`, `git.stageAll`, `git.unstageAll`). The person's own git on
-   * the workspace branch is for an open Workspace only (docs/decisions/landing.md).
+   * the workspace branch is for an open Workspace only.
    */
   "stage",
   /** Save a file into the Worktree (`files.save`). */
@@ -126,9 +125,9 @@ export type WorkspaceActionAnswer =
 export type WorkspaceFacts = Pick<Workspace, "state" | "sessionId" | "check">;
 
 /**
- * The Session a Workspace shows (docs/decisions/workspaces.md): the one working
- * in its Worktree, if any, else its current Session. `sessions` may hold
- * other Workspaces' Sessions too; undefined when the shown one isn't among them.
+ * The Session a Workspace shows: the one working in its Worktree, if any, else
+ * its current Session. `sessions` may hold other Workspaces' Sessions too;
+ * undefined when the shown one isn't among them.
  */
 export function workspaceSession<S extends Pick<Session, "id" | "state" | "workspaceId">>(
   workspace: Pick<Workspace, "id" | "sessionId">,

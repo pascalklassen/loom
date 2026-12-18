@@ -1,7 +1,7 @@
-// Plan steps 6.7, 8.5 and 8.17: on a phone's screen the workbench shows one
-// panel at a time, with a switcher at the bottom. The Needs-you inbox lists
-// what waits on the person across Projects, a Waiting point is answered there
-// with a thumb, and menus do what drags do on a wide screen.
+// On a phone's screen the workbench shows one panel at a time, with a switcher
+// at the bottom. The Needs-you inbox lists what waits on the person across
+// Projects, a Waiting point is answered there with a thumb, and menus do what
+// drags do on a wide screen.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

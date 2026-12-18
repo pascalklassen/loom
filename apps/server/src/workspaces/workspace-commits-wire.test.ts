@@ -1,8 +1,8 @@
-// The person's commits over the wire (plan step 8.11): a commit of what is
-// staged lands on the Workspace branch; recent commits list it with the
-// agent's own and the base branch's before them; a message is drafted from the
-// staged diff without touching a Session; and Landing after several commits
-// still puts one squash commit on the base branch.
+// The person's commits over the wire: a commit of what is staged lands on the
+// Workspace branch; recent commits list it with the agent's own and the base
+// branch's before them; a message is drafted from the staged diff without
+// touching a Session; and Landing after several commits still puts one squash
+// commit on the base branch.
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

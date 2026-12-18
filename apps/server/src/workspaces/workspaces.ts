@@ -1,7 +1,6 @@
-// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project, made
-// in its own Worktree by its Sessions, one working at a time. This module walks a
-// workspace through its states: the Worktree, the Project's setup, its first
-// Session, and closing.
+// Workspaces: one change in one Project, made in its own Worktree by its Sessions, one
+// working at a time. This module walks a workspace through its states: the Worktree,
+// the Project's setup, its first Session, and closing.
 //
 // The list (`live`) changes when a workspace's state does. Each workspace's own stream
 // (`follow`) also carries its setup output as it is printed, and its Sessions' changes.
@@ -496,8 +495,8 @@ export class Workspaces {
 
   /**
    * Puts the workspace's change on the base branch as one squash commit, then
-   * closes the workspace (docs/decisions/landing.md). Needs a green check, or the
-   * person's words in `checkOverride`.
+   * closes the workspace. Needs a green check, or the person's words in
+   * `checkOverride`.
    */
   async land(
     id: string,

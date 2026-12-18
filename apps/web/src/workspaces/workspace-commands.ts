@@ -1,7 +1,7 @@
-// The Workspace actions' dialogs, for the palette and the keyboard
-// (docs/decisions/frontend-state.md, "Local UI"): asking to land or close a
-// Workspace opens the Changes panel, whose Land and Close then take it from
-// here, with their own dialogs. Each request names the Workspace it is for.
+// The Workspace actions' dialogs, for the palette and the keyboard: asking to
+// land or close a Workspace opens the Changes panel, whose Land and Close then
+// take it from here, with their own dialogs. Each request names the Workspace
+// it is for.
 
 import { create } from "zustand";
 

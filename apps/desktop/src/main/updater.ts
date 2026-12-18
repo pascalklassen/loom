@@ -1,12 +1,11 @@
-// Updates (plan step 5.8, docs/decisions/stack-and-tooling.md, "Packaging"):
-// electron-updater reads GitHub Releases and downloads a new version in the
-// background. It installs only while no agent works and no workspace is mid-step,
-// so an update never cuts work off: once the server says it is idle, the tray
-// offers "Restart to update", and on Windows quitting installs it too.
+// Updates: electron-updater reads GitHub Releases and downloads a new version
+// in the background. It installs only while no agent works and no workspace is
+// mid-step, so an update never cuts work off: once the server says it is idle,
+// the tray offers "Restart to update", and on Windows quitting installs it too.
 //
-// On Linux (plan step 7.6) the deb's update is installed with pkexec, which
-// asks for the person's password. That happens only on "Restart to update",
-// never on quitting, which could be a logout with nobody to answer.
+// On Linux the deb's update is installed with pkexec, which asks for the
+// person's password. That happens only on "Restart to update", never on
+// quitting, which could be a logout with nobody to answer.
 //
 // The repository is private, so before each check the updater asks for the
 // person's GitHub token (gh's, through the server) and reads the releases with
@@ -50,7 +49,7 @@ export function startUpdater(hooks: UpdaterHooks): Updater | null {
 
   const localFeed = process.env.LOOM_UPDATE_URL;
   if (localFeed) {
-    // As GitHub's provider does itself (docs/decisions/stack-and-tooling.md).
+    // As GitHub's provider does itself.
     autoUpdater.setFeedURL({ provider: "generic", url: localFeed, useMultipleRangeRequest: false });
   }
   const github = localFeed ? null : readGithubFeed();

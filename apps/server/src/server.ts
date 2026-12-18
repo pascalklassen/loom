@@ -92,8 +92,8 @@ const publicRoutes = new Set([
   "GET /relaunch.js",
   "GET /auth/status",
   "POST /auth/exchange",
-  // The installable app's own files (loopback-security.md): a browser fetches
-  // the manifest without cookies.
+  // The installable app's own files: a browser fetches the manifest without
+  // cookies.
   ...installFiles.map((path) => `GET ${path}`),
 ]);
 
@@ -244,7 +244,7 @@ async function startClaimed(
     return c.body(null, 204);
   });
 
-  // An image tab's bytes, same-origin (loopback-security.md, CSP widenings).
+  // An image tab's bytes, same-origin.
   app.get(imageRoute, serveImage(files));
 
   app.all("/rpc/*", async (c) => {
@@ -297,7 +297,7 @@ async function startClaimed(
     });
   if (options.port === 0) {
     // Any free port, but the same one as last time when it is still free:
-    // tailscale serve and the Devices' cookies name it (loopback-security.md).
+    // tailscale serve and the Devices' cookies name it.
     const last = await readLastPort(options.dataDir);
     const reused =
       last !== null &&

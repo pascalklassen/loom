@@ -1,9 +1,9 @@
 // A path of a checkout, a Workspace's Worktree or a Project's main checkout,
-// checked the one way everything that reads or writes a checkout's files does
-// (docs/decisions/loopback-security.md): relative, never `..` out of it, and
-// inside it once links are followed. A file read for a diff is read as git
-// sees it: a link is its own text, never the file it points at, and only a
-// regular file's bytes are read, so a device or a pipe is never opened.
+// checked the one way everything that reads or writes a checkout's files does:
+// relative, never `..` out of it, and inside it once links are followed. A file
+// read for a diff is read as git sees it: a link is its own text, never the
+// file it points at, and only a regular file's bytes are read, so a device or a
+// pipe is never opened.
 
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readlink, realpath } from "node:fs/promises";

@@ -1,6 +1,6 @@
-// What Ctrl+C does to a server running in a terminal (plan step 6.4): stop,
-// unless stopping would cut work off. Then it warns, and a second Ctrl+C
-// within the window stops it anyway.
+// What Ctrl+C does to a server running in a terminal: stop, unless stopping
+// would cut work off. Then it warns, and a second Ctrl+C within the window
+// stops it anyway.
 
 export const confirmWindowMs = 10_000;
 

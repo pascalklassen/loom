@@ -1,6 +1,6 @@
 // Mod+K reaches every place, the checkout's files and the workbench's
 // commands; shortcut chips are spelled for the platform; Relay's keys move
-// tabs and groups (plan step 8.16).
+// tabs and groups.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

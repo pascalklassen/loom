@@ -1,9 +1,8 @@
-// A markdown tab (docs/decisions/ui-and-editor.md, Markdown tabs): the file
-// opens rendered, and its header turns it to the source in Monaco, where it is
-// edited and saved like any file. A draft shows rendered too. Which view a tab
-// shows is in its params (`view`), so the layout keeps it and a reopened tab
-// shows it again; without docking (a phone) it is local UI state here, by
-// checkout and path.
+// A markdown tab: the file opens rendered, and its header turns it to the
+// source in Monaco, where it is edited and saved like any file. A draft shows
+// rendered too. Which view a tab shows is in its params (`view`), so the layout
+// keeps it and a reopened tab shows it again; without docking (a phone) it is
+// local UI state here, by checkout and path.
 
 import { Button } from "@loom/ui/components/button";
 import { create } from "zustand";

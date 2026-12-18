@@ -1,4 +1,4 @@
-// Projects: git repositories Loom works in (plan step 3.4).
+// Projects: git repositories Loom works in.
 
 import { z } from "zod";
 import { liveListOutput } from "./live-list.ts";
@@ -17,9 +17,9 @@ export const project = z.object({
   baseBranch: z.string().min(1),
   /** Milliseconds since the epoch. */
   addedAt: z.int().nonnegative(),
-  /** Runs once in each new Worktree, before its first Session (docs/decisions/worktrees.md). */
+  /** Runs once in each new Worktree, before its first Session. */
   setupCommand: z.string().nullable(),
-  /** Says whether a Worktree's change is fit to land (plan step 5.5). */
+  /** Says whether a Worktree's change is fit to land. */
   checkCommand: z.string().nullable(),
 });
 export type Project = z.infer<typeof project>;

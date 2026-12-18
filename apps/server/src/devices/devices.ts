@@ -1,6 +1,5 @@
-// Devices (plan step 6.2, docs/decisions/loopback-security.md, "Credentials"):
-// every browser sign-in makes one. The cookie carries a 256-bit token; the
-// table keeps only its SHA-256 hash, so a copy of loom.db signs nobody in.
+// Devices: every browser sign-in makes one. The cookie carries a 256-bit token;
+// the table keeps only its SHA-256 hash, so a copy of loom.db signs nobody in.
 // Revoking or expiring a Device deletes its row and tells listeners, which
 // close its sockets.
 

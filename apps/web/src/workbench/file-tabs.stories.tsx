@@ -13,10 +13,10 @@ import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-q
 import { layoutQueryKey } from "./layout-query.ts";
 import { panelId, panelTitle } from "./panel-kinds.ts";
 
-// File tabs in the whole workbench (plan phase 8), at an address (`appAt`):
-// preview, kept and pinned tabs, the tab menu, deep links and tabs that don't
-// fit; drafts, the "Changed on disk" bar, the close prompt and a main
-// checkout's read-only files.
+// File tabs in the whole workbench, at an address (`appAt`): preview, kept and
+// pinned tabs, the tab menu, deep links and tabs that don't fit; drafts, the
+// "Changed on disk" bar, the close prompt and a main checkout's read-only
+// files.
 
 const idle = sampleSessions[1] as Session;
 
@@ -497,9 +497,8 @@ const drawnAfter = (element: Element | null) =>
   element ? getComputedStyle(element, "::after").content : null;
 
 /**
- * Git status on tabs and in the tree (plan step 8.9): a modified file's tab
- * carries M and says "Modified"; the tree marks modified files M and a
- * conflicted one !.
+ * Git status on tabs and in the tree: a modified file's tab carries M and says
+ * "Modified"; the tree marks modified files M and a conflicted one !.
  */
 export const GitStatusOnTabsAndTree = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:README.md`),

@@ -1,9 +1,8 @@
 // A draft tab ("app.ts · Draft vs disk"): a Workspace file's draft beside the
-// file on disk, opened by the "Changed on disk" bar's Compare
-// (docs/decisions/ui-and-editor.md, Monaco). The disk is on the left, the
-// draft on the right; Keep mine and Take theirs above them decide, as they do
-// in the file's own tab. The tab follows both: a new save or a new file on
-// disk shows at once.
+// file on disk, opened by the "Changed on disk" bar's Compare. The disk is on
+// the left, the draft on the right; Keep mine and Take theirs above them
+// decide, as they do in the file's own tab. The tab follows both: a new save or
+// a new file on disk shows at once.
 
 import { ReviewDiff } from "../code/review-diff.tsx";
 import type { PanelProps } from "../workbench/panels.tsx";

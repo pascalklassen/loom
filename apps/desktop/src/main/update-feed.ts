@@ -1,7 +1,6 @@
 // Where the updater looks: the GitHub repository electron-builder wrote into
 // the installed app's app-update.yml (apps/desktop/scripts/package.mjs). The
-// repository is private, so the updater reads it with the person's token
-// (docs/decisions/stack-and-tooling.md, "Packaging").
+// repository is private, so the updater reads it with the person's token.
 
 export interface GithubFeed {
   owner: string;

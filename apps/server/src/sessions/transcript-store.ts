@@ -1,7 +1,7 @@
-// Transcripts in loom.db (docs/decisions/sessions-and-transcripts.md). Each
-// event is numbered and buffered at once, and the buffer is written within
-// `flushMs`: every commit fsyncs, so writing each streamed delta on its own
-// would be slow. A block's deltas are deleted when its final text is written.
+// Transcripts in loom.db. Each event is numbered and buffered at once, and the
+// buffer is written within `flushMs`: every commit fsyncs, so writing each
+// streamed delta on its own would be slow. A block's deltas are deleted when
+// its final text is written.
 
 import { transcriptEvent, type TranscriptEntry, type TranscriptEvent } from "@loom/contract";
 import type { Database } from "../db/database.ts";

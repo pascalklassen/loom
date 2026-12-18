@@ -1,5 +1,5 @@
 // The only bridge into the page: what a browser tab cannot do, reported as
-// capabilities (docs/decisions/one-wire.md). The web app works without it.
+// capabilities. The web app works without it.
 
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 
@@ -20,8 +20,8 @@ contextBridge.exposeInMainWorld("loomHost", {
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("loom:pick-folder"),
   /**
    * Where a file dropped on the page lies on the computer, for the agent to
-   * read (docs/decisions/ui-and-editor.md, One drag system). A page can't
-   * learn it; the sandboxed preload can, through webUtils, without IPC.
+   * read. A page can't learn it; the sandboxed preload can, through webUtils,
+   * without IPC.
    */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
   /** Input anywhere on the computer, and the lock: for presence. */

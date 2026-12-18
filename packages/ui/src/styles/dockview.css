@@ -1,9 +1,9 @@
 /*
- * The workbench's docking chrome (docs/decisions/ui-and-editor.md, Palette):
- * dockview's `--dv-*` variables, mapped to Loom's tokens in this one place,
- * so nothing in the workbench brings colours of its own. The web app passes
- * the class to dockview as its theme and imports dockview's own stylesheet,
- * which reads these variables. A component never sets a `--dv-*` itself.
+ * The workbench's docking chrome: dockview's `--dv-*` variables, mapped to
+ * Loom's tokens in this one place, so nothing in the workbench brings colours
+ * of its own. The web app passes the class to dockview as its theme and imports
+ * dockview's own stylesheet, which reads these variables. A component never
+ * sets a `--dv-*` itself.
  */
 .dockview-theme-loom {
   /* Surfaces: a group's page, its tab strip, the lines between groups. */

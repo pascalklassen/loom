@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// What a Workspace's git status says about one file (plan step 8.9): its
-// badge, the order Next file follows, and which diff opens first; and a new
-// status replacing the cached one.
+// What a Workspace's git status says about one file: its badge, the order Next
+// file follows, and which diff opens first; and a new status replacing the
+// cached one.
 
 import type { GitFile, GitStatus } from "@loom/contract";
 import { QueryClient, type QueryKey } from "@tanstack/react-query";

@@ -1,12 +1,10 @@
-// The Files panel (plan phase 8, docs/decisions/ui-and-editor.md, The file
-// tree): the checkout's files in `@pierre/trees`. A click opens a file in a
-// preview tab, a double-click keeps it; Enter opens the focused file, and
-// typing searches by name. Its header collapses the tree and reveals the
+// The Files panel: the checkout's files in `@pierre/trees`. A click opens a
+// file in a preview tab, a double-click keeps it; Enter opens the focused file,
+// and typing searches by name. Its header collapses the tree and reveals the
 // active file. Moves inside the tree are refused until files can be changed
-// from it. A Workspace's files carry their git status (plan step 8.9): the
-// tree draws M, U and A itself, and Loom adds ! for a conflict, which it
-// doesn't know. A file drags into the layout or onto the agent composer, and
-// its menu does the same (plan step 8.14).
+// from it. A Workspace's files carry their git status: the tree draws M, U and
+// A itself, and Loom adds ! for a conflict, which it doesn't know. A file drags
+// into the layout or onto the agent composer, and its menu does the same.
 
 import { workspaceActions, type CheckoutRef, type GitStatus } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -157,7 +155,7 @@ function Tree({
       if (path) opener.current(fileTabOf(path));
     };
     // A file's drag carries Loom's type beside the tree's own: dragstart crosses the
-    // shadow boundary with the same dataTransfer (docs/decisions/ui-and-editor.md).
+    // shadow boundary with the same dataTransfer.
     const onDragStart = (event: DragEvent) => {
       const path = filePathOf(event);
       if (path) markPathDrag(event, path);
@@ -248,10 +246,9 @@ function Tree({
 }
 
 /**
- * A tree file's menu (docs/decisions/ui-and-editor.md, Context chips): what
- * dragging it does, by menu. Open keeps the tab; Open to the side puts it in a
- * new group beside the editor; View diff opens its change; Add to agent
- * context makes it a chip on the Agent panel's composer.
+ * A tree file's menu: what dragging it does, by menu. Open keeps the tab; Open
+ * to the side puts it in a new group beside the editor; View diff opens its
+ * change; Add to agent context makes it a chip on the Agent panel's composer.
  */
 function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
   const openTab = useTabOpener();

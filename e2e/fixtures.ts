@@ -1,10 +1,10 @@
 // Launches the built desktop app with its own profile, and makes the git
 // repositories journeys add as Projects.
 //
-// A journey written against `ui` also runs against a Loom with no window (plan
-// step 6.6): LOOM_E2E_SIGN_IN names a sign-in link from `loom link`, and `ui`
-// is then a Chromium tab signed in through it. LOOM_E2E_PROJECTS names a
-// folder that Loom sees at the same path, where `repo` makes repositories.
+// A journey written against `ui` also runs against a Loom with no window:
+// LOOM_E2E_SIGN_IN names a sign-in link from `loom link`, and `ui` is then a
+// Chromium tab signed in through it. LOOM_E2E_PROJECTS names a folder that Loom
+// sees at the same path, where `repo` makes repositories.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -102,7 +102,7 @@ export function launchApp(
   { agent = "fake" }: { agent?: "fake" | "claude" } = {},
 ): Promise<ElectronApplication> {
   // LOOM_E2E_APP names an installed Loom.exe: the journeys then run against
-  // the installed build instead of the source checkout's (plan step 5.9).
+  // the installed build instead of the source checkout's.
   const installed = process.env.LOOM_E2E_APP;
   return _electron.launch({
     executablePath: installed ?? electronPath(),

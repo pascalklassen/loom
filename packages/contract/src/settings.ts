@@ -1,6 +1,6 @@
 // Settings: the person's preferences, stored on the server so every client
-// shares them (plan step 3.6). Each field has a default, so a missing or
-// unreadable stored value never stops Loom from starting.
+// shares them. Each field has a default, so a missing or unreadable stored
+// value never stops Loom from starting.
 
 import { z } from "zod";
 import { liveOutput } from "./live.ts";
@@ -13,9 +13,9 @@ export const themePreference = z.enum(["system", "light", "dark"]);
 export const chord = z.string().regex(/^(?:(?:Mod|Ctrl|Alt|Shift)\+)*[^+]+$/);
 
 /**
- * Why `text` is not a public origin (docs/decisions/loopback-security.md,
- * "Remote access"), or null when it is: `https:`, with a host and maybe a port,
- * and nothing after them. Written exactly as `URL.origin` writes it.
+ * Why `text` is not a public origin, or null when it is: `https:`, with a host
+ * and maybe a port, and nothing after them. Written exactly as `URL.origin`
+ * writes it.
  */
 export function publicOriginProblem(text: string): string | null {
   if (!URL.canParse(text)) return "Not a web address.";
@@ -53,10 +53,10 @@ export const settings = z.object({
   projectOrder: z.array(projectId),
   /**
    * Where new Worktrees go, as an absolute path on the server. Null is the
-   * default, `<home>/loom/worktrees` (docs/decisions/worktrees.md).
+   * default, `<home>/loom/worktrees`.
    */
   worktreeRoot: z.string().min(1).nullable(),
-  /** The person has been through the first run's checklist (plan step 5.7). */
+  /** The person has been through the first run's checklist. */
   firstRunDone: z.boolean(),
   /** The Worktree root Loom excluded from Windows Defender, as it can't always read the list back. */
   defenderExcludedRoot: z.string().nullable(),

@@ -26,7 +26,7 @@ export default defineConfig({
       "/ws": { target, ws: true },
       "/login": { target },
       "/auth": { target },
-      // An image tab's bytes (docs/decisions/loopback-security.md, CSP widenings).
+      // An image tab's bytes.
       "/files/image": { target },
     },
   },

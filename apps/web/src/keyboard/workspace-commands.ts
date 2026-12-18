@@ -1,8 +1,7 @@
 // The Workspace actions in the palette and the keyboard (spec #9, story 69):
 // what the Changes panel's Workspace actions and the Agent panel's setup bar
 // offer, for the Workspace the person is at. One the lifecycle withholds is
-// still listed, with its reason in the web app's words, as the buttons say
-// (docs/decisions/workspaces.md).
+// still listed, with its reason in the web app's words, as the buttons say.
 
 import {
   workspaceActions,

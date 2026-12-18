@@ -1,7 +1,7 @@
 // Loom's base procedure. Every procedure in the contract is built from
 // `procedure(meta)`, which requires a permission tier and the caller kinds
-// allowed to call it (docs/decisions/one-wire.md). `defineContract` refuses,
-// at typecheck, any procedure built some other way.
+// allowed to call it. `defineContract` refuses, at typecheck, any procedure
+// built some other way.
 
 import { oc, type ContractRouter } from "@orpc/contract";
 

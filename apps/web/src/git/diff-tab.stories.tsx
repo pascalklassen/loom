@@ -12,11 +12,11 @@ import { useDiffView } from "./diff-view-store.ts";
 import { gitDiffKey } from "./git-query.ts";
 import { conflictedStatus, mixedStatus, seedGit } from "./git-samples.ts";
 
-// Diff tabs in the whole workbench (plan step 8.9), at an address (`appAt`):
-// one file's unstaged or staged change in Monaco's DiffEditor, side by side
-// or in one column, with Stage hunk or Unstage hunk on each hunk (plan step
-// 8.10), opened from the Changes panel, with Next file. No story presses a
-// staging button: that call needs the server, and no story has one.
+// Diff tabs in the whole workbench, at an address (`appAt`): one file's
+// unstaged or staged change in Monaco's DiffEditor, side by side or in one
+// column, with Stage hunk or Unstage hunk on each hunk, opened from the Changes
+// panel, with Next file. No story presses a staging button: that call needs the
+// server, and no story has one.
 
 const open: Workspace = {
   id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",

@@ -14,8 +14,7 @@
 //
 // Context mentions (`@path` lines, which a composer's chips put first) are
 // skipped: the words after them pick the turn. A message with review notes
-// (`User comment: …` lines, plan step 5.4) plays each comment as a message of
-// its own.
+// (`User comment: …` lines) plays each comment as a message of its own.
 //
 // The stand-in CLI runs this file under Node's type stripping, so it may use
 // only erasable TypeScript and must import nothing.

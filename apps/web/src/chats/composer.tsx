@@ -2,7 +2,7 @@
 // survive moving around; the composer reads only its words and the Session's
 // record, never the streaming Transcript. The Agent panel's composers take
 // context chips, dropped on them or added by a menu, sent as `@` mentions and
-// images (docs/decisions/ui-and-editor.md, Context chips).
+// images.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
@@ -74,7 +74,7 @@ function ComposerBox({
   autoFocus?: boolean;
   /**
    * The Agent panel's composer: it takes context chips, dropped on it or
-   * added by a menu (docs/decisions/ui-and-editor.md, Context chips).
+   * added by a menu.
    */
   context?: boolean;
   children?: ReactNode;
@@ -217,8 +217,8 @@ function AttachFiles({ composerKey }: { composerKey: string }) {
 }
 
 /**
- * Another thread works in the Worktree, and only one may at a time
- * (docs/decisions/sessions-and-transcripts.md): it opens, or stops, from here.
+ * Another thread works in the Worktree, and only one may at a time: it opens,
+ * or stops, from here.
  */
 export function AnotherThreadWorking({ thread }: { thread: Session }) {
   const stop = useMutation({
@@ -432,7 +432,7 @@ export function NewThreadComposer({
 
 /**
  * Starts a workspace in a Project, then opens it: a Worktree, its setup, then a
- * Session working on the message (docs/decisions/workspaces.md).
+ * Session working on the message.
  */
 export function NewWorkspaceComposer({
   projectId,

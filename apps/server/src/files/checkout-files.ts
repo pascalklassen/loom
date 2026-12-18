@@ -1,8 +1,8 @@
-// A checkout's files (plan phase 8, the Files panel and editing): a
-// Workspace's Worktree or a Project's main checkout. The tree is what git
-// sees, tracked or not, without what it ignores; a file is read or saved only
-// when its real path, links followed, stays inside the checkout. Only a
-// Worktree is saved into, and only over the file the draft started from.
+// A checkout's files (the Files panel and editing): a Workspace's Worktree or a
+// Project's main checkout. The tree is what git sees, tracked or not, without
+// what it ignores; a file is read or saved only when its real path, links
+// followed, stays inside the checkout. Only a Worktree is saved into, and only
+// over the file the draft started from.
 
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";

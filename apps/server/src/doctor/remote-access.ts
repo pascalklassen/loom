@@ -1,6 +1,6 @@
-// The Doctor's "Remote access" check (plan step 6.3): whether the public
-// origin in force reaches this server through Tailscale Serve, and if none is
-// set, how to set one up. docs/remote-access.md is the guide it points to.
+// The Doctor's "Remote access" check: whether the public origin in force
+// reaches this server through Tailscale Serve, and if none is set, how to set
+// one up. docs/remote-access.md is the guide it points to.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";

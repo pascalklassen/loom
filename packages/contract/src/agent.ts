@@ -1,7 +1,6 @@
-// The neutral agent seam's data (docs/decisions/agent-processes.md, plan step
-// 4.3). Everything above an agent adapter speaks these shapes, never an
-// agent's own protocol, so a Transcript stored today still reads the same when
-// a second agent arrives.
+// The neutral agent seam's data. Everything above an agent adapter speaks these
+// shapes, never an agent's own protocol, so a Transcript stored today still
+// reads the same when a second agent arrives.
 
 import { z } from "zod";
 

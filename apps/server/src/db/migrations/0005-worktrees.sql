@@ -1,4 +1,4 @@
--- Worktrees (plan step 5.2, docs/decisions/worktrees.md).
+-- Worktrees.
 --
 -- A Project's setup and check commands, as the person typed them; null is none.
 ALTER TABLE projects ADD COLUMN setup_command TEXT;

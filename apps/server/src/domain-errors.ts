@@ -1,7 +1,6 @@
-// How the server's own errors reach a client (docs/decisions/one-wire.md):
-// each module refuses with an error of its own, and this one table turns it
-// into the wire's error, for /rpc and for the plain HTTP routes alike. A
-// refusal a client acts on carries its code (docs/decisions/workspaces.md).
+// How the server's own errors reach a client: each module refuses with an error
+// of its own, and this one table turns it into the wire's error, for /rpc and
+// for the plain HTTP routes alike. A refusal a client acts on carries its code.
 
 import { ORPCError } from "@orpc/server";
 import { ReadOnlyDatabaseError } from "./db/database.ts";

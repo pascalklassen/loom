@@ -1,11 +1,10 @@
-// The workbench (plan step 8.3, docs/decisions/ui-and-editor.md, The
-// workbench): one docked shell for the person's Projects and Workspaces. The
+// The workbench: one docked shell for the person's Projects and Workspaces. The
 // URL names the place and the active tab; the layout around them is the
-// Workspace's own, kept by the server (docs/decisions/frontend-state.md).
-// The person arranges it by dragging tabs, groups and dividers, or by menu,
-// and can restore a named layout or the default one; drafts stay put.
-// Below `md` there is no docking: a phone shows one panel at a time
-// (`phone-workbench.tsx`). A touch screen drags nothing; menus do what drags do.
+// Workspace's own, kept by the server. The person arranges it by dragging tabs,
+// groups and dividers, or by menu, and can restore a named layout or the
+// default one; drafts stay put. Below `md` there is no docking: a phone shows
+// one panel at a time (`phone-workbench.tsx`). A touch screen drags nothing;
+// menus do what drags do.
 
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import type { PanelParams, WorkbenchLayout } from "@loom/contract";

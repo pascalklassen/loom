@@ -1,7 +1,6 @@
-// Dropping context on the composer (docs/decisions/ui-and-editor.md, One drag
-// system and Context chips): a tab, a tree file, an editor selection, or files
-// from the person's computer become chips. Only Loom's own types and OS files
-// are taken, never bare `text/plain`: dropping stray text does nothing.
+// Dropping context on the composer: a tab, a tree file, an editor selection, or
+// files from the person's computer become chips. Only Loom's own types and OS
+// files are taken, never bare `text/plain`: dropping stray text does nothing.
 
 import {
   imageMediaType,

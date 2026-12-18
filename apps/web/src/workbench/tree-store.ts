@@ -1,7 +1,6 @@
-// The workspace tree's local UI state (docs/decisions/frontend-state.md):
-// which Projects it has folded, kept across the tree's remounts when the
-// layout changes with the place, and which of its dialogs is open, so the
-// palette can open them too.
+// The workspace tree's local UI state: which Projects it has folded, kept
+// across the tree's remounts when the layout changes with the place, and which
+// of its dialogs is open, so the palette can open them too.
 
 import { create } from "zustand";
 

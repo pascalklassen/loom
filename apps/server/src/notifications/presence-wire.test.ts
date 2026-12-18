@@ -1,6 +1,6 @@
-// Presence over the wire (plan step 6.8): a client reports over its WebSocket,
-// the server's "away" follows its input and lock, and a closed socket counts
-// as gone. A report over plain HTTP has no connection to last for.
+// Presence over the wire: a client reports over its WebSocket, the server's
+// "away" follows its input and lock, and a closed socket counts as gone. A
+// report over plain HTTP has no connection to last for.
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";

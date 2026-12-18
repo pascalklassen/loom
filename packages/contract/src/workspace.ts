@@ -1,5 +1,5 @@
-// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project,
-// made in its own Worktree by its Sessions, one working at a time.
+// Workspaces: one change in one Project, made in its own Worktree by its
+// Sessions, one working at a time.
 
 import { z } from "zod";
 import { permissionMode } from "./agent.ts";
@@ -23,7 +23,7 @@ export const workspaceState = z.enum([
   "setup-failed",
   /** Its first Session exists; the Sessions' own state says how the agent is doing. */
   "open",
-  /** The change is going onto the base branch (docs/decisions/landing.md). */
+  /** The change is going onto the base branch. */
   "landing",
   /** The Worktree is being removed. */
   "closing",
@@ -98,7 +98,7 @@ export const workspace = z.object({
   sessionId: sessionId.nullable(),
   /** The latest setup run, once it has ended. */
   setup: commandRun.nullable(),
-  /** The latest check run, running or ended (plan step 5.5). */
+  /** The latest check run, running or ended. */
   check: commandRun.nullable(),
   /** Set once the workspace has landed. */
   landing: workspaceLanding.nullable(),
@@ -132,8 +132,8 @@ export const workspaceDelta = z.discriminatedUnion("type", [
   /** A new run starts: its output so far is cleared. */
   z.object({ type: z.literal("output-reset"), command: workspaceCommand }),
   /**
-   * Files of its Worktree changed on disk (plan step 8.7), a short while
-   * after they did; sent while the workspace has a subscriber.
+   * Files of its Worktree changed on disk, a short while after they did; sent
+   * while the workspace has a subscriber.
    */
   z.object({ type: z.literal("files"), changes: z.array(fileChange).min(1) }),
   /**
@@ -143,11 +143,11 @@ export const workspaceDelta = z.discriminatedUnion("type", [
    */
   z.object({ type: z.literal("watching") }),
   /**
-   * Its Worktree's git status changed (plan step 8.9): recomputed a short
-   * while after its files or its index change, and sent when it differs.
+   * Its Worktree's git status changed: recomputed a short while after its files
+   * or its index change, and sent when it differs.
    */
   z.object({ type: z.literal("git-status"), status: gitStatus }),
-  /** One of its Sessions started or changed (plan step 8.12). */
+  /** One of its Sessions started or changed. */
   z.object({ type: z.literal("session"), session }),
 ]);
 export type WorkspaceDelta = z.infer<typeof workspaceDelta>;

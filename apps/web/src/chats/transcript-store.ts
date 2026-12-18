@@ -1,7 +1,7 @@
-// The home of open Transcripts (docs/decisions/frontend-state.md, "Live
-// streams"): a keyed store, so a streamed delta wakes only the row it grows.
-// Each Session has keys for its record, its row order, its stream status, and
-// each row. A Session's stream runs while anything reads one of its keys.
+// The home of open Transcripts: a keyed store, so a streamed delta wakes only
+// the row it grows. Each Session has keys for its record, its row order, its
+// stream status, and each row. A Session's stream runs while anything reads one
+// of its keys.
 
 import { createContext, useContext, useSyncExternalStore } from "react";
 import {

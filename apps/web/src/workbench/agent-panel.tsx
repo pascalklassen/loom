@@ -1,10 +1,8 @@
-// The right area's Agent panel (plan step 8.4, docs/decisions/
-// sessions-and-transcripts.md): the threads of the place.
+// The right area's Agent panel: the threads of the place.
 // - A Workspace: its Sessions, under the Workspace's own header (its actions
-//   are in the Changes panel, plan step 8.11). `?thread=`
-//   opens one; without it, the Workspace's current Session shows. "Threads"
-//   lists them all, "New thread" starts another in the same Worktree (plan
-//   step 8.12).
+//   are in the Changes panel). `?thread=` opens one; without it, the
+//   Workspace's current Session shows. "Threads" lists them all, "New thread"
+//   starts another in the same Worktree.
 // - A Project's main checkout: its Chats as threads. `?thread=` opens one;
 //   with none open, the panel lists them, with the composer that starts a new
 //   one. The Project's folder and Commands stay here until they get a home of

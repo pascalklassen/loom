@@ -1,7 +1,7 @@
 // Doctor: what Loom needs on this machine, opened as a single tab in the
-// workbench (plan step 8.3). On the first run it starts with "Before you
-// start", which the empty workspace tree points at (plan step 8.18), and it
-// ends with the live updates from the server, for diagnosing a connection.
+// workbench. On the first run it starts with "Before you start", which the
+// empty workspace tree points at, and it ends with the live updates from the
+// server, for diagnosing a connection.
 
 import { Button } from "@loom/ui/components/button";
 import { useLive } from "../live/live-store.ts";

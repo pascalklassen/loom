@@ -1,6 +1,5 @@
-// Sessions and their Transcripts (plan step 4.4,
-// docs/decisions/sessions-and-transcripts.md). A Chat is a Session a person
-// starts in a Project.
+// Sessions and their Transcripts. A Chat is a Session a person starts in a
+// Project.
 
 import { z } from "zod";
 import { agentEvent, permissionMode, turnVerdict, waitingAnswer, waitingId } from "./agent.ts";
@@ -27,7 +26,7 @@ export type SessionState = z.infer<typeof sessionState>;
 
 /**
  * Whether a turn is under way: running, or waiting on the person and going
- * on once answered. At most one Session per Worktree is (docs/decisions/sessions-and-transcripts.md).
+ * on once answered. At most one Session per Worktree is.
  */
 export function midTurn(state: SessionState | undefined): boolean {
   return state === "working" || state === "needs-you";
@@ -140,7 +139,7 @@ export const sessionContract = defineContract({
   ),
   /**
    * The Waiting points open now, across Sessions. The app closes notifications
-   * for any others when it opens (docs/decisions/notifications.md).
+   * for any others when it opens.
    */
   openWaiting: procedure({ permission: "read", callers: ["person"] }).output(
     z.array(z.object({ sessionId, waitingId })),

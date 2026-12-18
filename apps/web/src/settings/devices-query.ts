@@ -1,4 +1,4 @@
-// Devices, live from the server (plan step 6.2), and which one this browser is.
+// Devices, live from the server, and which one this browser is.
 
 import { useQuery } from "@tanstack/react-query";
 import { applyListDelta, type Device, type ListDelta } from "@loom/contract";

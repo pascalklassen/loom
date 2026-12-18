@@ -1,5 +1,5 @@
 // The user's installed Claude Code CLI: where it is, and whether it is new
-// enough (docs/decisions/agent-processes.md, "Minimum CLI").
+// enough.
 
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";

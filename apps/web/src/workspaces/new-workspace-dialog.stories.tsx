@@ -370,9 +370,15 @@ export const HowTheAgentWorks = meta.story({
   },
 });
 
-/** Without a server, Create fails and says so in the dialog, which stays open with what was filled in. */
+/** A Create the server refuses says why in the dialog, which stays open with what was filled in. */
 export const CreateFails = meta.story({
-  beforeEach: withData({ name: "Fix login" }),
+  beforeEach: withData({ name: "Fix login" }, (queryClient) =>
+    queryClient.setMutationDefaults(orpc.workspace.create.mutationKey(), {
+      mutationFn: async () => {
+        throw new Error("loom-reimagined has no branch release to start from");
+      },
+    }),
+  ),
   play: async ({ canvasElement, userEvent, args }) => {
     const dialog = await dialogIn(canvasElement);
     await userEvent.click(dialog.getByRole("button", { name: /Create/ }));

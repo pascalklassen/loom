@@ -82,8 +82,8 @@ function useSettled<T>(value: T, ms: number): T {
 export function useBaseBranches(projectId: string): BaseBranches | undefined {
   return useQuery({
     ...orpc.workspace.baseBranches.queryOptions({ input: { projectId } }),
-    // Fresh each time New Workspace opens: a branch made meanwhile is taken.
-    refetchOnMount: "always",
+    // A branch made since is caught by the server when Create asks.
+    staleTime: 30_000,
   }).data;
 }
 

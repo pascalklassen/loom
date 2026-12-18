@@ -71,7 +71,8 @@ function check(
 }
 
 /**
- * Stories have no server. The workbench saves a Workspace's layout after the
+ * Stories have no server. A story answers a call itself by giving its
+ * mutation key a `mutationFn` with `setMutationDefaults`. The workbench saves a Workspace's layout after the
  * person changes it (a story's drag, say), and settings when the person
  * changes one; without a server those saves failed. Here they are answered as
  * the server answers them. Every other call still fails as it would without one.
@@ -83,6 +84,14 @@ class StoryMutationCache extends MutationCache {
     state?: MutationState<TData, TError, TVariables, TOnMutateResult>,
   ) {
     const key = options.mutationKey === undefined ? undefined : hashKey(options.mutationKey);
+    // A story answers a call itself (a refusal, say) by setting the mutation's defaults.
+    const story =
+      options.mutationKey === undefined
+        ? undefined
+        : client.getMutationDefaults(options.mutationKey).mutationFn;
+    if (story) {
+      return super.build(client, { ...options, mutationFn: story } as typeof options, state);
+    }
     const savesLayout = key === hashKey(orpc.layout.save.mutationKey());
     // A setting saved (the tree's order, say) is kept, as the server keeps it.
     const savesSettings = key === hashKey(saveSettingsKey);

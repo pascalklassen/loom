@@ -45,8 +45,8 @@ test("calls run in English with every prompt off", async () => {
   expect(env.get("GIT_SSH_COMMAND")).toBe(process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes");
 });
 
-/** A write in `cwd`, the test's folder by default. */
-const write = (args: string[], cwd = dir, env?: Record<string, string>) =>
+/** Runs git in `cwd`, the test's folder by default. */
+const git = (args: string[], cwd = dir, env?: Record<string, string>) =>
   runGit(args, { cwd, kind: "write", env });
 
 /** Runs `body` with `vars` set in the server's environment, then restores it. */
@@ -67,8 +67,8 @@ test("a call acts on the repository at its cwd, not one the environment names", 
   // As a hook would have them: git's variables for another repository.
   const other = await makeRepo("other");
   const state = async () =>
-    (await write(["for-each-ref", "--format=%(refname) %(objectname)"], other)).stdout +
-    (await write(["config", "--local", "--list"], other)).stdout;
+    (await git(["for-each-ref", "--format=%(refname) %(objectname)"], other)).stdout +
+    (await git(["config", "--local", "--list"], other)).stdout;
   const before = await state();
   try {
     await withEnvironment(
@@ -78,12 +78,12 @@ test("a call acts on the repository at its cwd, not one the environment names", 
         GIT_INDEX_FILE: join(other, ".git", "index"),
       },
       async () => {
-        await write(["init", "--initial-branch=trunk"]);
-        await write(["config", "user.name", "Loom Test"]);
-        await write(["config", "user.email", "test@loom.invalid"]);
-        await write(["commit", "--allow-empty", "-m", "Here"]);
-        await write(["branch", "fixture"]);
-        const { stdout } = await write(["log", "--format=%s"]);
+        await git(["init", "--initial-branch=trunk"]);
+        await git(["config", "user.name", "Loom Test"]);
+        await git(["config", "user.email", "test@loom.invalid"]);
+        await git(["commit", "--allow-empty", "-m", "Here"]);
+        await git(["branch", "fixture"]);
+        const { stdout } = await git(["log", "--format=%s"]);
         expect(stdout.trim()).toBe("Here");
       },
     );
@@ -95,16 +95,16 @@ test("a call acts on the repository at its cwd, not one the environment names", 
 });
 
 test("a call's own GIT_INDEX_FILE is used, over an inherited one", async () => {
-  await write(["init"]);
+  await git(["init"]);
   writeFileSync(join(dir, "staged.txt"), "staged\n");
   const scratch = join(dir, "scratch-index");
   await withEnvironment({ GIT_INDEX_FILE: join(dir, "inherited-index") }, async () => {
-    await write(["add", "staged.txt"], dir, { GIT_INDEX_FILE: scratch });
-    const { stdout } = await write(["ls-files", "--cached"], dir, { GIT_INDEX_FILE: scratch });
+    await git(["add", "staged.txt"], dir, { GIT_INDEX_FILE: scratch });
+    const { stdout } = await git(["ls-files", "--cached"], dir, { GIT_INDEX_FILE: scratch });
     expect(stdout.trim()).toBe("staged.txt");
   });
   expect(existsSync(join(dir, "inherited-index"))).toBe(false);
-  const { stdout } = await write(["ls-files", "--cached"]);
+  const { stdout } = await git(["ls-files", "--cached"]);
   expect(stdout.trim()).toBe("");
 });
 
@@ -133,13 +133,9 @@ test("a hung call is killed, with its children, when its timeout expires", async
 }, 15_000);
 
 test("a git that isn't installed rejects as a spawn failure", async () => {
-  const path = process.env.PATH;
-  process.env.PATH = dir;
-  try {
+  await withEnvironment({ PATH: dir }, async () => {
     await expect(runGit(["--version"], { cwd: dir, kind: "read" })).rejects.toMatchObject({
       failure: "spawn",
     });
-  } finally {
-    process.env.PATH = path;
-  }
+  });
 });

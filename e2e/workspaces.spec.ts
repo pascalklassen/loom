@@ -51,15 +51,14 @@ test("two workspaces run side by side in one Project without touching each other
   expect(readFileSync(second, "utf8")).toBe("from Workspace two\n");
   expect(existsSync(join(path, "shared.txt"))).toBe(false);
 
-  // The workspace tree lists both under the Project; each shows its branch and state.
+  // The workspace tree lists both under the Project; each shows its branch (its
+  // prefix is the machine's git username, if it has one) and state.
   const workspaces = (await workspaceTree(window)).getByRole("list", {
     name: "side-by-side's Workspaces",
   });
   await expect(workspaces.getByRole("listitem")).toHaveCount(2);
   await workspaces.getByRole("link", { name: "write shared.txt from Workspace one" }).click();
-  await expect(window.getByTestId("branch")).toContainText(
-    "loom/write-shared-txt-from-workspace-one",
-  );
+  await expect(window.getByTestId("branch")).toContainText("write-shared-txt-from-workspace-one");
   await expect(workspaceState(window)).toHaveText("Idle");
 });
 

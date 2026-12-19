@@ -235,14 +235,16 @@ export async function startChat(page: Page, projectName: string, text: string): 
   await page.waitForURL((url) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("thread") ?? ""));
 }
 
-/** Starts a workspace from the workspace tree with its first message, and waits for it to open. */
+/**
+ * Starts a workspace from the workspace tree with its first message, its
+ * title, and waits for it to open.
+ */
 export async function startWorkspace(page: Page, projectName: string, text: string): Promise<void> {
   const tree = await workspaceTree(page);
   await tree.getByRole("button", { name: `New Workspace in ${projectName}`, exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: `New Workspace in ${projectName}` });
-  const form = dialog.getByRole("form", { name: "Start a Workspace" });
-  await form.getByRole("textbox", { name: "Message" }).fill(text);
-  await form.getByRole("button", { name: "Send" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Workspace" });
+  await dialog.getByRole("textbox", { name: "First message" }).fill(text);
+  await dialog.getByRole("button", { name: /^Create/ }).click();
   // The workbench may name the active tab after it in the URL.
   await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}(\?|$)/);
   await dialog.waitFor({ state: "hidden" });

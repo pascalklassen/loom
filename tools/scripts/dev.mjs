@@ -62,8 +62,11 @@ function devDataDir() {
 }
 
 const which = process.argv[2] ?? "web";
-const set = sets[which];
-if (!set) {
+// Defined from here on, also inside `start`, which TypeScript reads before this line.
+const set = sets[which] ?? unknownSet();
+
+/** @returns {never} */
+function unknownSet() {
   console.error(`Unknown dev set "${which}". Known: ${Object.keys(sets).join(", ")}.`);
   process.exit(1);
 }

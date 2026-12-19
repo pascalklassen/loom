@@ -141,10 +141,41 @@ export function runGh(args: readonly string[], options: RunOptions): Promise<Run
   });
 }
 
-/** The environment every call gets, on top of the server's own. */
+/**
+ * The variables that name a repository, which git sets for a hook: inherited,
+ * they would make a call act on that repository instead of the one at its
+ * `cwd`. git's own list, as `git rev-parse --local-env-vars` prints it.
+ */
+const repositoryVariables: ReadonlySet<string> = new Set([
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+]);
+
+/**
+ * The environment every call gets, on top of the server's own, without the
+ * variables that name a repository. A call that means to set one passes it in
+ * `RunOptions.env`.
+ */
 function gitEnvironment(): NodeJS.ProcessEnv {
+  const inherited = Object.entries(cleanEnvironment()).filter(
+    // Windows' names are case-insensitive.
+    ([key]) => !repositoryVariables.has(key.toUpperCase()),
+  );
   const env: NodeJS.ProcessEnv = {
-    ...cleanEnvironment(),
+    ...Object.fromEntries(inherited),
     LC_ALL: "C",
     LANG: "C",
     GIT_TERMINAL_PROMPT: "0",

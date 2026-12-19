@@ -18,7 +18,8 @@
     "e2e": "pnpm run build && playwright test",
     "package": "pnpm --filter @loom/desktop run package",
     "stories:shot": "node tools/scripts/stories-shot.mjs",
-    "screenshots": "node tools/scripts/screenshots.mjs"
+    "screenshots": "node tools/scripts/screenshots.mjs",
+    "prepare": "node tools/scripts/install-hooks.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

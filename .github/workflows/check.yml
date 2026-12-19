@@ -1,14 +1,19 @@
 name: check
 
-# Pushes to dev, and every PR into dev. A feature branch gets CI when its PR
-# opens; until then, `pnpm check`. The PR from dev into main needs no run of its
-# own: its head is dev's, which the push run checked, and main's required checks
-# match by commit.
+# Two tiers (docs/adr/0003-two-tier-ci.md):
+#
+# - `fast`, on every PR into dev: `pnpm check:changed` on Linux, the checks of
+#   the packages the PR touches and of what depends on them. dev requires it.
+# - The full suite, on the PR from dev into main, nightly on dev when it has
+#   changed, and by hand: `pnpm check` and the desktop journeys on both
+#   operating systems, the screenshots and the Docker image. main requires it.
+#
+# A push to dev runs nothing: the PR it came from ran `fast` on the merge.
 on:
-  push:
-    branches: [dev]
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -19,8 +24,85 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fast:
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The whole history, so check:changed finds the merge base with dev.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # pnpm first, so setup-node can cache its store (Linux keeps it on the
+      # checkout's drive, so pnpm can use it).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The stories use headless Chromium.
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+
+      - run: pnpm check:changed
+        env:
+          LOOM_CHECK_BASE: origin/dev
+
+  # Whether the full suite runs, and which of its parts a change can affect.
+  # Only `docker` and `screenshots` are ever skipped: a matrix job skipped
+  # whole reports no `check (windows-latest)`, so main's required check would
+  # wait for ever.
+  scope:
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+      docker: ${{ steps.scope.outputs.docker }}
+      screenshots: ${{ steps.scope.outputs.screenshots }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - id: scope
+        shell: bash
+        run: |
+          full=true docker=true screenshots=true
+          case "$GITHUB_EVENT_NAME" in
+            # Nightly only when dev has a commit from the last day.
+            schedule)
+              if [ -z "$(git log -1 --since='25 hours ago' --format=%H)" ]; then
+                full=false docker=false screenshots=false
+              fi
+              ;;
+            # A PR's merge commit has the base as its first parent.
+            pull_request)
+              changed="$(git diff --name-only HEAD^1 HEAD)"
+              # Every changed file matches: nothing outside it changed.
+              only() { ! grep -qvE "$1" <<<"$changed"; }
+              # The image holds the server, the web app and the CLI.
+              only '^(docs/|apps/desktop/)|\.md$' && docker=false
+              # The stories are the web app and the UI kit.
+              only '^(docs/|apps/(desktop|server|cli)/|native/|docker/|e2e/)|\.md$' &&
+                screenshots=false
+              ;;
+          esac
+          echo "Full suite: $full. Docker: $docker. Screenshots: $screenshots."
+          {
+            echo "full=$full"
+            echo "docker=$docker"
+            echo "screenshots=$screenshots"
+          } >> "$GITHUB_OUTPUT"
+
   # Windows for the desktop app; Linux for the Docker image.
   check:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +133,8 @@ jobs:
 
   # The desktop journeys on both desktop platforms.
   e2e:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -117,6 +201,8 @@ jobs:
   # Every story, in both themes, against its reference image, in the container
   # the references were taken in. `pnpm screenshots` is the same run locally.
   screenshots:
+    needs: scope
+    if: needs.scope.outputs.screenshots == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -143,6 +229,8 @@ jobs:
   # The golden journey in a browser against the Docker image, with the fake
   # agent. docker/golden-journey.sh is the same run locally.
   docker:
+    needs: scope
+    if: needs.scope.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

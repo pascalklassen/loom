@@ -77,8 +77,12 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
     await expect(html(again)).toHaveClass(/\bdark\b/);
     await expect(await treeProjects(again)).toHaveText([/^newer/, /^older/]);
     await expect.poll(() => again.evaluate("document.hasFocus()")).toBe(true);
-    await again.keyboard.press(`${mod}+Shift+S`);
-    await expect(settingsHeading(again)).toBeVisible();
+    // The theme is drawn from a local hint before the settings arrive, so the
+    // first press can come before the shortcut is known: press until it is.
+    await expect(async () => {
+      await again.keyboard.press(`${mod}+Shift+S`);
+      await expect(settingsHeading(again)).toBeVisible({ timeout: 1_000 });
+    }).toPass();
   } finally {
     await second.close();
   }

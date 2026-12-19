@@ -33,6 +33,9 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
     define: { LOOM_STORY_THEME: JSON.stringify(theme) },
     test: {
       name: theme === "light" ? "storybook" : "storybook-dark",
+      // After the Node projects, not beside them: two headless Chromiums on a
+      // 4-core CI runner slow the server's git tests past their timeouts.
+      sequence: { groupOrder: 1 },
       setupFiles: screenshots ? [join(import.meta.dirname, ".storybook", "screenshot.ts")] : [],
       // Storybook's plugin turns file writing off unless asked; a screenshot
       // run writes reference and diff images.

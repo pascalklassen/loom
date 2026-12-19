@@ -1,6 +1,6 @@
-// Landing a workspace (plan step 5.6, docs/decisions/landing.md): one squash commit
-// on the base branch, made here or through a PR, under a title the person
-// confirms. Without a green check the person says why they land anyway.
+// Landing a workspace: one squash commit on the base branch, made here or
+// through a PR, under a title the person confirms. Without a green check the
+// person says why they land anyway.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -34,7 +34,9 @@ export function LandButton({
   describedBy?: string | undefined;
 }) {
   const [open, setOpen] = useState(false);
-  const [route, setRoute] = useState<LandingRoute>("local");
+  // A PR's Workspace lands by merging its PR (docs/adr/0002-new-workspace-from-a-source.md).
+  const sourcePr = workspace.source?.kind === "pr" ? workspace.source : null;
+  const [route, setRoute] = useState<LandingRoute>(sourcePr ? "pr" : "local");
   const green = workspace.check?.state === "passed";
   const [needsOverride, setNeedsOverride] = useState(false);
   const [override, setOverride] = useState("");
@@ -90,40 +92,47 @@ export function LandButton({
             placeholder="Say what the change does"
           />
         </label>
-        <fieldset className="flex flex-col gap-2 text-row">
-          <legend className="sr-only">How to land</legend>
-          <label className="flex items-start gap-2">
-            <input
-              type="radio"
-              name="route"
-              checked={route === "local"}
-              onChange={() => setRoute("local")}
-              className="mt-1"
-            />
-            <span>
-              Merge here
-              <span className="block text-2xs text-muted-foreground">
-                Commits to {base} on this machine. Nothing is pushed.
+        {sourcePr ? (
+          <p className="text-row">
+            Squash-merges PR #{sourcePr.number} on GitHub, with the Workspace's commits pushed to
+            it.
+          </p>
+        ) : (
+          <fieldset className="flex flex-col gap-2 text-row">
+            <legend className="sr-only">How to land</legend>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="route"
+                checked={route === "local"}
+                onChange={() => setRoute("local")}
+                className="mt-1"
+              />
+              <span>
+                Merge here
+                <span className="block text-2xs text-muted-foreground">
+                  Commits to {base} on this machine. Nothing is pushed.
+                </span>
               </span>
-            </span>
-          </label>
-          <label className="flex items-start gap-2">
-            <input
-              type="radio"
-              name="route"
-              checked={route === "pr"}
-              onChange={() => setRoute("pr")}
-              className="mt-1"
-            />
-            <span>
-              Through a pull request
-              <span className="block text-2xs text-muted-foreground">
-                Pushes the branch, opens a PR on GitHub (or uses the open one), and squash-merges
-                it.
+            </label>
+            <label className="flex items-start gap-2">
+              <input
+                type="radio"
+                name="route"
+                checked={route === "pr"}
+                onChange={() => setRoute("pr")}
+                className="mt-1"
+              />
+              <span>
+                Through a pull request
+                <span className="block text-2xs text-muted-foreground">
+                  Pushes the branch, opens a PR on GitHub (or uses the open one), and squash-merges
+                  it.
+                </span>
               </span>
-            </span>
-          </label>
-        </fieldset>
+            </label>
+          </fieldset>
+        )}
         {askOverride && (
           <label className="flex flex-col gap-1 text-row">
             {green ? "The check isn't green for these files." : "There's no passing check."} Why

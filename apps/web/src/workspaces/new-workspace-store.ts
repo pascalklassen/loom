@@ -1,0 +1,120 @@
+// What the person has filled into New Workspace and not created yet, per
+// Project, kept until a Create succeeds (docs/adr/0002-new-workspace-from-a-source.md).
+// The first message's words and chips live in the composer store, under
+// `newWorkspaceComposerKey`, like every composer's. The Workspaces just
+// created are watched until they are ready (new-workspace-ready.tsx).
+
+import type { PermissionMode, Workspace, WorkspaceSource } from "@loom/contract";
+import { create } from "zustand";
+
+/** What the Workspace is made from, besides a name. */
+export type Picked =
+  | { kind: "source"; source: WorkspaceSource }
+  /** A branch the person has, checked out as it is. */
+  | { kind: "branch"; name: string };
+
+/** Whether what is picked is a PR: its Workspace works on the PR's branch, toward its base. */
+export function isPullRequest(picked: Picked | null): boolean {
+  return picked?.kind === "source" && picked.source.kind === "pr";
+}
+
+/** Whether what is picked brings a branch of its own (the person's, or a PR's), so none is made. */
+export function bringsItsBranch(picked: Picked | null): boolean {
+  return picked?.kind === "branch" || isPullRequest(picked);
+}
+
+/** The name a pick gives the Workspace: the Source's title, or the branch's name. */
+export function pickedName(picked: Picked): string {
+  return picked.kind === "source" ? picked.source.title : picked.name;
+}
+
+/** Where Create From looks: anything, GitHub's issues and PRs, branches, or a name typed. */
+export type CreateFromTab = "anything" | "github" | "branches" | "name";
+
+export interface NewWorkspaceDraft {
+  tab: CreateFromTab;
+  /** What is typed into Create From. */
+  query: string;
+  picked: Picked | null;
+  /** The title as typed; empty takes it from what is picked, or the first message. */
+  name: string;
+  /** Null for the Project's base branch. */
+  baseBranch: string | null;
+  /** The new branch's exact name; null for `<prefix>/<slug>`. */
+  branchName: string | null;
+  runSetup: boolean;
+  /** The first Session's model; null for the agent's own. */
+  model: string | null;
+  permissionMode: PermissionMode;
+}
+
+export const emptyDraft: NewWorkspaceDraft = {
+  tab: "anything",
+  query: "",
+  picked: null,
+  name: "",
+  baseBranch: null,
+  branchName: null,
+  runSetup: true,
+  model: null,
+  permissionMode: "ask",
+};
+
+interface NewWorkspaceState {
+  drafts: Record<string, NewWorkspaceDraft>;
+  update(projectId: string, patch: Partial<NewWorkspaceDraft>): void;
+  /**
+   * After a Create: everything goes, or with "Create more" all but where it
+   * starts and how its agent works.
+   */
+  created(projectId: string, more: boolean): void;
+  /** Workspaces created here and not ready yet, by id. */
+  pending: readonly string[];
+  watch(workspaceId: string): void;
+  unwatch(workspaceId: string): void;
+}
+
+export const useNewWorkspaceStore = create<NewWorkspaceState>()((set) => ({
+  drafts: {},
+  update: (projectId, patch) =>
+    set((state) => ({
+      drafts: {
+        ...state.drafts,
+        [projectId]: { ...(state.drafts[projectId] ?? emptyDraft), ...patch },
+      },
+    })),
+  created: (projectId, more) =>
+    set((state) => {
+      const { [projectId]: draft, ...rest } = state.drafts;
+      if (!more || !draft) return { drafts: rest };
+      const { tab, baseBranch, runSetup, model, permissionMode } = draft;
+      return {
+        drafts: {
+          ...rest,
+          [projectId]: { ...emptyDraft, tab, baseBranch, runSetup, model, permissionMode },
+        },
+      };
+    }),
+  pending: [],
+  watch: (workspaceId) => set((state) => ({ pending: [...state.pending, workspaceId] })),
+  unwatch: (workspaceId) =>
+    set((state) => ({ pending: state.pending.filter((id) => id !== workspaceId) })),
+}));
+
+/** Where a Workspace being made has got to: ready, failed, or neither yet. */
+export function readiness(workspace: Pick<Workspace, "state">): "ready" | "failed" | null {
+  switch (workspace.state) {
+    case "open":
+      return "ready";
+    case "setup-failed":
+    case "failed":
+      return "failed";
+    default:
+      return null;
+  }
+}
+
+/** The Project's draft. */
+export function useNewWorkspaceDraft(projectId: string): NewWorkspaceDraft {
+  return useNewWorkspaceStore((state) => state.drafts[projectId] ?? emptyDraft);
+}

@@ -63,6 +63,12 @@
   --color-modified: var(--modified);
   --color-added: var(--added);
   --color-ok: var(--ok);
+  --color-project-1: var(--project-1);
+  --color-project-2: var(--project-2);
+  --color-project-3: var(--project-3);
+  --color-project-4: var(--project-4);
+  --color-project-5: var(--project-5);
+  --color-project-6: var(--project-6);
   --color-qr: var(--qr);
   --color-qr-foreground: var(--qr-foreground);
 

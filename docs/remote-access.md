@@ -5,8 +5,6 @@ another computer, put Tailscale Serve in front of it. Serve gives Loom an HTTPS
 address on your tailnet, which the phone needs for notifications and to install
 Loom as an app. Nothing is opened to the internet.
 
-The rules behind this are in `docs/decisions/loopback-security.md`.
-
 ## Once
 
 1. **Install Tailscale** on this computer and on the phone
@@ -56,8 +54,7 @@ on the row marked "This browser", and allow notifications when Chrome asks.
 
 Loom then notifies the phone when an agent waits on you and you are away: no
 Loom window on a screen with input in the last three minutes, or the computer
-locked. A click opens that Chat or workspace. The rules are in
-`docs/decisions/notifications.md`.
+locked. A click opens that Chat or workspace.
 
 ## Turning it off
 

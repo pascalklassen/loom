@@ -10,6 +10,7 @@ import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
+import { useDrafts } from "../src/files/drafts.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
 import { seedLive } from "../src/live/live-store.ts";
@@ -34,6 +35,11 @@ export default definePreview({
     followLinks,
     // The Doctor tab's live updates, at a count, so the tab never connects.
     () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),
+    // No story starts on another's Drafts: they are kept in localStorage, which
+    // every story file shares, so one left over would show in the next.
+    () => {
+      useDrafts.setState({ drafts: {} });
+    },
   ],
   decorators: [
     (Story, { loaded }) => (

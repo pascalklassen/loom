@@ -71,6 +71,27 @@ export const Toggle = meta.story({
   },
 });
 
+/** New Workspace's Create From tabs: icons, the selected one marked by a line underneath. */
+export const Tab = meta.story({
+  args: { variant: "tab", size: "icon-thumb" },
+  render: (args) => (
+    <div role="tablist" aria-label="Create from" className="flex gap-0.5">
+      {[
+        { label: "Anything", icon: <SearchIcon />, selected: true },
+        { label: "Branches", icon: <GitBranch />, selected: false },
+      ].map(({ label, icon, selected }) => (
+        <Button key={label} {...args} role="tab" aria-label={label} aria-selected={selected}>
+          {icon}
+        </Button>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("tab", { name: "Anything", selected: true })).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "Branches", selected: false })).toBeVisible();
+  },
+});
+
 /** The phone's panel switcher: icon over label, the panel showing marked by a line on top. */
 export const Switcher = meta.story({
   args: { variant: "switcher", size: "switcher" },

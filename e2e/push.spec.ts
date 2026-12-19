@@ -1,9 +1,9 @@
-// Plan step 6.9: a browser signed in as a Device turns notifications on in
-// Settings, sends itself a test, and turns them off. Headless Chromium has no
-// notification permission and can't reach a real push service, so the page's
-// permission prompt says yes and its PushManager hands back a subscription to
-// the stand-in push service. Everything after that is real: the server stores
-// it, encrypts the test to it, and signs with its VAPID key.
+// A browser signed in as a Device turns notifications on in Settings, sends
+// itself a test, and turns them off. Headless Chromium has no notification
+// permission and can't reach a real push service, so the page's permission
+// prompt says yes and its PushManager hands back a subscription to the stand-in
+// push service. Everything after that is real: the server stores it, encrypts
+// the test to it, and signs with its VAPID key.
 
 import { startPushService, vapidClaims } from "../apps/server/src/testing/push-service.ts";
 import { expect, openBrowserTab, test } from "./fixtures.ts";

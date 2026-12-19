@@ -1,4 +1,4 @@
-// Phase 4's exit check, against the installed Claude Code CLI rather than the
+// A live check, against the installed Claude Code CLI rather than the
 // fake agent: a real Chat works from the desktop and from a browser, and no
 // Claude process outlives the app. It costs real usage, so it runs only when
 // asked: `LOOM_LIVE_CLAUDE=1 pnpm e2e live-claude`.

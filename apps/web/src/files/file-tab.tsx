@@ -1,12 +1,12 @@
-// A file tab (plan phase 8): one file of the place's checkout in Monaco. A
-// Workspace's file is edited into a draft and saved into its Worktree (Ctrl
-// S); a Project's main checkout is read-only, and says so. A binary or very
-// large file says why it isn't shown. A Workspace's tab follows its file on
-// disk (plan step 8.7): without a draft, new content shows as it lands; with
-// one, a "Changed on disk" bar lets the person keep theirs, take the file on
-// disk, or compare the two. A deleted file's tab stays, saying so, until the
-// person closes it. A markdown tab is this tab too, with its file rendered
-// until the person turns to its source (`markdown-tab.tsx`).
+// A file tab: one file of the place's checkout in Monaco. A Workspace's file is
+// edited into a draft and saved into its Worktree (Ctrl S); a Project's main
+// checkout is read-only, and says so. A binary or very large file says why it
+// isn't shown. A Workspace's tab follows its file on disk: without a draft, new
+// content shows as it lands; with one, a "Changed on disk" bar lets the person
+// keep theirs, take the file on disk, or compare the two. A deleted file's tab
+// stays, saying so, until the person closes it. A markdown tab is this tab too,
+// with its file rendered until the person turns to its source
+// (`markdown-tab.tsx`).
 
 import { workspaceActions, type CheckoutRef, type FileContent } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";

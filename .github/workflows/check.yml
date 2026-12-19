@@ -1,9 +1,9 @@
 name: check
 
-# Pushes to dev, and every PR into dev (docs/decisions/branches.md). A
-# feature branch gets CI when its PR opens; until then, `pnpm check`. The PR
-# from dev into main needs no run of its own: its head is dev's, which the
-# push run checked, and main's required checks match by commit.
+# Pushes to dev, and every PR into dev. A feature branch gets CI when its PR
+# opens; until then, `pnpm check`. The PR from dev into main needs no run of its
+# own: its head is dev's, which the push run checked, and main's required checks
+# match by commit.
 on:
   push:
     branches: [dev]
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Windows for the desktop app; Linux for the Docker image (plan step 6.6).
+  # Windows for the desktop app; Linux for the Docker image.
   check:
     strategy:
       fail-fast: false
@@ -49,7 +49,7 @@ jobs:
 
       - run: pnpm check
 
-  # The desktop journeys on both desktop platforms (plan step 7.2).
+  # The desktop journeys on both desktop platforms.
   e2e:
     strategy:
       fail-fast: false
@@ -88,9 +88,8 @@ jobs:
             xvfb xauth libgtk-3-0t64 libnss3 libgbm1 libasound2t64 libxss1 libnotify4
 
       # Ubuntu 24.04's AppArmor rules keep Electron from making the user
-      # namespace its sandbox needs. The deb makes chrome-sandbox setuid root
-      # (stack-and-tooling.md, "Packaging"); so does this, for the Electron
-      # the tests launch. Never --no-sandbox.
+      # namespace its sandbox needs. The deb makes chrome-sandbox setuid root;
+      # so does this, for the Electron the tests launch. Never --no-sandbox.
       - if: runner.os == 'Linux'
         working-directory: apps/desktop
         # The electron package downloads its binary on first require, and
@@ -116,8 +115,7 @@ jobs:
           retention-days: 7
 
   # Every story, in both themes, against its reference image, in the container
-  # the references were taken in (docs/decisions/ui-and-editor.md, "Visual
-  # regression"). `pnpm screenshots` is the same run locally.
+  # the references were taken in. `pnpm screenshots` is the same run locally.
   screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -143,7 +141,7 @@ jobs:
           retention-days: 7
 
   # The golden journey in a browser against the Docker image, with the fake
-  # agent (plan step 6.6). docker/golden-journey.sh is the same run locally.
+  # agent. docker/golden-journey.sh is the same run locally.
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20

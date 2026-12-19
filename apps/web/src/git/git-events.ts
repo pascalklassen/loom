@@ -1,8 +1,7 @@
-// A Workspace's git status, kept fresh by its stream (plan step 8.9,
-// docs/decisions/frontend-state.md, "Pushed events keep Query fresh"): a
-// status the server sends replaces the cached one, a file event reads that
-// file's open diffs again, and after a gap in the stream everything is read
-// again: the status, diffs, recent commits and the comparison with the base.
+// A Workspace's git status, kept fresh by its stream: a status the server sends
+// replaces the cached one, a file event reads that file's open diffs again, and
+// after a gap in the stream everything is read again: the status, diffs, recent
+// commits and the comparison with the base.
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";

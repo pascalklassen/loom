@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the golden journey (e2e/golden-journey.spec.ts) in a browser against the
-# Docker image, as CI does (plan step 6.6):
+# Docker image, as CI does:
 #
 #   docker/golden-journey.sh [image]      # default: loom:local
 #

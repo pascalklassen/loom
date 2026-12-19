@@ -1,7 +1,6 @@
-// The installable app (plan step 6.7): registers /sw.js in a browser, and
-// opens the place a notification click names. The service worker handles
-// push and notification clicks only (docs/decisions/loopback-security.md).
-// The desktop window needs none of it.
+// The installable app: registers /sw.js in a browser, and opens the place a
+// notification click names. The service worker handles push and notification
+// clicks only. The desktop window needs none of it.
 
 import { host } from "../host.ts";
 

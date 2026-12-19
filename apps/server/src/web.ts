@@ -5,7 +5,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import type { MiddlewareHandler } from "hono";
 
-/** Starts at `default-src 'self'`. Each widening is recorded in loopback-security.md. */
+/** Starts at `default-src 'self'`. */
 export const contentSecurityPolicy =
   "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'";
 
@@ -34,8 +34,8 @@ const contentTypes: Record<string, string> = {
 };
 
 /**
- * The web app manifest, its icons and the service worker (plan step 6.7),
- * served without a credential. They are in the web build's root.
+ * The web app manifest, its icons and the service worker, served without a
+ * credential. They are in the web build's root.
  */
 export const installFiles = [
   "/manifest.webmanifest",
@@ -118,11 +118,10 @@ if (said.signedIn) {
 `;
 
 /**
- * A page load without a credential (loopback-security.md, "Arriving from
- * outside"). Opened from outside the site, such as the installed app's icon,
- * the page arrives without the SameSite=Strict cookie; asked from here, the
- * server sees it. Signed in after all, the page opens itself again from
- * inside, with the cookie. Otherwise it says so.
+ * A page load without a credential. Opened from outside the site, such as the
+ * installed app's icon, the page arrives without the SameSite=Strict cookie;
+ * asked from here, the server sees it. Signed in after all, the page opens
+ * itself again from inside, with the cookie. Otherwise it says so.
  */
 export const notSignedInPage = `<!doctype html>
 <html lang="en">

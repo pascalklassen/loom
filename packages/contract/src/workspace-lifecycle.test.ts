@@ -95,6 +95,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        runSetup: "in-progress",
         stage: "in-progress",
         save: "in-progress",
         commit: "in-progress",
@@ -113,6 +114,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        runSetup: "in-progress",
         stage: "in-progress",
         save: "in-progress",
         commit: "in-progress",
@@ -131,6 +133,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: true,
         startAnyway: true,
+        runSetup: "not-ready",
         stage: "not-ready",
         save: "not-ready",
         commit: "not-ready",
@@ -149,6 +152,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "not-ready",
         startAnyway: "not-ready",
+        runSetup: true,
         stage: true,
         save: true,
         commit: true,
@@ -167,6 +171,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        runSetup: "in-progress",
         stage: "in-progress",
         save: "in-progress",
         commit: "in-progress",
@@ -185,6 +190,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: "in-progress",
         retrySetup: "in-progress",
         startAnyway: "in-progress",
+        runSetup: "in-progress",
         stage: "in-progress",
         save: "in-progress",
         commit: "in-progress",
@@ -203,6 +209,7 @@ describe("what each state allows, with an idle agent and no Check", () => {
         close: true,
         retrySetup: "not-ready",
         startAnyway: "not-ready",
+        runSetup: "not-ready",
         stage: "not-ready",
         save: "not-ready",
         commit: "not-ready",
@@ -228,6 +235,27 @@ describe("an open Workspace, by its agent and its Check", () => {
 
   test("land waits for a client to know the Session", () => {
     expect(answers(workspace("open")).land).toBe("agent-not-started");
+  });
+
+  test("setup runs on an open Workspace while its agent and its Check are idle", () => {
+    expect(answers(workspace("open"), idle).runSetup).toBe(true);
+    expect(answers(workspace("open", { sessionId: null })).runSetup).toBe(true);
+    expect(answers(workspace("open"), { state: "working" }).runSetup).toBe("agent-working");
+    expect(answers(workspace("open", { check: check("running") }), idle).runSetup).toBe(
+      "check-running",
+    );
+    expect(answers(workspace("setting-up")).runSetup).toBe("in-progress");
+    expect(answers(workspace("setup-failed")).runSetup).toBe("not-ready");
+  });
+
+  test("a Workspace with no Session lands, and starts a thread, but has no agent to send to", () => {
+    const handMade = answers(workspace("open", { sessionId: null }));
+    expect(handMade).toMatchObject({
+      land: true,
+      startSession: true,
+      sendNotes: "agent-not-started",
+      sendCheck: "agent-not-started",
+    });
   });
 
   test("a running Check can be stopped, and holds back another Check and landing", () => {

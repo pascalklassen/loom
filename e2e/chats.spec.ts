@@ -1,4 +1,4 @@
-// Phase 4 journeys, against the fake agent: a Chat streams its answer, a
+// Chat journeys, against the fake agent: a Chat streams its answer, a
 // reload mid-stream shows all of it, Stop ends the turn, and an edit shows its
 // diff on its card.
 

@@ -1,7 +1,6 @@
-// An image tab's bytes (plan phase 8, image tabs): `GET /files/image` serves an
-// image of a checkout from the server's own origin, so the page's CSP needs no
-// `data:` or `blob:` (docs/decisions/loopback-security.md, CSP widenings). It
-// is guarded like `/rpc`, serves only images, and stays inside the checkout.
+// An image tab's bytes: `GET /files/image` serves an image of a checkout from
+// the server's own origin, so the page's CSP needs no `data:` or `blob:`. It is
+// guarded like `/rpc`, serves only images, and stays inside the checkout.
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -1,7 +1,6 @@
-// The person's commits on the workspace branch (plan step 8.11,
-// docs/decisions/landing.md): what is staged, the commit made of it, the
-// branch's recent commits, and the prompt a commit message is drafted from.
-// Everything goes through the git runner with argument arrays.
+// The person's commits on the workspace branch: what is staged, the commit made
+// of it, the branch's recent commits, and the prompt a commit message is
+// drafted from. Everything goes through the git runner with argument arrays.
 
 import type { GitCommit } from "@loom/contract";
 import { CommandError, readGitIn, runGitIn } from "../git/git-runner.ts";
@@ -50,13 +49,13 @@ const logFormat = "--format=%H%x00%s%x00%an%x00%ct%x1e";
  */
 export async function recentCommits(
   root: string,
-  baseBranch: string,
+  baseRef: string,
   limit: number,
   from = "HEAD",
 ): Promise<GitCommit[]> {
   const [log, fork] = await Promise.all([
     read(root, ["log", `-n${limit}`, logFormat, from, "--"]),
-    forkPoint(root, baseBranch).catch(() => null),
+    forkPoint(root, baseRef).catch(() => null),
   ]);
   const own = fork
     ? new Set(

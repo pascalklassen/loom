@@ -1,7 +1,6 @@
-// The agent seam (docs/decisions/agent-processes.md): what an agent is to the
-// rest of the server. An adapter starts sessions; a session takes messages and
-// answers, and reports neutral events. Code above the seam never sees an
-// agent's own protocol.
+// The agent seam: what an agent is to the rest of the server. An adapter starts
+// sessions; a session takes messages and answers, and reports neutral events.
+// Code above the seam never sees an agent's own protocol.
 
 import type {
   AgentCapabilities,
@@ -90,9 +89,9 @@ export interface AgentAdapter {
   start(spec: StartSpec, emit: (event: AgentEvent) => void): Promise<AgentSession>;
   /**
    * One model call: the prompt's answer as text, with no tools, nothing
-   * remembered and no Session (drafting a commit message, plan step 8.11).
-   * Throws `AgentStartError` when the agent can't run, and `AgentCallError`
-   * when the call fails.
+   * remembered and no Session (drafting a commit message). Throws
+   * `AgentStartError` when the agent can't run, and `AgentCallError` when the
+   * call fails.
    */
   complete(spec: CompleteSpec): Promise<string>;
 }

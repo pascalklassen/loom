@@ -1,4 +1,4 @@
-// How long ago a commit was made, as recent commits show it (plan step 8.11).
+// How long ago a commit was made, as recent commits show it.
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });

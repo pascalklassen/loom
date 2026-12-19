@@ -1,7 +1,7 @@
-// Monaco lays itself out again when the host it sits in is resized or moved
-// (docs/decisions/ui-and-editor.md, Monaco). In the workbench, dockview says
-// when: its panel's size, group or visibility changed. Elsewhere (a phone)
-// there is no dockview, and Monaco's own resize observer is enough.
+// Monaco lays itself out again when the host it sits in is resized or moved. In
+// the workbench, dockview says when: its panel's size, group or visibility
+// changed. Elsewhere (a phone) there is no dockview, and Monaco's own resize
+// observer is enough.
 
 import { createContext, use, useEffect } from "react";
 

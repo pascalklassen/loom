@@ -1,8 +1,8 @@
 // A Workspace in the Agent panel: its header (title, branch and state), then
-// its threads once its first Session exists (plan steps 8.4 and 8.12), or,
-// before that, how its Worktree and setup are doing, with Retry and Start
-// anyway when setup failed. Its actions (Land, Close, the Check) are in the
-// Changes panel (plan step 8.11).
+// its threads once its first Session exists, or, before that, how its Worktree
+// and setup are doing, with Retry and Start anyway when setup failed. Made
+// without a first message, it opens on a composer that starts its first thread. Its
+// actions (Land, Close, the Check) are in the Changes panel.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
@@ -10,6 +10,7 @@ import { workspaceActions, type Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { Play, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
+import { NewThreadComposer } from "../chats/composer.tsx";
 import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { OutputLog } from "../workspaces/output-log.tsx";
@@ -61,6 +62,8 @@ export function WorkspaceAgent({
       </header>
       {showThread ? (
         thread(workspace.sessionId!, workspace)
+      ) : workspace.state === "open" ? (
+        <NoAgentYet workspace={workspace} />
       ) : (
         <SetupPanel
           workspace={workspace}
@@ -68,6 +71,32 @@ export function WorkspaceAgent({
           canRetry={workspaceActions(workspace, session).retrySetup.allowed}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * A Workspace made without a first message: no agent works in it until the
+ * person starts a thread. The composer takes the focus, as the Workspace
+ * opens on it.
+ */
+function NoAgentYet({ workspace }: { workspace: Workspace }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 overflow-auto p-4">
+      <p className="text-row text-muted-foreground">
+        No agent works here yet. Edit the files yourself, or start one with a message.
+      </p>
+      {workspace.worktree && workspace.worktree.notes.length > 0 && (
+        <ul
+          aria-label="Worktree notes"
+          className="flex flex-col gap-0.5 text-2xs text-muted-foreground"
+        >
+          {workspace.worktree.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      <NewThreadComposer workspaceId={workspace.id} autoFocus />
     </div>
   );
 }
@@ -143,7 +172,7 @@ function stageNote(workspace: Workspace): string {
     case "creating":
       return "Making the Worktree from the base branch…";
     case "setting-up":
-      return "Running the Project's setup command. The agent starts when it finishes.";
+      return "Running the Project's setup command. The agent, if it has a first message, starts when it finishes.";
     case "setup-failed":
       return "Setup didn't finish. Run it again, or start the agent without it.";
     case "failed":

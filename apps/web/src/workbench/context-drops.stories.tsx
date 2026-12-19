@@ -12,11 +12,11 @@ import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-q
 import { loomPathType } from "./drops.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
-// Dragging from the tree and onto the composer (plan step 8.14): a tree file
-// dropped into the layout opens there; a tab, a tree file or an editor
-// selection dropped on the Agent panel's composer becomes a context chip; a
-// stray drop of bare text does nothing. The drags are native drag events with
-// a real DataTransfer, as a browser sends them.
+// Dragging from the tree and onto the composer: a tree file dropped into the
+// layout opens there; a tab, a tree file or an editor selection dropped on the
+// Agent panel's composer becomes a context chip; a stray drop of bare text does
+// nothing. The drags are native drag events with a real DataTransfer, as a
+// browser sends them.
 
 /** The Workspace's one thread, idle: its composer can send. */
 const thread = sampleThreads[1] as Session;
@@ -37,6 +37,7 @@ const workspace: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 0,
   updatedAt: 0,

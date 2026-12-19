@@ -10,7 +10,7 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { callerAllowed, contract, type Workspace } from "@loom/contract";
+import { callerAllowed, contract, type Workspace, type WorkspaceSource } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { fakeAdapter } from "../agents/fake/fake-adapter.ts";
 import { openStores, type Stores } from "../db/stores.ts";
@@ -82,6 +82,17 @@ afterEach(async () => {
   }
 });
 
+/** Commits `file` on origin's main from another clone, so the repository hasn't fetched it. */
+async function commitOnOrigin(file: string): Promise<string> {
+  const other = join(repoDir, `other-${file}`);
+  await git(repoDir, "clone", origin, other);
+  await writeFile(join(other, file), `${file}\n`);
+  await git(other, "add", file);
+  await git(other, "commit", "-m", `Add ${file}`);
+  await git(other, "push", "origin", "main");
+  return git(other, "rev-parse", "HEAD");
+}
+
 /** A file's text with LF line ends: git may write CRLF here (core.autocrlf). */
 function readText(path: string): string {
   return readFileSync(path, "utf8").replaceAll("\r\n", "\n");
@@ -97,11 +108,16 @@ async function poll<T>(read: () => T | undefined, what: string): Promise<T> {
 }
 
 /** Opens a workspace that wrote `file` (uncommitted), with its agent idle. */
-async function workspaceThatWrote(file: string, text: string): Promise<Workspace> {
+async function workspaceThatWrote(
+  file: string,
+  text: string,
+  source?: WorkspaceSource,
+): Promise<Workspace> {
   const created = workspaces.create({
     projectId,
     text: `write ${file} ${text}`,
     permissionMode: "full-access",
+    ...(source ? { name: `write ${file} ${text}`, source } : {}),
   });
   return poll(() => {
     const workspace = workspaces.get(created.id)!;
@@ -225,25 +241,14 @@ test("a Workspace lands through a pull request, and the local base branch catche
   expect(landed.worktree!.branchKept).toBe(false);
 });
 
-test("a pull request is refused while the Workspace started from commits origin lacks", async () => {
-  const state = useFakeGh();
+test("a Workspace starts from origin's main, so a pull request carries only its own change", async () => {
+  useFakeGh();
   // Landed here earlier and never pushed: origin's main is behind.
   writeFileSync(join(repo, "local.txt"), "only here\n");
   await git(repo, "add", "local.txt");
   await git(repo, "commit", "-m", "an earlier landing, not pushed");
   const workspace = await workspaceThatWrote("feature.txt", "on top");
 
-  await expect(
-    workspaces.land(workspace.id, { route: "pr", checkOverride: "No check here." }),
-  ).rejects.toThrow(
-    "This Workspace started from 1 commit on main that origin doesn't have, and a pull request would carry it along. Push main first (git push origin main), then land again, or choose Merge here.",
-  );
-  expect(workspaces.get(workspace.id)).toMatchObject({ state: "open", landing: null });
-  expect(await git(origin, "branch", "--list", workspace.worktree!.branch)).toBe("");
-  expect(existsSync(state)).toBe(false);
-
-  // Once main is pushed, the same workspace lands with only its own change.
-  await git(repo, "push", "origin", "main");
   const landed = await workspaces.land(workspace.id, {
     route: "pr",
     checkOverride: "No check here.",
@@ -251,6 +256,153 @@ test("a pull request is refused while the Workspace started from commits origin 
   expect(landed.state).toBe("closed");
   const changed = await git(origin, "show", "--name-only", "--format=", "main");
   expect(changed.split("\n")).toEqual(["feature.txt"]);
+  expect(landed.landing!.note).toBe(
+    "The local main has commits origin doesn't, so Loom left it as it was.",
+  );
+});
+
+test("landing locally catches main up with origin, then adds only the Workspace's change", async () => {
+  const upstream = await commitOnOrigin("upstream.txt");
+  const workspace = await workspaceThatWrote("feature.txt", "new feature");
+
+  const landed = await workspaces.land(workspace.id, {
+    route: "local",
+    checkOverride: "No check.",
+  });
+  expect(await git(repo, "rev-parse", "main~1")).toBe(upstream);
+  expect(await git(repo, "rev-parse", "main")).toBe(landed.landing!.commit);
+  expect((await git(repo, "show", "--name-only", "--format=", "main")).split("\n")).toEqual([
+    "feature.txt",
+  ]);
+});
+
+test("landing locally onto a main with commits of its own adds only the Workspace's change", async () => {
+  await commitOnOrigin("upstream.txt");
+  writeFileSync(join(repo, "local.txt"), "only here\n");
+  await git(repo, "add", "local.txt");
+  await git(repo, "commit", "-m", "Local only");
+  const localTip = await git(repo, "rev-parse", "main");
+  const workspace = await workspaceThatWrote("feature.txt", "new feature");
+
+  await workspaces.land(workspace.id, { route: "local", checkOverride: "No check." });
+  // origin's commit doesn't ride along under the Workspace's title.
+  expect(await git(repo, "rev-parse", "main~1")).toBe(localTip);
+  expect((await git(repo, "show", "--name-only", "--format=", "main")).split("\n")).toEqual([
+    "feature.txt",
+  ]);
+  expect(existsSync(join(repo, "upstream.txt"))).toBe(false);
+});
+
+const issue: WorkspaceSource = {
+  kind: "issue",
+  number: 12,
+  title: "Login fails",
+  url: "https://github.invalid/loom/shop/issues/12",
+};
+
+test("a Workspace made from an issue says it closes it, landed locally or by a pull request", async () => {
+  const local = await workspaceThatWrote("local.txt", "fixed", issue);
+  await workspaces.land(local.id, { route: "local", checkOverride: "No check." });
+  expect(await git(repo, "log", "-1", "--format=%B", "main")).toBe(
+    "write local.txt fixed\n\nCloses #12",
+  );
+
+  const state = useFakeGh();
+  const viaPr = await workspaceThatWrote("pr.txt", "fixed", issue);
+  await workspaces.land(viaPr.id, { route: "pr", checkOverride: "No check." });
+  const [pr] = JSON.parse(readFileSync(state, "utf8")) as { body: string }[];
+  expect(pr!.body).toContain("Closes #12");
+  expect(await git(origin, "log", "-1", "--format=%B", "main")).toBe(
+    "write pr.txt fixed\n\nCloses #12",
+  );
+});
+
+/** PR 7, from `fix-cart` on origin (which adds cart.txt) into main. */
+async function openPullRequest(state: string, fromFork = false): Promise<WorkspaceSource> {
+  await git(repo, "switch", "-c", "fix-cart");
+  writeFileSync(join(repo, "cart.txt"), "cart\n");
+  await git(repo, "add", "cart.txt");
+  await git(repo, "commit", "-m", "Fix the cart");
+  await git(repo, "push", "origin", "fix-cart");
+  await git(repo, "switch", "main");
+  await git(repo, "branch", "-D", "fix-cart");
+  const url = "https://github.invalid/loom/shop/pull/7";
+  writeFileSync(
+    state,
+    JSON.stringify([
+      {
+        number: 7,
+        url,
+        head: "fix-cart",
+        base: "main",
+        title: "Fix the cart",
+        fromFork,
+        state: "open",
+        mergeCommit: null,
+      },
+    ]),
+  );
+  return { kind: "pr", number: 7, title: "Fix the cart", url };
+}
+
+test("a Workspace made from a PR works on the PR's branch, and lands by merging that PR", async () => {
+  const state = useFakeGh();
+  const source = await openPullRequest(state);
+  const created = workspaces.create({ projectId, source });
+  const open = await poll(() => {
+    const workspace = workspaces.get(created.id)!;
+    return workspace.state === "open" ? workspace : undefined;
+  }, "the Workspace to open");
+  expect(open.worktree).toMatchObject({ branch: "fix-cart", baseBranch: "main" });
+  expect(open.sessionId).toBeNull();
+
+  // The person adds to it by hand.
+  writeFileSync(join(open.worktree!.path, "more.txt"), "more\n");
+  const landed = await workspaces.land(created.id, { route: "pr", checkOverride: "No check." });
+  expect(landed.landing!.prUrl).toBe(source.url);
+  const prs = JSON.parse(readFileSync(state, "utf8")) as { state: string }[];
+  expect(prs.map((pr) => pr.state)).toEqual(["merged"]);
+  const changed = await git(origin, "show", "--name-only", "--format=", "main");
+  expect(changed.split("\n").toSorted()).toEqual(["cart.txt", "more.txt"]);
+  // The PR's branch isn't Loom's to delete.
+  expect(await git(repo, "rev-parse", "--verify", "fix-cart")).toMatch(/^[0-9a-f]{40}$/);
+});
+
+test("a Workspace made from a PR lands only by merging that PR, never locally", async () => {
+  const state = useFakeGh();
+  const source = await openPullRequest(state);
+  const created = workspaces.create({ projectId, source });
+  await poll(() => {
+    const workspace = workspaces.get(created.id)!;
+    return workspace.state === "open" ? workspace : undefined;
+  }, "the Workspace to open");
+  const before = await git(repo, "rev-parse", "main");
+
+  await expect(
+    workspaces.land(created.id, { route: "local", checkOverride: "No check." }),
+  ).rejects.toThrow("A PR's Workspace lands by merging its PR. Land it through the PR.");
+  expect(workspaces.get(created.id)).toMatchObject({ state: "open", landing: null });
+  expect(await git(repo, "rev-parse", "main")).toBe(before);
+});
+
+test("a PR from a fork is refused before its Workspace exists", async () => {
+  const state = useFakeGh();
+  const source = await openPullRequest(state, true);
+  await expect(workspaces.assertMakeable({ projectId, source })).rejects.toThrow(
+    "PRs from forks aren't supported yet",
+  );
+  expect(workspaces.list()).toEqual([]);
+});
+
+test("a Workspace made from a PR from a fork is refused", async () => {
+  const state = useFakeGh();
+  const source = await openPullRequest(state, true);
+  const created = workspaces.create({ projectId, source });
+  const failed = await poll(() => {
+    const workspace = workspaces.get(created.id)!;
+    return workspace.state === "failed" ? workspace : undefined;
+  }, "the Workspace to fail");
+  expect(failed.lastError).toBe("PRs from forks aren't supported yet");
 });
 
 test("the person's commit title names the squash commit and the pull request", async () => {

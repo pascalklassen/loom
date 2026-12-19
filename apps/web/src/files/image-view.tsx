@@ -1,8 +1,7 @@
-// An image, as an image tab shows it (docs/decisions/ui-and-editor.md, Image
-// tabs): a plain <img>, no library. It opens fitted to the tab, never above
-// its actual size; the header zooms it in and out, back to fit, or to its
-// actual size. The image itself takes the keys too once focused: + and -
-// zoom, 0 is the actual size, F fits it.
+// An image, as an image tab shows it: a plain <img>, no library. It opens
+// fitted to the tab, never above its actual size; the header zooms it in and
+// out, back to fit, or to its actual size. The image itself takes the keys too
+// once focused: + and - zoom, 0 is the actual size, F fits it.
 
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";

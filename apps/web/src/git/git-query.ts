@@ -1,9 +1,9 @@
-// A Workspace's git through Query (plan steps 8.9 and 8.11): its status, a
-// file's staged or unstaged diff, staging, commits and the branch's recent
-// ones. The status is kept fresh by the Workspace's stream (git-events.ts); a
-// staging or commit call answers the new status, which goes straight into the
-// cache, and every new status reads the recent commits and the comparison with
-// the base again, since a commit, the agent's too, changes the status.
+// A Workspace's git through Query: its status, a file's staged or unstaged
+// diff, staging, commits and the branch's recent ones. The status is kept fresh
+// by the Workspace's stream (git-events.ts); a staging or commit call answers
+// the new status, which goes straight into the cache, and every new status
+// reads the recent commits and the comparison with the base again, since a
+// commit, the agent's too, changes the status.
 
 import {
   workspaceActions,

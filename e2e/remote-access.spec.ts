@@ -1,5 +1,5 @@
-// Plan step 6.3: the public origin set in Settings applies at the next start,
-// where sign-in links point at it and the Doctor checks it.
+// The public origin set in Settings applies at the next start, where sign-in
+// links point at it and the Doctor checks it.
 
 import type { Page } from "@playwright/test";
 import { desktopWindow, expect, launchApp, test } from "./fixtures.ts";

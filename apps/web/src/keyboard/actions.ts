@@ -1,18 +1,19 @@
 // Every app action with a default shortcut or a palette entry: one typed list,
 // dispatched by the keyboard router and listed by the palette and Settings.
 // The `keybindings` setting overrides shortcuts by `id`. Relay's chords are
-// the defaults (docs/decisions/ui-and-editor.md, Keyboard), and every drag in
-// the workbench has an action here that does the same (docs/STYLEGUIDE.md,
-// Dragging).
+// the defaults, and every drag in the workbench has an action here that does
+// the same (docs/STYLEGUIDE.md, Dragging).
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
+import type { Project } from "@loom/contract";
 import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
 import type { createAppRouter } from "../router.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
 import { closeTabs } from "../workbench/close-tabs.tsx";
@@ -628,12 +629,13 @@ export const actions: readonly Action[] = [
     id: "workspace.new",
     title: "New Workspace",
     group: "Workspaces",
-    keywords: ["start", "create", "worktree", "branch"],
-    shortcuts: everywhere(),
-    // In the Project the person is at.
-    available: ({ router }) => projectIdIn(router) !== null,
+    keywords: ["start", "create", "worktree", "branch", "issue", "pull request"],
+    // Not Mod+N, which a browser keeps for a new window, nor Alt+N, kept for Note.
+    shortcuts: everywhere("Alt+Shift+N"),
+    // In the Project the person is at, or else their first.
+    available: ({ router }) => newWorkspaceProject(router) !== null,
     run: ({ router }) => {
-      const projectId = projectIdIn(router);
+      const projectId = newWorkspaceProject(router);
       if (!projectId) return;
       openPanelHere(router, "workspaces");
       useTreeStore.getState().setStartingIn(projectId);
@@ -707,6 +709,16 @@ function tabChip(panel: IDockviewPanel, router: ActionContext["router"]) {
   if (!params) return null;
   const queryClient = router.options.context.queryClient;
   return tabChipOf(params, queryClient, workspaceIdIn(router));
+}
+
+/** Where New Workspace opens: the Project the person is at, or else their first. */
+export function newWorkspaceProject(router: ActionContext["router"]): string | null {
+  const here = projectIdIn(router);
+  if (here) return here;
+  const projects = router.options.context.queryClient.getQueryData<Project[]>(
+    projectsQuery.queryKey,
+  );
+  return projects?.[0]?.id ?? null;
 }
 
 /** The Project the router's place is in, or null nowhere. */

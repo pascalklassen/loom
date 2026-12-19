@@ -1,6 +1,6 @@
 // Settings: the person's preferences, stored on the server so every client
-// shares them (plan step 3.6). Each field has a default, so a missing or
-// unreadable stored value never stops Loom from starting.
+// shares them. Each field has a default, so a missing or unreadable stored
+// value never stops Loom from starting.
 
 import { z } from "zod";
 import { liveOutput } from "./live.ts";
@@ -13,9 +13,9 @@ export const themePreference = z.enum(["system", "light", "dark"]);
 export const chord = z.string().regex(/^(?:(?:Mod|Ctrl|Alt|Shift)\+)*[^+]+$/);
 
 /**
- * Why `text` is not a public origin (docs/decisions/loopback-security.md,
- * "Remote access"), or null when it is: `https:`, with a host and maybe a port,
- * and nothing after them. Written exactly as `URL.origin` writes it.
+ * Why `text` is not a public origin, or null when it is: `https:`, with a host
+ * and maybe a port, and nothing after them. Written exactly as `URL.origin`
+ * writes it.
  */
 export function publicOriginProblem(text: string): string | null {
   if (!URL.canParse(text)) return "Not a web address.";
@@ -42,6 +42,29 @@ export const publicOrigin = z.string().refine((text) => publicOriginProblem(text
   error: (issue) => publicOriginProblem(String(issue.input)) ?? "Not a public origin.",
 });
 
+/** One or more parts of a branch name, joined by `/`, as git takes them. */
+export const branchPrefixText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .regex(
+    /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/,
+    "Letters, digits, `.`, `_`, `-` and `/` between parts",
+  )
+  .refine((text) => !text.includes("..") && !/(?:\.|\.lock)(?:\/|$)/.test(text), {
+    error: "A part can't end in `.` or `.lock`, or hold `..`",
+  });
+
+/** What goes before the slug of a branch Loom makes: `<prefix>/<slug>`. */
+export const branchPrefixSetting = z.discriminatedUnion("kind", [
+  /** The person's git username for the Project, resolved per Project; none if it has none. */
+  z.object({ kind: z.literal("git-username") }),
+  z.object({ kind: z.literal("custom"), prefix: branchPrefixText }),
+  z.object({ kind: z.literal("none") }),
+]);
+export type BranchPrefixSetting = z.infer<typeof branchPrefixSetting>;
+
 export const settings = z.object({
   theme: themePreference,
   /**
@@ -52,11 +75,18 @@ export const settings = z.object({
   /** Project ids as the person ordered them; Projects not listed follow, oldest first. */
   projectOrder: z.array(projectId),
   /**
+   * Each Project's Workspace ids as the person ordered them. Workspaces not
+   * listed (new ones) come first, newest first; closed ones are left out.
+   */
+  workspaceOrder: z.record(projectId, z.array(z.uuid())),
+  /**
    * Where new Worktrees go, as an absolute path on the server. Null is the
-   * default, `<home>/loom/worktrees` (docs/decisions/worktrees.md).
+   * default, `<home>/loom/worktrees`.
    */
   worktreeRoot: z.string().min(1).nullable(),
-  /** The person has been through the first run's checklist (plan step 5.7). */
+  /** What goes before the slug of a branch Loom makes. */
+  branchPrefix: branchPrefixSetting,
+  /** The person has been through the first run's checklist. */
   firstRunDone: z.boolean(),
   /** The Worktree root Loom excluded from Windows Defender, as it can't always read the list back. */
   defenderExcludedRoot: z.string().nullable(),
@@ -76,7 +106,9 @@ export const defaultSettings: Settings = {
   theme: "system",
   keybindings: {},
   projectOrder: [],
+  workspaceOrder: {},
   worktreeRoot: null,
+  branchPrefix: { kind: "git-username" },
   firstRunDone: false,
   defenderExcludedRoot: null,
   publicOrigins: [],

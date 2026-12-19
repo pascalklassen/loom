@@ -38,6 +38,7 @@ const checkout: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 1,
   updatedAt: 1,
@@ -280,11 +281,14 @@ export const StartingAWorkspace = meta.story({
     await userEvent.click(
       within(tree).getByRole("button", { name: "New Workspace in loom-reimagined" }),
     );
-    const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog");
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+      name: "New Workspace",
+    });
     await expect(
-      within(dialog).getByRole("heading", { name: "New Workspace in loom-reimagined" }),
+      within(dialog).getByRole("button", { name: "Project: loom-reimagined" }),
     ).toBeVisible();
-    await expect(within(dialog).getByRole("textbox", { name: "Message" })).toBeVisible();
+    await expect(within(dialog).getByRole("textbox", { name: "Create from" })).toHaveFocus();
+    await expect(within(dialog).getByRole("textbox", { name: "First message" })).toBeVisible();
   },
 });
 
@@ -484,12 +488,14 @@ export const TheOldNeedsYouLink = meta.story({
   },
 });
 
-/** The tree's Manage Projects opens Settings, which lists the Projects to reorder or remove. */
+/** A Project's menu opens Settings, which lists the Projects to reorder or remove. */
 export const ManagingProjects = meta.story({
   ...appAt("/"),
   play: async ({ canvas }) => {
     const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
-    await userEvent.click(within(tree).getByRole("button", { name: "Manage Projects" }));
+    await userEvent.click(within(tree).getByRole("button", { name: "loom-reimagined actions" }));
+    const body = within(document.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "Project settings" }));
     await expect(
       await canvas.findByRole("heading", { name: "Settings", level: 1 }, slow),
     ).toBeVisible();

@@ -1,7 +1,7 @@
-// Workbench layouts on the server (plan step 8.3, docs/decisions/frontend-state.md):
-// one row per Workspace, replaced whole on each save. The workbench saves
-// debounced and reads a layout when it opens a Workspace, so no stream is needed.
-// Named layouts are rows of their own, keyed by name, for any Workspace.
+// Workbench layouts on the server: one row per Workspace, replaced whole on
+// each save. The workbench saves debounced and reads a layout when it opens a
+// Workspace, so no stream is needed. Named layouts are rows of their own, keyed
+// by name, for any Workspace.
 
 import { workbenchLayout, type NamedLayout, type WorkbenchLayout } from "@loom/contract";
 import type { Database } from "../db/database.ts";

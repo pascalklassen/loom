@@ -1,4 +1,4 @@
-// The Projects list, live from the server (plan steps 3.4 and 3.5).
+// The Projects list, live from the server.
 
 import { useQuery } from "@tanstack/react-query";
 import { applyListDelta, type ListDelta, type Project } from "@loom/contract";

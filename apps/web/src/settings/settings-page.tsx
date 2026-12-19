@@ -1,5 +1,5 @@
-// Settings (plan step 3.6): opened as a single tab in the workbench (plan step
-// 8.3). The Projects are managed here too (plan step 8.18).
+// Settings: opened as a single tab in the workbench. The Projects are managed
+// here too.
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { Settings } from "@loom/contract";
 import { ProjectsSection } from "../projects/projects-section.tsx";
 import { TabPage } from "../workbench/tab-page.tsx";
+import { BranchPrefixField } from "./branch-prefix-field.tsx";
 import { DevicesSection } from "./devices-section.tsx";
 import { KeybindingsEditor } from "./keybindings-editor.tsx";
 import { PublicOriginField } from "./public-origin-field.tsx";
@@ -57,6 +58,11 @@ export function SettingsPage() {
             root={settings.worktreeRoot}
             onSave={(worktreeRoot) => save({ worktreeRoot })}
           />
+          <BranchPrefixField
+            key={JSON.stringify(settings.branchPrefix)}
+            setting={settings.branchPrefix}
+            onSave={(branchPrefix) => save({ branchPrefix })}
+          />
           <section aria-labelledby="keys-label" className="flex flex-col gap-2">
             <h2 id="keys-label" className="text-row font-medium">
               Keyboard shortcuts
@@ -78,7 +84,7 @@ export function SettingsPage() {
   );
 }
 
-/** Where new Worktrees go; blank is the default (docs/decisions/worktrees.md). */
+/** Where new Worktrees go; blank is the default. */
 function WorktreeRootField({
   root,
   onSave,

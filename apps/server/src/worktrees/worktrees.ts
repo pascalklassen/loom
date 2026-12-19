@@ -1,5 +1,5 @@
-// Worktrees (plan step 5.2, docs/decisions/worktrees.md): one git worktree per
-// workspace, on its own branch, under one root outside every Project.
+// Worktrees: one git worktree per workspace, on its own branch, under one root
+// outside every Project.
 //
 // - A path is handed out once, ever: every row stays, and removal only marks
 //   it `removed`.
@@ -17,10 +17,11 @@ import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import type { Project, WorkspaceRefusal } from "@loom/contract";
+import { slugFrom, type Project, type WorkspaceRefusal } from "@loom/contract";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
 import type { Database } from "../db/database.ts";
+import { checkouts, fetchBranch, hasOrigin, originRef } from "../git/branches.ts";
 import { CommandError, runGit, runGitIn, type CallKind } from "../git/git-runner.ts";
 import { isInsideOrSame, pathKey } from "../paths.ts";
 import type { Projects } from "../projects/projects.ts";
@@ -34,11 +35,19 @@ export interface Worktree {
   id: string;
   projectId: string;
   path: string;
-  /** `loom/<slug>`. */
+  /** `<prefix>/<slug>` for a branch Loom made; the person's own keeps its name. */
   branch: string;
   baseBranch: string;
-  /** The base branch's commit the Worktree started from. */
+  /**
+   * The ref the Worktree started from: origin's copy of the base branch
+   * (`refs/remotes/origin/<base>`) when origin has one, else the local branch.
+   * The Workspace's own change is measured from where its branch forked from it.
+   */
+  baseRef: string;
+  /** The commit the Worktree started from. */
   baseCommit: string;
+  /** Whether Loom made the branch; one the person had before is never deleted. */
+  ownsBranch: boolean;
   state: WorktreeState;
   /** Set by removal: whether the branch held work that isn't in the base branch. */
   branchKept: boolean | null;
@@ -92,6 +101,11 @@ export interface WorktreesOptions {
   projects: Projects;
   /** The root new Worktrees go under, read at each create. */
   root: () => string;
+  /**
+   * What goes before the slug of a branch Loom makes, `<prefix>/<slug>`, for
+   * the Project; null for the slug alone. None when absent.
+   */
+  branchPrefix?: (project: Project) => Promise<string | null>;
   now?: () => number;
 }
 
@@ -110,7 +124,9 @@ interface WorktreeRow {
   path: string;
   branch: string;
   base_branch: string;
+  base_ref: string | null;
   base_commit: string;
+  owns_branch: number;
   state: WorktreeState;
   branch_kept: number | null;
   notes: string;
@@ -125,7 +141,9 @@ const fromRow = (row: WorktreeRow): Worktree => ({
   path: row.path,
   branch: row.branch,
   baseBranch: row.base_branch,
+  baseRef: row.base_ref ?? `refs/heads/${row.base_branch}`,
   baseCommit: row.base_commit,
+  ownsBranch: row.owns_branch !== 0,
   state: row.state,
   branchKept: row.branch_kept === null ? null : row.branch_kept === 1,
   notes: JSON.parse(row.notes) as string[],
@@ -160,19 +178,12 @@ const runFromRow = (row: CommandRunRow): CommandRun => ({
   tree: row.tree,
 });
 
-/** At most this many characters of a title go into a slug. */
-const slugLength = 40;
-
-/** The slug for a title: lower-case ASCII words joined by `-`. */
-export function slugFrom(title: string): string {
-  const words = title
-    .normalize("NFKD")
-    .replaceAll(/\p{M}/gu, "")
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, "-")
-    .replaceAll(/^-+|-+$/g, "");
-  const cut = words.slice(0, slugLength).replace(/-+$/, "");
-  return cut || "workspace";
+/** Whether `branch` exists here, or on origin as last fetched: a later push or PR would collide. */
+async function branchTaken(repoPath: string, branch: string): Promise<boolean> {
+  return (
+    (await revParse(repoPath, `refs/heads/${branch}`)) !== null ||
+    (await revParse(repoPath, originRef(branch))) !== null
+  );
 }
 
 /** Long paths on Windows, per call, without touching the person's config. */
@@ -184,6 +195,7 @@ export class Worktrees {
   readonly #db: Database;
   readonly #projects: Projects;
   readonly #root: () => string;
+  readonly #branchPrefix: (project: Project) => Promise<string | null>;
   readonly #now: () => number;
   readonly #busy = new Set<string>();
   readonly #listeners = new Set<(worktree: Worktree) => void>();
@@ -192,6 +204,7 @@ export class Worktrees {
     this.#db = options.db;
     this.#projects = options.projects;
     this.#root = options.root;
+    this.#branchPrefix = options.branchPrefix ?? (async () => null);
     this.#now = options.now ?? Date.now;
   }
 
@@ -218,6 +231,32 @@ export class Worktrees {
     return rows.map(fromRow);
   }
 
+  /**
+   * Refuses what `create` would refuse, before anything is made: a base branch
+   * that is nowhere, a new branch name that is invalid or taken, or a branch of
+   * the person's that doesn't exist or is checked out already.
+   */
+  async check(input: {
+    projectId: string;
+    baseBranch?: string;
+    branchName?: string;
+    existingBranch?: string;
+  }): Promise<void> {
+    const project = this.#project(input.projectId);
+    this.#checkedRoot(project);
+    const base = input.baseBranch ?? project.baseBranch;
+    const known =
+      (await revParse(project.path, `refs/heads/${base}`)) ??
+      (await revParse(project.path, originRef(base)));
+    if (!known) {
+      throw new WorktreeError("invalid", `${project.name} has no branch ${base} to start from`);
+    }
+    if (input.branchName !== undefined) await this.#requireFreeBranch(project, input.branchName);
+    if (input.existingBranch !== undefined) {
+      await this.#existingBranch(project, input.existingBranch);
+    }
+  }
+
   /** The latest run of a kind in a Worktree. */
   lastRun(worktreeId: string, kind: CommandRunKind): CommandRun | undefined {
     const row = this.#db.get<CommandRunRow>(
@@ -228,29 +267,59 @@ export class Worktrees {
     return row && runFromRow(row);
   }
 
-  /** Adds a Worktree for a workspace called `title`, ready for setup. */
-  async create(input: { projectId: string; title: string }): Promise<Worktree> {
+  /**
+   * Adds a Worktree for a workspace called `title`, ready for setup. It starts
+   * from `baseBranch` (the Project's when absent), as origin has it once
+   * fetched; from the local branch when origin has no copy.
+   */
+  async create(input: {
+    projectId: string;
+    title: string;
+    baseBranch?: string;
+    /** A new branch with exactly this name, instead of `<prefix>/<slug>`. */
+    branchName?: string;
+    /**
+     * A branch the person has, here or on origin, checked out as it is
+     * instead of a new one. Loom never deletes it.
+     */
+    existingBranch?: string;
+  }): Promise<Worktree> {
     const project = this.#project(input.projectId);
     const root = this.#checkedRoot(project);
-    const baseCommit = await revParse(project.path, `refs/heads/${project.baseBranch}`);
-    if (!baseCommit) {
-      throw new WorktreeError(
-        "invalid",
-        `${project.name} has no branch ${project.baseBranch} to start from`,
-      );
-    }
+    const baseBranch = input.baseBranch ?? project.baseBranch;
+    if (input.branchName !== undefined) await this.#requireFreeBranch(project, input.branchName);
+    const notes: string[] = [];
+    const existing =
+      input.existingBranch === undefined
+        ? null
+        : await this.#existingBranch(project, input.existingBranch);
+    const start = await this.#startPoint(project, baseBranch, notes);
 
-    const reserved = await this.#reserve(project, root, slugFrom(input.title), baseCommit);
+    const reserved = await this.#reserve(project, root, slugFrom(input.title), {
+      baseBranch,
+      ...start,
+      ...(input.branchName === undefined ? {} : { branch: input.branchName }),
+      ...(existing ? { branch: existing.branch, baseCommit: existing.tip, ownsBranch: false } : {}),
+    });
     try {
       await mkdir(join(root, project.id), { recursive: true });
-      await git(
-        project.path,
-        ["worktree", "add", "-b", reserved.branch, reserved.path, baseCommit],
-        "write",
+      const add = !existing
+        ? ["-b", reserved.branch, "--no-track", reserved.path, start.baseCommit]
+        : existing.local
+          ? [reserved.path, reserved.branch]
+          : [
+              "--track",
+              "-b",
+              reserved.branch,
+              reserved.path,
+              `refs/remotes/origin/${reserved.branch}`,
+            ];
+      await git(project.path, ["worktree", "add", ...add], "write");
+      notes.push(
+        ...(await copyIncludes(project.path, reserved.path).catch((error: unknown) => [
+          `Couldn't read .worktreeinclude: ${(error as Error).message}`,
+        ])),
       );
-      const notes = await copyIncludes(project.path, reserved.path).catch((error: unknown) => [
-        `Couldn't read .worktreeinclude: ${(error as Error).message}`,
-      ]);
       return this.#update(reserved.id, { state: "ready", notes: JSON.stringify(notes) });
     } catch (error) {
       await this.#rollBack(this.get(reserved.id)!, project);
@@ -460,6 +529,14 @@ export class Worktrees {
       this.#update(worktree.id, { last_error: (error as Error).message });
       throw new WorktreeError("conflict", (error as Error).message);
     }
+    if (!worktree.ownsBranch) {
+      return this.#update(worktree.id, {
+        state: "removed",
+        branch_kept: 1,
+        last_error: null,
+        removed_at: this.#now(),
+      });
+    }
     const landedDeleted =
       landedTip !== undefined &&
       (await runGit(["update-ref", "-d", `refs/heads/${worktree.branch}`, landedTip], {
@@ -484,6 +561,7 @@ export class Worktrees {
   async #rollBack(worktree: Worktree, project: Project): Promise<void> {
     if (existsSync(worktree.path)) await removeTree(worktree.path).catch(() => {});
     await git(project.path, ["worktree", "prune"], "write").catch(() => {});
+    if (!worktree.ownsBranch) return;
     // Only while the branch still points where it started: then it holds no work.
     await runGit(["update-ref", "-d", `refs/heads/${worktree.branch}`, worktree.baseCommit], {
       cwd: project.path,
@@ -491,27 +569,109 @@ export class Worktrees {
     }).catch(() => {});
   }
 
+  /**
+   * Where a Worktree on `branch` starts: origin's copy, fetched now, or the
+   * local branch when origin has none. A fetch that fails leaves a note.
+   */
+  async #startPoint(
+    project: Project,
+    branch: string,
+    notes: string[],
+  ): Promise<{ baseRef: string; baseCommit: string }> {
+    const remote = originRef(branch);
+    if (await hasOrigin(project.path)) {
+      try {
+        await fetchBranch(project.path, branch);
+      } catch (error) {
+        const said = error instanceof CommandError ? error.stderr.trim() : String(error);
+        if (!/couldn't find remote ref/i.test(said) && (await revParse(project.path, remote))) {
+          notes.push(
+            `Couldn't fetch ${branch} from origin, so it started from origin's ${branch} as last fetched: ${said.split("\n").at(-1)}`,
+          );
+        }
+      }
+      const fetched = await revParse(project.path, remote);
+      if (fetched) return { baseRef: remote, baseCommit: fetched };
+    }
+    const local = `refs/heads/${branch}`;
+    const commit = await revParse(project.path, local);
+    if (!commit) {
+      throw new WorktreeError("invalid", `${project.name} has no branch ${branch} to start from`);
+    }
+    return { baseRef: local, baseCommit: commit };
+  }
+
+  /**
+   * The person's branch to check out: local, or else origin's, fetched now.
+   * Refused where it is checked out already, since git checks a branch out
+   * in one place only.
+   */
+  async #existingBranch(
+    project: Project,
+    branch: string,
+  ): Promise<{ branch: string; tip: string; local: boolean }> {
+    const path = (await checkouts(project.path)).get(branch);
+    if (path) {
+      const where =
+        pathKey(path) === pathKey(resolve(project.path))
+          ? "the Main checkout"
+          : this.list(project.id).some((worktree) => pathKey(worktree.path) === pathKey(path))
+            ? "another Workspace"
+            : path;
+      throw new WorktreeError("conflict", `${branch} is checked out in ${where}`);
+    }
+    const local = await revParse(project.path, `refs/heads/${branch}`);
+    if (local) return { branch, tip: local, local: true };
+    if (await hasOrigin(project.path)) await fetchBranch(project.path, branch).catch(() => {});
+    const tip = await revParse(project.path, originRef(branch));
+    if (!tip) throw new WorktreeError("not-found", `There's no branch ${branch}`);
+    return { branch, tip, local: false };
+  }
+
+  /** Refuses a branch name git won't take, or one taken here or on origin. */
+  async #requireFreeBranch(project: Project, branch: string): Promise<void> {
+    try {
+      await git(project.path, ["check-ref-format", "--branch", branch]);
+    } catch {
+      throw new WorktreeError("invalid", `${branch} isn't a valid branch name`);
+    }
+    if (await branchTaken(project.path, branch)) {
+      throw new WorktreeError("conflict", `There's already a branch ${branch}`);
+    }
+  }
+
   /** Finds a free slug and records its path, so no other create can take it. */
   async #reserve(
     project: Project,
     root: string,
     base: string,
-    baseCommit: string,
+    start: {
+      baseBranch: string;
+      baseRef: string;
+      baseCommit: string;
+      /** The branch's own name: only the folder's name is then sought. */
+      branch?: string;
+      /** False for a branch the person had before. */
+      ownsBranch?: boolean;
+    },
   ): Promise<Worktree> {
     const listed = await this.#gitWorktreePaths(project.path);
+    const prefix = start.branch === undefined ? await this.#branchPrefix(project) : null;
     for (let n = 1; n < 10_000; n += 1) {
       const slug = n === 1 ? base : `${base}-${n}`;
       const path = resolve(root, project.id, slug);
-      const branch = `loom/${slug}`;
+      const branch = start.branch ?? (prefix ? `${prefix}/${slug}` : slug);
       if (existsSync(path) || listed.has(pathKey(path))) continue;
-      if (await revParse(project.path, `refs/heads/${branch}`)) continue;
+      if (start.branch === undefined && (await branchTaken(project.path, branch))) continue;
       const row: WorktreeRow = {
         id: randomUUID(),
         project_id: project.id,
         path,
         branch,
-        base_branch: project.baseBranch,
-        base_commit: baseCommit,
+        base_branch: start.baseBranch,
+        base_ref: start.baseRef,
+        base_commit: start.baseCommit,
+        owns_branch: start.ownsBranch === false ? 0 : 1,
         state: "creating",
         branch_kept: null,
         notes: "[]",
@@ -522,14 +682,16 @@ export class Worktrees {
       const inserted = this.#db.write((tx) => {
         if (tx.get("SELECT 1 FROM worktrees WHERE path_key = ?", pathKey(path))) return false;
         tx.run(
-          "INSERT INTO worktrees (id, project_id, path, path_key, branch, base_branch, base_commit, state, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO worktrees (id, project_id, path, path_key, branch, base_branch, base_ref, base_commit, owns_branch, state, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
           row.id,
           row.project_id,
           row.path,
           pathKey(path),
           row.branch,
           row.base_branch,
+          row.base_ref,
           row.base_commit,
+          row.owns_branch,
           row.state,
           row.notes,
           row.created_at,

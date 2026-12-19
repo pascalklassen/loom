@@ -11,11 +11,10 @@ import { loomTabType } from "./drops.ts";
 import { layoutQueryKey, namedLayoutsKey } from "./layout-query.ts";
 import { panelId, panelTitle } from "./panel-kinds.ts";
 
-// Arranging the workbench (plan step 8.13): tabs dragged onto a group's edge,
-// its centre or between tabs; a group dragged by its grip; a divider
-// double-clicked; focus mode; the menus that do what drags do; named layouts.
-// The drags are native drag events with a real DataTransfer, as a browser
-// sends them.
+// Arranging the workbench: tabs dragged onto a group's edge, its centre or
+// between tabs; a group dragged by its grip; a divider double-clicked; focus
+// mode; the menus that do what drags do; named layouts. The drags are native
+// drag events with a real DataTransfer, as a browser sends them.
 
 const idle = sampleSessions[1] as Session;
 
@@ -35,6 +34,7 @@ const busy: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 1,
   updatedAt: 1,

@@ -1,6 +1,6 @@
 // A live list: a subscription whose snapshot is every item and whose deltas
-// add, replace or remove one item by id (plan step 3.5). The server builds
-// one from a table; the web app folds the deltas into Query.
+// add, replace or remove one item by id. The server builds one from a table;
+// the web app folds the deltas into Query.
 
 import { z } from "zod";
 import { liveOutput } from "./live.ts";

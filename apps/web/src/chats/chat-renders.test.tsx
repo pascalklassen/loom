@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Plan step 4.5's check: while a long answer streams, the composer and the
+// While a long answer streams, the composer and the
 // workspace tree don't re-render for each delta. The real tree and thread view
 // run against a transcript stream this test feeds; React Profilers around the
 // tree and the composer count their commits.

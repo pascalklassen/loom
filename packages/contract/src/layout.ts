@@ -1,8 +1,7 @@
-// Workbench layouts (plan step 8.3, docs/decisions/frontend-state.md): the
-// server keeps each Workspace's layout, so it follows the person between the
-// window and a browser. A layout is dockview's JSON, whose panels carry Loom's
-// panel params and never file contents (docs/decisions/ui-and-editor.md, The
-// workbench). Named layouts are kept beside them, and restore on any Workspace.
+// Workbench layouts: the server keeps each Workspace's layout, so it follows
+// the person between the window and a browser. A layout is dockview's JSON,
+// whose panels carry Loom's panel params and never file contents. Named layouts
+// are kept beside them, and restore on any Workspace.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";

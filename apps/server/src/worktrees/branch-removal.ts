@@ -1,8 +1,8 @@
-// Deleting a Worktree's branch without losing work (docs/decisions/worktrees.md).
-// A branch goes only when its work is in the base branch: merged (its tip is
-// an ancestor of the base) or squash-merged (one commit on the base carries
-// its whole change). It is deleted by compare-and-delete on the tip just
-// checked, so a commit added meanwhile keeps it.
+// Deleting a Worktree's branch without losing work. A branch goes only when its
+// work is in the base branch: merged (its tip is an ancestor of the base) or
+// squash-merged (one commit on the base carries its whole change). It is
+// deleted by compare-and-delete on the tip just checked, so a commit added
+// meanwhile keeps it.
 //
 // `git branch -d` isn't used: it checks against the main checkout's HEAD,
 // which needn't be the base branch, and it calls a squash-merged branch

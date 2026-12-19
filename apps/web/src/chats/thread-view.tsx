@@ -1,8 +1,8 @@
-// One thread in the Agent panel (plan step 8.4): a Session's Transcript, live,
-// its open Waiting points, and the composer under them. The panel puts its own
-// header above it. An open Waiting point's card sits above the composer, out of
-// the scrolling Transcript, so nothing the Transcript draws can move it while
-// the person answers (docs/decisions/ui-and-editor.md, Agent panel).
+// One thread in the Agent panel: a Session's Transcript, live, its open Waiting
+// points, and the composer under them. The panel puts its own header above it.
+// An open Waiting point's card sits above the composer, out of the scrolling
+// Transcript, so nothing the Transcript draws can move it while the person
+// answers.
 
 import type { ReactNode } from "react";
 import { useShowingSession } from "../presence/showing.ts";

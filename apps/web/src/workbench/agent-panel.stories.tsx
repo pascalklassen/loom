@@ -34,6 +34,7 @@ const workspace: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 0,
   updatedAt: 0,
@@ -181,6 +182,24 @@ export const SetupFailed = meta.story({
     await expect(canvas.getByRole("alert")).toHaveTextContent("Setup failed with exit code 1.");
     await expect(canvas.getByLabelText("Setup output")).toHaveTextContent(/ERR_PNPM_FETCH_404/);
     await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
+  },
+});
+
+/**
+ * A Workspace made without a first message: no agent works in it yet, and it
+ * opens on the composer that starts its first thread.
+ */
+export const NoAgentYet = meta.story({
+  ...at({ projectId: "loom", workspaceId: workspace.id }),
+  beforeEach: () =>
+    seedWorkspaceStream({
+      workspace: { ...workspace, sessionId: null },
+      output: { setup: "", check: "" },
+      sessions: [],
+    }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/No agent works here yet/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Message" })).toHaveFocus();
   },
 });
 

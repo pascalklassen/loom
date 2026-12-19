@@ -1,7 +1,7 @@
 // A file in Monaco, highlighted by the shared Shiki highlighter: read-only,
-// or editable when the caller takes the edits. A drop on it pastes nothing
-// (docs/decisions/ui-and-editor.md, Monaco): a Loom drag opens its file in the
-// group, through the layout, and anything else is dropped on the floor.
+// or editable when the caller takes the edits. A drop on it pastes nothing: a
+// Loom drag opens its file in the group, through the layout, and anything else
+// is dropped on the floor.
 
 import { useDocumentTheme } from "@loom/ui/lib/document-theme";
 import { Editor, type OnMount } from "@monaco-editor/react";
@@ -67,7 +67,7 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
           ...editorFont,
           readOnly,
           domReadOnly: readOnly,
-          // Loom opens a dropped file instead (docs/decisions/ui-and-editor.md, Monaco).
+          // Loom opens a dropped file instead.
           dropIntoEditor: { enabled: false },
           minimap: { enabled: false },
           scrollBeyondLastLine: false,

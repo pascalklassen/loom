@@ -103,7 +103,7 @@ function toolFile(row: Extract<TranscriptRow, { kind: "tool" }>): string | null 
 
 /**
  * A file the agent touched, opening as a tab in the workbench; an edit also
- * offers the file's diff (plan step 8.4: edits in the Transcript link to the file).
+ * offers the file's diff, so edits in the Transcript link to the file.
  */
 function FileLinks({ path, edited }: { path: string; edited: boolean }) {
   const router = useRouter();

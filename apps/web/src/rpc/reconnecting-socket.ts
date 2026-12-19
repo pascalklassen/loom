@@ -1,7 +1,6 @@
-// One WebSocket per client (docs/decisions/one-wire.md), kept open: when it
-// closes, a new one opens after a backoff. oRPC's WebSocket link holds this
-// object for its whole life, so it forwards `open`, `message` and `close` from
-// whichever socket is current.
+// One WebSocket per client, kept open: when it closes, a new one opens after a
+// backoff. oRPC's WebSocket link holds this object for its whole life, so it
+// forwards `open`, `message` and `close` from whichever socket is current.
 
 const CONNECTING = WebSocket.CONNECTING;
 

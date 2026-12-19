@@ -1,17 +1,15 @@
-// The Projects, in the Settings tab (plan step 8.18): each with its folder and
-// base branch, moved up or down (the workspace tree's order) and removed.
-// Adding one is the workspace tree's.
+// The Projects, in the Settings tab: each with its folder and base branch,
+// moved up or down (the workspace tree's order) and removed. Adding one is the
+// workspace tree's.
 
 import { Button } from "@loom/ui/components/button";
-import { toast } from "@loom/ui/components/sonner";
-import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import type { Project } from "@loom/contract";
-import { orpc } from "../rpc/client.ts";
 import { useSaveSettings } from "../settings/settings-query.ts";
 import { moveProject } from "./project-order.ts";
 import { useProjects } from "./projects-query.ts";
+import { useRemoveProject } from "./use-remove-project.ts";
 
 export function ProjectsSection() {
   const projects = useProjects();
@@ -62,16 +60,7 @@ function ProjectRow({
   first: boolean;
   last: boolean;
 }) {
-  const add = useMutation(orpc.project.add.mutationOptions());
-  const remove = useMutation({
-    ...orpc.project.remove.mutationOptions(),
-    onSuccess: () =>
-      toast(`Removed ${project.name}`, {
-        description: "Its files are untouched.",
-        action: { label: "Undo", onClick: () => add.mutate({ path: project.path }) },
-      }),
-    onError: (error) => toast.error(`Couldn't remove ${project.name}: ${error.message}`),
-  });
+  const { remove, pending } = useRemoveProject(project);
 
   return (
     <li className="flex items-center gap-3 px-4 py-2">
@@ -110,8 +99,8 @@ function ProjectRow({
         variant="ghost"
         size="icon-sm"
         aria-label={`Remove ${project.name}`}
-        disabled={remove.isPending}
-        onClick={() => remove.mutate({ id: project.id })}
+        disabled={pending}
+        onClick={remove}
       >
         <X />
       </Button>

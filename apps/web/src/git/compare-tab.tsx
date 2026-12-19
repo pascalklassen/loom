@@ -1,7 +1,7 @@
-// The Compare with base tab (plan step 8.11): a Workspace's whole change
-// against the commit where its branch forked from the base branch, its
-// commits and what isn't committed yet together. The files it changed are
-// listed on the left; the chosen one's diff fills the rest.
+// The Compare with base tab: a Workspace's whole change against the commit
+// where its branch forked from the base branch, its commits and what isn't
+// committed yet together. The files it changed are listed on the left; the
+// chosen one's diff fills the rest.
 
 import { workspaceActions, type ChangedFile, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";

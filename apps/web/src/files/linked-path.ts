@@ -1,5 +1,4 @@
-// A link inside a markdown file (plan phase 8, markdown tabs): which file of
-// the checkout it names, read from the linking file's folder as GitHub does.
+// A link inside a markdown file: which file of the checkout it names, read from the linking file's folder as GitHub does.
 
 /**
  * The checkout path `href` names from the file at `from`, or null when it

@@ -33,8 +33,8 @@ test("an empty override leaves an action without a shortcut", () => {
   expect(table.get("Mod+Comma")?.id).toBe("go.settings");
 });
 
-// Relay's shortcut table (docs/decisions/ui-and-editor.md, Keyboard): these
-// chords are the defaults, and win over anything that had them before.
+// Relay's shortcut table: these chords are the defaults, and win over anything
+// that had them before.
 const relay: Record<string, string> = {
   "Mod+K": "palette.toggle",
   "Alt+E": "view.files",

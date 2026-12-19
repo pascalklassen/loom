@@ -2,16 +2,15 @@
 
 How Loom's UI looks, reads and behaves. Values live in code, not here:
 colours in `packages/ui/src/styles/tokens.css` (code colours in
-`packages/ui/src/lib/syntax-palette.ts`), type steps in `globals.css`. The
-reasons are in `docs/decisions/ui-and-editor.md`.
+`packages/ui/src/lib/syntax-palette.ts`), type steps in `globals.css`.
 
 ## Colour roles
 
 Pick a role, never a colour. Each surface token comes with its `-foreground`.
-The palette is Relay's (`docs/decisions/ui-and-editor.md`, Palette): cool
-neutral surfaces a step apart, hairline lines, and one periwinkle accent used
-as a mark, not a fill. Light keeps dark's order of depth: the page is the
-brightest surface, and the frame around it greys a step at a time.
+The palette is Relay's: cool neutral surfaces a step apart, hairline lines, and
+one periwinkle accent used as a mark, not a fill. Light keeps dark's order of
+depth: the page is the brightest surface, and the frame around it greys a step
+at a time.
 
 | Role | Tokens | For |
 |---|---|---|
@@ -30,6 +29,7 @@ brightest surface, and the frame around it greys a step at a time.
 | Added | `added` | git status `A` and `U`, added lines and their count |
 | Removed, conflicted | `destructive` | git status `!`, removed lines and their count |
 | Healthy | `ok` | the server answering, a check that passed; never git status |
+| Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Destructive | `destructive` | actions that can't be undone, and errors |
 | Diff fills | the syntax palette's `insertedLine`, `insertedText`, `deletedLine`, `deletedText` | a changed line's fill and a changed word's fill over it, behind code |
 | Lines | `border`, `input` | dividers, group edges and field outlines |
@@ -106,7 +106,7 @@ the destructive style, never the default focus of a destructive choice.
 ## Small screens
 
 Below Tailwind's `md` (48rem) the workbench lays out for a phone, without
-docking (plan step 8.17, `apps/web/src/workbench/phone-workbench.tsx`):
+docking (`apps/web/src/workbench/phone-workbench.tsx`):
 
 - One panel shows at a time: Workspaces, Files, Changes, Agent, or the active
   tab. A bottom switcher changes between them, the active tab offered by its
@@ -131,7 +131,7 @@ docking (plan step 8.17, `apps/web/src/workbench/phone-workbench.tsx`):
 
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 `shortcutLabel(actionId)`, so it matches the platform (`⌘,` or `Ctrl+,`).
-The defaults are Relay's (`docs/decisions/ui-and-editor.md`, Keyboard).
+The defaults are Relay's.
 
 ## Dragging
 
@@ -145,7 +145,7 @@ The defaults are Relay's (`docs/decisions/ui-and-editor.md`, Keyboard).
 ## Checking your work
 
 - Put a `*.stories.tsx` beside the component, with a story for each state it
-  can reach (`docs/decisions/ui-and-editor.md`, Stories).
+  can reach.
 - Run `pnpm exec vitest --project "storybook*" run <file>`: it renders each
   story in light and soft dark, runs its play function, and fails on any axe
   violation, colour contrast included.

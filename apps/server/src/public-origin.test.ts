@@ -1,6 +1,6 @@
-// A server with a public origin (plan step 6.3): which Host and Origin it
-// accepts, the cookie it issues through that origin, and where sign-in links
-// point. A bad public origin stops it from starting.
+// A server with a public origin: which Host and Origin it accepts, the cookie
+// it issues through that origin, and where sign-in links point. A bad public
+// origin stops it from starting.
 
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { normalizePublicOrigin, publicOriginProblem } from "@loom/contract";

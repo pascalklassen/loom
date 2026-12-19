@@ -1,7 +1,7 @@
 // A tool call's file edit as a diff, through @pierre/diffs
-// (docs/decisions/ui-and-editor.md: one Monaco per message is too heavy).
-// @pierre/diffs runs its own Shiki on the JavaScript regex engine; it gets the
-// Loom themes, so its colours match every other code surface.
+// (one Monaco per message is too heavy). @pierre/diffs runs its own Shiki on
+// the JavaScript regex engine; it gets the Loom themes, so its colours match
+// every other code surface.
 
 import { useDocumentTheme } from "@loom/ui/lib/document-theme";
 import { linearSrgbOf, linearToHex, over } from "@loom/ui/lib/oklch";

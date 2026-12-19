@@ -1,5 +1,5 @@
-// The Notifier (docs/decisions/notifications.md, plan step 6.9): decides which
-// Devices get a push for a Waiting point, and sends it.
+// The Notifier: decides which Devices get a push for a Waiting point, and sends
+// it.
 //
 // - A new Waiting point is pushed only while the owner is away. One still
 //   open when the owner turns away is pushed then.

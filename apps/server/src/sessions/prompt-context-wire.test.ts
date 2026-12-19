@@ -1,7 +1,6 @@
-// What the composer sends besides its words (plan step 8.14): images, which
-// reach the agent as images, from the person's computer or from the checkout;
-// and files a browser uploads from the person's computer, which the agent then
-// reads by their path.
+// What the composer sends besides its words: images, which reach the agent as
+// images, from the person's computer or from the checkout; and files a browser
+// uploads from the person's computer, which the agent then reads by their path.
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

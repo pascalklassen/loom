@@ -1,6 +1,6 @@
-// Images sent with the person's message (plan step 8.14): they reach the agent
-// as images, not as words. One comes with its bytes (dropped from the person's
-// computer), or names a file of the Session's checkout, which the server reads.
+// Images sent with the person's message: they reach the agent as images, not as
+// words. One comes with its bytes (dropped from the person's computer), or
+// names a file of the Session's checkout, which the server reads.
 
 import { z } from "zod";
 

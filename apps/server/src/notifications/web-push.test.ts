@@ -1,6 +1,5 @@
-// Web Push's encryption and signing (plan step 6.9) against a stand-in push
-// service that decrypts as a browser would and verifies as a push service
-// would.
+// Web Push's encryption and signing against a stand-in push service that
+// decrypts as a browser would and verifies as a push service would.
 
 import { createECDH } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";

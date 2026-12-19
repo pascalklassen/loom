@@ -1,6 +1,6 @@
 // The Claude adapter: Claude Code through the Agent SDK, behind the neutral
-// agent seam (docs/decisions/agent-processes.md). This directory is the only
-// place the SDK may be imported; the agent-sdk ratchet holds that.
+// agent seam. This directory is the only place the SDK may be imported; the
+// agent-sdk ratchet holds that.
 //
 // Each session is one SDK query with streamed input, running the user's own
 // CLI as the root of a process tree. The SDK's messages become neutral events;

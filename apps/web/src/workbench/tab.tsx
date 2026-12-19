@@ -1,11 +1,11 @@
-// Loom's tab (docs/decisions/ui-and-editor.md, Tabs): dockview draws the strip
-// and moves tabs; this draws one tab's face and owns its menu. A preview tab's
-// title is italic, and a double-click keeps it. A pinned tab shows a pin in
-// place of its close button. The menu opens on right-click or the keyboard's
-// menu key (Shift+F10) on the focused tab. A dot marks a file with a draft,
-// and closing it asks first. A file's tab carries its git status letter (plan
-// step 8.9). The menu also does what dragging a tab does: split it off, join
-// another group, move it along the strip, add it to the agent's context.
+// Loom's tab: dockview draws the strip and moves tabs; this draws one tab's
+// face and owns its menu. A preview tab's title is italic, and a double-click
+// keeps it. A pinned tab shows a pin in place of its close button. The menu
+// opens on right-click or the keyboard's menu key (Shift+F10) on the focused
+// tab. A dot marks a file with a draft, and closing it asks first. A file's tab
+// carries its git status letter. The menu also does what dragging a tab does:
+// split it off, join another group, move it along the strip, add it to the
+// agent's context.
 
 import {
   ContextMenu,

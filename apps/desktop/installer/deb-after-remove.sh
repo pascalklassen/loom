@@ -1,7 +1,7 @@
 #!/bin/bash
-# The deb's after-remove script (plan step 7.5): electron-builder 26's own,
-# for the /usr/bin/loom link deb-after-install.sh makes. An upgrade runs it
-# too, and the new package's after-install makes the link again.
+# The deb's after-remove script: electron-builder 26's own, for the
+# /usr/bin/loom link deb-after-install.sh makes. An upgrade runs it too, and the
+# new package's after-install makes the link again.
 
 app='/opt/${sanitizedProductName}'
 

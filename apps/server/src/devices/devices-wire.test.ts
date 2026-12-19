@@ -1,5 +1,5 @@
-// Devices over the wire (plan step 6.2): sign-in links, cookies that outlive
-// a restart, and revocation that shuts a Device out at once.
+// Devices over the wire: sign-in links, cookies that outlive a restart, and
+// revocation that shuts a Device out at once.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

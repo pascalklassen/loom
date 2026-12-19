@@ -1,8 +1,8 @@
-// Test helper: a stand-in push service (plan step 6.9). It takes pushes on
-// loopback the way FCM or Mozilla's service would, answers with the status a
-// test sets, and holds what came in. A subscriber made here has a browser's
-// keys, so a test can decrypt each push and check its VAPID signature, as a
-// browser and a push service would.
+// Test helper: a stand-in push service. It takes pushes on loopback the way FCM
+// or Mozilla's service would, answers with the status a test sets, and holds
+// what came in. A subscriber made here has a browser's keys, so a test can
+// decrypt each push and check its VAPID signature, as a browser and a push
+// service would.
 
 import {
   createDecipheriv,

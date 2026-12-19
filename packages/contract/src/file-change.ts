@@ -1,5 +1,5 @@
-// What a Worktree's watcher saw (plan step 8.7): files created, changed or
-// deleted on disk, by whoever wrote them, sent through `workspace.subscribe`.
+// What a Worktree's watcher saw: files created, changed or deleted on disk, by
+// whoever wrote them, sent through `workspace.subscribe`.
 
 import { z } from "zod";
 

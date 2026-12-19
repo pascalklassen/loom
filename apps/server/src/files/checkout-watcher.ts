@@ -1,16 +1,15 @@
-// Watches one checkout's files (plan step 8.7, docs/decisions/stack-and-
-// tooling.md): the platform's change events through @parcel/watcher,
-// debounced, settled against the disk and told as created, changed or
-// deleted, by the path `files.tree` lists. What git ignores is never told:
-// folders ignored when the watch starts aren't watched at all, which keeps
-// `node_modules` off Linux's inotify, and a batch's paths go through
+// Watches one checkout's files: the platform's change events through
+// @parcel/watcher, debounced, settled against the disk and told as created,
+// changed or deleted, by the path `files.tree` lists. What git ignores is never
+// told: folders ignored when the watch starts aren't watched at all, which
+// keeps `node_modules` off Linux's inotify, and a batch's paths go through
 // `git check-ignore`. Nor are `.git` or the temp files atomic writes leave
 // beside their target for a moment (atomic-file.ts).
 //
-// The checkout's own git folder is watched apart (plan step 8.9): staging or
-// committing changes no file of the checkout, only the index, HEAD and their
-// logs, so a change there is told on its own, debounced, for git status. In a
-// linked Worktree that folder is `.git/worktrees/<name>` of the main repository.
+// The checkout's own git folder is watched apart: staging or committing changes
+// no file of the checkout, only the index, HEAD and their logs, so a change
+// there is told on its own, debounced, for git status. In a linked Worktree
+// that folder is `.git/worktrees/<name>` of the main repository.
 
 import { lstat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";

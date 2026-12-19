@@ -1,8 +1,7 @@
-// What the workbench knows about each panel kind, without its component
-// (docs/decisions/ui-and-editor.md, The workbench). A kind is declared in the
-// contract (`panelKind`); this table says where it opens and whether there is
-// one of it, and `panels.tsx` gives it a component. A new kind fails to
-// typecheck here until it is placed.
+// What the workbench knows about each panel kind, without its component. A kind
+// is declared in the contract (`panelKind`); this table says where it opens and
+// whether there is one of it, and `panels.tsx` gives it a component. A new kind
+// fails to typecheck here until it is placed.
 
 import {
   isMarkdownPath,

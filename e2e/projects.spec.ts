@@ -1,4 +1,4 @@
-// Phase 3 journeys: Projects are real git repositories, stay live in every
+// Project journeys: Projects are real git repositories, stay live in every
 // client, and survive a restart.
 
 import { dirname } from "node:path";
@@ -20,7 +20,7 @@ const tree = (page: Page) => page.getByRole("navigation", { name: "Workspaces" }
 
 /** The Settings tab, where Projects are listed with their folders, reordered and removed. */
 async function manageProjects(page: Page) {
-  await (await workspaceTree(page)).getByRole("button", { name: "Manage Projects" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
   await expect(
     page.getByRole("main").getByRole("heading", { level: 1, name: "Settings" }),
   ).toBeVisible();

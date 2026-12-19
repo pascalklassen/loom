@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// File events applied to a checkout's queries (plan step 8.7): what the tree
-// and the open files show after the watcher reports.
+// File events applied to a checkout's queries: what the tree and the open files
+// show after the watcher reports.
 
 import type { CheckoutRef, FileContent } from "@loom/contract";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";

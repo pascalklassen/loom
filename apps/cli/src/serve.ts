@@ -1,13 +1,12 @@
-// `loom serve`: the Loom server with no window (docs/decisions/one-wire.md,
-// plan step 6.4). It runs the same server entry the desktop runs, as a child
-// with this terminal, on port 7430 unless `--port` says otherwise. Without a
-// host the server prints its own sign-in link, and on Ctrl+C it warns first
-// when stopping would cut work off.
+// `loom serve`: the Loom server with no window. It runs the same server entry
+// the desktop runs, as a child with this terminal, on port 7430 unless `--port`
+// says otherwise. Without a host the server prints its own sign-in link, and on
+// Ctrl+C it warns first when stopping would cut work off.
 
 import { spawn } from "node:child_process";
 import type { Layout } from "./layout.ts";
 
-/** The `loom serve` port (docs/decisions/loopback-security.md, "Ports"). */
+/** The `loom serve` port. */
 export const servePort = 7430;
 
 /** Ctrl+C is the server's to handle; this process only waits for it. */

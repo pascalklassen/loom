@@ -1,5 +1,5 @@
-// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project,
-// made in its own Worktree by its Sessions, one working at a time.
+// Workspaces: one change in one Project, made in its own Worktree by its
+// Sessions, one working at a time.
 
 import { z } from "zod";
 import { permissionMode } from "./agent.ts";
@@ -23,7 +23,7 @@ export const workspaceState = z.enum([
   "setup-failed",
   /** Its first Session exists; the Sessions' own state says how the agent is doing. */
   "open",
-  /** The change is going onto the base branch (docs/decisions/landing.md). */
+  /** The change is going onto the base branch. */
   "landing",
   /** The Worktree is being removed. */
   "closing",
@@ -49,9 +49,21 @@ export const commandRun = z.object({
 });
 export type CommandRun = z.infer<typeof commandRun>;
 
+/** The GitHub issue or PR a Workspace was made from. */
+export const workspaceSource = z.object({
+  kind: z.enum(["issue", "pr"]),
+  number: z.int().positive(),
+  title: z.string().min(1).max(1000),
+  url: z.url(),
+});
+export type WorkspaceSource = z.infer<typeof workspaceSource>;
+
 export const workspaceWorktree = z.object({
   path: z.string(),
-  /** `loom/<slug>`. */
+  /**
+   * `<prefix>/<slug>` for a branch Loom made; a branch the person had (an
+   * existing branch, or a PR's) keeps its own name.
+   */
   branch: z.string(),
   baseBranch: z.string(),
   /** After closing: whether the branch held work that isn't in the base branch. */
@@ -89,6 +101,8 @@ export const workspace = z.object({
   projectId,
   title: z.string(),
   state: workspaceState,
+  /** The issue or PR it was made from, if any. */
+  source: workspaceSource.nullable(),
   /** Null until the Worktree is reserved. */
   worktree: workspaceWorktree.nullable(),
   /**
@@ -98,7 +112,7 @@ export const workspace = z.object({
   sessionId: sessionId.nullable(),
   /** The latest setup run, once it has ended. */
   setup: commandRun.nullable(),
-  /** The latest check run, running or ended (plan step 5.5). */
+  /** The latest check run, running or ended. */
   check: commandRun.nullable(),
   /** Set once the workspace has landed. */
   landing: workspaceLanding.nullable(),
@@ -132,8 +146,8 @@ export const workspaceDelta = z.discriminatedUnion("type", [
   /** A new run starts: its output so far is cleared. */
   z.object({ type: z.literal("output-reset"), command: workspaceCommand }),
   /**
-   * Files of its Worktree changed on disk (plan step 8.7), a short while
-   * after they did; sent while the workspace has a subscriber.
+   * Files of its Worktree changed on disk, a short while after they did; sent
+   * while the workspace has a subscriber.
    */
   z.object({ type: z.literal("files"), changes: z.array(fileChange).min(1) }),
   /**
@@ -143,24 +157,103 @@ export const workspaceDelta = z.discriminatedUnion("type", [
    */
   z.object({ type: z.literal("watching") }),
   /**
-   * Its Worktree's git status changed (plan step 8.9): recomputed a short
-   * while after its files or its index change, and sent when it differs.
+   * Its Worktree's git status changed: recomputed a short while after its files
+   * or its index change, and sent when it differs.
    */
   z.object({ type: z.literal("git-status"), status: gitStatus }),
-  /** One of its Sessions started or changed (plan step 8.12). */
+  /** One of its Sessions started or changed. */
   z.object({ type: z.literal("session"), session }),
 ]);
 export type WorkspaceDelta = z.infer<typeof workspaceDelta>;
 
-export const workspaceCreateInput = z.object({
-  projectId,
-  /** The first message, sent once setup is done. */
-  text: z.string().trim().min(1).max(100_000),
-  permissionMode: permissionMode.optional(),
-  model: z.string().min(1).optional(),
-});
+export const workspaceCreateInput = z
+  .object({
+    projectId,
+    /**
+     * Its title as typed. Without one, the title is the Source's, the
+     * existing branch's, or the first message's first line.
+     */
+    name: z.string().trim().min(1).max(200).optional(),
+    /** The first message, sent once setup is done. Without one, no Session starts. */
+    text: z.string().trim().min(1).max(100_000).optional(),
+    /** Sent with the first message, as images. */
+    images: promptImages.optional(),
+    /** The issue or PR it is made from. A PR's Workspace works on the PR's own branch. */
+    source: workspaceSource.optional(),
+    /** The branch it starts from and lands on; the Project's when absent. A PR's is the PR's base. */
+    baseBranch: z.string().trim().min(1).max(250).optional(),
+    /** A branch the person has, checked out as it is instead of a new one. */
+    branch: z.string().trim().min(1).max(250).optional(),
+    /** The new branch's exact name, instead of `<prefix>/<slug>`. */
+    branchName: z.string().trim().min(1).max(250).optional(),
+    /** Runs the Project's setup command first; true when absent. */
+    runSetup: z.boolean().optional(),
+    permissionMode: permissionMode.optional(),
+    model: z.string().min(1).optional(),
+  })
+  .refine((input) => input.name ?? input.text ?? input.source ?? input.branch, {
+    error: "Give the Workspace a name, a Source, a branch or a first message",
+  })
+  .refine((input) => !(input.branch && input.branchName), {
+    error: "Check out an existing branch, or name a new one, not both",
+  });
+export type WorkspaceCreateInput = z.infer<typeof workspaceCreateInput>;
 
 export const workspaceRef = z.object({ workspaceId });
+
+/** What a new Workspace can be made from, as the person types it. */
+export const createFromQuery = z.object({
+  projectId,
+  /** Words, `#123`, `123`, or a GitHub issue or PR URL. */
+  query: z.string().max(2048),
+  /** Everything, GitHub's issues and PRs only, or branches only. */
+  among: z.enum(["all", "github", "branches"]),
+});
+export type CreateFromQuery = z.infer<typeof createFromQuery>;
+
+export const sourceItem = workspaceSource.extend({
+  /** A PR from another repository: a Workspace can't be made from it yet. */
+  fromFork: z.boolean(),
+  /** An open Workspace already made from it. */
+  workspaceId: workspaceId.nullable(),
+});
+export type SourceItem = z.infer<typeof sourceItem>;
+
+export const branchItem = z.object({
+  name: z.string(),
+  /** Only origin has it; checking it out makes the local branch from origin's. */
+  remoteOnly: z.boolean(),
+  /** Where it is checked out, so it can't be picked: git checks a branch out in one place. */
+  checkedOut: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("main") }),
+      z.object({ kind: z.literal("workspace"), workspaceId }),
+      z.object({ kind: z.literal("elsewhere"), path: z.string() }),
+    ])
+    .nullable(),
+});
+export type BranchItem = z.infer<typeof branchItem>;
+
+export const createFromResults = z.object({
+  /** Open issues and PRs, newest first; or the one a number or URL names. */
+  items: z.array(sourceItem),
+  branches: z.array(branchItem),
+  /** A URL of another repository: the Project that holds it, if any. */
+  elsewhere: z.object({ repo: z.string(), projectId: projectId.nullable() }).nullable(),
+  /** Why GitHub couldn't be searched, in words for the person. */
+  githubError: z.string().nullable(),
+});
+export type CreateFromResults = z.infer<typeof createFromResults>;
+
+export const baseBranches = z.object({
+  /** The Project's base branch. */
+  default: z.string(),
+  /** origin's branches, then local ones origin lacks; the Project's first. */
+  branches: z.array(z.object({ name: z.string(), remote: z.boolean() })),
+  /** What goes before the slug of a branch Loom makes for the Project; null for none. */
+  prefix: z.string().nullable(),
+});
+export type BaseBranches = z.infer<typeof baseBranches>;
 
 /** A new thread: another Session in the workspace's Worktree, with its first message. */
 export const workspaceStartSessionInput = z.object({
@@ -246,12 +339,33 @@ export const workspaceContract = defineContract({
   subscribe: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(workspaceRef)
     .output(liveOutput(workspaceSnapshot, workspaceDelta)),
-  /** Starts a workspace: a Worktree, its setup, then a Session working on `text`. */
+  /**
+   * Starts a workspace: a Worktree, its setup, then a Session working on
+   * `text`; without `text`, no Session starts.
+   */
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(workspaceCreateInput)
     .output(workspace),
   /** Runs setup again after it failed. */
   retrySetup: procedure({ permission: "operate", callers: ["person"] })
+    .input(workspaceRef)
+    .output(workspace),
+  /**
+   * What a new Workspace can be made from: GitHub's issues and PRs (through
+   * gh; a failure is `githubError`, not an error) and the Project's branches.
+   */
+  createFrom: procedure({ permission: "read", callers: ["person"] })
+    .input(createFromQuery)
+    .output(createFromResults),
+  /** The branches a new Workspace can start from. */
+  baseBranches: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ projectId }))
+    .output(baseBranches),
+  /**
+   * Runs the Project's setup in an open Workspace, again or for the first
+   * time. CONFLICT when the Project has no setup command.
+   */
+  runSetup: procedure({ permission: "operate", callers: ["person"] })
     .input(workspaceRef)
     .output(workspace),
   /** Starts the Session although setup failed. */

@@ -1,6 +1,6 @@
-// Plan step 6.8: the desktop window reads the computer's idle time and lock
-// through its host, and reports its presence, which the server counts. The
-// rules themselves are tested on the server (notifications/presence*.test.ts).
+// The desktop window reads the computer's idle time and lock through its host,
+// and reports its presence, which the server counts. The rules themselves are
+// tested on the server (notifications/presence*.test.ts).
 
 import { expect, test } from "./fixtures.ts";
 

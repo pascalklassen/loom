@@ -1,7 +1,7 @@
 // Runs the Loom server in a utilityProcess: start it, learn its port and
-// launch secret, restart it with backoff when it dies, stop it on quit
-// (docs/decisions/one-wire.md). Main holds no domain logic; it only keeps the
-// server alive and hands its credential to the window.
+// launch secret, restart it with backoff when it dies, stop it on quit. Main
+// holds no domain logic; it only keeps the server alive and hands its
+// credential to the window.
 
 import { randomUUID } from "node:crypto";
 import { utilityProcess, type UtilityProcess } from "electron";

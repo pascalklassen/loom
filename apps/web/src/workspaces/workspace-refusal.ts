@@ -1,5 +1,5 @@
-// A Workspace procedure's refusal, by its code (docs/decisions/workspaces.md):
-// screens branch on the reason, never on the server's words.
+// A Workspace procedure's refusal, by its code: screens branch on the reason,
+// never on the server's words.
 
 import { workspaceRefusalData, type WorkspaceRefusal } from "@loom/contract";
 import { ORPCError } from "@orpc/client";

@@ -1,5 +1,5 @@
-// A Worktree's files changing on disk reach the wire (plan step 8.7): while a
-// Workspace has a subscriber, files written from outside the server arrive on
+// A Worktree's files changing on disk reach the wire: while a Workspace has a
+// subscriber, files written from outside the server arrive on
 // `workspace.subscribe` as created, changed and deleted, by path. Files git
 // ignores, and the temp files atomic writes leave for a moment, never do.
 

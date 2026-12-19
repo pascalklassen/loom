@@ -1,7 +1,7 @@
-// The desktop's port (loopback-security.md, "Ports"): a server started with
-// --port 0 asks for the port it had last time, so tailscale serve and the
-// Devices' cookies keep working across restarts of the app. If another
-// program has taken it, it takes a new one and remembers that.
+// The desktop's port: a server started with --port 0 asks for the port it had
+// last time, so tailscale serve and the Devices' cookies keep working across
+// restarts of the app. If another program has taken it, it takes a new one and
+// remembers that.
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";

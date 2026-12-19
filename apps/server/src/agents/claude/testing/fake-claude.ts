@@ -1,9 +1,8 @@
 // A stand-in for the Claude Code CLI, for the Claude adapter's tests. It speaks
 // the stream-json protocol the Agent SDK drives (frames as recorded from CLI
-// 2.1.336 in plan step 4.1) and plays the scripted turns of
-// fake/scenarios.ts. fake-claude.mjs starts it, since the SDK runs only `.js`
-// and `.mjs` files with Node; Node strips this file's types itself, so it uses
-// only erasable TypeScript.
+// 2.1.336) and plays the scripted turns of fake/scenarios.ts. fake-claude.mjs
+// starts it, since the SDK runs only `.js` and `.mjs` files with Node; Node
+// strips this file's types itself, so it uses only erasable TypeScript.
 //
 //   --version                prints FAKE_CLAUDE_VERSION, or 2.1.336
 //   --session-id, --resume   the conversation's id

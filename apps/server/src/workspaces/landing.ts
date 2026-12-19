@@ -1,8 +1,8 @@
-// Putting a workspace's change on the base branch (plan step 5.6,
-// docs/decisions/landing.md): one squash commit, made without a working tree
-// and moved onto the base branch by fast-forward or compare-and-swap, or
-// merged through a GitHub pull request with `gh`.
+// Putting a workspace's change on the base branch: one squash commit, made
+// without a working tree and moved onto the base branch by fast-forward or
+// compare-and-swap, or merged through a GitHub pull request with `gh`.
 
+import { fetchBranch, originRef } from "../git/branches.ts";
 import { CommandError, runGh, runGitIn, type CallKind } from "../git/git-runner.ts";
 
 /** A landing that can't go ahead, with a message fit to show the person. */
@@ -29,11 +29,24 @@ export interface LandSpec {
   /** The Project's main checkout. */
   repoPath: string;
   worktreePath: string;
-  /** `loom/<slug>`. */
+  /** The Workspace's branch: one Loom made, or the person's or a PR's. */
   branch: string;
   baseBranch: string;
+  /**
+   * The ref the Worktree started from (`refs/remotes/origin/<base>`, or the
+   * local branch). The Workspace's own change starts where its branch forked
+   * from it, so commits it brought along from there never land under its title.
+   */
+  startRef: string;
   /** The workspace's title: the commit message for both commits. */
   title: string;
+  /** The issue the Workspace was made from: the squash commit and the PR say they close it. */
+  closes?: number;
+}
+
+/** "Closes #12", for a Workspace made from issue 12. */
+function closing(spec: LandSpec): string | null {
+  return spec.closes === undefined ? null : `Closes #${spec.closes}`;
 }
 
 export interface Landed {
@@ -62,9 +75,11 @@ export async function commitAll(worktreePath: string, message: string): Promise<
 /** Lands the workspace branch on the base branch on this machine. */
 export async function landLocally(spec: LandSpec): Promise<Landed> {
   const tip = await commitAll(spec.worktreePath, spec.title);
+  await catchUpWithOrigin(spec);
   const baseRef = `refs/heads/${spec.baseBranch}`;
   const baseTip = await git(spec.repoPath, ["rev-parse", baseRef]);
-  const commit = await squashOnto(spec, baseTip, tip);
+  const started = await git(spec.repoPath, ["merge-base", tip, spec.startRef]);
+  const commit = await squashOnto(spec, baseTip, tip, started);
   await moveBranch(spec.repoPath, spec.baseBranch, baseTip, commit);
   return { commit, tip, prUrl: null, note: null };
 }
@@ -124,7 +139,7 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
       "--title",
       spec.title,
       "--body",
-      `Made with Loom in \`${spec.branch}\`.`,
+      [`Made with Loom in \`${spec.branch}\`.`, closing(spec)].filter(Boolean).join("\n\n"),
     ]);
     pr = JSON.parse(await gh(["pr", "view", spec.branch, "--json", "number,url"])) as {
       number: number;
@@ -141,6 +156,7 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
     tip,
     "--subject",
     spec.title,
+    ...(spec.closes === undefined ? [] : ["--body", closing(spec)!]),
   ]);
   const merged = JSON.parse(
     await gh(["pr", "view", String(pr.number), "--json", "mergeCommit"]),
@@ -173,11 +189,30 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
 }
 
 /**
+ * Fetches origin's base branch and moves the local one up to it, where that
+ * is a fast-forward, so a local landing goes on top of what origin has. A
+ * Workspace that started from the local branch, a fetch that fails, or a
+ * local branch with commits of its own leave the local branch as it is.
+ */
+async function catchUpWithOrigin(spec: LandSpec): Promise<void> {
+  const remote = originRef(spec.baseBranch);
+  if (spec.startRef !== remote) return;
+  await fetchBranch(spec.repoPath, spec.baseBranch).catch(() => {});
+  const remoteTip = await git(spec.repoPath, ["rev-parse", remote]);
+  const localTip = await git(spec.repoPath, ["rev-parse", `refs/heads/${spec.baseBranch}`]);
+  if (localTip !== remoteTip && (await isAncestor(spec.repoPath, localTip, remoteTip))) {
+    await moveBranch(spec.repoPath, spec.baseBranch, localTip, remoteTip);
+  }
+}
+
+/**
  * Refuses a PR landing whose workspace started from base-branch commits origin
- * doesn't have (landing.md, "Through a PR"): pushed with the workspace branch,
- * they would be squashed into the PR under its title.
+ * doesn't have: pushed with the workspace branch, they would be squashed into
+ * the PR under its title. Only a Workspace that started from the local branch
+ * can have them.
  */
 async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
+  if (spec.startRef === originRef(spec.baseBranch)) return;
   try {
     await git(spec.repoPath, ["fetch", "origin", spec.baseBranch], "network");
   } catch (error) {
@@ -203,12 +238,42 @@ async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
   );
 }
 
-/** One commit on `baseTip` with the merged files of `baseTip` and `tip`. */
-async function squashOnto(spec: LandSpec, baseTip: string, tip: string): Promise<string> {
+/**
+ * One commit on `baseTip` with the Workspace's own change applied: what `tip`
+ * changed since `started`, where the Workspace's branch forked.
+ */
+async function squashOnto(
+  spec: LandSpec,
+  baseTip: string,
+  tip: string,
+  started: string,
+): Promise<string> {
+  // `merge-tree --merge-base` needs git 2.40, and Loom takes 2.38 (Debian 12
+  // has 2.39). The same merge: two throwaway commits whose one parent is where
+  // the Workspace started, carrying the base branch's files and the
+  // Workspace's, merge with exactly that as their base. git's gc drops them.
+  const onStart = (side: string) =>
+    git(
+      spec.repoPath,
+      [
+        "-c",
+        "user.name=Loom",
+        "-c",
+        "user.email=loom@localhost",
+        "commit-tree",
+        `${side}^{tree}`,
+        "-p",
+        started,
+        "-m",
+        "landing",
+      ],
+      "write",
+    );
+  const [baseSide, ownSide] = await Promise.all([onStart(baseTip), onStart(tip)]);
   let tree: string;
   try {
     tree = (
-      await git(spec.repoPath, ["merge-tree", "--write-tree", "--name-only", baseTip, tip])
+      await git(spec.repoPath, ["merge-tree", "--write-tree", "--name-only", baseSide, ownSide])
     ).split("\n")[0]!;
   } catch (error) {
     if (error instanceof CommandError && error.failure === "exit" && error.exitCode === 1) {
@@ -224,7 +289,8 @@ async function squashOnto(spec: LandSpec, baseTip: string, tip: string): Promise
   if (tree === (await git(spec.repoPath, ["rev-parse", `${baseTip}^{tree}`]))) {
     throw new LandingError(`There's nothing to land: ${spec.baseBranch} already has this change.`);
   }
-  return git(spec.repoPath, ["commit-tree", tree, "-p", baseTip, "-m", spec.title], "write");
+  const message = [spec.title, closing(spec)].filter(Boolean).join("\n\n");
+  return git(spec.repoPath, ["commit-tree", tree, "-p", baseTip, "-m", message], "write");
 }
 
 /**

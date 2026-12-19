@@ -1,7 +1,7 @@
-// Saving a draft into its Workspace's Worktree (plan phase 8, editing), from
-// anywhere: Ctrl S, the close prompt, the "Changed on disk" bar. The save
-// sends the hash the draft started from; a file that changed since is
-// refused, read again, and the bar then offers the choice.
+// Saving a draft into its Workspace's Worktree, from anywhere: Ctrl S, the
+// close prompt, the "Changed on disk" bar. The save sends the hash the draft
+// started from; a file that changed since is refused, read again, and the bar
+// then offers the choice.
 
 import type { FileContent } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";

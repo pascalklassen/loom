@@ -1,7 +1,7 @@
-// Recent commits in the Changes panel (plan step 8.11): what the Workspace
-// branch has recorded, the person's commits and the agent's alike, newest
-// first and with their age; then the last few of the base branch before the
-// branch forked, for where it started.
+// Recent commits in the Changes panel: what the Workspace branch has recorded,
+// the person's commits and the agent's alike, newest first and with their age;
+// then the last few of the base branch before the branch forked, for where it
+// started.
 
 import type { GitCommit, Workspace } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";

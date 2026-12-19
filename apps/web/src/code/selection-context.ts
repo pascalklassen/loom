@@ -1,8 +1,8 @@
-// An editor selection as agent context (docs/decisions/ui-and-editor.md,
-// Context chips): the editor's menu adds the selected lines to the Agent
-// panel's composer, and a small grip at the selection's end drags them there
-// (or adds them on a click). Monaco's own selection drags never leave the
-// editor, so the grip is a native drag source carrying Loom's selection type.
+// An editor selection as agent context: the editor's menu adds the selected
+// lines to the Agent panel's composer, and a small grip at the selection's end
+// drags them there (or adds them on a click). Monaco's own selection drags
+// never leave the editor, so the grip is a native drag source carrying Loom's
+// selection type.
 
 import type { editor as MonacoEditor } from "monaco-editor";
 import { useEffect } from "react";

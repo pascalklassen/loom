@@ -1,6 +1,5 @@
-// Loom's one wrapper around `node:sqlite` (docs/decisions/stack-and-tooling.md,
-// "Persistence"). It opens an authoritative database so that an older build
-// never damages a file a newer build wrote:
+// Loom's one wrapper around `node:sqlite`. It opens an authoritative database
+// so that an older build never damages a file a newer build wrote:
 //
 // - `user_version` is read before any other PRAGMA, because even turning on
 //   WAL changes a file;

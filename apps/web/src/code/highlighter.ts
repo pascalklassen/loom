@@ -1,6 +1,6 @@
-// The one Shiki highlighter (docs/decisions/ui-and-editor.md): markdown code
-// blocks, and Monaco through @shikijs/monaco. It uses Shiki's JavaScript regex
-// engine, not the WebAssembly one, so the CSP needs no 'wasm-unsafe-eval'.
+// The one Shiki highlighter: markdown code blocks, and Monaco through
+// @shikijs/monaco. It uses Shiki's JavaScript regex engine, not the WebAssembly
+// one, so the CSP needs no 'wasm-unsafe-eval'.
 
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";

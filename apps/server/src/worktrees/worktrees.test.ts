@@ -7,7 +7,8 @@ import { openStores, type Stores } from "../db/stores.ts";
 import { runGit } from "../git/git-runner.ts";
 import { Projects } from "../projects/projects.ts";
 import { makeRepo } from "../testing/git-repo.ts";
-import { slugFrom, WorktreeError, Worktrees } from "./worktrees.ts";
+import { slugFrom } from "@loom/contract";
+import { WorktreeError, Worktrees } from "./worktrees.ts";
 
 let dataDir: string;
 let repoDir: string;
@@ -30,7 +31,12 @@ beforeEach(async () => {
   repo = await makeRepo("shop");
   repoDir = dirname(repo);
   projectId = (await projects.add(repo)).id;
-  worktrees = new Worktrees({ db: stores.db, projects, root: () => root });
+  worktrees = new Worktrees({
+    db: stores.db,
+    projects,
+    root: () => root,
+    branchPrefix: async () => "ada",
+  });
 });
 afterEach(() => {
   stores.close();
@@ -38,6 +44,29 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Gives the repository an `origin`: a bare repository beside it, with main pushed. */
+async function addOrigin(): Promise<string> {
+  const origin = join(repoDir, "origin.git");
+  await git(repoDir, "init", "--bare", "--initial-branch=main", origin);
+  await git(repo, "remote", "add", "origin", origin);
+  await git(repo, "push", "origin", "main");
+  return origin;
+}
+
+/** Commits `file` on origin's `branch` from another clone, so the repository hasn't fetched it. */
+async function commitOnOrigin(origin: string, file: string, branch = "main"): Promise<string> {
+  const other = join(repoDir, `other-${file}`);
+  await git(repoDir, "clone", "--branch", branch, origin, other);
+  await commitIn(
+    other,
+    file,
+    `${file}
+`,
+  );
+  await git(other, "push", "origin", branch);
+  return git(other, "rev-parse", "HEAD");
+}
 
 async function commitIn(cwd: string, file: string, text: string, message = `Add ${file}`) {
   await writeFile(join(cwd, file), text);
@@ -57,12 +86,58 @@ test("a Worktree starts from the base branch, on its own branch, under the root"
   expect(worktree).toMatchObject({
     projectId,
     path: join(root, projectId, "fix-login"),
-    branch: "loom/fix-login",
+    branch: "ada/fix-login",
     baseBranch: "main",
     state: "ready",
   });
   expect(worktree.baseCommit).toBe(await git(repo, "rev-parse", "main"));
-  expect(await git(worktree.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe("loom/fix-login");
+  expect(await git(worktree.path, "rev-parse", "--abbrev-ref", "HEAD")).toBe("ada/fix-login");
+});
+
+test("a Worktree starts from origin's copy of the base branch, fetched as it is made", async () => {
+  const origin = await addOrigin();
+  const ahead = await commitOnOrigin(origin, "ahead.txt");
+
+  const worktree = await worktrees.create({ projectId, title: "Fix login" });
+  expect(worktree).toMatchObject({ baseBranch: "main", baseRef: "refs/remotes/origin/main" });
+  expect(worktree.baseCommit).toBe(ahead);
+  expect(existsSync(join(worktree.path, "ahead.txt"))).toBe(true);
+  // The local main is left where it was.
+  expect(await git(repo, "rev-parse", "main")).not.toBe(ahead);
+});
+
+test("when the fetch fails, it starts from origin's copy as last fetched, and says so", async () => {
+  await addOrigin();
+  const lastFetched = await git(repo, "rev-parse", "origin/main");
+  await git(repo, "remote", "set-url", "origin", join(repoDir, "gone.git"));
+
+  const worktree = await worktrees.create({ projectId, title: "Offline" });
+  expect(worktree).toMatchObject({ baseRef: "refs/remotes/origin/main", baseCommit: lastFetched });
+  expect(worktree.notes[0]).toMatch(
+    /^Couldn't fetch main from origin, so it started from origin's main as last fetched/,
+  );
+});
+
+test("a base branch origin doesn't have starts from the local branch", async () => {
+  await addOrigin();
+  await git(repo, "branch", "local-only");
+
+  const worktree = await worktrees.create({ projectId, title: "Local", baseBranch: "local-only" });
+  expect(worktree).toMatchObject({
+    baseBranch: "local-only",
+    baseRef: "refs/heads/local-only",
+    notes: [],
+  });
+});
+
+test("without a prefix, a branch Loom makes is the slug alone", async () => {
+  const bare = new Worktrees({
+    db: stores.db,
+    projects,
+    root: () => root,
+    branchPrefix: async () => null,
+  });
+  expect((await bare.create({ projectId, title: "Fix login" })).branch).toBe("fix-login");
 });
 
 test("a removed Worktree's path is never handed out again", async () => {
@@ -84,9 +159,80 @@ test("a removed Worktree's path is never handed out again", async () => {
 
 test("a name is skipped while its folder or branch exists outside Loom", async () => {
   mkdirSync(join(root, projectId, "busy"), { recursive: true });
-  await git(repo, "branch", "loom/busy-2");
+  await git(repo, "branch", "ada/busy-2");
   const worktree = await worktrees.create({ projectId, title: "busy" });
   expect(worktree.path).toBe(join(root, projectId, "busy-3"));
+});
+
+test("a name is skipped while origin has its branch", async () => {
+  await addOrigin();
+  await git(repo, "push", "origin", "main:refs/heads/ada/taken");
+  await git(repo, "fetch", "origin");
+  const worktree = await worktrees.create({ projectId, title: "taken" });
+  expect(worktree.branch).toBe("ada/taken-2");
+});
+
+test("a branch named by the person is used exactly, and refused when it is taken", async () => {
+  const worktree = await worktrees.create({
+    projectId,
+    title: "Fix login",
+    branchName: "fix/LOGIN",
+  });
+  expect(worktree.branch).toBe("fix/LOGIN");
+  expect(worktree.path).toBe(join(root, projectId, "fix-login"));
+
+  await expect(
+    worktrees.create({ projectId, title: "Again", branchName: "fix/LOGIN" }),
+  ).rejects.toThrow("There's already a branch fix/LOGIN");
+  await expect(
+    worktrees.create({ projectId, title: "Bad", branchName: "no..dots" }),
+  ).rejects.toThrow("no..dots isn't a valid branch name");
+});
+
+test("an existing branch is checked out as it is, and Loom never deletes it", async () => {
+  await git(repo, "branch", "feature");
+  await commitIn(repo, "main-only.txt", "x\n");
+  const worktree = await worktrees.create({
+    projectId,
+    title: "Feature",
+    existingBranch: "feature",
+  });
+  expect(worktree).toMatchObject({ branch: "feature", ownsBranch: false, baseBranch: "main" });
+  expect(await git(worktree.path, "rev-parse", "HEAD")).toBe(
+    await git(repo, "rev-parse", "feature"),
+  );
+  expect(existsSync(join(worktree.path, "main-only.txt"))).toBe(false);
+
+  // Landed or not, the person's branch stays.
+  await git(repo, "merge", "--no-ff", "-m", "Merge", "feature");
+  expect(await worktrees.remove(worktree.id)).toMatchObject({ state: "removed", branchKept: true });
+  expect(await git(repo, "rev-parse", "--verify", "feature")).toMatch(/^[0-9a-f]{40}$/);
+});
+
+test("a branch only origin has is checked out from origin's copy", async () => {
+  const origin = await addOrigin();
+  await git(origin, "branch", "theirs", "main");
+  const tip = await commitOnOrigin(origin, "theirs.txt", "theirs");
+
+  const worktree = await worktrees.create({ projectId, title: "Theirs", existingBranch: "theirs" });
+  expect(worktree).toMatchObject({ branch: "theirs", ownsBranch: false });
+  expect(await git(worktree.path, "rev-parse", "HEAD")).toBe(tip);
+  expect(await git(worktree.path, "rev-parse", "--abbrev-ref", "theirs@{upstream}")).toBe(
+    "origin/theirs",
+  );
+});
+
+test("a branch checked out elsewhere can't be picked", async () => {
+  await expect(
+    worktrees.create({ projectId, title: "Main", existingBranch: "main" }),
+  ).rejects.toThrow("main is checked out in the Main checkout");
+  const first = await worktrees.create({ projectId, title: "First" });
+  await expect(
+    worktrees.create({ projectId, title: "Second", existingBranch: first.branch }),
+  ).rejects.toThrow(`${first.branch} is checked out in another Workspace`);
+  await expect(
+    worktrees.create({ projectId, title: "Nowhere", existingBranch: "nowhere" }),
+  ).rejects.toThrow("There's no branch nowhere");
 });
 
 test("an unmerged branch survives removal", async () => {
@@ -97,17 +243,17 @@ test("an unmerged branch survives removal", async () => {
   const removed = await worktrees.remove(worktree.id);
   expect(removed).toMatchObject({ state: "removed", branchKept: true });
   expect(existsSync(worktree.path)).toBe(false);
-  expect(await git(repo, "rev-parse", "loom/new-feature")).toBe(tip);
+  expect(await git(repo, "rev-parse", "ada/new-feature")).toBe(tip);
 });
 
 test("a merged branch is deleted with its Worktree", async () => {
   const worktree = await worktrees.create({ projectId, title: "Merged" });
   await commitIn(worktree.path, "merged.txt", "work\n");
-  await git(repo, "merge", "--no-ff", "-m", "Merge", "loom/merged");
+  await git(repo, "merge", "--no-ff", "-m", "Merge", "ada/merged");
 
   const removed = await worktrees.remove(worktree.id);
   expect(removed.branchKept).toBe(false);
-  await expect(git(repo, "rev-parse", "--verify", "loom/merged")).rejects.toThrow(/exited with/);
+  await expect(git(repo, "rev-parse", "--verify", "ada/merged")).rejects.toThrow(/exited with/);
 });
 
 test("a squash-merged branch is deleted with its Worktree", async () => {
@@ -116,23 +262,23 @@ test("a squash-merged branch is deleted with its Worktree", async () => {
   await commitIn(worktree.path, "b.txt", "b\n");
   // Meanwhile the base branch moves on.
   await commitIn(repo, "other.txt", "other\n");
-  await git(repo, "merge", "--squash", "loom/squashed");
+  await git(repo, "merge", "--squash", "ada/squashed");
   await git(repo, "commit", "-m", "Squashed work");
 
   const removed = await worktrees.remove(worktree.id);
   expect(removed.branchKept).toBe(false);
-  await expect(git(repo, "rev-parse", "--verify", "loom/squashed")).rejects.toThrow(/exited with/);
+  await expect(git(repo, "rev-parse", "--verify", "ada/squashed")).rejects.toThrow(/exited with/);
 });
 
 test("a squash-merged branch with more work after the merge is kept", async () => {
   const worktree = await worktrees.create({ projectId, title: "More" });
   await commitIn(worktree.path, "a.txt", "a\n");
-  await git(repo, "merge", "--squash", "loom/more");
+  await git(repo, "merge", "--squash", "ada/more");
   await git(repo, "commit", "-m", "Squashed");
   await commitIn(worktree.path, "b.txt", "b\n");
 
   expect((await worktrees.remove(worktree.id)).branchKept).toBe(true);
-  expect(await git(repo, "rev-parse", "--verify", "loom/more")).toMatch(/^[0-9a-f]{40}$/);
+  expect(await git(repo, "rev-parse", "--verify", "ada/more")).toMatch(/^[0-9a-f]{40}$/);
 });
 
 test("removal refuses uncommitted changes unless the person discards them", async () => {
@@ -201,7 +347,7 @@ test("setup runs in the Worktree and stores the tail of its output", async () =>
 
   expect(run).toMatchObject({ kind: "setup", state: "passed", exitCode: 0 });
   expect(run!.output).toContain("setting up");
-  expect(run!.output).toContain("loom/setup");
+  expect(run!.output).toContain("ada/setup");
   expect(seen.join("")).toContain("setting up");
   expect(readFileSync(join(worktree.path, "marker.txt"), "utf8").trim()).toBe("done");
   expect(worktrees.lastRun(worktree.id, "setup")).toEqual(run);

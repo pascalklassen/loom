@@ -1,8 +1,7 @@
-// Where a thread opens (docs/decisions/sessions-and-transcripts.md): the
-// workbench at the thread's place, its Workspace or its Project's main
-// checkout, with `?thread=` naming the Session the Agent panel shows and
-// `?panel=agent` asking for that panel, so a phone shows it in place of
-// whatever showed. The active tab, if any, stays.
+// Where a thread opens: the workbench at the thread's place, its Workspace or
+// its Project's main checkout, with `?thread=` naming the Session the Agent
+// panel shows and `?panel=agent` asking for that panel, so a phone shows it in
+// place of whatever showed. The active tab, if any, stays.
 
 import type { Session } from "@loom/contract";
 

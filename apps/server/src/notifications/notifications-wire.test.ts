@@ -1,8 +1,7 @@
-// Web Push end to end on the real server (plan step 6.9): a Device subscribes,
-// a fake agent opens Waiting points, and the stand-in push service gets them
-// encrypted and signed. Presence comes from real client reports, so walking
-// away pushes what is still open. A 410 and a revoke both end the
-// subscription.
+// Web Push end to end on the real server: a Device subscribes, a fake agent
+// opens Waiting points, and the stand-in push service gets them encrypted and
+// signed. Presence comes from real client reports, so walking away pushes what
+// is still open. A 410 and a revoke both end the subscription.
 
 import { existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";

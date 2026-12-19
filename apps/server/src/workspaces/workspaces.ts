@@ -1,7 +1,6 @@
-// Workspaces (plan step 5.3, docs/decisions/workspaces.md): one change in one Project, made
-// in its own Worktree by its Sessions, one working at a time. This module walks a
-// workspace through its states: the Worktree, the Project's setup, its first
-// Session, and closing.
+// Workspaces: one change in one Project, made in its own Worktree by its Sessions, one
+// working at a time. This module walks a workspace through its states: the Worktree,
+// the Project's setup, its first Session, and closing.
 //
 // The list (`live`) changes when a workspace's state does. Each workspace's own stream
 // (`follow`) also carries its setup output as it is printed, and its Sessions' changes.
@@ -28,9 +27,17 @@ import type {
   WorkspaceSnapshot,
   WorkspaceState,
   WorkspaceAction,
+  WorkspaceCreateInput,
   WorkspaceRefusal,
+  WorkspaceSource,
 } from "@loom/contract";
-import { workspaceActions, workspaceSession, workspaceStateFacts } from "@loom/contract";
+import {
+  workspaceActions,
+  workspaceSession,
+  workspaceStateFacts,
+  titleFrom,
+  workspaceTitle,
+} from "@loom/contract";
 import { AgentCallError, type AgentAdapter, type NamedImage } from "../agents/agent.ts";
 import type { Database } from "../db/database.ts";
 import { CommandError } from "../git/git-runner.ts";
@@ -43,7 +50,7 @@ import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
 import type { Projects } from "../projects/projects.ts";
-import { titleFrom, type Sessions } from "../sessions/sessions.ts";
+import type { Sessions } from "../sessions/sessions.ts";
 import {
   WorktreeError,
   type CommandRun as WorktreeCommandRun,
@@ -54,6 +61,7 @@ import { workingTreeHash } from "../worktrees/worktrees.ts";
 import { LandingError, landByPullRequest, landLocally, type LandSpec } from "./landing.ts";
 import { checkoutRelative } from "../files/checkout-path.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
+import { pullRequestBranches } from "./create-from-search.ts";
 import { WorkspaceError, refused } from "./workspace-error.ts";
 import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
 import {
@@ -108,6 +116,8 @@ function refusalMessage(
           return "Setup can be retried only after it failed.";
         case "startAnyway":
           return "Only a Workspace whose setup failed can start anyway.";
+        case "runSetup":
+          return "Setup runs only in an open Workspace.";
         case "stopCheck":
           return "No check is running.";
         case "land":
@@ -159,6 +169,8 @@ interface WorkspaceRow {
   updated_at: number;
   /** JSON in the contract's `workspaceLanding` shape. */
   landing: string | null;
+  /** JSON in the contract's `workspaceSource` shape. */
+  source: string | null;
 }
 
 /** Output kept in memory for a workspace's stream; older output is dropped. */
@@ -194,6 +206,8 @@ export class Workspaces {
   readonly #agent: Pick<AgentAdapter, "complete"> | undefined;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
+  /** The first message's images, held until its Session starts; lost to a restart. */
+  readonly #firstImages = new Map<string, readonly NamedImage[]>();
 
   constructor(options: WorkspacesOptions) {
     this.#db = options.db;
@@ -228,35 +242,52 @@ export class Workspaces {
     return this.#runtime(id).stream.follow(resumeFrom, signal);
   }
 
-  /** Starts a workspace. It returns at once; the Worktree, setup and Session follow. */
-  create(input: {
-    projectId: string;
-    text: string;
-    permissionMode?: PermissionMode;
-    model?: string;
-  }): Workspace {
+  /**
+   * Starts a workspace. It returns at once; the Worktree, setup and the first
+   * Session follow. Without a first message no Session starts, and the
+   * workspace opens for the person to work in.
+   */
+  create(
+    input: Omit<WorkspaceCreateInput, "images"> & { images?: readonly NamedImage[] },
+  ): Workspace {
     if (!this.#projects.get(input.projectId)) {
       throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
+    }
+    const title = workspaceTitle(input);
+    if (!title) {
+      throw new WorkspaceError(
+        "invalid",
+        "Give the Workspace a name, a Source, a branch or a first message",
+      );
     }
     const id = randomUUID();
     const now = this.#now();
     this.#db.write((tx) =>
       tx.run(
         `INSERT INTO workspaces (id, project_id, title, prompt, permission_mode, model, state,
-           created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'creating', ?, ?)`,
+           source, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'creating', ?, ?, ?)`,
         id,
         input.projectId,
-        titleFrom(input.text),
-        input.text,
+        title,
+        input.text ?? "",
         input.permissionMode ?? "ask",
         input.model ?? null,
+        input.source ? JSON.stringify(input.source) : null,
         now,
         now,
       ),
     );
+    if (input.images?.length) this.#firstImages.set(id, input.images);
     const workspace = this.#require(id);
     this.live.upserted(workspace);
-    this.#inBackground(id, () => this.#build(id));
+    this.#inBackground(id, () =>
+      this.#build(id, {
+        ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+        ...(input.branch ? { existingBranch: input.branch } : {}),
+        ...(input.branchName ? { branchName: input.branchName } : {}),
+        runSetup: input.runSetup ?? true,
+      }),
+    );
     return workspace;
   }
 
@@ -295,6 +326,49 @@ export class Workspaces {
     return this.#sessions.send(session.id, input.text, input.images);
   }
 
+  /**
+   * Runs the Project's setup in an open Workspace: again, or for the first
+   * time when it was skipped. The Workspace is open again once it passes.
+   */
+  runSetup(id: string): Workspace {
+    const row = this.#allow(id, "runSetup");
+    if (!this.#projects.get(row.project_id)?.setupCommand) {
+      throw new WorkspaceError(
+        "conflict",
+        "The Project has no setup command. Set one on its page.",
+      );
+    }
+    this.#inBackground(id, () => this.#setupThenStart(id));
+    return this.#require(id);
+  }
+
+  /**
+   * Refuses a create that would fail once under way, so the person hears why
+   * before the Workspace exists: a PR from a fork, a base branch that is
+   * nowhere, a new branch name that is invalid or taken, or a branch of the
+   * person's (or the PR's) that is checked out already or doesn't exist.
+   */
+  async assertMakeable(input: Omit<WorkspaceCreateInput, "images">): Promise<void> {
+    const project = this.#projects.get(input.projectId);
+    if (!project) throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
+    const pr =
+      input.source?.kind === "pr"
+        ? await pullRequestBranches(project.path, input.source.number)
+        : null;
+    try {
+      await this.#worktrees.check({
+        projectId: project.id,
+        ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
+        ...(input.branch ? { existingBranch: input.branch } : {}),
+        ...(input.branchName ? { branchName: input.branchName } : {}),
+        ...(pr ? { baseBranch: pr.base, existingBranch: pr.head } : {}),
+      });
+    } catch (error) {
+      if (error instanceof WorktreeError) throw new WorkspaceError(error.reason, error.message);
+      throw error;
+    }
+  }
+
   /** Runs setup again after it failed. */
   retrySetup(id: string): Workspace {
     this.#allow(id, "retrySetup");
@@ -313,7 +387,7 @@ export class Workspaces {
   async changes(id: string): Promise<WorkspaceChanges> {
     this.#allow(id, "changes");
     const worktree = this.#liveWorktree(id);
-    const base = await forkPoint(worktree.path, worktree.baseBranch);
+    const base = await forkPoint(worktree.path, worktree.baseRef);
     return { base, files: await changedFiles(worktree.path, base) };
   }
 
@@ -333,7 +407,7 @@ export class Workspaces {
   async fileDiff(id: string, path: string): Promise<FileDiff> {
     this.#allow(id, "changes");
     const worktree = this.#liveWorktree(id);
-    const base = await forkPoint(worktree.path, worktree.baseBranch);
+    const base = await forkPoint(worktree.path, worktree.baseRef);
     const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
     if (!file) throw new WorkspaceError("not-found", `The Workspace didn't change ${path}`);
     return fileDiff(worktree.path, base, file);
@@ -431,7 +505,7 @@ export class Workspaces {
       }
       throw error;
     }
-    const [commit] = await recentCommits(worktree.path, worktree.baseBranch, 1);
+    const [commit] = await recentCommits(worktree.path, worktree.baseRef, 1);
     return { commit: commit!, status: await this.#runtime(id).gitStatus.now() };
   }
 
@@ -439,7 +513,7 @@ export class Workspaces {
   async recentCommits(id: string, limit = defaultRecentCommits): Promise<GitCommit[]> {
     this.#allow(id, "changes");
     const worktree = this.#liveWorktree(id);
-    return recentCommits(worktree.path, worktree.baseBranch, limit);
+    return recentCommits(worktree.path, worktree.baseRef, limit);
   }
 
   /** A commit message for what is staged, from one model call that never touches a Session. */
@@ -450,7 +524,7 @@ export class Workspaces {
       throw refused("nothing-staged", "Nothing is staged. Stage the change to draft its message.");
     }
     if (!this.#agent) throw new WorkspaceError("conflict", "No model is set up to draft with.");
-    const subjects = (await recentCommits(worktree.path, worktree.baseBranch, 5))
+    const subjects = (await recentCommits(worktree.path, worktree.baseRef, 5))
       .filter((commit) => commit.onBranch)
       .map((commit) => commit.subject);
     const prompt = await draftPrompt(worktree.path, subjects);
@@ -496,14 +570,22 @@ export class Workspaces {
 
   /**
    * Puts the workspace's change on the base branch as one squash commit, then
-   * closes the workspace (docs/decisions/landing.md). Needs a green check, or the
-   * person's words in `checkOverride`.
+   * closes the workspace. Needs a green check, or the person's words in
+   * `checkOverride`.
    */
   async land(
     id: string,
     input: { route: LandingRoute; checkOverride?: string; title?: string },
   ): Promise<Workspace> {
     const row = this.#allow(id, "land");
+    const source = sourceOf(row);
+    if (source?.kind === "pr" && input.route === "local") {
+      // Its change goes in with its PR, which a local landing would leave open.
+      throw new WorkspaceError(
+        "conflict",
+        "A PR's Workspace lands by merging its PR. Land it through the PR.",
+      );
+    }
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.get(row.project_id);
     if (!project) throw new WorkspaceError("not-found", `There's no Project ${row.project_id}`);
@@ -522,7 +604,9 @@ export class Workspaces {
         worktreePath: worktree.path,
         branch: worktree.branch,
         baseBranch: worktree.baseBranch,
+        startRef: worktree.baseRef,
         title: input.title ?? row.title,
+        ...(source?.kind === "issue" ? { closes: source.number } : {}),
       };
       const landed =
         input.route === "local" ? await landLocally(spec) : await landByPullRequest(spec);
@@ -687,13 +771,29 @@ export class Workspaces {
     }
   }
 
-  /** Makes the Worktree, then runs setup and starts the Session. */
-  async #build(id: string): Promise<void> {
+  /**
+   * Makes the Worktree, then runs setup (unless the person turned it off) and
+   * starts the Session. A PR's Workspace works on the PR's own branch, toward
+   * the PR's base.
+   */
+  async #build(
+    id: string,
+    plan: { baseBranch?: string; existingBranch?: string; branchName?: string; runSetup: boolean },
+  ): Promise<void> {
     const row = this.#requireRow(id);
     try {
+      const source = sourceOf(row);
+      const pr =
+        source?.kind === "pr"
+          ? await pullRequestBranches(this.#projects.get(row.project_id)!.path, source.number)
+          : null;
       const worktree = await this.#worktrees.create({
         projectId: row.project_id,
         title: row.title,
+        ...(plan.baseBranch ? { baseBranch: plan.baseBranch } : {}),
+        ...(plan.existingBranch ? { existingBranch: plan.existingBranch } : {}),
+        ...(plan.branchName ? { branchName: plan.branchName } : {}),
+        ...(pr ? { baseBranch: pr.base, existingBranch: pr.head } : {}),
       });
       this.#set(id, { worktree_id: worktree.id });
     } catch (error) {
@@ -703,13 +803,13 @@ export class Workspaces {
       });
       return;
     }
-    await this.#setupThenStart(id);
+    await this.#setupThenStart(id, plan.runSetup);
   }
 
-  async #setupThenStart(id: string): Promise<void> {
+  async #setupThenStart(id: string, runSetup = true): Promise<void> {
     const row = this.#requireRow(id);
     const project = this.#projects.get(row.project_id);
-    if (project?.setupCommand && row.worktree_id) {
+    if (runSetup && project?.setupCommand && row.worktree_id) {
       const runtime = this.#runtime(id);
       this.#resetOutput(runtime, "setup");
       runtime.setupAbort = new AbortController();
@@ -750,6 +850,12 @@ export class Workspaces {
       this.#set(id, { state: "failed", last_error: "The Workspace's Worktree is gone." });
       return;
     }
+    if (!row.prompt || row.session_id) {
+      // No first message, or its Session started before: the person works
+      // in it, or starts a thread.
+      this.#set(id, { state: "open", last_error: null });
+      return;
+    }
     const session = this.#sessions.add({
       projectId: row.project_id,
       title: row.title,
@@ -758,8 +864,10 @@ export class Workspaces {
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { state: "open", session_id: session.id, last_error: null });
+    const images = this.#firstImages.get(id);
+    this.#firstImages.delete(id);
     // The agent's progress is the Session's to report.
-    await this.#sessions.send(session.id, row.prompt);
+    await this.#sessions.send(session.id, row.prompt, images);
   }
 
   #resetOutput(runtime: Runtime, command: WorkspaceCommand): void {
@@ -952,6 +1060,7 @@ export class Workspaces {
       projectId: row.project_id,
       title: row.title,
       state: row.state,
+      source: sourceOf(row),
       worktree: worktree
         ? {
             path: worktree.path,
@@ -1000,6 +1109,11 @@ function afterRestart(
         ? { state: "setup-failed", last_error: "Loom stopped before setup finished." }
         : { state: "failed", last_error: "Loom stopped while making the Worktree." };
   }
+}
+
+/** The issue or PR the workspace was made from, if any. */
+function sourceOf(row: WorkspaceRow): WorkspaceSource | null {
+  return row.source ? (JSON.parse(row.source) as WorkspaceSource) : null;
 }
 
 /** Refuses a landing for want of a green check. */

@@ -1,9 +1,8 @@
 /*
- * The workbench's file tree (docs/decisions/ui-and-editor.md, The file tree):
- * `@pierre/trees`' theme variables, mapped to Loom's tokens in this one
- * place, so the tree brings no colours of its own. Custom properties cross
- * into its shadow root from the host element, which is what this targets.
- * A component never sets a `--trees-*` itself.
+ * The workbench's file tree: `@pierre/trees`' theme variables, mapped to Loom's
+ * tokens in this one place, so the tree brings no colours of its own. Custom
+ * properties cross into its shadow root from the host element, which is what
+ * this targets. A component never sets a `--trees-*` itself.
  */
 file-tree-container {
   /* Surfaces and text: the left area's, as the workspace tree's. */

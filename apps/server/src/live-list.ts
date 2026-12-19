@@ -1,7 +1,6 @@
-// Turns a table-backed list into a subscription (plan step 3.5): a snapshot
-// read from the table, then a delta for each change, numbered by the
-// LiveStream underneath. Whoever writes the table reports the change here
-// after the write commits.
+// Turns a table-backed list into a subscription: a snapshot read from the
+// table, then a delta for each change, numbered by the LiveStream underneath.
+// Whoever writes the table reports the change here after the write commits.
 
 import type { ListDelta } from "@loom/contract";
 import { LiveStream } from "./live-stream.ts";

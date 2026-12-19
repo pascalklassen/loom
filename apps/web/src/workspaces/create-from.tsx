@@ -1,0 +1,456 @@
+// New Workspace's left pane: what the Workspace is made from. Four tabs
+// (anything, GitHub, branches, a name), the base branch it starts from, a
+// search field, and the results always listed under it: a name, issues and
+// PRs, branches, emoji for a `:shortcode`. A result that can't be picked says
+// why, or opens the Workspace that holds it.
+
+import {
+  itemReference,
+  type BaseBranches,
+  type BranchItem,
+  type CreateFromResults,
+  type SourceItem,
+} from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+} from "@loom/ui/components/command";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@loom/ui/components/dropdown-menu";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  ArrowRightLeft,
+  ChevronDown,
+  CircleDot,
+  GitBranch,
+  GitPullRequest,
+  LoaderCircle,
+  Search,
+  Smile,
+  Sparkles,
+  Type,
+} from "lucide-react";
+import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { orpc } from "../rpc/client.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
+import { emoji, emojiFor, typedShortcode, withEmoji } from "./emoji.ts";
+import {
+  isPullRequest,
+  type CreateFromTab,
+  type NewWorkspaceDraft,
+  type Picked,
+} from "./new-workspace-store.ts";
+
+const tabs: readonly { key: CreateFromTab; label: string; icon: typeof Sparkles }[] = [
+  { key: "anything", label: "Anything", icon: Sparkles },
+  { key: "github", label: "GitHub issues and PRs", icon: GitPullRequest },
+  { key: "branches", label: "Branches", icon: GitBranch },
+  { key: "name", label: "A name", icon: Type },
+];
+
+const placeholders: Record<CreateFromTab, string> = {
+  anything: "A name, #123, a branch or a GitHub URL",
+  github: "Search issues and PRs, or #123",
+  branches: "Search branches",
+  name: "The Workspace's name",
+};
+
+/** A row's detail, muted, and as strong as the row while it is highlighted. */
+const rowDetail =
+  "text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground";
+
+/** Waits until the person stops typing for `ms`. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+/** The base branches and the branch prefix: also what a new branch name may not take. */
+export function useBaseBranches(projectId: string): BaseBranches | undefined {
+  return useQuery({
+    ...orpc.workspace.baseBranches.queryOptions({ input: { projectId } }),
+    // A branch made since is caught by the server when Create asks.
+    staleTime: 30_000,
+  }).data;
+}
+
+export interface CreateFromProps {
+  projectId: string;
+  draft: NewWorkspaceDraft;
+  update: (patch: Partial<NewWorkspaceDraft>) => void;
+  /** An issue, PR or branch was picked. */
+  onPick: (picked: Picked) => void;
+  /** What was picked is put back. */
+  onUnpick: () => void;
+  /** Opens the open Workspace that holds a result. */
+  onOpenWorkspace: (workspaceId: string) => void;
+  /** The titles of open Workspaces, by id, for "Open <title>". */
+  workspaceTitles: ReadonlyMap<string, string>;
+  /** Switches New Workspace to another Project, keeping what is typed. */
+  onSwitchProject: (projectId: string) => void;
+  projectNames: ReadonlyMap<string, string>;
+  /** Where Enter goes when there is nothing to pick. */
+  next: RefObject<HTMLElement | null>;
+  inputRef: RefObject<HTMLInputElement | null>;
+}
+
+export function CreateFrom(props: CreateFromProps) {
+  const { projectId, draft, update } = props;
+  const isName = draft.tab === "name";
+  const typed = isName ? draft.name : draft.query;
+  const settled = useSettled(draft.query.trim(), 200);
+  const search = useQuery({
+    ...orpc.workspace.createFrom.queryOptions({
+      input: {
+        projectId,
+        query: settled,
+        among: draft.tab === "branches" ? "branches" : draft.tab === "github" ? "github" : "all",
+      },
+    }),
+    enabled: !isName,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+  const found: CreateFromResults | undefined = isName ? undefined : search.data;
+  const searching = useAfter(
+    !isName && (search.isFetching || settled !== draft.query.trim()),
+    spinnerAfterMs,
+  );
+
+  const shortcode = typedShortcode(typed);
+  const emojiRows = shortcode ? emojiFor(shortcode) : [];
+  const offerName =
+    (draft.tab === "anything" || isName) &&
+    typed.trim() !== "" &&
+    itemReference(typed.trim()) === null &&
+    !shortcode;
+  const setTyped = (text: string) => update(isName ? { name: text } : { query: text });
+  const rows =
+    emojiRows.length +
+    (offerName && !isName ? 1 : 0) +
+    (found ? found.items.length + found.branches.length + (found.elsewhere ? 1 : 0) : 0);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const picked = draft.picked;
+    // Backspace in an empty field puts back what was picked; Alt+Enter opens it on GitHub.
+    if (event.key === "Backspace" && typed === "" && picked) {
+      event.preventDefault();
+      props.onUnpick();
+      return;
+    }
+    if (event.key === "Enter" && event.altKey && picked?.kind === "source") {
+      event.preventDefault();
+      window.open(picked.source.url, "_blank", "noopener");
+      return;
+    }
+    if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && rows === 0) {
+      event.preventDefault();
+      props.next.current?.focus();
+    }
+  };
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <div role="tablist" aria-label="Create from" className="flex gap-0.5">
+          {tabs.map(({ key, label, icon: Icon }) => (
+            <Button
+              key={key}
+              type="button"
+              variant="tab"
+              size="icon-thumb"
+              role="tab"
+              aria-selected={draft.tab === key}
+              aria-label={label}
+              title={label}
+              onClick={() => {
+                update({ tab: key });
+                props.inputRef.current?.focus();
+              }}
+            >
+              <Icon />
+            </Button>
+          ))}
+        </div>
+        <span className="flex-1" />
+        {isPullRequest(draft.picked) ? (
+          <span className="text-2xs text-muted-foreground">Starts from the PR's branch</span>
+        ) : (
+          <BaseBranchPicker
+            projectId={projectId}
+            value={draft.baseBranch}
+            onChange={(baseBranch) => update({ baseBranch })}
+          />
+        )}
+      </div>
+
+      <Command shouldFilter={false} label="Create from results" loop>
+        <InputGroup>
+          <InputGroupAddon>
+            {searching ? <LoaderCircle className="animate-spin" /> : <Search />}
+          </InputGroupAddon>
+          <InputGroupInput
+            ref={props.inputRef}
+            // The dialog opens on what to make it from.
+            autoFocus
+            aria-label={isName ? "Create from: a name" : "Create from"}
+            value={typed}
+            placeholder={placeholders[draft.tab]}
+            onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          {(draft.tab === "anything" || isName) && (
+            <InputGroupAddon align="inline-end">
+              <EmojiButton
+                onPick={(char) =>
+                  setTyped(`${typed}${typed && !typed.endsWith(" ") ? " " : ""}${char}`)
+                }
+              />
+            </InputGroupAddon>
+          )}
+        </InputGroup>
+        {/* The results scroll here, a Tab stop, so they scroll from the keyboard too: cmdk keeps its list out of the Tab order. */}
+        <div
+          tabIndex={0}
+          aria-label="Results"
+          role="group"
+          className="mt-1 max-h-72 min-h-40 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <CommandList className="max-h-none">
+            {emojiRows.length > 0 && (
+              <CommandGroup heading="Emoji">
+                {emojiRows.map((each) => (
+                  <CommandItem
+                    key={each.code}
+                    value={`emoji:${each.code}`}
+                    onSelect={() => setTyped(withEmoji(typed, each.char))}
+                  >
+                    <span aria-hidden>{each.char}</span>
+                    <span className={rowDetail}>:{each.code}:</span>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+            {offerName && !isName && (
+              <CommandGroup>
+                <CommandItem
+                  value="name"
+                  onSelect={() => update({ name: draft.query.trim(), query: "", picked: null })}
+                >
+                  <Type />
+                  <span className="truncate">Use “{draft.query.trim()}” as the name</span>
+                </CommandItem>
+              </CommandGroup>
+            )}
+            {found?.elsewhere && <Elsewhere {...props} elsewhere={found.elsewhere} />}
+            {found && found.items.length > 0 && (
+              <CommandGroup heading="Issues and PRs">
+                {found.items.map((item) => (
+                  <SourceRow key={`${item.kind}-${item.number}`} item={item} {...props} />
+                ))}
+              </CommandGroup>
+            )}
+            {found && found.branches.length > 0 && (
+              <CommandGroup heading="Branches">
+                {found.branches.map((branch) => (
+                  <BranchRow key={branch.name} branch={branch} {...props} />
+                ))}
+              </CommandGroup>
+            )}
+            {!isName && found && !searching && (
+              <CommandEmpty>
+                {draft.tab === "branches" ? "No branch matches." : "Nothing matches."}
+              </CommandEmpty>
+            )}
+          </CommandList>
+        </div>
+        {found?.githubError && (
+          <p role="status" className="px-3 py-2 text-2xs text-muted-foreground">
+            Couldn't search GitHub: {found.githubError}
+          </p>
+        )}
+        {isName && (
+          <p className="px-3 py-2 text-2xs text-muted-foreground">
+            A new branch named after it, from the base branch. Type : for an emoji.
+          </p>
+        )}
+      </Command>
+    </div>
+  );
+}
+
+function SourceRow({
+  item,
+  onPick,
+  onOpenWorkspace,
+  workspaceTitles,
+}: { item: SourceItem } & CreateFromProps) {
+  const Icon = item.kind === "pr" ? GitPullRequest : CircleDot;
+  const holder = item.workspaceId
+    ? (workspaceTitles.get(item.workspaceId) ?? "its Workspace")
+    : null;
+  return (
+    <CommandItem
+      value={`${item.kind}-${item.number}`}
+      disabled={item.fromFork}
+      onSelect={() => {
+        if (item.workspaceId) onOpenWorkspace(item.workspaceId);
+        else {
+          const { fromFork: _fork, workspaceId: _workspace, ...source } = item;
+          onPick({ kind: "source", source });
+        }
+      }}
+    >
+      <Icon aria-label={item.kind === "pr" ? "PR" : "Issue"} />
+      <span className={rowDetail}>#{item.number}</span>
+      <span className="min-w-0 flex-1 truncate">{item.title}</span>
+      {item.fromFork && <span className={rowDetail}>From a fork</span>}
+      {holder && <span className={`truncate ${rowDetail}`}>Open {holder}</span>}
+    </CommandItem>
+  );
+}
+
+function BranchRow({
+  branch,
+  onPick,
+  onOpenWorkspace,
+  workspaceTitles,
+}: { branch: BranchItem } & CreateFromProps) {
+  const where = branch.checkedOut;
+  const holder =
+    where?.kind === "workspace"
+      ? (workspaceTitles.get(where.workspaceId) ?? "its Workspace")
+      : null;
+  return (
+    <CommandItem
+      value={`branch-${branch.name}`}
+      disabled={where?.kind === "main" || where?.kind === "elsewhere"}
+      onSelect={() => {
+        if (where?.kind === "workspace") onOpenWorkspace(where.workspaceId);
+        else onPick({ kind: "branch", name: branch.name });
+      }}
+    >
+      <GitBranch aria-hidden />
+      <span className="min-w-0 flex-1 truncate font-mono">{branch.name}</span>
+      {branch.remoteOnly && !where && <span className={rowDetail}>origin</span>}
+      {where?.kind === "main" && <span className={rowDetail}>In the Main checkout</span>}
+      {where?.kind === "elsewhere" && (
+        <span title={where.path} className={`max-w-48 truncate ${rowDetail}`}>
+          Checked out in {where.path}
+        </span>
+      )}
+      {holder && <span className={`truncate ${rowDetail}`}>Open {holder}</span>}
+    </CommandItem>
+  );
+}
+
+function Elsewhere({
+  elsewhere,
+  onSwitchProject,
+  projectNames,
+}: { elsewhere: NonNullable<CreateFromResults["elsewhere"]> } & CreateFromProps) {
+  const name = elsewhere.projectId ? projectNames.get(elsewhere.projectId) : undefined;
+  return (
+    <CommandGroup>
+      <CommandItem
+        value="elsewhere"
+        disabled={!elsewhere.projectId}
+        onSelect={() => elsewhere.projectId && onSwitchProject(elsewhere.projectId)}
+      >
+        <ArrowRightLeft aria-hidden />
+        <span className="min-w-0 flex-1 truncate">
+          {elsewhere.projectId
+            ? `It's in ${name ?? elsewhere.repo}: switch to that Project`
+            : `${elsewhere.repo} isn't a Project in Loom`}
+        </span>
+      </CommandItem>
+    </CommandGroup>
+  );
+}
+
+/** Where the Workspace starts: origin's branches, then local ones; the Project's first. */
+function BaseBranchPicker({
+  projectId,
+  value,
+  onChange,
+}: {
+  projectId: string;
+  value: string | null;
+  onChange: (branch: string | null) => void;
+}) {
+  const bases = useBaseBranches(projectId);
+  const current = value ?? bases?.default;
+  const shown = current ? refName(bases, current) : "…";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="xs" aria-label={`Base branch: ${shown}`}>
+          <GitBranch />
+          <span className="max-w-40 truncate font-mono">{shown}</span>
+          <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-72 overflow-y-auto">
+        {bases?.branches.map((branch) => (
+          <DropdownMenuItem
+            key={branch.name}
+            onSelect={() => onChange(branch.name === bases.default ? null : branch.name)}
+          >
+            <span className="font-mono">{refName(bases, branch.name)}</span>
+            {branch.name === bases.default && (
+              <span className="ml-auto text-2xs text-muted-foreground">default</span>
+            )}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** `origin/main` for a branch origin has, else its local name. */
+function refName(bases: BaseBranches | undefined, branch: string): string {
+  const remote = bases?.branches.find((each) => each.name === branch)?.remote ?? true;
+  return remote ? `origin/${branch}` : branch;
+}
+
+function EmojiButton({ onPick }: { onPick: (char: string) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs-thumb"
+          aria-label="Add an emoji"
+          title="Add an emoji (or type :)"
+        >
+          <Smile />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="grid w-56 grid-cols-6">
+        {emoji.map((each) => (
+          <DropdownMenuItem
+            key={each.code}
+            aria-label={each.code.replaceAll("_", " ")}
+            className="justify-center"
+            onSelect={() => onPick(each.char)}
+          >
+            {each.char}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

@@ -1,4 +1,4 @@
-// Phase 3 journeys: settings live on the server, so a change in one client
+// Settings journeys: settings live on the server, so a change in one client
 // shows in the other, and everything survives a restart.
 
 import type { Page } from "@playwright/test";
@@ -53,8 +53,8 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
   const window = await desktopWindow(first);
   await addProject(window, await repo("older"));
   await addProject(window, await repo("newer"));
-  // The order is set in Settings, which the tree's Manage Projects opens.
-  await (await workspaceTree(window)).getByRole("button", { name: "Manage Projects" }).click();
+  // The order is set in Settings, as it is by dragging in the tree.
+  await openSettings(window);
   await window.getByRole("button", { name: "Move newer up" }).click();
   await expect(window.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText([
     /^newer/,

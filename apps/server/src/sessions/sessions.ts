@@ -1,7 +1,6 @@
-// Sessions (plan step 4.4, docs/decisions/sessions-and-transcripts.md): the
-// agent conversations Loom runs, each with a Transcript. This module owns
-// their rows, their state, and their agent sessions, which start on the first
-// message, close when idle, and resume from the provider handle.
+// Sessions: the agent conversations Loom runs, each with a Transcript. This
+// module owns their rows, their state, and their agent sessions, which start on
+// the first message, close when idle, and resume from the provider handle.
 //
 // Every change reaches clients twice: the Session list (`live`) and the
 // Session's own stream (`follow`), which also carries its Transcript.
@@ -11,6 +10,7 @@ import { existsSync } from "node:fs";
 import {
   midTurn,
   providerHandle,
+  titleFrom,
   waitingPoint,
   type AgentEvent,
   type AnsweringClient,
@@ -43,7 +43,7 @@ import { TranscriptStore } from "./transcript-store.ts";
 
 /**
  * A request the server refuses, with a message fit to show the person, and,
- * for a refusal a client acts on, its code (docs/decisions/workspaces.md).
+ * for a refusal a client acts on, its code.
  */
 export class SessionError extends Error {
   readonly reason: "invalid" | "not-found" | "conflict";
@@ -121,18 +121,8 @@ export interface NewSession {
 /** What Resume tells an agent that was cut off. */
 export const resumeMessage = "Continue.";
 
-/**
- * The first line of a message, short enough for a sidebar: at most 80
- * characters, cut at a word when one ends late enough, never mid-word.
- */
-export function titleFrom(text: string): string {
-  const line = text.trim().split(/\r?\n/, 1)[0] ?? "";
-  if (line.length <= 80) return line;
-  const cut = line.slice(0, 79);
-  const space = cut.lastIndexOf(" ");
-  const kept = space >= 40 ? cut.slice(0, space) : cut;
-  return `${kept.replace(/[\s,;:.]+$/, "")}…`;
-}
+/** A Session's title, from its first message (the contract's, shared with clients). */
+export { titleFrom };
 
 /** What a Session holds while the server runs. */
 interface Runtime {
@@ -211,7 +201,7 @@ export class Sessions {
   /**
    * Refuses while a Session other than `exceptId` works in the workspace's
    * Worktree: only one may at a time, and one waiting on the person is still
-   * mid-turn (docs/decisions/sessions-and-transcripts.md).
+   * mid-turn.
    */
   refuseWhileAnotherWorks(workspaceId: string, exceptId?: string): void {
     const working = this.forWorkspace(workspaceId).some(
@@ -241,7 +231,7 @@ export class Sessions {
     return this.send(session.id, input.text, images);
   }
 
-  /** Images go only to an agent that takes them (docs/decisions/agent-processes.md). */
+  /** Images go only to an agent that takes them. */
   #refuseImages(images: readonly NamedImage[] = []): void {
     if (images.length > 0 && !this.#adapter.definition.capabilities.imagePrompts) {
       throw new SessionError("invalid", "This agent doesn't take images. Send the words alone.");
@@ -322,7 +312,7 @@ export class Sessions {
   /**
    * Continues a Session cut off by a restart. Its agent resumes from the
    * provider handle and hears "Continue.": a resumed agent says nothing until
-   * it gets a message (docs/decisions/agent-processes.md).
+   * it gets a message.
    */
   async resume(id: string): Promise<Session> {
     if (this.#require(id).state !== "interrupted") {
@@ -647,7 +637,7 @@ export class Sessions {
   /**
    * After a restart no agent runs: a turn left running was cut off, and a
    * Waiting point left open can no longer be answered (the agent asks again
-   * when resumed; docs/decisions/agent-processes.md).
+   * when resumed).
    */
   #interruptLeftovers(): void {
     try {

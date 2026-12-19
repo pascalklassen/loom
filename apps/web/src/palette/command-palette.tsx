@@ -1,6 +1,7 @@
 // Mod+K (Relay's palette): every place, the files and changes of the checkout
 // the person is in, the panels, and every workbench command, searchable.
 
+import { itemReference } from "@loom/contract";
 import { Kbd } from "@loom/ui/components/kbd";
 import {
   Command,
@@ -15,7 +16,13 @@ import {
 import { useParams, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { type Action, actionGroups, actions } from "../keyboard/actions.ts";
+import {
+  type Action,
+  actionById,
+  actionGroups,
+  actions,
+  newWorkspaceProject,
+} from "../keyboard/actions.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
 import { useSessions } from "../chats/sessions-query.ts";
@@ -23,6 +30,7 @@ import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { sidePaths, useCheckoutReadable, useReadableGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { useLayoutCommands } from "../workbench/layout-commands.ts";
 import { useNamedLayouts } from "../workbench/layout-query.ts";
@@ -113,6 +121,27 @@ export function CommandPalette() {
               </CommandItem>
             ))}
           </CommandGroup>
+          {/* `#123` or an issue's or PR's URL: a Workspace can be made from it. */}
+          {open && namesAnItem(search.trim()) && newWorkspaceProject(router) && (
+            <CommandGroup heading="Workspaces">
+              <CommandItem
+                value={`New Workspace from ${search.trim()}`}
+                keywords={[search.trim()]}
+                onSelect={() =>
+                  choose(() => {
+                    // The draft of the Project New Workspace opens in, then New Workspace itself.
+                    const projectId = newWorkspaceProject(router)!;
+                    useNewWorkspaceStore
+                      .getState()
+                      .update(projectId, { tab: "anything", query: search.trim(), picked: null });
+                    actionById("workspace.new")?.run({ router });
+                  })
+                }
+              >
+                <span className="truncate">New Workspace from {search.trim()}</span>
+              </CommandItem>
+            </CommandGroup>
+          )}
           {/* A checkout's files are many: they're listed once the person types. */}
           {open && search.trim() !== "" && (
             <CheckoutEntries
@@ -155,6 +184,11 @@ export function CommandPalette() {
 }
 
 const noOverrides: Keybindings = {};
+
+/** Whether the search names a GitHub issue or PR: `#123`, or its URL; a bare number may be a file's. */
+function namesAnItem(search: string): boolean {
+  return itemReference(search) !== null && !/^\d+$/.test(search);
+}
 
 /**
  * The files of the checkout the person is in that match the search (its

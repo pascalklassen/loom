@@ -1,8 +1,8 @@
-// The person's own git over the wire (plan step 8.9): a Worktree's status
-// with staged, unstaged, untracked and conflicted files and their line counts;
-// a file's staged and unstaged diff; staging and unstaging a file or
-// everything, seen in `git diff --cached`; and status changes arriving on
-// `workspace.subscribe` after the Worktree's files or its index change.
+// The person's own git over the wire: a Worktree's status with staged,
+// unstaged, untracked and conflicted files and their line counts; a file's
+// staged and unstaged diff; staging and unstaging a file or everything, seen in
+// `git diff --cached`; and status changes arriving on `workspace.subscribe`
+// after the Worktree's files or its index change.
 
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

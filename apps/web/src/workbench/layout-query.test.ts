@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A Workspace's layout is written to the cache at once and saved once it
-// holds still (docs/decisions/frontend-state.md): a save the server refuses
-// rolls the cache back to what it held before, and the person is told.
+// holds still: a save the server refuses rolls the cache back to what it held
+// before, and the person is told.
 
 import type { WorkbenchLayout } from "@loom/contract";
 import { QueryClient } from "@tanstack/react-query";

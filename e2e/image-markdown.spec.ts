@@ -1,6 +1,5 @@
-// Image and markdown tabs (plan phase 8): an image of the checkout loads from
-// the server's own image route under the CSP, with no `data:` or `blob:`
-// (docs/decisions/loopback-security.md, CSP widenings), and markdown opens
+// Image and markdown tabs: an image of the checkout loads from the server's own
+// image route under the CSP, with no `data:` or `blob:`, and markdown opens
 // rendered, with its source a toggle away.
 
 import { writeFileSync } from "node:fs";

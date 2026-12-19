@@ -1,7 +1,7 @@
-// How diff tabs show a change (plan step 8.9): which side of a file each tab
-// shows, staged or unstaged, and whether diffs are side by side or one
-// column. Local UI state (docs/decisions/frontend-state.md): a tab's params
-// carry only its path, so its side lives here, by Workspace and path.
+// How diff tabs show a change: which side of a file each tab shows, staged or
+// unstaged, and whether diffs are side by side or one column. Local UI state: a
+// tab's params carry only its path, so its side lives here, by Workspace and
+// path.
 
 import type { DiffSide } from "@loom/contract";
 import { create } from "zustand";

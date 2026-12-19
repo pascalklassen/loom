@@ -1,7 +1,7 @@
-// A Waiting point as a card the person answers (plan step 4.6). Every client
-// shows the same card; the first answer wins on the server, and the card then
-// says which answer and where it came from. A later answer is refused with a
-// toast. Nothing times out.
+// A Waiting point as a card the person answers. Every client shows the same
+// card; the first answer wins on the server, and the card then says which
+// answer and where it came from. A later answer is refused with a toast.
+// Nothing times out.
 
 import type { ApprovalWaitingPoint, QuestionWaitingPoint, WaitingAnswer } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";

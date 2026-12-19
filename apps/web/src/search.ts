@@ -1,4 +1,4 @@
-// Search params, typed and validated (docs/decisions/frontend-state.md).
+// Search params, typed and validated.
 
 import { panelKind } from "@loom/contract";
 import { z } from "zod";
@@ -13,10 +13,9 @@ export type DockablePanel = z.infer<typeof dockablePanel>;
 
 /**
  * The workbench's search params: `tab` is the active tab, the one thing about
- * the layout the URL holds; `thread` is the Session the Agent panel shows
- * (docs/decisions/sessions-and-transcripts.md); `panel` is a panel a link
- * asked to show, such as the Needs-you inbox (docs/decisions/frontend-state.md).
- * A malformed value is dropped.
+ * the layout the URL holds; `thread` is the Session the Agent panel shows;
+ * `panel` is a panel a link asked to show, such as the Needs-you inbox. A
+ * malformed value is dropped.
  */
 export const workbenchSearch = z.object({
   tab: tabId.optional().catch(undefined),

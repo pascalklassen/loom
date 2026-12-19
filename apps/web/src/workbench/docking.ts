@@ -1,8 +1,8 @@
-// What the person does to the layout's groups by menu and by divider
-// (docs/decisions/ui-and-editor.md, The workbench): split, join and reorder
-// tabs, move groups, focus a group and equalize a split. Every drag dockview
-// does has one of these as its menu equivalent; keyboard actions can call them
-// too. dockview's free core does the moving; Loom decides what each one means.
+// What the person does to the layout's groups by menu and by divider: split,
+// join and reorder tabs, move groups, focus a group and equalize a split. Every
+// drag dockview does has one of these as its menu equivalent; keyboard actions
+// can call them too. dockview's free core does the moving; Loom decides what
+// each one means.
 
 import type { PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, Position } from "dockview-react";

@@ -1,7 +1,13 @@
 // The query cache every story starts with: what the server would have answered,
 // seeded so nothing is fetched.
 
-import { defaultSettings, type DoctorCheck, type DoctorReport } from "@loom/contract";
+import {
+  defaultSettings,
+  type DoctorCheck,
+  type DoctorReport,
+  type Settings,
+  type SettingsPatch,
+} from "@loom/contract";
 import {
   hashKey,
   MutationCache,
@@ -15,6 +21,7 @@ import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
+import { saveSettingsKey } from "../src/settings/save-settings.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
@@ -64,10 +71,11 @@ function check(
 }
 
 /**
- * Stories have no server. The workbench saves a Workspace's layout after the
- * person changes it (a story's drag, say); without a server that save failed
- * and the story showed "Couldn't save the layout". Here it is answered as the
- * server answers it. Every other call still fails as it would without one.
+ * Stories have no server. A story answers a call itself by giving its
+ * mutation key a `mutationFn` with `setMutationDefaults`. The workbench saves a Workspace's layout after the
+ * person changes it (a story's drag, say), and settings when the person
+ * changes one; without a server those saves failed. Here they are answered as
+ * the server answers them. Every other call still fails as it would without one.
  */
 class StoryMutationCache extends MutationCache {
   override build<TData, TError, TVariables, TOnMutateResult>(
@@ -75,16 +83,33 @@ class StoryMutationCache extends MutationCache {
     options: MutationOptions<TData, TError, TVariables, TOnMutateResult>,
     state?: MutationState<TData, TError, TVariables, TOnMutateResult>,
   ) {
-    const savesLayout =
-      options.mutationKey !== undefined &&
-      hashKey(options.mutationKey) === hashKey(orpc.layout.save.mutationKey());
+    const key = options.mutationKey === undefined ? undefined : hashKey(options.mutationKey);
+    // A story answers a call itself (a refusal, say) by setting the mutation's defaults.
+    const story =
+      options.mutationKey === undefined
+        ? undefined
+        : client.getMutationDefaults(options.mutationKey).mutationFn;
+    if (story) {
+      return super.build(client, { ...options, mutationFn: story } as typeof options, state);
+    }
+    const savesLayout = key === hashKey(orpc.layout.save.mutationKey());
+    // A setting saved (the tree's order, say) is kept, as the server keeps it.
+    const savesSettings = key === hashKey(saveSettingsKey);
     const answered: typeof options = savesLayout
       ? {
           ...options,
           mutationFn: async (input) =>
             ({ workspaceId: (input as { workspaceId: string }).workspaceId }) as TData,
         }
-      : options;
+      : savesSettings
+        ? {
+            ...options,
+            mutationFn: async (patch) =>
+              client.setQueryData<Settings>(settingsQuery.queryKey, (settings) =>
+                settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
+              ) as TData,
+          }
+        : options;
     return super.build(client, answered, state);
   }
 }

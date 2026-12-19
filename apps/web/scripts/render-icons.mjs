@@ -1,6 +1,6 @@
 // Draws Loom's app icon, a 3×3 weave, and writes it to apps/web/public/icons:
-// an SVG for the tab, and the PNGs the web app manifest names (plan step 6.7).
-// The PNGs are committed; run this again only when the icon changes:
+// an SVG for the tab, and the PNGs the web app manifest names. The PNGs are
+// committed; run this again only when the icon changes:
 //
 //   node apps/web/scripts/render-icons.mjs
 //

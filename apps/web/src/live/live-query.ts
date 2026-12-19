@@ -1,10 +1,8 @@
-// Server lists and records kept fresh by pushed deltas (docs/decisions/
-// frontend-state.md, "Pushed events keep Query fresh"). A live query's
-// queryFn starts following a live stream and resolves with its first
-// snapshot; every later snapshot and delta lands with `setQueryData`. The
-// stream runs as long as the query is in the cache, so it stops when Query
-// garbage-collects it, and restarts with a fresh snapshot when the query is
-// invalidated.
+// Server lists and records kept fresh by pushed deltas. A live query's queryFn
+// starts following a live stream and resolves with its first snapshot; every
+// later snapshot and delta lands with `setQueryData`. The stream runs as long
+// as the query is in the cache, so it stops when Query garbage-collects it, and
+// restarts with a fresh snapshot when the query is invalidated.
 //
 // For hot data, which changes several times a second, use live-store.ts.
 

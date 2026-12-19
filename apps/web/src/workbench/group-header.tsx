@@ -1,8 +1,7 @@
 // A group's header around its tabs (Relay): a dotted grip at the front, which
 // drags the whole group, and at the end Focus and the group's menu. The menu
 // does by click what a drag does: split, move the group, join a neighbour,
-// focus, equalize the split and close (docs/decisions/ui-and-editor.md, The
-// workbench).
+// focus, equalize the split and close.
 
 import { Button } from "@loom/ui/components/button";
 import {

@@ -1,9 +1,8 @@
-// The process-group ProcessTree (docs/decisions/agent-processes.md), for a
-// POSIX system with no `loom-job` launcher: macOS, until it gets one. Each tree
-// is a process group led by its root. Ending the tree sends SIGTERM to the
-// whole group, so Claude Code and the tools it started can clean up, and
-// SIGKILL to whatever is left after a short grace. Linux uses the launcher
-// (linux-process-tree.ts).
+// The process-group ProcessTree, for a POSIX system with no `loom-job`
+// launcher: macOS, until it gets one. Each tree is a process group led by its
+// root. Ending the tree sends SIGTERM to the whole group, so Claude Code and
+// the tools it started can clean up, and SIGKILL to whatever is left after a
+// short grace. Linux uses the launcher (linux-process-tree.ts).
 //
 // Unlike a Job Object or the launcher, a process group does not die with the
 // server, and a grandchild that starts its own session leaves it.

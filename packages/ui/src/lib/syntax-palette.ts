@@ -60,14 +60,13 @@ export const textRoles = [
 ] as const satisfies readonly (keyof SyntaxPalette)[];
 
 /**
- * Both themes take Relay's code colours (docs/decisions/ui-and-editor.md,
- * "Palette"): keywords in periwinkle-violet, functions in sand, types in sky
- * blue, strings in sage, numbers in apricot, comments in grey italic. Dark
- * uses Relay's values, each nudged in lightness only where it was under 5.5:1
- * on Loom's background; the source hex is beside it. Light keeps the same
- * hues, taken deep enough for 5.5:1 on the white page. The headroom over AA
- * (4.5:1) is what lets a diff's fills sit behind code and keep every colour
- * at AA.
+ * Both themes take Relay's code colours: keywords in periwinkle-violet,
+ * functions in sand, types in sky blue, strings in sage, numbers in apricot,
+ * comments in grey italic. Dark uses Relay's values, each nudged in lightness
+ * only where it was under 5.5:1 on Loom's background; the source hex is beside
+ * it. Light keeps the same hues, taken deep enough for 5.5:1 on the white page.
+ * The headroom over AA (4.5:1) is what lets a diff's fills sit behind code and
+ * keep every colour at AA.
  */
 export const syntaxPalettes: Record<"light" | "dark", SyntaxPalette> = {
   light: {

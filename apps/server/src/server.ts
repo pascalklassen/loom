@@ -13,7 +13,13 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { imageRoute, midTurn, publicOriginProblem, workspaceStateFacts } from "@loom/contract";
+import {
+  imageRoute,
+  midTurn,
+  publicOriginProblem,
+  workspaceStateFacts,
+  type Project,
+} from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
@@ -33,11 +39,13 @@ import { serveImage } from "./files/image-route.ts";
 import { Uploads } from "./files/uploads.ts";
 import { Layouts } from "./layouts/layouts.ts";
 import { Doctor } from "./doctor/doctor.ts";
+import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { createRouter, type RpcContext } from "./router.ts";
 import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
 import type { PathSource } from "./login-shell.ts";
 import { Ticker } from "./ticker.ts";
+import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
 import {
   installFiles,
@@ -92,8 +100,8 @@ const publicRoutes = new Set([
   "GET /relaunch.js",
   "GET /auth/status",
   "POST /auth/exchange",
-  // The installable app's own files (loopback-security.md): a browser fetches
-  // the manifest without cookies.
+  // The installable app's own files: a browser fetches the manifest without
+  // cookies.
   ...installFiles.map((path) => `GET ${path}`),
 ]);
 
@@ -145,7 +153,15 @@ async function startClaimed(
     publicOrigins[0] ?? options.extraOrigins?.[0] ?? `http://127.0.0.1:${port}`;
   const worktreeRoot = () =>
     settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot();
-  const worktrees = new Worktrees({ db: stores.db, projects, root: worktreeRoot });
+  const ghLogin = ghLoginOnce();
+  const prefixFor = (project: Project) =>
+    branchPrefix(project.path, settings.read().branchPrefix, ghLogin);
+  const worktrees = new Worktrees({
+    db: stores.db,
+    projects,
+    root: worktreeRoot,
+    branchPrefix: prefixFor,
+  });
   const doctor = new Doctor({
     worktreeRoot,
     projects: () => projects.list(),
@@ -159,6 +175,12 @@ async function startClaimed(
   const agent = createAgentAdapter(options.agent ?? "claude");
   const sessions = new Sessions({ db: stores.db, projects, adapter: agent });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent });
+  const sources = new CreateFromSearch({
+    projects,
+    branchPrefix: prefixFor,
+    workspacesNotEnded: () =>
+      workspaces.list().filter((workspace) => !workspaceStateFacts[workspace.state].ended),
+  });
   const layouts = new Layouts({ db: stores.db, hasWorkspace: (id) => !!workspaces.get(id) });
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
@@ -190,6 +212,7 @@ async function startClaimed(
     sessions,
     settings,
     workspaces,
+    sources,
     layouts,
     files,
     uploads,
@@ -244,7 +267,7 @@ async function startClaimed(
     return c.body(null, 204);
   });
 
-  // An image tab's bytes, same-origin (loopback-security.md, CSP widenings).
+  // An image tab's bytes, same-origin.
   app.get(imageRoute, serveImage(files));
 
   app.all("/rpc/*", async (c) => {
@@ -297,7 +320,7 @@ async function startClaimed(
     });
   if (options.port === 0) {
     // Any free port, but the same one as last time when it is still free:
-    // tailscale serve and the Devices' cookies name it (loopback-security.md).
+    // tailscale serve and the Devices' cookies name it.
     const last = await readLastPort(options.dataDir);
     const reused =
       last !== null &&

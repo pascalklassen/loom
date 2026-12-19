@@ -1,9 +1,8 @@
-// The PATH an app opened from the Linux desktop's menu lacks
-// (docs/decisions/agent-processes.md, plan step 7.4). The desktop session's
-// PATH is not the one the person's shell builds, so a `claude` in
-// ~/.local/bin or under nvm isn't found. At start on Linux, the server asks
-// the login shell for its PATH once, and children get that PATH, then any of
-// the server's own entries it lacks, so nothing that worked before is lost.
+// The PATH an app opened from the Linux desktop's menu lacks. The desktop
+// session's PATH is not the one the person's shell builds, so a `claude` in
+// ~/.local/bin or under nvm isn't found. At start on Linux, the server asks the
+// login shell for its PATH once, and children get that PATH, then any of the
+// server's own entries it lacks, so nothing that worked before is lost.
 
 import { userInfo } from "node:os";
 import { delimiter } from "node:path";

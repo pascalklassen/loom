@@ -1,6 +1,6 @@
-// What Loom keeps of a command's output (plan step 5.5): the last 100 lines,
-// plus earlier lines that look like errors, within 16 KiB. That is what a
-// person reads first when a check fails, and what goes to the agent.
+// What Loom keeps of a command's output: the last 100 lines, plus earlier lines
+// that look like errors, within 16 KiB. That is what a person reads first when
+// a check fails, and what goes to the agent.
 
 export const tailLines = 100;
 export const maxTailBytes = 16 * 1024;

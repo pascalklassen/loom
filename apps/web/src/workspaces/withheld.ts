@@ -1,6 +1,5 @@
 // Why a Workspace action is withheld, in the web app's own words
-// (docs/decisions/workspaces.md: clients read the lifecycle's reason and
-// choose their own words for it).
+// (clients read the lifecycle's reason and choose their own words for it).
 
 import type { WorkspaceRefusal } from "@loom/contract";
 

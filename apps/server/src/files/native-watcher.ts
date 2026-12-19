@@ -1,8 +1,8 @@
-// @parcel/watcher's native binding (docs/decisions/stack-and-tooling.md): the
-// platform's own change events, batched. The server is one bundled file and a
-// native addon can't be bundled, so the build copies the platform's prebuilt
-// binary beside it (vite.config.ts), as it does loom-job. In a source checkout
-// it loads from the platform's package, which @parcel/watcher depends on.
+// @parcel/watcher's native binding: the platform's own change events, batched.
+// The server is one bundled file and a native addon can't be bundled, so the
+// build copies the platform's prebuilt binary beside it (vite.config.ts), as it
+// does loom-job. In a source checkout it loads from the platform's package,
+// which @parcel/watcher depends on.
 //
 // Only the binding is used. @parcel/watcher's JavaScript wrapper adds glob
 // patterns, and Loom ignores plain paths, which the binding takes as they are.

@@ -1,9 +1,9 @@
-// `.worktreeinclude` (docs/decisions/worktrees.md): gitignored files a new
-// Worktree needs but a clean checkout lacks, such as `.env`. Each line is a
-// literal path relative to the repository root. An entry is copied from the
-// main checkout only if it exists there and git ignores it; a tracked file
-// would show up as a change. Entries are copied, never linked, within a budget.
-// Nothing here stops a create: every problem becomes a note.
+// `.worktreeinclude`: gitignored files a new Worktree needs but a clean
+// checkout lacks, such as `.env`. Each line is a literal path relative to the
+// repository root. An entry is copied from the main checkout only if it exists
+// there and git ignores it; a tracked file would show up as a change. Entries
+// are copied, never linked, within a budget. Nothing here stops a create: every
+// problem becomes a note.
 //
 // The user's own files are copied as they are, so this module copies with
 // `copyFile` rather than Loom's atomic write (the `file-writes` ratchet lists

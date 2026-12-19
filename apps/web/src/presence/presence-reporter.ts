@@ -1,9 +1,8 @@
-// Reports this client's presence to the server (docs/decisions/notifications.md,
-// plan step 6.8): whether the page is on screen, how long ago its last input
-// was, and which Sessions it shows. It reports when it starts, when the socket
-// reconnects, when visibility or what it shows changes, at the first input
-// after a quiet spell, and every 30 seconds while on screen. The server
-// decides what that means.
+// Reports this client's presence to the server: whether the page is on screen,
+// how long ago its last input was, and which Sessions it shows. It reports when
+// it starts, when the socket reconnects, when visibility or what it shows
+// changes, at the first input after a quiet spell, and every 30 seconds while
+// on screen. The server decides what that means.
 //
 // The desktop window reads input anywhere on the computer, and the lock, from
 // its host (`system`); a browser counts input in its own page, and so does the

@@ -1,6 +1,4 @@
-// The launch secret, Device cookies, and one-time sign-in codes
-// (docs/decisions/loopback-security.md, "Credentials", "Opening a browser" and
-// "Signing in from another device").
+// The launch secret, Device cookies, and one-time sign-in codes.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { signInLinkTtlMs } from "@loom/contract";

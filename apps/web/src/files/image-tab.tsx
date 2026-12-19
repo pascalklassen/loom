@@ -1,8 +1,7 @@
-// An image tab (docs/decisions/ui-and-editor.md, Image tabs): an image of the
-// place's checkout, loaded from the server's own origin. The file's hash is
-// part of the address, so a file changed on disk shows anew; a deleted one
-// keeps its tab, which says so, as a file tab does. Its zoom is in the tab's
-// params, so a reopened tab shows it as it was left.
+// An image tab: an image of the place's checkout, loaded from the server's own
+// origin. The file's hash is part of the address, so a file changed on disk
+// shows anew; a deleted one keeps its tab, which says so, as a file tab does.
+// Its zoom is in the tab's params, so a reopened tab shows it as it was left.
 
 import type { CheckoutRef } from "@loom/contract";
 import type { PanelProps } from "../workbench/panels.tsx";

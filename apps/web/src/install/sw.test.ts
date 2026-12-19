@@ -1,5 +1,5 @@
-// public/sw.js (plan step 6.7): it listens for push and notification clicks,
-// and never for fetch, so it caches nothing. Run against a stand-in `self`.
+// public/sw.js: it listens for push and notification clicks, and never for
+// fetch, so it caches nothing. Run against a stand-in `self`.
 
 import { expect, test, vi } from "vitest";
 import source from "../../public/sw.js?raw";

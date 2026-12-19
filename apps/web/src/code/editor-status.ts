@@ -1,9 +1,8 @@
-// What the status bar says about an open file's editor (Relay; plan step
-// 8.2's status bar): the cursor's line and column, the indentation, the
-// encoding and the language. The cursor moves with every key, so this is a
-// keyed store read through useSyncExternalStore (docs/decisions/
-// frontend-state.md, "Hot data"): a write to one editor's key wakes only that
-// key's readers. The key is the editor's model path.
+// What the status bar says about an open file's editor, as Relay's does: the
+// cursor's line and column, the indentation, the encoding and the language.
+// The cursor moves with every key, so this is a keyed store read through
+// useSyncExternalStore: a write to one editor's key wakes only that key's
+// readers. The key is the editor's model path.
 
 import type { editor } from "monaco-editor";
 import { useEffect, useSyncExternalStore } from "react";

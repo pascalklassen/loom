@@ -1,6 +1,5 @@
-// Every rule in docs/decisions/notifications.md (plan step 6.9), against a
-// stand-in push service: real encrypted pushes, decrypted as a phone would.
-// Presence, Sessions and Devices are stand-ins the test moves by hand.
+// Every rule the Notifier follows, against a stand-in push service: real
+// encrypted pushes, decrypted as a phone would. Presence, Sessions and Devices are stand-ins the test moves by hand.
 
 import type { PushSubscription, Session, WaitingPoint } from "@loom/contract";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";

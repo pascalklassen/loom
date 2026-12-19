@@ -1,10 +1,9 @@
-// The workbench below `md` (plan step 8.17, docs/STYLEGUIDE.md, Small
-// screens): no docking, one panel at a time, and a switcher at the bottom
-// between Workspaces, Files, Changes, Agent and the active tab. The URL says
-// which shows (docs/decisions/frontend-state.md): the panel `?panel=` names,
-// else the active tab, else the place's Agent panel, or the workspace tree
-// with nothing chosen. Nothing drags; menus do what drags do. The layout the
-// server keeps for a Workspace is left alone, for a wide screen.
+// The workbench below `md` (docs/STYLEGUIDE.md, Small screens): no docking, one
+// panel at a time, and a switcher at the bottom between Workspaces, Files,
+// Changes, Agent and the active tab. The URL says which shows: the panel
+// `?panel=` names, else the active tab, else the place's Agent panel, or the
+// workspace tree with nothing chosen. Nothing drags; menus do what drags do.
+// The layout the server keeps for a Workspace is left alone, for a wide screen.
 
 import type { PanelParams } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";

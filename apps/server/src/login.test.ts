@@ -1,4 +1,4 @@
-// "Open in browser" (loopback-security.md): one-time login codes.
+// "Open in browser": one-time login codes.
 
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { Credentials } from "./credentials.ts";
@@ -27,7 +27,7 @@ test("a code from the host signs a browser in, once", async () => {
   const first = await exchange(code);
   expect(first.status).toBe(204);
   const cookie = String(first.headers["set-cookie"]);
-  // A Device's own token, never the launch secret (loopback-security.md).
+  // A Device's own token, never the launch secret.
   expect(cookie).toMatch(new RegExp(`^loom_session_${server.port}=[\\w-]{43};`));
   expect(cookie).not.toContain(server.secret);
   expect(cookie).toMatch(/HttpOnly/);

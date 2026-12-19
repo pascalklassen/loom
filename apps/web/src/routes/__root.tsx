@@ -3,6 +3,7 @@ import { Toaster } from "@loom/ui/components/sonner";
 import { createRootRouteWithContext, Link, Outlet } from "@tanstack/react-router";
 import { CommandPalette } from "../palette/command-palette.tsx";
 import { TabPage } from "../workbench/tab-page.tsx";
+import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Root,
@@ -15,6 +16,7 @@ function Root() {
       <Outlet />
       <CommandPalette />
       <Toaster />
+      <NewWorkspaceReady />
     </>
   );
 }

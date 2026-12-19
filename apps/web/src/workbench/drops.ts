@@ -1,7 +1,7 @@
-// One native drag system (docs/decisions/ui-and-editor.md, The workbench):
-// drags carry Loom's own data types, and a drop target takes only those (and
-// OS files), never bare `text/plain`. dockview moves its own tabs and groups;
-// what it doesn't own reaches the layout through `dropHandlers`.
+// One native drag system: drags carry Loom's own data types, and a drop target
+// takes only those (and OS files), never bare `text/plain`. dockview moves its
+// own tabs and groups; what it doesn't own reaches the layout through
+// `dropHandlers`.
 
 import type {
   DockviewApi,
@@ -53,8 +53,9 @@ export function markPathDrag(event: DragEvent, path: string): void {
  */
 export type DropHandler = (api: DockviewApi, value: string, drop: DockviewDidDropEvent) => void;
 export const dropHandlers: Partial<Record<string, DropHandler>> = {
-  // A file from the tree (plan step 8.14) opens where it was dropped, as a kept tab: on a
-  // group's edge in a new group there, on its centre or its tab strip in that group.
+  // A file from the tree opens where it was dropped, as a kept tab: on a
+  // group's edge in a new group there, on its centre or its tab strip in that
+  // group.
   [loomPathType]: (api, path, drop) => openDropped(api, fileTabOf(path), drop),
 };
 

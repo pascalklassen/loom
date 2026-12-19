@@ -1,6 +1,6 @@
-// The `loom` command's read commands, and `loom link` (plan step 6.5). Each
-// asks the server through existing procedures and prints the answer: as text,
-// or with --json as the procedure gave it. No command holds domain logic.
+// The `loom` command's read commands, and `loom link`. Each asks the server
+// through existing procedures and prints the answer: as text, or with --json as
+// the procedure gave it. No command holds domain logic.
 
 import {
   midTurn,

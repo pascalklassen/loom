@@ -1,5 +1,5 @@
 // Live streams: the shape every subscription sends, and the client loop that
-// follows one across reconnects (docs/decisions/one-wire.md, "Transport").
+// follows one across reconnects.
 //
 // A subscription sends a snapshot first, then deltas. Each event names the
 // stream instance it came from and carries a sequence number. A client that

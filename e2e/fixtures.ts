@@ -1,10 +1,10 @@
 // Launches the built desktop app with its own profile, and makes the git
 // repositories journeys add as Projects.
 //
-// A journey written against `ui` also runs against a Loom with no window (plan
-// step 6.6): LOOM_E2E_SIGN_IN names a sign-in link from `loom link`, and `ui`
-// is then a Chromium tab signed in through it. LOOM_E2E_PROJECTS names a
-// folder that Loom sees at the same path, where `repo` makes repositories.
+// A journey written against `ui` also runs against a Loom with no window:
+// LOOM_E2E_SIGN_IN names a sign-in link from `loom link`, and `ui` is then a
+// Chromium tab signed in through it. LOOM_E2E_PROJECTS names a folder that Loom
+// sees at the same path, where `repo` makes repositories.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -102,7 +102,7 @@ export function launchApp(
   { agent = "fake" }: { agent?: "fake" | "claude" } = {},
 ): Promise<ElectronApplication> {
   // LOOM_E2E_APP names an installed Loom.exe: the journeys then run against
-  // the installed build instead of the source checkout's (plan step 5.9).
+  // the installed build instead of the source checkout's.
   const installed = process.env.LOOM_E2E_APP;
   return _electron.launch({
     executablePath: installed ?? electronPath(),
@@ -235,14 +235,16 @@ export async function startChat(page: Page, projectName: string, text: string): 
   await page.waitForURL((url) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("thread") ?? ""));
 }
 
-/** Starts a workspace from the workspace tree with its first message, and waits for it to open. */
+/**
+ * Starts a workspace from the workspace tree with its first message, its
+ * title, and waits for it to open.
+ */
 export async function startWorkspace(page: Page, projectName: string, text: string): Promise<void> {
   const tree = await workspaceTree(page);
   await tree.getByRole("button", { name: `New Workspace in ${projectName}`, exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: `New Workspace in ${projectName}` });
-  const form = dialog.getByRole("form", { name: "Start a Workspace" });
-  await form.getByRole("textbox", { name: "Message" }).fill(text);
-  await form.getByRole("button", { name: "Send" }).click();
+  const dialog = page.getByRole("dialog", { name: "New Workspace" });
+  await dialog.getByRole("textbox", { name: "First message" }).fill(text);
+  await dialog.getByRole("button", { name: /^Create/ }).click();
   // The workbench may name the active tab after it in the URL.
   await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}(\?|$)/);
   await dialog.waitFor({ state: "hidden" });

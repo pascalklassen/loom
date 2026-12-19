@@ -1,7 +1,6 @@
 // Finds the running Loom server through `server.json` in its data folder and
-// makes a client for it, signed in with the owner token there
-// (docs/decisions/loopback-security.md, "Credentials"). Calls go over HTTP
-// with `Authorization: Bearer`; the server's guards let a bearer caller
+// makes a client for it, signed in with the owner token there. Calls go over
+// HTTP with `Authorization: Bearer`; the server's guards let a bearer caller
 // without a cookie skip the Origin check.
 
 import { readFile } from "node:fs/promises";
@@ -79,8 +78,8 @@ export async function connect(dataDir: string): Promise<Connection> {
 }
 
 /**
- * The first event of a live subscription, which is always its snapshot
- * (docs/decisions/one-wire.md, "Transport"); the stream is then closed.
+ * The first event of a live subscription, which is always its snapshot; the
+ * stream is then closed.
  */
 export async function snapshotOf<T>(
   stream: Promise<AsyncIterator<{ type: string; data: unknown }>>,

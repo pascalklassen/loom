@@ -1,7 +1,7 @@
-// A tab's draft (plan phase 8, editing): a dot marks a file tab whose file
-// has unsaved edits, and a screen reader hears "Unsaved changes" with the
-// tab (its description, set in `tab.tsx`). dockview closes a focused tab on Delete itself; with a draft, the
-// close asks first (`close-tabs.tsx`).
+// A tab's draft: a dot marks a file tab whose file has unsaved edits,
+// and a screen reader hears "Unsaved changes" with the tab (its description,
+// set in `tab.tsx`). dockview closes a focused tab on Delete itself; with a
+// draft, the close asks first (`close-tabs.tsx`).
 
 import type { PanelParams } from "@loom/contract";
 import type { IDockviewPanel } from "dockview-react";

@@ -1,8 +1,7 @@
-// What the person has typed into a composer and not sent (docs/decisions/
-// frontend-state.md, "Local UI"): its words, per Chat, kept while they move
-// around, with the context chips added to it (docs/decisions/ui-and-editor.md,
-// Context chips). Not a Draft, which is a file's unsaved edits (GLOSSARY.md).
-// `new:<projectId>` holds a Project's next Chat.
+// What the person has typed into a composer and not sent: its words, per Chat,
+// kept while they move around, with the context chips added to it. Not a Draft,
+// which is a file's unsaved edits (GLOSSARY.md). `new:<projectId>` holds a
+// Project's next Chat.
 
 import { create } from "zustand";
 import { chipKey, type ContextChip } from "./context-chips.ts";

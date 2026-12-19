@@ -1,6 +1,5 @@
-// Settings, live from the server (plan step 3.6). Reads go through Query; a
-// change is a mutation that shows at once and rolls back if the server
-// refuses it (docs/decisions/frontend-state.md).
+// Settings, live from the server. Reads go through Query; a change is a
+// mutation that shows at once and rolls back if the server refuses it.
 
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQuery, type QueryClient } from "@tanstack/react-query";

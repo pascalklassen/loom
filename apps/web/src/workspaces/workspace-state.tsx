@@ -1,5 +1,5 @@
 // A workspace's state in words and as an icon. Once the Session exists, the
-// Session's state says how the agent is doing (docs/decisions/workspaces.md).
+// Session's state says how the agent is doing.
 
 import type { Session, Workspace } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";

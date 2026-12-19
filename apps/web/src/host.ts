@@ -1,6 +1,5 @@
-// What the page's host offers beyond a browser tab (docs/decisions/
-// one-wire.md, "capabilities"). The desktop preload sets `window.loomHost`; in
-// a browser it is missing and every capability is absent.
+// What the page's host offers beyond a browser tab. The desktop preload sets
+// `window.loomHost`; in a browser it is missing and every capability is absent.
 
 export type Capability = "folderPicker" | "systemPresence" | "filePaths";
 

@@ -1,6 +1,6 @@
-// What a workspace changed (plan step 5.4): its Worktree against the commit where
-// it forked from the base branch. Commits, uncommitted edits and new files all
-// count, since an agent's work is usually not committed yet.
+// What a workspace changed: its Worktree against the commit where it forked
+// from the base branch. Commits, uncommitted edits and new files all count,
+// since an agent's work is usually not committed yet.
 
 import type { ChangedFile, FileDiff, ReviewNote } from "@loom/contract";
 import {
@@ -16,8 +16,8 @@ const git = (cwd: string, args: string[], input?: string) =>
   runGitIn(cwd, args, input === undefined ? {} : { input });
 
 /** The commit the Worktree's work starts from: where it forked from the base branch. */
-export async function forkPoint(worktreePath: string, baseBranch: string): Promise<string> {
-  const { stdout } = await git(worktreePath, ["merge-base", `refs/heads/${baseBranch}`, "HEAD"]);
+export async function forkPoint(worktreePath: string, baseRef: string): Promise<string> {
+  const { stdout } = await git(worktreePath, ["merge-base", baseRef, "HEAD"]);
   return stdout.trim();
 }
 

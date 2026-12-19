@@ -1,6 +1,5 @@
 // The Agent SDK's `spawnClaudeCodeProcess` hook: Claude Code starts as the root
-// of a process tree, so stopping a Session ends everything it started
-// (docs/decisions/agent-processes.md).
+// of a process tree, so stopping a Session ends everything it started.
 
 import type { SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import type { ProcessTree, TreeProcess } from "../../processes/process-tree.ts";

@@ -1,6 +1,6 @@
-// Phase 5 journey, in the workbench (plan step 8.18): the first run points at
-// the Doctor tab, which starts with "Before you start" and shows each check
-// passing or failing with a fix.
+// Doctor journey, in the workbench: the first run points at the Doctor tab,
+// which starts with "Before you start" and shows each check passing or failing
+// with a fix.
 
 import { expect, test } from "./fixtures.ts";
 

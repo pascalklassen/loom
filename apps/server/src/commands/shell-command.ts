@@ -1,6 +1,6 @@
 // Runs a command the person typed (a Project's setup or check command) in the
-// platform shell, as a process tree (docs/decisions/worktrees.md). Output is
-// handed over as it arrives, stdout and stderr interleaved as printed.
+// platform shell, as a process tree. Output is handed over as it arrives,
+// stdout and stderr interleaved as printed.
 //
 // On Windows the command goes into a `.cmd` file that `cmd.exe` runs. Passing
 // it as an argument instead would put it through two quoting schemes, the

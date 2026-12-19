@@ -12,12 +12,11 @@ import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-q
 import { layoutQueryKey } from "./layout-query.ts";
 import { panelId, panelTitle } from "./panel-kinds.ts";
 
-// Image and markdown tabs in the whole workbench (docs/decisions/
-// ui-and-editor.md, Image tabs and Markdown tabs): a tree click opens an
-// image in an image tab and markdown rendered; the markdown tab turns to its
-// source in Monaco, which edits into a draft like any file; a link in it
-// opens the file it names; and a stored layout reopens both kinds as they
-// were. Images come from a bundled sample (`.storybook/preview.tsx`).
+// Image and markdown tabs in the whole workbench: a tree click opens an image
+// in an image tab and markdown rendered; the markdown tab turns to its source
+// in Monaco, which edits into a draft like any file; a link in it opens the
+// file it names; and a stored layout reopens both kinds as they were. Images
+// come from a bundled sample (`.storybook/preview.tsx`).
 
 const thread = sampleSessions[1]!;
 
@@ -37,6 +36,7 @@ const workspace: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 1,
   updatedAt: 1,

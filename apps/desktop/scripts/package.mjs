@@ -1,6 +1,5 @@
-// Packages the desktop app for the platform it runs on
-// (docs/decisions/stack-and-tooling.md, "Packaging"): an NSIS installer for
-// Windows x64 (plan step 5.8), a deb for Linux x64 (plan step 7.5).
+// Packages the desktop app for the platform it runs on: an NSIS installer for
+// Windows x64, a deb for Linux x64.
 //
 //   pnpm package [--version <x.y.z>] [--no-build]
 //
@@ -10,11 +9,11 @@
 // The server's build (with loom-job, the file watcher's native binary and the
 // migrations) and the web build go beside the archive as extra resources,
 // never inside it: no system can start a program, or load an addon, from
-// inside an asar archive. The `loom` command goes there too
-// (plan step 6.4): its bundle in resources/cli, and its launcher in
-// resources/bin. On Windows that is loom.cmd, which the installer puts on the
-// user's PATH (apps/desktop/installer/loom.nsh); on Linux it is `loom`, which
-// the deb links from /usr/bin/loom (apps/desktop/installer/deb-*.sh).
+// inside an asar archive. The `loom` command goes there too: its bundle in
+// resources/cli, and its launcher in resources/bin. On Windows that is
+// loom.cmd, which the installer puts on the user's PATH
+// (apps/desktop/installer/loom.nsh); on Linux it is `loom`, which the deb links
+// from /usr/bin/loom (apps/desktop/installer/deb-*.sh).
 //
 // Output: apps/desktop/release/, with the installer and the file
 // electron-updater reads: on Windows the NSIS installer, its blockmap and

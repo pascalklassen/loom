@@ -1,8 +1,7 @@
-// Builds native/loom-job, the launcher every child Loom starts runs under
-// (docs/decisions/agent-processes.md). The server's Vite build copies it next
-// to the bundle; the server's tests use it where cargo leaves it. Cargo
-// rebuilds only what changed, so a second call is quick. Windows and Linux
-// only: elsewhere there is nothing to build.
+// Builds native/loom-job, the launcher every child Loom starts runs under. The
+// server's Vite build copies it next to the bundle; the server's tests use it
+// where cargo leaves it. Cargo rebuilds only what changed, so a second call is
+// quick. Windows and Linux only: elsewhere there is nothing to build.
 //
 // LOOM_JOB_PREBUILT names a launcher built elsewhere (the Docker image's Rust
 // stage), which is used as it is, without cargo.

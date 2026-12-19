@@ -1,8 +1,7 @@
-// The `loom` command (plan steps 6.4 and 6.5). The installed app runs it as
-// `loom` through resources/bin/loom.cmd, which starts Loom's own binary as
-// Node. It holds no domain logic: `serve` starts the server, and the other
-// commands are clients of its HTTP API, found through `server.json` in the
-// data folder.
+// The `loom` command. The installed app runs it as `loom` through
+// resources/bin/loom.cmd, which starts Loom's own binary as Node. It holds no
+// domain logic: `serve` starts the server, and the other commands are clients
+// of its HTTP API, found through `server.json` in the data folder.
 
 import { parseArgs } from "node:util";
 import { ORPCError } from "@orpc/client";

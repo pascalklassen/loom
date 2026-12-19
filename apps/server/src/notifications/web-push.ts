@@ -1,4 +1,4 @@
-// Web Push, on node:crypto alone (plan step 6.9, docs/decisions/notifications.md):
+// Web Push, on node:crypto alone:
 //
 // - the payload is encrypted to the browser's subscription (RFC 8291, with
 //   RFC 8188's aes128gcm), so the push service carries it unread;

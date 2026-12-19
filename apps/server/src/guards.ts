@@ -1,6 +1,5 @@
-// The checks every request and WebSocket upgrade passes before routing
-// (docs/decisions/loopback-security.md, "Listener"): Host, then Origin, then
-// the credential.
+// The checks every request and WebSocket upgrade passes before routing: Host,
+// then Origin, then the credential.
 
 import type { MiddlewareHandler } from "hono";
 import type { Credentials } from "./credentials.ts";

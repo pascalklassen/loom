@@ -1,6 +1,6 @@
-// A QR code for a link a phone should open, such as a sign-in link (plan step
-// 6.2). Dark modules on a light ground in both themes, with the standard
-// four-module quiet zone, drawn as one path so it scales crisply.
+// A QR code for a link a phone should open, such as a sign-in link. Dark
+// modules on a light ground in both themes, with the standard four-module quiet
+// zone, drawn as one path so it scales crisply.
 
 import { encode } from "uqr";
 import { cn } from "@loom/ui/lib/class-names";

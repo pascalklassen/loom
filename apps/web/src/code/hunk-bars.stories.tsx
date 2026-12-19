@@ -3,9 +3,9 @@ import preview from "../../.storybook/preview.tsx";
 import { monacoReady } from "./monaco.ts";
 import { ReviewDiff } from "./review-diff.tsx";
 
-// The hunk bars (plan step 8.10): a band above each hunk of a diff, with
-// the hunk's header and one button. They live inside ReviewDiff's editor, so
-// each story draws one through it.
+// The hunk bars: a band above each hunk of a diff, with the hunk's header and
+// one button. They live inside ReviewDiff's editor, so each story draws one
+// through it.
 
 const original = ["one", "two", "three", "four", "five", "six", ""].join("\n");
 

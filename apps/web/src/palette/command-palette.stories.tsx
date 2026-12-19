@@ -37,6 +37,7 @@ const workspace: Workspace = {
   setup: null,
   check: null,
   landing: null,
+  source: null,
   lastError: null,
   createdAt: 1,
   updatedAt: 1,
@@ -239,10 +240,28 @@ export const StartingAWorkspace = meta.story({
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
     const dialog = await openPalette(canvasElement);
-    await userEvent.click(within(dialog).getByRole("option", { name: "New Workspace" }));
+    await userEvent.click(within(dialog).getByRole("option", { name: /^New Workspace/ }));
+    const opened = await body.findByRole("dialog", { name: "New Workspace" });
     await expect(
-      await body.findByRole("dialog", { name: "New Workspace in loom-reimagined" }),
+      within(opened).getByRole("button", { name: "Project: loom-reimagined" }),
     ).toBeVisible();
+  },
+});
+
+/** `#12` typed into the palette offers a Workspace made from it, with `#12` already searched for. */
+export const StartingAWorkspaceFromAnIssue = meta.story({
+  ...appAt(at),
+  beforeEach: atTheWorkspace,
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const dialog = await openPalette(canvasElement);
+    await userEvent.keyboard("#12");
+    await expect(within(dialog).getByRole("combobox")).toHaveValue("#12");
+    await userEvent.click(
+      await within(dialog).findByRole("option", { name: "New Workspace from #12" }),
+    );
+    const opened = await body.findByRole("dialog", { name: "New Workspace" });
+    await expect(within(opened).getByRole("textbox", { name: "Create from" })).toHaveValue("#12");
   },
 });
 

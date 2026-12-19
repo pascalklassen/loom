@@ -1,7 +1,7 @@
-// The commit box at the foot of the Changes panel (plan step 8.11): a message,
-// Draft message (one model call on the staged diff), and Commit staged, which
-// commits what is staged onto the Workspace branch. Ctrl Enter commits too.
-// When committing is withheld, the box says why.
+// The commit box at the foot of the Changes panel: a message, Draft message
+// (one model call on the staged diff), and Commit staged, which commits what is
+// staged onto the Workspace branch. Ctrl Enter commits too. When committing is
+// withheld, the box says why.
 
 import type { GitStatus, Workspace, WorkspaceRefusal } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";

@@ -1,5 +1,5 @@
-// `loom serve` (plan step 6.4) from source: it runs the server entry with no
-// host, prints a sign-in link that works, and serves the web build.
+// `loom serve` from source: it runs the server entry with no host, prints a
+// sign-in link that works, and serves the web build.
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -3,10 +3,9 @@ import preview from "../../.storybook/preview.tsx";
 import { TabOpenerContext } from "../workbench/tab-opener.ts";
 import { MarkdownDocument } from "./markdown-document.tsx";
 
-// A markdown file rendered, as a markdown tab opens it (docs/decisions/
-// ui-and-editor.md, Markdown tabs): a link to another file of the checkout
-// opens it in a tab, an image of the checkout loads from the image source,
-// and an image from elsewhere isn't loaded.
+// A markdown file rendered, as a markdown tab opens it: a link to another file
+// of the checkout opens it in a tab, an image of the checkout loads from the
+// image source, and an image from elsewhere isn't loaded.
 
 const openTab = fn();
 

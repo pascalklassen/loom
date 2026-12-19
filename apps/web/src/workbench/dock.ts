@@ -1,7 +1,6 @@
 // What the workbench does to dockview: the default layout, opening a panel,
 // and showing or hiding an area. dockview owns groups, splits and the JSON;
-// Loom decides where each kind of panel goes (docs/decisions/ui-and-editor.md,
-// The workbench).
+// Loom decides where each kind of panel goes.
 
 import type { PanelKind, PanelParams } from "@loom/contract";
 import type {

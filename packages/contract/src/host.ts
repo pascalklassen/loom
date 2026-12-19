@@ -26,15 +26,15 @@ export const hostToServer = z.discriminatedUnion("type", [
   /** Asks whether work is under way, before an update restarts the app. */
   z.object({ type: z.literal("busy"), requestId: z.string() }),
   /** Asks for the person's GitHub token, for the updater to read the private
-   * releases (docs/decisions/stack-and-tooling.md, "Packaging"). */
+   * releases. */
   z.object({ type: z.literal("github-token"), requestId: z.string() }),
 ]);
 export type HostToServer = z.infer<typeof hostToServer>;
 
 /**
- * `server.json` in the data folder (docs/decisions/loopback-security.md,
- * "Credentials"): the server that holds the folder. The server writes it; the
- * `loom` command reads it to find the server and its owner token.
+ * `server.json` in the data folder: the server that holds the folder. The
+ * server writes it; the `loom` command reads it to find the server and its
+ * owner token.
  */
 export const serverFile = z.object({
   pid: z.int().positive(),

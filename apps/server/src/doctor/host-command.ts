@@ -1,6 +1,5 @@
-// Runs a short command on the host for the Doctor (plan step 5.7): `claude`,
-// `reg`, PowerShell. As every child, it runs as a process tree; it is ended
-// after its timeout.
+// Runs a short command on the host for the Doctor: `claude`, `reg`, PowerShell.
+// As every child, it runs as a process tree; it is ended after its timeout.
 
 import { text } from "node:stream/consumers";
 import { checkClaudeVersion } from "../agents/claude/claude-cli.ts";

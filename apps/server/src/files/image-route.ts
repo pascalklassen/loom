@@ -1,7 +1,6 @@
-// `GET /files/image`: an image tab's bytes (plan phase 8, image tabs), from the
-// server's own origin so the page's CSP stays at `img-src 'self'`
-// (docs/decisions/loopback-security.md, CSP widenings). The guards in front
-// of every route have already checked the Host and the credential.
+// `GET /files/image`: an image tab's bytes, from the server's own origin so the
+// page's CSP stays at `img-src 'self'`. The guards in front of every route have
+// already checked the Host and the credential.
 
 import { createHash } from "node:crypto";
 import { shownImageTypeOf, type CheckoutRef } from "@loom/contract";

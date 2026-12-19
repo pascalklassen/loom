@@ -1,7 +1,7 @@
--- Waiting points (plan step 4.6): where a Session waits for the person. The
--- first answer wins by compare-and-set on `state` ('open' to 'answered'); a
--- withdrawn point ('withdrawn') can no longer be answered. `point` and
--- `answer` are the contract's shapes as JSON.
+-- Waiting points: where a Session waits for the person. The first answer wins
+-- by compare-and-set on `state` ('open' to 'answered'); a withdrawn point
+-- ('withdrawn') can no longer be answered. `point` and `answer` are the
+-- contract's shapes as JSON.
 CREATE TABLE waiting_points (
   session_id TEXT NOT NULL,
   id TEXT NOT NULL,

@@ -1,9 +1,8 @@
 // A bar above each hunk of a diff, with Loom's own button on it, such as
-// Stage hunk (plan step 8.10, docs/decisions/ui-and-editor.md): the hunks are
-// the diff editor's line changes. A view zone makes room for the bar in each
-// side's text, and the button sits in an overlay widget that follows the zone,
-// because Monaco hides its view zones from assistive technology and a button
-// there couldn't be reached.
+// Stage hunk: the hunks are the diff editor's line changes. A view zone makes
+// room for the bar in each side's text, and the button sits in an overlay
+// widget that follows the zone, because Monaco hides its view zones from
+// assistive technology and a button there couldn't be reached.
 
 import type { DiffHunk } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";

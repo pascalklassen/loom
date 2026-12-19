@@ -1,11 +1,10 @@
-// The golden journey (plan steps 5.9 and 8.18): one change from a prompt to the
-// base branch, in the workbench, with the fake agent. Add a Project, start a
-// Workspace from the workspace tree, the agent writes a file, open it from the
-// Files panel, edit it and save it, stage its hunk in its diff and commit it,
-// the check passes, land: the base branch gains exactly one squash commit.
-// The release workflow runs it against the installed build, and a red run
-// stops the release. CI also runs it in a browser against the Docker image
-// (plan step 6.6; see `ui` in fixtures.ts).
+// The golden journey: one change from a prompt to the base branch, in the
+// workbench, with the fake agent. Add a Project, start a Workspace from the
+// workspace tree, the agent writes a file, open it from the Files panel, edit
+// it and save it, stage its hunk in its diff and commit it, the check passes,
+// land: the base branch gains exactly one squash commit. The release workflow
+// runs it against the installed build, and a red run stops the release. CI also
+// runs it in a browser against the Docker image (see `ui` in fixtures.ts).
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -276,17 +276,19 @@ export const GitHubUnavailable = meta.story({
 
 /** A URL of another Project's repository offers to switch to it, keeping what was typed. */
 export const AnotherProjectsUrl = meta.story({
-  beforeEach: withData({ query: "https://github.com/pascalklassen/loom-docs/issues/3" }, (queryClient) =>
-    seedSearch(
-      queryClient,
-      { query: "https://github.com/pascalklassen/loom-docs/issues/3", among: "all" },
-      {
-        items: [],
-        branches: [],
-        githubError: null,
-        elsewhere: { repo: "pascalklassen/loom-docs", projectId: "docs" },
-      },
-    ),
+  beforeEach: withData(
+    { query: "https://github.com/pascalklassen/loom-docs/issues/3" },
+    (queryClient) =>
+      seedSearch(
+        queryClient,
+        { query: "https://github.com/pascalklassen/loom-docs/issues/3", among: "all" },
+        {
+          items: [],
+          branches: [],
+          githubError: null,
+          elsewhere: { repo: "pascalklassen/loom-docs", projectId: "docs" },
+        },
+      ),
   ),
   play: async ({ canvasElement, userEvent, args }) => {
     const dialog = await dialogIn(canvasElement);

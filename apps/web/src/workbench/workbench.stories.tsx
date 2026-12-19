@@ -507,9 +507,7 @@ export const ManagingProjects = meta.story({
     await expect(
       within(projects).getByRole("button", { name: "Move loom-docs down" }),
     ).toBeDisabled();
-    await expect(
-      within(projects).getByRole("button", { name: "Remove loom-docs" }),
-    ).toBeEnabled();
+    await expect(within(projects).getByRole("button", { name: "Remove loom-docs" })).toBeEnabled();
   },
 });
 

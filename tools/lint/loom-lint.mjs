@@ -5,8 +5,11 @@
 const handWrittenChord =
   /\b(?:Ctrl|Control|Cmd|Command|Alt|Option|Opt|Shift|Meta|Mod)\s*\+\s*\S|[⌘⌥⇧⌃]/;
 
-/** Functions that take a chord and show it as the platform writes it. */
-const chordFormatters = new Set(["formatChord"]);
+/**
+ * Functions that take a chord and show it as the platform writes it, or name
+ * it as the platform's keys for `aria-keyshortcuts`.
+ */
+const chordFormatters = new Set(["formatChord", "ariaShortcut"]);
 
 /**
  * The little of an ESTree node these rules read.

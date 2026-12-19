@@ -212,6 +212,8 @@ export const createFromQuery = z.object({
 export type CreateFromQuery = z.infer<typeof createFromQuery>;
 
 export const sourceItem = workspaceSource.extend({
+  /** A PR's head branch, which its Workspace works on; null for an issue. */
+  headBranch: z.string().nullable(),
   /** A PR from another repository: a Workspace can't be made from it yet. */
   fromFork: z.boolean(),
   /** An open Workspace already made from it. */
@@ -234,14 +236,27 @@ export const branchItem = z.object({
 });
 export type BranchItem = z.infer<typeof branchItem>;
 
+/** Why gh couldn't search GitHub, so the dialog can say it in plain words. */
+export const githubFailure = z.enum([
+  /** gh isn't installed, or isn't on the server's PATH. */
+  "no-gh",
+  /** gh isn't signed in to GitHub: `gh auth login` mends it. */
+  "signed-out",
+  /** GitHub couldn't be reached: offline, or GitHub is down. */
+  "unreachable",
+  /** Anything else gh refused. */
+  "failed",
+]);
+export type GithubFailure = z.infer<typeof githubFailure>;
+
 export const createFromResults = z.object({
   /** Open issues and PRs, newest first; or the one a number or URL names. */
   items: z.array(sourceItem),
   branches: z.array(branchItem),
   /** A URL of another repository: the Project that holds it, if any. */
   elsewhere: z.object({ repo: z.string(), projectId: projectId.nullable() }).nullable(),
-  /** Why GitHub couldn't be searched, in words for the person. */
-  githubError: z.string().nullable(),
+  /** Why GitHub couldn't be searched; null when it could. */
+  githubError: githubFailure.nullable(),
 });
 export type CreateFromResults = z.infer<typeof createFromResults>;
 

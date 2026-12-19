@@ -14,8 +14,9 @@
 //   issue view <number> --json <fields>
 //   repo view --json nameWithOwner
 //
-// The state file holds the PRs as a list, or `{ prs, issues, repo }`: open
-// issues, and the repository's `owner/name` (loom/shop when absent).
+// The state file holds the PRs as a list, or `{ prs, issues, repo, failWith }`:
+// open issues, the repository's `owner/name` (loom/shop when absent), and what
+// every call prints to stderr as it fails, as a gh signed out or offline does.
 
 import { existsSync, readFileSync } from "node:fs";
 import { writeFileAtomic } from "../atomic-file.ts";
@@ -32,6 +33,7 @@ interface State {
   prs: PullRequest[];
   issues?: Issue[];
   repo?: string;
+  failWith?: string;
 }
 
 interface PullRequest {
@@ -51,6 +53,7 @@ const statePath = process.env.LOOM_FAKE_GH_STATE;
 if (!statePath) fail("LOOM_FAKE_GH_STATE isn't set");
 const stored: unknown = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : [];
 const state: State = Array.isArray(stored) ? { prs: stored as PullRequest[] } : (stored as State);
+if (state.failWith) fail(state.failWith);
 const prs = state.prs;
 const save = () =>
   writeFileAtomic(statePath, JSON.stringify(Array.isArray(stored) ? prs : state, null, 2));

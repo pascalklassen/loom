@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { CodeSpans } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
 
 export function useDoctorReport() {
@@ -118,7 +119,11 @@ function CheckRow({
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-row font-medium">{check.title}</span>
         <span className="text-row break-words text-muted-foreground">{check.detail}</span>
-        {check.fix && <span className="text-row break-words">{check.fix}</span>}
+        {check.fix && (
+          <span className="text-row break-words">
+            <CodeSpans text={check.fix} />
+          </span>
+        )}
       </div>
       {check.action === "add-defender-exclusion" && (
         <Button size="sm" disabled={fixing} onClick={onFix}>

@@ -36,3 +36,17 @@ export const Invalid = meta.story({
 });
 
 export const Disabled = meta.story({ args: { disabled: true, placeholder: "Disabled" } });
+
+/** New Workspace's branch field: a branch typed is set in mono. */
+export const Branch = meta.story({
+  args: {
+    variant: "branch",
+    "aria-label": "Branch",
+    defaultValue: "pascalklassen/login-tests",
+  },
+  play: async ({ canvas }) => {
+    const input = canvas.getByRole("textbox", { name: "Branch" });
+    await expect(input).toHaveValue("pascalklassen/login-tests");
+    await expect(getComputedStyle(input).fontFamily).toMatch(/mono/i);
+  },
+});

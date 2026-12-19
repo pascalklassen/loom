@@ -12,6 +12,7 @@ import { Play, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { NewThreadComposer } from "../chats/composer.tsx";
 import { useWorkspaceSession } from "../chats/sessions-query.ts";
+import { CodeSpans } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
 import { OutputLog } from "../workspaces/output-log.tsx";
 import { WorkspaceStateIcon, workspaceStateLabel } from "../workspaces/workspace-state.tsx";
@@ -128,7 +129,7 @@ function SetupPanel({
       <p className="text-row text-muted-foreground">{stageNote(workspace)}</p>
       {workspace.lastError && (
         <p role="alert" className="text-row text-destructive">
-          {workspace.lastError}
+          <CodeSpans text={workspace.lastError} />
         </p>
       )}
       {canRetry && (

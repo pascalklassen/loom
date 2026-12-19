@@ -8,7 +8,7 @@ import { openStores, type Stores } from "../db/stores.ts";
 import { runGit } from "../git/git-runner.ts";
 import { Projects } from "../projects/projects.ts";
 import { makeRepo } from "../testing/git-repo.ts";
-import { CreateFromSearch } from "./create-from-search.ts";
+import { CreateFromSearch, pullRequestBranches } from "./create-from-search.ts";
 
 // Each test runs the fake gh, a Node process, a few times.
 vi.setConfig({ testTimeout: 30_000 });
@@ -121,6 +121,7 @@ test("words find open issues and PRs, newest first, each saying who holds it", a
       number: 15,
       title: "Login from a fork",
       url: url("pull", 15),
+      headBranch: "theirs",
       fromFork: true,
       workspaceId: null,
     },
@@ -129,6 +130,7 @@ test("words find open issues and PRs, newest first, each saying who holds it", a
       number: 14,
       title: "Fix the login",
       url: url("pull", 14),
+      headBranch: "fix-login",
       fromFork: false,
       workspaceId: null,
     },
@@ -137,6 +139,7 @@ test("words find open issues and PRs, newest first, each saying who holds it", a
       number: 12,
       title: "Login fails on Safari",
       url: url("issues", 12),
+      headBranch: null,
       fromFork: false,
       workspaceId: open[0]!.id,
     },
@@ -151,8 +154,46 @@ test("#13, a bare number or a URL names the one item", async () => {
     expect(found.branches).toEqual([]);
   }
   const pr = await sources.search({ projectId, query: "#14", among: "all" });
-  expect(pr.items.map((item) => [item.kind, item.number])).toEqual([["pr", 14]]);
+  expect(pr.items.map((item) => [item.kind, item.number, item.headBranch])).toEqual([
+    ["pr", 14, "fix-login"],
+  ]);
   expect((await sources.search({ projectId, query: "#99", among: "all" })).items).toEqual([]);
+});
+
+/** Every gh call fails, printing `stderr`. */
+function ghFails(stderr: string): void {
+  writeFileSync(process.env.LOOM_FAKE_GH_STATE!, JSON.stringify({ prs: [], failWith: stderr }));
+}
+
+test("a gh that isn't signed in says so, and the branches still come", async () => {
+  ghFails(
+    "To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.",
+  );
+  const found = await sources.search({ projectId, query: "mai", among: "all" });
+  expect(found.githubError).toBe("signed-out");
+  expect(found.items).toEqual([]);
+  expect(found.branches.map((branch) => branch.name)).toEqual(["main"]);
+});
+
+test("a GitHub that can't be reached says so; any other failure says only that it failed", async () => {
+  ghFails(
+    "error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+  );
+  expect((await sources.search({ projectId, query: "", among: "all" })).githubError).toBe(
+    "unreachable",
+  );
+  ghFails("GraphQL: Something went wrong while executing your query.");
+  expect((await sources.search({ projectId, query: "", among: "all" })).githubError).toBe("failed");
+});
+
+test("a PR's branches, read with a gh that isn't signed in, fail in plain words", async () => {
+  expect(await pullRequestBranches(repo, 14)).toEqual({ head: "fix-login", base: "main" });
+  ghFails("To get started with GitHub CLI, please run:  gh auth login");
+  await expect(pullRequestBranches(repo, 14)).rejects.toThrow(
+    "The GitHub CLI isn't signed in. Run `gh auth login` in a terminal, then try again",
+  );
+  ghFails('no pull requests found for branch "14"');
+  await expect(pullRequestBranches(repo, 14)).rejects.toThrow("Couldn't read PR #14 from GitHub");
 });
 
 test("a URL of another repository names the Project that holds it, if any", async () => {

@@ -18,6 +18,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineProject, type UserWorkspaceConfig } from "vitest/config";
+import { retry } from "../../tools/vitest/retry.mjs";
 import { setTouch } from "./.storybook/touch-command.ts";
 
 const screenshots = process.env.LOOM_SCREENSHOTS === "1";
@@ -34,6 +35,7 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
     define: { LOOM_STORY_THEME: JSON.stringify(theme) },
     test: {
       name: theme === "light" ? "storybook" : "storybook-dark",
+      retry,
       // After the Node projects, not beside them: two headless Chromiums on a
       // 4-core CI runner slow the server's git tests past their timeouts.
       sequence: { groupOrder: 1 },

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Before a push: `pnpm check:changed`, the checks of what the branch changed,
+# as CI's `fast` job runs them on its PR, with CI's retries. Installed by
+# `pnpm install` (tools/scripts/install-hooks.mjs).
+LOOM_RETRY=1 exec pnpm check:changed

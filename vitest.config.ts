@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig } from "vitest/config";
+import FlakyAnnotations from "./tools/vitest/flaky-annotations.mjs";
+import { retry } from "./tools/vitest/retry.mjs";
 
 // One project per workspace package, named after the package.
 const packageDirs = ["apps", "packages"].flatMap((group) =>
@@ -11,6 +13,10 @@ const packageDirs = ["apps", "packages"].flatMap((group) =>
 
 export default defineConfig({
   test: {
+    // On GitHub, failures are annotated and flaky tests summarized and warned of.
+    reporters: process.env.GITHUB_ACTIONS
+      ? ["default", "github-actions", new FlakyAnnotations()]
+      : ["default"],
     projects: [
       ...packageDirs.map((root) => {
         const { name } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
@@ -21,6 +27,7 @@ export default defineConfig({
             name,
             root,
             environment: "node",
+            retry,
             include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
             // The server starts every child through native/loom-job.
             globalSetup: name === "@loom/server" ? [resolve("tools/scripts/loom-job.mjs")] : [],

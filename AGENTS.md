@@ -9,6 +9,13 @@ UI to any browser.
 Branch from `dev` and land back on `dev`. `main` changes only through a PR
 from `dev`.
 
+## Checking a change
+
+A change is done when `pnpm check:changed` passes; the pre-push hook runs it
+too. Open its PR into `dev` with `gh pr merge --auto --merge`, so it lands by
+itself once CI's `fast` job is green. A PR into `main` runs the full suite and
+merges only when the person asks. Why two tiers: `docs/adr/0003-two-tier-ci.md`.
+
 ## UI work
 
 Before building or changing a screen, a component or its copy, read

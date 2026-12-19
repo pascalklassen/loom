@@ -4,8 +4,9 @@
 // A change is every file that differs from the merge base with the base ref
 // (default `origin/dev`, or LOOM_CHECK_BASE), committed or not, plus untracked
 // files. Markdown and docs/ are ignored. A change outside every package, such
-// as root config, the lockfile or tools/, runs the full `pnpm check`. Ratchets
-// always run. Run it through pnpm, so node_modules/.bin is on PATH.
+// as root config, the lockfile or tools/, runs the full `pnpm check`. A change
+// to the web app runs its stories too. Ratchets always run. Run it through
+// pnpm, so node_modules/.bin is on PATH. CI runs it on every PR into dev.
 
 import { spawnSync } from "node:child_process";
 import { relative, sep } from "node:path";
@@ -47,7 +48,11 @@ console.log(`Checking ${affected.map((pkg) => pkg.name).join(", ")}.`);
 run("oxfmt", ["--check", ...dirs]);
 run("oxlint", ["--deny-warnings", ...dirs]);
 run("tsc", ["-b", ...dirs]);
-run("vitest", ["run", ...affected.flatMap((pkg) => ["--project", pkg.name])]);
+// The web app's stories are projects of their own, one per theme.
+const projects = affected.flatMap((pkg) =>
+  pkg.name === "@loom/web" ? [pkg.name, "storybook", "storybook-dark"] : [pkg.name],
+);
+run("vitest", ["run", ...projects.flatMap((name) => ["--project", name])]);
 run("pnpm", ["run", "ratchets"]);
 
 /**

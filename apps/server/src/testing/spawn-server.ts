@@ -39,6 +39,14 @@ export async function spawnServer(
   });
   let stderr = "";
   child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
+  // A server that dies mid-test shows only as refused connections; say why.
+  let stopping = false;
+  child.once("exit", (code, signal) => {
+    if (!stopping) {
+      console.error(`The test server exited on its own (${code ?? signal}):
+${stderr.slice(-4_000)}`);
+    }
+  });
   const messages = (async function* () {
     const queue: ServerToHost[] = [];
     let wake: (() => void) | null = null;
@@ -84,6 +92,7 @@ export async function spawnServer(
       }
     },
     async stop() {
+      stopping = true;
       // A child killed by a signal has a signalCode and no exitCode.
       if (child.exitCode === null && child.signalCode === null) {
         const exited = new Promise((resolve) => child.once("exit", resolve));

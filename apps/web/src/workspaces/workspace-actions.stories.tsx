@@ -1,6 +1,6 @@
 import type { CommandRun, Project, Session, Workspace } from "@loom/contract";
 import { useQueryClient } from "@tanstack/react-query";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -121,6 +121,36 @@ export const LandingAPullRequestsWorkspace = meta.story({
     );
     await expect(dialog.getByText(/Squash-merges PR #14 on GitHub/)).toBeVisible();
     await expect(dialog.queryByRole("radio", { name: /Merge here/ })).not.toBeInTheDocument();
+  },
+});
+
+/** A Workspace of its own lands here or through a PR; here is the default. */
+export const LandingOffersBothRoutes = meta.story({
+  args: { workspace: workspace({ check: run("check", "passed") }), session: idle },
+  decorators: withCheck,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Land" }));
+    const shown = await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+      name: "Land on main",
+    });
+    // Faded in, so the accessibility check reads its colours whole.
+    await waitFor(() => expect(shown.getAnimations().length).toBe(0));
+    const dialog = within(shown);
+    await expect(dialog.getByRole("radiogroup", { name: "How to land" })).toBeVisible();
+    const here = dialog.getByRole("radio", { name: "Merge here" });
+    const pr = dialog.getByRole("radio", { name: "Through a pull request" });
+    await expect(here).toBeChecked();
+    await expect(here).toHaveAccessibleDescription(
+      "Commits to main on this machine. Nothing is pushed.",
+    );
+    // The kit's radios, not the browser's.
+    await expect(pr).toHaveAttribute("data-slot", "radio-group-item");
+    await userEvent.click(dialog.getByText("Through a pull request"));
+    await expect(pr).toBeChecked();
+    await expect(here).not.toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Open and merge the PR" })).toBeVisible();
+    await userEvent.click(dialog.getByText("Merge here"));
+    await expect(here).toBeChecked();
   },
 });
 

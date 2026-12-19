@@ -53,9 +53,9 @@ at a time.
 - A one-off look is a named variant in the primitive, with a comment naming the
   one place it is for. Call sites pass layout classes only; `pnpm lint`
   enforces it.
-- A form field is the kit's: Input, InputGroup, Textarea, Switch. A field the
-  kit lacks is added to it. `pnpm ratchets` holds it; its baseline lists the
-  raw fields still to move.
+- A form field is the kit's: Input, InputGroup, Textarea, Switch, Checkbox,
+  RadioGroup. A field the kit lacks is added to it. `pnpm ratchets` holds it;
+  its baseline lists the raw fields still to move.
 
 ## Type
 

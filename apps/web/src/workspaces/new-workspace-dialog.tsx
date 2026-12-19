@@ -15,6 +15,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { Checkbox } from "@loom/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -359,20 +360,14 @@ function NewWorkspaceForm({
           </div>
 
           {project?.setupCommand && (
-            <label className="flex items-center gap-2 pointer-coarse:min-h-11">
-              <input
-                type="checkbox"
-                checked={draft.runSetup}
-                onChange={(event) => update({ runSetup: event.target.checked })}
-                className="size-4 accent-[var(--primary)]"
-              />
+            <Checkbox checked={draft.runSetup} onCheckedChange={(runSetup) => update({ runSetup })}>
               <span>
                 Run setup{" "}
                 <span className="font-mono text-2xs text-muted-foreground">
                   {project.setupCommand}
                 </span>
               </span>
-            </label>
+            </Checkbox>
           )}
         </div>
       </div>

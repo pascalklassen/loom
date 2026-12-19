@@ -78,3 +78,19 @@ export const Images = meta.story({
     await expect(canvas.queryByRole("img", { name: "A badge" })).toBeNull();
   },
 });
+
+/** A task list: each task's box says whether it is done, and can't be ticked here. */
+export const Tasks = meta.story({
+  args: {
+    text: ["## Before release", "", "- [x] Bump the version", "- [ ] Write the notes"].join("\n"),
+  },
+  play: async ({ canvas }) => {
+    const done = canvas.getByRole("checkbox", { name: "Done" });
+    const open = canvas.getByRole("checkbox", { name: "Not done" });
+    await expect(done).toBeChecked();
+    await expect(open).not.toBeChecked();
+    await expect(open).toBeDisabled();
+    // The kit's box, not the browser's.
+    await expect(open).toHaveAttribute("data-slot", "checkbox");
+  },
+});

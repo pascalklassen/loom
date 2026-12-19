@@ -2,4 +2,9 @@
 # Before a push: `pnpm check:changed`, the checks of what the branch changed,
 # as CI's `fast` job runs them on its PR, with CI's retries. Installed by
 # `pnpm install` (tools/scripts/install-hooks.mjs).
+#
+# Git runs a hook with GIT_DIR and the like set to this repository. A test that
+# runs git in a repository of its own would inherit them and act on this one
+# instead, so they are cleared first, as a push from CI never has them.
+unset $(git rev-parse --local-env-vars)
 LOOM_RETRY=1 exec pnpm check:changed

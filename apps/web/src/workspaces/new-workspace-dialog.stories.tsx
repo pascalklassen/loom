@@ -575,6 +575,23 @@ export const CreateFails = meta.story({
   },
 });
 
+/** A Project with a setup command offers to run it in the new Workspace; it is on until unticked. */
+export const WithASetupCommand = meta.story({
+  beforeEach: withData({ name: "Fix login" }),
+  play: async ({ canvasElement, userEvent }) => {
+    const dialog = await dialogIn(canvasElement);
+    const runSetup = dialog.getByRole("checkbox", { name: /Run setup/ });
+    await expect(runSetup).toHaveAccessibleName("Run setup pnpm install");
+    await expect(runSetup).toBeChecked();
+    // The kit's box, not the browser's.
+    await expect(runSetup).toHaveAttribute("data-slot", "checkbox");
+    await userEvent.click(dialog.getByText("Run setup"));
+    await expect(runSetup).not.toBeChecked();
+    await userEvent.click(dialog.getByText("Run setup"));
+    await expect(runSetup).toBeChecked();
+  },
+});
+
 /**
  * On a phone it fills the screen, its panes one under the other, and its
  * footer stays in view, "Create more" and all; Create shows no shortcut.

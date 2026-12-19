@@ -18,7 +18,15 @@ Write the question in one line, and pick the variants' host:
 
 For a new look of something that exists, its stories today are the **baseline** the review shows beside the variants.
 
-Done when the question, the host and the baseline (if any) open the variants file as a comment.
+Then write the **brief** every variant answers:
+
+- the job: what the person comes to do here, in a sentence;
+- the states it can reach: empty, loading, error, a long name, many items, a phone, whichever apply;
+- the real copy: titles, labels, the empty and error words.
+
+Sketch each variant's structure as an ASCII wireframe, a few lines each, and show the user the brief and the three sketches. A sketch is cheap to redraw: take their corrections here, before any code.
+
+Done when the user has confirmed the brief and the sketches, and the question, host, baseline (if any), brief and sketches open the variants file as a comment.
 
 ## 2. Draft three variants
 
@@ -34,7 +42,9 @@ Files sit beside the code they are for:
 - `<name>.variants.tsx` exports `variants: Variant[]`: keys `a`, `b`, `c`, each named in a few words for what sets it apart ("Search first").
 - `<name>.variants.stories.tsx`: one story per variant, `render: () => <Variants variants={variants} initial="b" />`, and `tags: ["prototype"]` on the meta. That tag keeps them out of `pnpm screenshots`: variants never get reference images.
 
-Done when the three stories pass `pnpm exec vitest --project "storybook*" run <the stories file>` (axe in both themes), and no two variants share a layout.
+Then dispatch the `ui-critic` agent with the brief and the three stories' ids, and fix every finding that breaks a rule. Carry its taste findings into the review's description.
+
+Done when the three stories pass `pnpm exec vitest --project "storybook*" run <the stories file>` (axe in both themes), no two variants share a layout, and the critic's last report breaks no rule.
 
 ## 3. Open the review
 
@@ -50,7 +60,9 @@ Done when the user names a winner you can build without another round.
 
 ## 5. Build the winner
 
-1. Build the winner as real code, rewritten under the project's rules rather than moved, with its stories by `/write-stories`, then `pnpm screenshots --update` for the stories it changes.
-2. Delete the variants files. They are never committed: the design's record is the commit that builds the winner, whose message carries every round's question, its variants in a line each, and the verdict.
+1. Build the winner as real code, rewritten under the project's rules rather than moved, with its stories by `/write-stories`: one for each state in the brief.
+2. Dispatch the `ui-critic` agent with the brief, the verdict and the winner's story ids. Fix every finding that breaks a rule, and dispatch it again until none does. Tell the user its taste findings.
+3. `pnpm screenshots --update` for the stories it changes.
+4. Delete the variants files. They are never committed: the design's record is the commit that builds the winner, whose message carries every round's question, its variants in a line each, and the verdict.
 
-Done when no `*.variants.*` file is left, the winner's stories pass, and its commit message holds every round.
+Done when no `*.variants.*` file is left, the winner's stories pass, the critic's last report breaks no rule, and the commit message holds every round.

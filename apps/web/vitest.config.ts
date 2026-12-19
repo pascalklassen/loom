@@ -18,6 +18,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 import { defineProject, type UserWorkspaceConfig } from "vitest/config";
+import { setTouch } from "./.storybook/touch-command.ts";
 
 const screenshots = process.env.LOOM_SCREENSHOTS === "1";
 const repoRoot = join(import.meta.dirname, "..", "..");
@@ -36,7 +37,11 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
       // After the Node projects, not beside them: two headless Chromiums on a
       // 4-core CI runner slow the server's git tests past their timeouts.
       sequence: { groupOrder: 1 },
-      setupFiles: screenshots ? [join(import.meta.dirname, ".storybook", "screenshot.ts")] : [],
+      // touch-targets.ts measures each phone story's controls as a thumb meets them.
+      setupFiles: [
+        join(import.meta.dirname, ".storybook", "touch-targets.ts"),
+        ...(screenshots ? [join(import.meta.dirname, ".storybook", "screenshot.ts")] : []),
+      ],
       // Storybook's plugin turns file writing off unless asked; a screenshot
       // run writes reference and diff images.
       api: { allowWrite: screenshots },
@@ -45,6 +50,7 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
         headless: true,
         provider: playwright({}),
         instances: [{ browser: "chromium" }],
+        commands: { setTouch },
         expect: {
           toMatchScreenshot: {
             // `arg` is `<theme>/<story id>`; the -reference, -actual and -diff

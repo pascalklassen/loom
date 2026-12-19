@@ -47,6 +47,9 @@ at a time.
 - A one-off look is a named variant in the primitive, with a comment naming the
   one place it is for. Call sites pass layout classes only; `pnpm lint`
   enforces it.
+- A form field is the kit's: Input, InputGroup, Textarea, Switch. A field the
+  kit lacks is added to it. `pnpm ratchets` holds it; its baseline lists the
+  raw fields still to move.
 
 ## Type
 
@@ -125,12 +128,16 @@ docking (`apps/web/src/workbench/phone-workbench.tsx`):
   does; a mouse keeps the dense size. The switcher's buttons are that tall
   under a mouse too.
 - Check it at a phone viewport: stories take `globals: { viewport: { value:
-  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone.
+  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone. A phone
+  story's test also measures every control as a touch screen draws it, and
+  fails on one under 44 px. `apps/web/.storybook/touch-targets.baseline.json`
+  lists the gaps still to close; it only shrinks.
 
 ## Keyboard
 
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
-`shortcutLabel(actionId)`, so it matches the platform (`⌘,` or `Ctrl+,`).
+`shortcutLabel(actionId)`, or `formatChord` for a chord with no action, so it
+matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
 The defaults are Relay's.
 
 ## Dragging
@@ -145,7 +152,7 @@ The defaults are Relay's.
 ## Checking your work
 
 - Put a `*.stories.tsx` beside the component, with a story for each state it
-  can reach.
+  can reach: the stories its ticket lists, and any state you find besides.
 - Run `pnpm exec vitest --project "storybook*" run <file>`: it renders each
   story in light and soft dark, runs its play function, and fails on any axe
   violation, colour contrast included.
@@ -158,3 +165,6 @@ The defaults are Relay's.
 - A component that loads after first paint marks itself `aria-busy="true"`
   until it is ready, so stories, shots and tests wait for it.
 - `pnpm check` runs the design lint and the contrast test.
+- Before you hand the change over, dispatch the `ui-critic` agent with the
+  brief (the ticket, or the design question and verdict) and the stories' ids.
+  Fix every finding that breaks a rule; pass its taste findings on.

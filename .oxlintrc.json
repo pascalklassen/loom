@@ -28,7 +28,7 @@
     ]
   },
   "ignorePatterns": ["**/routeTree.gen.ts"],
-  "jsPlugins": ["@shadcn/lint"],
+  "jsPlugins": ["@shadcn/lint", "./tools/lint/loom-lint.mjs"],
   "settings": {
     "shadcn": {
       "ui": "@loom/ui/components",
@@ -53,6 +53,22 @@
       "files": ["packages/ui/src/components/**"],
       "rules": {
         "shadcn/no-restyle": "off"
+      }
+    },
+    {
+      "files": ["apps/web/src/**/*.ts", "apps/web/src/**/*.tsx"],
+      "rules": {
+        "loom/shortcut-labels": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/keyboard/**",
+        "apps/web/src/**/*.test.*",
+        "apps/web/src/**/*.stories.*"
+      ],
+      "rules": {
+        "loom/shortcut-labels": "off"
       }
     }
   ]

@@ -196,6 +196,8 @@ export const TheChanges = meta.story({
       expect(sides).toHaveLength(2);
       for (const side of sides) expect(side.getAttribute("aria-label")).not.toBe("");
     }, slow);
+    // The hunk's bar comes once Monaco has computed the diff, after both sides.
+    await canvas.findByRole("button", { name: /^Stage hunk/ }, slow);
     await fits(canvasElement);
   },
 });

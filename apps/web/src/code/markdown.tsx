@@ -3,10 +3,10 @@
 // the Transcript's plain look; a document (a markdown tab) also sets its
 // headings, lists, quotes and tables.
 
+import { Checkbox } from "@loom/ui/components/checkbox";
 import { Children, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Checkbox } from "@loom/ui/components/checkbox";
 import { CodeBlock } from "./code-block.tsx";
 
 const components: Components = {

@@ -14,6 +14,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { Checkbox } from "@loom/ui/components/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -31,7 +32,6 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Input } from "@loom/ui/components/input";
 import { Kbd } from "@loom/ui/components/kbd";
-import { Checkbox } from "@loom/ui/components/checkbox";
 import { Switch } from "@loom/ui/components/switch";
 import { Textarea } from "@loom/ui/components/textarea";
 import { cn } from "@loom/ui/lib/class-names";

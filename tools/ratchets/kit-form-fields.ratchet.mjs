@@ -1,7 +1,8 @@
 // A form field in the web app is the kit's (packages/ui/src/components:
-// Input, InputGroup, Textarea, Switch), so it takes Loom's look, focus ring and
-// a thumb's size on a touch screen (docs/STYLEGUIDE.md). A field the kit lacks,
-// such as a radio group, is added to the kit for it. This flags a raw <input>,
+// Input, InputGroup, Textarea, Switch, Checkbox, RadioGroup), so it takes
+// Loom's look, focus ring and a thumb's size on a touch screen
+// (docs/STYLEGUIDE.md). A field the kit lacks is added to the kit for it. This
+// flags a raw <input>,
 // <select> or <textarea> in apps/web's shipped source, counted per file and
 // kind. A hidden file picker (<input type="file" hidden>) draws nothing, so it
 // is left alone.

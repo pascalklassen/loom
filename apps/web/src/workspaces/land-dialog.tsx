@@ -99,11 +99,7 @@ export function LandButton({
             it.
           </p>
         ) : (
-          <RadioGroup
-            aria-label="How to land"
-            value={route}
-            onValueChange={(next) => setRoute(next === "pr" ? "pr" : "local")}
-          >
+          <RadioGroup<LandingRoute> aria-label="How to land" value={route} onValueChange={setRoute}>
             <RadioGroupItem
               value="local"
               description={`Commits to ${base} on this machine. Nothing is pushed.`}

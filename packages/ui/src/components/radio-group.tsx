@@ -2,10 +2,11 @@ import { useId, type ReactNode } from "react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import { cn } from "@loom/ui/lib/class-names";
 
-interface RadioGroupProps {
-  value?: string;
-  defaultValue?: string;
-  onValueChange?: (value: string) => void;
+/** `T` is the choices' values, as Land's `LandingRoute`. */
+interface RadioGroupProps<T extends string = string> {
+  value?: T;
+  defaultValue?: T;
+  onValueChange?: (value: T) => void;
   disabled?: boolean;
   name?: string;
   /** What is being chosen, as "How to land". */
@@ -20,18 +21,20 @@ interface RadioGroupProps {
  * One choice among a few, each shown at once, as Land's route. The arrow keys
  * move the choice; Tab enters and leaves the group.
  */
-function RadioGroup({ className, ...props }: RadioGroupProps) {
+function RadioGroup<T extends string>({ className, onValueChange, ...props }: RadioGroupProps<T>) {
   return (
     <RadioGroupPrimitive.Root
       data-slot="radio-group"
       className={cn("flex flex-col gap-2", className)}
+      // Only its items' values can come back, and each is a T.
+      onValueChange={(value) => onValueChange?.(value as T)}
       {...props}
     />
   );
 }
 
-interface RadioGroupItemProps {
-  value: string;
+interface RadioGroupItemProps<T extends string = string> {
+  value: T;
   disabled?: boolean;
   /** The choice's label. */
   children: ReactNode;
@@ -46,13 +49,13 @@ interface RadioGroupItemProps {
  * one) as a row a click on any of it answers. Dense under a mouse; a thumb's
  * 44 px tall on a touch screen.
  */
-function RadioGroupItem({
+function RadioGroupItem<T extends string>({
   value,
   disabled,
   children,
   description,
   className,
-}: RadioGroupItemProps) {
+}: RadioGroupItemProps<T>) {
   const labelId = useId();
   const descriptionId = useId();
   return (

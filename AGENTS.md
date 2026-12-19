@@ -26,7 +26,7 @@ in the same commit. Format and when to write one: `docs/agents/domain.md`.
 
 ### Issue tracker
 
-Issues live in GitHub Issues on pascalklassen/loom-reimagined, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues on pascalklassen/loom, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

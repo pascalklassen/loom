@@ -34,6 +34,9 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
     define: { LOOM_STORY_THEME: JSON.stringify(theme) },
     test: {
       name: theme === "light" ? "storybook" : "storybook-dark",
+      // After the Node projects, not beside them: two headless Chromiums on a
+      // 4-core CI runner slow the server's git tests past their timeouts.
+      sequence: { groupOrder: 1 },
       // touch-targets.ts measures each phone story's controls as a thumb meets them.
       setupFiles: [
         join(import.meta.dirname, ".storybook", "touch-targets.ts"),

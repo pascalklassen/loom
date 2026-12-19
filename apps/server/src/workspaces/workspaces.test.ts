@@ -191,7 +191,7 @@ test("a Workspace the server can't make is refused before it exists, saying why"
   );
   await expect(
     workspaces.assertMakeable({ projectId, name: "x", baseBranch: "nope" }),
-  ).rejects.toThrow("shop has no branch nope to start from");
+  ).rejects.toThrow("shop has no branch `nope` to start from");
   await expect(workspaces.assertMakeable({ projectId, name: "Fine" })).resolves.toBeUndefined();
   expect(workspaces.list()).toEqual([]);
 });

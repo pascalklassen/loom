@@ -9,6 +9,7 @@ import {
   type BaseBranches,
   type BranchItem,
   type CreateFromResults,
+  type GithubFailure,
   type SourceItem,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -40,6 +41,7 @@ import {
   Type,
 } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { Code } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { emoji, emojiFor, typedShortcode, withEmoji } from "./emoji.ts";
@@ -121,7 +123,8 @@ export function CreateFrom(props: CreateFromProps) {
       },
     }),
     enabled: !isName,
-    staleTime: 30_000,
+    // A failed GitHub is asked again soon, so a search after `gh auth login` finds what it can now.
+    staleTime: (query) => (query.state.data?.githubError ? 5_000 : 30_000),
     placeholderData: keepPreviousData,
   });
   const found: CreateFromResults | undefined = isName ? undefined : search.data;
@@ -227,11 +230,19 @@ export function CreateFrom(props: CreateFromProps) {
           tabIndex={0}
           aria-label="Results"
           role="group"
-          className="mt-1 max-h-72 min-h-40 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          // Nine rows high, whatever it holds, so the dialog keeps its height. Every row
+          // is 32 px, a group's heading too (CommandGroup's `rows`), so it ends on a whole row.
+          className="mt-1 h-72 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
+          {/* Inside the results' height, so a note doesn't change the dialog's; first, so it is in view. */}
+          {found?.githubError && (
+            <p role="status" className="px-2 py-2 text-2xs text-muted-foreground">
+              <GithubFailureNote failure={found.githubError} />
+            </p>
+          )}
           <CommandList className="max-h-none">
             {emojiRows.length > 0 && (
-              <CommandGroup heading="Emoji">
+              <CommandGroup heading="Emoji" variant="rows">
                 {emojiRows.map((each) => (
                   <CommandItem
                     key={each.code}
@@ -245,7 +256,7 @@ export function CreateFrom(props: CreateFromProps) {
               </CommandGroup>
             )}
             {offerName && !isName && (
-              <CommandGroup>
+              <CommandGroup variant="rows">
                 <CommandItem
                   value="name"
                   onSelect={() => update({ name: draft.query.trim(), query: "", picked: null })}
@@ -257,14 +268,14 @@ export function CreateFrom(props: CreateFromProps) {
             )}
             {found?.elsewhere && <Elsewhere {...props} elsewhere={found.elsewhere} />}
             {found && found.items.length > 0 && (
-              <CommandGroup heading="Issues and PRs">
+              <CommandGroup heading="Issues and PRs" variant="rows">
                 {found.items.map((item) => (
                   <SourceRow key={`${item.kind}-${item.number}`} item={item} {...props} />
                 ))}
               </CommandGroup>
             )}
             {found && found.branches.length > 0 && (
-              <CommandGroup heading="Branches">
+              <CommandGroup heading="Branches" variant="rows">
                 {found.branches.map((branch) => (
                   <BranchRow key={branch.name} branch={branch} {...props} />
                 ))}
@@ -276,20 +287,41 @@ export function CreateFrom(props: CreateFromProps) {
               </CommandEmpty>
             )}
           </CommandList>
+          {isName && (
+            <p className="px-2 py-2 text-2xs text-muted-foreground">
+              A new branch named after it, from the base branch. Type a colon for an emoji.
+            </p>
+          )}
         </div>
-        {found?.githubError && (
-          <p role="status" className="px-3 py-2 text-2xs text-muted-foreground">
-            Couldn't search GitHub: {found.githubError}
-          </p>
-        )}
-        {isName && (
-          <p className="px-3 py-2 text-2xs text-muted-foreground">
-            A new branch named after it, from the base branch. Type : for an emoji.
-          </p>
-        )}
       </Command>
     </div>
   );
+}
+
+/** Why GitHub couldn't be searched, in plain words, and what mends it. */
+function GithubFailureNote({ failure }: { failure: GithubFailure }) {
+  switch (failure) {
+    case "signed-out":
+      return (
+        <>
+          Couldn't search GitHub: the GitHub CLI isn't signed in. Run <Code>gh auth login</Code> in
+          a terminal, then search again.
+        </>
+      );
+    case "no-gh":
+      return (
+        <>
+          Couldn't search GitHub: the GitHub CLI isn't installed. Install it from cli.github.com,
+          then run <Code>gh auth login</Code>.
+        </>
+      );
+    case "unreachable":
+      return (
+        <>Couldn't search GitHub: it can't be reached. Check the connection, then search again.</>
+      );
+    case "failed":
+      return <>Couldn't search GitHub just now. Search again in a moment.</>;
+  }
 }
 
 function SourceRow({
@@ -309,8 +341,8 @@ function SourceRow({
       onSelect={() => {
         if (item.workspaceId) onOpenWorkspace(item.workspaceId);
         else {
-          const { fromFork: _fork, workspaceId: _workspace, ...source } = item;
-          onPick({ kind: "source", source });
+          const { fromFork: _fork, workspaceId: _workspace, headBranch, ...source } = item;
+          onPick({ kind: "source", source, headBranch });
         }
       }}
     >
@@ -364,7 +396,7 @@ function Elsewhere({
 }: { elsewhere: NonNullable<CreateFromResults["elsewhere"]> } & CreateFromProps) {
   const name = elsewhere.projectId ? projectNames.get(elsewhere.projectId) : undefined;
   return (
-    <CommandGroup>
+    <CommandGroup variant="rows">
       <CommandItem
         value="elsewhere"
         disabled={!elsewhere.projectId}

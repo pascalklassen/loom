@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
+import type { ContextChip } from "../chats/context-chips.ts";
 import preview from "../../.storybook/preview";
 import { sampleProjects } from "../../.storybook/story-data.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -60,6 +61,7 @@ const recent: CreateFromResults = {
       number: 14,
       title: "Fix the login redirect",
       url: url("pull", 14),
+      headBranch: "fix-login-redirect",
       fromFork: false,
       workspaceId: null,
     },
@@ -68,6 +70,7 @@ const recent: CreateFromResults = {
       number: 13,
       title: "Cart total is wrong",
       url: url("issues", 13),
+      headBranch: null,
       fromFork: false,
       workspaceId: null,
     },
@@ -76,6 +79,7 @@ const recent: CreateFromResults = {
       number: 12,
       title: "Login fails on Safari",
       url: url("issues", 12),
+      headBranch: null,
       fromFork: false,
       workspaceId: null,
     },
@@ -92,6 +96,7 @@ const login: CreateFromResults = {
       number: 15,
       title: "Login from a fork",
       url: url("pull", 15),
+      headBranch: "login-from-a-fork",
       fromFork: true,
       workspaceId: null,
     },
@@ -100,6 +105,7 @@ const login: CreateFromResults = {
       number: 14,
       title: "Fix the login redirect",
       url: url("pull", 14),
+      headBranch: "fix-login-redirect",
       fromFork: false,
       workspaceId: null,
     },
@@ -108,6 +114,7 @@ const login: CreateFromResults = {
       number: 12,
       title: "Login fails on Safari",
       url: url("issues", 12),
+      headBranch: null,
       fromFork: false,
       workspaceId: null,
     },
@@ -116,6 +123,7 @@ const login: CreateFromResults = {
       number: 9,
       title: "Login is slow on a cold start",
       url: url("issues", 9),
+      headBranch: null,
       fromFork: false,
       workspaceId: speedUpLogin.id,
     },
@@ -139,7 +147,10 @@ function seedSearch(
   );
 }
 
-/** What the server answers New Workspace in loom-reimagined, with `draft` filled in. */
+/**
+ * What the server answers New Workspace in loom-reimagined, with `draft` filled
+ * in; `more` seeds the rest, after the stores are reset.
+ */
 function withData(
   draft: Partial<NewWorkspaceDraft> = {},
   more?: (queryClient: QueryClient) => void,
@@ -156,10 +167,10 @@ function withData(
     );
     seedSearch(queryClient, { query: "", among: "all" }, recent);
     seedSearch(queryClient, { query: "login", among: "all" }, login);
-    more?.(queryClient);
     // Each story starts with only its own draft: the stores outlive a story.
-    useNewWorkspaceStore.setState({ drafts: { loom: { ...emptyDraft, ...draft } } });
+    useNewWorkspaceStore.setState({ drafts: { loom: { ...emptyDraft, ...draft } }, pending: [] });
     useComposerStore.getState().clearComposer(newWorkspaceComposerKey("loom"));
+    more?.(queryClient);
   });
 }
 
@@ -169,13 +180,19 @@ const meta = preview.meta({
 });
 
 /** Radix portals the dialog into <body>, outside the story's canvas. */
-async function dialogIn(canvasElement: HTMLElement) {
+async function dialogElement(canvasElement: HTMLElement): Promise<HTMLElement> {
   const dialog = await within(canvasElement.ownerDocument.body).findByRole("dialog", {
     name: "New Workspace",
   });
   // Faded in, so the accessibility check reads its colours whole.
   await waitFor(() => expect(dialog.getAnimations().length).toBe(0));
-  return within(dialog);
+  // Its fonts loaded, so what a story measures is what stays.
+  await canvasElement.ownerDocument.fonts.ready;
+  return dialog;
+}
+
+async function dialogIn(canvasElement: HTMLElement) {
+  return within(await dialogElement(canvasElement));
 }
 
 /** Nothing filled in: the open issues and PRs are listed, and Create waits for something to name it by. */
@@ -188,6 +205,8 @@ export const Empty = meta.story({
     await expect(
       await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }),
     ).toBeVisible();
+    // Before a name, the branch is described, in the interface's face.
+    await expect(dialog.getByText("Named after the Workspace")).not.toHaveClass("font-mono");
     await expect(dialog.getByRole("button", { name: /Create/ })).toBeDisabled();
   },
 });
@@ -209,12 +228,24 @@ export const Searching = meta.story({
   },
 });
 
-/** Picking an issue names the Workspace after it, fills in a first message, and shows the branch it gets. */
+/**
+ * Picking an issue names the Workspace after it, fills in a first message, and
+ * shows the branch it gets. The dialog keeps its height from empty, through
+ * searching, to the pick.
+ */
 export const PickingAnIssue = meta.story({
-  beforeEach: withData({ query: "login" }),
+  beforeEach: withData(),
   play: async ({ canvasElement, userEvent }) => {
-    const dialog = await dialogIn(canvasElement);
-    await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
+    const element = await dialogElement(canvasElement);
+    const dialog = within(element);
+    await dialog.findByRole("option", { name: /#12 Login fails on Safari/ });
+    const emptyHeight = element.getBoundingClientRect().height;
+
+    await userEvent.type(dialog.getByRole("textbox", { name: "Create from" }), "login");
+    await dialog.findByRole("option", { name: /login-rework/ });
+    await expect(element.getBoundingClientRect().height).toBe(emptyHeight);
+
+    await userEvent.click(dialog.getByRole("option", { name: /#12 Login fails on Safari/ }));
     await expect(
       dialog.getByRole("button", { name: "Remove #12 Login fails on Safari" }),
     ).toBeVisible();
@@ -224,8 +255,9 @@ export const PickingAnIssue = meta.story({
     await expect(dialog.getByRole("textbox", { name: "First message" })).toHaveValue(
       `#12 Login fails on Safari\n${url("issues", 12)}`,
     );
-    await expect(dialog.getByText("pascalklassen/login-fails-on-safari")).toBeVisible();
+    await expect(dialog.getByText("pascalklassen/login-fails-on-safari")).toHaveClass("font-mono");
     await expect(dialog.getByRole("button", { name: /Create/ })).toBeEnabled();
+    await expect(element.getBoundingClientRect().height).toBe(emptyHeight);
   },
 });
 
@@ -240,37 +272,80 @@ export const PickingABranch = meta.story({
   },
 });
 
-/** A branch named by the person is used exactly; one that exists already is refused before Create. */
+/** A branch named by the person is used exactly, in mono; one that exists already is refused before Create. */
 export const NamingTheBranch = meta.story({
   beforeEach: withData({ name: "Login tests", branchName: "pascalklassen/login-tests" }),
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement);
+    await expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "There's already a branch pascalklassen/login-tests.",
+    );
     await expect(
-      await dialog.findByText("There's already a branch pascalklassen/login-tests."),
-    ).toBeVisible();
+      dialog.getByText("pascalklassen/login-tests", { selector: "[role=alert] code" }),
+    ).toHaveClass("font-mono");
+    const branch = dialog.getByRole("textbox", { name: "Branch" });
+    await expect(getComputedStyle(branch).fontFamily).toMatch(/mono/i);
     await expect(dialog.getByRole("button", { name: /Create/ })).toBeDisabled();
   },
 });
 
-/** A GitHub that can't be reached says so, and the branches still come. */
+/** A gh that isn't signed in says so in plain words, with the command that mends it; the branches still come. */
 export const GitHubUnavailable = meta.story({
   beforeEach: withData({ query: "login" }, (queryClient) =>
     seedSearch(
       queryClient,
       { query: "login", among: "all" },
-      {
-        ...login,
-        items: [],
-        githubError: "gh: To use GitHub CLI, please run: gh auth login",
-      },
+      { ...login, items: [], githubError: "signed-out" },
     ),
   ),
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement);
-    await expect(
-      await dialog.findByText(/Couldn't search GitHub: gh: To use GitHub CLI/),
-    ).toBeVisible();
+    await expect(await dialog.findByRole("status")).toHaveTextContent(
+      "Couldn't search GitHub: the GitHub CLI isn't signed in. Run gh auth login in a terminal, then search again.",
+    );
+    await expect(dialog.getByText("gh auth login")).toHaveClass("font-mono");
     await expect(dialog.getByRole("option", { name: /login-rework/ })).toBeVisible();
+  },
+});
+
+/** GitHub failing as `githubError` says, while "login" is searched. */
+function githubFails(githubError: NonNullable<CreateFromResults["githubError"]>) {
+  return withData({ query: "login" }, (queryClient) =>
+    seedSearch(queryClient, { query: "login", among: "all" }, { ...login, items: [], githubError }),
+  );
+}
+
+/** A server without the GitHub CLI says so, and how to get it. */
+export const GitHubNotInstalled = meta.story({
+  beforeEach: githubFails("no-gh"),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(await dialog.findByRole("status")).toHaveTextContent(
+      "Couldn't search GitHub: the GitHub CLI isn't installed. Install it from cli.github.com, then run gh auth login.",
+    );
+    await expect(dialog.getByText("gh auth login")).toHaveClass("font-mono");
+  },
+});
+
+/** A GitHub that can't be reached says so. */
+export const GitHubUnreachable = meta.story({
+  beforeEach: githubFails("unreachable"),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(await dialog.findByRole("status")).toHaveTextContent(
+      "Couldn't search GitHub: it can't be reached. Check the connection, then search again.",
+    );
+  },
+});
+
+/** Any other failure says only that the search failed, not gh's own words. */
+export const GitHubFails = meta.story({
+  beforeEach: githubFails("failed"),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(await dialog.findByRole("status")).toHaveTextContent(
+      "Couldn't search GitHub just now. Search again in a moment.",
+    );
   },
 });
 
@@ -310,7 +385,7 @@ export const ANameWithAnEmoji = meta.story({
   },
 });
 
-/** A PR picked works on the PR's own branch, from the PR's base: no base branch to choose, no branch to name. */
+/** A PR picked works on the PR's head branch, named, from the PR's base: no base branch to choose, no branch to name. */
 export const PickingAPullRequest = meta.story({
   beforeEach: withData({ query: "login" }),
   play: async ({ canvasElement, userEvent }) => {
@@ -319,39 +394,76 @@ export const PickingAPullRequest = meta.story({
       await dialog.findByRole("option", { name: /#14 Fix the login redirect/ }),
     );
     await expect(dialog.getByText("Starts from the PR's branch")).toBeVisible();
-    await expect(dialog.getByText("The PR's own branch")).toBeVisible();
+    await expect(dialog.getByText("fix-login-redirect")).toHaveClass("font-mono");
     await expect(dialog.queryByRole("button", { name: /^Base branch/ })).not.toBeInTheDocument();
+    await expect(dialog.queryByRole("button", { name: "Name the branch" })).not.toBeInTheDocument();
   },
 });
 
-/** A name whose branch exists already gets the `-2` the server will give it. */
+/** A PR picked whose head branch isn't known is described, in the interface's face. */
+export const APullRequestOfUnknownBranch = meta.story({
+  beforeEach: withData({
+    name: "Speed up the cart",
+    picked: {
+      kind: "source",
+      source: { kind: "pr", number: 16, title: "Speed up the cart", url: url("pull", 16) },
+      headBranch: null,
+    },
+  }),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    await expect(dialog.getByText("The PR's own branch")).toBeVisible();
+    await expect(dialog.getByText("The PR's own branch")).not.toHaveClass("font-mono");
+  },
+});
+
+/** A name whose branch exists already gets the `-2` the server will give it, and a note says why. */
 export const ATakenBranchName = meta.story({
   beforeEach: withData({ name: "Login tests" }),
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement);
     await expect(await dialog.findByText("pascalklassen/login-tests-2")).toBeVisible();
+    await expect(
+      dialog.getByText((_, element) =>
+        element?.tagName === "P"
+          ? element.textContent === "pascalklassen/login-tests is taken, so this one ends in -2."
+          : false,
+      ),
+    ).toBeVisible();
   },
 });
 
-/** Removing what was picked keeps a name the person typed; Backspace in the empty field removes it too. */
+/**
+ * Removing what was picked keeps a name the person typed, and takes the first
+ * message the pick wrote, unless the person changed it; Backspace in the empty
+ * field removes the pick too.
+ */
 export const RemovingThePick = meta.story({
   beforeEach: withData({ query: "login" }),
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogIn(canvasElement);
-    await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
     const name = dialog.getByRole("textbox", { name: "Name" });
+    const message = dialog.getByRole("textbox", { name: "First message" });
+    const search = dialog.getByRole("textbox", { name: "Create from" });
+
+    await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
     await userEvent.clear(name);
     await userEvent.type(name, "Safari login");
     await userEvent.click(dialog.getByRole("button", { name: "Remove #12 Login fails on Safari" }));
     await expect(name).toHaveValue("Safari login");
+    await expect(message).toHaveValue("");
 
-    await userEvent.type(dialog.getByRole("textbox", { name: "Create from" }), "login");
-    await userEvent.click(await dialog.findByRole("option", { name: /login-rework/ }));
-    await userEvent.click(dialog.getByRole("textbox", { name: "Create from" }));
+    await userEvent.type(search, "login");
+    await userEvent.click(await dialog.findByRole("option", { name: /#12 Login fails on Safari/ }));
+    await userEvent.type(message, "{End}{Enter}It fails on iOS too.");
+    await userEvent.click(search);
     await userEvent.keyboard("{Backspace}");
     await expect(
-      dialog.queryByRole("button", { name: "Remove login-rework" }),
+      dialog.queryByRole("button", { name: "Remove #12 Login fails on Safari" }),
     ).not.toBeInTheDocument();
+    await expect(message).toHaveValue(
+      `#12 Login fails on Safari\n${url("issues", 12)}\nIt fails on iOS too.`,
+    );
   },
 });
 
@@ -360,11 +472,13 @@ export const HowTheAgentWorks = meta.story({
   beforeEach: withData({ name: "Fix login" }),
   play: async ({ canvasElement, userEvent }) => {
     const dialog = await dialogIn(canvasElement);
-    await userEvent.click(dialog.getByRole("button", { name: "Permissions: Ask first" }));
     const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(dialog.getByRole("button", { name: "Model: Default model" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Opus" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Permissions: Ask first" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Accept edits" }));
+    await expect(dialog.getByRole("button", { name: "Model: Opus" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Permissions: Accept edits" })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Model: Default model" })).toBeVisible();
     await expect(dialog.getByRole("switch", { name: "Create more" })).toHaveAttribute(
       "aria-checked",
       "false",
@@ -372,32 +486,111 @@ export const HowTheAgentWorks = meta.story({
   },
 });
 
-/** A Create the server refuses says why in the dialog, which stays open with what was filled in. */
+/** A file from the person's computer sits as a chip above the first message, removable. */
+export const AnAttachedFile = meta.story({
+  beforeEach: withData({ name: "Fix login" }, () => {
+    const chip: ContextChip = {
+      kind: "attached",
+      name: "safari-console.log",
+      path: "D:\\logs\\safari-console.log",
+    };
+    useComposerStore.getState().addChips(newWorkspaceComposerKey("loom"), [chip]);
+    useComposerStore
+      .getState()
+      .setWords(newWorkspaceComposerKey("loom"), "Login fails on Safari; the console is attached.");
+  }),
+  play: async ({ canvasElement }) => {
+    const dialog = await dialogIn(canvasElement);
+    const chip = dialog.getByRole("listitem");
+    await expect(within(chip).getByText("safari-console.log")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Remove safari-console.log" })).toBeVisible();
+    const message = dialog.getByRole("textbox", { name: "First message" });
+    await expect(chip.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      message.getBoundingClientRect().top,
+    );
+  },
+});
+
+/** With "Create more" on, a Create empties the dialog for the next, keeping where it starts and how its agent works. */
+export const CreatingMore = meta.story({
+  beforeEach: withData(
+    { name: "Fix login", baseBranch: "release", model: "opus", permissionMode: "accept-edits" },
+    (queryClient) =>
+      queryClient.setMutationDefaults(orpc.workspace.create.mutationKey(), {
+        mutationFn: async (): Promise<Workspace> => ({
+          ...speedUpLogin,
+          id: "2b000000-0000-4000-8000-000000000002",
+          title: "Fix login",
+          state: "creating",
+          source: null,
+          worktree: null,
+        }),
+      }),
+  ),
+  play: async ({ canvasElement, userEvent, args }) => {
+    const dialog = await dialogIn(canvasElement);
+    await userEvent.click(dialog.getByRole("switch", { name: "Create more" }));
+    await userEvent.click(dialog.getByRole("button", { name: /Create/ }));
+    await waitFor(() => expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue(""));
+    await expect(dialog.getByRole("button", { name: "Base branch: origin/release" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Model: Opus" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Permissions: Accept edits" })).toBeVisible();
+    await expect(dialog.getByRole("switch", { name: "Create more" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(args.onClose).not.toHaveBeenCalled();
+  },
+});
+
+/**
+ * A Create the server refuses says why in the dialog, as a sentence, and the
+ * dialog stays open with what was filled in. While it waits, Create keeps its
+ * width as its spinner comes in.
+ */
 export const CreateFails = meta.story({
-  beforeEach: withData({ name: "Fix login" }, (queryClient) =>
+  beforeEach: withData({ name: "Fix login", baseBranch: "release" }, (queryClient) =>
     queryClient.setMutationDefaults(orpc.workspace.create.mutationKey(), {
       mutationFn: async () => {
-        throw new Error("loom-reimagined has no branch release to start from");
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        throw new Error("loom-reimagined has no branch `release` to start from");
       },
     }),
   ),
   play: async ({ canvasElement, userEvent, args }) => {
     const dialog = await dialogIn(canvasElement);
-    await userEvent.click(dialog.getByRole("button", { name: /Create/ }));
-    await expect(await dialog.findByRole("alert")).toHaveTextContent(
-      "Couldn't create the Workspace",
+    await expect(dialog.getByRole("button", { name: "Base branch: origin/release" })).toBeVisible();
+    const create = dialog.getByRole("button", { name: /Create/ });
+    const width = create.getBoundingClientRect().width;
+    await userEvent.click(create);
+    await waitFor(() => expect(create.querySelector(".animate-spin")).not.toBeNull());
+    await expect(create.getBoundingClientRect().width).toBe(width);
+    const alert = await dialog.findByRole("alert");
+    await expect(alert).toHaveTextContent(
+      "Couldn't create the Workspace: loom-reimagined has no branch release to start from.",
     );
+    await expect(within(alert).getByText("release")).toHaveClass("font-mono");
     await waitFor(() => expect(args.onClose).not.toHaveBeenCalled());
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Fix login");
   },
 });
 
-/** On a phone it fills the screen, its panes one under the other. */
+/**
+ * On a phone it fills the screen, its panes one under the other, and its
+ * footer stays in view, "Create more" and all; Create shows no shortcut.
+ */
 export const OnAPhone = meta.story({
   beforeEach: withData({ query: "login" }),
   globals: { viewport: { value: "phone" } },
   play: async ({ canvasElement }) => {
     const dialog = await dialogIn(canvasElement);
     await expect(await dialog.findByRole("option", { name: /login-rework/ })).toBeVisible();
+    const view = canvasElement.ownerDocument.defaultView!;
+    const createMore = dialog.getByRole("switch", { name: "Create more" });
+    await expect(createMore).toBeVisible();
+    await expect(createMore.getBoundingClientRect().bottom).toBeLessThanOrEqual(view.innerHeight);
+    const create = dialog.getByRole("button", { name: /Create/ });
+    await expect(create.getBoundingClientRect().bottom).toBeLessThanOrEqual(view.innerHeight);
+    await expect(create.querySelector("kbd")).not.toBeVisible();
   },
 });

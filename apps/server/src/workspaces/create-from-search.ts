@@ -13,6 +13,7 @@ import type {
   SourceItem,
   CreateFromResults,
   CreateFromQuery,
+  GithubFailure,
   Workspace,
 } from "@loom/contract";
 import { checkouts, originRef } from "../git/branches.ts";
@@ -25,15 +26,38 @@ import { WorkspaceError } from "./workspace-error.ts";
 const maxItems = 12;
 const maxBranches = 30;
 
-/** What gh said, as one line. */
-function said(error: unknown): string {
-  if (error instanceof CommandError) {
-    if (error.failure === "spawn") {
-      return "Loom couldn't run gh. Is the GitHub CLI installed and on the PATH?";
-    }
-    return error.stderr.trim().split("\n").at(-1) || error.message;
+/** What gh is asked of a PR: its head branch too, which its Workspace works on. */
+const prFields = "number,title,url,headRefName,isCrossRepository";
+
+/** Why gh couldn't search: from how it failed, and the words it printed. */
+function githubFailure(error: unknown): GithubFailure {
+  if (!(error instanceof CommandError)) return "failed";
+  if (error.failure === "spawn") return "no-gh";
+  if (error.failure === "timeout") return "unreachable";
+  // gh exits 4 when it needs signing in; older versions only say so.
+  if (error.exitCode === 4 || /gh auth login|HTTP 401|Bad credentials/i.test(error.stderr)) {
+    return "signed-out";
   }
-  return error instanceof Error ? error.message : String(error);
+  if (
+    /error connecting to|internet connection|dial tcp|no such host|i\/o timeout/i.test(error.stderr)
+  ) {
+    return "unreachable";
+  }
+  return "failed";
+}
+
+/** Why PR `number` couldn't be read, in plain words, with what mends it. */
+function pullRequestFailure(failure: GithubFailure, number: number): string {
+  switch (failure) {
+    case "no-gh":
+      return "The GitHub CLI isn't installed. Install it from cli.github.com, then run `gh auth login`";
+    case "signed-out":
+      return "The GitHub CLI isn't signed in. Run `gh auth login` in a terminal, then try again";
+    case "unreachable":
+      return "GitHub can't be reached. Check the connection, then try again";
+    case "failed":
+      return `Couldn't read PR #${number} from GitHub`;
+  }
 }
 
 async function gh(repoPath: string, args: string[]): Promise<string> {
@@ -64,7 +88,7 @@ export async function pullRequestBranches(
       ]),
     ) as typeof pr;
   } catch (error) {
-    throw new WorkspaceError("invalid", said(error));
+    throw new WorkspaceError("invalid", pullRequestFailure(githubFailure(error), number));
   }
   if (pr.isCrossRepository) {
     throw new WorkspaceError("invalid", "PRs from forks aren't supported yet");
@@ -76,6 +100,7 @@ interface GhItem {
   number: number;
   title: string;
   url: string;
+  headRefName?: string;
   isCrossRepository?: boolean;
 }
 
@@ -136,7 +161,7 @@ export class CreateFromSearch {
           result.items = await this.#matching(project, query);
         }
       } catch (error) {
-        result.githubError = said(error);
+        result.githubError = githubFailure(error);
       }
       for (const item of result.items) {
         item.workspaceId =
@@ -172,7 +197,7 @@ export class CreateFromSearch {
   /** The item `number` names: a PR when it is one, else an issue; none when neither. */
   async #named(project: Project, number: number, kind?: SourceItem["kind"]): Promise<SourceItem[]> {
     const view = async (noun: "pr" | "issue") => {
-      const fields = noun === "pr" ? "number,title,url,isCrossRepository" : "number,title,url";
+      const fields = noun === "pr" ? prFields : "number,title,url";
       try {
         return JSON.parse(
           await gh(project.path, [noun, "view", String(number), "--json", fields]),
@@ -210,7 +235,7 @@ export class CreateFromSearch {
         fields,
       ]).then((text) => JSON.parse(text) as GhItem[]);
     const [prs, issues] = await Promise.all([
-      list("pr", "number,title,url,isCrossRepository"),
+      list("pr", prFields),
       list("issue", "number,title,url"),
     ]);
     return [...prs.map((pr) => itemOf("pr", pr)), ...issues.map((issue) => itemOf("issue", issue))]
@@ -272,6 +297,7 @@ function itemOf(kind: SourceItem["kind"], item: GhItem): SourceItem {
     number: item.number,
     title: item.title,
     url: item.url,
+    headBranch: kind === "pr" ? (item.headRefName ?? null) : null,
     fromFork: item.isCrossRepository ?? false,
     workspaceId: null,
   };

@@ -13,7 +13,8 @@ from `dev`.
 
 Before building or changing a screen, a component or its copy, read
 `docs/STYLEGUIDE.md`. When what it should look like is still open, design it
-as three variants first: `/design-variants`.
+as three variants first: `/design-variants`. A ticket for UI work lists, in its
+acceptance criteria, the story for each state it can reach.
 
 ## Decisions
 

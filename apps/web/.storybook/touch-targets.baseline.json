@@ -1,0 +1,98 @@
+{
+  "workbench-phone-workbench--a-notification-link": [
+    "a \"All threads\"",
+    "a \"Loom\"",
+    "a \"New thread\"",
+    "button \"Attach files\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"Open README.md\"",
+    "button \"Open README.md\"",
+    "button \"Open the diff of README.md\"",
+    "button \"Send\"",
+    "button \"Stop\"",
+    "input \"Note to the agent\""
+  ],
+  "workbench-phone-workbench--a-tab": [
+    "a \"Loom\"",
+    "button \"Attach files\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"New thread\"",
+    "button \"Remove app.ts\"",
+    "button \"Send\"",
+    "button \"Threads\""
+  ],
+  "workbench-phone-workbench--closing-a-tab": [
+    "a \"Loom\"",
+    "button \"Attach files\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"New thread\"",
+    "button \"Send\"",
+    "button \"Threads\""
+  ],
+  "workbench-phone-workbench--nothing-chosen": [
+    "a \"Loom\"",
+    "button \"Attach files\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"New thread\"",
+    "button \"Send\"",
+    "button \"Threads\""
+  ],
+  "workbench-phone-workbench--the-agent-panel": [
+    "a \"Loom\"",
+    "button \"Attach files\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"New thread\"",
+    "button \"Send\"",
+    "button \"Threads\""
+  ],
+  "workbench-phone-workbench--the-changes": [
+    "a \"Loom\"",
+    "button \"4 files unstaged\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"Next file\"",
+    "button \"Side by side\"",
+    "button \"Stage hunk, lines 2 to 3\"",
+    "button \"Stage\"",
+    "button \"Staged\"",
+    "button \"Unstaged\""
+  ],
+  "workbench-phone-workbench--the-files": [
+    "a \"Loom\"",
+    "button \"Collapse all\"",
+    "button \"Find a file\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"Reveal the active file\""
+  ],
+  "workbench-phone-workbench--the-inbox": [
+    "a \"All threads\"",
+    "a \"Loom\"",
+    "a \"New thread\"",
+    "button \"Attach files\"",
+    "button \"Needs you1(1 waiting)\"",
+    "button \"Open README.md\"",
+    "button \"Open README.md\"",
+    "button \"Open the diff of README.md\"",
+    "button \"Send\"",
+    "button \"Stop\"",
+    "input \"Note to the agent\""
+  ],
+  "workspaces-new-workspace-dialog--on-a-phone": [
+    "button \"Attach files\"",
+    "button \"Base branch: origin/main\"",
+    "button \"Close\"",
+    "button \"CreateCtrl+Enter\"",
+    "button \"Model: Default model\"",
+    "button \"Permissions: Ask first\"",
+    "button \"Project: loom-reimagined\"",
+    "input \"Create from\"",
+    "input",
+    "option \"#12Login fails on Safari\"",
+    "option \"#14Fix the login redirect\"",
+    "option \"#15Login from a forkFrom a fork\"",
+    "option \"#9Login is slow on a cold startOpen Spee\"",
+    "option \"Use “login” as the name\"",
+    "option \"login-rework\"",
+    "option \"pascalklassen/login-testsorigin\"",
+    "switch"
+  ]
+}

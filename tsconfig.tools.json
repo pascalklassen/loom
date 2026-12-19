@@ -11,6 +11,8 @@
     "tools/**/*.mjs",
     "e2e/**/*.ts",
     "apps/*/*.config.ts",
+    // Imported by apps/web/vitest.config.ts; runs in Node, beside the browser.
+    "apps/web/.storybook/touch-command.ts",
     "packages/*/*.config.ts"
   ],
   "references": [{ "path": "apps/server" }]

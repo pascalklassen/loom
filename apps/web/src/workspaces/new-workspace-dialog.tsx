@@ -31,6 +31,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Input } from "@loom/ui/components/input";
 import { Kbd } from "@loom/ui/components/kbd";
+import { Checkbox } from "@loom/ui/components/checkbox";
 import { Switch } from "@loom/ui/components/switch";
 import { Textarea } from "@loom/ui/components/textarea";
 import { cn } from "@loom/ui/lib/class-names";
@@ -352,20 +353,14 @@ function NewWorkspaceForm({
           </div>
 
           {project?.setupCommand && (
-            <label className="flex items-center gap-2 pointer-coarse:min-h-11">
-              <input
-                type="checkbox"
-                checked={draft.runSetup}
-                onChange={(event) => update({ runSetup: event.target.checked })}
-                className="size-4 accent-[var(--primary)]"
-              />
+            <Checkbox checked={draft.runSetup} onCheckedChange={(runSetup) => update({ runSetup })}>
               <span>
                 Run setup{" "}
                 <span className="font-mono text-2xs text-muted-foreground">
                   {project.setupCommand}
                 </span>
               </span>
-            </label>
+            </Checkbox>
           )}
         </div>
       </div>

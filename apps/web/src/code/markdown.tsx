@@ -6,6 +6,7 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Checkbox } from "@loom/ui/components/checkbox";
 import { CodeBlock } from "./code-block.tsx";
 
 const components: Components = {
@@ -59,10 +60,8 @@ const documentComponents: Components = {
   // A task's box says whether it is done; it can't be ticked here.
   input: ({ type, checked }) =>
     type === "checkbox" ? (
-      <input
-        type="checkbox"
+      <Checkbox
         checked={checked ?? false}
-        disabled
         readOnly
         aria-label={checked ? "Done" : "Not done"}
         className="mr-1.5 align-middle"

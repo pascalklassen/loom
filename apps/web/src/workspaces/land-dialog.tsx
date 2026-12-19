@@ -14,6 +14,7 @@ import {
   DialogTrigger,
 } from "@loom/ui/components/dialog";
 import { Input } from "@loom/ui/components/input";
+import { RadioGroup, RadioGroupItem } from "@loom/ui/components/radio-group";
 import { Textarea } from "@loom/ui/components/textarea";
 import type { LandingRoute, Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
@@ -98,40 +99,24 @@ export function LandButton({
             it.
           </p>
         ) : (
-          <fieldset className="flex flex-col gap-2 text-row">
-            <legend className="sr-only">How to land</legend>
-            <label className="flex items-start gap-2">
-              <input
-                type="radio"
-                name="route"
-                checked={route === "local"}
-                onChange={() => setRoute("local")}
-                className="mt-1"
-              />
-              <span>
-                Merge here
-                <span className="block text-2xs text-muted-foreground">
-                  Commits to {base} on this machine. Nothing is pushed.
-                </span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2">
-              <input
-                type="radio"
-                name="route"
-                checked={route === "pr"}
-                onChange={() => setRoute("pr")}
-                className="mt-1"
-              />
-              <span>
-                Through a pull request
-                <span className="block text-2xs text-muted-foreground">
-                  Pushes the branch, opens a PR on GitHub (or uses the open one), and squash-merges
-                  it.
-                </span>
-              </span>
-            </label>
-          </fieldset>
+          <RadioGroup
+            aria-label="How to land"
+            value={route}
+            onValueChange={(next) => setRoute(next === "pr" ? "pr" : "local")}
+          >
+            <RadioGroupItem
+              value="local"
+              description={`Commits to ${base} on this machine. Nothing is pushed.`}
+            >
+              Merge here
+            </RadioGroupItem>
+            <RadioGroupItem
+              value="pr"
+              description="Pushes the branch, opens a PR on GitHub (or uses the open one), and squash-merges it."
+            >
+              Through a pull request
+            </RadioGroupItem>
+          </RadioGroup>
         )}
         {askOverride && (
           <label className="flex flex-col gap-1 text-row">

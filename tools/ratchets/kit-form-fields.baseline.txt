@@ -1,3 +1,0 @@
-apps/web/src/code/markdown.tsx has 1 raw <input type="checkbox">
-apps/web/src/workspaces/land-dialog.tsx has 2 raw <input type="radio">
-apps/web/src/workspaces/new-workspace-dialog.tsx has 1 raw <input type="checkbox">

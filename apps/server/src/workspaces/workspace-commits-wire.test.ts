@@ -64,6 +64,17 @@ async function openWorkspace(client: Client) {
   throw new Error("The Workspace never opened");
 }
 
+/** The Workspace's Sessions, once its first turn has ended and they are idle. */
+async function firstTurnEnded(client: Client, workspaceId: string) {
+  for (let i = 0; i < 500; i += 1) {
+    const sessions = await client.workspace.sessions({ workspaceId });
+    const settled = sessions.every((session) => session.state === "idle" && session.lastTurn);
+    if (sessions.length > 0 && settled) return sessions;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("The first turn never ended");
+}
+
 async function refusalOf(call: Promise<unknown>) {
   const error = await call.then(
     () => {
@@ -147,7 +158,8 @@ test("a message is drafted from the staged diff, and no Session is touched", asy
     writeFileSync(join(workspace.path, "notes.txt"), "one\ntwo\nthree\n");
     writeFileSync(join(workspace.path, "fresh.txt"), "new\n");
     await client.git.stageAll({ workspaceId: workspace.id });
-    const before = await client.workspace.sessions({ workspaceId: workspace.id });
+    // The first message's turn may still be ending, which updates its Session.
+    const before = await firstTurnEnded(client, workspace.id);
 
     // The fake model names the files of the diff it was given.
     const drafted = await client.git.draftMessage({ workspaceId: workspace.id });

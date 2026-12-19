@@ -248,17 +248,32 @@ async function squashOnto(
   tip: string,
   started: string,
 ): Promise<string> {
+  // `merge-tree --merge-base` needs git 2.40, and Loom takes 2.38 (Debian 12
+  // has 2.39). The same merge: two throwaway commits whose one parent is where
+  // the Workspace started, carrying the base branch's files and the
+  // Workspace's, merge with exactly that as their base. git's gc drops them.
+  const onStart = (side: string) =>
+    git(
+      spec.repoPath,
+      [
+        "-c",
+        "user.name=Loom",
+        "-c",
+        "user.email=loom@localhost",
+        "commit-tree",
+        `${side}^{tree}`,
+        "-p",
+        started,
+        "-m",
+        "landing",
+      ],
+      "write",
+    );
+  const [baseSide, ownSide] = await Promise.all([onStart(baseTip), onStart(tip)]);
   let tree: string;
   try {
     tree = (
-      await git(spec.repoPath, [
-        "merge-tree",
-        "--write-tree",
-        "--name-only",
-        `--merge-base=${started}`,
-        baseTip,
-        tip,
-      ])
+      await git(spec.repoPath, ["merge-tree", "--write-tree", "--name-only", baseSide, ownSide])
     ).split("\n")[0]!;
   } catch (error) {
     if (error instanceof CommandError && error.failure === "exit" && error.exitCode === 1) {

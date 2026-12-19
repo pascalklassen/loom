@@ -37,7 +37,9 @@ export default definePreview({
     () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),
     // No story starts on another's Drafts: they are kept in localStorage, which
     // every story file shares, so one left over would show in the next.
-    () => useDrafts.setState({ drafts: {} }),
+    () => {
+      useDrafts.setState({ drafts: {} });
+    },
   ],
   decorators: [
     (Story, { loaded }) => (

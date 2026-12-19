@@ -12,6 +12,7 @@
 
 import { afterEach, expect } from "vitest";
 import { commands } from "vitest/browser";
+import { settled } from "./settled.ts";
 import baseline from "./touch-targets.baseline.json";
 
 const known: Record<string, string[]> = baseline;
@@ -51,6 +52,8 @@ afterEach(async (context) => {
   // A story that already failed has nothing worth measuring.
   if ((context.task.result?.errors?.length ?? 0) > 0) return;
 
+  // What draws late (a diff's hunk bars, say) is measured too.
+  await settled();
   await commands.setTouch(true);
   try {
     await nextFrames();

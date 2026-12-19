@@ -17,6 +17,7 @@
     ".storybook/follow-links.ts",
     ".storybook/keyboard-shortcuts.tsx",
     ".storybook/screenshot.ts",
+    ".storybook/settled.ts",
     ".storybook/touch-targets.ts",
     ".storybook/touch-targets.baseline.json",
     "src/**/*.stories.tsx",

@@ -5,6 +5,7 @@
 
 import { afterEach, expect } from "vitest";
 import { page } from "vitest/browser";
+import { settled } from "./settled.ts";
 
 /** Set by the Vitest project: the theme this run renders stories in. */
 declare const LOOM_STORY_THEME: "light" | "dark";
@@ -18,15 +19,9 @@ afterEach(async (context) => {
   const { story } = context as { story?: { tags?: string[] } };
   if (story?.tags?.includes("prototype")) return;
 
-  await document.fonts.ready;
-  // What loads after first paint marks itself busy until it is ready. A story
-  // that stays busy (its data never arrives) is shot as it is, as
+  // A story that stays busy (its data never arrives) is shot as it is, as
   // `pnpm stories:shot` does.
-  const deadline = performance.now() + 5_000;
-  while (document.querySelector('[aria-busy="true"]') && performance.now() < deadline) {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-  }
-  await quietDom(deadline);
+  await settled();
 
   // Stories render into <body>, and dialogs portal there too. (The linter
   // can't see that a setup file's afterEach runs inside each test.)
@@ -37,32 +32,6 @@ afterEach(async (context) => {
       screenshotOptions: { style: steadyMonaco },
     });
 });
-
-/**
- * Resolves once nothing has been added, removed or retyped in the page for
- * 300 ms, or at the deadline: some content lands after a component stops being
- * busy, such as Monaco's lines once it has tokenized them. Attribute changes
- * don't count, so a blinking cursor can't hold it open.
- */
-function quietDom(deadline: number): Promise<void> {
-  return new Promise((resolve) => {
-    let timer: ReturnType<typeof setTimeout>;
-    const done = () => {
-      observer.disconnect();
-      clearTimeout(timer);
-      clearTimeout(cap);
-      resolve();
-    };
-    const restart = () => {
-      clearTimeout(timer);
-      timer = setTimeout(done, 300);
-    };
-    const observer = new MutationObserver(restart);
-    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
-    const cap = setTimeout(done, Math.max(0, deadline - performance.now()));
-    restart();
-  });
-}
 
 /**
  * Applied to the shot only, for what Monaco draws by chance:

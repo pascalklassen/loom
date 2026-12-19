@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { makeRepo } from "../testing/git-repo.ts";
 import { CommandError, runGit } from "./git-runner.ts";
 
 let dir: string;
@@ -42,6 +43,69 @@ test("calls run in English with every prompt off", async () => {
   expect(env.get("LC_ALL")).toBe("C");
   expect(env.get("GIT_TERMINAL_PROMPT")).toBe("0");
   expect(env.get("GIT_SSH_COMMAND")).toBe(process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes");
+});
+
+/** A write in `cwd`, the test's folder by default. */
+const write = (args: string[], cwd = dir, env?: Record<string, string>) =>
+  runGit(args, { cwd, kind: "write", env });
+
+/** Runs `body` with `vars` set in the server's environment, then restores it. */
+async function withEnvironment(vars: Record<string, string>, body: () => Promise<void>) {
+  const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
+  Object.assign(process.env, vars);
+  try {
+    await body();
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+test("a call acts on the repository at its cwd, not one the environment names", async () => {
+  // As a hook would have them: git's variables for another repository.
+  const other = await makeRepo("other");
+  const state = async () =>
+    (await write(["for-each-ref", "--format=%(refname) %(objectname)"], other)).stdout +
+    (await write(["config", "--local", "--list"], other)).stdout;
+  const before = await state();
+  try {
+    await withEnvironment(
+      {
+        GIT_DIR: join(other, ".git"),
+        GIT_WORK_TREE: other,
+        GIT_INDEX_FILE: join(other, ".git", "index"),
+      },
+      async () => {
+        await write(["init", "--initial-branch=trunk"]);
+        await write(["config", "user.name", "Loom Test"]);
+        await write(["config", "user.email", "test@loom.invalid"]);
+        await write(["commit", "--allow-empty", "-m", "Here"]);
+        await write(["branch", "fixture"]);
+        const { stdout } = await write(["log", "--format=%s"]);
+        expect(stdout.trim()).toBe("Here");
+      },
+    );
+    expect(existsSync(join(dir, ".git"))).toBe(true);
+    expect(await state()).toBe(before);
+  } finally {
+    rmSync(dirname(other), { recursive: true, force: true });
+  }
+});
+
+test("a call's own GIT_INDEX_FILE is used, over an inherited one", async () => {
+  await write(["init"]);
+  writeFileSync(join(dir, "staged.txt"), "staged\n");
+  const scratch = join(dir, "scratch-index");
+  await withEnvironment({ GIT_INDEX_FILE: join(dir, "inherited-index") }, async () => {
+    await write(["add", "staged.txt"], dir, { GIT_INDEX_FILE: scratch });
+    const { stdout } = await write(["ls-files", "--cached"], dir, { GIT_INDEX_FILE: scratch });
+    expect(stdout.trim()).toBe("staged.txt");
+  });
+  expect(existsSync(join(dir, "inherited-index"))).toBe(false);
+  const { stdout } = await write(["ls-files", "--cached"]);
+  expect(stdout.trim()).toBe("");
 });
 
 test("a failing call rejects with its exit code and English stderr", async () => {

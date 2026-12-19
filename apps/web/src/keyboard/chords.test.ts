@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { chordFromEvent, firesInTextField, formatChord, type KeyInput } from "./chords.ts";
+import {
+  ariaShortcut,
+  chordFromEvent,
+  firesInTextField,
+  formatChord,
+  type KeyInput,
+} from "./chords.ts";
 
 const press = (input: Partial<KeyInput>): KeyInput => ({
   key: "",
@@ -57,4 +63,10 @@ test("only chords with Mod, Ctrl or Alt fire inside a text field", () => {
   expect(firesInTextField("Alt+ArrowUp")).toBe(true);
   expect(firesInTextField("Shift+K")).toBe(false);
   expect(firesInTextField("Escape")).toBe(false);
+});
+
+test("a chord as aria-keyshortcuts names it: Mod is Meta on a Mac, Control elsewhere", () => {
+  expect(ariaShortcut("Mod+Enter", "mac")).toBe("Meta+Enter");
+  expect(ariaShortcut("Mod+Enter", "windows")).toBe("Control+Enter");
+  expect(ariaShortcut("Ctrl+Shift+P", "linux")).toBe("Control+Shift+P");
 });

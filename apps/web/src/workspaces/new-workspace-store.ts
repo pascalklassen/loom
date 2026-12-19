@@ -9,7 +9,8 @@ import { create } from "zustand";
 
 /** What the Workspace is made from, besides a name. */
 export type Picked =
-  | { kind: "source"; source: WorkspaceSource }
+  /** An issue or a PR; a PR's Workspace works on its head branch, null when unknown. */
+  | { kind: "source"; source: WorkspaceSource; headBranch: string | null }
   /** A branch the person has, checked out as it is. */
   | { kind: "branch"; name: string };
 
@@ -23,9 +24,28 @@ export function bringsItsBranch(picked: Picked | null): boolean {
   return picked?.kind === "branch" || isPullRequest(picked);
 }
 
+/**
+ * The branch a pick brings, which the Workspace works on: a branch picked, or a
+ * PR's head branch; null for an issue, or a PR whose head isn't known.
+ */
+export function pickedBranch(picked: Picked | null): string | null {
+  if (picked?.kind === "branch") return picked.name;
+  return isPullRequest(picked) && picked?.kind === "source" ? picked.headBranch : null;
+}
+
 /** The name a pick gives the Workspace: the Source's title, or the branch's name. */
 export function pickedName(picked: Picked): string {
   return picked.kind === "source" ? picked.source.title : picked.name;
+}
+
+/**
+ * The first message a pick writes when there is none yet: an issue's or PR's
+ * number, title and URL. A branch writes none.
+ */
+export function pickedMessage(picked: Picked): string | null {
+  if (picked.kind !== "source") return null;
+  const { number, title, url } = picked.source;
+  return `#${number} ${title}\n${url}`;
 }
 
 /** Where Create From looks: anything, GitHub's issues and PRs, branches, or a name typed. */

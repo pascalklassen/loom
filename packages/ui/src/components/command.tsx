@@ -1,4 +1,5 @@
 import * as React from "react";
+import { cva, type VariantProps } from "class-variance-authority";
 import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "@loom/ui/lib/class-names";
 
@@ -48,7 +49,7 @@ function CommandDialog({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogContent
-        className={cn("top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0", className)}
+        className={cn("top-1/3 bottom-auto overflow-hidden rounded-xl! p-0", className)}
         showCloseButton={showCloseButton}
         onCloseAutoFocus={onCloseAutoFocus}
       >
@@ -107,17 +108,33 @@ function CommandEmpty({
   );
 }
 
+const commandGroupVariants = cva(
+  "overflow-hidden text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground",
+  {
+    variants: {
+      variant: {
+        default: "p-1 **:[[cmdk-group-heading]]:py-1.5",
+        // New Workspace's Create From results (apps/web/src/workspaces/create-from.tsx):
+        // no padding, and a heading as tall as an item (32 px), so a list of a
+        // fixed height ends on a whole row.
+        rows: "p-0 **:[[cmdk-group-heading]]:py-2",
+      },
+    },
+    defaultVariants: { variant: "default" },
+  },
+);
+
 function CommandGroup({
   className,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Group>) {
+}: React.ComponentProps<typeof CommandPrimitive.Group> &
+  VariantProps<typeof commandGroupVariants>) {
   return (
     <CommandPrimitive.Group
       data-slot="command-group"
-      className={cn(
-        "overflow-hidden p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground",
-        className,
-      )}
+      data-variant={variant}
+      className={cn(commandGroupVariants({ variant, className }))}
       {...props}
     />
   );

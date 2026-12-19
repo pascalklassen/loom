@@ -8,6 +8,7 @@
 
 import {
   applyListDelta,
+  branchNameFor,
   freeBranchName,
   workspaceTitle,
   type PermissionMode,
@@ -51,7 +52,8 @@ import { useId, useMemo, useRef, useState } from "react";
 import { AttachFiles, ChipList } from "../chats/composer.tsx";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import { contextMessage, type ContextChip } from "../chats/context-chips.ts";
-import { formatChord } from "../keyboard/chords.ts";
+import { Code, CodeSpans } from "../code/code-spans.tsx";
+import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
@@ -61,6 +63,8 @@ import { CreateFrom, useBaseBranches } from "./create-from.tsx";
 import {
   bringsItsBranch,
   isPullRequest,
+  pickedBranch,
+  pickedMessage,
   pickedName,
   useNewWorkspaceDraft,
   useNewWorkspaceStore,
@@ -169,6 +173,7 @@ function NewWorkspaceForm({
   });
   const branchTaken = draft.branchName !== null && taken.has(draft.branchName);
   const canCreate = title !== "" && !branchTaken && draft.branchName !== "";
+  const prefix = bases?.prefix ?? null;
 
   const open = (workspace: Pick<Workspace, "id" | "projectId">) =>
     void navigate({
@@ -216,20 +221,21 @@ function NewWorkspaceForm({
 
   const pick = (next: Picked) => {
     update({ picked: next, query: "", name: pickedName(next), branchName: null });
-    if (next.kind === "source" && !words.trim()) {
-      const { source } = next;
-      setWords(composerKey, `#${source.number} ${source.title}\n${source.url}`);
-    }
+    const written = pickedMessage(next);
+    if (written && !words.trim()) setWords(composerKey, written);
     messageRef.current?.focus();
   };
-  // A name the person typed after picking stays; the one the pick gave goes with it.
-  const unpick = () =>
+  // A name or a first message the person typed after picking stays; what the pick wrote goes with it.
+  const unpick = () => {
     update({
       picked: null,
       ...(picked && draft.name === pickedName(picked) ? { name: "" } : {}),
     });
+    if (picked && words === pickedMessage(picked)) setWords(composerKey, "");
+  };
 
-  const createChord = formatChord("Mod+Enter", detectPlatform());
+  const platform = detectPlatform();
+  const createChord = formatChord("Mod+Enter", platform);
   return (
     <form
       aria-label="New Workspace"
@@ -321,7 +327,8 @@ function NewWorkspaceForm({
           <Fields
             draft={draft}
             update={update}
-            branch={title ? freeBranchName(bases?.prefix ?? null, title, taken) : null}
+            branch={title ? freeBranchName(prefix, title, taken) : null}
+            wanted={title ? branchNameFor(prefix, title) : null}
             branchTaken={branchTaken}
           />
 
@@ -365,24 +372,44 @@ function NewWorkspaceForm({
         </div>
       </div>
 
-      <DialogFooter className="items-center sm:justify-between">
+      {/* On a phone it stays in view while the panes scroll under it. */}
+      {/* "Create more" at the start and Create at the end, at every width, so an error between them moves neither. */}
+      <DialogFooter className="flex-row items-center justify-between sm:justify-between max-md:sticky max-md:bottom-0">
         <label className="flex items-center gap-2 text-muted-foreground">
           <Switch checked={more} onCheckedChange={setMore} />
           Create more
         </label>
         {create.isError && (
           <p role="alert" className="min-w-0 flex-1 text-destructive">
-            Couldn't create the Workspace: {create.error.message}
+            Couldn't create the Workspace: <CodeSpans text={asSentence(create.error.message)} />
           </p>
         )}
-        <Button type="submit" disabled={!canCreate || create.isPending}>
-          {spinner && <LoaderCircle className="animate-spin" />}
-          Create
-          <Kbd>{createChord}</Kbd>
+        <Button
+          type="submit"
+          disabled={!canCreate || create.isPending}
+          aria-keyshortcuts={ariaShortcut("Mod+Enter", platform)}
+        >
+          {/* The spinner comes in over the label, in the room the label keeps, so Create keeps its width. */}
+          <span className="grid place-items-center">
+            <span className={cn("col-start-1 row-start-1", spinner && "opacity-0")}>Create</span>
+            {spinner && (
+              <LoaderCircle aria-hidden className="col-start-1 row-start-1 animate-spin" />
+            )}
+          </span>
+          {/* No keys to press it with on a touch screen or a phone; the button says its shortcut itself. */}
+          <Kbd aria-hidden className="max-md:hidden pointer-coarse:hidden">
+            {createChord}
+          </Kbd>
         </Button>
       </DialogFooter>
     </form>
   );
+}
+
+/** `text` ending as a sentence does: with a full stop, unless it has its own. */
+function asSentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 /** One of a few choices, as a quiet menu under the first message. */
@@ -427,7 +454,7 @@ function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => 
   return (
     <div className="flex flex-col gap-1">
       <span className="text-muted-foreground">From</span>
-      {/* A chip, as the composer's context chips are drawn. */}
+      {/* A chip, on the accent fill the composer's context chips have too. */}
       <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-accent pl-2 text-accent-foreground">
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className={cn("truncate", picked.kind === "branch" && "font-mono")}>{label}</span>
@@ -450,20 +477,26 @@ function Fields({
   draft,
   update,
   branch,
+  wanted,
   branchTaken,
 }: {
   draft: NewWorkspaceDraft;
   update: (patch: Partial<NewWorkspaceDraft>) => void;
   /** The branch Loom will make, `-2` and all; null without a title. */
   branch: string | null;
+  /** The branch Loom would make were its name free; null without a title. */
+  wanted: string | null;
   branchTaken: boolean;
 }) {
   const nameId = useId();
   const branchId = useId();
   const branchError = useId();
   const picked = draft.picked;
-  const ownBranch =
-    picked?.kind === "branch" ? picked.name : isPullRequest(picked) ? "The PR's own branch" : null;
+  const ownBranch = pickedBranch(picked);
+  // A PR whose head branch isn't known yet is described instead.
+  const prOfUnknownBranch = isPullRequest(picked) && ownBranch === null;
+  // Only a branch Loom makes is renumbered: not one a pick brings.
+  const renumbered = draft.branchName === null && !bringsItsBranch(picked) && branch !== wanted;
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
       <label htmlFor={nameId} className="text-muted-foreground">
@@ -482,9 +515,16 @@ function Fields({
         <span id={branchId} className="truncate font-mono text-2xs text-muted-foreground">
           {ownBranch}
         </span>
+      ) : prOfUnknownBranch ? (
+        <span id={branchId} className="truncate text-2xs text-muted-foreground">
+          The PR's own branch
+        </span>
       ) : draft.branchName === null ? (
         <span className="flex min-w-0 items-center gap-1">
-          <span id={branchId} className="truncate font-mono text-2xs text-muted-foreground">
+          <span
+            id={branchId}
+            className={cn("truncate text-2xs text-muted-foreground", branch && "font-mono")}
+          >
             {branch ?? "Named after the Workspace"}
           </span>
           <Button
@@ -502,6 +542,7 @@ function Fields({
         <span className="flex min-w-0 items-center gap-1">
           <Input
             id={branchId}
+            variant="branch"
             autoFocus
             value={draft.branchName}
             aria-invalid={branchTaken || undefined}
@@ -522,7 +563,13 @@ function Fields({
       )}
       {branchTaken && (
         <p id={branchError} role="alert" className="col-start-2 text-2xs text-destructive">
-          There's already a branch {draft.branchName}.
+          There's already a branch <Code>{draft.branchName}</Code>.
+        </p>
+      )}
+      {renumbered && wanted && branch && (
+        <p className="col-start-2 text-2xs text-muted-foreground">
+          <Code>{wanted}</Code> is taken, so this one ends in{" "}
+          <Code>{branch.slice(wanted.length)}</Code>.
         </p>
       )}
     </div>

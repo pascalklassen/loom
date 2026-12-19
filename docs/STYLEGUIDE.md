@@ -41,7 +41,13 @@ at a time.
   or tree variable itself.
 - Git status is a letter as well as a colour (`M`, `U`, `A`, `!`), so it
   reads without colour.
-- A tint is `color-mix(in srgb, var(--token) N%, var(--background))`.
+- A tint is `color-mix(in srgb, var(--token) N%, var(--surface))`, mixed
+  into the surface it sits on: `--background` on the page, `--popover` on a
+  floating surface.
+- A highlighted row in a list on a floating surface (the palette, New
+  Workspace's Create From) is a 14% tint of `primary` over `popover`, not
+  `accent`: in dark, `accent` sits barely above `popover` (L 0.29 against
+  0.269), so a row marked with it would hardly show.
 - A new need (a status colour, say) is a new token in both themes; the token
   test must still pass.
 - A one-off look is a named variant in the primitive, with a comment naming the

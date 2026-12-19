@@ -83,6 +83,18 @@ export function formatChord(chord: Chord, platform: Platform): string {
   return [...parts.map((part) => (part === "Mod" ? "Ctrl" : part)), label].join("+");
 }
 
+/** A chord as `aria-keyshortcuts` names it, so a control can say its shortcut to a screen reader. */
+export function ariaShortcut(chord: Chord, platform: Platform): string {
+  const names: Record<string, string> = {
+    Mod: platform === "mac" ? "Meta" : "Control",
+    Ctrl: "Control",
+  };
+  return chord
+    .split("+")
+    .map((part) => names[part] ?? part)
+    .join("+");
+}
+
 /** Whether typing in `target` would put text somewhere. */
 export function isTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;

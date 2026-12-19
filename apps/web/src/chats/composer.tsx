@@ -166,7 +166,7 @@ export function ChipList({
           <li
             key={chipKey(chip)}
             title={chipPlace(chip)}
-            className="flex max-w-full items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-1.5 text-2xs text-foreground"
+            className="flex max-w-full items-center gap-1 rounded-md bg-accent py-0.5 pr-0.5 pl-1.5 text-2xs text-accent-foreground"
           >
             <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             <span className="truncate">{label}</span>

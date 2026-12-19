@@ -19,6 +19,7 @@ import { workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { CodeSpans } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
 import { LandButton } from "./land-dialog.tsx";
@@ -60,7 +61,7 @@ export function WorkspaceActions({
       {workspace.state === "closed" && <ClosedNote workspace={workspace} />}
       {workspace.lastError && actionErrorStates.has(workspace.state) && (
         <p role="alert" className="px-4 pt-2 text-row text-destructive">
-          {workspace.lastError}
+          <CodeSpans text={workspace.lastError} />
         </p>
       )}
       {!ended && (

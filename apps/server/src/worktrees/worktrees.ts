@@ -249,7 +249,7 @@ export class Worktrees {
       (await revParse(project.path, `refs/heads/${base}`)) ??
       (await revParse(project.path, originRef(base)));
     if (!known) {
-      throw new WorktreeError("invalid", `${project.name} has no branch ${base} to start from`);
+      throw new WorktreeError("invalid", `${project.name} has no branch \`${base}\` to start from`);
     }
     if (input.branchName !== undefined) await this.#requireFreeBranch(project, input.branchName);
     if (input.existingBranch !== undefined) {
@@ -596,7 +596,10 @@ export class Worktrees {
     const local = `refs/heads/${branch}`;
     const commit = await revParse(project.path, local);
     if (!commit) {
-      throw new WorktreeError("invalid", `${project.name} has no branch ${branch} to start from`);
+      throw new WorktreeError(
+        "invalid",
+        `${project.name} has no branch \`${branch}\` to start from`,
+      );
     }
     return { baseRef: local, baseCommit: commit };
   }

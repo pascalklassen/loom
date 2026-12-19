@@ -79,7 +79,7 @@ writeFileSync(
       description: "A personal software factory that drives Claude Code.",
       author: "Loom",
       // A deb must name one.
-      homepage: "https://github.com/pascalklassen/loom-reimagined",
+      homepage: "https://github.com/pascalklassen/loom",
       type: "module",
       main: "out/main/index.js",
     },
@@ -160,7 +160,7 @@ await build({
       {
         provider: "github",
         owner: "pascalklassen",
-        repo: "loom-reimagined",
+        repo: "loom",
         releaseType: "draft",
       },
     ],

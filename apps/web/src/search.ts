@@ -13,7 +13,7 @@ export type DockablePanel = z.infer<typeof dockablePanel>;
 
 /**
  * The workbench's search params: `tab` is the active tab, the one thing about
- * the layout the URL holds; `thread` is the Session the Agent panel shows;
+ * the layout the URL holds; `thread` is the Session whose thread shows;
  * `panel` is a panel a link asked to show, such as the Needs-you inbox. A
  * malformed value is dropped.
  */

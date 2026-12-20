@@ -178,7 +178,7 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
 }
 
 /**
- * A thread's Waiting point card ("Approval" or "Question") in the Agent panel:
+ * A thread's Waiting point card ("Approval" or "Question") in its tab:
  * above the composer while it is open, the Transcript's record of it once it
  * is answered or withdrawn. For a thread with one Waiting point.
  */
@@ -192,6 +192,16 @@ export function openWaiting(page: Page, kind: "Approval" | "Question"): Locator 
 }
 
 /** The workspace tree, once it shows. */
+/** The wide workbench's left rail: it switches the left area between Workspaces, Files, Changes and Threads. */
+export function leftRail(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Left rail" });
+}
+
+/** The wide workbench's right rail: Needs you, Doctor and Settings. */
+export function rightRail(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Right rail" });
+}
+
 export async function workspaceTree(page: Page): Promise<Locator> {
   const tree = page.getByRole("navigation", { name: "Workspaces" });
   await tree.waitFor();

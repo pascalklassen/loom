@@ -1,8 +1,9 @@
-// A Workspace in the Agent panel: its header (title, branch and state), then
-// its threads once its first Session exists, or, before that, how its Worktree
-// and setup are doing, with Retry and Start anyway when setup failed. Made
-// without a first message, it opens on a composer that starts its first thread. Its
-// actions (Land, Close, the Check) are in the Changes panel.
+// A Workspace's page, as its Overview tab and as the phone's Agent panel: its
+// header (title, branch and state), then its threads once its first Session
+// exists, or, before that, how its Worktree and setup are doing, with Retry
+// and Start anyway when setup failed. Made without a first message, it opens
+// on a composer that starts its first thread. Its actions (Land, Close, the
+// Check) are in the Changes panel.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
@@ -24,9 +25,12 @@ export type ThreadSlot = (sessionId: string, workspace: Workspace) => ReactNode;
 export function WorkspaceAgent({
   workspaceId,
   thread,
+  page = false,
 }: {
   workspaceId: string;
   thread: ThreadSlot;
+  /** As a tab's page (the Overview): its title is the page's, set as one. */
+  page?: boolean;
 }) {
   const snapshot = useWorkspaceStream(workspaceId);
   // The working thread, if any, else the current one: what the workspace shows.
@@ -48,7 +52,15 @@ export function WorkspaceAgent({
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <header className="flex min-h-11 shrink-0 items-center gap-2 border-b px-4 py-1.5">
         <WorkspaceStateIcon workspace={workspace} session={session} />
-        <h1 className="min-w-0 flex-1 truncate text-row font-medium">{workspace.title}</h1>
+        <h1
+          className={
+            page
+              ? "min-w-0 flex-1 truncate text-xl font-semibold text-strong"
+              : "min-w-0 flex-1 truncate text-row font-medium"
+          }
+        >
+          {workspace.title}
+        </h1>
         {workspace.worktree && (
           <span className="hidden max-w-60 truncate font-mono text-2xs text-muted-foreground sm:inline">
             {workspace.worktree.branch}

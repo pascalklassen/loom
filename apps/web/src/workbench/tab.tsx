@@ -21,7 +21,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import type { DockviewApi, IDockviewPanel, IDockviewPanelHeaderProps } from "dockview-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Pin, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { gitBadgeWords, GitStatusBadge } from "../git/git-badge.tsx";
 import { gitBadgeOf, useReadableGitStatus } from "../git/git-query.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
@@ -46,6 +46,13 @@ import { keepTab, otherTabs, pinTab, tabsToTheRight, unpinTab } from "./tabs.ts"
 
 export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps) {
   const own = panelParamsOf(params);
+  // A thread's tab is renamed once its Session's title loads.
+  const [title, setTitle] = useState(api.title);
+  useEffect(() => {
+    setTitle(api.title);
+    const subscription = api.onDidTitleChange((event) => setTitle(event.title));
+    return () => subscription.dispose();
+  }, [api]);
   const preview = own?.preview === true;
   const pinned = own?.pinned === true;
   const { workspaceId } = useWorkbenchPlace();
@@ -124,7 +131,7 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
             if (target) keepTab(target);
           }}
         >
-          <span className={cn("truncate", preview && "italic")}>{api.title}</span>
+          <span className={cn("truncate", preview && "italic")}>{title}</span>
           {badge && <GitStatusBadge badge={badge} />}
           {pinned ? (
             <>

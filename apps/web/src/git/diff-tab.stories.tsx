@@ -199,7 +199,9 @@ export const FromChanges = meta.story({
   ...appAt(`/projects/loom/workspaces/${open.id}`),
   beforeEach: withGit(mixedStatus),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("tab", { name: "Changes" }, slow));
+    // The left rail's Changes shows the Changes panel in the left area.
+    const rail = await canvas.findByRole("navigation", { name: "Left rail" }, slow);
+    await userEvent.click(within(rail).getByRole("button", { name: "Changes" }));
     const staged = await canvas.findByRole("list", { name: /Staged/ }, slow);
     await userEvent.click(within(staged).getByRole("button", { name: /^count-lines\.ts/ }));
     const tab = await canvas.findByRole("tab", { name: "count-lines.ts · Diff" }, slow);

@@ -17,9 +17,9 @@ interface ComposerState {
   words: Record<string, string>;
   /** The context chips of each composer. */
   chips: Record<string, ContextChip[]>;
-  /** The Agent panel's composer shown now, which context from a menu goes to. */
+  /** The thread composer shown now, which context from a menu goes to. */
   agentComposer: string | null;
-  /** Context added by a menu while no Agent panel composer shows: the next one takes it. */
+  /** Context added by a menu while no thread composer shows: the next one takes it. */
   waiting: ContextChip[];
   setWords(key: string, text: string): void;
   clearWords(key: string): void;
@@ -31,7 +31,7 @@ interface ComposerState {
   /** Puts back what a composer sent. */
   restore(key: string, sent: Sent): void;
   setAgentComposer(key: string | null): void;
-  /** Context for the Agent panel's composer, from a menu. */
+  /** Context for the thread composer that shows, from a menu. */
   addToAgentContext(chips: readonly ContextChip[]): void;
 }
 

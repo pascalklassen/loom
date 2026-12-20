@@ -11,7 +11,7 @@ import {
   type IDockviewPanelProps,
   type IWatermarkPanelProps,
 } from "dockview-react";
-import { useEffect, useMemo, type ComponentType, type FunctionComponent } from "react";
+import { useEffect, useMemo, useState, type ComponentType, type FunctionComponent } from "react";
 import { EditorHostContext, type OnHostChange } from "../code/editor-layout.ts";
 import { DoctorPage } from "../doctor/doctor-page.tsx";
 import { DraftDiffTab } from "../files/draft-diff-tab.tsx";
@@ -26,7 +26,10 @@ import { InboxPanel } from "../needs-you/inbox-panel.tsx";
 import { SettingsPage } from "../settings/settings-page.tsx";
 import { AgentPanel } from "./agent-panel.tsx";
 import { bottomGroupId } from "./dock.ts";
+import { OverviewTab } from "./overview-tab.tsx";
 import { panelKinds, panelParamsOf } from "./panel-kinds.ts";
+import { ThreadTab } from "./thread-tab.tsx";
+import { ThreadsPanel } from "./threads-panel.tsx";
 import { WorkspaceTree } from "./workspace-tree.tsx";
 
 /** What a panel's component gets: its own params; the place comes from context. */
@@ -38,6 +41,10 @@ export interface PanelProps {
    * keeps such a choice itself.
    */
   setParams?: (change: Partial<PanelParams>) => void;
+  /** Names the panel's tab, once it knows a better name than its kind's (a thread's title). */
+  setTitle?: (title: string) => void;
+  /** Whether the panel is the one its group shows, in the active group. */
+  active?: boolean;
 }
 
 export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps>>> = {
@@ -50,6 +57,9 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
   diff: DiffTab,
   compare: CompareTab,
   draft: DraftDiffTab,
+  threads: ThreadsPanel,
+  thread: ThreadTab,
+  overview: OverviewTab,
   agent: AgentPanel,
   inbox: InboxPanel,
   settings: SettingsPage,
@@ -64,6 +74,13 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
 function PanelHost({ params, api }: IDockviewPanelProps) {
   const own = panelParamsOf(params);
   const Component = own && panelComponents[own.kind];
+  const [active, setActive] = useState(api.isActive);
+  useEffect(() => {
+    setActive(api.isActive);
+    const subscription = api.onDidActiveChange(({ isActive }) => setActive(isActive));
+    return () => subscription.dispose();
+  }, [api]);
+  const setTitle = useMemo(() => (title: string) => api.setTitle(title), [api]);
   const onHostChange = useMemo<OnHostChange>(
     () => (listener) => {
       const subscriptions = [
@@ -77,18 +94,22 @@ function PanelHost({ params, api }: IDockviewPanelProps) {
     [api],
   );
   return (
-    <div className="h-full min-h-0 overflow-auto bg-background text-foreground">
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
       <EditorHostContext value={onHostChange}>
-        {Component ? (
-          <Component
-            params={own}
-            setParams={(change) => api.updateParameters({ ...own, ...change })}
-          />
-        ) : (
-          <p className="p-4 text-row text-muted-foreground">
-            This panel isn't available in this version of Loom.
-          </p>
-        )}
+        <div className="min-h-0 flex-1 overflow-auto">
+          {Component ? (
+            <Component
+              params={own}
+              setParams={(change) => api.updateParameters({ ...own, ...change })}
+              setTitle={setTitle}
+              active={active}
+            />
+          ) : (
+            <p className="p-4 text-row text-muted-foreground">
+              This panel isn't available in this version of Loom.
+            </p>
+          )}
+        </div>
       </EditorHostContext>
     </div>
   );

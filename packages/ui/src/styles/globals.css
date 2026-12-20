@@ -106,6 +106,43 @@
 }
 
 /*
+ * The top bar as the desktop window's title bar (apps/desktop/src/main/title-bar.ts).
+ * It moves the window, except where it holds a control. The window's own
+ * buttons sit over its right end, where env() names the room they take; this
+ * padding stands in for px-2's right side, which it equals in a browser.
+ */
+[data-title-bar] {
+  -webkit-app-region: drag;
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.5rem);
+}
+[data-title-bar] :is(a, button, input, [role="button"]) {
+  -webkit-app-region: no-drag;
+}
+/*
+ * A bar that centres its middle on the window (the wide workbench's) keeps the
+ * buttons' room at the end of its last column instead, so its columns stay
+ * the same width either side.
+ */
+[data-title-bar][data-centred] {
+  padding-right: 0.5rem;
+}
+[data-window-buttons-room] {
+  flex-shrink: 0;
+  width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+/*
+ * The window takes drags by area, not by what is on top: what floats over the
+ * bar opts out, a dialog's backdrop too, so a click on it still closes the dialog.
+ */
+[data-radix-popper-content-wrapper],
+[data-slot="dialog-overlay"],
+[role="dialog"],
+[role="alertdialog"],
+[data-sonner-toaster] {
+  -webkit-app-region: no-drag;
+}
+
+/*
  * Shiki's dual-theme output (apps/web/src/code/code-block.tsx): each token
  * carries its light and dark colour and font style as variables, so a theme
  * switch is CSS only.

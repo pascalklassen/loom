@@ -8,6 +8,7 @@ import {
   expect,
   launchApp,
   openBrowserTab,
+  rightRail,
   test,
   workspaceTree,
 } from "./fixtures.ts";
@@ -23,7 +24,7 @@ const treeProjects = async (page: Page) =>
   (await workspaceTree(page)).getByRole("link", { name: /^(older|newer)\b/ });
 
 async function openSettings(page: Page) {
-  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
+  await rightRail(page).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(settingsHeading(page)).toBeVisible();
 }
 

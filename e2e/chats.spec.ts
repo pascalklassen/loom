@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 import {
   addProject,
   expect,
+  leftRail,
   openBrowserTab,
   serverPid,
   startChat,
@@ -53,9 +54,10 @@ test("a message is answered, the Chat is listed as a thread, and an edit shows i
   await startChat(window, "editing", "hello loom");
   await expect(transcript(window).getByText("You said: hello loom")).toBeVisible();
   await expect(chatState(window)).toHaveText("Idle");
-  // The Project lists its Chats as threads.
-  await window.getByRole("link", { name: "All threads" }).click();
+  // The Project lists its Chats as threads, in the left rail's Threads.
+  await leftRail(window).getByRole("button", { name: "Threads" }).click();
   const listed = window
+    .getByRole("region", { name: "Threads" })
     .getByRole("list", { name: "Threads" })
     .getByRole("link", { name: "hello loom" });
   await expect(listed).toBeVisible();

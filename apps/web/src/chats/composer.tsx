@@ -1,6 +1,6 @@
 // Where the person writes to a Chat. Its words live in zustand, so they
 // survive moving around; the composer reads only its words and the Session's
-// record, never the streaming Transcript. The Agent panel's composers take
+// record, never the streaming Transcript. A thread's composers take
 // context chips, dropped on them or added by a menu, sent as `@` mentions and
 // images.
 
@@ -71,7 +71,7 @@ function ComposerBox({
   /** Takes the focus when it appears: the person asked to write here. */
   autoFocus?: boolean;
   /**
-   * The Agent panel's composer: it takes context chips, dropped on it or
+   * A thread's composer: it takes context chips, dropped on it or
    * added by a menu.
    */
   context?: boolean;
@@ -87,7 +87,7 @@ function ComposerBox({
   };
   const drop = useContextDrop(composerKey);
 
-  // Context from a menu goes to the Agent panel's composer that shows.
+  // Context from a menu goes to the thread's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
   useEffect(() => {
     if (!context) return;
@@ -347,7 +347,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Starts a Chat in a Project, then opens it as the Agent panel's thread. */
+/** Starts a Chat in a Project, then opens its thread. */
 export function NewChatComposer({
   projectId,
   autoFocus,
@@ -363,7 +363,7 @@ export function NewChatComposer({
     ...orpc.session.create.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The Agent panel finds the thread in the list, which the server's delta may not have reached yet.
+      // The thread's tab finds its Session in the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
       );
@@ -386,7 +386,7 @@ export function NewChatComposer({
 
 /**
  * Starts another thread in a workspace: a Session in its Worktree, which
- * becomes its current one, then opens it in the Agent panel.
+ * becomes its current one, then opens its thread.
  */
 export function NewThreadComposer({
   workspaceId,
@@ -404,7 +404,7 @@ export function NewThreadComposer({
     ...orpc.workspace.startSession.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The Agent panel finds the thread in the list, which the server's delta may not have reached yet.
+      // The thread's tab finds its Session in the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
       );

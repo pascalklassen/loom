@@ -10,6 +10,7 @@ import {
   launchApp,
   openBrowserTab,
   projectLink,
+  rightRail,
   test,
   workspaceTree,
 } from "./fixtures.ts";
@@ -20,7 +21,7 @@ const tree = (page: Page) => page.getByRole("navigation", { name: "Workspaces" }
 
 /** The Settings tab, where Projects are listed with their folders, reordered and removed. */
 async function manageProjects(page: Page) {
-  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
+  await rightRail(page).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(
     page.getByRole("main").getByRole("heading", { level: 1, name: "Settings" }),
   ).toBeVisible();

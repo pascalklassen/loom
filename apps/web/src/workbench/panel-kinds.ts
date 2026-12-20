@@ -31,9 +31,12 @@ export const panelKinds: Record<PanelKind, PanelKindFacts> = {
   doctor: { area: "main", single: true },
   compare: { area: "main", single: true },
   draft: { area: "main", single: false },
+  thread: { area: "main", single: false },
+  overview: { area: "main", single: true },
   workspaces: { area: "left", single: true },
   files: { area: "left", single: true },
   changes: { area: "left", single: true },
+  threads: { area: "left", single: true },
   agent: { area: "right", single: true },
   inbox: { area: "right", single: true },
 };
@@ -47,9 +50,12 @@ const kindTitles: Record<PanelKind, string> = {
   doctor: "Doctor",
   compare: "Compare with base",
   draft: "Draft",
+  thread: "Thread",
+  overview: "Overview",
   workspaces: "Workspaces",
   files: "Files",
   changes: "Changes",
+  threads: "Threads",
   agent: "Agent",
   inbox: "Needs you",
 };
@@ -57,11 +63,16 @@ const kindTitles: Record<PanelKind, string> = {
 /** A panel's title: its file's name for a tab with a path, else what the kind is called. */
 export function panelTitle(params: PanelParams): string {
   if (!params.path) return kindTitles[params.kind];
+  // A thread's tab takes its Session's title once it has loaded (`ThreadTab`).
+  if (params.kind === "thread") return params.path === newThread ? "New thread" : "Thread";
   const name = params.path.slice(params.path.lastIndexOf("/") + 1);
   if (params.kind === "diff") return `${name} · Diff`;
   if (params.kind === "draft") return `${name} · Draft vs disk`;
   return name;
 }
+
+/** A thread tab's path before its Session exists: the composer that starts one. */
+export const newThread = "new";
 
 /** A tab, as opposed to a dockable panel: it opens in an editor group and the URL names it. */
 export function isTab(kind: PanelKind): boolean {

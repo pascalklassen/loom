@@ -48,20 +48,22 @@ interface Group {
 }
 
 /**
- * A stored layout: the workspace tree, the main area's groups side by side,
- * and the Agent panel. The first group is the named main group. With
- * `bottom`, an empty bottom area lies below the main area, as in the default
- * layout.
+ * A stored layout: the left area (the workspace tree, with Files, Changes and
+ * Threads behind it) and the main area's groups side by side. The first group
+ * is the named main group. With `bottom`, an empty bottom area lies below the
+ * main area, as in the default layout. With `older`, it is as a build before
+ * the rails kept it: the tree alone on the left, and the Agent panel right.
  */
-function layoutOf(groups: Group[], { bottom = false } = {}): WorkbenchLayout {
+function layoutOf(groups: Group[], { bottom = false, older = false } = {}): WorkbenchLayout {
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
   const add = (params: PanelParams) => {
     const id = panelId(params);
     panels[id] = { id, contentComponent: params.kind, title: panelTitle(params), params };
     return id;
   };
-  add({ kind: "workspaces" });
-  add({ kind: "agent" });
+  const left = [add({ kind: "workspaces" })];
+  if (older) add({ kind: "agent" });
+  else for (const kind of ["files", "changes", "threads"] as const) left.push(add({ kind }));
   const leaves = groups.map(({ id, files, size }) => {
     const views = files.map((path) => add({ kind: "file", path }));
     return { type: "leaf", size, data: { id, views, activeView: views[0] } };
@@ -76,12 +78,7 @@ function layoutOf(groups: Group[], { bottom = false } = {}): WorkbenchLayout {
             {
               type: "leaf",
               size: 240,
-              data: {
-                id: "tree",
-                views: ["workspaces"],
-                activeView: "workspaces",
-                hideHeader: true,
-              },
+              data: { id: "tree", views: left, activeView: "workspaces", hideHeader: true },
             },
             ...(bottom
               ? [
@@ -95,11 +92,15 @@ function layoutOf(groups: Group[], { bottom = false } = {}): WorkbenchLayout {
                   },
                 ]
               : leaves),
-            {
-              type: "leaf",
-              size: 320,
-              data: { id: "right", views: ["agent"], activeView: "agent" },
-            },
+            ...(older
+              ? [
+                  {
+                    type: "leaf",
+                    size: 320,
+                    data: { id: "right", views: ["agent"], activeView: "agent" },
+                  },
+                ]
+              : []),
           ],
         },
         width: 1200,
@@ -113,7 +114,11 @@ function layoutOf(groups: Group[], { bottom = false } = {}): WorkbenchLayout {
 }
 
 /** The Workspace with this layout stored, its sample files, and these named layouts. */
-function arranged(groups: Group[], named: NamedLayout[] = [], options: { bottom?: boolean } = {}) {
+function arranged(
+  groups: Group[],
+  named: NamedLayout[] = [],
+  options: { bottom?: boolean; older?: boolean } = {},
+) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
     queryClient.setQueryData(layoutQueryKey(busy.id), layoutOf(groups, options));
@@ -511,8 +516,12 @@ export const RestoringKeepsDrafts = meta.story({
     );
 
     await fromLayoutMenu(canvasElement, "Default layout");
-    await expect(await canvas.findByRole("tab", { name: "Agent" }, slow)).toBeVisible();
-    await expect(canvas.queryByRole("tab", { name: "Settings" })).toBeNull();
+    await waitFor(() => expect(canvas.queryByRole("tab", { name: "Settings" })).toBeNull());
+    await expect(
+      within(canvas.getByRole("navigation", { name: "Left rail" })).getByRole("button", {
+        name: "Workspaces",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
     await expect(useDrafts.getState().drafts[draftKey(busy.id, "src/app.ts")]?.content).toBe(
       draftText,
@@ -678,12 +687,19 @@ export const PanelsFromTheKeyboard = meta.story({
   beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }]),
   play: async ({ canvas, canvasElement }) => {
     await groupOf(canvasElement, "README.md");
-    await expect(canvas.queryByRole("tab", { name: "Files" })).toBeNull();
+    // The left rail marks the left area's panel that shows.
+    const rail = within(canvas.getByRole("navigation", { name: "Left rail" }));
+    await expect(rail.getByRole("button", { name: "Files" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await alt("e");
-    await expect(await canvas.findByRole("tab", { name: "Files" }, slow)).toBeVisible();
+    await waitFor(() =>
+      expect(rail.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "true"),
+    );
     await alt("g");
     await waitFor(() =>
-      expect(canvas.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true"),
+      expect(rail.getByRole("button", { name: "Changes" })).toHaveAttribute("aria-pressed", "true"),
     );
     await alt("n");
     await alt("p");
@@ -708,5 +724,26 @@ export const ClosingADraftFromTheKeyboard = meta.story({
     const asking = await body.findByRole("dialog", { name: "Save your changes to app.ts?" });
     await userEvent.click(within(asking).getByRole("button", { name: "Cancel" }));
     await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
+  },
+});
+
+/**
+ * A layout an older build kept, with the Agent panel on the right and the tree
+ * alone on the left: it opens without the Agent panel, whose threads are tabs
+ * now, and the left rail switches its area.
+ */
+export const AnOlderLayout = meta.story({
+  ...appAt(at),
+  beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }], [], { older: true }),
+  play: async ({ canvas, canvasElement }) => {
+    await groupOf(canvasElement, "README.md");
+    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
+    const rail = within(canvas.getByRole("navigation", { name: "Left rail" }));
+    await userEvent.click(rail.getByRole("button", { name: "Threads" }));
+    await expect(rail.getByRole("button", { name: "Threads" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(await canvas.findByRole("button", { name: "New thread" }, slow)).toBeVisible();
   },
 });

@@ -256,12 +256,15 @@ async function copyLink() {
 }
 
 /** A Project's main checkout with no thread open: its threads, its folder and Commands. */
-function ThreadList({
+export function ThreadList({
   project,
   chats,
   missing,
   focus,
+  page = false,
 }: {
+  /** As a tab's page (the Overview): its title is the page's, set as one. */
+  page?: boolean;
   project: Project;
   chats: Session[];
   /** The URL named a thread this Project doesn't have. */
@@ -273,7 +276,13 @@ function ThreadList({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
         <div className="flex flex-col gap-2">
-          <h1 className="text-row font-semibold text-strong">{project.name}</h1>
+          <h1
+            className={
+              page ? "text-xl font-semibold text-strong" : "text-row font-semibold text-strong"
+            }
+          >
+            {project.name}
+          </h1>
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-row">
             <dt className="text-muted-foreground">Folder</dt>
             <dd className="min-w-0 truncate font-mono">{project.path}</dd>
@@ -292,7 +301,8 @@ function ThreadList({
             That thread isn't in this Project. It may have been removed.
           </p>
         )}
-        <section aria-labelledby={`${ids}-threads`} className="flex flex-col gap-1">
+        {/* A group, not a landmark: the wide workbench's Threads panel is the "Threads" region. */}
+        <div role="group" aria-labelledby={`${ids}-threads`} className="flex flex-col gap-1">
           <h2 id={`${ids}-threads`} className="text-row font-semibold">
             Threads
           </h2>
@@ -322,7 +332,7 @@ function ThreadList({
               ))}
             </ul>
           )}
-        </section>
+        </div>
         <section aria-labelledby={`${ids}-commands`} className="flex flex-col gap-2">
           <h2 id={`${ids}-commands`} className="text-row font-semibold">
             Commands

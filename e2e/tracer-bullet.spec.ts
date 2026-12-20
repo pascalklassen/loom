@@ -29,6 +29,8 @@ test("the window holds no Node and no secret", async ({ window }) => {
       "capabilities",
       "pickFolder",
       "pathForFile",
+      "showAppMenu",
+      "setTitleBar",
       "systemPresence",
       "onSystemPresenceChange",
     ],

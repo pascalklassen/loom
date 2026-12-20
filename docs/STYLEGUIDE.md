@@ -15,8 +15,8 @@ at a time.
 | Role | Tokens | For |
 |---|---|---|
 | Page | `background`, `foreground` | an editor group's content: code, a file, a diff, a tab's own page |
-| Chrome | `chrome`, `chrome-foreground` | the top bar, the status bar, the frame around groups |
-| Side areas | `sidebar-*` | the left area: the workspace tree, Files, Changes |
+| Chrome | `chrome`, `chrome-foreground` | the top bar, the rails, the status bar, the frame around groups |
+| Side areas | `sidebar-*` | the left area: the workspace tree, Files, Changes, Threads |
 | Tab strip | `tab-strip`, `tab-strip-foreground` | a group's tab strip and header; the active tab takes the page's colour |
 | Raised | `card` | things set on a surface: the composer, a message from the person, a card in the Transcript |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
@@ -126,7 +126,8 @@ docking (`apps/web/src/workbench/phone-workbench.tsx`):
   the selected lines with a tap.
 - No splits, groups or focus mode. The layout the server keeps for the
   Workspace is left untouched, so the wide layout comes back on a wide screen.
-- A notification's link lands in the Session's thread in the Agent panel.
+- A notification's link lands in the Session's thread in the Agent panel. The
+  phone keeps the Agent panel; the wide workbench opens threads as tabs.
 - Every place fits 360 px wide with no sideways scroll. Let a header wrap its
   actions below the title rather than squeeze the title.
 - What a thumb answers is at least 44 px tall on a touch screen. Make it a
@@ -138,6 +139,18 @@ docking (`apps/web/src/workbench/phone-workbench.tsx`):
   story's test also measures every control as a touch screen draws it, and
   fails on one under 44 px. `apps/web/.storybook/touch-targets.baseline.json`
   lists the gaps still to close; it only shrinks.
+
+## The frame
+
+- The top bar keeps the palette at the window's centre: it is a three-column
+  grid, and only the palette sits in the middle one.
+- The rails sit at the workbench's edges, below the top bar. The left rail
+  switches the left area between the workspace tree, Files, Changes and
+  Threads; the right rail holds Needs you, Doctor and Settings. What shows is
+  marked by an `accent` tile and a `ring` line on the rail's outer edge; a
+  count sits under its icon, never over it.
+- A thread is a tab. "+" right after a group's last tab opens a menu of the
+  tabs it can start; it lists only what Loom can do now.
 
 ## Keyboard
 

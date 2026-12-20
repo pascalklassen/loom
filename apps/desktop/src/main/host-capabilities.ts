@@ -2,7 +2,15 @@
 // window's own top frame on the server's origin, so a page the window was
 // somehow steered to can't open native dialogs.
 
-import { BrowserWindow, dialog, ipcMain, powerMonitor, type IpcMainInvokeEvent } from "electron";
+import {
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  powerMonitor,
+  type IpcMainInvokeEvent,
+} from "electron";
+import { menuPointFromPage, overlayFromPage, pageDrawsTitleBar } from "./title-bar.ts";
 
 /** What the window reports as its presence. */
 interface SystemPresence {
@@ -23,6 +31,24 @@ export function installHostCapabilities(origin: () => string): void {
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
+
+  // The title bar the page draws (title-bar.ts): the application menu opens
+  // under its "…" button, and the window's buttons take its colours.
+  if (pageDrawsTitleBar) {
+    ipcMain.handle("loom:show-app-menu", (event, at: unknown) => {
+      const window = trustedWindow(event, origin());
+      if (!window) throw new Error("Not available to this page");
+      const point = menuPointFromPage(at, event.sender.getZoomFactor());
+      Menu.getApplicationMenu()?.popup({ window, ...point });
+    });
+    ipcMain.handle("loom:set-title-bar", (event, request: unknown) => {
+      const window = trustedWindow(event, origin());
+      if (!window) throw new Error("Not available to this page");
+      const overlay = overlayFromPage(request, event.sender.getZoomFactor());
+      if (!overlay) throw new Error("Not a title bar");
+      window.setTitleBarOverlay(overlay);
+    });
+  }
 
   // The system's idle time and lock, for presence. Main only reads them; the
   // page reports them to the server like any client.

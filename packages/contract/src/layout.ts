@@ -24,10 +24,17 @@ export const panelKind = z.enum([
   "compare",
   /** A file's draft against the file on disk, when the disk changed under it. */
   "draft",
+  /** A thread: its Session's id is the path, or `new` for one not started yet. */
+  "thread",
+  /** The place itself: a Workspace's or a Project's own page. */
+  "overview",
   // Dockable panels.
   "workspaces",
   "files",
   "changes",
+  /** The place's threads, in the left area. */
+  "threads",
+  /** The phone's threads; the wide workbench opens threads as tabs and drops it from a layout. */
   "agent",
   "inbox",
 ]);

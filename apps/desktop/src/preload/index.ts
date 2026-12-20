@@ -7,6 +7,8 @@ const capabilities: readonly string[] = Object.freeze([
   "folderPicker",
   "systemPresence",
   "filePaths",
+  // The page's top bar is the title bar (main/title-bar.ts): on Windows only.
+  ...(process.platform === "win32" ? ["titleBar"] : []),
 ]);
 
 interface SystemPresence {
@@ -24,6 +26,12 @@ contextBridge.exposeInMainWorld("loomHost", {
    * without IPC.
    */
   pathForFile: (file: File): string => webUtils.getPathForFile(file),
+  /** Opens the application menu at a point in the page, in CSS pixels. */
+  showAppMenu: (at: { x: number; y: number }): Promise<void> =>
+    ipcRenderer.invoke("loom:show-app-menu", at),
+  /** Paints the window's buttons in the top bar's colours, as tall as it is. */
+  setTitleBar: (bar: { color: string; symbolColor: string; height: number }): Promise<void> =>
+    ipcRenderer.invoke("loom:set-title-bar", bar),
   /** Input anywhere on the computer, and the lock: for presence. */
   systemPresence: (): Promise<SystemPresence> => ipcRenderer.invoke("loom:system-presence"),
   /** Calls `listener` when the screen locks or unlocks, or the computer sleeps or wakes. */

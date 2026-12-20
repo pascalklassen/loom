@@ -10,12 +10,14 @@ import { useDrafts } from "../files/drafts.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { loomPathType } from "./drops.ts";
+import { openThread } from "./dock.ts";
+import { useDockApi } from "./dock-api.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
 // Dragging from the tree and onto the composer: a tree file dropped into the
-// layout opens there; a tab, a tree file or an editor selection dropped on the
-// Agent panel's composer becomes a context chip; a stray drop of bare text does
-// nothing. The drags are native drag events with a real DataTransfer, as a
+// layout opens there; a tab, a tree file or an editor selection dropped on a
+// thread's composer becomes a context chip; a stray drop of bare text does
+// nothing. The thread's tab is split beside README.md's, as "Split right" puts it. The drags are native drag events with a real DataTransfer, as a
 // browser sends them.
 
 /** The Workspace's one thread, idle: its composer can send. */
@@ -68,7 +70,7 @@ const meta = preview.meta({
 
 /** The Workspace in its default layout, with README.md open. */
 const atReadme = {
-  ...appAt(`/projects/loom/workspaces/${workspace.id}?tab=file:README.md`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}?tab=file:README.md&panel=files`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
     queryClient.setQueryData(layoutQueryKey(workspace.id), null);
@@ -151,8 +153,21 @@ async function treeRow(canvasElement: HTMLElement, path: string): Promise<HTMLEl
   }, slow);
 }
 
-/** The Agent panel's composer and its message box, once the thread shows. */
+/** The thread's tab in a group of its own, right of README.md's, so both show. */
+async function threadBeside() {
+  const api = await waitFor(() => {
+    const docked = useDockApi.getState().api;
+    if (!docked?.getPanel("file:README.md")) throw new Error("README.md isn't open yet");
+    return docked;
+  }, slow);
+  if (api.getPanel(`thread:${thread.id}`)) return;
+  const tab = openThread(api, thread.id);
+  tab.api.moveTo({ group: tab.group, position: "right" });
+}
+
+/** The thread's composer and its message box, once the thread shows beside README.md. */
 async function composer(canvasElement: HTMLElement) {
+  await threadBeside();
   const form = await within(canvasElement).findByRole("form", { name: "Send a message" }, slow);
   return { form, message: within(form).getByRole("textbox", { name: "Message" }) };
 }
@@ -312,8 +327,25 @@ export const SelectionDroppedOnTheComposer = meta.story({
   },
 });
 
-/** "Add to agent context" in a tab's menu does what dropping the tab does. */
+/** "Add to agent context" in a tab's menu does what dropping the tab does, on the open thread. */
 export const TabMenuAddsContext = meta.story({
+  ...atReadme,
+  play: async ({ canvasElement }) => {
+    await threadBeside();
+    const main = await groupOf(canvasElement, "README.md");
+    const tab = within(main).getByRole("tab", { name: "README.md" });
+    await userEvent.pointer({ keys: "[MouseRight]", target: within(tab).getByText("README.md") });
+    const menu = await within(canvasElement.ownerDocument.body).findByRole("menu", {
+      name: "README.md menu",
+    });
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));
+    const { form } = await composer(canvasElement);
+    await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
+  },
+});
+
+/** With no thread open, "Add to agent context" opens a new thread's tab, whose composer takes it. */
+export const TabMenuStartsAThread = meta.story({
   ...atReadme,
   play: async ({ canvasElement }) => {
     const main = await groupOf(canvasElement, "README.md");
@@ -323,7 +355,10 @@ export const TabMenuAddsContext = meta.story({
       name: "README.md menu",
     });
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));
-    const { form } = await composer(canvasElement);
+    await expect(
+      await within(canvasElement).findByRole("tab", { name: "New thread" }, slow),
+    ).toHaveAttribute("aria-selected", "true");
+    const form = await within(canvasElement).findByRole("form", { name: "Start a thread" }, slow);
     await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
   },
 });

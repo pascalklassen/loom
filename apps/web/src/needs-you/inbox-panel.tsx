@@ -1,8 +1,8 @@
 // The Needs-you inbox: a dockable panel listing every Session that waits on the
 // person, across Projects, newest first, each with its open Waiting points to
-// answer on the spot. Selecting a Session opens its place and its thread in the
-// Agent panel. On a phone it is the one panel showing, and the installed app
-// opens here.
+// answer on the spot. Selecting a Session opens its place and its thread: a
+// tab in the wide workbench, the Agent panel on a phone. On a phone it is the
+// one panel showing, and the installed app opens here.
 //
 // A Session answered here stays a few seconds with its card's outcome, so
 // nothing moves under the person's thumb, then leaves the list.
@@ -102,9 +102,9 @@ function WaitingSession({ session }: { session: Session }) {
 }
 
 /**
- * Opens the Session's thread at its place, in the Agent panel. A wide
- * workbench keeps the inbox docked beside it; a phone shows the Agent panel in
- * place of the inbox, and Back returns to it.
+ * Opens the Session's thread at its place. A wide workbench opens it as a tab
+ * and keeps the inbox docked beside it; a phone shows the Agent panel in place
+ * of the inbox, and Back returns to it.
  */
 function ThreadLink({ session }: { session: Session }) {
   const shown = useWorkbenchPlace().threadId === session.id;

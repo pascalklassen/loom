@@ -27,7 +27,10 @@ const meta = preview.meta({ component: Results });
 export const Default = meta.story({
   args: { variant: "default" },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("option", { name: "login-rework" })).toBeVisible();
+    const row = canvas.getByRole("option", { name: "login-rework" });
+    await expect(row).toBeVisible();
+    // A result shows the pointer (globals.css), though cmdk marks it data-disabled="false".
+    await expect(getComputedStyle(row).cursor).toBe("pointer");
   },
 });
 

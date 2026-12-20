@@ -30,5 +30,8 @@ export default defineConfig({
       "/files/image": { target },
     },
   },
+  // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts),
+  // named here because the dependency scan doesn't follow `?worker` imports.
+  optimizeDeps: { include: ["monaco-editor/editor/editor.worker"] },
   build: { outDir: "dist", emptyOutDir: true },
 });

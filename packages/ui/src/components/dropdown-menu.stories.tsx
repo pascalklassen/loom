@@ -65,10 +65,13 @@ export const PickingAnItem = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "Group menu" }));
     const body = within(canvasElement.ownerDocument.body);
     const menu = await body.findByRole("menu", { name: "Group menu" });
-    await expect(within(menu).getByRole("menuitem", { name: "Split down" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    const withheld = within(menu).getByRole("menuitem", { name: "Split down" });
+    await expect(withheld).toHaveAttribute("aria-disabled", "true");
+    // An item shows the pointer; a withheld one keeps the arrow (globals.css).
+    await expect(getComputedStyle(withheld).cursor).not.toBe("pointer");
+    await expect(
+      getComputedStyle(within(menu).getByRole("menuitem", { name: "Split right" })).cursor,
+    ).toBe("pointer");
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Split right" }));
     await expect(splitRight).toHaveBeenCalledOnce();
     await expect(body.queryByRole("menu")).toBeNull();

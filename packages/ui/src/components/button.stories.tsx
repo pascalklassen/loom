@@ -145,7 +145,10 @@ export const IconOnly = meta.story({
 export const Disabled = meta.story({
   args: { disabled: true },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Create project" })).toBeDisabled();
+    const button = canvas.getByRole("button", { name: "Create project" });
+    await expect(button).toBeDisabled();
+    // A withheld button keeps the arrow (globals.css).
+    await expect(getComputedStyle(button).cursor).not.toBe("pointer");
   },
 });
 
@@ -210,5 +213,7 @@ export const CssCheck = meta.story({
     await waitFor(() =>
       expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.235 0.008 271)"),
     );
+    // Tailwind 4 leaves buttons on the arrow; globals.css gives them the pointer.
+    await expect(getComputedStyle(button).cursor).toBe("pointer");
   },
 });

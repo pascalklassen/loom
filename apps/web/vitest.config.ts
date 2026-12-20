@@ -33,6 +33,8 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
     ],
     // Read by .storybook/preview.tsx as the starting theme.
     define: { LOOM_STORY_THEME: JSON.stringify(theme) },
+    // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts).
+    optimizeDeps: { include: ["monaco-editor/editor/editor.worker"] },
     test: {
       name: theme === "light" ? "storybook" : "storybook-dark",
       retry,

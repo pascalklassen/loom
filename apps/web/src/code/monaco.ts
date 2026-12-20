@@ -9,7 +9,7 @@ import * as monaco from "monaco-editor";
 // Vite turns `?worker` into a default-exported Worker constructor, which the
 // linter can't see in the source module.
 // oxlint-disable-next-line import/default
-import EditorWorkerConstructor from "monaco-editor/editor/editor.worker?worker";
+import EditorWorkerConstructor from "./editor.worker.ts?worker";
 // oxlint-disable-next-line import/default
 import TsWorkerConstructor from "monaco-editor/language/typescript/ts.worker?worker";
 import { loadHighlighter } from "./highlighter.ts";

@@ -127,7 +127,7 @@ function editorOf(suffix: string) {
 
 /** A tree click opens markdown rendered: headings, a task list, a table, and code highlighted by Shiki. */
 export const OpeningMarkdown = meta.story({
-  ...appAt("/projects/loom"),
+  ...appAt("/projects/loom?panel=files"),
   beforeEach: atTheProject,
   play: async ({ canvas, canvasElement }) => {
     const tree = await filesTree(canvasElement);
@@ -160,7 +160,7 @@ export const OpeningMarkdown = meta.story({
  * Rendered turns it back.
  */
 export const TheSource = meta.story({
-  ...appAt("/projects/loom?tab=markdown:README.md"),
+  ...appAt("/projects/loom?tab=markdown:README.md&panel=files"),
   // Monaco first loads in the play function otherwise, slower than a step waits.
   loaders: [async () => void (await monacoReady())],
   beforeEach: atTheProject,
@@ -187,7 +187,7 @@ export const TheSource = meta.story({
  * the tab says it has unsaved changes, and Rendered shows the draft.
  */
 export const EditingTheSource = meta.story({
-  ...appAt(`/projects/loom/workspaces/${workspace.id}?tab=markdown:README.md`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}?tab=markdown:README.md&panel=files`),
   // Monaco first loads in the play function otherwise, slower than a step waits.
   loaders: [async () => void (await monacoReady())],
   beforeEach: atTheWorkspace(),
@@ -218,7 +218,7 @@ export const EditingTheSource = meta.story({
 
 /** A link to another file of the checkout opens it in a tab, rendered when it is markdown. */
 export const FollowingALink = meta.story({
-  ...appAt("/projects/loom?tab=markdown:README.md"),
+  ...appAt("/projects/loom?tab=markdown:README.md&panel=files"),
   beforeEach: atTheProject,
   play: async ({ canvas, canvasElement }) => {
     const document = within(await renderedDocument(canvasElement, "README.md"));
@@ -234,7 +234,7 @@ export const FollowingALink = meta.story({
 
 /** A tree click opens an image in an image tab, fitted. */
 export const OpeningAnImage = meta.story({
-  ...appAt("/projects/loom"),
+  ...appAt("/projects/loom?panel=files"),
   play: async ({ canvas, canvasElement }) => {
     const tree = await filesTree(canvasElement);
     await userEvent.click(tree.getByRole("treeitem", { name: "logo.png" }));
@@ -293,7 +293,7 @@ function layoutWithBothKinds(views: Pick<PanelParams, "view" | "zoom"> = {}): Wo
 
 /** The stored layout's params record each tab's kind: reopened, the image and the markdown come back as they were. */
 export const ReopeningBothKinds = meta.story({
-  ...appAt(`/projects/loom/workspaces/${workspace.id}`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}?panel=files`),
   beforeEach: atTheWorkspace(layoutWithBothKinds()),
   play: async ({ canvas, canvasElement }) => {
     const view = await canvas.findByRole("group", { name: "logo.png" }, slow);
@@ -313,7 +313,7 @@ export const ReopeningBothKinds = meta.story({
  * image left at its actual size reopen that way.
  */
 export const ReopeningTheirViews = meta.story({
-  ...appAt(`/projects/loom/workspaces/${workspace.id}`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}?panel=files`),
   beforeEach: atTheWorkspace(layoutWithBothKinds({ view: "source", zoom: 1 })),
   play: async ({ canvas, canvasElement }) => {
     const view = await canvas.findByRole("group", { name: "logo.png" }, slow);

@@ -2,13 +2,13 @@
 // shows in Settings, can be renamed, and is shut out at once when revoked.
 
 import { chromium, type Page } from "@playwright/test";
-import { expect, test } from "./fixtures.ts";
+import { expect, rightRail, test } from "./fixtures.ts";
 
 const phoneAgent =
   "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36";
 
 async function openSettings(page: Page) {
-  await page.getByRole("banner").getByRole("button", { name: "Settings", exact: true }).click();
+  await rightRail(page).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(
     page.getByRole("main").getByRole("heading", { level: 1, name: "Settings", exact: true }),
   ).toBeVisible();

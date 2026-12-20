@@ -134,7 +134,7 @@ export class Notifier {
       title: shorten(`${project}: ${session.title}`, titleLimit),
       body: shorten(body, bodyLimit),
       tag: `waiting:${point.id}`,
-      // The workbench at the Session's place, its thread in the Agent panel.
+      // The workbench at the Session's place, showing its thread.
       path: `${
         session.workspaceId
           ? `/projects/${session.projectId}/workspaces/${session.workspaceId}`

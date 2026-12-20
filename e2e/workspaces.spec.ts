@@ -9,11 +9,12 @@ import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
   expect,
+  leftRail,
+  openWaiting,
   selectProject,
   startWorkspace,
   test,
   workspaceTree,
-  openWaiting,
 } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
@@ -88,7 +89,7 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
 
   // The Workspace's actions are in the Changes panel.
-  await window.getByRole("tab", { name: "Changes", exact: true }).click();
+  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
   await window.getByRole("button", { name: "Close", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
   await expect(dialog).toContainText("draft.txt");
@@ -108,6 +109,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   await writingWorkspace(window, "reviewing", "notes.txt", "first draft");
 
   // Open the agent's file from the Files panel and select its first line.
+  await leftRail(window).getByRole("button", { name: "Files", exact: true }).click();
   await window.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
   const editor = window.locator('[data-code-surface="file-view"]');
   await expect(editor).toHaveAttribute("aria-busy", "false");
@@ -129,7 +131,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   await expect(transcript(window)).toContainText("@notes.txt#L1");
   await allowWrite(window, "notes.txt");
 
-  await window.getByRole("tab", { name: "Changes", exact: true }).click();
+  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
   await window.getByRole("button", { name: /^notes\.txt untracked/ }).click();
   const diff = window.locator('[data-code-surface="review-diff"]');
   await expect(diff).toHaveAttribute("aria-busy", "false");
@@ -156,7 +158,7 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await startWorkspace(window, "checking", "hello");
   await expect(workspaceState(window)).toHaveText("Idle");
   // The Workspace's actions are in the Changes panel.
-  await window.getByRole("tab", { name: "Changes", exact: true }).click();
+  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
   const check = window.getByRole("region", { name: "Check" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
@@ -181,7 +183,7 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
   await writingWorkspace(window, "landing", "feature.txt", "landed from Loom");
 
   // The Workspace's actions are in the Changes panel.
-  await window.getByRole("tab", { name: "Changes", exact: true }).click();
+  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
   await window.getByRole("button", { name: "Land", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Land on main" });
   // No check command: the person says why they land anyway.

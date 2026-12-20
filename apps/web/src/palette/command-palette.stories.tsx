@@ -164,13 +164,18 @@ export const EveryCommand = meta.story({
     await expect(option("Show the Changes panel")).toHaveTextContent(
       formatChord("Alt+G", platform),
     );
-    await expect(option("Show the Agent panel")).toHaveTextContent(formatChord("Alt+A", platform));
+    await expect(option("Show the Threads panel")).toHaveTextContent(
+      formatChord("Alt+A", platform),
+    );
     await expect(option("Close the tab")).toHaveTextContent(formatChord("Alt+W", platform));
     await expect(option("Pin the tab")).toBeVisible();
     await expect(option("Focus the next group")).toHaveTextContent(
       formatChord("Alt+Period", platform),
     );
-    await expect(option("Move the tab to the next group")).toBeVisible();
+    // The default layout has one editor group: no other for a tab to move to.
+    await expect(
+      within(dialog).queryByRole("option", { name: /^Move the tab to the next group( |$)/ }),
+    ).toBeNull();
     await expect(option("Use the default layout")).toBeVisible();
     await expect(option("Restore the layout Review")).toBeVisible();
     await expect(option("New Workspace")).toBeVisible();
@@ -213,8 +218,13 @@ export const RunningACommand = meta.story({
     await userEvent.keyboard("Show the Changes panel");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    // The left rail marks the left area's panel that shows.
     await waitFor(() =>
-      expect(canvas.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true"),
+      expect(
+        within(canvas.getByRole("navigation", { name: "Left rail" })).getByRole("button", {
+          name: "Changes",
+        }),
+      ).toHaveAttribute("aria-pressed", "true"),
     );
   },
 });

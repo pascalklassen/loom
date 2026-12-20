@@ -2,7 +2,7 @@
 // which starts with "Before you start" and shows each check passing or failing
 // with a fix.
 
-import { expect, test } from "./fixtures.ts";
+import { expect, rightRail, test } from "./fixtures.ts";
 
 const checkIds = [
   "claude",
@@ -51,6 +51,6 @@ test("the first run opens the Doctor's checks, until the person is done with the
   await expect(beforeYouStart).toBeHidden();
 
   // The top bar opens the Doctor too.
-  await window.getByRole("banner").getByRole("button", { name: "Doctor", exact: true }).click();
+  await rightRail(window).getByRole("button", { name: "Doctor", exact: true }).click();
   await expect(main.getByRole("heading", { level: 1, name: "Doctor" })).toBeVisible();
 });

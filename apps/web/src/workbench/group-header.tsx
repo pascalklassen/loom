@@ -1,7 +1,8 @@
 // A group's header around its tabs (Relay): a dotted grip at the front, which
-// drags the whole group, and at the end Focus and the group's menu. The menu
-// does by click what a drag does: split, move the group, join a neighbour,
-// focus, equalize the split and close.
+// drags the whole group; "+" right after the last tab, for a new tab of a
+// kind it offers (a thread, for now); and at the end Focus and the group's
+// menu. The menu does by click what a drag does: split, move the group, join a
+// neighbour, focus, equalize the split and close.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -21,7 +22,14 @@ import {
   type DockviewGroupPanel,
   type IDockviewHeaderActionsProps,
 } from "dockview-react";
-import { Ellipsis, GripVertical, Maximize2, Minimize2 } from "lucide-react";
+import {
+  Ellipsis,
+  GripVertical,
+  Maximize2,
+  MessageSquarePlus,
+  Minimize2,
+  Plus,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useCloseTabs } from "./close-tabs.tsx";
 import {
@@ -38,6 +46,7 @@ import {
   toggleFocus,
   type Side,
 } from "./docking.ts";
+import { areaOf, openThreadDraft } from "./dock.ts";
 import { markGroupDrag } from "./drops.ts";
 
 /** Whether the group is focused, kept current as focus comes and goes. */
@@ -91,6 +100,33 @@ export function GroupGrip({ containerApi, group, panels }: IDockviewHeaderAction
     >
       <GripVertical className="size-3.5" />
     </span>
+  );
+}
+
+/**
+ * "+" right after an editor group's last tab: a menu of the tabs it can
+ * start, opened in this group. A thread is the one kind for now; terminals
+ * join it when Loom has them.
+ */
+export function NewTabButton({ containerApi, group }: IDockviewHeaderActionsProps) {
+  if (areaOf(group) !== "main") return null;
+  return (
+    <div className="flex h-full items-center px-1">
+      {/* Not modal: the tabs and the thread beside it stay readable while it is open. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="New tab">
+            <Plus />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuItem onSelect={() => openThreadDraft(containerApi, group)}>
+            <MessageSquarePlus />
+            New thread
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 

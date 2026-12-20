@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// A Chat is a thread in the workbench's Agent panel now. Links sent before,
+// A Chat is a thread of its Project in the workbench now. Links sent before,
 // such as a push notification on a phone, still open it.
 export const Route = createFileRoute("/projects/$projectId/chats/$chatId")({
   beforeLoad: ({ params }) => {

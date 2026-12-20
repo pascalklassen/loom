@@ -3,11 +3,12 @@
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { app, BrowserWindow, dialog, session, shell } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, session, shell } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { mayNavigate, opensExternally } from "./navigation.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { installShellUi } from "./shell-ui.ts";
+import { titleBarOptions } from "./title-bar.ts";
 import { startUpdater, type Updater } from "./updater.ts";
 
 /** Set by `pnpm dev`: the Vite dev server that proxies to the server. */
@@ -158,6 +159,7 @@ function createWindow(origin: () => string): BrowserWindow {
     width: 1200,
     height: 800,
     title: "Loom",
+    ...titleBarOptions(nativeTheme.shouldUseDarkColors),
     // Windows takes the window's icon from the executable; Linux needs it named.
     ...(process.platform === "linux" ? { icon: appIcon() } : {}),
     ...(offScreen ? { x: -20_000, y: -20_000, show: false, skipTaskbar: true } : {}),

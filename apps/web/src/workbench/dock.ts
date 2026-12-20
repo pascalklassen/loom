@@ -9,7 +9,14 @@ import type {
   DockviewGroupPanel,
   IDockviewPanel,
 } from "dockview-react";
-import { panelId, panelKinds, panelParamsOf, panelTitle, type Area } from "./panel-kinds.ts";
+import {
+  newThread,
+  panelId,
+  panelKinds,
+  panelParamsOf,
+  panelTitle,
+  type Area,
+} from "./panel-kinds.ts";
 
 /** Groups the default layout names, so tabs and the reserved bottom area can find them. */
 export const mainGroupId = "main";
@@ -17,27 +24,60 @@ export const bottomGroupId = "bottom";
 
 /** Relay's proportions, in pixels a 1440 wide window gives them. */
 const leftWidth = 260;
-const rightWidth = 400;
+// The Needs-you inbox: room for its cards, leaving the main area the rest.
+const rightWidth = 320;
 const bottomHeight = 220;
-/** The Files panel under the workspace tree: most of the left area's height. */
-const filesHeight = 520;
-/** The Needs-you inbox above the Agent panel: a few Waiting points' worth. */
-const inboxHeight = 300;
+/** The left area's panels, in the left rail's order; the rail shows one at a time. */
+export const leftPanels = ["workspaces", "files", "changes", "threads"] as const;
+export type LeftPanel = (typeof leftPanels)[number];
 
 /**
- * Relay's default layout: the workspace tree on the left with the Files and
- * Changes panels below it, in one group, editor groups in the middle, an empty group below them kept for
- * the terminal and Preview, and the Agent panel on the right.
+ * The default layout: the left area on the left, showing the workspace tree,
+ * with Files, Changes and Threads behind it in the same group for the left
+ * rail to switch to; editor groups in the middle, where threads open as tabs;
+ * and an empty group below them kept for the terminal and Preview. The right
+ * area is empty until the Needs-you inbox opens in it.
  */
 export function applyDefaultLayout(api: DockviewApi): void {
   api.clear();
   addLeft(api);
   const tree = api.getPanel("workspaces")!;
   api.addGroup({ id: mainGroupId, referenceGroup: tree.group, direction: "right" });
-  addRight(api);
   addBottom(api);
-  addFiles(api);
+  // A split shares the width evenly; the left area takes its own.
+  tree.group.api.setSize({ width: leftWidth });
   api.getGroup(mainGroupId)?.api.setActive();
+}
+
+/**
+ * Brings a layout kept by an older build into this one's shape: the Agent
+ * panel goes (threads open as tabs), and the left area's panels join one
+ * group without a tab strip, which the left rail switches.
+ */
+export function normalizeLayout(api: DockviewApi): void {
+  const agent = api.getPanel(panelId({ kind: "agent" }));
+  agent?.api.close();
+  const groups = groupsOf(api, "left");
+  const into = groups.find((group) => group.panels.some((panel) => panel.id === "workspaces"));
+  const target = into ?? groups[0];
+  if (target) {
+    for (const group of groups) {
+      if (group === target) continue;
+      // A copy: moving a panel takes it out of the group's own list.
+      for (const panel of group.panels.slice()) {
+        panel.api.moveTo({ group: target, skipSetActive: true });
+      }
+    }
+    target.header.hidden = true;
+  }
+  for (const kind of leftPanels) {
+    if (target && !api.getPanel(kind)) {
+      addLoomPanel(api, { kind }, { position: { referenceGroup: target }, inactive: true });
+    }
+  }
+  dropEmptyGroups(api);
+  // The Agent panel's width went to its neighbours: the left area takes its own back.
+  if (agent && target) target.api.setSize({ width: leftWidth });
 }
 
 /** Where a new panel goes, and how big it starts. */
@@ -87,50 +127,79 @@ export function openPanel(api: DockviewApi, params: PanelParams): IDockviewPanel
 
 /**
  * The group a new panel of `area` joins: for a tab, the active group when it
- * is in the main area, else the main group; for a tool, the area's first group
- * that shows tabs.
+ * is in the main area, else the main group; for the left area, its group,
+ * whose tab strip is hidden; for another tool, the area's first group that
+ * shows tabs.
  */
 export function groupFor(api: DockviewApi, area: Area): DockviewGroupPanel | undefined {
+  if (area === "left") return groupsOf(api, area)[0];
   const groups = groupsOf(api, area).filter((group) => !group.header.hidden);
   if (area === "main") return groups.find((group) => group === api.activeGroup) ?? groups[0];
   return groups[0];
 }
 
 /**
- * Shows the Agent panel: focused where it is, or back in the right area at
- * its default width when it was closed with everything there.
- */
-export function openAgent(api: DockviewApi): void {
-  if (!api.getPanel(panelId({ kind: "agent" })) && groupsOf(api, "right").length === 0) {
-    addRight(api);
-  }
-  openPanel(api, { kind: "agent" });
-}
-
-/**
- * Shows the Needs-you inbox: focused where it is, else in a group of its own
- * above the Agent panel, so a thread selected in it shows beside it.
+ * Shows the Needs-you inbox: focused where it is, else in the right area, at
+ * its width, which it takes from the main area: the left area keeps its own.
  */
 export function openInbox(api: DockviewApi): void {
   const params: PanelParams = { kind: "inbox" };
-  const agent = api.getPanel(panelId({ kind: "agent" }));
-  if (api.getPanel(panelId(params)) || !agent) {
-    if (!agent && groupsOf(api, "right").length === 0) addRight(api, params);
-    else openPanel(api, params);
-    return;
-  }
-  if (!agent.group.api.isVisible) agent.group.api.setVisible(true);
-  addLoomPanel(api, params, {
-    position: { referenceGroup: agent.group, direction: "above" },
-    initialHeight: inboxHeight,
-  });
+  const left = groupsOf(api, "left").find((group) => group.api.isVisible);
+  const width = left?.api.width;
+  if (!api.getPanel(panelId(params)) && groupsOf(api, "right").length === 0) {
+    addRight(api, params);
+    api.getPanel(panelId(params))?.group.api.setSize({ width: rightWidth });
+  } else openPanel(api, params);
+  if (left && width) left.api.setSize({ width });
 }
 
-/** Shows a dockable panel the URL asks for (`?panel=`), where its kind goes. */
+/**
+ * Shows a dockable panel the URL asks for (`?panel=`), where its kind goes.
+ * `agent` is the phone's: a thread link carries it, and here the thread opens
+ * as a tab instead.
+ */
 export function showPanel(api: DockviewApi, kind: PanelKind): void {
-  if (kind === "agent") openAgent(api);
-  else if (kind === "inbox") openInbox(api);
+  if (kind === "agent") return;
+  if (kind === "inbox") openInbox(api);
   else openPanel(api, { kind });
+}
+
+/** The draft tab that starts a thread, whose composer sends its first message. */
+export const threadDraft: PanelParams = { kind: "thread", path: newThread };
+
+/**
+ * Opens a thread's tab. One started from the draft tab takes the draft's
+ * place: the draft was the thread before it had a Session.
+ */
+export function openThread(api: DockviewApi, sessionId: string): IDockviewPanel {
+  const params: PanelParams = { kind: "thread", path: sessionId };
+  const draft = api.getPanel(panelId(threadDraft));
+  if (!api.getPanel(panelId(params)) && draft?.api.isActive) {
+    const opened = addLoomPanel(api, params, { position: { referenceGroup: draft.group } });
+    draft.api.close();
+    return opened;
+  }
+  return openPanel(api, params);
+}
+
+/** Opens the draft tab for a new thread, in `group` when it is new; an open one is focused. */
+export function openThreadDraft(api: DockviewApi, group?: DockviewGroupPanel): IDockviewPanel {
+  const existing = api.getPanel(panelId(threadDraft));
+  if (existing || !group) return openPanel(api, threadDraft);
+  return addLoomPanel(api, threadDraft, { position: { referenceGroup: group } });
+}
+
+/**
+ * The thread tab context from a menu goes to: the main area's active one, else
+ * the one open last; undefined when no thread is open.
+ */
+export function threadTabFor(api: DockviewApi): IDockviewPanel | undefined {
+  const threads = api.panels.filter((panel) => {
+    const params = panelParamsOf(panel.params);
+    return params?.kind === "thread" && params.path !== newThread;
+  });
+  const active = api.activeGroup?.activePanel;
+  return threads.find((panel) => panel === active) ?? threads.at(-1);
 }
 
 /** Which area a group belongs to: by its name, else by the panels in it. */
@@ -161,10 +230,8 @@ export function areaShown(api: DockviewApi, area: Area): boolean {
 export function toggleArea(api: DockviewApi, area: Exclude<Area, "main">): void {
   const groups = groupsOf(api, area);
   if (groups.length === 0) {
-    if (area === "left") {
-      addLeft(api);
-      addFiles(api);
-    } else if (area === "right") addRight(api);
+    if (area === "left") addLeft(api);
+    else if (area === "right") addRight(api, { kind: "inbox" });
     else addBottom(api);
     return;
   }
@@ -177,43 +244,35 @@ export function toggleArea(api: DockviewApi, area: Exclude<Area, "main">): void 
  * the main group stays for tabs, and the bottom group stays reserved.
  */
 export function dropEmptyGroups(api: DockviewApi): void {
-  for (const group of api.groups) {
-    if (group.panels.length === 0 && group.id !== mainGroupId && group.id !== bottomGroupId) {
-      api.removeGroup(group);
-    }
-  }
+  const empty = api.groups.filter(
+    (group) => group.panels.length === 0 && group.id !== mainGroupId && group.id !== bottomGroupId,
+  );
+  if (empty.length === 0) return;
+  // A dropped group's width goes to its neighbours; the left area keeps its own.
+  const left = groupsOf(api, "left").find((group) => group.api.isVisible);
+  const width = left?.api.width;
+  for (const group of empty) api.removeGroup(group);
+  if (left && width && !empty.includes(left)) left.api.setSize({ width });
 }
 
+/**
+ * The left area: one group holding the workspace tree and, behind it, Files,
+ * Changes and Threads. The left rail switches between them, so the group
+ * shows no tab strip; each panel draws its own header.
+ */
 function addLeft(api: DockviewApi): void {
   const tree = addLoomPanel(
     api,
     { kind: "workspaces" },
     { position: { direction: "left" }, initialWidth: leftWidth },
   );
-  // The tree draws its own header (Relay): a tab strip above it would say "Workspaces" twice.
   tree.group.header.hidden = true;
+  for (const kind of leftPanels.slice(1)) {
+    addLoomPanel(api, { kind }, { position: { referenceGroup: tree.group }, inactive: true });
+  }
 }
 
-/** The Files panel below the workspace tree, with the Changes panel behind it in its group. */
-function addFiles(api: DockviewApi): void {
-  const tree = api.getPanel("workspaces");
-  const filesPanel = addLoomPanel(
-    api,
-    { kind: "files" },
-    {
-      position: tree ? { referenceGroup: tree.group, direction: "below" } : { direction: "left" },
-      initialHeight: filesHeight,
-      inactive: true,
-    },
-  );
-  addLoomPanel(
-    api,
-    { kind: "changes" },
-    { position: { referenceGroup: filesPanel.group }, inactive: true },
-  );
-}
-
-function addRight(api: DockviewApi, params: PanelParams = { kind: "agent" }): void {
+function addRight(api: DockviewApi, params: PanelParams): void {
   addLoomPanel(api, params, {
     position: { direction: "right" },
     initialWidth: rightWidth,

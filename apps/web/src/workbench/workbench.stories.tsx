@@ -1,6 +1,6 @@
 import type { Session, WorkbenchLayout, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
@@ -9,6 +9,7 @@ import { sessionsQuery } from "../chats/sessions-query.ts";
 import { monacoReady } from "../code/monaco.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { mixedStatus, seedGit } from "../git/git-samples.ts";
+import { host } from "../host.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { routeTree } from "../routeTree.gen.ts";
@@ -104,20 +105,32 @@ export const WithAProject = meta.story({
   },
 });
 
-/** A Project's thread opens in the Agent panel and puts itself in the URL; Back returns to the list. */
+/**
+ * A Project's thread opens as a tab, like a file, and puts itself in the URL;
+ * "+" after the last tab starts a new one; Back returns to the thread.
+ */
 export const OpeningAThread = meta.story({
   ...appAt("/projects/loom"),
   beforeEach: withWorkspaces,
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     const threads = await canvas.findByRole("list", { name: "Threads" }, slow);
     await userEvent.click(within(threads).getByRole("link", { name: idle.title }));
     await expect(
       await canvas.findByRole("heading", { name: idle.title, level: 1 }, slow),
     ).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: idle.title })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(canvas.getByRole("log", { name: "Transcript" })).toBeVisible();
-    // New thread goes back to the list and its composer. (That the composer takes the
-    // focus isn't checked: the framework's mocked Link drops the link's own onClick.)
-    await userEvent.click(canvas.getByRole("link", { name: "New thread" }));
+    // "+" right after the last tab: a menu whose New thread opens the tab that starts one.
+    await userEvent.click(canvas.getByRole("button", { name: "New tab" }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole("menuitem", { name: "New thread" }));
+    await expect(canvas.getByRole("tab", { name: "New thread" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(await canvas.findByRole("textbox", { name: "Message" }, slow)).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await expect(
@@ -140,26 +153,72 @@ export const AnOldChatLink = meta.story({
   },
 });
 
-/** The Agent panel closes from its tab, and Alt A brings it back. */
-export const ReopeningTheAgentPanel = meta.story({
+/** Alt A shows the Threads panel in the left area, as the left rail's Threads does. */
+export const ThreadsFromTheKeyboard = meta.story({
   ...appAt("/projects/loom"),
   beforeEach: withWorkspaces,
   play: async ({ canvas }) => {
-    await canvas.findByRole("list", { name: "Threads" }, slow);
-    const tab = canvas.getByRole("tab", { name: "Agent" });
-    await userEvent.click(within(tab).getByTitle("Close"));
-    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
-    await expect(canvas.queryByRole("list", { name: "Threads" })).toBeNull();
+    await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    const rail = canvas.getByRole("navigation", { name: "Left rail" });
+    await expect(within(rail).getByRole("button", { name: "Threads" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await userEvent.keyboard("{Alt>}a{/Alt}");
-    await expect(await canvas.findByRole("tab", { name: "Agent" }, slow)).toBeVisible();
-    await expect(await canvas.findByRole("list", { name: "Threads" }, slow)).toBeVisible();
+    await expect(within(rail).getByRole("button", { name: "Threads" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // The panel's own New thread: the Project's page behind it has none.
+    await expect(await canvas.findByRole("button", { name: "New thread" }, slow)).toBeVisible();
   },
 });
 
-/** A Workspace: Project › Workspace in the breadcrumb, its branch below, its page on the right. */
+/** A thread link that names no thread of the Project: its tab says so. */
+export const AnUnknownThread = meta.story({
+  ...appAt("/projects/loom?thread=00000000-0000-4000-8000-000000000000"),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "That thread isn't in this Project. It may have been removed.",
+        {},
+        slow,
+      ),
+    ).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "Thread" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  },
+});
+
+/** A Project without threads: the Threads panel says how to start one. */
+export const NoThreadsYet = meta.story({
+  ...appAt("/projects/docs?panel=threads"),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("No threads yet. Start one with New thread.", {}, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "New thread" })).toBeVisible();
+  },
+});
+
+/** A Workspace: Project › Workspace in the breadcrumb, its branch below, its current thread and its page as tabs. */
 export const WithAWorkspace = meta.story({
   ...appAt(`/projects/loom/workspaces/${checkout.id}`),
-  beforeEach: withWorkspaces,
+  beforeEach: (context) => {
+    withWorkspaces(context);
+    // Its current Session is one of its own.
+    const queryClient = context.loaded.queryClient as QueryClient;
+    queryClient.setQueryData(
+      sessionsQuery.queryKey,
+      sampleSessions.map((session) =>
+        session.id === idle.id ? { ...session, workspaceId: checkout.id } : session,
+      ),
+    );
+  },
   play: async ({ canvas }) => {
     const crumbs = await canvas.findByRole("navigation", { name: "Breadcrumb" }, slow);
     await expect(crumbs).toHaveTextContent("loom-reimagined");
@@ -171,9 +230,72 @@ export const WithAWorkspace = meta.story({
       ).toEqual(["Make the checkout faster"]),
     );
     await expect(canvas.getByTestId("branch")).toHaveTextContent("loom/make-the-checkout-faster");
+    // Its agent is at work: its current thread shows, in front of the Workspace's own page.
+    await expect(await canvas.findByRole("tab", { name: idle.title }, slow)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(
-      await canvas.findByRole("heading", { name: "Make the checkout faster", level: 1 }, slow),
+      await canvas.findByRole("heading", { name: idle.title, level: 1 }, slow),
     ).toBeVisible();
+    // The thread's header says the Workspace's state; its page is the tab behind.
+    await expect(canvas.getByTestId("workspace-state")).toHaveTextContent("Idle");
+    await expect(canvas.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+  },
+});
+
+/** A Workspace setting up: its page shows how its Worktree and setup are doing. */
+export const AWorkspaceSettingUp = meta.story({
+  ...appAt(`/projects/loom/workspaces/${settingUp.id}`),
+  beforeEach: (context) => {
+    withWorkspaces(context);
+    return seedWorkspaceStream({
+      workspace: settingUp,
+      output: { setup: "Installing dependencies…", check: "" },
+      sessions: [],
+    });
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: settingUp.title, level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(canvas.getByTestId("workspace-state")).toHaveTextContent("Running setup");
+  },
+});
+
+/** "+" right after the last tab, open: the tabs it can start, for now a thread. */
+export const TheNewTabMenu = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas, canvasElement }) => {
+    await canvas.findByRole("tab", { name: "Overview" }, slow);
+    await userEvent.click(canvas.getByRole("button", { name: "New tab" }));
+    const menu = await within(canvasElement.ownerDocument.body).findByRole("menu", {}, slow);
+    await expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual(["New thread"]);
+  },
+});
+
+/** A Project's New thread tab: the composer that starts a Chat. */
+export const ANewChat = meta.story({
+  ...appAt("/projects/loom?tab=thread:new"),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "New thread", level: 1 }, slow),
+    ).toBeVisible();
+    await expect(canvas.getByText("A Chat in the Project's own folder.")).toBeVisible();
+    await expect(canvas.getByRole("form", { name: "Start a Chat" })).toBeVisible();
   },
 });
 
@@ -217,8 +339,8 @@ export const TheStatusBar = meta.story({
 });
 
 /**
- * A Workspace's threads switch from the Agent panel's list: the one picked
- * names itself in the URL, and Back returns to the current one.
+ * A Workspace's threads, from the left rail's Threads: each opens in a tab of
+ * its own, and the tabs switch between them as between files.
  */
 export const SwitchingThreads = meta.story({
   ...appAt(`/projects/loom/workspaces/${checkout.id}`),
@@ -236,23 +358,29 @@ export const SwitchingThreads = meta.story({
   },
   play: async ({ canvas }) => {
     const [current, older] = sampleThreads as [Session, Session];
+    await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await userEvent.click(
+      within(canvas.getByRole("navigation", { name: "Left rail" })).getByRole("button", {
+        name: "Threads",
+      }),
+    );
+    const list = await canvas.findByRole("list", { name: "Threads" }, slow);
+    await userEvent.click(within(list).getByRole("link", { name: current.title }));
     await expect(
-      await canvas.findByRole("heading", { name: current.title, level: 2 }, slow),
+      await canvas.findByRole("heading", { name: current.title, level: 1 }, slow),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Threads" }));
     await userEvent.click(
       within(canvas.getByRole("list", { name: "Threads" })).getByRole("link", {
         name: older.title,
       }),
     );
     await expect(
-      await canvas.findByRole("heading", { name: older.title, level: 2 }, slow),
+      await canvas.findByRole("heading", { name: older.title, level: 1 }, slow),
     ).toBeVisible();
-    // The list closed as the thread opened.
-    await expect(canvas.queryByRole("list", { name: "Threads" })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    // Both stay open, a tab each.
+    await userEvent.click(canvas.getByRole("tab", { name: current.title }));
     await expect(
-      await canvas.findByRole("heading", { name: current.title, level: 2 }, slow),
+      await canvas.findByRole("heading", { name: current.title, level: 1 }, slow),
     ).toBeVisible();
   },
 });
@@ -329,19 +457,83 @@ export const FromTheKeyboard = meta.story({
   },
 });
 
-/** The area toggles hide and show the left, bottom and right areas. */
+/** The left rail hides the left area by its shown panel, and shows it again; the bar hides the bottom one. */
 export const HidingAnArea = meta.story({
   ...appAt("/projects/loom"),
   beforeEach: withWorkspaces,
   play: async ({ canvas }) => {
     await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
-    const left = canvas.getByRole("button", { name: "Left area" });
-    await expect(left).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(left);
-    await expect(left).toHaveAttribute("aria-pressed", "false");
-    await userEvent.click(left);
-    await expect(left).toHaveAttribute("aria-pressed", "true");
+    const rail = canvas.getByRole("navigation", { name: "Left rail" });
+    const tree = within(rail).getByRole("button", { name: "Workspaces" });
+    await expect(tree).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(tree);
+    await expect(tree).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(tree);
+    await expect(tree).toHaveAttribute("aria-pressed", "true");
     await expect(await canvas.findByRole("navigation", { name: "Workspaces" }, slow)).toBeVisible();
+    // Another panel takes the area's place, and the rail marks it.
+    await userEvent.click(within(rail).getByRole("button", { name: "Files" }));
+    await expect(within(rail).getByRole("button", { name: "Files" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(tree).toHaveAttribute("aria-pressed", "false");
+    const bottom = canvas.getByRole("button", { name: "Bottom area" });
+    await expect(bottom).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(bottom);
+    await expect(bottom).toHaveAttribute("aria-pressed", "false");
+  },
+});
+
+/** The page as the desktop window on Windows hosts it; returns the browser's host back. */
+function asTheDesktopWindow(): () => void {
+  const browser = host.titleBar;
+  host.titleBar = {
+    showAppMenu: fn(async () => {}).mockName("showAppMenu"),
+    setLook: fn(async () => {}).mockName("setLook"),
+  };
+  return () => {
+    host.titleBar = browser;
+  };
+}
+
+/**
+ * The desktop window on Windows, where the top bar is the title bar: "…"
+ * opens the application menu under itself, and the window's buttons take the
+ * bar's colours and height.
+ */
+export const InTheDesktopWindow = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: (context) => {
+    withWorkspaces(context);
+    return asTheDesktopWindow();
+  },
+  play: async ({ canvas }) => {
+    const titleBar = host.titleBar!;
+    await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await waitFor(() =>
+      expect(titleBar.setLook).toHaveBeenCalledWith({
+        color: expect.stringMatching(/^#[0-9a-f]{6}$/),
+        symbolColor: expect.stringMatching(/^#[0-9a-f]{6}$/),
+        height: 47,
+      }),
+    );
+    const menu = canvas.getByRole("button", { name: "Application menu" });
+    await userEvent.click(menu);
+    const { left, bottom } = menu.getBoundingClientRect();
+    await expect(titleBar.showAppMenu).toHaveBeenCalledWith({ x: left, y: bottom });
+    // The native menu takes the focus; the shot shows the button at rest.
+    menu.blur();
+  },
+});
+
+/** The browser, whose window has its own menu: no "…". */
+export const InABrowser = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    await expect(canvas.queryByRole("button", { name: "Application menu" })).toBeNull();
   },
 });
 
@@ -429,9 +621,9 @@ export const WithAStoredLayout = meta.story({
 const waiting = sampleSessions[0] as Session;
 
 /**
- * Needs you opens the inbox above the Agent panel, and its badge counts live.
- * Selecting a Session opens its thread beside the inbox; closing the inbox
- * and pressing Needs you again brings it back.
+ * The right rail's Needs you opens the inbox in the right area, and its count
+ * is live. Selecting a Session opens its thread as a tab beside the inbox;
+ * closing the inbox and pressing Needs you again brings it back.
  */
 export const NeedsYouInbox = meta.story({
   ...appAt("/projects/loom"),
@@ -441,7 +633,7 @@ export const NeedsYouInbox = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "Needs you (1 waiting)" }));
     const list = await canvas.findByRole("list", { name: "Waiting for you" }, slow);
     await expect(canvas.getByRole("tab", { name: "Needs you" })).toBeVisible();
-    // The Agent panel still shows below it.
+    // The Project's page still shows beside it.
     await expect(canvas.getByRole("list", { name: "Threads" })).toBeVisible();
 
     // Another Session starts waiting: the badge and the list follow, and it is announced.
@@ -459,7 +651,7 @@ export const NeedsYouInbox = meta.story({
     await expect(canvas.getByText("2 waiting for you")).toHaveAttribute("role", "status");
     await waitFor(() => expect(within(list).getAllByRole("article")).toHaveLength(2));
 
-    // Selecting one opens its thread in the Agent panel, beside the inbox.
+    // Selecting one opens its thread as a tab, beside the inbox.
     const item = within(list).getByRole("article", { name: waiting.title });
     await userEvent.click(within(item).getByRole("link"));
     await expect(
@@ -467,7 +659,7 @@ export const NeedsYouInbox = meta.story({
     ).toBeVisible();
     await waitFor(() => expect(within(item).getByRole("link")).toHaveAttribute("aria-current"));
 
-    // Closed, it comes back from the top bar.
+    // Closed, it comes back from the right rail.
     await userEvent.click(
       within(canvas.getByRole("tab", { name: "Needs you" })).getByTitle("Close"),
     );
@@ -555,5 +747,20 @@ export const NotFound = meta.story({
       await canvas.findByRole("heading", { name: "Nothing here", level: 1 }, slow),
     ).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Go to the workbench" })).toBeVisible();
+  },
+});
+
+/** An unknown address in the desktop window: a bar of its own still moves the window and opens its menu. */
+export const NotFoundInTheDesktopWindow = meta.story({
+  parameters: { tanstack: { router: { route: routeTree, path: "/nowhere" as "/" } } },
+  beforeEach: asTheDesktopWindow,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Nothing here", level: 1 }, slow),
+    ).toBeVisible();
+    const menu = canvas.getByRole("button", { name: "Application menu" });
+    await userEvent.click(menu);
+    await expect(host.titleBar!.showAppMenu).toHaveBeenCalled();
+    menu.blur();
   },
 });

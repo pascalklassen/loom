@@ -31,7 +31,7 @@ The branch a Workspace starts from and lands back onto. The person picks it when
 One agent conversation. A Workspace's Sessions work in the Workspace's Worktree, and only one of them is mid-turn at a time: working, or waiting on the person to go on.
 
 **Thread**:
-A Session as the Agent panel lists it: a Workspace's threads are its Sessions, a Project's threads are its Chats.
+A Session as the workbench shows it: a tab of its own, listed in the Threads panel. A Workspace's threads are its Sessions, a Project's threads are its Chats.
 _Avoid_: conversation (for the list entry)
 
 **Chat**:
@@ -45,8 +45,12 @@ Putting a Workspace's change onto its base branch as one squash commit, locally 
 _Avoid_: merging, shipping
 
 **Workbench**:
-Loom's one window: the workspace tree, files, changes and the agent together, in groups the person can dock, split and drag.
+Loom's one window: the workspace tree, files, changes and threads together, in groups the person can dock, split and drag, between a rail at each edge.
 _Avoid_: app shell, IDE
+
+**Overview**:
+A Workspace's or a Project's own page, as a tab: its header and setup, or its folder and Commands, and its threads.
+_Avoid_: dashboard, home
 
 **Layout**:
 How a Workspace's workbench is arranged: its groups, splits and tabs. The server keeps it per Workspace; a named layout can be restored on any Workspace.

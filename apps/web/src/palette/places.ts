@@ -56,7 +56,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       detail: "Project",
       link: { to: "/projects/$projectId", params: { projectId: project.id } },
     })),
-    // A Project's Chats are threads in its Agent panel.
+    // A Project's Chats are its threads.
     ...sessions.flatMap((chat): Place[] => {
       // A workspace's Session is reached through its workspace.
       if (chat.workspaceId) return [];

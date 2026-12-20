@@ -17,7 +17,7 @@ import { projectsQuery } from "../projects/projects-query.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
 import { closeTabs } from "../workbench/close-tabs.tsx";
-import { openAgent, openPanel } from "../workbench/dock.ts";
+import { openPanel, openThreadDraft } from "../workbench/dock.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
 import {
   canMoveTabToGroup,
@@ -323,16 +323,28 @@ export const actions: readonly Action[] = [
     },
   },
   {
-    id: "view.agent",
-    title: "Show the Agent panel",
+    id: "view.threads",
+    title: "Show the Threads panel",
     group: "Panels",
-    keywords: ["agent", "claude", "thread", "chat", "transcript"],
+    keywords: ["agent", "claude", "thread", "chat", "transcript", "sessions"],
     shortcuts: everywhere("Alt+A"),
     // Only the wide workbench docks panels; a phone shows the Agent panel by place.
     available: docked,
     run: () => {
       const api = dock();
-      if (api) openAgent(api);
+      if (api) openPanel(api, { kind: "threads" });
+    },
+  },
+  {
+    id: "thread.new",
+    title: "Start a new thread",
+    group: "Panels",
+    keywords: ["agent", "claude", "chat", "new", "tab"],
+    shortcuts: everywhere(),
+    available: docked,
+    run: () => {
+      const api = dock();
+      if (api) openThreadDraft(api);
     },
   },
 

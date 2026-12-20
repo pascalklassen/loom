@@ -39,7 +39,7 @@ const relay: Record<string, string> = {
   "Mod+K": "palette.toggle",
   "Alt+E": "view.files",
   "Alt+G": "view.changes",
-  "Alt+A": "view.agent",
+  "Alt+A": "view.threads",
   "Alt+BracketLeft": "tab.previous",
   "Alt+BracketRight": "tab.next",
   "Alt+W": "tab.close",

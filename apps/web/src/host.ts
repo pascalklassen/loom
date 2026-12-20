@@ -1,17 +1,29 @@
 // What the page's host offers beyond a browser tab. The desktop preload sets
 // `window.loomHost`; in a browser it is missing and every capability is absent.
 
-export type Capability = "folderPicker" | "systemPresence" | "filePaths";
+export type Capability = "folderPicker" | "systemPresence" | "filePaths" | "titleBar";
 
 interface SystemPresence {
   idleMs: number | null;
   locked: boolean;
 }
 
+/** The window's own buttons, over the top bar's right end. */
+export interface TitleBarLook {
+  /** `#rrggbb` */
+  color: string;
+  /** `#rrggbb` */
+  symbolColor: string;
+  /** In CSS pixels. */
+  height: number;
+}
+
 interface LoomHost {
   capabilities(): readonly string[];
   pickFolder?(): Promise<string | null>;
   pathForFile?(file: File): string;
+  showAppMenu?(at: { x: number; y: number }): Promise<void>;
+  setTitleBar?(look: TitleBarLook): Promise<void>;
   systemPresence?(): Promise<SystemPresence>;
   onSystemPresenceChange?(listener: (presence: SystemPresence) => void): () => void;
 }
@@ -34,6 +46,19 @@ export const host = {
         onChange: (listener: () => void) => loomHost.onSystemPresenceChange?.(listener) ?? noop,
       }
     : undefined,
+  /**
+   * The top bar is the window's title bar (the desktop window on Windows): it
+   * opens the application menu, and paints the window's buttons in its
+   * colours. Undefined elsewhere, where the window has a title bar of its own.
+   */
+  titleBar:
+    loomHost?.capabilities().includes("titleBar") && loomHost.showAppMenu && loomHost.setTitleBar
+      ? {
+          /** Opens the application menu with its top left corner at `at`, in CSS pixels. */
+          showAppMenu: (at: { x: number; y: number }) => loomHost.showAppMenu!(at),
+          setLook: (look: TitleBarLook) => loomHost.setTitleBar!(look),
+        }
+      : undefined,
   /**
    * Where a file dropped from the computer lies on it (the desktop window);
    * null in a browser, which uploads the file's bytes instead.

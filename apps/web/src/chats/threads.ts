@@ -1,7 +1,7 @@
 // Where a thread opens: the workbench at the thread's place, its Workspace or
-// its Project's main checkout, with `?thread=` naming the Session the Agent
-// panel shows and `?panel=agent` asking for that panel, so a phone shows it in
-// place of whatever showed. The active tab, if any, stays.
+// its Project's main checkout, with `?thread=` naming the Session. The wide
+// workbench opens it as a tab; `?panel=agent` asks a phone to show its Agent
+// panel in place of whatever showed, and the wide workbench ignores it.
 
 import type { Session } from "@loom/contract";
 

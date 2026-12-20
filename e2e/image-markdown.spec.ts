@@ -4,7 +4,7 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addProject, expect, selectProject, test } from "./fixtures.ts";
+import { addProject, expect, leftRail, selectProject, test } from "./fixtures.ts";
 
 const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#5b63b7"/></svg>\n';
@@ -21,6 +21,7 @@ test("an image and a markdown file open in their tabs under the CSP", async ({ w
   await addProject(window, path);
   await selectProject(window, "pictured");
 
+  await leftRail(window).getByRole("button", { name: "Files", exact: true }).click();
   await window.getByRole("treeitem", { name: "logo.svg", exact: true }).click();
   const view = window.getByRole("group", { name: "logo.svg" });
   await expect(view).toHaveAttribute("aria-busy", "false");

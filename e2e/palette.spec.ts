@@ -5,7 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { addProject, expect, selectProject, startChat, test } from "./fixtures.ts";
+import { addProject, expect, leftRail, selectProject, startChat, test } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 /** A page heading in the main area, by its name: the workbench may hold several. */
@@ -115,11 +115,12 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
   );
 
   // Alt \ splits the tab off to the right; Shift Alt , joins it back; Alt [ and ] cycle.
+  // The Project's Overview stays in the first group, beside todo.txt.
   await window.keyboard.press("Alt+Backslash");
   await expect(group(window, "notes.md").getByRole("tab")).toHaveCount(1);
-  await expect(group(window, "todo.txt").getByRole("tab")).toHaveCount(1);
+  await expect(group(window, "todo.txt").getByRole("tab")).toHaveCount(2);
   await window.keyboard.press("Alt+Shift+Comma");
-  await expect(group(window, "notes.md").getByRole("tab")).toHaveCount(2);
+  await expect(group(window, "notes.md").getByRole("tab")).toHaveCount(3);
   await window.keyboard.press("Alt+BracketLeft");
   await expect(window.getByRole("tab", { name: "todo.txt" })).toHaveAttribute(
     "aria-selected",
@@ -138,8 +139,8 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
   await openPalette(window);
   await window.keyboard.type("Show the Changes panel");
   await window.keyboard.press("Enter");
-  await expect(window.getByRole("tab", { name: "Changes" })).toHaveAttribute(
-    "aria-selected",
+  await expect(leftRail(window).getByRole("button", { name: "Changes" })).toHaveAttribute(
+    "aria-pressed",
     "true",
   );
 });

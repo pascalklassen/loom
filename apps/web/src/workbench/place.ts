@@ -1,5 +1,5 @@
 // Where the workbench is: a Workspace, a Project's main checkout, or nothing
-// chosen yet, and the thread its Agent panel shows. The URL is its home; panels
+// chosen yet, and the thread it shows (a tab; on a phone, its Agent panel). The URL is its home; panels
 // read it from this context rather than from the route, so they render the same
 // in a story and in a phone's single column.
 

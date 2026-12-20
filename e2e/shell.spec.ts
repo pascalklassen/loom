@@ -8,6 +8,7 @@ import {
   addProject,
   expect,
   projectLink,
+  rightRail,
   startChat,
   startWorkspace,
   test,
@@ -74,18 +75,18 @@ test("Back, Forward and reload follow the places chosen in the tree", async ({ w
 
 test("Settings opens as a single tab, and opening it again adds no second", async ({ window }) => {
   await workspaceTree(window);
-  await topBar(window).getByRole("button", { name: "Settings", exact: true }).click();
+  await rightRail(window).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "settings");
   await expect(heading(window, "Settings")).toBeVisible();
   await expect(tabs(window, "Settings")).toHaveCount(1);
 
-  await topBar(window).getByRole("button", { name: "Doctor", exact: true }).click();
+  await rightRail(window).getByRole("button", { name: "Doctor", exact: true }).click();
   await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "doctor");
   await expect(heading(window, "Doctor")).toBeVisible();
   await expect(tabs(window, "Doctor")).toHaveCount(1);
 
   // Opening Settings again goes back to its tab.
-  await topBar(window).getByRole("button", { name: "Settings", exact: true }).click();
+  await rightRail(window).getByRole("button", { name: "Settings", exact: true }).click();
   await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "settings");
   await expect(heading(window, "Settings")).toBeVisible();
   await expect(tabs(window, "Settings")).toHaveCount(1);
@@ -110,7 +111,7 @@ test("a Workspace's layout is its own, and survives a reload", async ({ window, 
   const workspace = new URL(window.url()).pathname;
   const workspaceId = workspace.split("/").at(-1)!;
 
-  await topBar(window).getByRole("button", { name: "Doctor", exact: true }).click();
+  await rightRail(window).getByRole("button", { name: "Doctor", exact: true }).click();
   await expect(tabs(window, "Doctor")).toHaveCount(1);
   // The server keeps the layout once it has held still a moment.
   const stored = () =>
@@ -154,7 +155,7 @@ test("a thread's URL survives a reload, an old Chat link opens it, and an unknow
   const unknown = "/projects/loom-reimagined/chats/00000000-0000-4000-8000-000000000000";
   await window.goto(new URL(unknown, window.url()).href);
   await expect(window.getByText("That thread isn't in this Project.")).toBeVisible();
-  await expect(heading(window, "loom-reimagined")).toBeVisible();
+  await expect(place(window)).toHaveText("loom-reimagined");
   await window.goto(new URL("/projects/nope/chats/nope", window.url()).href);
   await expect(heading(window, "Nothing here")).toBeVisible();
   await expect(window.getByRole("link", { name: "Go to the workbench" })).toBeVisible();

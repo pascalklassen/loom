@@ -13,6 +13,7 @@ import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
   expect,
+  leftRail,
   openWaiting,
   selectProject,
   startWorkspace,
@@ -54,6 +55,7 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
 
   // The Files panel shows the new file as it lands (the Worktree is watched);
   // a click opens it in a tab, editable since this is a Workspace.
+  await leftRail(window).getByRole("button", { name: "Files", exact: true }).click();
   const treeFile = window.getByRole("treeitem", { name: "notes.txt", exact: true });
   await expect(treeFile).toBeVisible();
   await treeFile.click();
@@ -72,7 +74,7 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   await expect(fileTab).not.toHaveAttribute("aria-description", /Unsaved changes/);
 
   // Changes lists the new file, and its row opens its diff, with the saved edit in it.
-  await window.getByRole("tab", { name: "Changes", exact: true }).click();
+  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
   await window.getByRole("button", { name: /^notes\.txt untracked/ }).click();
   const diff = window.locator('[data-code-surface="review-diff"]');
   await expect(diff).toHaveAttribute("aria-busy", "false");
@@ -109,7 +111,8 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   // written there (the agent's, the saved edit, the check's run) stay held by
   // the file system for a while after Loom has let go of them, and the
   // removal retries for up to about 4 s (worktrees/remove-tree.ts); the same
-  // landing takes about 0.6 s on a desktop.
+  // landing takes about 0.6 s on a desktop. The Workspace's page says so.
+  await window.getByRole("tab", { name: "Overview", exact: true }).click();
   await expect(workspaceState(window)).toHaveText("Landed", { timeout: 15_000 });
   expect(readFileSync(join(path, "notes.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "a first draft\nreviewed by hand\n",

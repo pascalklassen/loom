@@ -79,8 +79,12 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, and 
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in; Loom fills in a Formula. A Page outside a Database has none.
 _Avoid_: field, column, attribute
+
+**Formula**:
+A Property that Loom works out for each row, from the row's other Properties and those of the Pages it links to or that link to it. It always gives one kind of value, such as a number or a date.
+_Avoid_: rollup, calculated field
 
 **View**:
 A way of looking at one Database, with its own filter and sorting, which any Page can show in its body. It holds no rows, so deleting it deletes nothing else.
@@ -99,7 +103,7 @@ _Avoid_: journal entry
 ## Keeping Pages safe
 
 **Version**:
-A Page as it stood at one moment: its title, icon, text and Property values. Its history lists them by who made each one: the person, a Session, or Loom itself.
+A Page as it stood at one moment: its title, icon, text and Property values, but not what its Formulas gave. Its history lists them by who made each one: the person, a Session, or Loom itself.
 _Avoid_: revision, snapshot
 
 **Trash**:

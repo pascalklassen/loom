@@ -17,6 +17,7 @@ A question across Projects gets an All Projects chat, picked when the chat start
 - Loom checks the limit in its own tools, where it knows the Session. Claude Code's permission rules can't express it. Page text reaches the agent labelled as content, not as the person's words.
 - **A shell gets around it.** An agent in a Project with a repository runs as the person, so a script it writes can open Loom's database. Loom blocks its database and `server.json` for Claude Code's file tools and the commands it recognises, and no more than that. The sandbox that would close this doesn't run on native Windows today.
 - A chat with the web can still be fooled into sending out its own Project's Pages. "Ask", the default, asks before it visits a website.
+- A Formula can read Pages the Session can't see. Loom's tools then say "reads another Project" instead of giving its value ([ADR 0009](0009-one-formula-language-of-looms-own.md)).
 - Pages have no branch. What a Workspace's agent changes in the Project's Pages applies at once and stays, even if the Workspace never lands.
 - Everything the tools can change has to be undoable, removing a Property included. A tool that can't promise that isn't given to agents.
 - The web app must keep refusing images from other sites, or text could leave in an image's address.

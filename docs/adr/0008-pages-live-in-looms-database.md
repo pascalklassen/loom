@@ -5,6 +5,7 @@ Pages are stored in `loom.db`, beside Projects, Workspaces and Sessions, and now
 ## Considered options
 
 - **Markdown files in a folder.** Rejected, though they can be read without Loom and backed up by any tool. Markdown has no form for a Database, for Property values, or for a link that survives a rename, and none of the editors we tried gets its own Markdown back unchanged. With other programs writing the files, Loom couldn't merge edits while someone types or tell whose change to undo. An export covers reading Pages without Loom.
+- **A repository's docs as Pages too, or the two kept in sync.** Rejected. Pages have no branch, so an ADR changed in a Workspace would apply before its code lands, and stay if it never does. Syncing brings back Markdown's gaps and leaves two copies to disagree.
 - **A row per block.** Rejected. The editor and its merging work on a whole document, so every save would take it apart and every read put it together again.
 - **A database of their own for Pages.** Rejected. Landing moves a Task's Status in the same step that closes its Workspace, and two files can't promise that. It would let Pages be restored without chats, which history and the trash make unnecessary.
 - **Attachments in the database.** Rejected. One file would hold everything, but each of the 23 backups would carry its own copy of every picture. An Attachment never changes once it is stored, so in a folder all backups can share one copy.
@@ -17,6 +18,7 @@ Pages are stored in `loom.db`, beside Projects, Workspaces and Sessions, and now
 
 ## Consequences
 
+- **A doc stays in the repository** when it has to change together with the code or is read outside Loom: the README, agent instructions, the glossary, ADRs. Everything else, such as specs, plans, notes and research, is a Page. Loom tells agents so and enforces nothing; a repository's own instructions win. A Page links to such a doc, and the doc opens in Code.
 - **Changes merge live**, with no lock and no Save button. An agent's edit is applied as the smallest change, so it can't wipe typing the server hasn't seen yet, and is refused when the passage it names has changed since it read it. Typing and pictures that haven't been sent stay on the device through a reload.
 - **History** keeps every Version for 30 days: one per sitting of the person, one per agent turn, one for each thing Loom did itself. After that it keeps the last one of each day. Going back to a Version adds a new one. A Database's Versions include its Views and how its Properties are set up, so a Formula that was written over can be read and restored. A View in another Page is part of that Page's text; an old Version shows it as it was set then, with the rows of today.
 - **Undo** of an agent's turn takes back only what the agent did and never what the person did afterwards; Loom names what it left alone. It needs the single changes, which are kept for 30 days. An update that changes the document format has to carry them along, or Undo would end early.

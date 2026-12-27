@@ -1,7 +1,7 @@
 # Loom
 
-Loom is a personal software factory: one person directs Claude Code agents at
-their own git repositories, from the desktop or any browser.
+Loom is one person's place to think, write and build: pages for what they know,
+Projects for what they build, and Claude Code agents working on both.
 
 ## Work
 

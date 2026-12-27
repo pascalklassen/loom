@@ -9,15 +9,15 @@ colours in `packages/ui/src/styles/tokens.css` (code colours in
 Pick a role, never a colour. Each surface token comes with its `-foreground`.
 The palette is Relay's: cool neutral surfaces a step apart, hairline lines, and
 one periwinkle accent used as a mark, not a fill. Light keeps dark's order of
-depth: the page is the brightest surface, and the frame around it greys a step
+depth: the content is the brightest surface, and the frame around it greys a step
 at a time.
 
 | Role | Tokens | For |
 |---|---|---|
-| Page | `background`, `foreground` | an editor group's content: code, a file, a diff, a tab's own page |
+| Content | `background`, `foreground` | what an editor group shows: code, a file, a diff, an Overview, Settings |
 | Chrome | `chrome`, `chrome-foreground` | the top bar, the rails, the status bar, the frame around groups |
 | Side areas | `sidebar-*` | the left area: the workspace tree, Files, Changes, Threads |
-| Tab strip | `tab-strip`, `tab-strip-foreground` | a group's tab strip and header; the active tab takes the page's colour |
+| Tab strip | `tab-strip`, `tab-strip-foreground` | a group's tab strip and header; the active tab takes the content's colour |
 | Raised | `card` | things set on a surface: the composer, a message from the person, a card in the Transcript |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
 | Strong text | `strong` | titles, the item in use, the active tab's label |
@@ -35,14 +35,14 @@ at a time.
 | Lines | `border`, `input` | dividers, group edges and field outlines |
 
 - Code colours come from the syntax palette, never from these roles; each is
-  at least 5.5:1 on the page and meets AA on both diff fills.
+  at least 5.5:1 on the content surface and meets AA on both diff fills.
 - dockview's chrome and the file tree's own variables are mapped to these
   roles in one place in the `ui` package. A component never sets a `--dv-*`
   or tree variable itself.
 - Git status is a letter as well as a colour (`M`, `U`, `A`, `!`), so it
   reads without colour.
 - A tint is `color-mix(in srgb, var(--token) N%, var(--surface))`, mixed
-  into the surface it sits on: `--background` on the page, `--popover` on a
+  into the surface it sits on: `--background` on content, `--popover` on a
   floating surface.
 - A highlighted row in a list on a floating surface (the palette, New
   Workspace's Create From) is a 14% tint of `primary` over `popover`, not
@@ -64,7 +64,7 @@ bundled. The workbench is dense: 13 px is the body size, not 14.
 
 | Step | For |
 |---|---|
-| `text-xl` | a page title inside a tab (Settings, Doctor) |
+| `text-xl` | a tab's own title (Settings, Doctor) |
 | `text-row` | body: rows in the tree and in Changes, the Transcript, menus, dialogs |
 | `text-xs` | chrome: tab labels, the breadcrumb, panel headers, the status bar, buttons in a header |
 | `text-2xs` | captions, git status letters, line counts, chips, shortcut keys |

@@ -1,12 +1,13 @@
 # Loom
 
-Loom is one person's place to think, write and build: pages for what they know,
+Loom is one person's place to think, write and build: Pages for what they know,
 Projects for what they build, and Claude Code agents working on both.
 
 ## Work
 
 **Project**:
-A git repository the person has added to Loom.
+Something the person works on. It holds Pages, Chats and Workspaces, and has at most one git repository, which can be added later; without one it has no Workspaces.
+_Avoid_: repo (for the Project itself)
 
 **Workspace**:
 One change in one Project, made in its own Worktree by its Sessions, at most one of them mid-turn (working or needing the person) at a time; it can start with no Session, for the person to work in by hand or to start an agent later. It stays listed after it closes.
@@ -17,11 +18,11 @@ The GitHub issue or PR a Workspace was created from, if any. A Workspace made fr
 _Avoid_: linked item, ticket
 
 **Main checkout**:
-The Project's own folder, the one the person added; it opens read-only in Loom, with the Project's Chats as its threads, so the person edits files only in Workspaces.
+The folder of a Project's repository, the one the person added; it opens read-only in Loom, with the Project's Chats as its threads, so the person edits files only in Workspaces.
 _Avoid_: main worktree, repo
 
 **Worktree**:
-A Workspace's own checkout of its Project, on its own branch, kept outside every Project; it is removed when the Workspace closes.
+A Workspace's own checkout of its Project's repository, on its own branch, kept outside every Project; it is removed when the Workspace closes.
 _Avoid_: workspace (for the checkout itself)
 
 **Base branch**:
@@ -49,8 +50,8 @@ Loom's one window: the workspace tree, files, changes and threads together, in g
 _Avoid_: app shell, IDE
 
 **Overview**:
-A Workspace's or a Project's own page, as a tab: its header and setup, or its folder and Commands, and its threads.
-_Avoid_: dashboard, home
+A Workspace's or a Project's own tab: its header and setup, or its folder and Commands, and its threads.
+_Avoid_: page, dashboard, home
 
 **Layout**:
 How a Workspace's workbench is arranged: its groups, splits and tabs. The server keeps it per Workspace; a named layout can be restored on any Workspace.
@@ -58,6 +59,34 @@ How a Workspace's workbench is arranged: its groups, splits and tabs. The server
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
 _Avoid_: draft (for a composer's or the commit box's unsent words: those are its words, or the message)
+
+## Knowledge
+
+**Page**:
+Something written in Loom: a title, an icon and a body. It has exactly one place, in a Project, a Workspace or another Page, and can hold Pages itself; everywhere else it is linked.
+_Avoid_: document, note, page (for a tab, a screen or an Overview)
+
+**Database**:
+A Page whose Pages share Properties. The Pages directly in it are its rows, and every row is a full Page.
+_Avoid_: table, collection
+
+**Property**:
+A field that a Database defines and each of its rows fills in. A Page outside a Database has none.
+_Avoid_: field, column, attribute
+
+**View**:
+A way of looking at one Database, with its own filter and sorting, which any Page can show in its body. It holds no rows, so deleting it deletes nothing else.
+
+**Template**:
+What a new Page is copied from, with everything inside it. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it.
+
+**Task**:
+A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A checkbox in a Page's body is not a Task.
+_Avoid_: to-do, ticket, task (for a Workspace)
+
+**Daily note**:
+The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.
+_Avoid_: journal entry
 
 ## Workspace lifecycle
 

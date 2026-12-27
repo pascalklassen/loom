@@ -70,6 +70,10 @@ _Avoid_: draft (for a composer's or the commit box's unsent words: those are its
 Something written in Loom: a title, an icon and a body. It has exactly one place, in a Project, a Workspace or another Page, and can hold Pages itself; everywhere else it is linked.
 _Avoid_: document, note, page (for a tab, a screen or an Overview)
 
+**Attachment**:
+A picture or another file in a Page's body or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
+_Avoid_: file (that is one in a repository), upload, media
+
 **Mention**:
 A Page the person names in a message to an agent. It lets that Session see and change the Page and everything in it, whichever Project it is in.
 _Avoid_: link (for a Mention: a link is part of a Page's body)
@@ -115,7 +119,7 @@ Where deleted Pages, Projects and Properties stay until the person restores them
 _Avoid_: archive, bin
 
 **Backup**:
-A copy of everything in Loom on one day, chats and Workspaces included but no code. Restoring one takes all of Loom back to that day.
+A copy of everything in Loom on one day, chats, Workspaces and Attachments included but no code. Restoring one takes all of Loom back to that day.
 _Avoid_: export (that is Pages written out as files, which Loom doesn't read back), snapshot
 
 ## Look

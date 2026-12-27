@@ -98,7 +98,7 @@ _Avoid_: rollup, calculated field
 A way of looking at one Database, as a table or a board, with its own filter, sorting and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **Template**:
-What a new Page is copied from, with everything inside it. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it.
+What a new Page is copied from, with everything inside it. Its title is only its own name. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it; a Database can mark one that every new row starts from.
 
 **Task**:
 A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status, and a Task always has a value for it. A checkbox in a Page's body is not a Task.
@@ -123,7 +123,7 @@ _Avoid_: palette, find (that is inside one open Page or chat)
 ## Keeping Pages safe
 
 **Version**:
-A Page as it stood at one moment: its title, icon, text and Property values, and a Database's Views, but not what its Formulas gave or which rows a View showed. Its history lists them by who made each one: the person, a Session, or Loom itself.
+A Page as it stood at one moment: its title, icon, text and Property values, and for a Database its Views and how its Properties are set up, but not what its Formulas gave or which rows a View showed. Its history lists them by who made each one: the person, a Session, or Loom itself.
 _Avoid_: revision, snapshot
 
 **Trash**:

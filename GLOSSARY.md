@@ -14,8 +14,12 @@ One change in one Project, made in its own Worktree by its Sessions, at most one
 _Avoid_: task, job, ticket, effort
 
 **Source**:
-The GitHub issue or PR a Workspace was created from, if any. A Workspace made from a PR works on that PR's own branch and lands by merging that PR.
+The Page, GitHub issue or PR a Workspace was created from, if any. A Page is the Source of at most one open Workspace at a time; a Database or a Template can't be one. A Workspace made from a PR works on that PR's own branch and lands by merging that PR.
 _Avoid_: linked item, ticket
+
+**Result**:
+Two or three sentences on what a landed Workspace changed. Its Source Page shows it beside the text, on the line it has for each Workspace started from it.
+_Avoid_: summary (that is a turn's list of changes in a chat)
 
 **Main checkout**:
 The folder of a Project's repository, the one the person added; it opens read-only in Loom, with the Project's Chats as its threads, so the person edits files only in Workspaces.
@@ -85,7 +89,7 @@ A way of looking at one Database, with its own filter and sorting, which any Pag
 What a new Page is copied from, with everything inside it. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it.
 
 **Task**:
-A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A checkbox in a Page's body is not a Task.
+A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status. A checkbox in a Page's body is not a Task.
 _Avoid_: to-do, ticket, task (for a Workspace)
 
 **Daily note**:

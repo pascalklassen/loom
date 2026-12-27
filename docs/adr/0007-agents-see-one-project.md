@@ -1,0 +1,22 @@
+# An agent sees one Project's Pages and changes them without asking
+
+A Session sees the Pages of its own Project, its Workspaces' included, its Source with the Pages that links to directly, and every Page the person mentions. It may change its own Project's Pages and the mentioned ones; the rest it can only read. No permission mode asks about these changes, because the person can undo them all, and an agent has no way to delete a Page for good. The Project is the limit because text an agent reads can carry instructions: a stranger's issue, read in one Project, must not reach the daily notes in another.
+
+A question across Projects gets an All Projects chat, picked when the chat starts and fixed from then on. It sees and changes every Page, but has no shell, files, web or MCP servers besides Loom's, so what it reads has no way out.
+
+## Considered options
+
+- **Every Session sees every Page.** Rejected. A Workspace's agent reads strangers' text and has the web, so one bad issue could send out everything the person has written.
+- **Asking before each change in "Ask" mode, as with files.** Rejected. Asking is for what can't be taken back, and a reorganisation would ask fifty times.
+- **Widening a running chat to all Projects.** Rejected. Switching back would return the web to an agent that has already read everything.
+- **An empty folder and a shell for Projects without a repository.** Rejected. The folder limits nothing, since a shell reaches the whole computer, and web clippings land in these Projects. Their chats get Pages, the web and the person's MCP servers.
+- **Letting a Claude Code started outside Loom reach Pages.** Not in the first version. Any project's agent could read them without Loom asking, and its changes would belong to no Session.
+
+## Consequences
+
+- Loom checks the limit in its own tools, where it knows the Session. Claude Code's permission rules can't express it. Page text reaches the agent labelled as content, not as the person's words.
+- **A shell gets around it.** An agent in a Project with a repository runs as the person, so a script it writes can open Loom's database. Loom blocks its database and `server.json` for Claude Code's file tools and the commands it recognises, and no more than that. The sandbox that would close this doesn't run on native Windows today.
+- A chat with the web can still be fooled into sending out its own Project's Pages. "Ask", the default, asks before it visits a website.
+- Pages have no branch. What a Workspace's agent changes in the Project's Pages applies at once and stays, even if the Workspace never lands.
+- Everything the tools can change has to be undoable, removing a Property included. A tool that can't promise that isn't given to agents.
+- The web app must keep refusing images from other sites, or text could leave in an image's address.

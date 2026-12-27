@@ -36,7 +36,7 @@ A Session as the workbench shows it: a tab of its own, listed in the Threads pan
 _Avoid_: conversation (for the list entry)
 
 **Chat**:
-A Session a person starts directly in a Project, outside any Workspace.
+A Session a person starts outside any Workspace: in one Project, or across all of them as an All Projects chat, which works on every Page and on nothing else.
 
 **Check**:
 The Project's check command, run in a Workspace's Worktree; a green Check gates Landing.
@@ -65,6 +65,10 @@ _Avoid_: draft (for a composer's or the commit box's unsent words: those are its
 **Page**:
 Something written in Loom: a title, an icon and a body. It has exactly one place, in a Project, a Workspace or another Page, and can hold Pages itself; everywhere else it is linked.
 _Avoid_: document, note, page (for a tab, a screen or an Overview)
+
+**Mention**:
+A Page the person names in a message to an agent. It lets that Session see and change the Page and everything in it, whichever Project it is in.
+_Avoid_: link (for a Mention: a link is part of a Page's body)
 
 **Database**:
 A Page whose Pages share Properties. The Pages directly in it are its rows, and every row is a full Page.

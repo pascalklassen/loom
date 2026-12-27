@@ -78,6 +78,10 @@ _Avoid_: element, section, line
 A picture or another file in a Page's body or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
 _Avoid_: file (that is one in a repository), upload, media
 
+**Link**:
+A place in a Page's body that leads to another Page, a Workspace, a Chat or a file, or to some lines of one, and always shows its current name. A file is meant as it is today, not as it was when it was linked.
+_Avoid_: reference, link (for a website: that is a web link)
+
 **Mention**:
 A Page the person names in a message to an agent. It lets that Session see and change the Page and everything in it, whichever Project it is in.
 _Avoid_: link (for a Mention: a link is part of a Page's body)

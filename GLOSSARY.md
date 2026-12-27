@@ -96,6 +96,10 @@ What a new Page is copied from, with everything inside it. It belongs to a Proje
 A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status, and a Task always has a value for it. A checkbox in a Page's body is not a Task.
 _Avoid_: to-do, ticket, task (for a Workspace)
 
+**Due date**:
+The Date Property that says when a Database's Tasks are due. The person marks it, and a Database has at most one; without one its Tasks have no due date, however many Dates they hold.
+_Avoid_: deadline
+
 **Daily note**:
 The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.
 _Avoid_: journal entry

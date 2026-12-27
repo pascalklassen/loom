@@ -108,6 +108,10 @@ _Avoid_: deadline
 The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.
 _Avoid_: journal entry
 
+**Search**:
+The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash.
+_Avoid_: palette, find (that is inside one open Page or chat)
+
 ## Keeping Pages safe
 
 **Version**:

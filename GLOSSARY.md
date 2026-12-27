@@ -88,6 +88,16 @@ _Avoid_: to-do, ticket, task (for a Workspace)
 The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.
 _Avoid_: journal entry
 
+## Look
+
+**Theme**:
+How Loom looks: its colours in light and in dark, code included, and its roundness, density, fonts, lines and shadows. It never changes where things sit. Loom ships a few, and the person can add their own.
+_Avoid_: skin, theme (for light or dark: that is the Appearance)
+
+**Appearance**:
+Whether Loom shows its Theme's light or dark side, or follows the system.
+_Avoid_: mode, theme
+
 ## Workspace lifecycle
 
 **Workspace lifecycle**:

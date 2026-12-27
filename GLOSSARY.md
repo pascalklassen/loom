@@ -75,7 +75,7 @@ A Page the person names in a message to an agent. It lets that Session see and c
 _Avoid_: link (for a Mention: a link is part of a Page's body)
 
 **Database**:
-A Page whose Pages share Properties. The Pages directly in it are its rows, and every row is a full Page.
+A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page.
 _Avoid_: table, collection
 
 **Property**:
@@ -87,13 +87,13 @@ A Property that Loom works out for each row, from the row's other Properties and
 _Avoid_: rollup, calculated field
 
 **View**:
-A way of looking at one Database, with its own filter and sorting, which any Page can show in its body. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table or a board, with its own filter, sorting and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **Template**:
 What a new Page is copied from, with everything inside it. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it.
 
 **Task**:
-A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status. A checkbox in a Page's body is not a Task.
+A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status, and a Task always has a value for it. A checkbox in a Page's body is not a Task.
 _Avoid_: to-do, ticket, task (for a Workspace)
 
 **Daily note**:
@@ -103,7 +103,7 @@ _Avoid_: journal entry
 ## Keeping Pages safe
 
 **Version**:
-A Page as it stood at one moment: its title, icon, text and Property values, but not what its Formulas gave. Its history lists them by who made each one: the person, a Session, or Loom itself.
+A Page as it stood at one moment: its title, icon, text and Property values, and a Database's Views, but not what its Formulas gave or which rows a View showed. Its history lists them by who made each one: the person, a Session, or Loom itself.
 _Avoid_: revision, snapshot
 
 **Trash**:

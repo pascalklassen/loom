@@ -1,13 +1,20 @@
-# The workspace tree: arranged by hand, kept on the server
+# The tree: arranged by hand, kept on the server
 
-The workspace tree lists Projects and, under each, its live Workspaces as two-line cards. The person drags both into their own order. A Project's Workspace order is kept on the server, like the Project order, so every device shows the same list. A new Workspace goes on top, and the list never re-sorts itself, so a card can't move under the pointer. Closed Workspaces leave that order for a folded "Closed" group under their Project.
+The sidebar holds one tree. It lists the Projects and, under each, its open Workspaces, its Pages, its newest Chats and its code, one line each. A Workspace's line ends in a mark for its state, each state with its own shape. The person drags Projects, Workspaces and Pages into their own order, which is kept on the server, so every device shows the same tree. Something new goes on top of its like, and the tree never re-sorts itself, so a row can't move under the pointer.
+
+Three things stay out of it, so it can be read with fifteen Projects and a hundred Pages: a Database's rows, all but a Project's three newest Chats, and closed Workspaces. The Database's Views show the first, and the Project's page lists the other two.
 
 ## Considered options
 
-- **Sort by attention, busiest agent first.** Rejected. The "Needs you" pill and the inbox already point at urgent work, and an automatic sort needs an anti-jitter delay to stay usable.
-- **Keep the order per device.** Rejected. Loom is one person reaching the same Workspaces from a desktop and a phone, so an order that differs between them reads as a bug.
-- **Show the branch on the card's second line.** Rejected. A branch Loom makes is `<prefix>/<slug>` with the slug from the title (docs/adr/0002-new-workspace-from-a-source.md), so the line would mostly repeat the title; a Workspace made from an issue or a PR shows its Source's `#123` on the card instead. Line 2 shows the state in words, the thread count and the Check result instead.
+- **Sort by attention, busiest agent first.** Rejected. The mark on the row and the Inbox already point at urgent work, and an automatic sort needs an anti-jitter delay to stay usable.
+- **Keep the order per device.** Rejected. Loom is one person reaching the same Projects from a desktop and a phone, so an order that differs between them reads as a bug.
+- **Show the branch on a Workspace's row.** Rejected. A branch Loom makes is `<prefix>/<slug>` with the slug from the title (docs/adr/0002-new-workspace-from-a-source.md), so it would mostly repeat the title.
+- **A second line for the state in words, the thread count and the Check**, as the workbench's cards have. Rejected once Pages joined the tree. The mark says whether a Workspace needs the person, and its own page says the rest.
+- **List only a Project's first Pages, as with Chats.** Rejected. Chats pile up by themselves, but the person puts Pages where they are, and one that is missing from its place looks lost. Folding the Project is one click.
+- **A folded "Closed" group under each Project.** Rejected for the Project's page. It only grows, and nothing in it needs the person.
 
 ## Consequences
 
-Every drag has a menu equivalent and a keyboard equivalent ("Move up" and "Move down", `Alt+↑` and `Alt+↓`), and touch screens drag nothing. Unread is left out. Loom has no such concept yet, and adding one would need state kept per person and per device.
+- Every drag has a menu equivalent and a keyboard equivalent ("Move up" and "Move down", `Alt+↑` and `Alt+↓`), and touch screens drag nothing.
+- A place without a row of its own, such as a Task or an older Chat, marks the nearest row above it: its Database, or its Project.
+- Unread is left out. Loom has no such concept yet, and adding one would need state kept per person and per device.

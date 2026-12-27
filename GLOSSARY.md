@@ -70,6 +70,10 @@ _Avoid_: draft (for a composer's or the commit box's unsent words: those are its
 Something written in Loom: a title, an icon and a body. It has exactly one place, in a Project, a Workspace or another Page, and can hold Pages itself; everywhere else it is linked.
 _Avoid_: document, note, page (for a tab, a screen or an Overview)
 
+**Block**:
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View.
+_Avoid_: element, section, line
+
 **Attachment**:
 A picture or another file in a Page's body or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
 _Avoid_: file (that is one in a repository), upload, media

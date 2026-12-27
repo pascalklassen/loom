@@ -96,6 +96,20 @@ _Avoid_: to-do, ticket, task (for a Workspace)
 The row for one day in the Database the person keeps for daily notes. A day has at most one, and a skipped day has none.
 _Avoid_: journal entry
 
+## Keeping Pages safe
+
+**Version**:
+A Page as it stood at one moment: its title, icon, text and Property values. Its history lists them by who made each one: the person, a Session, or Loom itself.
+_Avoid_: revision, snapshot
+
+**Trash**:
+Where deleted Pages, Projects and Properties stay until the person restores them or deletes them for good. Nothing leaves it on its own.
+_Avoid_: archive, bin
+
+**Backup**:
+A copy of everything in Loom on one day, chats and Workspaces included but no code. Restoring one takes all of Loom back to that day.
+_Avoid_: export (that is Pages written out as files, which Loom doesn't read back), snapshot
+
 ## Look
 
 **Theme**:

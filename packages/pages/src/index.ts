@@ -4,3 +4,4 @@
 export * from "./blocks.ts";
 export * from "./format.ts";
 export * from "./sync.ts";
+export * from "./web-address.ts";

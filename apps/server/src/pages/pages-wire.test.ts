@@ -291,3 +291,44 @@ test("a removed Project's Pages come back with it, and aren't another's of that 
   await client.project.add({ id: page.projectId, name: "Attic" });
   expect(await textOf(connected, page.id)).toBe("Boxes");
 });
+
+const said = (text: string, href?: string) => ({
+  type: "text",
+  text,
+  ...(href === undefined ? {} : { marks: [{ type: "link", attrs: { href } }] }),
+});
+const line = (...content: object[]) => ({ type: "paragraph", content });
+
+test("a callout, code, a table and a link are kept, but no link that could run something", async () => {
+  const connected = await connect();
+  const { client } = connected;
+  const page = await newPage(connected);
+  const cell = (text: string) => ({ type: "tableCell", content: [line(said(text))] });
+  const add = (version: number, ...content: object[]) => ({
+    pageId: page.id,
+    client: "a",
+    version,
+    steps: [{ stepType: "replace", from: 0, to: 0, slice: { content } }],
+  });
+  const kinds = [
+    { type: "callout", attrs: { icon: "🌱" }, content: [line(said("Water early"))] },
+    { type: "codeBlock", attrs: { language: "ts" }, content: [said("const a = 1;\n  a;")] },
+    { type: "table", content: [{ type: "tableRow", content: [cell("Beans"), cell("May")] }] },
+    line(said("the guide", "https://garden.example/beans")),
+  ];
+  expect(await client.page.write(add(0, ...kinds))).toEqual({ accepted: true });
+  expect(await textOf(connected, page.id)).toBe(
+    ["Water early", "const a = 1;\n  a;", "Beans", "May", "the guide", ""].join("\n"),
+  );
+
+  for (const href of [
+    "javascript:alert(1)",
+    " java\nscript:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "file:///etc/passwd",
+    "/settings",
+  ]) {
+    const step = client.page.write(add(1, line(said("the guide", href))));
+    await expect(step).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  }
+});

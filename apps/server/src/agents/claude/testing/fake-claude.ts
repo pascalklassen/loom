@@ -397,10 +397,12 @@ function isAllowed(step: Extract<FakeStep, { kind: "tool" }>): boolean {
   if (mode === "bypassPermissions" || rules.has(step.name)) return true;
   const folder = folderOf(step);
   if (folder !== null) return mode === "acceptEdits" && inReach(folder);
+  if (step.suggestsNoRule) return false;
   return rulesFor(step).every((rule) => rules.has(ruleText(rule)));
 }
 
 function suggestionsFor(step: Extract<FakeStep, { kind: "tool" }>): Frame[] {
+  if (step.suggestsNoRule) return [];
   const folder = folderOf(step);
   if (folder === null) {
     const destination = "localSettings";

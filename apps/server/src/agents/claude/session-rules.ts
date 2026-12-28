@@ -14,6 +14,7 @@ import type {
 export class SessionRules {
   readonly #allowed = new Set<string>();
   readonly #folders = new Set<string>();
+  readonly #commands = new Set<string>();
   readonly #deniedTools = new Set<string>();
   #mode: PermissionMode | undefined;
 
@@ -21,9 +22,18 @@ export class SessionRules {
    * Allows what Claude Code suggested, all of it but only for this Session: it
    * suggests most rules for the repository's `.claude/settings.local.json`,
    * where every later session would find them. Returns the updates to answer
-   * with. Without a suggestion, the whole tool is allowed.
+   * with. Without a suggestion, a shell command alone is allowed, exactly as it
+   * is, and any other tool as a whole.
    */
-  allow(toolName: string, suggestions: readonly PermissionUpdate[] = []): PermissionUpdate[] {
+  allow(
+    toolName: string,
+    input: Record<string, unknown>,
+    suggestions: readonly PermissionUpdate[] = [],
+  ): PermissionUpdate[] {
+    if (allowsOnlyTheCommand(input, suggestions)) {
+      this.#commands.add(commandKey(toolName, input));
+      return [];
+    }
     const suggested: readonly PermissionUpdate[] =
       suggestions.length > 0
         ? suggestions
@@ -42,6 +52,15 @@ export class SessionRules {
       }
     }
     return updates;
+  }
+
+  /**
+   * Whether the person allowed this very command. Claude Code goes on asking
+   * for it, and Loom answers: a rule with the command as its content would
+   * read a `*` in it as "anything".
+   */
+  allows(toolName: string, input: Record<string, unknown>): boolean {
+    return this.#commands.has(commandKey(toolName, input));
   }
 
   deny(toolName: string): void {
@@ -75,6 +94,19 @@ export class SessionRules {
       ...(Object.keys(permissions).length > 0 ? { settings: { permissions } } : {}),
     };
   }
+}
+
+/** Whether "for this Session" can allow no more than the shell command a call runs. */
+export function allowsOnlyTheCommand(
+  input: Record<string, unknown>,
+  suggestions: readonly PermissionUpdate[] = [],
+): boolean {
+  return suggestions.length === 0 && typeof input.command === "string";
+}
+
+/** A shell command as it was allowed: in the sandbox or out of it. */
+function commandKey(toolName: string, input: Record<string, unknown>): string {
+  return JSON.stringify([toolName, input.command, input.dangerouslyDisableSandbox === true]);
 }
 
 /** A rule as settings write it: its content's `\`, `(` and `)` are escaped. */

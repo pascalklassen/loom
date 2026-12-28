@@ -39,7 +39,7 @@ import {
   type StartSpec,
 } from "../agent.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
-import { approvalOptions, checkAnswer } from "../waiting-points.ts";
+import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
 import {
   cleanEnvironment,
   type ProcessTree,
@@ -47,7 +47,7 @@ import {
 } from "../../processes/process-tree.ts";
 import { checkClaudeVersion } from "./claude-cli.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
-import { SessionRules } from "./session-rules.ts";
+import { allowsOnlyTheCommand, SessionRules } from "./session-rules.ts";
 
 export const claudeAgentDefinition: AgentDefinition = {
   id: "claude",
@@ -462,6 +462,9 @@ class ClaudeSession implements AgentSession {
     if (this.#rules.denies(toolName)) {
       return Promise.resolve({ behavior: "deny", message: declinedWithoutWords });
     }
+    if (this.#rules.allows(toolName, input)) {
+      return Promise.resolve({ behavior: "allow", updatedInput: input });
+    }
     const interactive =
       interactiveTools.has(toolName) ||
       (options as { requiresUserInteraction?: boolean }).requiresUserInteraction === true;
@@ -487,7 +490,9 @@ class ClaudeSession implements AgentSession {
           toolName,
           title: options.title ?? approvalTitle(options.displayName ?? toolName, input),
           input,
-          options: approvalOptions,
+          options: allowsOnlyTheCommand(input, options.suggestions)
+            ? commandApprovalOptions
+            : approvalOptions,
         };
 
     return new Promise<PermissionResult>((resolve) => {
@@ -528,7 +533,7 @@ class ClaudeSession implements AgentSession {
         return {
           behavior: "allow",
           updatedInput: pending.input,
-          updatedPermissions: this.#rules.allow(pending.toolName, pending.suggestions),
+          updatedPermissions: this.#rules.allow(pending.toolName, pending.input, pending.suggestions),
         };
       case "reject_always":
         this.#rules.deny(pending.toolName);

@@ -403,6 +403,37 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       });
     });
 
+    test("a shell command no rule covers is allowed for this Session alone, no other with it", async () => {
+      const command = "shell echo $(date) > now.txt";
+      const first = await open();
+      await answerApproval(first, command, "allow_always");
+      expect(await plays(first, command)).toBe("runs");
+      expect(await plays(first, "shell echo $(whoami) > now.txt")).toBe("asks");
+      expect(await plays(first, "shell node build.mjs")).toBe("asks");
+      await first.session.close();
+
+      const resumed = await open("ask", first.session.handle);
+      expect(await plays(resumed, command)).toBe("runs");
+      expect(await plays(resumed, "shell echo $(whoami) > now.txt")).toBe("asks");
+
+      expect(await plays(await open(), command)).toBe("asks");
+      expect(existsSync(join(cwd, ".claude"))).toBe(false);
+    });
+
+    test("the answer that allows only one command says so", async () => {
+      const labelOf = async (message: string) => {
+        const { session, log } = await open();
+        await session.send(message);
+        const { waitingPoint } = await log.until("waiting");
+        assert(waitingPoint.kind === "approval");
+        return waitingPoint.options.find((option) => option.intent === "allow_always")?.label;
+      };
+      expect(await labelOf("shell echo $(date) > now.txt")).toBe(
+        "Allow this command for this Session",
+      );
+      expect(await labelOf("shell node build.mjs")).toBe("Allow for this Session");
+    });
+
     test("a one-shot call answers its prompt's text", async () => {
       expect(await adapter.complete({ cwd, prompt: "hello there" })).toBe("You said: hello there");
       // A commit message is drafted from the files of the diff it is given.

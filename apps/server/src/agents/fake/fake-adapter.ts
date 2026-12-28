@@ -21,7 +21,7 @@ import {
 } from "../agent.ts";
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
-import { approvalOptions, checkAnswer } from "../waiting-points.ts";
+import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
 import { chunks, fakeTurn, heard, type FakeStep } from "./scenarios.ts";
 
 export const fakeAgentDefinition: AgentDefinition = {
@@ -65,7 +65,7 @@ export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): Agen
   };
 }
 
-/** Tools allowed or denied for the rest of a Session. */
+/** Tools allowed or denied for the rest of a Session, and commands allowed alone. */
 type Rulings = Map<string, "allow" | "deny">;
 
 /** Why a turn was aborted. */
@@ -222,7 +222,9 @@ class FakeSession implements AgentSession {
       ...(edits ? { edits } : {}),
     });
 
-    let ruling = this.#ruled.get(step.name) ?? null;
+    const options = step.suggestsNoRule ? commandApprovalOptions : approvalOptions;
+    const allowing = step.suggestsNoRule ? `${step.name}: ${String(step.input.command)}` : step.name;
+    let ruling = this.#ruled.get(step.name) ?? this.#ruled.get(allowing) ?? null;
     let feedback: string | undefined;
     if (ruling === null && (!step.needsApproval || this.#mode === "full-access")) ruling = "allow";
     if (ruling === null) {
@@ -234,16 +236,16 @@ class FakeSession implements AgentSession {
           toolName: step.name,
           title: approvalTitle(step.name, step.input),
           input: step.input,
-          options: approvalOptions,
+          options,
         },
         signal,
       );
-      const option = approvalOptions.find(
+      const option = options.find(
         (candidate) => answer.kind === "option" && candidate.id === answer.optionId,
       );
       const allowed = option?.intent === "allow_once" || option?.intent === "allow_always";
       ruling = allowed ? "allow" : "deny";
-      if (option?.intent === "allow_always") this.#ruled.set(step.name, "allow");
+      if (option?.intent === "allow_always") this.#ruled.set(allowing, "allow");
       if (option?.intent === "reject_always") this.#ruled.set(step.name, "deny");
       if (answer.kind === "option") feedback = answer.feedback;
     }

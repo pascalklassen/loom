@@ -1,0 +1,244 @@
+// What an open copy of a Page has that the server hasn't said it has: how it is
+// kept on the device, how it gets into the Page as that is by then, and its words,
+// to copy where that can't be. All of it is JSON.
+
+import type { PageChange } from "@loom/contract";
+import type { Node } from "@tiptap/pm/model";
+import { EditorState, type Transaction } from "@tiptap/pm/state";
+import { Mapping, Step } from "@tiptap/pm/transform";
+import { collab, receiveTransaction, sendableSteps } from "prosemirror-collab";
+import {
+  migratePage,
+  pageFormat,
+  pageMigrations,
+  pageSchema,
+  readPage,
+  type PageDoc,
+  type PageMigration,
+} from "./format.ts";
+import { markedChanges } from "./marked-changes.ts";
+import { stepsBetween } from "./steps-between.ts";
+
+export type StepJson = { stepType: string };
+
+/** What was typed into the text. */
+export interface TypedText {
+  /** The version `before` is, and what the Page said then. */
+  version: number;
+  before: PageDoc;
+  /** What leads from there to `after`: what this copy says. */
+  steps: StepJson[];
+  after: PageDoc;
+}
+
+/** The one change that was sent and not answered: whether the server has it isn't known. */
+export type Sending = { nth: number } & (
+  | { title: string }
+  | { icon: string | null }
+  /** The first `steps` of the typed ones, and what the Page says with them, at `version`. */
+  | { steps: number; version: number; after: PageDoc }
+);
+
+export interface Unsent {
+  /** The version of the format its documents are in. */
+  format: number;
+  /** The open copy it was typed in, as the server knows it. */
+  client: string;
+  /** What the Page was called there, to name it once it is gone. */
+  called: string;
+  title?: string;
+  icon?: string | null;
+  text?: TypedText;
+  sending?: Sending;
+}
+
+/** What is left to send, once it is known how many changes of its copy the server took. */
+export function leftToSend({ sending, ...unsent }: Unsent, taken: number): Unsent {
+  if (!sending || sending.nth > taken) return unsent;
+  const { title, icon, text, ...rest } = unsent;
+  const left: Unsent = { ...rest };
+  // What was changed again since is still to send.
+  if (title !== undefined && !("title" in sending && sending.title === title)) left.title = title;
+  if (icon !== undefined && !("icon" in sending && sending.icon === icon)) left.icon = icon;
+  if (text && "steps" in sending) {
+    const steps = text.steps.slice(sending.steps);
+    const { version, after: before } = sending;
+    if (steps.length > 0) left.text = { version, before, steps, after: text.after };
+  } else if (text) left.text = text;
+  return left;
+}
+
+/**
+ * The steps that put what was typed into the Page as it is `now`, beside what others
+ * wrote meanwhile. `changes` are theirs since the version it was typed on, or null
+ * when they aren't kept any more: then the two texts say what they did.
+ */
+export function stepsOnto(
+  now: Node,
+  { before, steps, after }: TypedText,
+  changes: readonly PageChange[] | null,
+  format = pageFormat,
+  migrations: readonly PageMigration[] = pageMigrations,
+): Step[] {
+  const was = readPage(migratePage(before, format, migrations));
+  const sameFormat = migrations.length + 1 === format;
+  const ours = sameFormat
+    ? steps.map((step) => Step.fromJSON(pageSchema, step))
+    : wordSteps(was, readPage(migratePage(after, format, migrations)));
+  const theirs = stepsIn(changes, was, now) ?? wordSteps(was, now);
+  let state = EditorState.create({ doc: was, plugins: [collab({ version: 0, clientID: "ours" })] });
+  state = state.apply(withSteps(state.tr, ours));
+  const theirNames = theirs.map(() => "theirs");
+  const received = receiveTransaction(state, theirs, theirNames);
+  const lost = lostIn(state, received);
+  state = state.apply(received);
+  state = state.apply(putBack(state.tr, lost));
+  return [...(sendableSteps(state)?.steps ?? [])];
+}
+
+export function withSteps(tr: Transaction, steps: readonly Step[]): Transaction {
+  for (const step of steps) tr.step(step);
+  return tr;
+}
+
+/** Their steps one by one, when they do lead from the one text to the other. */
+function stepsIn(changes: readonly PageChange[] | null, was: Node, now: Node): Step[] | null {
+  try {
+    const steps = (changes ?? []).flatMap(({ edit }) =>
+      edit.type === "steps" ? edit.steps.map((step) => Step.fromJSON(pageSchema, step)) : [],
+    );
+    let doc: Node | null = was;
+    for (const step of steps) doc = doc && step.apply(doc).doc;
+    return doc?.eq(now) ? steps : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Leads from one text to the other word by word, so that what is typed between two
+ * words that changed keeps its place.
+ */
+function wordSteps(before: Node, after: Node): Step[] {
+  const { doc, marks } = markedChanges(before, after);
+  const { tr } = EditorState.create({ doc: before });
+  try {
+    let added = marks.reduce(
+      (all, { kind, from, to }) => all + (kind === "added" ? to - from : 0),
+      0,
+    );
+    // The last first, so the places of those before it stay as they are.
+    for (const { kind, from, to } of marks.toReversed()) {
+      if (kind === "added") {
+        added -= to - from;
+        tr.replace(from - added, from - added, doc.slice(from, to));
+      } else tr.delete(from - added, to - added);
+    }
+    if (tr.doc.eq(after)) return tr.steps;
+  } catch {
+    // They don't fit one by one.
+  }
+  return stepsBetween(before, after);
+}
+
+// -- words whose place is gone
+
+/** Blocks that were typed in, each with the place where it stood. */
+export type Lost = { at: number; block: Node }[];
+
+/**
+ * The blocks typed in here whose words `received`, which moves the unsent steps of
+ * `state` onto those of others, leaves out: someone deleted what was around them.
+ * The first `taken` of those steps are among what was received.
+ */
+export function lostIn(state: EditorState, received: Transaction, taken = 0): Lost {
+  const ours = sendableSteps(state)?.steps.slice(taken) ?? [];
+  const { doc } = state;
+  const lost = new Map<number, Node>();
+  for (const { from, to } of typedRanges(ours)) {
+    const [start, end] = [received.mapping.map(from, 1), received.mapping.map(to, -1)];
+    if (said(doc, from, to).trim() === "") continue;
+    if (end > start && said(received.doc, start, end) === said(doc, from, to)) continue;
+    for (const { node, at } of textblocksIn(doc, from, to)) lost.set(at, node);
+  }
+  return [...lost].map(([at, node]) => {
+    const place = received.doc.resolve(received.mapping.map(at, -1));
+    return { at: place.depth === 0 ? place.pos : place.after(1), block: node };
+  });
+}
+
+const said = (doc: Node, from: number, to: number) => doc.textBetween(from, to, "\n", () => "￼");
+
+/** Puts them back as lines of their own, where they stood. */
+export function putBack(tr: Transaction, lost: Lost): Transaction {
+  const { schema } = tr.doc.type;
+  const { paragraph } = schema.nodes;
+  for (const { at, block } of lost) {
+    const { content, textContent } = block;
+    const words = paragraph!.validContent(content) ? content : schema.text(textContent);
+    tr.insert(tr.mapping.map(at, 1), paragraph!.create(null, words));
+  }
+  return tr;
+}
+
+/** Where the steps put something, in the document after them. */
+function typedRanges(steps: readonly Step[]): { from: number; to: number }[] {
+  const mapping = new Mapping(steps.map((step) => step.getMap()));
+  const ranges: { from: number; to: number }[] = [];
+  mapping.maps.forEach((map, index) => {
+    const after = mapping.slice(index + 1);
+    map.forEach((_start, _end, start, end) => {
+      const [from, to] = [after.map(start, 1), after.map(end, -1)];
+      if (to <= from) return;
+      // Letters typed one after the other are one stretch.
+      const last = ranges.at(-1);
+      if (last && last.to === from) last.to = to;
+      else ranges.push({ from, to });
+    });
+  });
+  return ranges;
+}
+
+/** The blocks of text that some of this is in. */
+function textblocksIn(doc: Node, from: number, to: number): { node: Node; at: number }[] {
+  const found: { node: Node; at: number }[] = [];
+  doc.nodesBetween(from, Math.min(to, doc.content.size), (node, at) => {
+    if (!node.isTextblock) return true;
+    const some = Math.max(from, at + 1) < Math.min(to, at + node.nodeSize - 1);
+    if (some && node.textContent.trim() !== "") found.push({ node, at });
+    return false;
+  });
+  return found;
+}
+
+// -- to copy
+
+/** What was typed, as plain lines: the title, then each block of the text that was typed in, whole. */
+export function wordsToCopy({ title, text }: Pick<Unsent, "title" | "text">): string {
+  const lines = title?.trim() ? [title.trim()] : [];
+  if (text) lines.push(...typedLines(text));
+  return lines.join("\n");
+}
+
+function typedLines({ steps, after }: TypedText): string[] {
+  try {
+    const doc = pageSchema.nodeFromJSON(after);
+    const read = steps.map((step) => Step.fromJSON(pageSchema, step));
+    const lines = new Map<number, string>();
+    for (const { from, to } of typedRanges(read)) {
+      for (const { node, at } of textblocksIn(doc, from, to)) lines.set(at, node.textContent);
+    }
+    return [...lines].toSorted(([a], [b]) => a - b).map(([, line]) => line);
+  } catch {
+    // Written by a build that knows more, or fewer, kinds of block: all it says.
+    return linesOf(after);
+  }
+}
+
+function linesOf(node: PageDoc | NonNullable<PageDoc["content"]>[number]): string[] {
+  const inside = node.content ?? [];
+  if (inside.some(({ text }) => text !== undefined)) {
+    return [inside.map(({ text }) => text ?? "").join("")];
+  }
+  return inside.flatMap(linesOf);
+}

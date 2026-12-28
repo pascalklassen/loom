@@ -33,7 +33,7 @@ export function Sidebar() {
       {/* Level with the top bar; on Windows it moves the window too. */}
       <div
         data-window-drag
-        className="flex h-11.5 shrink-0 items-center justify-between pr-2 pl-4 touch:h-13"
+        className="flex min-h-11.5 shrink-0 items-center justify-between pr-2 pl-4"
       >
         <span className="text-chat font-semibold text-strong">Loom</span>
         <NewMenu />
@@ -122,7 +122,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
   const setAddingProject = useNew((state) => state.setAddingProject);
   const allFolded = nodes.every((node) => !(unfolded[node.key] ?? node.unfoldedAtFirst));
   return (
-    <div className="group/head flex h-6.5 items-center pl-2 touch:h-11">
+    <div className="group/head flex min-h-6.5 items-center pl-2">
       <h2 className="flex-1 text-2xs font-medium text-muted-foreground">Projects</h2>
       <span
         className={cn(

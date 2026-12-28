@@ -40,7 +40,7 @@ export function TopBar({
     <header
       ref={bar}
       data-title-bar
-      className="flex h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground touch:h-13"
+      className="flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground"
     >
       {host.titleBar && <AppMenuButton showAppMenu={host.titleBar.showAppMenu} />}
       <SidebarToggle shown={sidebarShown} toggle={toggleSidebar} />

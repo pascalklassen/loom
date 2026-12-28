@@ -46,6 +46,29 @@ test("changing the theme in one client changes it in the other", async ({ app, w
   }
 });
 
+test("a reload shows the chosen side from the first paint, before the app has loaded", async ({
+  ui,
+}) => {
+  await openSettings(ui);
+  // Each side once, so one of them is not the system's.
+  for (const [name, side, page] of [
+    ["Soft dark", "dark", "rgb(25, 25, 25)"],
+    ["Light", "light", "rgb(255, 255, 255)"],
+  ] as const) {
+    await themeButton(ui, name).click();
+    await expect(html(ui)).toHaveClass(new RegExp(`\\b${side}\\b`));
+    // Without the app's code, what shows is what the page painted first.
+    await ui.route("**/assets/*.js", (route) => route.abort());
+    await ui.reload();
+    await expect(ui.locator("#root")).toBeEmpty();
+    await expect(html(ui)).toHaveClass(side);
+    await expect(ui.locator("body")).toHaveCSS("background-color", page);
+    await ui.unroute("**/assets/*.js");
+    await ui.reload();
+    await expect(settingsHeading(ui)).toBeVisible();
+  }
+});
+
 test("the theme, a shortcut and the Project order survive a restart", async ({
   userData,
   repo,

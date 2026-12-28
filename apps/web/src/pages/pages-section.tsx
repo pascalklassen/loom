@@ -48,7 +48,7 @@ function NewPageButton({ place }: { place: PagePlace }) {
   return (
     <Button
       variant="ghost"
-      className="-ml-2 self-start"
+      className="-ml-2.5 self-start"
       disabled={making}
       onClick={() => void newPage(router, place)}
     >

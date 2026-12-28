@@ -55,8 +55,9 @@
   padding-inline-start: 1.5rem;
   list-style: decimal;
 }
-.page-text li > * + *,
-.page-text li + li {
+.page-text li + li,
+.page-text li:not([data-checked]) > * + *,
+.page-text li[data-checked] > div > * + * {
   margin-top: 0.25rem;
 }
 .page-text ul[data-type="taskList"] {

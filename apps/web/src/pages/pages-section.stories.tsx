@@ -122,6 +122,21 @@ export const WithoutARepository = meta.story({
   },
 });
 
+/** Search finds a Page by its title, and one without a title as "Untitled". */
+export const FoundInSearch = meta.story({
+  ...appAt("/projects/docs"),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Search/ }));
+    const dialog = within(await body().findByRole("dialog"));
+    await userEvent.type(dialog.getByRole("combobox"), "Untitled");
+    await expect(await dialog.findByRole("option", { name: /^Untitled/ })).toBeVisible();
+    await userEvent.clear(dialog.getByRole("combobox"));
+    await userEvent.type(dialog.getByRole("combobox"), "first version{Enter}");
+    await canvas.findByRole("textbox", { name: "Text" });
+    await expect(wayOf(canvas)).toHaveTextContent("loom-reimagined/The first version of Pages");
+  },
+});
+
 /** It couldn't be made: the person stays where they were, and is told. */
 export const CouldntBeMade = meta.story({
   ...appAt("/projects/loom"),

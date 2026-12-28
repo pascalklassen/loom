@@ -66,15 +66,17 @@ export class Trash {
   }
 
   removePage(pageId: string, by: PageAuthor): void {
-    this.#options.pages.remove(pageId, { by, at: this.#options.now() });
+    const tell = this.#options.pages.remove(pageId, { by, at: this.#options.now() });
     this.#added(pageId);
+    tell();
   }
 
   removeProject(projectId: string, by: PageAuthor): void {
     const { projects, pages, now } = this.#options;
-    projects.remove(projectId, { by, at: now() });
-    pages.projectRemoved(projectId);
+    const tell = projects.remove(projectId, { by, at: now() });
     this.#added(projectId);
+    tell();
+    pages.projectRemoved(projectId);
   }
 
   /** Puts something back where it was. A Page's Project that was deleted too comes back first. */
@@ -129,6 +131,7 @@ export class Trash {
     return gone;
   }
 
+  /** Told before the other lists hear that it left them, so no window finds it nowhere. */
   #added(id: string): void {
     this.live.upserted(this.list().find((entry) => entry.id === id)!);
   }

@@ -195,13 +195,13 @@ export class Projects {
     return project;
   }
 
-  /** Puts it into the Trash, with all that is its own. */
-  remove(id: string, deletion: Deletion): void {
+  /** Puts it into the Trash, with all that is its own. What it returns tells the list. */
+  remove(id: string, deletion: Deletion): () => void {
     this.#db.write((tx) => {
       if (!this.#row(id)) throw new ProjectError("not-found", `There's no Project ${id}`);
       putInTrash(tx, { kind: "project", id }, deletion);
     });
-    this.live.removed(id);
+    return () => this.live.removed(id);
   }
 
   /** Takes it out of the Trash, as it was. */

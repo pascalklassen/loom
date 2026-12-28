@@ -290,15 +290,17 @@ export class Pages {
     return this.#change((change) => change(pageId, { type: "moved", to }, by).page);
   }
 
-  /** Puts a Page into the Trash, with everything inside it. */
-  remove(pageId: string, deletion: Deletion): void {
+  /** Puts a Page into the Trash, with everything inside it. What it returns tells the lists. */
+  remove(pageId: string, deletion: Deletion): () => void {
     this.#refuseInTrash(this.#row(pageId));
     const gone = [pageId, ...pagesUnder(this.list(), pageId).map(({ id }) => id)];
     this.#db.write((tx) => {
       putInTrash(tx, { kind: "page", id: pageId }, deletion);
       for (const id of gone) tx.run("UPDATE pages SET trashed_with = ? WHERE id = ?", pageId, id);
     });
-    for (const id of gone) this.live.removed(id);
+    return () => {
+      for (const id of gone) this.live.removed(id);
+    };
   }
 
   /**

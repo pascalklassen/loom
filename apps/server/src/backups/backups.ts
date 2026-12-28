@@ -241,7 +241,7 @@ export class Backups implements BackupDesk {
     const enough = new Promise<void>((done) => (timer = setTimeout(done, closingMs)));
     await Promise.race([this.#queue, enough]);
     clearTimeout(timer);
-    this.#store.close();
+    await this.#store.close();
   }
 
   async #look(): Promise<void> {

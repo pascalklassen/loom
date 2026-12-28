@@ -24,6 +24,7 @@ import { newChatLink, settingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
 import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
 import { focusedRowOrder } from "../shell/tree-store.ts";
+import { findHere } from "../find/find-here.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { newPage } from "../pages/pages-query.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
@@ -264,6 +265,16 @@ export const actions: readonly Action[] = [
     group: null,
     shortcuts: everywhere("Mod+K"),
     run: () => usePaletteStore.getState().toggle(),
+  },
+  {
+    id: "find.open",
+    title: "Find in Page",
+    // It is in the "…" of a Page and of a chat.
+    group: null,
+    shortcuts: everywhere("Mod+F"),
+    // The code editor has its own, and keeps the keys.
+    available: () => findHere() !== null,
+    run: () => findHere()?.open(),
   },
   {
     id: "go.settings",

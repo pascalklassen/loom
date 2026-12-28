@@ -4,9 +4,9 @@
 // it does. Markdown a Page has no block for keeps its words. On an entry of its
 // own: no window needs it.
 
-import { Extension, type JSONContent } from "@tiptap/core";
+import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
-import { Fragment, type Node } from "@tiptap/pm/model";
+import { Fragment, type Node, type NodeType } from "@tiptap/pm/model";
 import { pageBlocks } from "./blocks.ts";
 import { pageSchema } from "./format.ts";
 
@@ -25,13 +25,9 @@ const linesOf = (text: string) => text.replace(/\n+$/, "").split("\n").map(line)
  */
 const asWords = (
   [
-    ["code", ({ text = "" }) => linesOf(text)],
-    ["table", ({ raw = "" }) => linesOf(raw)],
-    ["hr", ({ raw = "" }) => linesOf(raw)],
     ["def", ({ raw = "" }) => linesOf(raw)],
     ["codespan", ({ text = "" }) => ({ type: "text", text })],
     ["image", ({ raw = "" }) => ({ type: "text", text: raw })],
-    ["link", ({ raw = "" }) => ({ type: "text", text: raw })],
     ["br", () => ({ type: "text", text: "\n" })],
   ] satisfies [string, (token: { raw?: string; text?: string }) => JSONContent | JSONContent[]][]
 ).map(([token, parseMarkdown]) =>
@@ -54,20 +50,51 @@ const asParagraph = (text: string): string =>
     )
     .replace(/^(?: (?= {3})|\t)/, "&nbsp;");
 
+/** How some blocks are written and read differs from how Tiptap has it. */
+const forPages: Record<string, (block: Extensions[number]) => Extensions[number]> = {
+  paragraph: (block) =>
+    block.extend({
+      renderMarkdown(node, helpers, context) {
+        return asParagraph(this.parent?.(node, helpers, context) ?? "");
+      },
+    }),
+  table: apartInItem,
+  horizontalRule: apartInItem,
+  orderedList: (block) => {
+    const tokenizer = block.config.markdownTokenizer;
+    return block.extend({
+      // Tiptap leaves a space before what is under an item's line, in code say.
+      markdownTokenizer: tokenizer && {
+        ...tokenizer,
+        tokenize: (text, tokens, lexer) =>
+          tokenizer.tokenize(text, tokens, {
+            ...lexer,
+            blockTokens: (inside) =>
+              lexer.blockTokens(
+                /\n(?![ \n]|$)/.test(inside) ? inside : inside.replaceAll("\n ", "\n"),
+              ),
+          }),
+      },
+    });
+  },
+};
+
+/** Right under an item's line it would be more of it, so an empty line comes first. */
+function apartInItem(block: Extensions[number]): Extensions[number] {
+  return block.extend({
+    renderMarkdown(node, helpers, context) {
+      const text = this.parent?.(node, helpers, context) ?? "";
+      return context.parentType?.endsWith("Item") ? `\n${text}` : text;
+    },
+  });
+}
+
 const markdown = new MarkdownManager({
-  extensions: [
-    ...pageBlocks.map((block) =>
-      block.name === "paragraph"
-        ? block.extend({
-            renderMarkdown(node, helpers, context) {
-              return asParagraph(this.parent?.(node, helpers, context) ?? "");
-            },
-          })
-        : block,
-    ),
-    ...asWords,
-  ],
+  extensions: [...pageBlocks.map((block) => forPages[block.name]?.(block) ?? block), ...asWords],
 });
+
+// An address without a sign stays words, as the Page it was read from has it.
+markdown.instance.use({ tokenizer: { url: () => undefined } });
 
 /** Each of these blocks as Markdown. */
 export const blocksMarkdown = (blocks: readonly Node[]): string[] =>
@@ -102,14 +129,29 @@ function read({ type = "", text, attrs, marks = [], content = [] }: JSONContent,
   const fitting = kind.inlineContent
     ? inside.flatMap((node) => (node.isInline ? [node] : wordsIn(node)))
     : inside.flatMap((node) => (node.isInline ? [paragraph(node)] : [node]));
+  // A quote, a callout and a cell hold lines alone.
+  const node = made(kind, attrs, fitting) ?? made(kind, attrs, fitting.flatMap(asLines));
+  return node ? [node] : inside;
+}
+
+function made(kind: NodeType, attrs: JSONContent["attrs"], content: Node[]): Node | null {
   try {
-    const node = kind.createAndFill(attrs, fitting);
+    const node = kind.createAndFill(attrs, content);
     node?.check();
-    if (node) return [node];
+    return node;
   } catch {
-    // An address a Page doesn't take, for one.
+    // An attribute a Page doesn't take, for one.
+    return null;
   }
-  return inside;
+}
+
+/** The words of a block, each of its lines a paragraph. */
+function asLines(node: Node): Node[] {
+  if (!node.isTextblock) return node.children.flatMap(asLines);
+  if (!node.type.spec.code) return [paragraph(...node.children)];
+  return node.textContent
+    .split("\n")
+    .map((text) => paragraph(...(text ? [pageSchema.text(text)] : [])));
 }
 
 function readMark({ type, attrs }: NonNullable<JSONContent["marks"]>[number]) {

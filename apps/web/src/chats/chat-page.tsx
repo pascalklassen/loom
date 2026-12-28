@@ -8,9 +8,11 @@ import { useEffect } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import type { Checkout } from "../shell/links.ts";
+import { CornerMenu } from "../shell/corner-menu.tsx";
 import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
+import { useFindItem } from "../find/use-find-item.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { ChatColumn } from "./chat-column.tsx";
 import { NewChatComposer, NewWorkspaceChatComposer } from "./composer.tsx";
@@ -56,12 +58,16 @@ function OpenChat({ session }: { session: Session }) {
   const folder = useChatFolder(session);
   const { id, projectId, workspaceId } = session;
   useEffect(() => rememberChat({ projectId, workspaceId }, id), [id, projectId, workspaceId]);
+  const findItem = useFindItem();
   return (
-    <ThreadView
-      sessionId={session.id}
-      checkout={folder}
-      header={<ChatHeader session={session} />}
-    />
+    <>
+      <CornerMenu label="Chat actions" items={[findItem]} />
+      <ThreadView
+        sessionId={session.id}
+        checkout={folder}
+        header={<ChatHeader session={session} />}
+      />
+    </>
   );
 }
 

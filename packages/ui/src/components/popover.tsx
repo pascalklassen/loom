@@ -1,7 +1,7 @@
 // A small panel opened from a button, on Radix's Popover: what is in it can take
 // the focus and be typed in, which a menu's items can't. Esc and a press beside it
-// close it, and the focus goes back to the button. Loom uses it for a Page's icon
-// (apps/web/src/pages/emoji-panel.tsx).
+// close it, and the focus goes back to the button. Loom uses it for the icon of a
+// Page and of a callout (apps/web/src/pages/emoji-panel.tsx).
 
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";

@@ -6,6 +6,8 @@ import { touchSized } from "@loom/ui/lib/touch";
 import { Link } from "@tanstack/react-router";
 import { Maximize2, SquarePen } from "lucide-react";
 import { useEffect } from "react";
+import { useFindItem } from "../find/use-find-item.ts";
+import { MoreMenu } from "../shell/corner-menu.tsx";
 import { chatLink, newChatLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
@@ -44,6 +46,7 @@ export function SideChat({
     if (shownId && !workspaceId) rememberChat({ projectId }, shownId);
   }, [shownId, projectId, workspaceId]);
 
+  const findItem = useFindItem({ beside: true });
   const page = session ? chatLink(session) : chat === newChat ? newChatLink(checkout) : undefined;
   return (
     <SidePlace
@@ -69,6 +72,12 @@ export function SideChat({
                 <Maximize2 />
               </Link>
             </Button>
+          )}
+          {/* On a phone it covers the page, and the top bar's "…" is the page's. */}
+          {session && (
+            <span className="flex md:hidden">
+              <MoreMenu label="Chat actions" items={[findItem]} />
+            </span>
           )}
         </>
       }

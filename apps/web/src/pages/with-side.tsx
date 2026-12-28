@@ -3,8 +3,11 @@
 // scrolls by itself, at the same place. `over` covers the Page, which stays as it
 // is under it: its caret, its place, and what it still has to send.
 
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { createContext, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
+
+/** Whether something covers the Page around it. */
+export const Covered = createContext(false);
 
 export function WithSide({
   children,
@@ -25,8 +28,14 @@ export function WithSide({
   return (
     <div className={alone ? undefined : "relative flex h-full min-h-0"}>
       <div className={alone ? undefined : "relative min-w-0 flex-1"}>
-        <div ref={column} inert={covered} className={alone ? undefined : "h-full overflow-y-auto"}>
-          {children}
+        <div
+          ref={column}
+          data-page-column={alone ? undefined : ""}
+          inert={covered}
+          // What it layers in itself, such as Find's bar, stays under what covers it.
+          className={alone ? undefined : "isolate h-full overflow-y-auto"}
+        >
+          <Covered value={covered}>{children}</Covered>
         </div>
         {over && <div className="absolute inset-0 isolate bg-background">{over}</div>}
       </div>

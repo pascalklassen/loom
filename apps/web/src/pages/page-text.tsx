@@ -6,7 +6,11 @@ import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
-import { useEffect, useImperativeHandle, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { AddList } from "./add-list.tsx";
+import { addingIn } from "./block-editing.ts";
+import { BlockGrip } from "./block-grip.tsx";
+import { addBelow } from "./blocks.ts";
 import { editorExtensions } from "./editor-extensions.ts";
 
 export interface PageTextHandle {
@@ -49,15 +53,19 @@ export function PageText({
       scrollThreshold: 48,
       scrollMargin: 64,
       handleKeyDown: (view, event) => {
-        if (event.key !== "ArrowUp" || event.shiftKey || !onFirstLine(view)) return false;
+        if (event.key !== "ArrowUp" || event.shiftKey || event.altKey) return false;
+        // While the list of blocks is open, its keys go through it.
+        if (addingIn(view.state) || !onFirstLine(view)) return false;
         onLeave();
         return true;
       },
+      handleClick: (view, _pos, event) => goOnBelow(view, event.clientY),
     },
   });
   useImperativeHandle(ref, () => ({ enter: () => enterText(editor) }), [editor]);
   useEffect(() => {
-    editor.setEditable(!readOnly, false);
+    // Told, as a callout and code are drawn without their buttons then.
+    if (editor.isEditable === readOnly) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
   useEffect(() => {
     sync.attach({ state: () => editor.state, dispatch: (tr) => editor.view.dispatch(tr) });
@@ -70,7 +78,34 @@ export function PageText({
     window.addEventListener("resize", show);
     return () => window.removeEventListener("resize", show);
   }, [editor]);
-  return <EditorContent editor={editor} />;
+  const frame = useRef<HTMLDivElement>(null);
+  return (
+    // As wide as the column with the room beside it, where the grip is.
+    <div ref={frame} className="relative sm:-mx-14 sm:px-14">
+      <EditorContent editor={editor} />
+      {!readOnly && (
+        <>
+          <AddList editor={editor} frame={frame} />
+          <BlockGrip editor={editor} frame={frame} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A click below the last block starts a line there, when that block is one the
+ * caret would stay in: a table, code, a callout.
+ */
+function goOnBelow(view: EditorView, y: number): boolean {
+  const { doc, tr } = view.state;
+  const last = doc.lastChild!;
+  const goesOn = (last.isTextblock && !last.type.spec.code) || last.type.isInGroup("list");
+  if (!view.editable || goesOn) return false;
+  if (y <= view.dom.lastElementChild!.getBoundingClientRect().bottom) return false;
+  addBelow(tr, doc.content.size - last.nodeSize);
+  view.dispatch(tr.scrollIntoView());
+  return true;
 }
 
 /** Whether the caret is in the first line of the text. */

@@ -13,13 +13,13 @@ import {
   type Session,
   type TrashEntry,
 } from "@loom/contract";
-import { readPage } from "@loom/pages";
+import { pageSchema, readPage } from "@loom/pages";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { writtenPage } from "../testing/written-page.ts";
+import { line, type Block, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -442,6 +442,159 @@ test("Markdown a Page has no block for keeps its words, and lines that only look
   const [made] = (await did(chat, "create", { pages: [{ title: "Code", text }] })).pages!;
   const said = (await open(made!.id)).text;
   for (const words of ["const a = 1;", "one", "two", "odd_name"]) expect(said).toContain(words);
+});
+
+/** Every kind of block and link as Read shows it, each with "words" in it that a change can name. */
+const everyKind = `# Large words
+
+Plain words, [linked words](https://example.com/seeds_\\(old\\)?a=1&b=2), more
+
+## Middle words
+
+- Bullet words
+  - Inner words
+    \`\`\`
+    inner code
+    \`\`\`
+
+1. First words
+2. Second words
+   \`\`\`sh
+   step words
+     indented
+   \`\`\`
+
+- [x] Done words
+- [ ] Open words
+
+> Quoted words
+>
+> in two lines
+
+---
+
+> 🌧️ Called words
+>
+> 🌧️ in two lines
+
+\`\`\`\`ts
+const code = "words \\ & <br> | *";
+
+\`\`\`
+\`\`\`\`
+
+| Heading words | Two |
+| --- | --- |
+| Cell words<br>in two lines | a \\| [b](https://example.com/) |
+|  | &lt;br&gt; |
+
+|  |  |
+| --- | --- |
+| Headless words | b |
+
+| &nbsp; |  |
+| --- | --- |
+| Unheaded words | b |
+
+>🎉 words, and still a quote
+
+The address https://example.com/a\\_b alone`;
+
+/** The blocks of a Page, as they are kept. */
+const docOf = async (page: Pick<Page, "id">) =>
+  ((await open(page.id)).state.doc.toJSON() as { content: Block[] }).content;
+
+test("every kind of block goes through Read and back through Create and Edit as it is", async () => {
+  const projectId = await project("Kinds");
+  const chat = await AgentChat.start(loom, projectId);
+  const make = async (text: string) =>
+    (await did(chat, "create", { pages: [{ title: "Kinds", text }] })).pages![0]!;
+  /** What Read shows of its text, without its title and its place. */
+  const shows = async (page: Pick<Page, "id">) => {
+    const { text } = await did(chat, "read", { page: page.id });
+    return /\nIn Kinds\n\n(.*)\n<\/page-content/s.exec(text)![1]!;
+  };
+
+  const page = await make(everyKind);
+  const blocks = await docOf(page);
+  // A new kind belongs in here, or an agent may read it and not be able to write it.
+  const kinds = JSON.stringify({ type: "doc", content: blocks });
+  for (const kind of Object.keys({ ...pageSchema.nodes, ...pageSchema.marks })) {
+    expect(kinds).toContain(`"type":"${kind}"`);
+  }
+  const shown = await shows(page);
+  expect(shown).toBe(everyKind);
+  expect(await docOf(await make(shown))).toEqual(blocks);
+
+  const added = await make("");
+  await did(chat, "edit", { edits: [{ page: added.id, passages: [{ new: shown }] }] });
+  expect(await docOf(added)).toEqual(blocks);
+
+  // A change of some words in each of them changes nothing else.
+  const passages = [...everyKind.matchAll(/\S+ words/gi)].map(([old]) => ({
+    old,
+    new: old.replace("words", "signs"),
+  }));
+  expect(passages.length).toBeGreaterThan(15);
+  await did(chat, "edit", { edits: [{ page: page.id, passages }] });
+  const changed = everyKind.replaceAll(/(\S+) words/gi, "$1 signs");
+  expect(await shows(page)).toBe(changed);
+  expect(await docOf(page)).toEqual(await docOf(await make(changed)));
+});
+
+const to = (href: string) => ({ href });
+
+test("a link Claude writes leads where a link in a Page may, and any other keeps its words", async () => {
+  const projectId = await project("Ways");
+  const chat = await AgentChat.start(loom, projectId);
+  const linesOf = async (text: string) => {
+    const [made] = (await did(chat, "create", { pages: [{ title: "Links", text }] })).pages!;
+    const { doc } = (await open(made!.id)).state;
+    return doc.children.map((block) =>
+      block.children.map(({ text: words, marks }) => [words, ...marks.map(({ attrs }) => attrs)]),
+    );
+  };
+  expect(
+    await linesOf(
+      [
+        "[Site](https://EXAMPLE.com)",
+        "[Mail](mailto:quay@example.com)",
+        "<https://example.com/a>",
+        "[Script](javascript:alert)",
+        "[File](file:///etc/hosts)",
+        "[Page](/pages/1)",
+        "https://example.com",
+      ].join("\n\n"),
+    ),
+  ).toEqual([
+    [["Site", to("https://example.com/")]],
+    [["Mail", to("mailto:quay@example.com")]],
+    [["https://example.com/a", to("https://example.com/a")]],
+    [["[Script](javascript:alert)"]],
+    [["[File](file:///etc/hosts)"]],
+    [["[Page](/pages/1)"]],
+    [["https://example.com"]],
+  ]);
+});
+
+const cell = (words: string, colspan: number): Block => ({
+  type: "tableCell",
+  attrs: { colspan, rowspan: 1 },
+  content: [line(words)],
+});
+const row = (...content: Block[]): Block => ({ type: "tableRow", content });
+
+test("Edit leaves a table with merged cells as it is, and what is around it can be changed", async () => {
+  const projectId = await project("Beds");
+  const chat = await AgentChat.start(loom, projectId);
+  const page = await writtenPage(loom, { projectId }, "Plan", [
+    "Beans north",
+    { type: "table", content: [row(cell("All of it", 2)), row(cell("Peas", 1), cell("Kale", 1))] },
+  ]);
+  await did(chat, "read", { page: page.id });
+  expect(await refused(chat, ...change(page, "Peas", "Leeks"))).toContain("merged cells");
+  await did(chat, ...change(page, "Beans north", "Beans south"));
+  await says(await open(page.id), "Beans south\nAll of it\nPeas\nKale");
 });
 
 test("after Loom restarts, a Page has to be read again before it is changed", async () => {

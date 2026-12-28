@@ -8,11 +8,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { loomToolInputs, pageIdFrom, type LoomToolName, type Page } from "@loom/contract";
+import { pageSchema } from "@loom/pages";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { writtenPage, type Block } from "../testing/written-page.ts";
+import { line, writtenPage, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
@@ -168,11 +169,21 @@ const item = (type: string, words: string, ...inside: Block[]): Block => ({
   content: [{ type: "paragraph", content: [{ type: "text", text: words }] }, ...inside],
 });
 
+const cell = (words: string | string[], attrs = {}): Block => ({
+  type: "tableCell",
+  attrs,
+  content: [words].flat().map(line),
+});
+const table = (...rows: Block[][]): Block => ({
+  type: "table",
+  content: rows.map((content) => ({ type: "tableRow", content })),
+});
+
 test("Read gives every kind of block as Markdown", async () => {
   const projectId = await project("Blocks");
-  const page = await writtenPage(loom, { projectId }, "All of them", [
+  const blocks: Block[] = [
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Beds" }] },
-    "First line",
+    line("First line"),
     {
       type: "bulletList",
       content: [
@@ -185,7 +196,43 @@ test("Read gives every kind of block as Markdown", async () => {
       content: [item("listItem", "Dig"), item("listItem", "Sow")],
     },
     { type: "taskList", content: [item("taskItem", "Buy: done"), item("taskItem", "Water")] },
-  ]);
+    { type: "blockquote", content: [line("Sow thin,"), line("reap thick.")] },
+    { type: "horizontalRule" },
+    {
+      type: "callout",
+      attrs: { icon: "🌧️" },
+      content: [line("Wait for rain."), line("Then dig.")],
+    },
+    {
+      type: "codeBlock",
+      attrs: { language: "ts" },
+      content: [{ type: "text", text: "const fence = `*`;\n\nconst own = '```';" }],
+    },
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "See " },
+        {
+          type: "text",
+          text: "the seeds",
+          marks: [{ type: "link", attrs: { href: "https://example.com/seeds_(old)" } }],
+        },
+        { type: "text", text: "." },
+      ],
+    },
+    table(
+      [cell("Bed"), cell("What")].map((each) => ({ ...each, type: "tableHeader" })),
+      [cell(["Fence", "north"], { rowspan: 2 }), cell("Peas | beans")],
+      [cell("Squash")],
+    ),
+    table([cell("No headings", { colspan: 2 })], [cell("a"), cell("")]),
+  ];
+  // A new kind belongs in here, or an agent may never see it.
+  const written = JSON.stringify({ type: "doc", content: blocks });
+  for (const kind of Object.keys({ ...pageSchema.nodes, ...pageSchema.marks })) {
+    expect(written).toContain(`"type":"${kind}"`);
+  }
+  const page = await writtenPage(loom, { projectId }, "All of them", blocks);
   const chat = await AgentChat.start(loom, projectId);
   expect((await chat.calls("read", { page: page.id })).text).toContain(
     `# All of them
@@ -204,6 +251,34 @@ First line
 
 - [x] Buy: done
 - [ ] Water
+
+> Sow thin,
+>
+> reap thick.
+
+---
+
+> 🌧️ Wait for rain.
+>
+> Then dig.
+
+\`\`\`\`ts
+const fence = \`*\`;
+
+const own = '\`\`\`';
+\`\`\`\`
+
+See [the seeds](https://example.com/seeds_\\(old\\)).
+
+| Bed | What |
+| --- | --- |
+| Fence<br>north | Peas \\| beans |
+|  | Squash |
+
+|  |  |
+| --- | --- |
+| No headings |  |
+| a |  |
 `,
   );
   const empty = await writtenPage(loom, { projectId, parentId: page.id }, "");

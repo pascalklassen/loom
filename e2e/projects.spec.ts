@@ -3,14 +3,15 @@
 
 import { dirname } from "node:path";
 import type { Page } from "@playwright/test";
+import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
   desktopWindow,
   expect,
   launchApp,
   openBrowserTab,
+  openProjectSettings,
   pickInRow,
-  selectProject,
   sidebar,
   test,
   treeRow,
@@ -38,9 +39,34 @@ test("a folder outside a repository is refused; a repository is listed", async (
   await addForm(window).getByRole("button", { name: "Add" }).click();
   await expect(window.getByText("Added sample-repo")).toBeVisible();
   await expect(addForm(window)).toBeHidden();
-  // The sidebar lists it; its page has its folder and base branch.
-  await selectProject(window, "sample-repo");
-  await expect(window.getByRole("main").getByRole("definition")).toHaveText([path, "main"]);
+  // The sidebar lists it; its settings have its folder and base branch.
+  const settings = await openProjectSettings(window, "sample-repo");
+  await expect(settings.getByRole("button", { name: "main" })).toBeVisible();
+  await expect(window.getByRole("main").getByText(path, { exact: true })).toBeVisible();
+});
+
+test("a Project takes another name and base branch in its settings, and new Workspaces start there", async ({
+  window,
+  repo,
+}) => {
+  const path = await repo("plain-name");
+  await runGit(["branch", "develop"], { cwd: path, kind: "write" });
+  await addProject(window, path);
+  const settings = await openProjectSettings(window, "plain-name");
+  await settings.getByRole("textbox", { name: "Name" }).fill("Better name");
+  await settings.getByRole("button", { name: "main" }).click();
+  await window.getByRole("menuitem", { name: /^develop/ }).click();
+  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(window.getByText("Project settings saved")).toBeVisible();
+  await expect(treeRow(await sidebar(window), "plain-name")).toHaveCount(0);
+
+  await window.reload();
+  await expect(settings.getByRole("textbox", { name: "Name" })).toHaveValue("Better name");
+  await expect(settings.getByRole("button", { name: "develop" })).toBeVisible();
+  await pickInRow(window, "Better name", "New Workspace");
+  await expect(
+    window.getByRole("dialog", { name: "New Workspace" }).getByRole("button", { name: /develop/ }),
+  ).toBeVisible();
 });
 
 test("a Project added in either client appears in the other without a reload", async ({
@@ -70,7 +96,7 @@ test("a Project added in either client appears in the other without a reload", a
     await addProject(tab, fromBrowser);
     await expect(treeRow(nav(window), "from-browser")).toBeVisible();
 
-    await pickInRow(tab, "from-desktop", "Remove Project");
+    await pickInRow(tab, "from-desktop", "Remove from Loom");
     await expect(treeRow(nav(window), "from-desktop")).toHaveCount(0);
     await expect(treeRow(nav(window), "from-browser")).toBeVisible();
   } finally {

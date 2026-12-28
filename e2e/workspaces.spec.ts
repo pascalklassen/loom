@@ -11,7 +11,7 @@ import {
   expect,
   openCode,
   openWaiting,
-  selectProject,
+  saveCommand,
   sidebar,
   startWorkspace,
   test,
@@ -75,17 +75,16 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   userData,
 }) => {
   await addProject(window, await repo("closing"));
-  await selectProject(window, "closing");
-  const commands = window.getByRole("form", { name: "Commands" });
-  await commands.getByRole("textbox", { name: "Setup command" }).fill(
+  await saveCommand(
+    window,
+    "closing",
+    "Setup command",
     // Prints, then takes about two seconds, so the output shows before the agent starts.
     // The setup command runs in cmd.exe on Windows and /bin/sh elsewhere.
     process.platform === "win32"
       ? "echo setting things up && ping -n 3 127.0.0.1 >nul"
       : "echo setting things up && sleep 2",
   );
-  await commands.getByRole("button", { name: "Save commands" }).click();
-  await expect(window.getByText("Commands saved")).toBeVisible();
 
   await startWorkspace(window, "closing", "write draft.txt unsaved");
   await expect(workspaceState(window)).toHaveText("Running setup");
@@ -151,15 +150,12 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   repo,
 }) => {
   await addProject(window, await repo("checking"));
-  await selectProject(window, "checking");
-  const commands = window.getByRole("form", { name: "Commands" });
-  await commands
-    .getByRole("textbox", { name: "Check command" })
-    .fill(
-      "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exitCode=2\"",
-    );
-  await commands.getByRole("button", { name: "Save commands" }).click();
-  await expect(window.getByText("Commands saved")).toBeVisible();
+  await saveCommand(
+    window,
+    "checking",
+    "Check command",
+    "node -e \"console.log('error TS2304: early trouble');for(let i=1;i<=300;i++)console.log('line '+i);process.exitCode=2\"",
+  );
 
   await startWorkspace(window, "checking", "hello");
   await expect(workspaceState(window)).toHaveText("Idle");

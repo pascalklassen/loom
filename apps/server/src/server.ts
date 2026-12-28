@@ -39,6 +39,7 @@ import { serveImage } from "./files/image-route.ts";
 import { Uploads } from "./files/uploads.ts";
 import { Layouts } from "./layouts/layouts.ts";
 import { Doctor } from "./doctor/doctor.ts";
+import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { createRouter, type RpcContext } from "./router.ts";
@@ -145,6 +146,7 @@ async function startClaimed(
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
+  const themes = new Themes(defaultThemesDir());
   // A change to the setting applies at the next start, like the listener's port.
   const publicOrigins = [
     ...new Set([...(options.publicOrigins ?? []), ...settings.read().publicOrigins]),
@@ -215,6 +217,7 @@ async function startClaimed(
     projects,
     sessions,
     settings,
+    themes,
     workspaces,
     sources,
     layouts,
@@ -367,6 +370,7 @@ async function startClaimed(
       notifier.close();
       presence.close();
       ticker.close();
+      themes.close();
       await sessions.close();
       await workspaces.stopWatching();
       for (const client of wss.clients) client.terminate();

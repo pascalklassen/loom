@@ -8,6 +8,7 @@ import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
 import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
+import { themeContract } from "./theme.ts";
 import { workspaceContract } from "./workspace.ts";
 import { system } from "./system.ts";
 
@@ -25,6 +26,7 @@ export const contract = defineContract({
   project: projectContract,
   session: sessionContract,
   settings: settingsContract,
+  theme: themeContract,
   workspace: workspaceContract,
 });
 export type Contract = typeof contract;

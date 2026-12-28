@@ -2,7 +2,7 @@
 // other one is named, so only it falls back.
 
 import { expect, test } from "vitest";
-import { readTheme } from "./theme.ts";
+import { readTheme, themeSchema } from "./theme.ts";
 
 const sepia = {
   name: "Sepia",
@@ -66,6 +66,8 @@ test.each([
   ["a short one", "#fff", true],
   ["one in rgb", "rgb(55 53 47)", true],
   ["one in oklch", "oklch(0.87 0.06 266)", true],
+  ["one in capitals", "#1F66B8", true],
+  ["a function in capitals", "RGB(55 53 47)", false],
   ["a colour by name", "red", false],
   ["a translucent page", "#1f66b880", false],
   ["a translucent page in rgb", "rgb(55 53 47 / 6%)", false],
@@ -84,6 +86,8 @@ test("a tint laid over other colours may be translucent", () => {
 test.each([
   ["a name", "Iosevka Term", true],
   ["one in another script", "源ノ明朝", true],
+  ["one with an escape", "Georgia\\22", false],
+  ["one over two lines", "Georgia\nserif", false],
   ["CSS", 'Georgia"; } body { display: none', false],
   ["something to load", "url(https://example.com/a.woff2)", false],
 ])("a font is a name and nothing else: %s", (_what, page, taken) => {
@@ -103,4 +107,37 @@ test.each([
   ]) {
     expect(readTheme({ [name]: value }).problems).toHaveLength(problems!);
   }
+});
+
+test.each([
+  ["a name", "Bäckerei & Söhne 🥖", true],
+  ["one over two lines", "Mine\nand yours", false],
+  ["none at all", "", false],
+  ["one that never ends", "a".repeat(61), false],
+  ["one that turns what follows around", "Mine\u202e", false],
+])("a theme's name is one short line: %s", (_what, name, taken) => {
+  expect(readTheme({ name }).problems).toHaveLength(taken ? 0 : 1);
+});
+
+test("an editor's schema knows every name and value Loom takes, and no other", () => {
+  const schema = themeSchema() as {
+    additionalProperties: boolean;
+    properties: Record<string, { properties?: Record<string, { pattern?: string }> }>;
+  };
+  expect(schema.additionalProperties).toBe(false);
+  expect(Object.keys(schema.properties)).toEqual([
+    "$schema",
+    "name",
+    "roundness",
+    "density",
+    "fonts",
+    "lines",
+    "shadows",
+    "light",
+    "dark",
+  ]);
+  expect(schema.properties["density"]).toMatchObject({ enum: ["compact", "normal", "roomy"] });
+  const page = new RegExp(schema.properties["light"]!.properties!["page"]!.pattern!, "u");
+  expect(page.test("#1F66B8")).toBe(true);
+  expect(page.test("red")).toBe(false);
 });

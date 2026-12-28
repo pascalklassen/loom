@@ -6,24 +6,26 @@
 // the code must not rename them.
 
 import { z } from "zod";
+import { liveListOutput } from "./live-list.ts";
+import { defineContract, procedure } from "./procedure.ts";
 
+// Written out for both cases and without flags: an editor's schema holds a
+// pattern alone.
+const hex = (digits: number) => `[0-9a-fA-F]{${digits}}`;
 const number = String.raw`\d{1,3}(?:\.\d+)?`;
 const channels = String.raw`(?:rgb|oklch)\(${number} ${number} ${number}`;
 
 /** A colour as Loom reads it: `#1f66b8`, `rgb(31 102 184)` or `oklch(0.5 0.13 255)`. */
-const colour = z
-  .string()
-  .regex(new RegExp(String.raw`^(?:#[0-9a-f]{3}|#[0-9a-f]{6}|${channels}\))$`, "i"), {
-    error: "Not a colour Loom reads. Write it as #1f66b8.",
-  });
+const colour = z.string().regex(new RegExp(String.raw`^(?:#${hex(3)}|#${hex(6)}|${channels}\))$`), {
+  error: "Not a colour Loom reads. Write it as #1f66b8.",
+});
 
 /** A colour that may be translucent, for what is laid over others. */
 const tint = z
   .string()
   .regex(
     new RegExp(
-      String.raw`^(?:#[0-9a-f]{3}|#[0-9a-f]{6}(?:[0-9a-f]{2})?|${channels}(?: / ${number}%?)?\))$`,
-      "i",
+      String.raw`^(?:#${hex(3)}|#${hex(6)}(?:${hex(2)})?|${channels}(?: / ${number}%?)?\))$`,
     ),
     { error: "Not a colour Loom reads. Write it as #1f66b8, or #1f66b830 to let some through." },
   );
@@ -110,7 +112,9 @@ const numberBetween = (least: number, most: number, what = "") => {
 export const themeFile = z
   .object({
     /** What Settings calls it. */
-    name: z.string().trim().min(1).max(60),
+    name: z.string().regex(/^(?!\s)[^\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]{1,60}$/u, {
+      error: "A name is one line of 1 to 60 characters.",
+    }),
     /** The corner of a button, in pixels; those of cards and the message box are in proportion. */
     roundness: numberBetween(0, 24, " pixels"),
     /** How tall rows are. Under touch none is lower than a thumb's 44 px. */
@@ -137,11 +141,66 @@ export type ThemeFile = z.infer<typeof themeFile>;
 export type ThemeSide = z.infer<typeof themeSide>;
 
 /** What a file holds that Loom can't take. */
-export interface ThemeProblem {
+export const themeProblem = z.object({
   /** Where, as `light.code.keyword`; empty for the file as a whole. */
-  at: string;
-  message: string;
+  at: z.string(),
+  message: z.string(),
+});
+export type ThemeProblem = z.infer<typeof themeProblem>;
+
+/** The file beside the themes that tells an editor what one can hold; each names it in `$schema`. */
+export const themeSchemaFile = "theme.schema.json";
+
+/** What that file says, as JSON Schema: every name and value `readTheme` takes, and no other. */
+export function themeSchema(): Record<string, unknown> {
+  const { properties, ...schema } = z.toJSONSchema(themeFile, { target: "draft-7" });
+  return {
+    ...schema,
+    title: "A theme for Loom",
+    properties: { $schema: { type: "string" }, ...properties },
+  };
 }
+
+/** A theme of the person's own: a file in Loom's folder for themes. */
+export const ownTheme = z.object({
+  /** The file's name, `mine.json`. No theme Loom ships has an id that ends in `.json`. */
+  id: z.string().min(1),
+  /** As the file has it, else the file's name without its ending. */
+  name: z.string(),
+  /** Where the file is, on the computer Loom runs on. */
+  path: z.string(),
+  /** The last version that worked; null while there has been none since Loom started. */
+  theme: themeFile.nullable(),
+  /** Why the file as it is now can't be read, and the line where that shows; null when it can. */
+  broken: z.object({ line: z.int().positive().nullable(), message: z.string() }).nullable(),
+  /** The values that fall back. */
+  problems: z.array(themeProblem),
+});
+export type OwnTheme = z.infer<typeof ownTheme>;
+
+/** Whether a `theme` setting names a file of the person's own. */
+export const isOwnThemeId = (id: string): boolean => id.endsWith(".json");
+
+/** What a new theme's file starts with: short, so that the rest follows from page and text. */
+export const newTheme = z.object({
+  roundness: themeFile.shape.roundness.unwrap(),
+  density: themeFile.shape.density.unwrap(),
+  fonts: themeFile.shape.fonts.unwrap(),
+  light: themeSide.pick({ page: true, text: true }),
+  dark: themeSide.pick({ page: true, text: true }),
+});
+export type NewTheme = z.infer<typeof newTheme>;
+
+export const themeContract = defineContract({
+  /** The person's own themes, by file name, kept live: saving a file sends it again. */
+  list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
+    liveListOutput(ownTheme),
+  ),
+  /** Writes a file for a new theme and switches to it. */
+  create: procedure({ permission: "admin", callers: ["person"] })
+    .input(newTheme)
+    .output(ownTheme),
+});
 
 /**
  * Reads a theme's file, parsed from JSON. A value that doesn't hold, or whose

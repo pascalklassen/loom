@@ -68,7 +68,7 @@ export const branchPrefixSetting = z.discriminatedUnion("kind", [
 export type BranchPrefixSetting = z.infer<typeof branchPrefixSetting>;
 
 export const settings = z.object({
-  /** The Theme's id. A client that knows none of this id shows Loom's own. */
+  /** The Theme's id: one Loom ships, or the name of a file of the person's own. A client that knows none of this id shows Loom's own. */
   theme: z.string().min(1),
   appearance,
   /**

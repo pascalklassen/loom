@@ -1,0 +1,39 @@
+// What is in the Trash, for whoever asks the database: the one place that
+// knows. A Page is there when it was deleted, itself or with a Page it is in,
+// or when its Project was; a chat or a Workspace when its Project was. These
+// are SQL conditions, so that a query over many (a list, Search) asks once.
+
+import type { PageAuthor } from "@loom/contract";
+import type { WriteTransaction } from "../db/database.ts";
+import { authorColumns } from "../pages/page-author.ts";
+
+/** Whether the Project whose id is in this column is in the Trash. */
+export const projectInTrash = (projectId: string): string =>
+  `${projectId} IN (SELECT id FROM trash WHERE kind = 'project')`;
+
+/** Whether a row of `pages` is in the Trash; the query calls the table by that name. */
+export const pageInTrash = `(pages.trashed_with IS NOT NULL OR ${projectInTrash("pages.project_id")})`;
+
+/** Who deletes something, and when. */
+export interface Deletion {
+  by: PageAuthor;
+  at: number;
+}
+
+export function putInTrash(
+  tx: WriteTransaction,
+  { kind, id }: { kind: "page" | "project"; id: string },
+  { by, at }: Deletion,
+): void {
+  tx.run(
+    "INSERT INTO trash (id, kind, at, author, author_id) VALUES (?, ?, ?, ?, ?)",
+    id,
+    kind,
+    at,
+    ...authorColumns(by),
+  );
+}
+
+export function takeFromTrash(tx: WriteTransaction, id: string): void {
+  tx.run("DELETE FROM trash WHERE id = ?", id);
+}

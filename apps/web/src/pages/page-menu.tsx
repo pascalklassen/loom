@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
+import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
@@ -42,6 +43,11 @@ export function PageMenu({ page }: { page: Page }) {
             label: "Move to…",
             run: () => askWhereTo(page.id),
             keys: shortcutLabel("page.move", keybindings),
+          },
+          {
+            label: "Delete",
+            run: () => void deletePage(router.options.context.queryClient, page),
+            separated: true,
           },
         ]}
       />

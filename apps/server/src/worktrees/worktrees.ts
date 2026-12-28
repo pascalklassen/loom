@@ -25,7 +25,7 @@ import {
 } from "@loom/contract";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
-import type { Database } from "../db/database.ts";
+import type { Database, WriteTransaction } from "../db/database.ts";
 import { checkouts, fetchBranch, hasOrigin, originRef } from "../git/branches.ts";
 import { CommandError, runGit, runGitIn, type CallKind } from "../git/git-runner.ts";
 import { isInsideOrSame, pathKey } from "../paths.ts";
@@ -487,6 +487,14 @@ export class Worktrees {
     } finally {
       this.#busy.delete(worktreeId);
     }
+  }
+
+  /** Deletes what the commands in a Project's Worktrees printed. */
+  forgetRuns(tx: WriteTransaction, projectId: string): void {
+    tx.run(
+      "DELETE FROM command_runs WHERE worktree_id IN (SELECT id FROM worktrees WHERE project_id = ?)",
+      projectId,
+    );
   }
 
   /** Rolls back creates and finishes removals that a restart cut off. */

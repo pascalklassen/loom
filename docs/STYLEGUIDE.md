@@ -147,6 +147,10 @@ Every action has a quiet way back:
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
   Save, Don't save or Cancel; Cancel is the default.
+- Deleting a Page is immediate and a toast offers Undo; so is removing a Project,
+  which asks first only to say what goes along when it holds Pages. Neither is
+  red: what is deleted is in the Trash. Only what leaves the Trash for good asks
+  and is `destructive`, and it says that backups keep it for up to 12 months.
 - What can be hidden comes back where it went: the button that hides the
   sidebar, or Code's right sidebar, shows it again.
 
@@ -197,8 +201,9 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
 - The sidebar holds, from the top: "Loom" and New, Search, Home, the Inbox with
-  its count, Favourites, Projects, and Settings at the bottom. Favourites and
-  Projects scroll; a hairline over Settings says that more is below. Favourites
+  its count, Favourites, Projects, and the Trash and Settings at the bottom.
+  Favourites and Projects scroll; a hairline over the Trash says that more is
+  below. Favourites
   isn't there while nothing is one.
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its

@@ -13,6 +13,8 @@ import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { step } from "../shell/trail.ts";
+import { InTheTrash } from "../trash/in-the-trash.tsx";
+import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
@@ -24,8 +26,16 @@ import { movePageTo, usePages, wasJustNamed } from "./pages-query.ts";
 export function OpenPage({ pageId }: { pageId: string }) {
   const projects = useProjects();
   const pages = usePages();
+  const trash = useTrash();
   const page = pages?.find(({ id }) => id === pageId);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (page && !wasOpen) setWasOpen(true);
   if (!projects || !pages) return <Note busy>Loading the Page…</Note>;
+  if (!page) {
+    if (!trash) return <Note busy>Loading the Page…</Note>;
+    const entry = entryOfPage(trash, pageId);
+    if (entry) return <InTheTrash entry={entry} pageId={pageId} wasOpen={wasOpen} />;
+  }
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <Gone note="This Page is no longer in Loom." />;
   }

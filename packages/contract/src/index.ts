@@ -11,6 +11,7 @@ import { projectContract } from "./project.ts";
 import { searchContract } from "./search.ts";
 import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
+import { trashContract } from "./trash.ts";
 import { workspaceContract } from "./workspace.ts";
 import { system } from "./system.ts";
 
@@ -31,6 +32,7 @@ export const contract = defineContract({
   search: searchContract,
   session: sessionContract,
   settings: settingsContract,
+  trash: trashContract,
   workspace: workspaceContract,
 });
 export type Contract = typeof contract;
@@ -61,6 +63,7 @@ export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";
 export * from "./title.ts";
+export * from "./trash.ts";
 export * from "./workspace.ts";
 export * from "./workspace-lifecycle.ts";
 export * from "./host.ts";

@@ -11,6 +11,7 @@ import {
   inboxLink,
   projectSettingsLink,
   settingsLink,
+  trashLink,
 } from "../shell/links.ts";
 
 type RoutePath = keyof FileRoutesByTo;
@@ -64,6 +65,14 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       keywords: ["files", "editor"],
       link: codeLink({ projectId: project.id }),
     })),
+  "/trash": () => [
+    {
+      id: "trash",
+      title: "Trash",
+      keywords: ["deleted", "restore", "removed", "undo"],
+      link: trashLink,
+    },
+  ],
   "/settings": () => [
     {
       id: "settings",

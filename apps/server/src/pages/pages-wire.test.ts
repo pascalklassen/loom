@@ -304,7 +304,7 @@ test("a removed Project's Pages come back with it, and aren't another's of that 
   await client.project.remove({ id: page.projectId });
   const other = await client.project.add({ name: "Attic" });
   expect(other.id).not.toBe(page.projectId);
-  await client.project.add({ id: page.projectId, name: "Attic" });
+  await client.trash.restore({ id: page.projectId });
   expect(await textOf(connected, page.id)).toBe("Boxes");
 });
 

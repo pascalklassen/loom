@@ -3,13 +3,19 @@
 // passes it on (docs/adr/0008-pages-live-in-looms-database.md). Every change
 // goes through `#change`, which saves it with all that follows from it in one
 // transaction (save-steps.ts) and tells those who watch once that has worked.
+//
+// A deleted Page keeps its row, in the Trash (`src/trash`): it is in no list
+// and can't be changed, but for what a window that had it open still sends, so
+// that no typing is lost.
 
 import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
   movePage,
+  pagesByHolder,
   pagesIn,
+  pagesUnder,
   placeOfTarget,
   positionOnTop,
   workspaceStateFacts,
@@ -35,6 +41,8 @@ import {
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
+import { pageInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
+import { authorFrom, type AuthorColumns } from "./page-author.ts";
 import { PageError } from "./page-error.ts";
 import { saveSteps } from "./save-steps.ts";
 
@@ -60,22 +68,24 @@ interface PageRow {
   version: number;
   created_at: number;
   updated_at: number;
+  /** The entry of the Trash it went with; null for one that is there with its Project alone. */
+  trashed_with: string | null;
 }
 
-interface ChangeRow {
+type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
+
+interface ChangeRow extends AuthorColumns {
   id: number;
   at: number;
-  author: PageAuthor["kind"];
-  author_id: string | null;
   client: string | null;
   edit: string;
   version: number | null;
 }
 
 const listed =
-  "id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at";
+  "id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at, trashed_with";
 
-const fromRow = (row: Omit<PageRow, "doc" | "format" | "version">): Page => ({
+const fromRow = (row: ListedRow): Page => ({
   id: row.id,
   projectId: row.project_id,
   workspaceId: row.workspace_id,
@@ -87,17 +97,10 @@ const fromRow = (row: Omit<PageRow, "doc" | "format" | "version">): Page => ({
   updatedAt: row.updated_at,
 });
 
-const authorOf = ({ author, author_id: id }: ChangeRow): PageAuthor =>
-  author === "person"
-    ? { kind: "person", ...(id === null ? {} : { deviceId: id }) }
-    : author === "session"
-      ? { kind: "session", sessionId: id! }
-      : { kind: "loom" };
-
 const changeFrom = (row: ChangeRow): PageChange => ({
   id: row.id,
   at: row.at,
-  by: authorOf(row),
+  by: authorFrom(row),
   client: row.client,
   edit: JSON.parse(row.edit) as PageEdit,
 });
@@ -147,6 +150,7 @@ export class Pages {
   readonly #watched = new Map<string, Watched>();
   /** When each Page last changed, as the lists were told. */
   readonly #toldAt = new Map<string, number>();
+  readonly #trashListeners = new Set<(page: Page) => void>();
 
   constructor(options: PagesOptions) {
     this.#db = options.db;
@@ -159,11 +163,39 @@ export class Pages {
     if (!this.#db.readOnly) this.#migrate(migrations);
   }
 
-  /** Every Page without its text, the oldest first. */
+  /** Every Page but those in the Trash, without its text, the oldest first. */
   list(): Page[] {
-    return this.#db
-      .all<PageRow>(`SELECT ${listed} FROM pages ORDER BY created_at, rowid`)
-      .map(fromRow);
+    return this.#rows(`NOT ${pageInTrash}`).map(fromRow);
+  }
+
+  /** Those in the Trash too: they keep their place among the others. */
+  #all(): Page[] {
+    return this.#rows("true").map(fromRow);
+  }
+
+  /**
+   * The Pages in the Trash by the entry they are in, the one that was deleted
+   * itself before those inside it. Of a Project's, those that were deleted
+   * before it are in entries of their own.
+   */
+  removed(): Map<string, Page[]> {
+    const entries = Map.groupBy(
+      this.#rows(pageInTrash),
+      (row) => row.trashed_with ?? row.project_id,
+    );
+    return new Map([...entries].map(([id, rows]) => [id, fromTheTop(rows.map(fromRow))]));
+  }
+
+  /** Calls `listener` with each Page that changes while it is in the Trash: its place, or its title. */
+  onChangeInTrash(listener: (page: Page) => void): void {
+    this.#trashListeners.add(listener);
+  }
+
+  #rows(where: string, ...params: string[]): ListedRow[] {
+    return this.#db.all<ListedRow>(
+      `SELECT ${listed} FROM pages WHERE ${where} ORDER BY created_at, rowid`,
+      ...params,
+    );
   }
 
   /** Makes an empty Page, on top of what is there. */
@@ -171,12 +203,11 @@ export class Pages {
     { title = "", ...where }: PagePlace & { title?: string | undefined },
     by: ChangedBy,
   ): Page {
-    const pages = this.list();
-    const place = this.#placeOf(pages, { in: where });
+    const place = this.#placeOf(this.list(), { in: where });
     const at = this.#now();
     const page: Page = {
       ...place,
-      position: positionOnTop(pagesIn(pages, place)),
+      position: positionOnTop(pagesIn(this.#all(), place)),
       id: randomUUID(),
       title,
       icon: null,
@@ -262,6 +293,85 @@ export class Pages {
     return this.#change((change) => change(pageId, { type: "moved", to }, by).page);
   }
 
+  /** Puts a Page into the Trash, with everything inside it. What it returns tells the lists. */
+  remove(pageId: string, deletion: Deletion): () => void {
+    this.#refuseInTrash(this.#row(pageId));
+    const gone = [pageId, ...pagesUnder(this.list(), pageId).map(({ id }) => id)];
+    this.#db.write((tx) => {
+      putInTrash(tx, { kind: "page", id: pageId }, deletion);
+      for (const id of gone) tx.run("UPDATE pages SET trashed_with = ? WHERE id = ?", pageId, id);
+    });
+    return () => {
+      for (const id of gone) this.live.removed(id);
+    };
+  }
+
+  /**
+   * Takes a Page out of the Trash, with all that went with it, to where it was;
+   * directly into its Project when the Page it was in is gone, or is in the
+   * Trash itself. Its Project has to be there.
+   */
+  restore(pageId: string, by: ChangedBy): Page {
+    const back = this.removed().get(pageId) ?? [];
+    this.#change((change, tx) => {
+      tx.run("UPDATE pages SET trashed_with = NULL WHERE trashed_with = ?", pageId);
+      takeFromTrash(tx, pageId);
+      const { project_id: projectId, parent_id: parentId } = this.#row(pageId);
+      if (parentId === null || this.list().some(({ id }) => id === parentId)) return;
+      const directly = { projectId, workspaceId: null, parentId: null };
+      change(pageId, { type: "moved", to: { in: directly } }, by);
+    });
+    for (const { id } of back) this.#tellLists(fromRow(this.#row(id)));
+    return fromRow(this.#row(pageId));
+  }
+
+  /** Tells the lists that a Project's Pages went into the Trash with it. */
+  projectRemoved(projectId: string): void {
+    for (const { id } of this.removed().get(projectId) ?? []) this.live.removed(id);
+  }
+
+  /** Tells the lists that a Project's Pages came out of the Trash with it. */
+  projectRestored(projectId: string): void {
+    for (const page of this.list()) if (page.projectId === projectId) this.#tellLists(page);
+  }
+
+  /**
+   * Deletes a Page in the Trash for good, with all that went with it and every
+   * change kept of them. One deleted before it, from inside it, stays in the
+   * Trash, and its place is directly in the Project now. Call what this returns
+   * once the transaction has worked.
+   */
+  forget(tx: WriteTransaction, pageId: string): () => void {
+    const left = this.#rows(
+      `trashed_with != ? AND parent_id IN (SELECT id FROM pages WHERE trashed_with = ?)`,
+      pageId,
+      pageId,
+    );
+    const moved = left.flatMap(({ id, project_id: projectId }) => {
+      const directly = { projectId, workspaceId: null, parentId: null };
+      return this.#putInPlace(tx, id, { in: directly });
+    });
+    tx.run("DELETE FROM pages WHERE trashed_with = ?", pageId);
+    takeFromTrash(tx, pageId);
+    return () => {
+      for (const { id } of moved) {
+        // It may have been deleted for good in the same step.
+        for (const row of this.#rows("id = ?", id)) this.#tellLists(fromRow(row));
+      }
+    };
+  }
+
+  /** Deletes for good every Page of a Project in the Trash, those deleted before it among them. */
+  forgetProject(tx: WriteTransaction, projectId: string): void {
+    tx.run("UPDATE pages SET trashed_with = NULL WHERE project_id = ?", projectId);
+    tx.run(
+      "DELETE FROM trash WHERE kind = 'page' AND id IN (SELECT id FROM pages WHERE project_id = ?)",
+      projectId,
+    );
+    // Together, since those inside others refer to them.
+    tx.run("DELETE FROM pages WHERE project_id = ?", projectId);
+  }
+
   /** The changes to the text since `version`, or null when they aren't all kept. */
   changesSince(pageId: string, version: number): PageChange[] | null {
     const { version: newest } = this.#row(pageId);
@@ -284,14 +394,14 @@ export class Pages {
    * Runs `work` in one transaction: all the changes it makes, to one Page or to
    * several, or none. Whoever watches hears of them afterwards.
    */
-  #change<T>(work: (change: Changing) => T): T {
+  #change<T>(work: (change: Changing, tx: WriteTransaction) => T): T {
     const made: Saved[] = [];
     const result = this.#db.write((tx) =>
       work((pageId, edit, by) => {
         const saved = this.#save(tx, pageId, edit, by);
         made.push(saved);
         return saved;
-      }),
+      }, tx),
     );
     for (const { page, doc, version, change, along } of made) {
       const watched = this.#watched.get(page.id);
@@ -310,6 +420,10 @@ export class Pages {
 
   #save(tx: WriteTransaction, pageId: string, edit: Edit, by: ChangedBy): Saved {
     const row = this.#row(pageId);
+    // A window that had it open may still send what was typed there.
+    if (by.by.kind !== "person" || (edit.type !== "steps" && edit.type !== "title")) {
+      this.#refuseInTrash(row);
+    }
     if (edit.type === "moved") return this.#saveMove(tx, row, edit.to, by);
     let doc = this.#docOf(row);
     let { version, title, icon } = row;
@@ -345,10 +459,21 @@ export class Pages {
 
   /** A Page's new place, and that of all in it. What it says stays, so its `updatedAt` does. */
   #saveMove(tx: WriteTransaction, row: PageRow, to: PageTarget, by: ChangedBy): Saved {
-    const pages = this.list();
-    this.#placeOf(pages, to);
-    const moved = movePage(pages, row.id, to);
-    if (moved === "not-found") throw new PageError("not-found", `There's no Page ${row.id}`);
+    this.#placeOf(this.list(), to);
+    const [page, ...along] = this.#putInPlace(tx, row.id, to) as [Page, ...Page[]];
+    const doc = this.#docOf(row);
+    const kept: PageEdit = { type: "moved", to: spotOf(page), before: spotOf(fromRow(row)) };
+    const change = this.#afterSave(tx, page, doc, kept, by, this.#now());
+    return { page, doc, version: row.version, change, along };
+  }
+
+  /**
+   * Keeps what a move changes, the Page itself first. One deleted from inside
+   * it goes along.
+   */
+  #putInPlace(tx: WriteTransaction, pageId: string, to: PageTarget): Page[] {
+    const moved = movePage(this.#all(), pageId, to);
+    if (moved === "not-found") throw new PageError("not-found", `There's no Page ${pageId}`);
     if (moved === "inside-itself") {
       throw new PageError("conflict", "A Page can't go into itself, or into a Page inside it.");
     }
@@ -362,11 +487,7 @@ export class Pages {
         id,
       );
     }
-    const [page, ...along] = moved as [Page, ...Page[]];
-    const doc = this.#docOf(row);
-    const kept: PageEdit = { type: "moved", to: spotOf(page), before: spotOf(fromRow(row)) };
-    const change = this.#afterSave(tx, page, doc, kept, by, this.#now());
-    return { page, doc, version: row.version, change, along };
+    return moved;
   }
 
   /** What follows from every save, in its transaction. Answers with the change as it is kept. */
@@ -393,7 +514,17 @@ export class Pages {
 
   #tellLists(page: Page): void {
     this.#toldAt.set(page.id, page.updatedAt);
-    this.live.upserted(page);
+    if (!this.#isInTrash(page.id)) return this.live.upserted(page);
+    for (const listener of this.#trashListeners) listener(page);
+  }
+
+  #isInTrash(pageId: string): boolean {
+    return !!this.#db.get(`SELECT 1 FROM pages WHERE id = ? AND ${pageInTrash}`, pageId);
+  }
+
+  #refuseInTrash({ id }: Pick<PageRow, "id">): void {
+    if (!this.#isInTrash(id)) return;
+    throw new PageError("conflict", "This Page is in the Trash. Restore it first.");
   }
 
   #row(pageId: string): PageRow {
@@ -471,6 +602,20 @@ const spotOf = ({ projectId, workspaceId, parentId, position }: Page) => ({
   parentId,
   position,
 });
+
+/** Those of one entry, each before the ones inside it. */
+function fromTheTop(pages: readonly Page[]): Page[] {
+  const ids = new Set(pages.map(({ id }) => id));
+  const held = pagesByHolder(pages);
+  const withInside = (page: Page): Page[] => [
+    page,
+    ...(held.get(page.id) ?? []).flatMap(withInside),
+  ];
+  return pages
+    .filter(({ parentId }) => parentId === null || !ids.has(parentId))
+    .toSorted((a, b) => a.position - b.position)
+    .flatMap(withInside);
+}
 
 const fromNewerLoom = () =>
   new PageError("conflict", "A newer Loom wrote this Page, and this one can't read it.");

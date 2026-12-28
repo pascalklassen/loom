@@ -4,8 +4,10 @@
 
 import type { LiveEvent, Page, PageChange, PageEdit, PageSnapshot } from "@loom/contract";
 import { emptyPage, pageFormat, readPage, type PageDoc, type PageServer } from "@loom/pages";
+import type { QueryClient } from "@tanstack/react-query";
 import type { Node } from "@tiptap/pm/model";
 import { Step, Transform } from "@tiptap/pm/transform";
+import { pagesQuery } from "./pages-query.ts";
 
 const minute = 60_000;
 const now = Date.now();
@@ -96,17 +98,37 @@ export const longText = docOf(
   ]).flat(),
 );
 
-/** Every Page's server in a story, by its id; one that isn't there yet is an empty Page's. */
+/**
+ * Every Page's server in a story, by its id; one that isn't there yet has the
+ * Page's title from the list, and no text. As Loom does, they pass each new
+ * title on to the list, which the tree and the top bar read.
+ */
 export class SamplePageServers {
   readonly #servers = new Map<string, SamplePageServer>();
+  readonly #queryClient: QueryClient;
+
+  constructor(queryClient: QueryClient) {
+    this.#queryClient = queryClient;
+  }
 
   put(pageId: string, server: SamplePageServer): SamplePageServer {
     this.#servers.set(pageId, server);
+    server.onRetitled = (title) =>
+      this.#queryClient.setQueryData(pagesQuery.queryKey, (pages) =>
+        pages?.map((page) =>
+          page.id === pageId ? { ...page, title, updatedAt: Date.now() } : page,
+        ),
+      );
     return server;
   }
 
   readonly of = (pageId: string): SamplePageServer =>
-    this.#servers.get(pageId) ?? this.put(pageId, new SamplePageServer(""));
+    this.#servers.get(pageId) ?? this.put(pageId, new SamplePageServer(this.#listed(pageId)));
+
+  #listed(pageId: string): string {
+    const pages = this.#queryClient.getQueryData(pagesQuery.queryKey);
+    return pages?.find(({ id }) => id === pageId)?.title ?? "";
+  }
 }
 
 /** A server with one Page's text. */
@@ -116,6 +138,8 @@ export class SamplePageServer implements PageServer {
   readonly #changes: PageChange[] = [];
   #version = 0;
   readonly #watching = new Set<(change: PageChange) => void>();
+  /** Hears each new title, whoever gave it. */
+  onRetitled: (title: string) => void = () => {};
   /** The next answers to `write`, before it takes any: an error to throw. */
   readonly refusals: Error[] = [];
   readonly #format: number;
@@ -203,6 +227,7 @@ export class SamplePageServer implements PageServer {
   async update({ client, title }: Parameters<PageServer["update"]>[0]) {
     const before = this.#title;
     this.#title = title;
+    this.onRetitled(title);
     return { changeId: this.#keep(client, { type: "title", title, before }) };
   }
 

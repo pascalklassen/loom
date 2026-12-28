@@ -8,6 +8,8 @@ import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
+import { orpc } from "../src/rpc/client.ts";
+import { devicesQuery } from "../src/settings/devices-query.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
 const minute = 60_000;
@@ -180,6 +182,14 @@ export function seedSidebar(queryClient: QueryClient): () => void {
   queryClient.setQueryData(projectsQuery.queryKey, [...sampleProjects, dotfiles]);
   queryClient.setQueryData(workspacesQuery.queryKey, workspaces);
   queryClient.setQueryData(sessionsQuery.queryKey, [...workspaceSessions, ...chats]);
+  // Settings lists who is signed in: this window, with no other Device.
+  queryClient.setQueryData(devicesQuery.queryKey, []);
+  queryClient.setQueryData(orpc.device.self.queryKey(), { deviceId: null });
+  queryClient.setQueryData(orpc.workspace.baseBranches.queryKey({ input: { projectId: "loom" } }), {
+    default: "main",
+    branches: [{ name: "main", remote: true }],
+    prefix: "pascalklassen",
+  });
   for (const { id } of [...sampleProjects, dotfiles]) {
     seedCheckoutFiles(queryClient, { projectId: id });
   }

@@ -27,9 +27,9 @@ export type Present = "something" | "nothing" | "no-database";
 
 const whatHappens: Record<Present, string> = {
   something:
-    "Everything since then goes: Projects, chats, Workspaces and settings. Loom backs up the present first, stops Claude, and starts again. Folders and branches stay as they are.",
+    "Everything since then goes: Projects, Pages, chats, Workspaces and settings. Loom backs up the present first, stops Claude, and starts again. Folders and branches stay as they are.",
   nothing:
-    "Projects, chats, Workspaces and settings are then as they were that day. A Workspace whose Worktree isn't on this computer shows as closed.",
+    "Projects, Pages, chats, Workspaces and settings are then as they were that day. A Workspace whose Worktree isn't on this computer shows as closed.",
   "no-database":
     "Everything since then is lost. Folders and branches stay as they are, and so does the damaged file, if there is one.",
 };

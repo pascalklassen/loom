@@ -28,8 +28,10 @@ export type Node = Place &
      * are, so that the longest line is no deeper than its brackets.
      */
     | { is: "chain"; first: Node; rest: { sign: string; node: Node }[] }
-    /** A - in front, or a % behind. */
-    | { is: "minus" | "percent"; of: Node }
+    /** A - in front. */
+    | { is: "minus"; of: Node }
+    /** So many % behind. */
+    | { is: "percent"; of: Node; times: number }
   );
 
 const strength = new Map([
@@ -47,15 +49,13 @@ const strength = new Map([
   ["^", 5],
 ]);
 
-export function treeOf(tokens: readonly Token[], end: number): Node {
+export function treeOf(tokens: readonly Token[]): Node {
   let at = 0;
   let depth = 0;
   const signAt = (index: number) => {
     const token = tokens[index];
     return token?.is === "sign" ? token.sign : undefined;
   };
-  const nothingMore = () =>
-    new Wrong("Something is missing at the end.", { from: Math.max(0, end - 1), to: end });
 
   /** What stands in brackets, as deep as they go. */
   function inside<Read>(opening: Place, read: () => Read): Read {
@@ -97,10 +97,11 @@ export function treeOf(tokens: readonly Token[], end: number): Node {
       at += 1;
     }
     let node = bare();
-    if (signAt(at) === "%") {
-      node = { is: "percent", of: node, from: node.from, to: tokens[at]!.to };
-      at += 1;
-      if (signAt(at) === "%") throw new Wrong("One % is enough.", tokens[at]!);
+    let times = 0;
+    for (; signAt(at + times) === "%"; times += 1);
+    if (times > 0) {
+      at += times;
+      node = { is: "percent", of: node, times, from: node.from, to: tokens[at - 1]!.to };
     }
     // Two take each other back, so more than two are never needed.
     const needed = minuses.length > 2 ? 2 - (minuses.length % 2) : minuses.length;
@@ -112,7 +113,7 @@ export function treeOf(tokens: readonly Token[], end: number): Node {
 
   function bare(): Node {
     const token = tokens[at];
-    if (!token) throw nothingMore();
+    if (!token) throw new Wrong("Something is missing at the end.", tokens.at(-1)!);
     at += 1;
     const { from, to } = token;
     switch (token.is) {

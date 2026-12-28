@@ -215,6 +215,18 @@ function rounded([number, digits]: [number, number]): One {
   return finite(Math.sign(number) * shift(Math.round(shifted), -places) + 0);
 }
 
+/** What is left has the divisor's sign, as in Excel. */
+function leftOver(number: number, by: number): number {
+  const left = number % by;
+  const whole = Number.isInteger(number) && Number.isInteger(by);
+  // 0.3 isn't quite three times 0.1 to a computer, so one that only just fits, or just doesn't, fits.
+  const off = Math.min(Math.abs(left), Math.abs(by) - Math.abs(left));
+  if (left === 0 || (!whole && off <= Math.abs(number) * 1e-15 && off < Math.abs(by) * 1e-6)) {
+    return 0;
+  }
+  return left < 0 === by < 0 ? left : left + by;
+}
+
 const datePart = (part: "year" | "month" | "day") =>
   single(["date"], "number", ([day]: [number]) => dayOf(day)[part]);
 
@@ -336,8 +348,7 @@ const all: LoomFunction[] = [
     about: "What is left over when a number is divided.",
     example: "MOD([Amount],12)",
     give: single(["number", "number"], "number", ([number, by]: [number, number]) => {
-      if (by === 0) return failures.divides;
-      return finite(number - by * Math.floor(number / by) + 0);
+      return by === 0 ? failures.divides : leftOver(number, by);
     }),
   },
   {

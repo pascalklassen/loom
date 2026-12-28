@@ -186,7 +186,7 @@ class Reader implements Formulas {
     const own = new Reading(this.#names);
     const inAll = new Reading(this.#names);
     const tell = (does: (to: Reading) => void) => [own, inAll].forEach(does);
-    const part = partOf(treeOf(tokens, line.length), {
+    const part = partOf(treeOf(tokens), {
       names: this.#names,
       place,
       line,
@@ -383,6 +383,7 @@ function shownValue(value: Value, kind: KindName): Given {
   if (kind === "date") return { value: dayAsText(value) };
   // The 15 digits that Excel shows: 0.1+0.2 is 0.3. Nobody writes a minus before 0.
   return {
-    value: Number.isInteger(value) && value < 1e15 ? value + 0 : Number(value.toPrecision(15)),
+    value:
+      Number.isInteger(value) && Math.abs(value) < 1e15 ? value + 0 : Number(value.toPrecision(15)),
   };
 }

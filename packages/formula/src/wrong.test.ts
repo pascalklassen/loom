@@ -16,6 +16,9 @@ test.each([
   ["", "«» Nothing is written yet."],
   ["  = ", "«»  =  Nothing is written yet."],
   ["[Price]*", "[Price]«*» Something is missing at the end."],
+  ["1+ ", "1«+»  Something is missing at the end."],
+  [" SUM( \n", " SUM«(» \n Something is missing at the end."],
+  ["[Price]<> ", "[Price]«<>»  Something is missing at the end."],
   ["[Price]**2", "[Price]*«*»2 Something is missing before “*”."],
   ["[Price", "«[Price» This name has no ] at its end."],
   ["[Price*[Amount]", "«[Price*»[Amount] This name has no ] at its end."],
@@ -49,7 +52,6 @@ test.each([
   ["[Price]#", "[Price]«#» “#” means nothing here."],
   ["{property:price}", "«{»property:price} “{” means nothing here."],
   ["2 👍", "2 «👍» “👍” means nothing here."],
-  ["10%%", "10%«%» One % is enough."],
   ["[Spec].", "[Spec]«.» After a dot comes a Property's name in [ ]."],
   ["[Spec].Title", "[Spec].«Title» After a dot comes a Property's name in [ ]."],
   [

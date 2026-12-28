@@ -23,6 +23,9 @@ test.each([
   ["--5", 5],
   ["-----5", -5],
   ["7%", 0.07],
+  ["10%%", 0.001],
+  ["-5% %*1000", -0.5],
+  [`5${"%".repeat(8000)}`, 0],
   ["[Price]*[Amount]", 20],
   ["[price] * [ AMOUNT ]", 20],
   // 15 digits, so that nobody sees what a computer makes of 0.1.
@@ -30,6 +33,8 @@ test.each([
   ["0.1+0.2-0.3", 0],
   ["0.1+0.2=0.3", true],
   ["0.1+0.2>0.3", false],
+  ["1234567890123456789", 1_234_567_890_123_460_000],
+  ["-1234567890123456789", -1_234_567_890_123_460_000],
   // A tick counts as 1.
   ["[Paid]+1", 2],
   ["[Paid]*[Price]", 10],
@@ -56,6 +61,19 @@ test.each([
   ["MOD(-7,3)", 2],
   ["MOD(7,-3)", -2],
   ["MOD(5.5,2)", 1.5],
+  ["MOD(-6,3)", 0],
+  // Whole numbers however large, as far as a computer has them.
+  ["MOD(1e16,3)", 1],
+  ["MOD(-1e16,3)", 2],
+  ["MOD(1000000000000001,3)", 2],
+  ["MOD(1e300,7)", 1],
+  // Never less than 0 nor more than the divisor,
+  ["MOD(9007199254740991,0.7)", 0.0714285714285714],
+  // and nothing where only the 16th digit says otherwise.
+  ["MOD(1,0.1)", 0],
+  ["MOD(0.3,0.1)", 0],
+  ["MOD(-0.3,0.1)", 0],
+  ["MOD(4.1,0.1)", 0],
 ])("%s gives %j", (line, value) => {
   expect(given(line)).toEqual(value);
 });

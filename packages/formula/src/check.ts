@@ -113,8 +113,8 @@ function give(node: Node, around: Surroundings): Part {
     case "minus":
     case "percent": {
       const of = partOf(node.of, around);
-      const minus = node.is === "minus";
-      wants(minus ? "“-”" : "“%”", ["number", "checkbox"], of);
+      wants(node.is === "minus" ? "“-”" : "“%”", ["number", "checkbox"], of);
+      const parts = node.is === "minus" ? -1 : 100 ** node.times;
       return {
         kind: { of: "number", many: of.kind.many },
         node,
@@ -123,7 +123,7 @@ function give(node: Node, around: Surroundings): Part {
           together(work, [of.run(work, page)], ([value]) => {
             if (value === null) return null;
             // Divided, since 0.07 is nearer to 7/100 than to 7*0.01.
-            return minus ? 0 - Number(value) : Number(value) / 100;
+            return Number(value) / parts + 0;
           }),
       };
     }

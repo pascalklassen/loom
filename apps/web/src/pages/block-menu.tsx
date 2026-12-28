@@ -11,7 +11,17 @@ import {
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
 import type { Editor } from "@tiptap/react";
-import { Check, Copy, Minus, MoveDown, MoveUp, Plus, Trash2, Type } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Minus,
+  MoveDown,
+  MoveUp,
+  Plus,
+  Trash2,
+  Type,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -86,11 +96,11 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
   );
 }
 
-const tableItems: { change: TableChange; name: string; sign: ReactNode }[] = [
-  { change: "add-row", name: "Add a row below", sign: <Plus /> },
-  { change: "add-column", name: "Add a column after", sign: <Plus /> },
-  { change: "remove-row", name: "Remove this row", sign: <Minus /> },
-  { change: "remove-column", name: "Remove this column", sign: <Minus /> },
+export const tableItems: { change: TableChange; name: string; sign: LucideIcon }[] = [
+  { change: "add-row", name: "Add a row below", sign: Plus },
+  { change: "add-column", name: "Add a column after", sign: Plus },
+  { change: "remove-row", name: "Remove this row", sign: Minus },
+  { change: "remove-column", name: "Remove this column", sign: Minus },
 ];
 
 /** They are about the cell the caret is in, which is marked while the menu is open. */
@@ -98,13 +108,13 @@ function TableItems({ editor: { state, view }, table }: { editor: Editor; table:
   const cell = cellIn(state, table);
   return (
     <>
-      {tableItems.map(({ change, name, sign }) => (
+      {tableItems.map(({ change, name, sign: Sign }) => (
         <DropdownMenuItem
           key={change}
           disabled={cell === null}
           onSelect={() => act(view, (tr) => changeTable(tr, table, cell!, change))}
         >
-          {sign}
+          <Sign />
           {cell === null ? <Withheld why="Click into a cell first.">{name}</Withheld> : name}
         </DropdownMenuItem>
       ))}

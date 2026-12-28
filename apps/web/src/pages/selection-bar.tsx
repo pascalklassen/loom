@@ -46,7 +46,7 @@ import type { PagesAround } from "./linked-pages.ts";
 const apart = 6;
 
 /** The marks in @loom/pages, whose keys come with them. */
-const looks: { mark: keyof typeof lookKeys; name: string; sign: LucideIcon }[] = [
+export const looks: { mark: keyof typeof lookKeys; name: string; sign: LucideIcon }[] = [
   { mark: "bold", name: "Bold", sign: Bold },
   { mark: "italic", name: "Italic", sign: Italic },
   { mark: "strike", name: "Strikethrough", sign: Strikethrough },

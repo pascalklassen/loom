@@ -24,6 +24,7 @@ import { CodeView } from "./code-view.tsx";
 import { LinkEditing } from "./link-editing.ts";
 import { pageAddress, type PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
+import { PhonePanel } from "./phone-panel.ts";
 import { TableEditing, tableView } from "./table-editing.ts";
 
 /**
@@ -105,6 +106,7 @@ export function editorExtensions(version: number, client: string, around: PagesA
     ListKeymap,
     BlockEditing,
     LinkEditing.configure({ around }),
+    PhonePanel,
     Clipboard.configure({ around }),
     CodeEditing,
     TableEditing,

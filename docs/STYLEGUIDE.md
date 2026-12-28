@@ -385,6 +385,14 @@ no Save button and nothing that says "saved".
   what lies on another website: a picture in what is pasted is a link to it
   (`pasted-html.ts`).
 - A menu gives the caret back where it was.
+- On a phone, and wherever the main pointer is a finger, one bar does what "+", the
+  grip and the bar over selected words do (`phone-bar.tsx`): 48 px high, on top of the
+  keyboard, there while the text is written in. It stands in the shell's `Foot`, which
+  takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
+  as that was, with rows of 48 px; a panel stays while what it does can be done again.
+  The list for "@" stands over the bar, with a Close.
+- Whatever takes room from a Page, the caret or the marked block stays in sight
+  (`showCaret`). A tap on the bar never takes the focus from the text.
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.

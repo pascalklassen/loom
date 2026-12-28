@@ -8,15 +8,18 @@ import type { EditorView } from "@tiptap/pm/view";
 import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useWritingAtFoot } from "../shell/use-wide-screen.ts";
 import { AddList } from "./add-list.tsx";
 import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
 import { addBelow } from "./blocks.ts";
 import { editorExtensions } from "./editor-extensions.ts";
 import { LinkCard } from "./link-card.tsx";
-import { linkingIn } from "./link-editing.ts";
+import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
 import { pagesAround } from "./linked-pages.ts";
+import { PhoneBar } from "./phone-bar.tsx";
+import { panelIn, showCaret } from "./phone-panel.ts";
 import { SelectionBar } from "./selection-bar.tsx";
 
 export interface PageTextHandle {
@@ -44,6 +47,7 @@ export function PageText({
   const queryClient = useQueryClient();
   const [around] = useState(() => pagesAround(queryClient, pageId));
   const [extensions] = useState(() => editorExtensions(page.version, sync.client, around));
+  const atFoot = useWritingAtFoot();
   const editor = useEditor({
     extensions,
     content: page.doc,
@@ -59,9 +63,10 @@ export function PageText({
         autocapitalize: "sentences",
         spellcheck: "true",
       },
-      // The caret keeps clear of the edges, and of the phone's keyboard.
-      scrollThreshold: 48,
-      scrollMargin: 64,
+      // The caret keeps clear of the edges. Over a phone's keyboard and the list for "@"
+      // there may be four lines in all, where more would send it up and down in turn.
+      scrollThreshold: atFoot ? 24 : 48,
+      scrollMargin: atFoot ? 32 : 64,
       handleKeyDown: (view, event) => {
         if (event.key !== "ArrowUp" || event.shiftKey || event.altKey) return false;
         // While a list is open at the caret, its keys go through it.
@@ -80,15 +85,21 @@ export function PageText({
   useEffect(() => {
     sync.attach({ state: () => editor.state, dispatch: (tr) => editor.view.dispatch(tr) });
   }, [editor, sync]);
-  // A phone's keyboard shrinks the page as it comes up, without moving the caret into sight.
-  useEffect(() => {
-    const show = () => {
-      if (editor.isFocused) editor.commands.scrollIntoView();
-    };
-    window.addEventListener("resize", show);
-    return () => window.removeEventListener("resize", show);
-  }, [editor]);
   const frame = useRef<HTMLDivElement>(null);
+  // A phone's keyboard, a panel in its place and a list over it shrink the page as they
+  // come up, without moving the caret into sight.
+  useEffect(() => {
+    const seen = frame.current!.closest("main")!;
+    let height = seen.clientHeight;
+    const resized = new ResizeObserver(() => {
+      if (seen.clientHeight === height) return;
+      height = seen.clientHeight;
+      const { state } = editor;
+      if (editor.isFocused || panelIn(state) || addressingIn(state)) showCaret(editor.view);
+    });
+    resized.observe(seen);
+    return () => resized.disconnect();
+  }, [editor]);
   return (
     // As wide as the column with the room beside it, where the grip is.
     <div ref={frame} className="relative sm:-mx-14 sm:px-14">
@@ -96,8 +107,12 @@ export function PageText({
       {!readOnly && (
         <>
           <AddList editor={editor} frame={frame} />
-          <LinkList editor={editor} frame={frame} pageId={pageId} around={around} />
-          <SelectionBar editor={editor} frame={frame} around={around} />
+          <LinkList editor={editor} frame={frame} pageId={pageId} around={around} atFoot={atFoot} />
+          {atFoot ? (
+            <PhoneBar editor={editor} around={around} />
+          ) : (
+            <SelectionBar editor={editor} frame={frame} around={around} />
+          )}
           <LinkCard editor={editor} frame={frame} around={around} />
           <BlockGrip editor={editor} frame={frame} />
         </>

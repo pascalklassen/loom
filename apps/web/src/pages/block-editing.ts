@@ -141,6 +141,17 @@ function change(tr: Transaction, blocks: { from: number; to: number }, kind: Blo
   else put(tr, blocks, kind.put(tr.doc.type.schema));
 }
 
+/** Makes a block of this kind below the one the caret is in, or in its place while that has no words. */
+export function addHere(view: EditorView, kind: BlockKind): void {
+  const { tr } = view.state;
+  const { from, to } = tr.selection;
+  const at = blockAt(tr.doc, Math.max(from, to - 1));
+  if (at === null) return;
+  addBelow(tr, at);
+  change(tr, held(tr)!, kind);
+  view.dispatch(closeHistory(tr).scrollIntoView());
+}
+
 /** A new line below the block at `at`, with the list open on it. */
 export function addAt(view: EditorView, at: number): void {
   const { tr } = view.state;
@@ -182,11 +193,16 @@ export function grip(view: EditorView, gripped: Gripped | null): void {
   view.dispatch(set(view.state.tr, { gripped, adding: null }));
 }
 
-/** The menu is shut. One block that was marked for it gives the caret back. */
-export function closeMenu(view: EditorView): void {
-  const { tr } = view.state;
+/** One block that was marked for its menu gives the caret back; several stay marked. */
+export function giveCaretBack(tr: Transaction): void {
   const { selection } = tr;
   if (selection instanceof MarkedBlocks && isOne(selection)) unmark(tr);
+}
+
+/** The menu is shut. */
+export function closeMenu(view: EditorView): void {
+  const { tr } = view.state;
+  giveCaretBack(tr);
   view.dispatch(set(tr, { gripped: null }));
 }
 

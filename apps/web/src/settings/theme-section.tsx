@@ -64,7 +64,7 @@ export function ThemeSection() {
             </li>
           )}
           {listed.map((file) => (
-            <OwnThemeRow key={file.id} own={file} />
+            <OwnThemeRow key={file.id} own={file} isPicked={file.id === picked} />
           ))}
         </ul>
       )}
@@ -107,16 +107,19 @@ const hasTrouble = (own: OwnTheme) =>
   own.broken !== null || own.problems.length > 0 || hardIn(own).length > 0;
 
 /** A theme of the person's own: where its file is, and each problem until it is fixed. */
-function OwnThemeRow({ own }: { own: OwnTheme }) {
+function OwnThemeRow({ own, isPicked }: { own: OwnTheme; isPicked: boolean }) {
   const { name, path, broken, problems } = own;
   return (
     <li className="flex flex-col gap-3 px-4 py-3">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-row font-medium wrap-anywhere">{name}</h3>
-          <p className="font-mono text-2xs break-all text-muted-foreground">{path}</p>
+          <p className="font-mono text-2xs text-muted-foreground">
+            <PathParts path={path} />
+          </p>
           <p className="text-row text-muted-foreground">
-            Change this file in any editor. Every open Loom follows when you save it.
+            Change this file in any editor.
+            {isPicked && " Every open Loom follows when you save it."}
           </p>
         </div>
         <Button
@@ -132,7 +135,8 @@ function OwnThemeRow({ own }: { own: OwnTheme }) {
       {broken && (
         <Trouble>
           Can't read it{broken.line === null ? "" : `, line ${broken.line}`}.{" "}
-          <CodeSpans text={broken.message} /> {insteadOf(own)}
+          <CodeSpans text={broken.message} />
+          {(isPicked || own.theme !== null) && ` ${insteadOf(own)}`}
         </Trouble>
       )}
       {problems.length > 0 && (
@@ -154,6 +158,15 @@ function OwnThemeRow({ own }: { own: OwnTheme }) {
       ))}
     </li>
   );
+}
+
+/** A path that goes on in a new line after a `/` or a `\`, and within a name only if that is too long. */
+function PathParts({ path }: { path: string }) {
+  return path.split(/(?<=[/\\])/).map((part, index) => (
+    <span key={index} className="inline-block max-w-full wrap-anywhere">
+      {part}
+    </span>
+  ));
 }
 
 function Trouble({ children }: { children: ReactNode }) {

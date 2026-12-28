@@ -110,6 +110,17 @@ const dusk = ownTheme("dusk.json", {
   light: { page: "#fdfcfa", text: "#33302b" },
   dark: { page: "#1b1a22", text: "#dcd9e4" },
 });
+/** A file that was broken when Loom started. */
+const neverWorked = (id: string): OwnTheme => ({
+  id,
+  name: id.replace(/\.json$/, ""),
+  path: `${themesFolder}\\${id}`,
+  theme: null,
+  broken: { line: 4, message: 'A comma is missing before `"light"`.' },
+  problems: [],
+});
+const longPath = "C:\\Users\\a-longer-name\\loom\\themes\\my-theme.json";
+const longName = "the-one-for-late-evenings-and-very-early-mornings.json";
 const newsprint = ownTheme("newsprint.json", { name: "Newsprint", fonts: { page: "Georgia" } });
 
 /** Settings with these files in the themes folder, and one of the ids picked. */
@@ -118,6 +129,10 @@ const withThemes = (picked: string, ...own: OwnTheme[]) =>
     queryClient.setQueryData(ownThemesQuery.queryKey, own);
     queryClient.setQueryData(settingsQuery.queryKey, { ...defaultSettings, theme: picked });
   });
+
+/** The paragraph with this path, whose parts are elements of their own. */
+const fileAt = (path: string) => (_text: string, element: Element | null) =>
+  element?.tagName === "P" && element.textContent === path;
 
 /** The person's own beside the three; the picked one says where its file is. */
 export const AThemeOfYourOwn = meta.story({
@@ -131,7 +146,7 @@ export const AThemeOfYourOwn = meta.story({
     // Nothing is wrong with the other, so it takes no room.
     const files = within(canvas.getByRole("list", { name: "Your themes" }));
     await expect(files.getAllByRole("heading", { level: 3 })).toHaveLength(1);
-    await expect(files.getByText(`${themesFolder}\\dusk.json`)).toBeVisible();
+    await expect(files.getByText(fileAt(`${themesFolder}\\dusk.json`))).toBeVisible();
     await expect(files.getByText(/Every open Loom follows/)).toBeVisible();
   },
 });
@@ -157,7 +172,7 @@ export const NewTheme = meta.story({
     await expect(
       await canvas.findByRole("button", { name: "My theme", pressed: true }),
     ).toBeVisible();
-    await expect(canvas.getByText(`${themesFolder}\\my-theme.json`)).toBeVisible();
+    await expect(canvas.getByText(fileAt(`${themesFolder}\\my-theme.json`))).toBeVisible();
     const [made] = (loaded.queryClient as QueryClient).getQueryData(ownThemesQuery.queryKey)!;
     await expect(made?.theme).toMatchObject({
       roundness: 6,
@@ -182,6 +197,52 @@ export const ABrokenTheme = meta.story({
   },
 });
 
+/** Broken since Loom started, so no version worked yet: Loom's own shows in its place. */
+export const AThemeBrokenSinceTheStart = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes("dusk.json", neverWorked("dusk.json")),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "dusk", pressed: true })).toBeVisible();
+    await expect(canvas.getByText(/Every open Loom follows/)).toBeVisible();
+    await expect(canvas.getByText(/Can't read it, line 4\./)).toHaveTextContent(
+      'before "light". Loom shows its own theme until the file is fixed.',
+    );
+  },
+});
+
+/** One that isn't picked is listed for its trouble alone: nothing in Loom hangs on it. */
+export const ABrokenThemeThatIsNotPicked = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes("mono", neverWorked("dusk.json")),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Mono", pressed: true })).toBeVisible();
+    await expect(canvas.getByText(/Can't read it, line 4\./)).toHaveTextContent(
+      /before "light"\.$/,
+    );
+    await expect(canvas.getByText("Change this file in any editor.")).toBeVisible();
+  },
+});
+
+/** On a phone a path goes on after a `\`; only a name too long for a line breaks within. */
+export const ThemeFilesOnAPhone = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes(
+    "my-theme.json",
+    { ...dusk, id: "my-theme.json", name: "My theme", path: longPath },
+    neverWorked(longName),
+  ),
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const short = canvas.getByText(fileAt(longPath));
+    const lines = linesOf(short);
+    await expect(lines.length).toBeGreaterThan(1);
+    await expect(lines.at(-1)).toMatch(/(^|\\)my-theme\.json$/);
+    for (const line of lines.slice(0, -1)) await expect(line).toMatch(/\\$/);
+    const long = canvas.getByText(fileAt(neverWorked(longName).path));
+    await expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth);
+  },
+});
+
 /** Two values Loom can't take: each is named, and only they fall back. */
 export const AThemeWithTwoProblems = meta.story({
   render: () => <ThemeSection />,
@@ -197,7 +258,7 @@ export const AThemeWithTwoProblems = meta.story({
     const problems = within(canvas.getByRole("list", { name: "Values that fall back" }));
     const lines = problems.getAllByRole("listitem").map((line: HTMLElement) => line.textContent);
     await expect(lines).toEqual([
-      "density: One of compact, normal and roomy.",
+      "density: Use compact, normal or roomy.",
       "light.colour: Loom knows no value of this name.",
     ]);
   },
@@ -219,6 +280,7 @@ export const AThemeThatIsHardToRead = meta.story({
     const light = within(canvas.getByRole("list", { name: "Hard to read in light" }));
     await expect(light.getByText("Secondary text on the page: 3.0:1, below 4.5:1")).toBeVisible();
     await expect(canvas.getByRole("list", { name: "Hard to read in dark" })).toBeVisible();
+    await expect(canvas.queryByText(/Every open Loom follows/)).toBeNull();
     for (const more of canvas.queryAllByRole("button", { name: /^Show \d+ more$/ })) {
       await userEvent.click(more);
     }
@@ -235,6 +297,24 @@ export const AThemeThatIsGone = meta.story({
     await expect(canvas.getByText(/is gone\. Loom shows its own theme/)).toBeVisible();
   },
 });
+
+/** An element's text as its lines show it. */
+function linesOf(element: HTMLElement): string[] {
+  const lines: { top: number; text: string }[] = [];
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    for (const [at, letter] of [...node.textContent!].entries()) {
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      const { top } = range.getBoundingClientRect();
+      const line = lines.at(-1);
+      if (line && Math.abs(line.top - top) < 2) line.text += letter;
+      else lines.push({ top, text: letter });
+    }
+  }
+  return lines.map(({ text }) => text);
+}
 
 const goToSettings = "Change the shortcut for Go to Settings";
 

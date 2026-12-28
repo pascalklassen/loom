@@ -17,7 +17,7 @@ const channels = String.raw`(?:rgb|oklch)\(${number} ${number} ${number}`;
 
 /** A colour as Loom reads it: `#1f66b8`, `rgb(31 102 184)` or `oklch(0.5 0.13 255)`. */
 const colour = z.string().regex(new RegExp(String.raw`^(?:#${hex(3)}|#${hex(6)}|${channels}\))$`), {
-  error: "Not a colour Loom reads. Write it as #1f66b8.",
+  error: "Loom can't read this colour. Write it as #1f66b8.",
 });
 
 /** A colour that may be translucent, for what is laid over others. */
@@ -27,7 +27,9 @@ const tint = z
     new RegExp(
       String.raw`^(?:#${hex(3)}|#${hex(6)}(?:${hex(2)})?|${channels}(?: / ${number}%?)?\))$`,
     ),
-    { error: "Not a colour Loom reads. Write it as #1f66b8, or #1f66b830 to let some through." },
+    {
+      error: "Loom can't read this colour. Write it as #1f66b8, or #1f66b830 to let some through.",
+    },
   );
 
 /** Code's own colours. */
@@ -104,8 +106,8 @@ const font = z.string().regex(/^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]{0,78}[\p{L}\p{N}
   error: "A font goes by its name alone, such as Georgia.",
 });
 
-const numberBetween = (least: number, most: number, what = "") => {
-  const error = `A number from ${least} to ${most}${what}.`;
+const numberBetween = (least: number, most: number, what = "a number") => {
+  const error = `Use ${what} from ${least} to ${most}.`;
   return z.number({ error }).min(least, { error }).max(most, { error });
 };
 
@@ -116,9 +118,9 @@ export const themeFile = z
       error: "A name is one line of 1 to 60 characters.",
     }),
     /** The corner of a button, in pixels; those of cards and the message box are in proportion. */
-    roundness: numberBetween(0, 24, " pixels"),
+    roundness: numberBetween(0, 24, "a number of pixels"),
     /** How tall rows are. Under touch none is lower than a thumb's 44 px. */
-    density: z.enum(["compact", "normal", "roomy"], { error: "One of compact, normal and roomy." }),
+    density: z.enum(["compact", "normal", "roomy"], { error: "Use compact, normal or roomy." }),
     fonts: z
       .object({
         interface: font,
@@ -126,7 +128,7 @@ export const themeFile = z
         page: font,
         code: font,
         /** The body text, in pixels. Every other size is in proportion. */
-        size: numberBetween(12, 18, " pixels"),
+        size: numberBetween(12, 18, "a number of pixels"),
       })
       .partial(),
     /** How strong lines are: 0 is none, 1 as Loom has them, 2 double. */

@@ -49,8 +49,23 @@ test("a wrong value and an unknown name are left out and named; the rest holds",
     "dark",
     "colour",
   ]);
-  expect(problems[0]!.message).toBe("One of compact, normal and roomy.");
+  expect(problems[0]!.message).toBe("Use compact, normal or roomy.");
   expect(problems.at(-1)!.message).toBe("Loom knows no value of this name.");
+});
+
+test.each([
+  ["density", { density: "tight" }, "Use compact, normal or roomy."],
+  ["roundness", { roundness: 40 }, "Use a number of pixels from 0 to 24."],
+  ["fonts.size", { fonts: { size: "14px" } }, "Use a number of pixels from 12 to 18."],
+  ["lines", { lines: 3 }, "Use a number from 0 to 2."],
+  ["light.page", { light: { page: "red" } }, "Loom can't read this colour. Write it as #1f66b8."],
+  [
+    "light.hover",
+    { light: { hover: "red" } },
+    "Loom can't read this colour. Write it as #1f66b8, or #1f66b830 to let some through.",
+  ],
+])("a wrong %s is told in a sentence", (at, file, message) => {
+  expect(readTheme(file).problems).toEqual([{ at, message }]);
 });
 
 test("what isn't an object holds nothing", () => {

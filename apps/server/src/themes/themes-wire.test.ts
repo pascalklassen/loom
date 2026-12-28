@@ -237,7 +237,7 @@ describe("when something is wrong", () => {
         broken: null,
         problems: [
           { at: "light.colour", message: "Loom knows no value of this name." },
-          { at: "density", message: "One of compact, normal and roomy." },
+          { at: "density", message: "Use compact, normal or roomy." },
         ],
       });
     }

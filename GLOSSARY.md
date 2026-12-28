@@ -132,6 +132,10 @@ _Avoid_: revision, snapshot
 Where deleted Pages, Projects and Properties stay until the person restores them or deletes them for good. Nothing leaves it on its own.
 _Avoid_: archive, bin
 
+**Undo of a turn**:
+Taking back what an agent did to Pages in one turn: in all of them, or in one. What anyone changed since stays as it is and is named. It is a Version of the Page like any other change, and Redo takes it back in turn. It ends after 30 days.
+_Avoid_: revert, rollback (an old Version is restored; a turn is undone)
+
 **Backup**:
 A copy of everything in Loom on one day, chats, Workspaces and Attachments included but no code. Restoring one takes all of Loom back to that day.
 _Avoid_: export (that is Pages written out as files, which Loom doesn't read back), snapshot

@@ -219,6 +219,50 @@ test("the Pages a turn changed join its summary, each once, and what it only rea
   });
 });
 
+test("the summary of a turn holds where its Undo stands, a Page at a time", () => {
+  const [turn, quay, crane] = ["a", "b", "c"].map(
+    (end) => `00000000-0000-4000-8000-00000000000${end}`,
+  );
+  const change = renamed("Quay", "The quay");
+  const state = foldTranscript(session, [
+    { ...entry({ type: "turn-started", turn }), at: 500 },
+    ...changedPages("p1", "edit", [
+      { id: quay!, title: "The quay", change },
+      { id: crane!, title: "Cranes", change },
+    ]),
+    entry({ type: "turn-ended", verdict: "success" }),
+    entry({ type: "turn-started" }),
+    ...changedPages("p2", "edit", [{ id: quay!, title: "The quay", change }]),
+    entry({ type: "turn-ended", verdict: "success" }),
+  ]);
+  const [first, second] = state.order;
+  expect(state.rows.get(first!)).toMatchObject({ turn: { id: turn, at: 500 } });
+  expect(state.rows.get(second!)).not.toHaveProperty("turn");
+
+  const undo = (id: string, title: string, undone: boolean, words?: string) =>
+    applyEntry(
+      state,
+      entry({
+        type: "turn-undone",
+        turn: turn!,
+        pages: [{ id, title, undone, left: words ? [{ what: "text", words }] : [] }],
+      }),
+    );
+  expect(undo(quay!, "Quay", true, "At noon.")).toEqual({
+    rowId: first,
+    added: false,
+  });
+  undo(crane!, "Crane", true);
+  undo(crane!, "Cranes", false);
+  expect(state.rows.get(first!)).toMatchObject({
+    undone: [
+      { id: quay, undone: true, left: [{ what: "text", words: "At noon." }] },
+      { id: crane, title: "Cranes", undone: false, left: [] },
+    ],
+  });
+  expect(state.rows.get(second!)).not.toHaveProperty("undone");
+});
+
 test("an edit that failed or never finished stays a row of its own", () => {
   const state = foldTranscript(session, [
     entry({ type: "turn-started" }),

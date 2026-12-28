@@ -294,6 +294,12 @@ message box, in `text-chat` (15 px at 1.6).
 - A changed Page's row says where it was put and what became of it: "New",
   "Moved", "Deleted". It folds open (`PageChanges`) to its passages in a message's
   size, marked as an old Version marks them, and to "Open Page".
+- What a turn changed in Pages has one Undo at the end of the summary's head
+  ("Undo Page changes" where files are listed too), and each Page its own beside
+  "Open Page" (`UndoButton`). Undone, the same button says "Redo", and the row
+  says "Undone", "In the Trash", "Undone in part" or "Left as it is". What was
+  changed since is named under the head, a line for each Page, for as long as
+  the Undo stands. After 30 days the head says "Undo ended after 30 days".
 - A diff is the same in a line, in the summary and on a card (`EditDiff`): line
   numbers, a 3 px edge, a soft fill. "Open file" leads to the file in Code.
 - What waits on the person is an amber card above the message box, and shows the

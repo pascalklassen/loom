@@ -55,7 +55,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
     case "tool":
       return <ToolLine row={row} />;
     case "changes":
-      return <ChangedInTurn row={row} />;
+      return <ChangedInTurn sessionId={sessionId} row={row} />;
     case "waiting":
       // While it is open, the card waits above the composer (thread-view.tsx),
       // where nothing the Transcript draws can move it; here it is named only.

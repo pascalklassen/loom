@@ -330,7 +330,8 @@ headings and no filters.
   then "Closed" for what a closed Workspace holds. A match in the text adds a
   second line with the words around it; what matched is marked (`Marked`).
 - What was found comes first, commands below it after a hairline. A command that
-  can't run now stays in the list and says why.
+  can't run now stays in the list and says why, below its name where both don't
+  fit on one line.
 - What the Trash holds is one quiet last line, "2 more in the Trash", which opens
   the Trash with only those and the way to the rest.
 - A match in the text opens the page there. It is marked with the `found`

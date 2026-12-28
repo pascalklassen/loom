@@ -354,6 +354,24 @@ export const Commands = meta.story({
   },
 });
 
+/** Where the reason doesn't fit beside the command, it is whole below it. */
+export const CommandsOnAPhone = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}`),
+  globals: { viewport: { value: "phone" } },
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("the che");
+    await lines(box);
+    for (const reason of [
+      "The Project has no check command: set one in Settings.",
+      "Sending the check waits for a failed check.",
+    ]) {
+      const { scrollWidth, clientWidth } = box.getByText(reason);
+      await expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    }
+  },
+});
+
 /** A command runs once Search has closed: Changes comes to the front. */
 export const RunningACommand = meta.story({
   ...appAt(`/projects/loom/workspaces/${ids.idle}/code`),

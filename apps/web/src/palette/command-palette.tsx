@@ -347,13 +347,12 @@ function ResultRow({
         {icon}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-center gap-3">
+        {/* Why it can't run goes below the name where both don't fit. */}
+        <span className={cn("flex min-w-0 items-center gap-x-3", withheld && "flex-wrap")}>
           <span className={cn("min-w-0 truncate", quiet && "text-muted-foreground")}>
             <Marked text={title} marks={marksIn(title, words, { typos: true })} />
           </span>
-          {withheld && (
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">{withheld}</span>
-          )}
+          {withheld && <span className="text-muted-foreground">{withheld}</span>}
           {/* Also without words: it keeps the kit's check mark away. */}
           <CommandShortcut className="max-w-2/5 min-w-0 shrink-0">
             <span className="flex items-center gap-1.5">

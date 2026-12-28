@@ -5,7 +5,7 @@
 
 import { stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import type { BackupFile, BackupStatus, KeptBackup } from "@loom/contract";
+import type { BackupFile, BackupStatus, KeptBackup, SecondCopy } from "@loom/contract";
 import type { Clock } from "../clock.ts";
 import { copyDatabase, needsMigration, type Database } from "../db/database.ts";
 import { databaseFile, loomMigrations } from "../db/stores.ts";
@@ -124,19 +124,30 @@ export class Backups implements BackupDesk {
   }
 
   status(): BackupStatus {
-    const { folder, copiedAt } = this.#store.state;
+    const { folder } = this.#store.state;
     return {
       doing: this.#doing,
       madeAt: this.#store.backups[0]?.madeAt ?? null,
       failure: this.#failure,
-      secondCopy: folder
-        ? { folder, copiedAt, problem: this.#copyProblem, lateDays: this.#lateDays() }
-        : null,
+      secondCopy: folder ? this.#secondCopy(folder) : null,
       trouble: null,
       restoredAt: this.#store.state.restoredAt,
       restored: this.#store.state.restored,
       restoreFailure: this.#options.restoreFailure,
     };
+  }
+
+  /**
+   * How the picked folder does. A backup that failed is no problem of a folder
+   * that has the newest one, until it has gone without a new one for too long.
+   */
+  #secondCopy(folder: string): SecondCopy {
+    const { copiedAt, goodAt } = this.#store.state;
+    const why =
+      this.#copyProblem ?? (this.#failure && `Loom couldn't make a new backup. ${this.#failure}`);
+    const days = daysBetween(goodAt, this.#clock.now());
+    const lateDays = why && days >= lateAfterDays ? days : null;
+    return { folder, copiedAt, problem: lateDays ? why : this.#copyProblem, lateDays };
   }
 
   /** The folder the person picked for the second copy. */
@@ -271,18 +282,12 @@ export class Backups implements BackupDesk {
       }
       // Without a new backup, the folder goes without one too.
       if (!this.#failure) await this.#store.copyIsGood(now);
-      this.#copyProblem = this.#failure && `Loom couldn't make a new backup. ${this.#failure}`;
+      this.#copyProblem = null;
     } catch (error) {
       console.error(`[backups] No copy in ${this.folder}:`, error);
       this.#copyProblem = noFolder(error);
     }
     this.#now(null);
-  }
-
-  #lateDays(): number | null {
-    if (!this.#copyProblem) return null;
-    const days = daysBetween(this.#store.state.goodAt, this.#clock.now());
-    return days >= lateAfterDays ? days : null;
   }
 
   #now(doing: BackupStatus["doing"]): void {

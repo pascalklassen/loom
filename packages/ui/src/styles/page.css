@@ -189,11 +189,75 @@
   background-color: var(--chosen);
 }
 
+/* -- how words look */
+.page-text strong {
+  font-weight: 650;
+}
+.page-text :not(pre) > code {
+  padding: 0.125em 0.3em;
+  border-radius: var(--radius-sm);
+  background-color: var(--chip);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  /* A line that breaks within it leaves both ends whole. */
+  box-decoration-break: clone;
+}
+
 /* -- a link to a website */
 .page-text a {
   color: var(--link);
   text-decoration: underline;
   text-underline-offset: 0.25em;
+}
+/* While its address is typed the words stay marked, though the field has the focus. */
+.page-text .words-held {
+  background-color: var(--chosen);
+}
+
+/*
+ * -- a link to a Page (page-link-view.tsx): its icon and its name, in ink as the
+ * text is, with a quiet line under the name. One to a deleted Page is faded, and
+ * says so.
+ */
+.page-text .page-link a {
+  color: var(--strong);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.page-text .page-link a > :first-child {
+  display: inline-flex;
+  width: auto;
+  min-width: 1em;
+  height: 1em;
+  margin-inline-end: 0.25em;
+  font-size: inherit;
+  vertical-align: -0.125em;
+}
+.page-text .page-link a > :last-child {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 35%, transparent);
+  text-underline-offset: 0.25em;
+}
+.page-text .page-link a:hover > :last-child {
+  text-decoration-color: currentcolor;
+}
+.page-text .page-link a:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--ring);
+}
+.page-text .page-link[data-deleted] a {
+  color: var(--muted-foreground);
+  font-weight: inherit;
+}
+.page-text .page-link small {
+  margin-inline-start: 0.375rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--chip);
+  color: var(--foreground);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
 }
 
 /* -- the first line of a Page without text */

@@ -36,19 +36,28 @@ export function wasJustNamed(pageId: string): boolean {
   return named.delete(pageId);
 }
 
-/** Makes an empty Page there and opens it, with its title when it has one already. */
-export async function newPage(router: AnyRouter, place: PagePlace, title?: string): Promise<void> {
-  const { queryClient } = router.options.context;
+/** Makes an empty Page there; null when that failed, which the person is told. */
+export async function makePage(
+  queryClient: QueryClient,
+  place: PagePlace,
+  title?: string,
+): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions());
-  let page: Page;
   try {
-    page = await making.mutate(title ? { ...place, title } : place);
+    const page = await making.mutate(title ? { ...place, title } : place);
+    // The list may not have heard of it yet, and the Page is looked up there.
+    addMade(queryClient, pagesQuery, page);
+    return page;
   } catch (error) {
     toast.error(`Couldn't make the Page: ${(error as Error).message}`);
-    return;
+    return null;
   }
-  // The page looks it up in the list, which the server's word of it may not have reached.
-  addMade(queryClient, pagesQuery, page);
+}
+
+/** Makes an empty Page there and opens it, with its title when it has one already. */
+export async function newPage(router: AnyRouter, place: PagePlace, title?: string): Promise<void> {
+  const page = await makePage(router.options.context.queryClient, place, title);
+  if (!page) return;
   if (title) named.add(page.id);
   await router.navigate(pageLink(page));
 }

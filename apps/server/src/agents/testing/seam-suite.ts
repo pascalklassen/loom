@@ -4,7 +4,7 @@
 // adapter over the stand-in CLI.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -24,6 +24,7 @@ import {
   type AgentAdapter,
   type AgentSession,
 } from "../agent.ts";
+import { writeFileAtomic } from "../../atomic-file.ts";
 import { fakeFailure } from "../fake/scenarios.ts";
 
 type EventOf<T extends AgentEventType> = Extract<AgentEvent, { type: T }>;
@@ -435,7 +436,7 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
     });
 
     test("an edit's result says what changed, and at which lines of the file", async () => {
-      writeFileSync(join(cwd, "README.md"), "One\nTwo\nThree\nFour\nHello\nSix\n");
+      await writeFileAtomic(join(cwd, "README.md"), "One\nTwo\nThree\nFour\nHello\nSix\n");
       const { session, log } = await open();
       await answerApproval({ session, log }, "edit the readme", "allow_once");
       expect((await log.until("tool-result")).edits).toEqual([

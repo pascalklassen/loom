@@ -162,8 +162,9 @@ function without(
   ];
   const [one, other] = [went[0], now[0]];
   if (went.length !== 1 || now.length !== 1 || !one?.sameMarkup(other!)) return [went, now];
-  // Of an item, whose first line is a must, all of it stays.
+  // Of an item, whose first line is a must, all of it stays; and of a table's row.
   if (one.isTextblock || one.type.spec.content?.startsWith("paragraph ")) return [went, now];
+  if (one.type.name === "tableRow") return [went, now];
   const [inOne, inOther] = without(one.children, other!.children, 1);
   // The numbers of a list go on as they are in the Page.
   const passed = inOne[0] ? one.children.indexOf(inOne[0]) : 0;
@@ -176,13 +177,17 @@ function without(
 /** Whether two texts have the same blocks, and as many letters in each. */
 function sameShape(one: Node, other: Node): boolean {
   return (
-    one.type === other.type &&
+    // Markdown has headings in a table's first row alone.
+    (one.type === other.type || (isCell(one) && isCell(other))) &&
     one.nodeSize === other.nodeSize &&
     (one.isTextblock ||
       (one.childCount === other.childCount &&
         one.children.every((child, index) => sameShape(child, other.child(index)))))
   );
 }
+
+const isCell = ({ type }: Node): boolean =>
+  type.name === "tableCell" || type.name === "tableHeader";
 
 /** Where a block starts. */
 const placeAt = (doc: Node, index: number): number =>

@@ -117,5 +117,6 @@ const why: Record<NotReplaced, string> = {
     "The Page didn't have these words when you read it. Give them as read does, or read it again.",
   several: "These words stand there more than once. Take in more of what is around them.",
   changed: "This passage was changed since you read it. Read the Page again, then change it.",
-  unsayable: "This passage can't be changed as Markdown. Try a smaller one.",
+  unsayable:
+    "This passage can't be changed as Markdown: it is in a table with merged cells, say. Take less of the Page into it, or leave it to the person.",
 };

@@ -25,7 +25,7 @@
 
   /* Type and size: tab labels are chrome (docs/STYLEGUIDE.md, Type). */
   --dv-tabs-and-actions-container-font-size: 0.8125rem;
-  --dv-tabs-and-actions-container-height: 2.375rem;
+  --dv-tabs-and-actions-container-height: max(2.375rem, var(--thumb));
   --dv-tab-font-size: inherit;
   --dv-tab-close-icon-size: inherit;
   --dv-tab-margin: 0;

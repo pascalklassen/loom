@@ -21,6 +21,20 @@
   transition: none !important;
 }
 
+/*
+ * A touch screen, on which the kit's controls grow to a thumb's 44 px
+ * (docs/STYLEGUIDE.md, Small screens): any screen that can be touched, so a
+ * touch laptop too, whose main pointer is its trackpad.
+ */
+@custom-variant touch (@media (any-pointer: coarse));
+:root {
+  /* The least a row is tall: nothing under a mouse. */
+  --thumb: 0px;
+  @variant touch {
+    --thumb: 2.75rem;
+  }
+}
+
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {
   --font-sans: var(--interface-font);
@@ -92,9 +106,9 @@
   --shadow-mark-above: inset 0 2px 0 var(--strong);
   --shadow-mark-below: inset 0 -2px 0 var(--strong);
 
-  /* Density: `h-row` in a side area, `h-list-row` in a list on a page. */
-  --spacing-row: var(--row-height);
-  --spacing-list-row: var(--list-row-height);
+  /* Density: `h-row` in a side area, `h-list-row` in a list on a page; a thumb's height under touch. */
+  --spacing-row: max(var(--row-height), var(--thumb));
+  --spacing-list-row: max(var(--list-row-height), var(--thumb));
 }
 
 /*

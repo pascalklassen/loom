@@ -23,10 +23,13 @@ interface CheckboxProps {
   className?: string;
 }
 
+/** Around the 16 px box: a thumb's 44 px across, and a little more. */
+const touchMargin = "relative touch:after:absolute touch:after:-inset-4 touch:after:content-['']";
+
 /**
  * A box ticked on or off, as New Workspace's "Run setup" and a markdown task
- * use it. Its label row is dense under a mouse and a thumb's 44 px tall on a
- * touch screen.
+ * use it. Dense under a mouse; on a touch screen its label row is a thumb's
+ * 44 px tall, and a box without one has an invisible margin that makes it so.
  */
 function Checkbox({
   children,
@@ -42,6 +45,7 @@ function Checkbox({
       className={cn(
         "inline-flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-background text-primary-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary",
         readOnly && "disabled:cursor-default disabled:opacity-100",
+        children === undefined && !readOnly && touchMargin,
         children === undefined && className,
       )}
       disabled={disabled}
@@ -58,7 +62,7 @@ function Checkbox({
     <label
       data-slot="checkbox-label"
       className={cn(
-        "flex items-center gap-2 pointer-coarse:min-h-11",
+        "flex items-center gap-2 touch:min-h-11",
         // A read-only box's label stays in full ink, as the box does.
         disabled && !readOnly && "cursor-not-allowed text-muted-foreground",
         className,

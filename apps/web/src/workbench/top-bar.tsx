@@ -75,7 +75,7 @@ export function TopBar({
     <>
       <Link
         to="/"
-        className="rounded-lg px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-center rounded-lg px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
       >
         Loom
       </Link>
@@ -138,7 +138,7 @@ function BackForward() {
     <div className="flex items-center gap-1">
       <Button
         variant="ghost"
-        size="icon-thumb"
+        size="icon-sm"
         aria-label="Back"
         disabled={!canGoBack}
         onClick={() => router.history.back()}
@@ -147,7 +147,7 @@ function BackForward() {
       </Button>
       <Button
         variant="ghost"
-        size="icon-thumb"
+        size="icon-sm"
         aria-label="Forward"
         onClick={() => router.history.forward()}
       >
@@ -182,7 +182,7 @@ function PaletteIcon() {
   return (
     <Button
       variant="ghost"
-      size="icon-thumb"
+      size="icon-sm"
       className="md:hidden"
       aria-label="Search or run a command"
       onClick={() => setPaletteOpen(true)}
@@ -200,7 +200,7 @@ function PlaceButtons() {
       <NeedsYouButton />
       <Button
         variant="ghost"
-        size="icon-thumb"
+        size="icon-sm"
         aria-label="Doctor"
         onClick={() => openTab(router, "doctor")}
       >
@@ -208,7 +208,7 @@ function PlaceButtons() {
       </Button>
       <Button
         variant="ghost"
-        size="icon-thumb"
+        size="icon-sm"
         aria-label="Settings"
         onClick={() => openTab(router, "settings")}
       >
@@ -228,7 +228,7 @@ function AreaToggleGroup({ areas }: { areas: AreaToggles }) {
           <Button
             key={area}
             variant="toggle"
-            size="icon-thumb"
+            size="icon-sm"
             aria-label={label}
             aria-pressed={areas.shown[area]}
             onClick={() => areas.toggle(area)}
@@ -257,7 +257,7 @@ export function WindowTitleBar() {
     >
       <Link
         to="/"
-        className="rounded-lg px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-center rounded-lg px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
       >
         Loom
       </Link>
@@ -278,7 +278,7 @@ function AppMenuButton({
   return (
     <Button
       variant="ghost"
-      size="icon-thumb"
+      size="icon-sm"
       aria-label="Application menu"
       onClick={(event) => {
         const { left, bottom } = event.currentTarget.getBoundingClientRect();

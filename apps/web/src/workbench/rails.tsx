@@ -145,7 +145,7 @@ function RailButton({
       <div className={on ? "rounded-lg bg-chosen" : undefined}>
         <Button
           variant="ghost"
-          size="icon-thumb"
+          size="icon-sm"
           aria-label={name}
           aria-pressed={on}
           title={label}

@@ -126,13 +126,13 @@ export function WorkspaceTree() {
       aria-label="Workspaces"
       className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground"
     >
-      <div className="group/header flex h-9 shrink-0 items-center gap-1 pr-2 pl-3">
+      <div className="group/header flex min-h-9 shrink-0 items-center gap-1 pr-2 pl-3">
         <h2 className="flex-1 text-xs font-semibold text-muted-foreground">Projects</h2>
         {withWorkspaces && withWorkspaces.length > 0 && (
           <Reveal group="header">
             <Button
               variant="ghost"
-              size="icon-xs-thumb"
+              size="icon-xs"
               aria-label={allFolded ? "Expand all" : "Collapse all"}
               onClick={() =>
                 setFolded(allFolded ? [] : withWorkspaces.map((project) => project.id))
@@ -144,7 +144,7 @@ export function WorkspaceTree() {
         )}
         <Button
           variant="ghost"
-          size="icon-xs-thumb"
+          size="icon-xs"
           aria-label="Add a Project"
           onClick={() => setAdding(true)}
         >
@@ -247,7 +247,7 @@ function Reveal({ group, children }: { group: "header" | "project"; children: Re
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center opacity-0 transition-opacity has-data-[state=open]:opacity-100 pointer-coarse:opacity-100",
+        "flex shrink-0 items-center opacity-0 transition-opacity has-data-[state=open]:opacity-100 touch:opacity-100",
         group === "header"
           ? "group-focus-within/header:opacity-100 group-hover/header:opacity-100"
           : "group-focus-within/project:opacity-100 group-hover/project:opacity-100",
@@ -388,7 +388,7 @@ function ProjectNode({
       <DropLine edge={dragProject.indicator} />
       <div
         {...dragProject.source}
-        className="group/project sticky top-0 z-10 flex h-8 items-center gap-1 bg-sidebar pr-0.5 pointer-coarse:h-11"
+        className="group/project sticky top-0 z-10 flex min-h-8 items-center gap-1 bg-sidebar pr-0.5"
       >
         <TreeContextMenu items={items} label={`${project.name} actions`}>
           <Link
@@ -402,7 +402,7 @@ function ProjectNode({
             data-tree-kind="project"
             aria-expanded={hasList ? !folded : undefined}
             aria-controls={hasList ? listId : undefined}
-            className="flex h-row min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-row font-semibold text-strong outline-none pointer-coarse:h-11 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:chosen-row"
+            className="flex h-row min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-row font-semibold text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:chosen-row"
           >
             <ProjectMark project={project} />
             <span className="truncate">{project.name}</span>
@@ -412,7 +412,7 @@ function ProjectNode({
           {hasList && (
             <Button
               variant="ghost"
-              size="icon-xs-thumb"
+              size="icon-xs"
               tabIndex={-1}
               aria-label={`${folded ? "Show" : "Hide"} ${project.name}'s Workspaces`}
               aria-expanded={!folded}
@@ -426,7 +426,7 @@ function ProjectNode({
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon-xs-thumb"
+                size="icon-xs"
                 tabIndex={-1}
                 aria-label={`${project.name} actions`}
               >
@@ -437,7 +437,7 @@ function ProjectNode({
           </DropdownMenu>
           <Button
             variant="ghost"
-            size="icon-xs-thumb"
+            size="icon-xs"
             tabIndex={-1}
             aria-label={`New Workspace in ${project.name}`}
             onClick={() => setStartingIn(project.id)}
@@ -485,7 +485,7 @@ function ProjectNode({
                 data-tree-project={project.id}
                 data-tree-kind="closed-group"
                 onClick={() => toggleClosed(project.id)}
-                className="flex h-6 items-center gap-1 rounded-lg px-2 text-2xs text-muted-foreground outline-none pointer-coarse:h-11 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-6 items-center gap-1 rounded-lg px-2 text-2xs text-muted-foreground outline-none touch:min-h-11 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {closedOpen ? (
                   <ChevronDown aria-hidden className="size-3" />

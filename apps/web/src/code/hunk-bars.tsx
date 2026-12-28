@@ -6,6 +6,7 @@
 
 import type { DiffHunk } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { thumb, touchSized } from "@loom/ui/lib/touch";
 import type { editor } from "monaco-editor";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
@@ -20,8 +21,6 @@ export interface HunkAction {
   /** The id of the words saying why it is withheld, when it is. */
   describedBy?: string | undefined;
 }
-
-const barHeight = 30;
 
 /** The diff's hunks, read again whenever the diff editor has a new diff; none while `enabled` is false. */
 export function useHunks(
@@ -72,6 +71,7 @@ export function HunkBars({
     const original = diffEditor.getOriginalEditor();
     const zones: [editor.ICodeEditor, string][] = [];
     const widgets: editor.IOverlayWidget[] = [];
+    const barHeight = touchSized() ? thumb : 30;
     const right = `${modified.getLayoutInfo().verticalScrollbarWidth + 8}px`;
     const made = hunks.map((hunk, index) => {
       const node = document.createElement("div");

@@ -23,7 +23,7 @@ import { TreeContextMenu, type TreeMenuItem } from "./tree-menu.tsx";
 export const workspaceKey = (id: string) => `w:${id}`;
 
 const cardClasses =
-  "flex min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none pointer-coarse:py-2.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:chosen-row";
+  "flex min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none touch:py-2.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:chosen-row";
 
 export function WorkspaceCard({
   workspace,

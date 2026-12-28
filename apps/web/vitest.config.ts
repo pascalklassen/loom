@@ -41,7 +41,8 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
       // After the Node projects, not beside them: two headless Chromiums on a
       // 4-core CI runner slow the server's git tests past their timeouts.
       sequence: { groupOrder: 1 },
-      // touch-targets.ts measures each phone story's controls as a thumb meets them.
+      // touch-targets.ts draws the phone's and the tablet's stories under touch, and
+      // measures their controls as a thumb meets them.
       setupFiles: [
         join(import.meta.dirname, ".storybook", "touch-targets.ts"),
         ...(screenshots ? [join(import.meta.dirname, ".storybook", "screenshot.ts")] : []),

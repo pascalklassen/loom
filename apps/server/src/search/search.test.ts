@@ -105,11 +105,13 @@ test.each([
   ["a short one alone", "ge"],
   ["one with a slip", "gartenhuas"],
 ])("over 5,000 Pages, %s is found within 100 ms", (_what, typed) => {
-  // The best of a few, so another program's work isn't counted.
+  // This thread's own time, the best of a few: a search waits for nothing, so
+  // it takes that long on a machine that does nothing else.
   const times = Array.from({ length: 5 }, () => {
-    const from = performance.now();
+    const from = process.threadCpuUsage();
     find(typed);
-    return performance.now() - from;
+    const { user, system } = process.threadCpuUsage(from);
+    return (user + system) / 1000;
   });
   expect(Math.min(...times)).toBeLessThan(100);
 });

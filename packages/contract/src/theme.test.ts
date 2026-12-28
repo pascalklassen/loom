@@ -1,0 +1,106 @@
+// A theme file as Loom reads it: every value that holds is taken, and every
+// other one is named, so only it falls back.
+
+import { expect, test } from "vitest";
+import { readTheme } from "./theme.ts";
+
+const sepia = {
+  name: "Sepia",
+  roundness: 4,
+  density: "compact",
+  fonts: { page: "Georgia" },
+  light: { page: "#f4ecd8", text: "#3b3228" },
+  dark: { page: "#1d1a16", text: "#e4dccb" },
+};
+
+test("a theme file reads as it is written", () => {
+  expect(readTheme(sepia)).toEqual({ theme: sepia, problems: [] });
+});
+
+test("nothing is required", () => {
+  expect(readTheme({})).toEqual({ theme: {}, problems: [] });
+});
+
+test("the schema a file names for an editor is no value of the theme", () => {
+  expect(readTheme({ $schema: "./theme.schema.json", name: "Mine" })).toEqual({
+    theme: { name: "Mine" },
+    problems: [],
+  });
+});
+
+test("a wrong value and an unknown name are left out and named; the rest holds", () => {
+  const { theme, problems } = readTheme({
+    ...sepia,
+    density: "tight",
+    colour: "red",
+    light: { page: "#f4ecd8", text: "ink", code: { keyword: 5, string: "#2f5d3a" } },
+    dark: "black",
+  });
+  expect(theme).toEqual({
+    name: "Sepia",
+    roundness: 4,
+    fonts: { page: "Georgia" },
+    light: { page: "#f4ecd8", code: { string: "#2f5d3a" } },
+  });
+  expect(problems.map(({ at }) => at)).toEqual([
+    "density",
+    "light.text",
+    "light.code.keyword",
+    "dark",
+    "colour",
+  ]);
+  expect(problems[0]!.message).toBe("One of compact, normal and roomy.");
+  expect(problems.at(-1)!.message).toBe("Loom knows no value of this name.");
+});
+
+test("what isn't an object holds nothing", () => {
+  for (const value of [null, [], "Sepia", 4]) {
+    const { theme, problems } = readTheme(value);
+    expect(theme).toEqual({});
+    expect(problems).toEqual([{ at: "", message: "A theme is an object: { … }." }]);
+  }
+});
+
+test.each([
+  ["a colour", "#1f66b8", true],
+  ["a short one", "#fff", true],
+  ["one in rgb", "rgb(55 53 47)", true],
+  ["one in oklch", "oklch(0.87 0.06 266)", true],
+  ["a colour by name", "red", false],
+  ["a translucent page", "#1f66b880", false],
+  ["a translucent page in rgb", "rgb(55 53 47 / 6%)", false],
+  ["something to load", "url(https://example.com/a.png)", false],
+  ["CSS after a colour", "#fff; --background: red", false],
+  ["a variable", "var(--link)", false],
+])("the page takes no more than an opaque colour: %s", (_what, page, taken) => {
+  expect(readTheme({ light: { page } }).problems).toHaveLength(taken ? 0 : 1);
+});
+
+test("a tint laid over other colours may be translucent", () => {
+  const light = { hover: "rgb(55 53 47 / 6%)", code: { selection: "#1f66b830" } };
+  expect(readTheme({ light })).toEqual({ theme: { light }, problems: [] });
+});
+
+test.each([
+  ["a name", "Iosevka Term", true],
+  ["one in another script", "源ノ明朝", true],
+  ["CSS", 'Georgia"; } body { display: none', false],
+  ["something to load", "url(https://example.com/a.woff2)", false],
+])("a font is a name and nothing else: %s", (_what, page, taken) => {
+  expect(readTheme({ fonts: { page } }).problems).toHaveLength(taken ? 0 : 1);
+});
+
+test.each([
+  ["roundness", 0, 24],
+  ["lines", 0, 2],
+  ["shadows", 0, 2],
+])("%s goes from %d to %d", (name, least, most) => {
+  for (const [value, problems] of [
+    [least, 0],
+    [most, 0],
+    [least - 1, 1],
+    [most + 1, 1],
+  ]) {
+    expect(readTheme({ [name]: value }).problems).toHaveLength(problems!);
+  }
+});

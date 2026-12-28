@@ -1,0 +1,188 @@
+// A theme's file: values, never CSS (docs/adr/0006-a-theme-is-values-not-css.md).
+// Nothing in it is required. What a file leaves out, and how the neutral
+// colours are mixed from its page and text, is `@loom/ui/lib/theme`'s.
+//
+// The names here are a format people's files depend on: renaming a token in
+// the code must not rename them.
+
+import { z } from "zod";
+
+const number = String.raw`\d{1,3}(?:\.\d+)?`;
+const channels = String.raw`(?:rgb|oklch)\(${number} ${number} ${number}`;
+
+/** A colour as Loom reads it: `#1f66b8`, `rgb(31 102 184)` or `oklch(0.5 0.13 255)`. */
+const colour = z
+  .string()
+  .regex(new RegExp(String.raw`^(?:#[0-9a-f]{3}|#[0-9a-f]{6}|${channels}\))$`, "i"), {
+    error: "Not a colour Loom reads. Write it as #1f66b8.",
+  });
+
+/** A colour that may be translucent, for what is laid over others. */
+const tint = z
+  .string()
+  .regex(
+    new RegExp(
+      String.raw`^(?:#[0-9a-f]{3}|#[0-9a-f]{6}(?:[0-9a-f]{2})?|${channels}(?: / ${number}%?)?\))$`,
+      "i",
+    ),
+    { error: "Not a colour Loom reads. Write it as #1f66b8, or #1f66b830 to let some through." },
+  );
+
+/** Code's own colours. */
+const codeColours = z
+  .object({
+    text: colour,
+    comment: colour,
+    keyword: colour,
+    string: colour,
+    number: colour,
+    function: colour,
+    type: colour,
+    property: colour,
+    punctuation: colour,
+    regexp: colour,
+    tag: colour,
+    /** What is selected. */
+    selection: tint,
+    /** A changed word, over its line's fill. */
+    addedWord: tint,
+    removedWord: tint,
+  })
+  .partial();
+
+/** One side's colours. The first twelve are neutral: mixed from `page` and `text` unless set. */
+const themeSide = z
+  .object({
+    page: colour,
+    text: colour,
+    /** Titles, and what is in use. */
+    strong: colour,
+    /** Details, captions, placeholders. */
+    secondary: colour,
+    /** The side areas and code blocks. */
+    sidebar: colour,
+    /** Menus, dialogs, the palette. */
+    floating: colour,
+    /** What is set on the page: a message, a callout. */
+    fill: colour,
+    /** A row under the pointer, a chosen one, a chip: over any surface. */
+    hover: tint,
+    chosen: tint,
+    chip: tint,
+    line: colour,
+    /** A field's outline, which is no line: a field can always be found. */
+    outline: colour,
+
+    link: colour,
+    error: colour,
+    needsYou: colour,
+    needsYouText: colour,
+    working: colour,
+    workingText: colour,
+    ready: colour,
+    readyText: colour,
+    /** A changed line in a diff, and the edge at its start. */
+    addedLine: colour,
+    addedEdge: colour,
+    removedLine: colour,
+    removedEdge: colour,
+    /** The Projects' marks. */
+    project1: colour,
+    project2: colour,
+    project3: colour,
+    project4: colour,
+    project5: colour,
+    project6: colour,
+    code: codeColours,
+  })
+  .partial();
+
+/** A font by its name: one the device has, or one Loom brings. */
+const font = z.string().regex(/^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]{0,78}[\p{L}\p{N}])?$/u, {
+  error: "A font goes by its name alone, such as Georgia.",
+});
+
+const numberBetween = (least: number, most: number, what = "") => {
+  const error = `A number from ${least} to ${most}${what}.`;
+  return z.number({ error }).min(least, { error }).max(most, { error });
+};
+
+export const themeFile = z
+  .object({
+    /** What Settings calls it. */
+    name: z.string().trim().min(1).max(60),
+    /** The corner of a button, in pixels; those of cards and the message box are in proportion. */
+    roundness: numberBetween(0, 24, " pixels"),
+    /** How tall rows are. Under touch none is lower than a thumb's 44 px. */
+    density: z.enum(["compact", "normal", "roomy"], { error: "One of compact, normal and roomy." }),
+    fonts: z
+      .object({
+        interface: font,
+        /** Pages; the interface's unless set. */
+        page: font,
+        code: font,
+        /** The body text, in pixels. Every other size is in proportion. */
+        size: numberBetween(12, 18, " pixels"),
+      })
+      .partial(),
+    /** How strong lines are: 0 is none, 1 as Loom has them, 2 double. */
+    lines: numberBetween(0, 2),
+    /** How strong shadows are, likewise. */
+    shadows: numberBetween(0, 2),
+    light: themeSide,
+    dark: themeSide,
+  })
+  .partial();
+export type ThemeFile = z.infer<typeof themeFile>;
+export type ThemeSide = z.infer<typeof themeSide>;
+
+/** What a file holds that Loom can't take. */
+export interface ThemeProblem {
+  /** Where, as `light.code.keyword`; empty for the file as a whole. */
+  at: string;
+  message: string;
+}
+
+/**
+ * Reads a theme's file, parsed from JSON. A value that doesn't hold, or whose
+ * name Loom doesn't know, is left out and named among the problems.
+ */
+export function readTheme(value: unknown): { theme: ThemeFile; problems: ThemeProblem[] } {
+  const problems: ThemeProblem[] = [];
+  // The schema is for the person's editor.
+  const { $schema: _, ...file } = isObject(value) ? value : {};
+  const theme = readObject(themeFile, isObject(value) ? file : value, "", problems);
+  return { theme: theme as ThemeFile, problems };
+}
+
+function readObject(
+  schema: z.ZodObject,
+  value: unknown,
+  at: string,
+  problems: ThemeProblem[],
+): Record<string, unknown> {
+  if (!isObject(value)) {
+    problems.push({ at, message: `${at ? "This" : "A theme"} is an object: { … }.` });
+    return {};
+  }
+  const taken: Record<string, unknown> = {};
+  for (const [name, given] of Object.entries(value)) {
+    const place = at ? `${at}.${name}` : name;
+    const field = Object.hasOwn(schema.shape, name) ? schema.shape[name] : undefined;
+    const inner = field instanceof z.ZodOptional ? field.unwrap() : field;
+    if (!inner) {
+      problems.push({ at: place, message: "Loom knows no value of this name." });
+    } else if (inner instanceof z.ZodObject) {
+      if (isObject(given)) taken[name] = readObject(inner, given, place, problems);
+      else readObject(inner, given, place, problems);
+    } else {
+      const parsed = z.safeParse(inner, given);
+      if (parsed.success) taken[name] = parsed.data;
+      else problems.push({ at: place, message: parsed.error.issues[0]!.message });
+    }
+  }
+  return taken;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);

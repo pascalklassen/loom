@@ -40,10 +40,11 @@ import {
   Sparkles,
   Type,
 } from "lucide-react";
-import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 import { Code } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
+import { useSettled } from "../use-settled.ts";
 import { emoji, emojiFor, typedShortcode, withEmoji } from "./emoji.ts";
 import {
   isPullRequest,
@@ -69,16 +70,6 @@ const placeholders: Record<CreateFromTab, string> = {
 /** A row's detail, muted, and as strong as the row while it is highlighted. */
 const rowDetail =
   "text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground";
-
-/** Waits until the person stops typing for `ms`. */
-function useSettled<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return settled;
-}
 
 /** The base branches and the branch prefix: also what a new branch name may not take. */
 export function useBaseBranches(projectId: string): BaseBranches | undefined {

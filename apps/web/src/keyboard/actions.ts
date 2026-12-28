@@ -357,6 +357,15 @@ export const actions: readonly Action[] = [
     run: ({ router }) => openSectionHere(router, "changes"),
   },
   {
+    id: "view.search",
+    title: "Search in Code",
+    group: "Code",
+    keywords: ["find", "text", "files", "grep", "contents"],
+    shortcuts: everywhere("Mod+Shift+F"),
+    available: atCheckout,
+    run: ({ router }) => openSectionHere(router, "search"),
+  },
+  {
     id: "code.sidebar",
     title: "Show or hide the right sidebar",
     group: "Code",

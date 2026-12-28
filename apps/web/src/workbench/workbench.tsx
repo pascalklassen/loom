@@ -1,8 +1,8 @@
 // The workbench: Code's page, the files and changes of one checkout. The
 // address names the checkout and the active tab; the layout around it is the
 // checkout's own, kept by the server. The person arranges it by dragging tabs,
-// groups and dividers, by menu or by keyboard. Files and Changes are in the
-// right sidebar, whose place a chat takes that Ask Claude opened, and a status
+// groups and dividers, by menu or by keyboard. Files, Changes and Search are in
+// the right sidebar, whose place a chat takes that Ask Claude opened, and a status
 // line lies below the tabs. Below `md` there is no
 // docking: a phone shows a list, or one file (`phone-workbench.tsx`). A touch
 // screen drags nothing; menus do what drags do.
@@ -246,7 +246,7 @@ function WideWorkbench({
     };
   }, [api]);
 
-  // Files and Changes open tabs through Loom's tab rules, so a preview replaces the last one.
+  // Files, Changes and Search open tabs through Loom's tab rules, so a preview replaces the last one.
   const openTab: TabOpener = (params) => {
     if (api) openTabIn(api, params);
   };

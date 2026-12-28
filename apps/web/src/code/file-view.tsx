@@ -10,6 +10,7 @@ import { useEditorLayout } from "./editor-layout.ts";
 import { useReportEditorStatus } from "./editor-status.ts";
 import { useSelectionContext } from "./selection-context.ts";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
+import { useLineShown } from "./line-to-show.ts";
 import { loomThemeNames } from "./loom-themes.ts";
 import { editorLook, monacoReady } from "./monaco.ts";
 
@@ -47,6 +48,7 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
   const mounted = editor !== null;
   useEditorLayout(editor);
   useSelectionContext(editor, contextPath);
+  useLineShown(editor, path);
   // The status line shows where the cursor is, and how the file is set.
   useReportEditorStatus(editor, path);
   return (

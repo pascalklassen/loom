@@ -1,12 +1,13 @@
-// What Code shows beside its tabs, one section at a time: Files, and for a
-// Workspace its Changes. The right sidebar holds them on a wide screen
+// What Code shows beside its tabs, one section at a time: Files, for a
+// Workspace its Changes, and Search in Code. The right sidebar holds them on a wide screen
 // (`right-sidebar.tsx`); on a phone they are the page the person comes from
 // (`phone-workbench.tsx`). A Project's own code has no changes, so no section
 // for them.
 
 import { Button } from "@loom/ui/components/button";
-import { Files, GitBranch, type LucideIcon } from "lucide-react";
+import { Files, GitBranch, Search, type LucideIcon } from "lucide-react";
 import type { ComponentType } from "react";
+import { CodeSearchPanel } from "../files/code-search-panel.tsx";
 import { FilesPanel } from "../files/files-panel.tsx";
 import { ChangesPanel } from "../git/changes-panel.tsx";
 import { useChangedCount } from "../git/git-query.ts";
@@ -16,11 +17,12 @@ import { sideSections, type SideSection } from "./right-sidebar-store.ts";
 const sections: Record<SideSection, { title: string; icon: LucideIcon; content: ComponentType }> = {
   files: { title: "Files", icon: Files, content: FilesPanel },
   changes: { title: "Changes", icon: GitBranch, content: ChangesPanel },
+  search: { title: "Search", icon: Search, content: CodeSearchPanel },
 };
 
-/** The section `place` shows when `asked` for one: a Project's own code has Files alone. */
+/** The section `place` shows when `asked` for one: a Project's own code has no Changes. */
 export function sectionAt(place: WorkbenchPlace, asked: SideSection): SideSection {
-  return place.workspaceId ? asked : "files";
+  return asked === "changes" && !place.workspaceId ? "files" : asked;
 }
 
 export function SideSections({
@@ -38,7 +40,7 @@ export function SideSections({
       <div
         role="group"
         aria-label="Show"
-        className="flex min-h-9.5 shrink-0 items-center gap-0.5 px-2 py-1"
+        className="@container/sections flex min-h-9.5 shrink-0 flex-wrap items-center gap-0.5 px-2 py-1"
       >
         {sideSections
           .filter((each) => sectionAt(place, each) === each)
@@ -54,7 +56,8 @@ export function SideSections({
                 aria-pressed={section === each}
                 onClick={() => show(each)}
               >
-                <Icon />
+                {/* As narrow as the sidebar starts, there is room for the words alone. */}
+                <Icon className="hidden @xs/sections:block" />
                 {title}
                 {count > 0 && <span className="font-normal">{count}</span>}
               </Button>

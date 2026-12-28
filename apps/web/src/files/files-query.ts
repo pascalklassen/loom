@@ -2,7 +2,7 @@
 // place says which checkout: a Workspace's Worktree, or a Project's main
 // checkout; nowhere has none.
 
-import type { CheckoutRef } from "@loom/contract";
+import type { CheckoutRef, CodeSearchInput } from "@loom/contract";
 import { useQuery } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
 import type { WorkbenchPlace } from "../workbench/place.ts";
@@ -35,6 +35,10 @@ export function fileTreeKey(checkout: CheckoutRef) {
 
 export function fileKey(checkout: CheckoutRef, path: string) {
   return orpc.files.read.queryKey({ input: { checkout, path } });
+}
+
+export function codeSearchKey(input: CodeSearchInput) {
+  return orpc.files.search.queryKey({ input });
 }
 
 export function useFileTree(checkout: CheckoutRef | null) {

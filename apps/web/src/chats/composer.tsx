@@ -1,6 +1,6 @@
 // Where the person writes to a Chat. Its words live in zustand, so they
 // survive moving around; the composer reads only its words and the Session's
-// record, never the streaming Transcript. A thread's composers take
+// record, never the streaming Transcript. A chat's composers take
 // context chips, dropped on them or added by a menu, sent as `@` mentions and
 // images.
 
@@ -29,7 +29,7 @@ import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import {
   newChatComposerKey,
-  newThreadComposerKey,
+  newWorkspaceChatKey,
   useComposerStore,
   type Sent,
 } from "./composer-store.ts";
@@ -41,9 +41,9 @@ import {
   type ContextChip,
 } from "./context-chips.ts";
 import { chipsOfFiles, useContextDrop } from "./context-drop.ts";
+import { chatLink, workspaceLink } from "../shell/links.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
-import { sessionsQuery, useWorkingThread } from "./sessions-query.ts";
-import { threadLink } from "./threads.ts";
+import { sessionsQuery, useWorkingChat } from "./sessions-query.ts";
 import { useChatSession } from "./transcript-store.ts";
 
 /** What a composer sends: its words with the chips' mentions, and its images. */
@@ -71,7 +71,7 @@ function ComposerBox({
   /** Takes the focus when it appears: the person asked to write here. */
   autoFocus?: boolean;
   /**
-   * A thread's composer: it takes context chips, dropped on it or
+   * A chat's composer: it takes context chips, dropped on it or
    * added by a menu.
    */
   context?: boolean;
@@ -87,7 +87,7 @@ function ComposerBox({
   };
   const drop = useContextDrop(composerKey);
 
-  // Context from a menu goes to the thread's composer that shows.
+  // Context from a menu goes to the chat's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
   useEffect(() => {
     if (!context) return;
@@ -222,25 +222,25 @@ export function AttachFiles({ composerKey }: { composerKey: string }) {
 }
 
 /**
- * Another thread works in the Worktree, and only one may at a time: it opens,
+ * Another chat works in the Worktree, and only one may at a time: it opens,
  * or stops, from here.
  */
-export function AnotherThreadWorking({ thread }: { thread: Session }) {
+export function AnotherChatWorking({ chat }: { chat: Session }) {
   const stop = useMutation({
     ...orpc.session.stop.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the other thread"),
+    onError: () => toast.error("Couldn't stop the other chat"),
   });
   return (
     <div
       role="status"
-      aria-label="Another thread is working"
+      aria-label="Another chat is working"
       className="flex flex-wrap items-center gap-2 rounded-xl border p-2 pl-3 text-row"
     >
       <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
       <p className="min-w-0 flex-1">
-        Another thread is working in this Worktree:{" "}
-        <Link {...threadLink(thread)} className="text-link underline underline-offset-4">
-          {thread.title}
+        Another chat is working in this Worktree:{" "}
+        <Link {...chatLink(chat)} className="text-link underline underline-offset-4">
+          {chat.title}
         </Link>
         . Stop it to send here.
       </p>
@@ -248,7 +248,7 @@ export function AnotherThreadWorking({ thread }: { thread: Session }) {
         size="sm"
         variant="outline"
         disabled={stop.isPending}
-        onClick={() => stop.mutate({ sessionId: thread.id })}
+        onClick={() => stop.mutate({ sessionId: chat.id })}
       >
         <Square />
         Stop it
@@ -257,11 +257,11 @@ export function AnotherThreadWorking({ thread }: { thread: Session }) {
   );
 }
 
-/** The composer under an open thread, with Stop while a turn runs. */
+/** The composer under an open chat, with Stop while a turn runs. */
 export function ChatComposer({ sessionId }: { sessionId: string }) {
   const session = useChatSession(sessionId);
-  // A workspace's thread waits while another works in its Worktree.
-  const otherWorking = useWorkingThread(session?.workspaceId, sessionId);
+  // A Workspace's chat waits while another works in its Worktree.
+  const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const restore = useComposerStore((state) => state.restore);
   const send = useMutation({
@@ -314,7 +314,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
           </Button>
         </div>
       )}
-      {otherWorking && <AnotherThreadWorking thread={otherWorking} />}
+      {otherWorking && <AnotherChatWorking chat={otherWorking} />}
       <ComposerBox
         composerKey={sessionId}
         label="Send a message"
@@ -348,7 +348,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Starts a Chat in a Project, then opens its thread. */
+/** Starts a Chat in a Project, then opens it. */
 export function NewChatComposer({
   projectId,
   autoFocus,
@@ -364,11 +364,11 @@ export function NewChatComposer({
     ...orpc.session.create.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The thread's tab finds its Session in the list, which the server's delta may not have reached yet.
+      // The chat's page finds its Session in the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
       );
-      void navigate(threadLink(session));
+      void navigate(chatLink(session));
     },
     onError: () => toast.error("Couldn't start the Chat"),
   });
@@ -386,18 +386,18 @@ export function NewChatComposer({
 }
 
 /**
- * Starts another thread in a workspace: a Session in its Worktree, which
- * becomes its current one, then opens its thread.
+ * Starts another chat in a Workspace: a Session in its Worktree, which becomes
+ * its current one, then opens the Workspace.
  */
-export function NewThreadComposer({
+export function NewWorkspaceChatComposer({
   workspaceId,
   autoFocus,
 }: {
   workspaceId: string;
   autoFocus?: boolean;
 }) {
-  const composerKey = newThreadComposerKey(workspaceId);
-  const otherWorking = useWorkingThread(workspaceId);
+  const composerKey = newWorkspaceChatKey(workspaceId);
+  const otherWorking = useWorkingChat(workspaceId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -405,25 +405,24 @@ export function NewThreadComposer({
     ...orpc.workspace.startSession.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The thread's tab finds its Session in the list, which the server's delta may not have reached yet.
+      // The chat's page finds its Session in the list, which the server's delta may not have reached yet.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
       );
-      void navigate(threadLink(session));
+      // The Workspace's page shows its current chat, which this one is now.
+      void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
     },
     onError: (error) =>
       toast.error(
-        refusalOf(error) === "another-session-working"
-          ? error.message
-          : "Couldn't start the thread",
+        refusalOf(error) === "another-session-working" ? error.message : "Couldn't start the chat",
       ),
   });
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pt-2 pb-3">
-      {otherWorking && <AnotherThreadWorking thread={otherWorking} />}
+      {otherWorking && <AnotherChatWorking chat={otherWorking} />}
       <ComposerBox
         composerKey={composerKey}
-        label="Start a thread"
+        label="Start a chat"
         placeholder="What should Claude work on? It works in this Worktree."
         sending={start.isPending}
         blocked={otherWorking !== undefined}

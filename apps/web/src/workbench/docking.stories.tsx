@@ -1,4 +1,4 @@
-import type { NamedLayout, PanelParams, Session, WorkbenchLayout, Workspace } from "@loom/contract";
+import type { NamedLayout, Session, WorkbenchLayout, Workspace } from "@loom/contract";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
@@ -9,7 +9,7 @@ import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { loomTabType } from "./drops.ts";
 import { layoutQueryKey, namedLayoutsKey } from "./layout-query.ts";
-import { panelId, panelTitle } from "./panel-kinds.ts";
+import { panelId, panelTitle, type CodeParams } from "./panel-kinds.ts";
 
 // Arranging the workbench: tabs dragged onto a group's edge, its centre or
 // between tabs; a group dragged by its grip; a divider double-clicked; focus
@@ -48,22 +48,28 @@ interface Group {
 }
 
 /**
- * A stored layout: the left area (the workspace tree, with Files, Changes and
- * Threads behind it) and the main area's groups side by side. The first group
- * is the named main group. With `bottom`, an empty bottom area lies below the
- * main area, as in the default layout. With `older`, it is as a build before
- * the rails kept it: the tree alone on the left, and the Agent panel right.
+ * A stored layout: the left area (Files, with Changes behind it) and the main
+ * area's groups side by side. The first group is the named main group. With
+ * `bottom`, an empty bottom area lies below the main area, as in the default
+ * layout. With `older`, it is as a Loom kept it whose sidebar was a panel: the
+ * workspace tree on the left, and the Agent panel right.
  */
 function layoutOf(groups: Group[], { bottom = false, older = false } = {}): WorkbenchLayout {
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
-  const add = (params: PanelParams) => {
+  const add = (params: CodeParams) => {
     const id = panelId(params);
     panels[id] = { id, contentComponent: params.kind, title: panelTitle(params), params };
     return id;
   };
-  const left = [add({ kind: "workspaces" })];
-  if (older) add({ kind: "agent" });
-  else for (const kind of ["files", "changes", "threads"] as const) left.push(add({ kind }));
+  /** A kind Code has no more. */
+  const addGone = (kind: "workspaces" | "agent") => {
+    panels[kind] = { id: kind, contentComponent: kind, title: kind, params: { kind } };
+    return kind;
+  };
+  const left = older
+    ? [addGone("workspaces")]
+    : (["files", "changes"] as const).map((kind) => add({ kind }));
+  if (older) addGone("agent");
   const leaves = groups.map(({ id, files, size }) => {
     const views = files.map((path) => add({ kind: "file", path }));
     return { type: "leaf", size, data: { id, views, activeView: views[0] } };
@@ -78,7 +84,7 @@ function layoutOf(groups: Group[], { bottom = false, older = false } = {}): Work
             {
               type: "leaf",
               size: 240,
-              data: { id: "tree", views: left, activeView: "workspaces", hideHeader: true },
+              data: { id: "tree", views: left, activeView: left[0], hideHeader: true },
             },
             ...(bottom
               ? [
@@ -146,7 +152,7 @@ const meta = preview.meta({
   },
 });
 
-const at = `/projects/loom/workspaces/${busy.id}`;
+const at = `/projects/loom/workspaces/${busy.id}/code`;
 const slow = { timeout: 5000 };
 
 /** The group whose active tab is `name`: dockview names a group's region after it. */
@@ -347,9 +353,13 @@ export const FocusMode = meta.story({
   beforeEach: arranged([
     { id: "main", files: ["README.md", "docs/decisions/ui-and-editor.md"], size: 640 },
   ]),
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvasElement }) => {
     const main = await groupOf(canvasElement, "README.md");
-    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
+    const tree = await waitFor(() => {
+      const files = canvasElement.querySelector<HTMLElement>("file-tree-container");
+      if (!files) throw new Error("The Files panel isn't there yet");
+      return files;
+    }, slow);
     const focus = within(main).getByRole("button", { name: "Focus group" });
     await userEvent.click(focus);
     await waitFor(() => expect(shown(tree)).toBe(false));
@@ -448,17 +458,12 @@ const review: NamedLayout = {
             {
               type: "leaf",
               size: 240,
-              data: {
-                id: "tree",
-                views: ["workspaces"],
-                activeView: "workspaces",
-                hideHeader: true,
-              },
+              data: { id: "tree", views: ["files"], activeView: "files", hideHeader: true },
             },
             {
               type: "leaf",
               size: 960,
-              data: { id: "main", views: ["settings"], activeView: "settings" },
+              data: { id: "main", views: ["compare"], activeView: "compare" },
             },
           ],
         },
@@ -467,17 +472,17 @@ const review: NamedLayout = {
         orientation: "HORIZONTAL",
       },
       panels: {
-        workspaces: {
-          id: "workspaces",
-          contentComponent: "workspaces",
-          title: "Workspaces",
-          params: { kind: "workspaces" },
+        files: {
+          id: "files",
+          contentComponent: "files",
+          title: "Files",
+          params: { kind: "files" },
         },
-        settings: {
-          id: "settings",
-          contentComponent: "settings",
-          title: "Settings",
-          params: { kind: "settings" },
+        compare: {
+          id: "compare",
+          contentComponent: "compare",
+          title: "Compare with base",
+          params: { kind: "compare" },
         },
       },
       activeGroup: "main",
@@ -508,20 +513,20 @@ export const RestoringKeepsDrafts = meta.story({
   play: async ({ canvas, canvasElement }) => {
     await canvas.findByRole("tab", { name: "app.ts" }, slow);
     await fromLayoutMenu(canvasElement, "Review", "Restore layout");
-    await expect(await canvas.findByRole("tab", { name: "Settings" }, slow)).toBeVisible();
+    await expect(await canvas.findByRole("tab", { name: "Compare with base" }, slow)).toBeVisible();
     await expect(canvas.queryByRole("tab", { name: "README.md" })).toBeNull();
-    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
     await expect(canvas.getByRole("tab", { name: "app.ts" })).toHaveAccessibleDescription(
       "Unsaved changes",
     );
 
     await fromLayoutMenu(canvasElement, "Default layout");
-    await waitFor(() => expect(canvas.queryByRole("tab", { name: "Settings" })).toBeNull());
-    await expect(
-      within(canvas.getByRole("navigation", { name: "Left rail" })).getByRole("button", {
-        name: "Workspaces",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(canvas.queryByRole("tab", { name: "Compare with base" })).toBeNull(),
+    );
+    await expect(canvas.getByRole("button", { name: "Files" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
     await expect(useDrafts.getState().drafts[draftKey(busy.id, "src/app.ts")]?.content).toBe(
       draftText,
@@ -687,19 +692,18 @@ export const PanelsFromTheKeyboard = meta.story({
   beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }]),
   play: async ({ canvas, canvasElement }) => {
     await groupOf(canvasElement, "README.md");
-    // The left rail marks the left area's panel that shows.
-    const rail = within(canvas.getByRole("navigation", { name: "Left rail" }));
-    await expect(rail.getByRole("button", { name: "Files" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
+    // The top bar marks the left area's panel that shows.
+    const areas = within(canvas.getByRole("group", { name: "Areas" }));
+    await alt("g");
+    await waitFor(() =>
+      expect(areas.getByRole("button", { name: "Changes" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
     );
     await alt("e");
     await waitFor(() =>
-      expect(rail.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "true"),
-    );
-    await alt("g");
-    await waitFor(() =>
-      expect(rail.getByRole("button", { name: "Changes" })).toHaveAttribute("aria-pressed", "true"),
+      expect(areas.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "true"),
     );
     await alt("n");
     await alt("p");
@@ -728,22 +732,19 @@ export const ClosingADraftFromTheKeyboard = meta.story({
 });
 
 /**
- * A layout an older build kept, with the Agent panel on the right and the tree
- * alone on the left: it opens without the Agent panel, whose threads are tabs
- * now, and the left rail switches its area.
+ * A layout an older Loom kept, with the Agent panel on the right and the
+ * workspace tree on the left: it opens with its files, and Files in the tree's
+ * place.
  */
 export const AnOlderLayout = meta.story({
   ...appAt(at),
   beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }], [], { older: true }),
   play: async ({ canvas, canvasElement }) => {
     await groupOf(canvasElement, "README.md");
-    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
-    const rail = within(canvas.getByRole("navigation", { name: "Left rail" }));
-    await userEvent.click(rail.getByRole("button", { name: "Threads" }));
-    await expect(rail.getByRole("button", { name: "Threads" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(await canvas.findByRole("button", { name: "New thread" }, slow)).toBeVisible();
+    await expect(canvas.getAllByRole("tab")).toHaveLength(1);
+    const files = canvas.getByRole("button", { name: "Files" });
+    if (files.ariaPressed === "false") await userEvent.click(files);
+    await expect(files).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(canvasElement.querySelector("file-tree-container")).not.toBeNull());
   },
 });

@@ -1,18 +1,15 @@
-// Where the workbench is: a Workspace, a Project's main checkout, or nothing
-// chosen yet, and the thread it shows (a tab; on a phone, its Agent panel). The URL is its home; panels
-// read it from this context rather than from the route, so they render the same
-// in a story and in a phone's single column.
+// Where the workbench is: a Workspace, or a Project's main checkout. The URL is
+// its home; panels read it from this context rather than from the route, so
+// they render the same in a story and in a phone's single column.
 
 import { createContext, use } from "react";
 
 export interface WorkbenchPlace {
   projectId: string | null;
   workspaceId: string | null;
-  /** The Session the URL names (`?thread=`); the layout doesn't depend on it. */
-  threadId: string | null;
 }
 
-export const nowhere: WorkbenchPlace = { projectId: null, workspaceId: null, threadId: null };
+export const nowhere: WorkbenchPlace = { projectId: null, workspaceId: null };
 
 export const WorkbenchPlaceContext = createContext<WorkbenchPlace>(nowhere);
 

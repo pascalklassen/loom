@@ -51,19 +51,19 @@ export const sampleSessions: Session[] = [
   },
 ];
 
-/** The Workspace the sample threads work in. */
+/** The Workspace the sample chats work in. */
 export const sampleWorkspaceId = "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f";
 
 /**
- * A Workspace's threads, newest first: one at work, and an older one, done.
+ * A Workspace's chats, newest first: one at work, and an older one, done.
  * The Session list holds them beside the Project's Chats.
  */
-export const sampleThreads: Session[] = [
+export const sampleWorkspaceChats: Session[] = [
   {
     ...base,
     id: "4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22",
     workspaceId: sampleWorkspaceId,
-    title: "Make the thread view fit a phone",
+    title: "Make the chat view fit a phone",
     state: "working",
     lastTurn: { verdict: "success", at: 0 },
     createdAt: 2,
@@ -72,15 +72,15 @@ export const sampleThreads: Session[] = [
     ...base,
     id: "1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33",
     workspaceId: sampleWorkspaceId,
-    title: "Count the routes that render a thread",
+    title: "Count the routes that render a chat",
     state: "idle",
     lastTurn: { verdict: "success", at: 0 },
     createdAt: 1,
   },
 ];
 
-/** A Workspace's thread waiting on the person with a question: the Needs-you inbox lists it. */
-export const sampleWaitingThread: Session = {
+/** A Workspace's chat waiting on the person with a question: the Inbox lists it. */
+export const sampleWaitingChat: Session = {
   ...base,
   id: "8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44",
   workspaceId: sampleWorkspaceId,
@@ -177,20 +177,20 @@ const interruptedEntries: TranscriptEntry[] = [
   { type: "turn-ended", verdict: "interrupted" },
 ].map((event, index) => ({ seq: index + 1, at: 0, event: event as TranscriptEvent }));
 
-/** What the working sample thread holds: a turn under way, an edit done and a tool still running. */
+/** What the working sample chat holds: a turn under way, an edit done and a tool still running. */
 const workingEntries: TranscriptEntry[] = (
   [
     {
       type: "user-message",
-      text: "Make the thread view fit a phone.",
-      images: ["phone-thread.png"],
+      text: "Make the chat view fit a phone.",
+      images: ["phone-chat.png"],
     },
     { type: "turn-started" },
     {
       type: "text",
       blockId: "w1:0",
       kind: "text",
-      text: "Counting the routes that render a thread first.",
+      text: "Counting the routes that render a chat first.",
     },
     {
       type: "tool-call",
@@ -217,23 +217,23 @@ const workingEntries: TranscriptEntry[] = (
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
-/** What the older sample thread holds: a turn that ended. */
-const olderThreadEntries: TranscriptEntry[] = (
+/** What the older sample chat holds: a turn that ended. */
+const olderChatEntries: TranscriptEntry[] = (
   [
-    { type: "user-message", text: "Count the routes that render a thread." },
+    { type: "user-message", text: "Count the routes that render a chat." },
     { type: "turn-started" },
     {
       type: "text",
       blockId: "c1:0",
       kind: "text",
-      text: "Three routes render a thread: a Project's, a Workspace's and the old Chat page.",
+      text: "Three routes render a chat: a Project's, a Workspace's and the old Chat page.",
     },
     { type: "turn-ended", verdict: "success" },
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
-/** What the waiting sample thread holds: a question still open. */
-const waitingThreadEntries: TranscriptEntry[] = (
+/** What the waiting sample chat holds: a question still open. */
+const waitingChatEntries: TranscriptEntry[] = (
   [
     { type: "user-message", text: "Give the phone's panel switcher icons." },
     { type: "turn-started" },
@@ -260,14 +260,14 @@ const entriesBySession = new Map([
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
   ["2e4f6a8c-0b1d-4e3f-a5b7-c9d1e3f5a799", () => workingEntries],
   ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
-  ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderThreadEntries],
-  ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingThreadEntries],
+  ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderChatEntries],
+  ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingChatEntries],
 ]);
 
-/** A transcript store that serves the sample Sessions and threads, with their Transcripts. */
+/** A transcript store that serves the sample Sessions and chats, with their Transcripts. */
 export function sampleTranscripts(): TranscriptStore {
   return createTranscriptStore(async function* (sessionId) {
-    const session = [...sampleSessions, ...sampleThreads, sampleWaitingThread].find(
+    const session = [...sampleSessions, ...sampleWorkspaceChats, sampleWaitingChat].find(
       (candidate) => candidate.id === sessionId,
     );
     if (!session) return;

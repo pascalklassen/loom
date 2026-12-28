@@ -27,7 +27,7 @@ import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { GitStatusBadge, LineCounts } from "./git-badge.tsx";
 import { gitBadgeOf, useGitStatus, useStaging, type StageRequest } from "./git-query.ts";
 import { RecentCommits } from "./recent-commits.tsx";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function ChangesPanel() {
   const { workspaceId } = useWorkbenchPlace();

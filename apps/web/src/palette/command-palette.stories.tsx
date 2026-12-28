@@ -11,11 +11,11 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { usePaletteStore } from "./palette-store.ts";
 import { useLayoutCommands } from "../workbench/layout-commands.ts";
 import { layoutQueryKey, namedLayoutsKey } from "../workbench/layout-query.ts";
-import { useTreeStore } from "../workbench/tree-store.ts";
+import { useNew } from "../shell/new-store.ts";
 import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 
-// The palette (Mod+K) in the whole app at a Workspace: places, the
+// The palette (Mod+K) in the whole app at a Workspace's code: places, the
 // Workspace's files and changes, the panels, and the workbench's commands
 // with their shortcuts spelled for this platform.
 
@@ -43,7 +43,7 @@ const workspace: Workspace = {
   updatedAt: 1,
 };
 
-/** A layout the person saved: Settings beside the tree. */
+/** A layout the person saved: the comparison with the base, beside the files. */
 const review: NamedLayout = {
   name: "Review",
   savedAt: 1,
@@ -57,17 +57,12 @@ const review: NamedLayout = {
             {
               type: "leaf",
               size: 240,
-              data: {
-                id: "tree",
-                views: ["workspaces"],
-                activeView: "workspaces",
-                hideHeader: true,
-              },
+              data: { id: "tree", views: ["files"], activeView: "files", hideHeader: true },
             },
             {
               type: "leaf",
               size: 960,
-              data: { id: "main", views: ["settings"], activeView: "settings" },
+              data: { id: "main", views: ["compare"], activeView: "compare" },
             },
           ],
         },
@@ -76,17 +71,17 @@ const review: NamedLayout = {
         orientation: "HORIZONTAL",
       },
       panels: {
-        workspaces: {
-          id: "workspaces",
-          contentComponent: "workspaces",
-          title: "Workspaces",
-          params: { kind: "workspaces" },
+        files: {
+          id: "files",
+          contentComponent: "files",
+          title: "Files",
+          params: { kind: "files" },
         },
-        settings: {
-          id: "settings",
-          contentComponent: "settings",
-          title: "Settings",
-          params: { kind: "settings" },
+        compare: {
+          id: "compare",
+          contentComponent: "compare",
+          title: "Compare with base",
+          params: { kind: "compare" },
         },
       },
       activeGroup: "main",
@@ -101,7 +96,7 @@ const meta = preview.meta({
   beforeEach: () => {
     // Stores outlive a story: each one starts with the palette and the dialogs closed.
     usePaletteStore.setState({ open: false });
-    useTreeStore.setState({ adding: false, startingIn: null });
+    useNew.setState({ addingProject: false, workspaceIn: null });
     useLayoutCommands.setState({ saving: false });
     useWorkspaceCommands.setState({ landing: null, closing: null });
     return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
@@ -117,13 +112,13 @@ const atTheWorkspace = seeded((queryClient) => {
   seedGit(queryClient, workspace.id, mixedStatus);
 });
 
-const at = `/projects/loom/workspaces/${workspace.id}`;
+const at = `/projects/loom/workspaces/${workspace.id}/code`;
 const slow = { timeout: 5000 };
 const mod = () => (detectPlatform() === "mac" ? "Meta" : "Control");
 
 /** Opens the palette with Mod+K once the workbench shows. */
 async function openPalette(canvasElement: HTMLElement) {
-  await within(canvasElement).findByRole("navigation", { name: "Workspaces" }, slow);
+  await within(canvasElement).findByRole("group", { name: "Areas" }, slow);
   await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
   return within(canvasElement.ownerDocument.body).findByRole("dialog", {
     name: "Search places and actions",
@@ -149,24 +144,21 @@ export const EveryCommand = meta.story({
     const dialog = await openPalette(canvasElement);
     await expect(headings(dialog)).toEqual([
       "Places",
-      "Panels",
+      "Go",
+      "Code",
       "Tabs",
       "Groups",
       "Layout",
+      "New",
       "Workspaces",
-      "Go",
       "Theme",
     ]);
     const platform = detectPlatform();
     const option = (name: string) =>
       within(dialog).getByRole("option", { name: new RegExp(`^${name}( |$)`) });
-    await expect(option("Show the Files panel")).toHaveTextContent(formatChord("Alt+E", platform));
-    await expect(option("Show the Changes panel")).toHaveTextContent(
-      formatChord("Alt+G", platform),
-    );
-    await expect(option("Show the Threads panel")).toHaveTextContent(
-      formatChord("Alt+A", platform),
-    );
+    await expect(option("Show the files")).toHaveTextContent(formatChord("Alt+E", platform));
+    await expect(option("Show the changes")).toHaveTextContent(formatChord("Alt+G", platform));
+    await expect(option("Show the chat")).toHaveTextContent(formatChord("Alt+A", platform));
     await expect(option("Close the tab")).toHaveTextContent(formatChord("Alt+W", platform));
     await expect(option("Pin the tab")).toBeVisible();
     await expect(option("Focus the next group")).toHaveTextContent(
@@ -215,13 +207,12 @@ export const RunningACommand = meta.story({
   beforeEach: atTheWorkspace,
   play: async ({ canvas, canvasElement }) => {
     const dialog = await openPalette(canvasElement);
-    await userEvent.keyboard("Show the Changes panel");
+    await userEvent.keyboard("Show the changes");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    // The left rail marks the left area's panel that shows.
     await waitFor(() =>
       expect(
-        within(canvas.getByRole("navigation", { name: "Left rail" })).getByRole("button", {
+        within(canvas.getByRole("group", { name: "Areas" })).getByRole("button", {
           name: "Changes",
         }),
       ).toHaveAttribute("aria-pressed", "true"),
@@ -238,12 +229,11 @@ export const RestoringALayout = meta.story({
     await userEvent.click(
       within(dialog).getByRole("option", { name: "Restore the layout Review" }),
     );
-    await expect(await canvas.findByRole("tab", { name: "Settings" }, slow)).toBeVisible();
-    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
+    await expect(await canvas.findByRole("tab", { name: "Compare with base" }, slow)).toBeVisible();
   },
 });
 
-/** New workspace opens the workspace tree's dialog for the Project the person is in. */
+/** New Workspace opens its dialog for the Project the person is in. */
 export const StartingAWorkspace = meta.story({
   ...appAt(at),
   beforeEach: atTheWorkspace,

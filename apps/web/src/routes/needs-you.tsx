@@ -1,9 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { inboxLink } from "../shell/links.ts";
 
-// Needs you is the workbench's inbox panel now. The installed app starts here,
-// and a push without a path opens it.
+// The Inbox's address before: the installed app starts here, and a push
+// without a path opens it.
 export const Route = createFileRoute("/needs-you")({
   beforeLoad: () => {
-    throw redirect({ to: "/", search: { panel: "inbox" }, replace: true });
+    throw redirect({ ...inboxLink, replace: true });
   },
 });

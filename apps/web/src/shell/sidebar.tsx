@@ -1,0 +1,160 @@
+// The sidebar: what is always one press away (New, Search, the Inbox), the
+// tree of Projects, and Settings, which stays at the bottom. Beside the page in
+// a wide window, in a drawer in a narrow one (`shell.tsx`).
+
+import { Button } from "@loom/ui/components/button";
+import { Kbd } from "@loom/ui/components/kbd";
+import { cn } from "@loom/ui/lib/class-names";
+import { Link, type NavigateOptions } from "@tanstack/react-router";
+import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Inbox, Search, Settings } from "lucide-react";
+import type { ReactNode } from "react";
+import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { shortcutLabel } from "../keyboard/shortcut-label.ts";
+import { usePaletteStore } from "../palette/palette-store.ts";
+import { useSettings } from "../settings/settings-query.ts";
+import { inboxLink, settingsLink } from "./links.ts";
+import { NewMenu } from "./new-menu.tsx";
+import { useNew } from "./new-store.ts";
+import { useSidebar } from "./sidebar-store.ts";
+import { step, useTrail } from "./trail.ts";
+import { useTreeNodes } from "./tree-nodes.tsx";
+import { Tree, type TreeNode } from "./tree.tsx";
+
+export function Sidebar() {
+  const nodes = useTreeNodes();
+  const count = useNeedsYouCount();
+  const setSearching = usePaletteStore((state) => state.setOpen);
+  const searchChip = shortcutLabel("palette.toggle", useSettings()?.keybindings);
+  return (
+    <nav
+      aria-label="Sidebar"
+      className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground"
+    >
+      {/* Level with the top bar; on Windows it moves the window too. */}
+      <div
+        data-window-drag
+        className="flex h-11.5 shrink-0 items-center justify-between pr-2 pl-4 pointer-coarse:h-13"
+      >
+        <span className="text-chat font-semibold text-strong">Loom</span>
+        <NewMenu />
+      </div>
+      <div className="flex shrink-0 flex-col gap-px px-2">
+        <button type="button" className={rowClasses} onClick={() => setSearching(true)}>
+          <Search aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-left">Search</span>
+          {searchChip && (
+            <span className="pointer-coarse:hidden">
+              <Kbd>{searchChip}</Kbd>
+            </span>
+          )}
+        </button>
+        <SidebarLink link={inboxLink} step={step.inbox} icon={<Inbox aria-hidden />}>
+          Inbox
+          {count !== undefined && count > 0 && (
+            <>
+              <span className="sr-only"> ({count} waiting)</span>
+              <span
+                aria-hidden
+                className="ml-auto px-1.5 text-2xs text-muted-foreground tabular-nums"
+              >
+                {count}
+              </span>
+            </>
+          )}
+        </SidebarLink>
+      </div>
+      <div className="min-h-0 flex-1 scroll-py-8 overflow-y-auto px-2 pt-4 pb-4">
+        <ProjectsHead nodes={nodes ?? []} />
+        {nodes === undefined ? (
+          <p aria-busy="true" className="px-2 text-row text-muted-foreground">
+            Loading Projects…
+          </p>
+        ) : nodes.length === 0 ? (
+          <p className="px-2 text-row text-muted-foreground">No Projects yet.</p>
+        ) : (
+          <Tree nodes={nodes} />
+        )}
+      </div>
+      <div className="shrink-0 px-2 pt-1 pb-2">
+        <SidebarLink link={settingsLink} step={step.settings} icon={<Settings aria-hidden />}>
+          Settings
+        </SidebarLink>
+      </div>
+    </nav>
+  );
+}
+
+const rowClasses =
+  "flex h-row w-full items-center gap-2 rounded-lg px-2 text-row outline-none pointer-coarse:h-11 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-marked:chosen-row [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
+
+function SidebarLink({
+  link,
+  step: own,
+  icon,
+  children,
+}: {
+  link: NavigateOptions;
+  /** Its step in the trail; it is marked for the places under it too. */
+  step: string;
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  const trail = useTrail();
+  const marked = trail.includes(own);
+  return (
+    <Link
+      {...link}
+      activeOptions={{ exact: true, includeSearch: false }}
+      aria-current={marked && trail.at(-1) !== own ? "true" : undefined}
+      data-marked={marked || undefined}
+      className={rowClasses}
+    >
+      {icon}
+      {children}
+    </Link>
+  );
+}
+
+/** Over the tree: what it holds, folding all of it, and adding a Project. */
+function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
+  const unfolded = useSidebar((state) => state.unfolded);
+  const setUnfolded = useSidebar((state) => state.setUnfolded);
+  const setAddingProject = useNew((state) => state.setAddingProject);
+  const allFolded = nodes.every((node) => !(unfolded[node.key] ?? node.unfoldedAtFirst));
+  return (
+    <div className="group/head flex h-6.5 items-center pl-2 pointer-coarse:h-11">
+      <h2 className="flex-1 text-2xs font-medium text-muted-foreground">Projects</h2>
+      <span
+        className={cn(
+          "flex opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 pointer-coarse:opacity-100",
+          // With no Project yet, adding one is what there is to do.
+          nodes.length === 0 && "opacity-100",
+        )}
+      >
+        {nodes.length > 0 && (
+          <Button
+            variant="ghost"
+            size="icon-xs-thumb"
+            aria-label={allFolded ? "Expand all" : "Collapse all"}
+            onClick={() =>
+              setUnfolded(
+                nodes.map((node) => node.key),
+                allFolded,
+              )
+            }
+          >
+            {allFolded ? <ChevronsUpDown /> : <ChevronsDownUp />}
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-xs-thumb"
+          aria-label="Add a Project"
+          onClick={() => setAddingProject(true)}
+        >
+          <FolderPlus />
+        </Button>
+      </span>
+    </div>
+  );
+}

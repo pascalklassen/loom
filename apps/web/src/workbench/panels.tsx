@@ -5,15 +5,13 @@
 // To add a kind (a later step's tab or tool): declare it in the contract's
 // `panelKind`, place it in `panel-kinds.ts`, and give it a component here.
 
-import type { PanelKind, PanelParams } from "@loom/contract";
 import {
   DockviewGroupPanel,
   type IDockviewPanelProps,
   type IWatermarkPanelProps,
 } from "dockview-react";
-import { useEffect, useMemo, useState, type ComponentType, type FunctionComponent } from "react";
+import { useEffect, useMemo, type ComponentType, type FunctionComponent } from "react";
 import { EditorHostContext, type OnHostChange } from "../code/editor-layout.ts";
-import { DoctorPage } from "../doctor/doctor-page.tsx";
 import { DraftDiffTab } from "../files/draft-diff-tab.tsx";
 import { FileTab } from "../files/file-tab.tsx";
 import { FilesPanel } from "../files/files-panel.tsx";
@@ -22,33 +20,21 @@ import { MarkdownTab } from "../files/markdown-tab.tsx";
 import { ChangesPanel } from "../git/changes-panel.tsx";
 import { CompareTab } from "../git/compare-tab.tsx";
 import { DiffTab } from "../git/diff-tab.tsx";
-import { InboxPanel } from "../needs-you/inbox-panel.tsx";
-import { SettingsPage } from "../settings/settings-page.tsx";
-import { AgentPanel } from "./agent-panel.tsx";
 import { bottomGroupId } from "./dock.ts";
-import { OverviewTab } from "./overview-tab.tsx";
-import { panelKinds, panelParamsOf } from "./panel-kinds.ts";
-import { ThreadTab } from "./thread-tab.tsx";
-import { ThreadsPanel } from "./threads-panel.tsx";
-import { WorkspaceTree } from "./workspace-tree.tsx";
+import { panelParamsOf, storedKinds, type CodeKind, type CodeParams } from "./panel-kinds.ts";
 
 /** What a panel's component gets: its own params; the place comes from context. */
 export interface PanelProps {
-  params: PanelParams;
+  params: CodeParams;
   /**
    * Changes the panel's params, which the layout keeps (a markdown tab's
    * view, an image tab's zoom). Absent without docking (a phone): the panel
    * keeps such a choice itself.
    */
-  setParams?: (change: Partial<PanelParams>) => void;
-  /** Names the panel's tab, once it knows a better name than its kind's (a thread's title). */
-  setTitle?: (title: string) => void;
-  /** Whether the panel is the one its group shows, in the active group. */
-  active?: boolean;
+  setParams?: (change: Partial<CodeParams>) => void;
 }
 
-export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps>>> = {
-  workspaces: WorkspaceTree,
+export const panelComponents: Record<CodeKind, ComponentType<PanelProps>> = {
   files: FilesPanel,
   changes: ChangesPanel,
   file: FileTab,
@@ -57,13 +43,6 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
   diff: DiffTab,
   compare: CompareTab,
   draft: DraftDiffTab,
-  threads: ThreadsPanel,
-  thread: ThreadTab,
-  overview: OverviewTab,
-  agent: AgentPanel,
-  inbox: InboxPanel,
-  settings: SettingsPage,
-  doctor: DoctorPage,
 };
 
 /**
@@ -74,13 +53,6 @@ export const panelComponents: Partial<Record<PanelKind, ComponentType<PanelProps
 function PanelHost({ params, api }: IDockviewPanelProps) {
   const own = panelParamsOf(params);
   const Component = own && panelComponents[own.kind];
-  const [active, setActive] = useState(api.isActive);
-  useEffect(() => {
-    setActive(api.isActive);
-    const subscription = api.onDidActiveChange(({ isActive }) => setActive(isActive));
-    return () => subscription.dispose();
-  }, [api]);
-  const setTitle = useMemo(() => (title: string) => api.setTitle(title), [api]);
   const onHostChange = useMemo<OnHostChange>(
     () => (listener) => {
       const subscriptions = [
@@ -101,8 +73,6 @@ function PanelHost({ params, api }: IDockviewPanelProps) {
             <Component
               params={own}
               setParams={(change) => api.updateParameters({ ...own, ...change })}
-              setTitle={setTitle}
-              active={active}
             />
           ) : (
             <p className="p-4 text-row text-muted-foreground">
@@ -115,11 +85,11 @@ function PanelHost({ params, api }: IDockviewPanelProps) {
   );
 }
 
-/** dockview's components, one name per kind. */
+/** dockview's components, one name per kind a stored layout may hold: an unknown one wouldn't open. */
 export const dockComponents: Record<
   string,
   FunctionComponent<IDockviewPanelProps>
-> = Object.fromEntries(Object.keys(panelKinds).map((kind) => [kind, PanelHost]));
+> = Object.fromEntries(storedKinds.map((kind) => [kind, PanelHost]));
 
 /** What an empty group shows: the bottom group waits quietly for the terminal and Preview. */
 export function EmptyGroup({ group }: IWatermarkPanelProps) {

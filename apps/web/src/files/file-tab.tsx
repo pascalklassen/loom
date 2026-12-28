@@ -25,7 +25,7 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { draftKey, useDraft, useDrafts } from "./drafts.ts";
 import { checkoutKey, checkoutOf, fileModelPath, useFile } from "./files-query.ts";
 import { saveDraft } from "./save-file.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 /** What a tab of a checkout file shows until its file is read: the wait, or what failed. */
 export function FileNotRead({ file, path }: { file: UseQueryResult<FileContent>; path: string }) {

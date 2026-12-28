@@ -77,9 +77,9 @@ describe("workspaceStatus", () => {
     });
   });
 
-  test("a failure is a pill", () => {
+  test("a failure is named", () => {
     expect(workspaceStatus({ ...workspace, state: "setup-failed" })).toMatchObject({
-      kind: "pill",
+      kind: "failure",
       text: "Setup failed",
     });
     expect(workspaceStatus({ ...workspace, state: "close-failed" })).toMatchObject({
@@ -94,9 +94,9 @@ describe("workspaceStatus", () => {
 });
 
 describe("workspaceDetail", () => {
-  test("the state, the threads when more than one, and the Check", () => {
+  test("the state, the chats when more than one, and the Check", () => {
     expect(workspaceDetail({ ...workspace, check: run("failed") }, session("idle"), 3)).toBe(
-      "Idle · 3 threads · Check failed",
+      "Idle · 3 chats · Check failed",
     );
     expect(workspaceDetail(workspace, session("needs-you"), 1)).toBe("Waiting on you");
     expect(workspaceDetail(workspace, undefined, 0)).toBe("Starting");
@@ -135,7 +135,7 @@ describe("workspaceDetail", () => {
         undefined,
         2,
       ),
-    ).toBe("Landed through PR · 2 threads");
+    ).toBe("Landed through PR · 2 chats");
     expect(workspaceDetail({ ...workspace, state: "closed" }, undefined, 0)).toBe("Closed");
   });
 });

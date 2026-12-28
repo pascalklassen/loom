@@ -10,7 +10,7 @@ import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useDraft } from "./drafts.ts";
 import { ChangedOnDisk, Framed } from "./file-tab.tsx";
 import { checkoutKey, useFile } from "./files-query.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function DraftDiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();

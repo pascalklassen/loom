@@ -8,9 +8,9 @@ import { defineContract, procedure } from "./procedure.ts";
 import { workspaceId, workspaceRef } from "./workspace.ts";
 
 /**
- * What a panel shows. Tabs open in editor groups; dockable panels are tools
- * that sit in an area of their own. A new kind is added here first, then given
- * a component in the web app's panel registry.
+ * What a panel of Code shows. Tabs open in editor groups; dockable panels are
+ * tools that sit in an area of their own. A new kind is added here first, then
+ * given a component in the web app's panel registry.
  */
 export const panelKind = z.enum([
   // Tabs.
@@ -18,23 +18,21 @@ export const panelKind = z.enum([
   "diff",
   "image",
   "markdown",
-  "settings",
-  "doctor",
   /** A Workspace's whole change against where it forked from its base branch. */
   "compare",
   /** A file's draft against the file on disk, when the disk changed under it. */
   "draft",
-  /** A thread: its Session's id is the path, or `new` for one not started yet. */
-  "thread",
-  /** The place itself: a Workspace's or a Project's own page. */
-  "overview",
   // Dockable panels.
-  "workspaces",
   "files",
   "changes",
-  /** The place's threads, in the left area. */
+  // Pages of their own now, or gone (docs/adr/0004-one-page-at-a-time.md). A
+  // layout stored before still names them; the web app drops them from it.
+  "settings",
+  "doctor",
+  "thread",
+  "overview",
+  "workspaces",
   "threads",
-  /** The phone's threads; the wide workbench opens threads as tabs and drops it from a layout. */
   "agent",
   "inbox",
 ]);

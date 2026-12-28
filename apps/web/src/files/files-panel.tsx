@@ -31,7 +31,7 @@ import { fileTabOf, showsFile, tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
 import { checkoutKey, checkoutOf, useFileTree } from "./files-query.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function FilesPanel() {
   const place = useWorkbenchPlace();

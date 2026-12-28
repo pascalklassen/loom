@@ -4,16 +4,15 @@
 // what opening, keeping and pinning do to them, and records it in the panel's
 // params, so a stored layout keeps it.
 
-import type { PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 import { addLoomPanel, groupFor, openPanel } from "./dock.ts";
-import { isTab, panelId, panelKinds, panelParamsOf } from "./panel-kinds.ts";
+import { isTab, panelId, panelKinds, panelParamsOf, type CodeParams } from "./panel-kinds.ts";
 
 /**
  * Opens a tab. A preview goes where the group's preview is, replacing it; a
  * tab that is open already is focused, and kept when the open isn't a preview.
  */
-export function openTabIn(api: DockviewApi, params: PanelParams): IDockviewPanel {
+export function openTabIn(api: DockviewApi, params: CodeParams): IDockviewPanel {
   const existing = api.getPanel(panelId(params));
   if (existing) {
     if (!params.preview) keepTab(existing);

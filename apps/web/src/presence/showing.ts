@@ -1,6 +1,6 @@
 // Which Sessions' Waiting cards this page has on screen, for presence: a Device
-// showing a Session gets no push for it. A thread in the Agent panel and each
-// Session in the Needs-you inbox register while mounted.
+// showing a Session gets no push for it. A chat's page and each
+// Session in the Inbox register while mounted.
 
 import { useEffect } from "react";
 

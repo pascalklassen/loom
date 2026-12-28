@@ -46,7 +46,6 @@ const open: Workspace = {
 const at = (workspace: Workspace): WorkbenchPlace => ({
   projectId: workspace.projectId,
   workspaceId: workspace.id,
-  threadId: null,
 });
 
 interface Where {
@@ -182,7 +181,7 @@ export const StagingWithheld = meta.story({
 
 /** A Project's main checkout has no changes of its own here. */
 export const AtAProject = meta.story({
-  ...where({ place: { projectId: "loom", workspaceId: null, threadId: null } }),
+  ...where({ place: { projectId: "loom", workspaceId: null } }),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/Choose a Workspace to see what it changed/)).toBeVisible();
   },

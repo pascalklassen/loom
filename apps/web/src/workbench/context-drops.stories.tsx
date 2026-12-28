@@ -2,40 +2,38 @@ import type { Session, Workspace } from "@loom/contract";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
-import { sampleThreads, sampleWorkspaceId } from "../chats/chat-samples.ts";
+import { sampleWorkspaceChats, sampleWorkspaceId } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { peekMonaco } from "../code/monaco.ts";
 import { useDrafts } from "../files/drafts.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { loomPathType } from "./drops.ts";
-import { openThread } from "./dock.ts";
-import { useDockApi } from "./dock-api.ts";
+import { loomPathType, loomSelectionType } from "./drops.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
-// Dragging from the tree and onto the composer: a tree file dropped into the
-// layout opens there; a tab, a tree file or an editor selection dropped on a
-// thread's composer becomes a context chip; a stray drop of bare text does
-// nothing. The thread's tab is split beside README.md's, as "Split right" puts it. The drags are native drag events with a real DataTransfer, as a
-// browser sends them.
+// Giving a file to the agent, and dragging from the tree: a tree file dropped
+// into the layout opens there; a tab's menu, or the grip at an editor
+// selection's end, opens the Workspace's chat with it as a context chip. What
+// the drags carry onto a composer is in chats/chat-page.stories.tsx. The drags
+// are native drag events with a real DataTransfer, as a browser sends them.
 
-/** The Workspace's one thread, idle: its composer can send. */
-const thread = sampleThreads[1] as Session;
+/** The Workspace's one chat, idle: its composer can send. */
+const chat = sampleWorkspaceChats[1] as Session;
 
 const workspace: Workspace = {
   id: sampleWorkspaceId,
   projectId: "loom",
-  title: "Make the thread view fit a phone",
+  title: "Make Loom fit a phone",
   state: "open",
   worktree: {
     path: "D:\\loom-reimagined",
-    branch: "loom/make-the-thread-view-fit-a-phone",
+    branch: "loom/make-loom-fit-a-phone",
     baseBranch: "main",
     branchKept: null,
     notes: [],
   },
-  sessionId: thread.id,
+  sessionId: chat.id,
   setup: null,
   check: null,
   landing: null,
@@ -58,7 +56,7 @@ const meta = preview.meta({
     const unseed = seedWorkspaceStream({
       workspace,
       output: { setup: "", check: "" },
-      sessions: [thread],
+      sessions: [chat],
     });
     return () => {
       unseed();
@@ -68,13 +66,13 @@ const meta = preview.meta({
   },
 });
 
-/** The Workspace in its default layout, with README.md open. */
+/** The Workspace's code in its default layout, with README.md open. */
 const atReadme = {
-  ...appAt(`/projects/loom/workspaces/${workspace.id}?tab=file:README.md&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}/code?tab=file:README.md&panel=files`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
     queryClient.setQueryData(layoutQueryKey(workspace.id), null);
-    queryClient.setQueryData(sessionsQuery.queryKey, [thread]);
+    queryClient.setQueryData(sessionsQuery.queryKey, [chat]);
     seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
   }),
 };
@@ -153,23 +151,9 @@ async function treeRow(canvasElement: HTMLElement, path: string): Promise<HTMLEl
   }, slow);
 }
 
-/** The thread's tab in a group of its own, right of README.md's, so both show. */
-async function threadBeside() {
-  const api = await waitFor(() => {
-    const docked = useDockApi.getState().api;
-    if (!docked?.getPanel("file:README.md")) throw new Error("README.md isn't open yet");
-    return docked;
-  }, slow);
-  if (api.getPanel(`thread:${thread.id}`)) return;
-  const tab = openThread(api, thread.id);
-  tab.api.moveTo({ group: tab.group, position: "right" });
-}
-
-/** The thread's composer and its message box, once the thread shows beside README.md. */
-async function composer(canvasElement: HTMLElement) {
-  await threadBeside();
-  const form = await within(canvasElement).findByRole("form", { name: "Send a message" }, slow);
-  return { form, message: within(form).getByRole("textbox", { name: "Message" }) };
+/** The composer of the Workspace's chat, once it has opened. */
+function composer(canvasElement: HTMLElement) {
+  return within(canvasElement).findByRole("form", { name: "Send a message" }, slow);
 }
 
 /** The chips on the composer, by their labels. */
@@ -232,73 +216,11 @@ export const TreeFileDroppedOnAGroup = meta.story({
 });
 
 /**
- * An editor tab dropped on the Agent panel's composer becomes a chip; the tab
- * stays where it was, and no drop zone shows over the composer. The chip can
- * be removed before sending.
+ * Lines selected in an editor show a grip at their end, which carries them
+ * when dragged; pressed, it opens the chat with a chip that names the file and
+ * its lines.
  */
-export const TabDroppedOnTheComposer = meta.story({
-  ...atReadme,
-  play: async ({ canvasElement }) => {
-    const main = await groupOf(canvasElement, "README.md");
-    await editorReady(main);
-    const { form, message } = await composer(canvasElement);
-    const { lit } = drag(within(main).getByRole("tab", { name: "README.md" }), message);
-    await expect(lit).toBe(false);
-    await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
-    await expect(tabsIn(main)).toEqual(["README.md"]);
-    // The chip goes into the message as a mention, so Send is ready without words.
-    await expect(within(form).getByRole("button", { name: "Send" })).toBeEnabled();
-
-    await userEvent.click(within(form).getByRole("button", { name: "Remove README.md" }));
-    await expect(chipsOn(form)).toEqual([]);
-    await expect(within(form).getByRole("button", { name: "Send" })).toBeDisabled();
-  },
-});
-
-/** A tree file dropped on the composer becomes a chip too; an image shows as one. */
-export const TreeFilesDroppedOnTheComposer = meta.story({
-  ...atReadme,
-  play: async ({ canvasElement }) => {
-    const { form, message } = await composer(canvasElement);
-    drag(await treeRow(canvasElement, ".gitignore"), message);
-    drag(await treeRow(canvasElement, "logo.png"), message);
-    // Dropped twice, a file is one chip.
-    drag(await treeRow(canvasElement, ".gitignore"), message);
-    await waitFor(() => expect(chipsOn(form)).toEqual([".gitignore", "logo.png"]));
-  },
-});
-
-/**
- * Bare text dropped on the composer or on a group does nothing: no chip, no
- * pasted words, no drop zone, no tab.
- */
-export const StrayTextDropDoesNothing = meta.story({
-  ...atReadme,
-  play: async ({ canvasElement }) => {
-    const main = await groupOf(canvasElement, "README.md");
-    await editorReady(main);
-    const { form, message } = await composer(canvasElement);
-
-    const text = new DataTransfer();
-    text.setData("text/plain", "src/app.ts");
-    drag(null, message, 0.5, 0.5, text);
-    const onGroup = new DataTransfer();
-    onGroup.setData("text/plain", "src/app.ts");
-    const { lit } = drag(null, contentOf(main), 0.95, 0.5, onGroup);
-
-    await expect(lit).toBe(false);
-    await expect(chipsOn(form)).toEqual([]);
-    await expect(message).toHaveValue("");
-    await expect(form).not.toHaveAttribute("data-dropping");
-    await expect(tabsIn(main)).toEqual(["README.md"]);
-  },
-});
-
-/**
- * Lines selected in an editor show a grip at their end; dragged onto the
- * composer, they become a chip naming the file and its lines.
- */
-export const SelectionDroppedOnTheComposer = meta.story({
+export const SelectionAddsContext = meta.story({
   ...atReadme,
   play: async ({ canvasElement }) => {
     const main = await groupOf(canvasElement, "README.md");
@@ -321,17 +243,19 @@ export const SelectionDroppedOnTheComposer = meta.story({
     }, slow);
     await expect(grip).toHaveAttribute("aria-label", "Add lines 1–3 to the agent context");
 
-    const { form, message } = await composer(canvasElement);
-    drag(grip, message);
+    const { types } = drag(grip, contentOf(main));
+    await expect(types).toContain(loomSelectionType);
+
+    await userEvent.click(grip);
+    const form = await composer(canvasElement);
     await waitFor(() => expect(chipsOn(form)).toEqual(["README.md:1–3"]));
   },
 });
 
-/** "Add to agent context" in a tab's menu does what dropping the tab does, on the open thread. */
+/** "Add to agent context" in a tab's menu opens the chat with the file; Back returns to the tab. */
 export const TabMenuAddsContext = meta.story({
   ...atReadme,
-  play: async ({ canvasElement }) => {
-    await threadBeside();
+  play: async ({ canvas, canvasElement }) => {
     const main = await groupOf(canvasElement, "README.md");
     const tab = within(main).getByRole("tab", { name: "README.md" });
     await userEvent.pointer({ keys: "[MouseRight]", target: within(tab).getByText("README.md") });
@@ -339,26 +263,23 @@ export const TabMenuAddsContext = meta.story({
       name: "README.md menu",
     });
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));
-    const { form } = await composer(canvasElement);
+    const form = await composer(canvasElement);
     await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(await groupOf(canvasElement, "README.md")).toBeVisible();
   },
 });
 
-/** With no thread open, "Add to agent context" opens a new thread's tab, whose composer takes it. */
-export const TabMenuStartsAThread = meta.story({
+/** Bare text dropped on a group does nothing: no drop zone, no tab. */
+export const StrayTextDropDoesNothing = meta.story({
   ...atReadme,
   play: async ({ canvasElement }) => {
     const main = await groupOf(canvasElement, "README.md");
-    const tab = within(main).getByRole("tab", { name: "README.md" });
-    await userEvent.pointer({ keys: "[MouseRight]", target: within(tab).getByText("README.md") });
-    const menu = await within(canvasElement.ownerDocument.body).findByRole("menu", {
-      name: "README.md menu",
-    });
-    await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));
-    await expect(
-      await within(canvasElement).findByRole("tab", { name: "New thread" }, slow),
-    ).toHaveAttribute("aria-selected", "true");
-    const form = await within(canvasElement).findByRole("form", { name: "Start a thread" }, slow);
-    await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
+    await editorReady(main);
+    const text = new DataTransfer();
+    text.setData("text/plain", "src/app.ts");
+    const { lit } = drag(null, contentOf(main), 0.95, 0.5, text);
+    await expect(lit).toBe(false);
+    await expect(tabsIn(main)).toEqual(["README.md"]);
   },
 });

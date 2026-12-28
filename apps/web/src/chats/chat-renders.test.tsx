@@ -41,9 +41,9 @@ function counted<P extends object>(id: keyof typeof commits, Component: Componen
   );
 }
 
-vi.mock("../workbench/workspace-tree.tsx", async (load) => {
-  const real = await load<typeof import("../workbench/workspace-tree.tsx")>();
-  return { WorkspaceTree: counted("sidebar", real.WorkspaceTree) };
+vi.mock("../shell/sidebar.tsx", async (load) => {
+  const real = await load<typeof import("../shell/sidebar.tsx")>();
+  return { Sidebar: counted("sidebar", real.Sidebar) };
 });
 vi.mock("./composer.tsx", async (load) => {
   const real = await load<typeof import("./composer.tsx")>();
@@ -51,7 +51,7 @@ vi.mock("./composer.tsx", async (load) => {
 });
 
 // Imported after the mocks are declared (vi.mock is hoisted).
-const { WorkspaceTree } = await import("../workbench/workspace-tree.tsx");
+const { Sidebar } = await import("../shell/sidebar.tsx");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -137,7 +137,7 @@ test("streaming deltas re-render the streaming row, not the composer or the side
   const rootRoute = createRootRoute({
     component: () => (
       <div className="flex">
-        <WorkspaceTree />
+        <Sidebar />
         <ThreadView sessionId={session.id} checkout={null} />
       </div>
     ),

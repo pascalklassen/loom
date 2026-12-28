@@ -65,7 +65,7 @@ const withWorkspace = seeded((queryClient) => {
 const monacoFirst = [async () => void (await monacoReady())];
 
 export const AgainstTheBase = meta.story({
-  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  ...appAt(`/projects/loom/workspaces/${open.id}/code?tab=compare`),
   loaders: monacoFirst,
   beforeEach: withWorkspace,
   play: async ({ canvas, canvasElement, userEvent }) => {
@@ -98,7 +98,7 @@ export const AgainstTheBase = meta.story({
 
 /** A branch that matches where it started has nothing to compare. */
 export const NothingChanged = meta.story({
-  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  ...appAt(`/projects/loom/workspaces/${open.id}/code?tab=compare`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [open]);
     queryClient.setQueryData(layoutQueryKey(open.id), null);
@@ -115,7 +115,7 @@ export const NothingChanged = meta.story({
 
 /** A Workspace whose Worktree is still being made has nothing to compare yet. */
 export const NotOpen = meta.story({
-  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  ...appAt(`/projects/loom/workspaces/${open.id}/code?tab=compare`),
   beforeEach: async (context) => {
     const creating: Workspace = { ...open, state: "creating" };
     seeded((queryClient) => {
@@ -142,7 +142,7 @@ export const NotOpen = meta.story({
 /** A comparison the server couldn't make says what failed. */
 export const CompareError = meta.story({
   name: "Error",
-  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  ...appAt(`/projects/loom/workspaces/${open.id}/code?tab=compare`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [open]);
     queryClient.setQueryData(layoutQueryKey(open.id), null);
@@ -164,7 +164,7 @@ export const CompareError = meta.story({
 
 /** A renamed file names where it came from, in its row and above its diff. */
 export const Renamed = meta.story({
-  ...appAt(`/projects/loom/workspaces/${open.id}?tab=compare`),
+  ...appAt(`/projects/loom/workspaces/${open.id}/code?tab=compare`),
   loaders: monacoFirst,
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [open]);

@@ -37,16 +37,6 @@ export function useProjectChats(projectId: string): Session[] {
   );
 }
 
-/** A workspace's Sessions, its threads, newest first. */
-export function useWorkspaceThreads(workspaceId: string): Session[] {
-  return (
-    useQuery({
-      ...sessionsQuery,
-      select: (sessions) => sessions.filter((session) => session.workspaceId === workspaceId),
-    }).data ?? []
-  );
-}
-
 /**
  * The Session a workspace shows: the one working in its Worktree, if any, else
  * its current one.
@@ -61,10 +51,10 @@ export function useWorkspaceSession(
 }
 
 /**
- * The thread working in a workspace's Worktree other than `exceptId`, if any:
- * while it works, no other thread there may start a turn.
+ * The chat working in a Workspace's Worktree other than `exceptId`, if any:
+ * while it works, no other chat there may start a turn.
  */
-export function useWorkingThread(
+export function useWorkingChat(
   workspaceId: string | undefined,
   exceptId?: string,
 ): Session | undefined {

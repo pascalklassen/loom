@@ -107,7 +107,7 @@ export function useCloseTabOf(): (path: string | null) => Promise<boolean> {
   return useCallback((path) => letGo(path, workspaceId, queryClient), [workspaceId, queryClient]);
 }
 
-/** The question, while a tab with a draft is closing. Each workbench, wide or phone, mounts it once. */
+/** The question, while a tab with a draft is closing. The workbench mounts it once. */
 export function ClosePrompt() {
   const asking = usePrompt((state) => state.asking);
   const cancel = useRef<HTMLButtonElement>(null);

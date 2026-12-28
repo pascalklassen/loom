@@ -6,7 +6,7 @@
 import type { CheckoutRef } from "@loom/contract";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 import { DeletedFile, FileNotRead } from "./file-tab.tsx";
 import { checkoutKey, checkoutOf, useFile } from "./files-query.ts";
 import { useImageSource } from "./image-source.ts";

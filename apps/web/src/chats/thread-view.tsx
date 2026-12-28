@@ -1,5 +1,5 @@
-// One thread in the Agent panel: a Session's Transcript, live, its open Waiting
-// points, and the composer under them. The panel puts its own header above it.
+// An open chat: a Session's Transcript, live, its open Waiting points, and the
+// composer under them. The page puts its own header above it.
 // An open Waiting point's card sits above the composer, out of the scrolling
 // Transcript, so nothing the Transcript draws can move it while the person
 // answers.
@@ -18,12 +18,12 @@ export function ThreadView({
   header,
 }: {
   sessionId: string;
-  /** The folder the thread works in; files its tool calls name open as tabs from it. */
+  /** The folder the chat works in; files its tool calls name open in its Code. */
   checkout: string | null;
   header?: ReactNode;
 }) {
   const session = useChatSession(sessionId);
-  // The person sees this thread's Waiting points: no push for them meanwhile.
+  // The person sees this chat's Waiting points: no push for them meanwhile.
   useShowingSession(sessionId);
   if (!session) {
     return (
@@ -31,7 +31,7 @@ export function ThreadView({
         aria-busy="true"
         className="flex flex-1 items-center justify-center p-6 text-row text-muted-foreground"
       >
-        Loading the thread…
+        Loading the chat…
       </div>
     );
   }
@@ -47,7 +47,7 @@ export function ThreadView({
   );
 }
 
-/** The thread's open Waiting points, each as its card; nothing when none is open. */
+/** The chat's open Waiting points, each as its card; nothing when none is open. */
 function OpenWaitingPoints({ sessionId }: { sessionId: string }) {
   const rows = useWaitingRows(sessionId);
   return (

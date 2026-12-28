@@ -1,8 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { DoctorPage } from "../doctor/doctor-page.tsx";
 
-// Doctor is a tab in the workbench now; old links open it there.
-export const Route = createFileRoute("/doctor")({
-  beforeLoad: () => {
-    throw redirect({ to: "/", search: { tab: "doctor" }, replace: true });
-  },
-});
+export const Route = createFileRoute("/doctor")({ component: DoctorPage });

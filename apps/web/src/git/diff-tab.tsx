@@ -22,7 +22,7 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { LineCounts } from "./git-badge.tsx";
 import { defaultSide, sidePaths, useGitDiff, useGitStatus, useStaging } from "./git-query.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function DiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();

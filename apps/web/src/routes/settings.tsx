@@ -1,8 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { SettingsPage } from "../settings/settings-page.tsx";
 
-// Settings is a tab in the workbench now; old links open it there.
-export const Route = createFileRoute("/settings")({
-  beforeLoad: () => {
-    throw redirect({ to: "/", search: { tab: "settings" }, replace: true });
-  },
-});
+export const Route = createFileRoute("/settings")({ component: SettingsPage });

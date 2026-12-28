@@ -1,13 +1,14 @@
-// The workbench: one docked shell for the person's Projects and Workspaces. The
-// URL names the place and the active tab; the layout around them is the
+// The workbench: Code's page, the files and changes of one checkout. The
+// address names the checkout and the active tab; the layout around them is the
 // Workspace's own, kept by the server. The person arranges it by dragging tabs,
 // groups and dividers, or by menu, and can restore a named layout or the
 // default one; drafts stay put. Below `md` there is no docking: a phone shows
 // one panel at a time (`phone-workbench.tsx`). A touch screen drags nothing;
 // menus do what drags do.
 
-import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
-import type { PanelParams, WorkbenchLayout } from "@loom/contract";
+import { useNavigate } from "@tanstack/react-router";
+import type { WorkbenchLayout } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
 import {
   DockviewReact,
   type DockviewApi,
@@ -15,12 +16,13 @@ import {
   type DockviewTheme,
 } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
-import { useEffect, useRef, useState } from "react";
+import { Files, GitBranch, PanelBottom } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { draftKey, useDrafts } from "../files/drafts.ts";
-import type { DockablePanel } from "../search.ts";
-import { useFileEvents } from "../files/file-events.ts";
-import { useWorkspace } from "../workspaces/workspaces-query.ts";
-import { useGitEvents } from "../git/git-events.ts";
+import type { CodeSearch } from "../search.ts";
+import { TopBarEnd } from "../shell/top-bar.tsx";
+import { useTouchScreen, useWideScreen } from "../shell/use-wide-screen.ts";
+import { useContextOpensChat } from "./agent-context.ts";
 import { ClosePrompt } from "./close-tabs.tsx";
 import {
   applyDefaultLayout,
@@ -29,10 +31,7 @@ import {
   groupsOf,
   leftPanels,
   normalizeLayout,
-  openInbox,
   openPanel,
-  openThread,
-  showPanel,
   toggleArea,
   type LeftPanel,
 } from "./dock.ts";
@@ -45,45 +44,51 @@ import {
   markGroupDrag,
   markTabDrag,
 } from "./drops.ts";
-import { GroupActions, GroupGrip, NewTabButton } from "./group-header.tsx";
-import { type LayoutCommands, useLayoutCommands } from "./layout-commands.ts";
+import { GroupActions, GroupGrip } from "./group-header.tsx";
+import { type LayoutCommands, type ToggledArea, useLayoutCommands } from "./layout-commands.ts";
 import { LayoutMenu } from "./layout-menu.tsx";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
-import { openTab as openTabByUrl } from "./open-tab.ts";
-import { editsFile, isTab, newThread, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
+import {
+  editsFile,
+  isTab,
+  panelId,
+  panelParamsOf,
+  tabParams,
+  type CodeParams,
+} from "./panel-kinds.ts";
 import { dockComponents, EmptyGroup } from "./panels.tsx";
 import { PhoneWorkbench } from "./phone-workbench.tsx";
-import { LeftRail, RightRail } from "./rails.tsx";
 import { ActiveTabContext, placeKey, WorkbenchPlaceContext, type WorkbenchPlace } from "./place.ts";
 import { StatusBar } from "./status-bar.tsx";
 import { LoomTab } from "./tab.tsx";
 import { TabOpenerContext, type TabOpener } from "./tab-opener.ts";
 import { openTabIn } from "./tabs.ts";
-import { TopBar, type AreaToggles, type ToggledArea } from "./top-bar.tsx";
-import { useTouchScreen, useWideScreen } from "./use-wide-screen.ts";
 
-export function Workbench() {
-  const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
-  // Read through the route's `workbenchSearch`, so a malformed value is already dropped.
-  const { tab, thread, panel } = useSearch({ from: "/_workbench" });
-  const place: WorkbenchPlace = {
-    projectId: params.projectId ?? null,
-    workspaceId: params.workspaceId ?? null,
-    threadId: thread ?? null,
-  };
+export function Workbench({
+  projectId,
+  workspaceId = null,
+  tab,
+  panel,
+}: {
+  projectId: string;
+  /** The Workspace whose Worktree it shows; without one, the Project's main checkout. */
+  workspaceId?: string | null;
+} & CodeSearch) {
+  const place = useMemo<WorkbenchPlace>(
+    () => ({ projectId, workspaceId }),
+    [projectId, workspaceId],
+  );
   const wide = useWideScreen();
-  // The Workspace's files follow its Worktree on disk, in the tree and in their tabs.
-  useFileEvents(place.workspaceId);
-  // Its git status follows the Worktree's files and index, in Changes, the tree and its tabs.
-  useGitEvents(place.workspaceId);
+  useContextOpensChat({ projectId, workspaceId });
   return (
     <WorkbenchPlaceContext value={place}>
       <ActiveTabContext value={tab}>
         {wide ? (
           <WideWorkbench place={place} tab={tab} panel={panel} />
         ) : (
-          <PhoneWorkbench place={place} tab={tab} panel={panel} />
+          <PhoneWorkbench tab={tab} panel={panel} />
         )}
+        <ClosePrompt />
       </ActiveTabContext>
     </WorkbenchPlaceContext>
   );
@@ -96,14 +101,11 @@ const theme: DockviewTheme = {
   dndTabIndicator: "line",
 };
 
-const allShown: Record<ToggledArea, boolean> = { left: true, bottom: true, right: true };
-
-/** What the rails mark: the left area's panel that shows, and whether the inbox shows. */
-interface RailsShown {
+/** What the top bar's toggles say: the panel the left area shows, and whether the bottom area does. */
+interface AreasShown {
   left: LeftPanel | null;
-  inbox: boolean;
+  bottom: boolean;
 }
-const railsAtFirst: RailsShown = { left: "workspaces", inbox: false };
 
 function WideWorkbench({
   place,
@@ -112,30 +114,21 @@ function WideWorkbench({
 }: {
   place: WorkbenchPlace;
   tab: string | undefined;
-  /** A dockable panel the URL asks to show (`?panel=inbox`). */
-  panel: DockablePanel | undefined;
+  /** The left area's panel the URL asks to show (`?panel=changes`). */
+  panel: LeftPanel | undefined;
 }) {
   const navigate = useNavigate();
-  const router = useRouter();
   const [api, setApi] = useState<DockviewApi | null>(null);
-  const [shown, setShown] = useState(allShown);
-  const [rails, setRails] = useState(railsAtFirst);
-  /** The areas and rails, read again after the layout changed. */
-  const refresh = (from: DockviewApi) => {
-    setShown(areasShown(from));
-    setRails(railsShown(from));
-  };
+  const [shown, setShown] = useState<AreasShown>({ left: "files", bottom: true });
+  /** The areas, read again after the layout changed. */
+  const refresh = (from: DockviewApi) => setShown(areasShown(from));
   const [appliedKey, setAppliedKey] = useState<string | null>(null);
   // The place whose layout dockview holds. Until the new place's layout is
   // restored, the panels go on showing the old place: else they would show
   // the new one for a moment in panels the restore then makes afresh, and a
-  // press in that moment (Allow on an approval, say) went nowhere.
+  // press in that moment went nowhere.
   const [appliedPlace, setAppliedPlace] = useState<WorkbenchPlace | null>(null);
   const stored = useStoredLayout(place.workspaceId);
-  const workspace = useWorkspace(place.workspaceId ?? "");
-  // A Workspace whose agent is at work opens on its current thread.
-  const currentThread =
-    workspace?.sessionId && workspace.state !== "setting-up" ? workspace.sessionId : null;
   const save = useSaveLayout();
   const key = placeKey(place);
   const panelPlace = appliedKey === key || appliedPlace === null ? place : appliedPlace;
@@ -148,14 +141,10 @@ function WideWorkbench({
     workspaceId: place.workspaceId,
     tab,
     panel: askedPanel,
-    /** The Workspace's current thread, when its agent is at work. */
-    currentThread,
     /** The place whose layout dockview holds. */
     applied: "",
     /** The place and tab last opened from the URL. */
     opened: "",
-    /** The place and thread last shown from the URL. */
-    threadShown: "",
     /** The place and panel last shown from the URL. */
     panelShown: "",
     /** True while a layout is restored, and until dockview has reported it. */
@@ -168,7 +157,6 @@ function WideWorkbench({
     current.current.workspaceId = place.workspaceId;
     current.current.tab = tab;
     current.current.panel = askedPanel;
-    current.current.currentThread = currentThread;
   });
 
   /** Takes a closed panel out of the URL, so a reload doesn't bring it back. */
@@ -182,22 +170,13 @@ function WideWorkbench({
     });
   };
 
-  /**
-   * Puts a tab in the URL: a new tab is a step Back can undo; a closed one is
-   * replaced. `?thread=` follows a thread's tab, so a link to the place shows it.
-   */
+  /** Puts a tab in the URL: a new tab is a step Back can undo; a closed one is replaced. */
   const showTab = (next: string | undefined, replace: boolean) => {
     if (next === current.current.tab) return;
     current.current.tab = next;
-    const thread = threadOf(next);
     void navigate({
       to: ".",
-      search: (prev: Record<string, unknown>) => ({
-        ...prev,
-        tab: next,
-        thread:
-          thread ?? (next?.startsWith("thread:") ? (prev.thread as string | undefined) : undefined),
-      }),
+      search: (prev: Record<string, unknown>) => ({ ...prev, tab: next }),
       replace,
     });
   };
@@ -206,8 +185,7 @@ function WideWorkbench({
   useEffect(() => {
     if (!api || stored === undefined) return;
     const state = current.current;
-    const restoredNow = state.applied !== key;
-    if (restoredNow) {
+    if (state.applied !== key) {
       state.applying = true;
       try {
         restore(api, stored?.dockview);
@@ -220,28 +198,14 @@ function WideWorkbench({
       setAppliedPlace(place);
       refresh(api);
       // The URL names the active tab: a restored one that it doesn't name takes its place.
-      if (!tab) {
-        // A place with nothing open shows its own page, and a Workspace whose
-        // agent is at work its current thread in front of it.
-        if (!activeTab(api) && place.projectId && !place.threadId) {
-          openPanel(api, { kind: "overview" });
-          if (state.currentThread) openThread(api, state.currentThread);
-        }
-        const active = activeTab(api);
-        if (active) showTab(active, true);
-      }
+      const active = tab ? undefined : activeTab(api);
+      if (active) showTab(active, true);
     }
-    // A panel the URL asks for shows, at every place it is carried to; then the thread.
+    // A panel the URL asks for shows, at every place it is carried to.
     const asked = `${key}|${askedPanel ?? ""}`;
     if (state.panelShown !== asked) {
       state.panelShown = asked;
-      if (askedPanel) showPanel(api, askedPanel);
-    }
-    // A thread the URL names shows in its tab, which opens again if it was closed.
-    const thread = `${key}|${place.threadId ?? ""}`;
-    if (state.threadShown !== thread) {
-      state.threadShown = thread;
-      if (place.threadId) openThread(api, place.threadId);
+      if (askedPanel) openPanel(api, { kind: askedPanel });
     }
     // Only when the URL's tab changes: a save that refreshes `stored` mustn't steal focus.
     const wanted = `${key}|${tab ?? ""}`;
@@ -249,11 +213,7 @@ function WideWorkbench({
     state.opened = wanted;
     const params = tab ? tabParams(tab) : undefined;
     if (params) openPanel(api, params);
-    // A link to the place itself, naming no tab and no thread, shows its own page.
-    else if (!restoredNow && !place.threadId && place.projectId) {
-      openPanel(api, { kind: "overview" });
-    }
-  }, [api, key, stored, tab, place.threadId, askedPanel]);
+  }, [api, key, stored, tab, askedPanel]);
 
   // Keyboard actions reach the layout through the store while this workbench shows.
   useEffect(() => {
@@ -275,7 +235,7 @@ function WideWorkbench({
       api.onUnhandledDragOver(acceptUnhandledDrag),
       api.onWillShowOverlay(keepOffOwnDrops),
       api.onDidActivePanelChange(({ panel }) => {
-        setRails(railsShown(api));
+        refresh(api);
         if (state.applying) return;
         const params = panelParamsOf(panel?.params);
         if (params && isTab(params.kind)) showTab(panelId(params), false);
@@ -339,36 +299,22 @@ function WideWorkbench({
     if (api) openTabIn(api, params);
   };
 
-  const areas: AreaToggles = {
-    shown,
-    toggle: (area) => {
-      if (!api) return;
-      toggleArea(api, area);
-      refresh(api);
-    },
-    // The rails show and hide the left and right areas.
-    which: ["bottom"],
-  };
-
-  /** The left rail: shows a panel, or hides the area when it is the one that shows. */
+  /** Shows a panel of the left area, or hides the area when it is the one that shows. */
   const showLeft = (panel: LeftPanel) => {
     if (!api) return;
-    if (rails.left === panel) toggleArea(api, "left");
-    else {
+    if (shown.left === panel) {
+      toggleArea(api, "left");
+      forgetPanel();
+    } else {
       if (groupsOf(api, "left").length === 0) toggleArea(api, "left");
       openPanel(api, { kind: panel });
     }
     refresh(api);
   };
 
-  /** The right rail's Needs you: shows the inbox, or hides it when it shows. */
-  const toggleInbox = () => {
+  const toggle = (area: ToggledArea) => {
     if (!api) return;
-    const inbox = api.getPanel(panelId({ kind: "inbox" }));
-    if (rails.inbox && inbox) {
-      inbox.group.api.setVisible(false);
-      forgetPanel();
-    } else openInbox(api);
+    toggleArea(api, area);
     refresh(api);
   };
 
@@ -376,7 +322,7 @@ function WideWorkbench({
   const commands = useRef<LayoutCommands>({ restore: () => {}, toggleArea: () => {} });
   useEffect(() => {
     commands.current.restore = restoreLayout;
-    commands.current.toggleArea = areas.toggle;
+    commands.current.toggleArea = toggle;
   });
   useEffect(() => {
     const own = commands.current;
@@ -393,63 +339,89 @@ function WideWorkbench({
   }, []);
 
   return (
-    <div className="flex h-svh flex-col overflow-hidden bg-chrome">
-      <TopBar
-        railed
-        place={place}
-        areas={areas}
-        layoutMenu={
-          <LayoutMenu
-            current={() => (api ? storedLayoutOf(api.toJSON()) : undefined)}
-            restore={restoreLayout}
-          />
-        }
-      />
-      <div className="flex min-h-0 flex-1">
-        <LeftRail shown={rails.left} show={showLeft} />
-        <main
-          aria-label="Workbench"
-          aria-busy={appliedKey !== key ? true : undefined}
-          className="min-h-0 min-w-0 flex-1"
-          // Double-clicking a divider makes its two sides the same size.
-          onDoubleClick={(event) => {
-            const sash = event.target instanceof Element && event.target.closest(".dv-sash");
-            if (sash instanceof HTMLElement) equalizeAt(sash);
-          }}
-        >
-          <WorkbenchPlaceContext value={panelPlace}>
-            <TabOpenerContext value={openTab}>
-              <DockviewReact
-                className="h-full"
-                theme={theme}
-                components={dockComponents}
-                defaultTabComponent={LoomTab}
-                prefixHeaderActionsComponent={GroupGrip}
-                leftHeaderActionsComponent={NewTabButton}
-                rightHeaderActionsComponent={GroupActions}
-                watermarkComponent={EmptyGroup}
-                onReady={(event: DockviewReadyEvent) => setApi(event.api)}
-                onDidDrop={(event) => {
-                  if (api) dropIntoLayout(api, event);
-                }}
-                closeEmptyGroups={false}
-                disableFloatingGroups
-                disableDnd={touch}
-                dndStrategy="html5"
-              />
-            </TabOpenerContext>
-          </WorkbenchPlaceContext>
-        </main>
-        <RightRail
-          inboxShown={rails.inbox}
-          toggleInbox={toggleInbox}
-          activeTab={tab}
-          openPage={(page) => openTabByUrl(router, page)}
+    <section
+      aria-label="Code"
+      aria-busy={appliedKey !== key ? true : undefined}
+      className="flex h-full min-h-0 flex-col bg-chrome"
+    >
+      <TopBarEnd>
+        <div role="group" aria-label="Areas" className="flex items-center">
+          <AreaToggle on={shown.left === "files"} label="Files" toggle={() => showLeft("files")}>
+            <Files />
+          </AreaToggle>
+          <AreaToggle
+            on={shown.left === "changes"}
+            label="Changes"
+            toggle={() => showLeft("changes")}
+          >
+            <GitBranch />
+          </AreaToggle>
+          <AreaToggle on={shown.bottom} label="Bottom area" toggle={() => toggle("bottom")}>
+            <PanelBottom />
+          </AreaToggle>
+        </div>
+        <LayoutMenu
+          current={() => (api ? storedLayoutOf(api.toJSON()) : undefined)}
+          restore={restoreLayout}
         />
+      </TopBarEnd>
+      <div
+        className="min-h-0 flex-1"
+        // Double-clicking a divider makes its two sides the same size.
+        onDoubleClick={(event) => {
+          const sash = event.target instanceof Element && event.target.closest(".dv-sash");
+          if (sash instanceof HTMLElement) equalizeAt(sash);
+        }}
+      >
+        <WorkbenchPlaceContext value={panelPlace}>
+          <TabOpenerContext value={openTab}>
+            <DockviewReact
+              className="h-full"
+              theme={theme}
+              components={dockComponents}
+              defaultTabComponent={LoomTab}
+              prefixHeaderActionsComponent={GroupGrip}
+              rightHeaderActionsComponent={GroupActions}
+              watermarkComponent={EmptyGroup}
+              onReady={(event: DockviewReadyEvent) => setApi(event.api)}
+              onDidDrop={(event) => {
+                if (api) dropIntoLayout(api, event);
+              }}
+              closeEmptyGroups={false}
+              disableFloatingGroups
+              disableDnd={touch}
+              dndStrategy="html5"
+            />
+          </TabOpenerContext>
+        </WorkbenchPlaceContext>
       </div>
       <StatusBar place={place} />
-      <ClosePrompt />
-    </div>
+    </section>
+  );
+}
+
+function AreaToggle({
+  on,
+  label,
+  toggle,
+  children,
+}: {
+  on: boolean;
+  label: string;
+  toggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      variant="toggle"
+      size="icon-thumb"
+      aria-label={label}
+      aria-pressed={on}
+      title={label}
+      onClick={toggle}
+    >
+      {children}
+    </Button>
   );
 }
 
@@ -468,7 +440,7 @@ function restore(api: DockviewApi, dockview: unknown): void {
 }
 
 /** The file tabs with a draft in this Workspace, kept open across a restore. */
-function draftedTabs(api: DockviewApi, workspaceId: string | null): PanelParams[] {
+function draftedTabs(api: DockviewApi, workspaceId: string | null): CodeParams[] {
   if (!workspaceId) return [];
   const drafts = useDrafts.getState().drafts;
   return api.panels.flatMap((panel) => {
@@ -488,27 +460,11 @@ function activeTab(api: DockviewApi): string | undefined {
   return params && isTab(params.kind) ? panelId(params) : undefined;
 }
 
-/** The Session a thread tab's id names (`thread:<id>`); none for the new-thread draft. */
-function threadOf(tab: string | undefined): string | undefined {
-  const params = tab ? tabParams(tab) : undefined;
-  return params?.kind === "thread" && params.path !== newThread ? params.path : undefined;
-}
-
-function railsShown(api: DockviewApi): RailsShown {
+function areasShown(api: DockviewApi): AreasShown {
   const group = groupsOf(api, "left").find((candidate) => candidate.api.isVisible);
   const kind = panelParamsOf(group?.activePanel?.params)?.kind;
-  const left = leftPanels.find((panel) => panel === kind) ?? null;
-  const inbox = api.getPanel(panelId({ kind: "inbox" }));
   return {
-    left,
-    inbox: inbox !== undefined && inbox.group.api.isVisible && inbox.group.activePanel === inbox,
-  };
-}
-
-function areasShown(api: DockviewApi): Record<ToggledArea, boolean> {
-  return {
-    left: areaShown(api, "left"),
+    left: leftPanels.find((panel) => panel === kind) ?? null,
     bottom: areaShown(api, "bottom"),
-    right: areaShown(api, "right"),
   };
 }

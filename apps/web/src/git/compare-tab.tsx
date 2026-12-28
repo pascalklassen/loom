@@ -14,7 +14,7 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { useDiffView } from "./diff-view-store.ts";
 import { LineCounts } from "./git-badge.tsx";
 import { useCompare, useCompareDiff } from "./git-query.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function CompareTab() {
   const { workspaceId } = useWorkbenchPlace();

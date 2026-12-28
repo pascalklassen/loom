@@ -1,0 +1,88 @@
+// Loom's frame: the sidebar, and one page at a time beside it under the top
+// bar (docs/adr/0004-one-page-at-a-time.md). The route renders the page. What
+// opens over any page lives here too: the palette, the dialogs that make
+// something new, and the toasts.
+
+import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
+import { Toaster } from "@loom/ui/components/sonner";
+import { useLocation } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { CommandPalette } from "../palette/command-palette.tsx";
+import { usePaletteStore } from "../palette/palette-store.ts";
+import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
+import { useRememberPlace } from "./last-place.ts";
+import { NewDialogs } from "./new-dialogs.tsx";
+import { useNew } from "./new-store.ts";
+import { toggleSidebar, useSidebar } from "./sidebar-store.ts";
+import { Sidebar } from "./sidebar.tsx";
+import { TopBar, TopBarEndContext } from "./top-bar.tsx";
+import { useWideScreen } from "./use-wide-screen.ts";
+
+export function Shell({ children }: { children: ReactNode }) {
+  const wide = useWideScreen();
+  const hidden = useSidebar((state) => state.hidden);
+  const drawer = useSidebar((state) => state.drawer);
+  const [end, setEnd] = useState<HTMLElement | null>(null);
+  useRememberPlace();
+  useDrawerMakesWay();
+  const docked = wide && !hidden;
+
+  return (
+    <div className="flex h-svh overflow-hidden bg-background text-foreground">
+      {docked && (
+        <div className="w-66 shrink-0">
+          <Sidebar />
+        </div>
+      )}
+      {!wide && (
+        <Drawer open={drawer} onOpenChange={useSidebar.getState().setDrawer}>
+          <DrawerContent label="Sidebar">
+            <Sidebar />
+          </DrawerContent>
+        </Drawer>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar sidebarShown={docked} toggleSidebar={toggleSidebar} setEnd={setEnd} />
+        <TopBarEndContext value={end}>
+          <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+        </TopBarEndContext>
+      </div>
+      <WaitingAnnouncement />
+      <CommandPalette />
+      <NewDialogs />
+      <Toaster />
+      <NewWorkspaceReady />
+    </div>
+  );
+}
+
+/** The drawer shuts once what was pressed in it shows: a page, the palette, a dialog. */
+function useDrawerMakesWay(): void {
+  const href = useLocation({ select: (location) => location.href });
+  const searching = usePaletteStore((state) => state.open);
+  const making = useNew((state) => state.addingProject || state.workspaceIn !== null);
+  const covered = searching || making;
+  useEffect(() => useSidebar.getState().setDrawer(false), [href]);
+  useEffect(() => {
+    if (covered) useSidebar.getState().setDrawer(false);
+  }, [covered]);
+}
+
+/** Says a change of how many Sessions wait to a screen reader, not the count it starts with. */
+function WaitingAnnouncement() {
+  const count = useNeedsYouCount();
+  const [heard, setHeard] = useState(count);
+  const [announcement, setAnnouncement] = useState("");
+  if (count !== heard) {
+    setHeard(count);
+    if (heard !== undefined && count !== undefined) {
+      setAnnouncement(count === 0 ? "Nothing needs you" : `${count} waiting for you`);
+    }
+  }
+  return (
+    <span role="status" className="sr-only">
+      {announcement}
+    </span>
+  );
+}

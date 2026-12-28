@@ -1,7 +1,7 @@
 // Mod+K (Relay's palette): every place, the files and changes of the checkout
 // the person is in, and every command, searchable.
 
-import { itemReference } from "@loom/contract";
+import { hasRepository, itemReference } from "@loom/contract";
 import { Kbd } from "@loom/ui/components/kbd";
 import {
   Command,
@@ -45,8 +45,10 @@ export function CommandPalette() {
   const workspaces = useQuery(workspacesQuery).data ?? [];
   const keybindings = useSettings()?.keybindings ?? noOverrides;
   const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
+  const projectAt = projects.find(({ id }) => id === params.projectId);
   const here: WorkbenchPlace = {
-    projectId: params.projectId ?? null,
+    // A Project without a repository has no files to list.
+    projectId: projectAt && !hasRepository(projectAt) ? null : (params.projectId ?? null),
     workspaceId: params.workspaceId ?? null,
   };
   const [search, setSearch] = useState("");

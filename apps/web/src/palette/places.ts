@@ -3,7 +3,13 @@
 // reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
-import { workspaceStateFacts, type Project, type Session, type Workspace } from "@loom/contract";
+import {
+  hasRepository,
+  workspaceStateFacts,
+  type Project,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 import {
   chatLink,
@@ -63,11 +69,13 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       id: `project-settings:${project.id}`,
       title: "Project settings",
       detail: project.name,
-      keywords: ["base branch", "setup command", "check command", "rename"],
+      keywords: hasRepository(project)
+        ? ["base branch", "setup command", "check command", "rename"]
+        : ["rename", "add a repository"],
       link: projectSettingsLink(project.id),
     })),
   "/projects/$projectId/code": ({ projects }) =>
-    projects.map((project) => ({
+    projects.filter(hasRepository).map((project) => ({
       id: `code:${project.id}`,
       title: "Code",
       detail: project.name,

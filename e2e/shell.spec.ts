@@ -144,7 +144,7 @@ test("Settings is a page with Doctor in it, and their old addresses open them", 
   }
   // The Projects' page was where Loom opened; Home is.
   await window.goto(at(window, "/projects"));
-  await expect(heading(window, "Welcome to Loom")).toBeVisible();
+  await expect(heading(window, "What is your first Project called?")).toBeVisible();
 });
 
 test("a Workspace's layout is its own, and survives a reload", async ({ window, repo }) => {

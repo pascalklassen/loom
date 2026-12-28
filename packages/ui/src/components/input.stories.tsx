@@ -37,6 +37,18 @@ export const Invalid = meta.story({
 
 export const Disabled = meta.story({ args: { disabled: true, placeholder: "Disabled" } });
 
+/** A repository's folder: a path is set in mono too. */
+export const Path = meta.story({
+  args: {
+    variant: "path",
+    "aria-label": "Repository folder",
+    defaultValue: "D:\\code\\garden-planner",
+  },
+});
+
+/** The first Project's name, the one thing an empty Loom asks. */
+export const Large = meta.story({ args: { variant: "large" } });
+
 /** New Workspace's branch field: a branch typed is set in mono. */
 export const Branch = meta.story({
   args: {

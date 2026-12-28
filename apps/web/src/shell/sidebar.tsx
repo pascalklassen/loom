@@ -192,7 +192,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Add a Project"
+          aria-label="New Project"
           onClick={() => setAddingProject(true)}
         >
           <FolderPlus />

@@ -1,11 +1,18 @@
-// Projects: the git repositories Loom works in. Adding one asks git for the
-// repository's top level and its base branch; the list is live, so every client
-// sees an add or a remove at once.
+// Projects: what the person works on, each with at most one git repository,
+// given as the Project is made or later. Taking a repository asks git for its
+// top level and its base branch; the list is live, so every client sees an add
+// or a remove at once.
 
-import { stat } from "node:fs/promises";
+import { access, constants, stat } from "node:fs/promises";
 import { basename, isAbsolute, resolve } from "node:path";
-import type { Project, ProjectUpdateInput } from "@loom/contract";
-import type { Database } from "../db/database.ts";
+import {
+  hasRepository,
+  type Project,
+  type ProjectAddInput,
+  type ProjectUpdateInput,
+  type ProjectWithRepository,
+} from "@loom/contract";
+import type { Database, WriteTransaction } from "../db/database.ts";
 import { originRef } from "../git/branches.ts";
 import { CommandError, runGit } from "../git/git-runner.ts";
 import { LiveList } from "../live-list.ts";
@@ -26,8 +33,9 @@ export class ProjectError extends Error {
 interface ProjectRow {
   id: string;
   name: string;
-  path: string;
-  base_branch: string;
+  /** Null without a repository, as is `base_branch`. */
+  path: string | null;
+  base_branch: string | null;
   added_at: number;
   setup_command: string | null;
   check_command: string | null;
@@ -62,47 +70,72 @@ export class Projects {
     return row && fromRow(row);
   }
 
-  async add(input: string, now = Date.now()): Promise<Project> {
-    if (!isAbsolute(input)) {
-      throw new ProjectError("invalid", `Give the full path to the folder, not ${input}`);
-    }
-    const folder = resolve(input);
-    const info = await stat(folder).catch(() => null);
-    if (!info?.isDirectory()) throw new ProjectError("invalid", `There's no folder at ${folder}`);
-
-    const path = await topLevel(folder);
-    const baseBranch = await detectBaseBranch(path);
-    const name = basename(path);
-
-    const project = this.#db.write((tx) => {
-      const existing = tx.get<ProjectRow>(
-        "SELECT * FROM projects WHERE path_key = ?",
-        pathKey(path),
+  /** A Project for what needs its repository. Refuses one that isn't there or has none. */
+  withRepository(id: string): ProjectWithRepository {
+    const project = this.get(id);
+    if (!project) throw new ProjectError("not-found", `There's no Project ${id}`);
+    if (!hasRepository(project)) {
+      throw new ProjectError(
+        "conflict",
+        `${project.name} has no repository. Add one in its “…” first.`,
       );
-      if (existing) {
-        throw new ProjectError("conflict", `${path} is already a Project, ${existing.name}`);
-      }
-      const taken = new Set(tx.all<{ id: string }>("SELECT id FROM projects").map((r) => r.id));
-      const id = uniqueId(slug(name), taken);
-      const added: Project = {
-        id,
-        name,
-        path,
-        baseBranch,
-        addedAt: now,
-        setupCommand: null,
-        checkCommand: null,
-      };
+    }
+    return project;
+  }
+
+  async add(input: ProjectAddInput, now = Date.now()): Promise<Project> {
+    const repository = input.path === undefined ? null : await readRepository(input.path);
+    const name = input.name ?? (repository && basename(repository.path));
+    if (!name) throw new ProjectError("invalid", "Give the Project a name or a folder");
+
+    const project = this.#db.write((tx): Project => {
+      if (repository) refuseTaken(tx, repository.path);
+      const taken = idsIn(tx, "SELECT id FROM projects");
+      // Its folder names a repository, so adding it again finds its chats. A
+      // name alone says nothing of the kind: it leaves a removed Project's be.
+      const id =
+        input.id !== undefined && !taken.has(input.id)
+          ? input.id
+          : repository
+            ? uniqueId(slug(basename(repository.path)), taken)
+            : uniqueId(slug(name), new Set([...taken, ...idsIn(tx, idsWithWork)]));
       tx.run(
         "INSERT INTO projects (id, name, path, path_key, base_branch, added_at) VALUES (?, ?, ?, ?, ?, ?)",
         id,
         name,
-        path,
-        pathKey(path),
-        baseBranch,
+        repository && repository.path,
+        repository && pathKey(repository.path),
+        repository && repository.baseBranch,
         now,
       );
-      return added;
+      return fromRow(tx.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", id)!);
+    });
+    this.live.upserted(project);
+    return project;
+  }
+
+  /** Gives a Project without a repository the one that contains `path`. */
+  async addRepository(id: string, path: string): Promise<Project> {
+    const without = (project: Project | undefined): void => {
+      if (!project) throw new ProjectError("not-found", `There's no Project ${id}`);
+      if (hasRepository(project)) {
+        throw new ProjectError("conflict", `${project.name} already has a repository`);
+      }
+    };
+    without(this.get(id));
+    const repository = await readRepository(path);
+    const project = this.#db.write((tx) => {
+      // It may have changed while git was asked.
+      without(this.get(id));
+      refuseTaken(tx, repository.path);
+      tx.run(
+        "UPDATE projects SET path = ?, path_key = ?, base_branch = ? WHERE id = ?",
+        repository.path,
+        pathKey(repository.path),
+        repository.baseBranch,
+        id,
+      );
+      return fromRow(tx.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", id)!);
     });
     this.live.upserted(project);
     return project;
@@ -110,9 +143,9 @@ export class Projects {
 
   /** `update` for the person, who can name a branch the repository doesn't have. */
   async checkedUpdate(input: ProjectUpdateInput): Promise<Project> {
-    const project = this.get(input.id);
-    if (project && input.baseBranch !== undefined) {
+    if (input.baseBranch !== undefined) {
       const { baseBranch } = input;
+      const project = this.withRepository(input.id);
       const known =
         (await revParse(project.path, `refs/heads/${baseBranch}`)) ??
         (await revParse(project.path, originRef(baseBranch)));
@@ -160,6 +193,52 @@ export class Projects {
   }
 }
 
+/** The ids chats and Workspaces name, those of removed Projects among them. */
+const idsWithWork =
+  "SELECT project_id AS id FROM sessions UNION SELECT project_id AS id FROM workspaces";
+
+function idsIn(tx: WriteTransaction, sql: string): Set<string> {
+  return new Set(tx.all<{ id: string }>(sql).map(({ id }) => id));
+}
+
+/** Refuses a repository another Project has. */
+function refuseTaken(tx: WriteTransaction, path: string): void {
+  const holder = tx.get<{ name: string }>(
+    "SELECT name FROM projects WHERE path_key = ?",
+    pathKey(path),
+  );
+  if (holder) {
+    throw new ProjectError("conflict", `${path} is already in Loom, as the Project ${holder.name}`);
+  }
+}
+
+/** The repository that contains the folder the person named, or a ProjectError saying why there is none. */
+async function readRepository(input: string): Promise<{ path: string; baseBranch: string }> {
+  if (!isAbsolute(input)) {
+    throw new ProjectError("invalid", `Give the full path to the folder, not ${input}`);
+  }
+  const folder = resolve(input);
+  try {
+    if (!(await stat(folder)).isDirectory()) {
+      throw new ProjectError("invalid", `${folder} is a file, not a folder`);
+    }
+    await access(folder, constants.R_OK | constants.X_OK);
+  } catch (error) {
+    if (error instanceof ProjectError) throw error;
+    const { code } = error as NodeJS.ErrnoException;
+    throw new ProjectError(
+      "invalid",
+      code === "ENOENT" || code === "ENOTDIR"
+        ? `There's no folder at ${folder}`
+        : code === "EACCES" || code === "EPERM"
+          ? `Loom can't read ${folder}: your account isn't allowed to open it`
+          : `Loom can't read ${folder}: ${(error as Error).message}`,
+    );
+  }
+  const path = await topLevel(folder);
+  return { path, baseBranch: await detectBaseBranch(path) };
+}
+
 /** The repository's top-level folder, or a ProjectError saying why there is none. */
 async function topLevel(folder: string): Promise<string> {
   try {
@@ -177,7 +256,16 @@ async function topLevel(folder: string): Promise<string> {
     if (/not a git repository/i.test(error.stderr)) {
       throw new ProjectError("invalid", `${folder} isn't inside a git repository`);
     }
-    throw new ProjectError("invalid", `git couldn't read ${folder}: ${firstLine(error.stderr)}`);
+    if (/dubious ownership/i.test(error.stderr)) {
+      throw new ProjectError(
+        "invalid",
+        `Another account on this computer owns ${folder}, so git won't open it. To allow it, add the folder to git's safe.directory setting`,
+      );
+    }
+    throw new ProjectError(
+      "invalid",
+      `Loom can't read the repository at ${folder}. git says: ${firstLine(error.stderr)}`,
+    );
   }
 }
 

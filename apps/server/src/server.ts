@@ -19,7 +19,7 @@ import {
   publicOriginProblem,
   serverFileName,
   workspaceStateFacts,
-  type Project,
+  type ProjectWithRepository,
 } from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
 import { backupFilePatterns } from "./backups/backup-files.ts";
@@ -166,7 +166,7 @@ async function startClaimed(
   const worktreeRoot = () =>
     settings.read().worktreeRoot ?? options.worktreeRoot ?? defaultWorktreeRoot();
   const ghLogin = ghLoginOnce();
-  const prefixFor = (project: Project) =>
+  const prefixFor = (project: ProjectWithRepository) =>
     branchPrefix(project.path, settings.read().branchPrefix, ghLogin);
   const worktrees = new Worktrees({
     db: stores.db,

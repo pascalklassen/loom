@@ -62,7 +62,7 @@ beforeEach(async () => {
   // The workspace's commits and the squash commits use this identity.
   await git(repo, "config", "user.name", "Loom Test");
   await git(repo, "config", "user.email", "test@loom.invalid");
-  projectId = (await projects.add(repo)).id;
+  projectId = (await projects.add({ path: repo })).id;
   sessions = new Sessions({
     db: stores.db,
     projects,

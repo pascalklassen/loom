@@ -249,9 +249,7 @@ export class Workspaces {
   create(
     input: Omit<WorkspaceCreateInput, "images"> & { images?: readonly NamedImage[] },
   ): Workspace {
-    if (!this.#projects.get(input.projectId)) {
-      throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
-    }
+    this.#projects.withRepository(input.projectId);
     const title = workspaceTitle(input);
     if (!title) {
       throw new WorkspaceError(
@@ -349,8 +347,7 @@ export class Workspaces {
    * person's (or the PR's) that is checked out already or doesn't exist.
    */
   async assertMakeable(input: Omit<WorkspaceCreateInput, "images">): Promise<void> {
-    const project = this.#projects.get(input.projectId);
-    if (!project) throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
+    const project = this.#projects.withRepository(input.projectId);
     const pr =
       input.source?.kind === "pr"
         ? await pullRequestBranches(project.path, input.source.number)
@@ -576,8 +573,7 @@ export class Workspaces {
       );
     }
     const worktree = this.#liveWorktree(id);
-    const project = this.#projects.get(row.project_id);
-    if (!project) throw new WorkspaceError("not-found", `There's no Project ${row.project_id}`);
+    const project = this.#projects.withRepository(row.project_id);
     // The run's row can lag its process by a moment; the abort handle can't.
     if (this.#runtimes.get(id)?.checkAbort) {
       throw refused("check-running", refusalMessage("land", "check-running", row.state));
@@ -637,8 +633,8 @@ export class Workspaces {
   async runCheck(id: string): Promise<Workspace> {
     const row = this.#allow(id, "runCheck");
     const worktree = this.#liveWorktree(id);
-    const project = this.#projects.get(row.project_id);
-    if (!project?.checkCommand) {
+    const project = this.#projects.withRepository(row.project_id);
+    if (!project.checkCommand) {
       throw refused("no-check-command", "The Project has no check command. Set one on its page.");
     }
     const runtime = this.#runtime(id);
@@ -774,7 +770,10 @@ export class Workspaces {
       const source = sourceOf(row);
       const pr =
         source?.kind === "pr"
-          ? await pullRequestBranches(this.#projects.get(row.project_id)!.path, source.number)
+          ? await pullRequestBranches(
+              this.#projects.withRepository(row.project_id).path,
+              source.number,
+            )
           : null;
       const worktree = await this.#worktrees.create({
         projectId: row.project_id,

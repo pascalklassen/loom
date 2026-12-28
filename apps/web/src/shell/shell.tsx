@@ -73,7 +73,9 @@ export function Shell({ children }: { children: ReactNode }) {
 function useDrawerMakesWay(): void {
   const router = useRouter();
   const searching = usePaletteStore((state) => state.open);
-  const making = useNew((state) => state.addingProject || state.workspaceIn !== null);
+  const making = useNew(
+    (state) => state.addingProject || state.workspaceIn !== null || state.repositoryFor !== null,
+  );
   const covered = searching || making;
   useEffect(
     () => router.subscribe("onBeforeNavigate", () => useSidebar.getState().setDrawer(false)),

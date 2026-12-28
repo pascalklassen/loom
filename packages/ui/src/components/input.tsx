@@ -11,6 +11,11 @@ const inputVariants = cva(
         // New Workspace's branch field (apps/web/src/workspaces/new-workspace-dialog.tsx):
         // a branch name is set in mono, as branch names are everywhere.
         branch: "font-mono",
+        // A repository's folder (apps/web/src/projects/repository-folder.tsx): a path is mono too.
+        path: "font-mono",
+        // The first Project's name (apps/web/src/projects/new-project-form.tsx),
+        // the one thing an empty Loom asks.
+        large: "h-11 px-3.5 md:text-base",
       },
     },
     defaultVariants: { variant: "default" },

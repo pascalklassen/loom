@@ -1,7 +1,8 @@
 // The Projects list, live from the server.
 
-import { useQuery } from "@tanstack/react-query";
-import { applyListDelta, type ListDelta, type Project } from "@loom/contract";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
+import { applyListDelta, hasRepository, type ListDelta, type Project } from "@loom/contract";
+import { notFound } from "@tanstack/react-router";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client } from "../rpc/client.ts";
 import { useSettings } from "../settings/settings-query.ts";
@@ -13,6 +14,15 @@ export const projectsQuery = liveQueryOptions<Project[], ListDelta<Project>>({
     streamOf(client.project.list(undefined, { lastEventId: resumeFrom, signal })),
   apply: applyListDelta,
 });
+
+/** For the loader of an address that needs the Project's repository: without one there is nothing at it. */
+export async function requireRepository(
+  queryClient: QueryClient,
+  projectId: string,
+): Promise<void> {
+  const projects = await queryClient.ensureQueryData(projectsQuery);
+  if (!projects.some((each) => each.id === projectId && hasRepository(each))) throw notFound();
+}
 
 /** Every Project in the person's order, or undefined until the first snapshot. */
 export function useProjects(): Project[] | undefined {

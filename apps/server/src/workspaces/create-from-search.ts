@@ -5,11 +5,11 @@
 // a fork, a branch checked out somewhere already.
 
 import { resolve } from "node:path";
-import { itemReference } from "@loom/contract";
+import { hasRepository, itemReference } from "@loom/contract";
 import type {
   BaseBranches,
   BranchItem,
-  Project,
+  ProjectWithRepository,
   SourceItem,
   CreateFromResults,
   CreateFromQuery,
@@ -109,13 +109,13 @@ export interface CreateFromSearchOptions {
   /** Every Workspace not closed or failed. */
   workspacesNotEnded: () => readonly Workspace[];
   /** What goes before the slug of a branch Loom makes for the Project. None when absent. */
-  branchPrefix?: (project: Project) => Promise<string | null>;
+  branchPrefix?: (project: ProjectWithRepository) => Promise<string | null>;
 }
 
 export class CreateFromSearch {
   readonly #projects: Projects;
   readonly #workspacesNotEnded: () => readonly Workspace[];
-  readonly #branchPrefix: (project: Project) => Promise<string | null>;
+  readonly #branchPrefix: (project: ProjectWithRepository) => Promise<string | null>;
 
   constructor(options: CreateFromSearchOptions) {
     this.#projects = options.projects;
@@ -129,7 +129,7 @@ export class CreateFromSearch {
    * `githubError`; the branches still come.
    */
   async search(input: CreateFromQuery): Promise<CreateFromResults> {
-    const project = this.#project(input.projectId);
+    const project = this.#projects.withRepository(input.projectId);
     const query = input.query.trim();
     const reference = itemReference(query);
     const open = this.#workspacesNotEnded().filter(
@@ -183,7 +183,7 @@ export class CreateFromSearch {
    * first; and the prefix of a branch Loom makes for it.
    */
   async baseBranches(projectId: string): Promise<BaseBranches> {
-    const project = this.#project(projectId);
+    const project = this.#projects.withRepository(projectId);
     const { local, remote } = await refs(project.path);
     const branches = [
       ...remote.map((name) => ({ name, remote: true })),
@@ -195,7 +195,11 @@ export class CreateFromSearch {
   }
 
   /** The item `number` names: a PR when it is one, else an issue; none when neither. */
-  async #named(project: Project, number: number, kind?: SourceItem["kind"]): Promise<SourceItem[]> {
+  async #named(
+    project: ProjectWithRepository,
+    number: number,
+    kind?: SourceItem["kind"],
+  ): Promise<SourceItem[]> {
     const view = async (noun: "pr" | "issue") => {
       const fields = noun === "pr" ? prFields : "number,title,url";
       try {
@@ -220,7 +224,7 @@ export class CreateFromSearch {
   }
 
   /** Open issues and PRs whose words match, newest first. */
-  async #matching(project: Project, query: string): Promise<SourceItem[]> {
+  async #matching(project: ProjectWithRepository, query: string): Promise<SourceItem[]> {
     const list = (noun: "pr" | "issue", fields: string) =>
       gh(project.path, [
         noun,
@@ -245,7 +249,7 @@ export class CreateFromSearch {
 
   /** Branches whose names hold `query`: local ones, then those only origin has. */
   async #branches(
-    project: Project,
+    project: ProjectWithRepository,
     query: string,
     open: readonly Workspace[],
   ): Promise<BranchItem[]> {
@@ -274,7 +278,7 @@ export class CreateFromSearch {
   /** The other Project whose repository is `repo` (`owner/name`), if any. */
   async #projectOf(repo: string, except: string): Promise<string | null> {
     for (const project of this.#projects.list()) {
-      if (project.id === except) continue;
+      if (project.id === except || !hasRepository(project)) continue;
       const named = await gh(project.path, ["repo", "view", "--json", "nameWithOwner"]).then(
         (text) => (JSON.parse(text) as { nameWithOwner: string }).nameWithOwner,
         () => null,
@@ -282,12 +286,6 @@ export class CreateFromSearch {
       if (named?.toLowerCase() === repo.toLowerCase()) return project.id;
     }
     return null;
-  }
-
-  #project(id: string): Project {
-    const project = this.#projects.get(id);
-    if (!project) throw new WorkspaceError("not-found", `There's no Project ${id}`);
-    return project;
   }
 }
 

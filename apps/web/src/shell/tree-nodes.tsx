@@ -1,9 +1,11 @@
 // What the sidebar's trees hold. The tree itself: the Projects in the person's
 // order and, under each, its open Workspaces, its newest Chats and its code, a
-// new thing on top of its like (docs/adr/0001-workspace-tree.md). A later kind
+// new thing on top of its like (docs/adr/0001-workspace-tree.md). A Project
+// without a repository has no Workspaces and no code. A later kind
 // of thing adds a function here that makes its rows. Over it, the Favourites.
 
 import {
+  hasRepository,
   workspaceActions,
   workspaceSession,
   type Project,
@@ -67,16 +69,24 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
       order: ordered("projects", project.id, step.project, idsOf(projects), (projectOrder) =>
         save({ projectOrder }),
       ),
-      add: {
-        label: `New in ${project.name}`,
-        items: [
-          {
-            label: "New chat",
-            run: () => void router.navigate(newChatLink({ projectId: project.id })),
-          },
-          { label: "New Workspace", run: () => useNew.getState().setWorkspaceIn(project.id) },
-        ],
-      },
+      // Without a repository there is nothing to make in it yet.
+      ...(hasRepository(project)
+        ? {
+            add: {
+              label: `New in ${project.name}`,
+              items: [
+                {
+                  label: "New chat",
+                  run: () => void router.navigate(newChatLink({ projectId: project.id })),
+                },
+                {
+                  label: "New Workspace",
+                  run: () => useNew.getState().setWorkspaceIn(project.id),
+                },
+              ],
+            },
+          }
+        : {}),
       menu: projectMenu(project),
       children: [
         ...live.map((workspace) => ({
@@ -90,7 +100,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
           ),
         })),
         ...chatNodes(project, chats, known),
-        thingOf(step.code({ projectId: project.id }), known)!,
+        ...(hasRepository(project) ? [thingOf(step.code({ projectId: project.id }), known)!] : []),
       ],
     };
   });

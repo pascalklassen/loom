@@ -652,7 +652,7 @@ export const actions: readonly Action[] = [
   },
 
   // New: what the sidebar's New menu makes, in the Project the person is at, or
-  // else their first.
+  // else their first with a repository.
   {
     id: "thread.new",
     title: "New chat",
@@ -679,9 +679,9 @@ export const actions: readonly Action[] = [
   },
   {
     id: "project.add",
-    title: "Add a Project",
+    title: "New Project",
     group: "New",
-    keywords: ["repository", "repo", "folder", "new project"],
+    keywords: ["repository", "repo", "folder", "add a project", "first"],
     shortcuts: everywhere(),
     run: () => useNew.getState().setAddingProject(true),
   },

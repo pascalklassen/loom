@@ -1,5 +1,5 @@
 // Every text-on-surface pair meets WCAG AA (4.5:1) on both sides of every theme
-// Loom ships, code's colours too; and tokens.css, which stands while no theme
+// Loom ships and of one as strong as a file can be, code's colours too; and tokens.css, which stands while no theme
 // is laid over it, holds Loom's own.
 
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import {
   textPairs,
   textSurfaces,
 } from "../lib/contrast.ts";
-import { loomTheme, shippedThemes, type Side, textRoles } from "../lib/theme.ts";
+import { loomTheme, resolveTheme, shippedThemes, type Side, textRoles } from "../lib/theme.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 
@@ -41,8 +41,38 @@ function valuesOf(side: Side, tokens: Record<string, string>): Map<string, strin
   return new Map([...all].map(([name, value]) => [name, valueOf(value)]));
 }
 
-const sidesOfThemes = Object.entries(shippedThemes).flatMap(([id, theme]) =>
-  (["light", "dark"] as const).map((side) => ({ id, name: theme.name, side, ...theme[side] })),
+/** Black on white and white on black, square, with lines as strong as text and no shadows. */
+const strong = resolveTheme({
+  name: "Strong",
+  roundness: 0,
+  shadows: 0,
+  light: {
+    page: "#ffffff",
+    text: "#000000",
+    sidebar: "#f2f2f2",
+    fill: "#e4e4e4",
+    chosen: "rgb(0 0 0 / 14%)",
+    line: "#000000",
+    outline: "#000000",
+    link: "#0b45b5",
+    error: "#a81c12",
+  },
+  dark: {
+    page: "#000000",
+    text: "#ffffff",
+    sidebar: "#101010",
+    floating: "#000000",
+    fill: "#262626",
+    hover: "rgb(255 255 255 / 12%)",
+    chosen: "rgb(255 255 255 / 19%)",
+    chip: "rgb(255 255 255 / 12%)",
+    line: "#ffffff",
+    outline: "#ffffff",
+  },
+});
+
+const sidesOfThemes = [...Object.values(shippedThemes), strong].flatMap((theme) =>
+  (["light", "dark"] as const).map((side) => ({ theme, name: theme.name, side, ...theme[side] })),
 );
 
 test.each(["light", "dark"] as const)("tokens.css holds Loom's own %s side", (side) => {
@@ -59,7 +89,7 @@ test("QR codes stay black on white in every theme", () => {
   }
 });
 
-describe.each(sidesOfThemes)("$name, $side", ({ id, side, tokens, code: palette }) => {
+describe.each(sidesOfThemes)("$name, $side", ({ theme: whole, side, tokens, code: palette }) => {
   const theme = valuesOf(side, tokens);
 
   // textPairs leaves out a pair with a name it doesn't find.
@@ -116,7 +146,7 @@ describe.each(sidesOfThemes)("$name, $side", ({ id, side, tokens, code: palette 
   );
 
   test("Settings would have nothing to say about it", () => {
-    expect(hardToRead(shippedThemes[id]!, side)).toEqual([]);
+    expect(hardToRead(whole, side)).toEqual([]);
   });
 });
 

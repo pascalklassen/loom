@@ -215,12 +215,12 @@ describe("nothing in a file reaches the CSS as more than a value", () => {
 
 describe("a new theme's file", () => {
   test("has the current one's page and text, fonts, roundness and density, and no more", () => {
-    expect(newThemeFrom(shippedThemes["sepia"]!)).toEqual({
-      roundness: 10,
-      density: "normal",
-      fonts: { interface: "Inter", page: "Literata", code: "JetBrains Mono", size: 14 },
-      light: { page: "#f6efe0", text: "#43372a" },
-      dark: { page: "#211c16", text: "#ddd0ba" },
+    expect(newThemeFrom(shippedThemes["paper"]!)).toEqual({
+      roundness: 6,
+      density: "roomy",
+      fonts: { interface: "Inter", page: "Literata", code: "JetBrains Mono", size: 14.5 },
+      light: { page: "#ffffff", text: "#37352f" },
+      dark: { page: "#191919", text: "#d4d4d4" },
     });
   });
 });

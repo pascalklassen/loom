@@ -86,13 +86,13 @@ export const Theme = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     const themes = within(canvas.getByRole("group", { name: "Theme" }));
     const names = themes.getAllByRole("button").map((button: HTMLElement) => button.textContent);
-    await expect(names).toEqual(["Loom", "Sepia", "Contrast"]);
+    await expect(names).toEqual(["Loom", "Mono", "Paper"]);
     await expect(themes.getByRole("button", { name: "Loom", pressed: true })).toBeVisible();
-    await userEvent.click(themes.getByRole("button", { name: "Sepia" }));
-    await expect(await themes.findByRole("button", { name: "Sepia", pressed: true })).toBeVisible();
+    await userEvent.click(themes.getByRole("button", { name: "Paper" }));
+    await expect(await themes.findByRole("button", { name: "Paper", pressed: true })).toBeVisible();
     await expect(
       (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.theme,
-    ).toBe("sepia");
+    ).toBe("paper");
   },
 });
 
@@ -126,7 +126,7 @@ export const AThemeOfYourOwn = meta.story({
   play: async ({ canvas }) => {
     const themes = within(canvas.getByRole("group", { name: "Theme" }));
     const names = themes.getAllByRole("button").map((button: HTMLElement) => button.textContent);
-    await expect(names).toEqual(["Loom", "Sepia", "Contrast", "Dusk", "Newsprint"]);
+    await expect(names).toEqual(["Loom", "Mono", "Paper", "Dusk", "Newsprint"]);
     await expect(themes.getByRole("button", { name: "Dusk", pressed: true })).toBeVisible();
     // Nothing is wrong with the other, so it takes no room.
     const files = within(canvas.getByRole("list", { name: "Your themes" }));
@@ -140,7 +140,7 @@ export const AThemeOfYourOwn = meta.story({
 export const NewTheme = meta.story({
   render: () => <ThemeSection />,
   beforeEach: [
-    withThemes("sepia"),
+    withThemes("paper"),
     seeded((queryClient) =>
       queryClient.setMutationDefaults(orpc.theme.create.mutationKey(), {
         mutationFn: async (values: unknown) => {
@@ -160,9 +160,10 @@ export const NewTheme = meta.story({
     await expect(canvas.getByText(`${themesFolder}\\my-theme.json`)).toBeVisible();
     const [made] = (loaded.queryClient as QueryClient).getQueryData(ownThemesQuery.queryKey)!;
     await expect(made?.theme).toMatchObject({
-      roundness: 10,
+      roundness: 6,
+      density: "roomy",
       fonts: { page: "Literata" },
-      light: { page: "#f6efe0", text: "#43372a" },
+      light: { page: "#ffffff", text: "#37352f" },
     });
   },
 });

@@ -157,8 +157,8 @@ const wearing = (id: string) => ({
   },
 });
 
-/** Warm and soft, with a serif for Pages. */
-export const Sepia = meta.story(wearing("sepia"));
+/** Greys, code too, in a mono font and compact rows; only states and diffs have a colour. */
+export const Mono = meta.story(wearing("mono"));
 
-/** Black and white, square, with strong lines and no shadows. */
-export const Contrast = meta.story(wearing("contrast"));
+/** Neutral greys and roomy rows, with a serif for Pages. */
+export const Paper = meta.story(wearing("paper"));

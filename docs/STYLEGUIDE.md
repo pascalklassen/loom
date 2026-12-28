@@ -75,7 +75,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 ## Type
 
 Inter for the interface, JetBrains Mono for code and paths, Literata for Pages in
-the Sepia Theme, all bundled. The body is 14 px. A Theme can set its size; every
+the Paper Theme, all bundled. The body is 14 px. A Theme can set its size; every
 step follows in proportion.
 
 | Step | For |
@@ -122,7 +122,7 @@ written as a value, and a `dark:` class.
 ### Themes
 
 Loom ships three (`packages/ui/src/themes`), in the format a person's own has
-(`docs/adr/0006-a-theme-is-values-not-css.md`): Loom, Sepia and Contrast. A
+(`docs/adr/0006-a-theme-is-values-not-css.md`): Loom, Mono and Paper. A
 side that sets its page or text has its other neutral colours mixed from the
 two (`packages/ui/src/lib/theme.ts`). Every story is in Loom's own;
 `theme-overview.stories.tsx` has one picture of each of the others.

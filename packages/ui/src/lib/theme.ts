@@ -6,9 +6,9 @@
 // for that one; theme.test.ts beside it holds the two equal.
 
 import { readTheme, type NewTheme, type ThemeFile, type ThemeSide } from "@loom/contract";
-import contrast from "../themes/contrast.json";
 import loom from "../themes/loom.json";
-import sepia from "../themes/sepia.json";
+import mono from "../themes/mono.json";
+import paper from "../themes/paper.json";
 import { atStrength, mix, translucent } from "./colour.ts";
 
 export type Side = "light" | "dark";
@@ -312,8 +312,8 @@ export const loomTheme = resolveTheme(readTheme(loom).theme);
 /** The themes Loom ships, by the id the `theme` setting keeps, in the order Settings lists them. */
 export const shippedThemes: Record<string, Theme> = {
   loom: loomTheme,
-  sepia: resolveTheme(readTheme(sepia).theme),
-  contrast: resolveTheme(readTheme(contrast).theme),
+  mono: resolveTheme(readTheme(mono).theme),
+  paper: resolveTheme(readTheme(paper).theme),
 };
 
 /**

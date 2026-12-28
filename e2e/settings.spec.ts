@@ -46,9 +46,22 @@ test("changing the appearance in one client changes it in the other", async ({ a
 });
 
 test("changing the theme in one client changes it in the other, in both appearances", async ({
-  app,
-  window,
+  userData,
 }) => {
+  // As far from Loom's own as a file can be, in a home of the test's.
+  const home = join(userData, "home");
+  const themes = join(home, "loom", "themes");
+  mkdirSync(themes, { recursive: true });
+  const strong = {
+    name: "Strong",
+    roundness: 0,
+    shadows: 0,
+    light: { page: "#fffbe6", text: "#000000", line: "#000000" },
+    dark: { page: "#000000", text: "#ffffff", line: "#ffffff" },
+  };
+  writeFileSync(join(themes, "strong.json"), JSON.stringify(strong));
+  const app = await launchApp(userData, { env: { HOME: home, USERPROFILE: home } });
+  const window = await desktopWindow(app);
   const { browser, tab } = await openBrowserTab(app);
   try {
     await openSettings(window);
@@ -58,18 +71,19 @@ test("changing the theme in one client changes it in the other, in both appearan
       ["Dark", "dark"],
     ] as const) {
       await appearance(window, name).click();
-      await themeChoice(window, "Contrast").click();
-      const contrast = side === "dark" ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)";
+      await themeChoice(window, "Strong").click();
+      const background = side === "dark" ? "rgb(0, 0, 0)" : "rgb(255, 251, 230)";
       for (const page of [window, tab]) {
-        await expect(page.locator("body")).toHaveCSS("background-color", contrast);
-        await expect(themeChoice(page, "Contrast")).toHaveCSS("border-radius", "0px");
-        await expect(themeChoice(page, "Contrast")).toHaveAttribute("aria-pressed", "true");
+        await expect(page.locator("body")).toHaveCSS("background-color", background);
+        await expect(themeChoice(page, "Strong")).toHaveCSS("border-radius", "0px");
+        await expect(themeChoice(page, "Strong")).toHaveAttribute("aria-pressed", "true");
       }
       await themeChoice(tab, "Loom").click();
       await expect(themeChoice(window, "Loom")).toHaveCSS("border-radius", "8px");
     }
   } finally {
     await browser.close();
+    await app.close();
   }
 });
 
@@ -78,11 +92,11 @@ test("a reload shows the chosen side and theme from the first paint, before the 
 }) => {
   await openSettings(ui);
   // Each side once, so one of them is not the system's.
-  for (const [theme, name, side, page] of [
-    ["Loom", "Dark", "dark", "rgb(25, 25, 25)"],
-    ["Loom", "Light", "light", "rgb(255, 255, 255)"],
-    ["Sepia", "Light", "light", "rgb(246, 239, 224)"],
-    ["Sepia", "Dark", "dark", "rgb(33, 28, 22)"],
+  for (const [theme, name, side, page, text] of [
+    ["Loom", "Dark", "dark", "rgb(25, 25, 25)", "rgb(217, 216, 213)"],
+    ["Loom", "Light", "light", "rgb(255, 255, 255)", "rgb(56, 55, 52)"],
+    ["Mono", "Light", "light", "rgb(255, 255, 255)", "rgb(42, 42, 42)"],
+    ["Mono", "Dark", "dark", "rgb(16, 16, 16)", "rgb(201, 201, 201)"],
   ] as const) {
     await themeChoice(ui, theme).click();
     await appearance(ui, name).click();
@@ -94,6 +108,7 @@ test("a reload shows the chosen side and theme from the first paint, before the 
     await expect(ui.locator("#root")).toBeEmpty();
     await expect(html(ui)).toHaveClass(side);
     await expect(ui.locator("body")).toHaveCSS("background-color", page);
+    await expect(ui.locator("body")).toHaveCSS("color", text);
     await ui.unroute("**/assets/*.js");
     await ui.reload();
     await expect(settingsHeading(ui)).toBeVisible();
@@ -112,7 +127,7 @@ test("a theme of one's own: made in Settings, changed in its file, and kept when
   try {
     await openSettings(window);
     await appearance(window, "Light").click();
-    await themeChoice(window, "Sepia").click();
+    await themeChoice(window, "Paper").click();
     await window.getByRole("button", { name: "New theme" }).click();
     await expect(themeChoice(window, "My theme")).toHaveAttribute("aria-pressed", "true");
     const path = join(home, "loom", "themes", "my-theme.json");
@@ -134,10 +149,7 @@ test("a theme of one's own: made in Settings, changed in its file, and kept when
     await tab.reload();
     await topBar(tab).waitFor();
 
-    writeFileSync(
-      path,
-      JSON.stringify(theme, null, 2).replace('"density": "normal",', '"density"'),
-    );
+    writeFileSync(path, JSON.stringify(theme, null, 2).replace('"density": "roomy",', '"density"'));
     for (const page of [window, tab]) {
       await expect(page.getByText(/Can't read my-theme\.json, line 6\./)).toBeVisible();
       await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 240, 255)");
@@ -167,7 +179,7 @@ test("the appearance, the theme, a shortcut and the Project order survive a rest
 
   await openSettings(window);
   await appearance(window, "Dark").click();
-  await themeChoice(window, "Sepia").click();
+  await themeChoice(window, "Mono").click();
   await window.getByRole("button", { name: "Change the shortcut for Go to Settings" }).click();
   await window.keyboard.press(`${mod}+Shift+S`);
   await expect(window.getByTestId("shortcut-go.settings")).toHaveText(
@@ -179,7 +191,7 @@ test("the appearance, the theme, a shortcut and the Project order survive a rest
   try {
     const again = await desktopWindow(second);
     await expect(html(again)).toHaveClass(/\bdark\b/);
-    await expect(again.locator("body")).toHaveCSS("background-color", "rgb(33, 28, 22)");
+    await expect(again.locator("body")).toHaveCSS("background-color", "rgb(16, 16, 16)");
     await expect(await treeProjects(again)).toHaveText([/^newer/, /^older/]);
     await expect.poll(() => again.evaluate("document.hasFocus()")).toBe(true);
     // The look is drawn from a local hint before the settings arrive, so the

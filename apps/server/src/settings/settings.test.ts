@@ -24,11 +24,11 @@ test("a new database reads as the defaults", () => {
 test("an update is stored, survives reopening, and leaves other settings alone", () => {
   const store = new SettingsStore(stores.db);
   store.update({ keybindings: { "palette.toggle": ["Mod+P"] } });
-  const after = store.update({ appearance: "dark", theme: "sepia" });
+  const after = store.update({ appearance: "dark", theme: "mono" });
   expect(after).toEqual({
     ...defaultSettings,
     appearance: "dark",
-    theme: "sepia",
+    theme: "mono",
     keybindings: { "palette.toggle": ["Mod+P"] },
   });
 
@@ -45,7 +45,7 @@ test("favourites keep the order they were added in, and one of a kind this build
 
 test("a stored value this build can't read counts as the default, and unknown keys are ignored", () => {
   stores.db.write((tx) => {
-    tx.run("INSERT INTO settings (key, value) VALUES ('appearance', '\"sepia\"')");
+    tx.run("INSERT INTO settings (key, value) VALUES ('appearance', '\"mono\"')");
     tx.run("INSERT INTO settings (key, value) VALUES ('projectOrder', 'not json')");
     tx.run("INSERT INTO settings (key, value) VALUES ('fromTheFuture', '1')");
   });

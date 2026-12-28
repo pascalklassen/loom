@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Session } from "@loom/contract";
 import { applyTheme } from "@loom/ui/lib/document-theme";
-import { loomTheme, shippedThemes } from "@loom/ui/lib/theme";
+import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
 import { Minus, Square, X } from "lucide-react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
@@ -224,7 +224,12 @@ export const InTheDesktopWindow = meta.story({
       }),
     );
     // Another theme colours them too.
-    applyTheme(shippedThemes["sepia"]!);
+    applyTheme(
+      resolveTheme({
+        light: { page: "#f6efe0", text: "#43372a" },
+        dark: { page: "#211c16", text: "#ddd0ba" },
+      }),
+    );
     try {
       await waitFor(() =>
         expect(titleBar.setLook).toHaveBeenLastCalledWith({

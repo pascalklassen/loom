@@ -1,6 +1,8 @@
 // Settings journeys: settings live on the server, so a change in one client
 // shows in the other, and everything survives a restart.
 
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import {
   addProject,
@@ -14,6 +16,7 @@ import {
   sidebar,
   test,
   themeChoice,
+  topBar,
 } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
@@ -94,6 +97,59 @@ test("a reload shows the chosen side and theme from the first paint, before the 
     await ui.unroute("**/assets/*.js");
     await ui.reload();
     await expect(settingsHeading(ui)).toBeVisible();
+  }
+});
+
+test("a theme of one's own: made in Settings, changed in its file, and kept when that breaks", async ({
+  userData,
+}) => {
+  // Its file goes into a home of the test's, not into the person's.
+  const home = join(userData, "home");
+  mkdirSync(home);
+  const app = await launchApp(userData, { env: { HOME: home, USERPROFILE: home } });
+  const window = await desktopWindow(app);
+  const { browser, tab } = await openBrowserTab(app);
+  try {
+    await openSettings(window);
+    await appearance(window, "Light").click();
+    await themeChoice(window, "Sepia").click();
+    await window.getByRole("button", { name: "New theme" }).click();
+    await expect(themeChoice(window, "My theme")).toHaveAttribute("aria-pressed", "true");
+    const path = join(home, "loom", "themes", "my-theme.json");
+    await expect(window.getByText(path)).toBeVisible();
+
+    const theme = JSON.parse(readFileSync(path, "utf8"));
+    theme.light.page = "#e0f0ff";
+    writeFileSync(path, JSON.stringify(theme, null, 2));
+    for (const page of [window, tab]) {
+      await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 240, 255)");
+    }
+
+    // A reload shows it from the first paint, and it stays once the app has loaded.
+    await tab.route("**/assets/*.js", (route) => route.abort());
+    await tab.reload();
+    await expect(tab.locator("#root")).toBeEmpty();
+    await expect(tab.locator("body")).toHaveCSS("background-color", "rgb(224, 240, 255)");
+    await tab.unroute("**/assets/*.js");
+    await tab.reload();
+    await topBar(tab).waitFor();
+
+    writeFileSync(
+      path,
+      JSON.stringify(theme, null, 2).replace('"density": "normal",', '"density"'),
+    );
+    for (const page of [window, tab]) {
+      await expect(page.getByText(/Can't read my-theme\.json, line 6\./)).toBeVisible();
+      await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 240, 255)");
+    }
+    await expect(window.getByText(/Can't read it, line 6\./)).toBeVisible();
+    writeFileSync(path, JSON.stringify(theme, null, 2));
+    for (const page of [window, tab]) {
+      await expect(page.getByText(/Can't read/)).toHaveCount(0);
+    }
+  } finally {
+    await browser.close();
+    await app.close();
   }
 });
 

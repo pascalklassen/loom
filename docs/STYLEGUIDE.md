@@ -127,6 +127,12 @@ side that sets its page or text has its other neutral colours mixed from the
 two (`packages/ui/src/lib/theme.ts`). Every story is in Loom's own;
 `theme-overview.stories.tsx` has one picture of each of the others.
 
+The person's own are files in `<home>/loom/themes`, which the server reads as
+they are saved (`apps/server/src/themes`). Loom shows one as it is written;
+Settings lists what it couldn't take, and each text that misses AA
+(`packages/ui/src/lib/contrast.ts`, which holds the token test's pairs too). So
+a new token that text is set on, or in, belongs in there, with its words.
+
 ## Feedback timing
 
 Match feedback to how long the wait is likely to be.

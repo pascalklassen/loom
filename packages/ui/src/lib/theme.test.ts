@@ -242,7 +242,7 @@ describe("what is hard to read", () => {
   test("one that passes on the page but not on a row there is named for the row", () => {
     // #767676 on white is WCAG's own 4.54.
     expect(words({ light: { link: "#767676", sidebar: "#ffffff", fill: "#ffffff" } })).toContain(
-      "Links on a row under the pointer on the page: 4.0",
+      "Links on a row under the pointer: 4.0",
     );
   });
 

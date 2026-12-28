@@ -1,34 +1,200 @@
-// Settings → Theme: the ones Loom ships, side by side.
+// Settings → Theme: the ones Loom ships and the person's own, side by side.
+// Under them, where the person's own files are and what is wrong in them.
 
 import { Button } from "@loom/ui/components/button";
-import { shippedThemes } from "@loom/ui/lib/theme";
+import { toast } from "@loom/ui/components/sonner";
+import { hardToRead, readable } from "@loom/ui/lib/contrast";
+import { newThemeFrom, shippedThemes } from "@loom/ui/lib/theme";
+import { isOwnThemeId, type OwnTheme } from "@loom/contract";
+import { useMutation } from "@tanstack/react-query";
+import { Copy, TriangleAlert } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { Code, CodeSpans } from "../code/code-spans.tsx";
+import { orpc } from "../rpc/client.ts";
+import { copyText } from "../shell/copy-text.ts";
 import { themeOf } from "./look.ts";
+import { insteadOf, useOwnThemes } from "./own-themes.ts";
 import { Section } from "./section.tsx";
 import { useSaveSettings, useSettings } from "./settings-query.ts";
 
 export function ThemeSection() {
-  const settings = useSettings();
+  const picked = useSettings()?.theme;
+  const own = useOwnThemes();
   const save = useSaveSettings();
-  const chosen = settings && themeOf(settings.theme);
+  const files = (own ?? []).toSorted((a, b) => a.name.localeCompare(b.name));
+  // Its file is gone; it stays the one that is picked until another is.
+  const gone =
+    picked !== undefined && own && isOwnThemeId(picked) && !own.some(({ id }) => id === picked)
+      ? picked
+      : null;
+  const choices = [
+    ...Object.entries(shippedThemes).map(([id, { name }]) => ({ id, name })),
+    ...files.map(({ id, name }) => ({ id, name })),
+    ...(gone ? [{ id: gone, name: gone.replace(/\.json$/, "") }] : []),
+  ];
+  const listed = files.filter((file) => file.id === picked || hasTrouble(file));
   return (
     <Section
       id="theme"
       title="Theme"
       note="Colours, corners and fonts, the code editor's too. Each has a light and a dark side."
+      action={<NewThemeButton />}
     >
       <div role="group" aria-labelledby="theme-label" className="flex flex-wrap gap-1">
-        {Object.entries(shippedThemes).map(([id, theme]) => (
+        {choices.map(({ id, name }) => (
           <Button
             key={id}
             size="sm"
             variant="choice"
-            aria-pressed={theme === chosen}
+            className="max-w-full"
+            aria-pressed={id === picked}
             onClick={() => save({ theme: id })}
           >
-            {theme.name}
+            <span className="truncate">{name}</span>
           </Button>
         ))}
       </div>
+      {(gone !== null || listed.length > 0) && (
+        <ul aria-label="Your themes" className="flex flex-col divide-y rounded-xl shadow-card">
+          {gone && (
+            <li className="px-4 py-3">
+              <Trouble>
+                <Code>{gone}</Code> is gone. {insteadOf(undefined)}
+              </Trouble>
+            </li>
+          )}
+          {listed.map((file) => (
+            <OwnThemeRow key={file.id} own={file} />
+          ))}
+        </ul>
+      )}
     </Section>
+  );
+}
+
+/** Writes a file that starts from the theme that shows, and switches to it. */
+function NewThemeButton() {
+  const picked = useSettings()?.theme ?? "";
+  const file = useOwnThemes()?.find(({ id }) => id === picked)?.theme;
+  // The server switches to it, so it shows here as it does in every other Loom.
+  const create = useMutation({
+    ...orpc.theme.create.mutationOptions(),
+    onError: (error) => toast.error(`Couldn't make a theme: ${error.message}`),
+  });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={create.isPending}
+      onClick={() => create.mutate(newThemeFrom(themeOf(picked, file)))}
+    >
+      New theme
+    </Button>
+  );
+}
+
+const sides = ["light", "dark"] as const;
+
+/** What reads badly in a theme, on each side. */
+const hardIn = ({ id, theme }: OwnTheme) =>
+  theme === null
+    ? []
+    : sides
+        .map((side) => ({ side, pairs: hardToRead(themeOf(id, theme), side) }))
+        .filter(({ pairs }) => pairs.length > 0);
+
+const hasTrouble = (own: OwnTheme) =>
+  own.broken !== null || own.problems.length > 0 || hardIn(own).length > 0;
+
+/** A theme of the person's own: where its file is, and each problem until it is fixed. */
+function OwnThemeRow({ own }: { own: OwnTheme }) {
+  const { name, path, broken, problems } = own;
+  return (
+    <li className="flex flex-col gap-3 px-4 py-3">
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="text-row font-medium wrap-anywhere">{name}</h3>
+          <p className="font-mono text-2xs break-all text-muted-foreground">{path}</p>
+          <p className="text-row text-muted-foreground">
+            Change this file in any editor. Every open Loom follows when you save it.
+          </p>
+        </div>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={`Copy the path of ${name}`}
+          title="Copy path"
+          onClick={() => copyText(path, "Path")}
+        >
+          <Copy />
+        </Button>
+      </div>
+      {broken && (
+        <Trouble>
+          Can't read it{broken.line === null ? "" : `, line ${broken.line}`}.{" "}
+          <CodeSpans text={broken.message} /> {insteadOf(own)}
+        </Trouble>
+      )}
+      {problems.length > 0 && (
+        <Lines
+          title="Values that fall back"
+          lines={problems.map(({ at, message }) => (
+            <>
+              <span className="font-mono wrap-anywhere">{at}</span>: <CodeSpans text={message} />
+            </>
+          ))}
+        />
+      )}
+      {hardIn(own).map(({ side, pairs }) => (
+        <Lines
+          key={side}
+          title={`Hard to read in ${side}`}
+          lines={pairs.map(({ what, ratio }) => `${what}: ${ratio}:1, below ${readable}:1`)}
+        />
+      ))}
+    </li>
+  );
+}
+
+function Trouble({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 text-row">
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+    </p>
+  );
+}
+
+const linesAtFirst = 6;
+
+/** Problems of one kind, the first few until asked for all. */
+function Lines({ title, lines }: { title: string; lines: ReactNode[] }) {
+  const titleId = useId();
+  const [all, setAll] = useState(false);
+  const shown = all ? lines : lines.slice(0, linesAtFirst);
+  return (
+    <div className="flex flex-col gap-1">
+      <h4 id={titleId} className="flex items-center gap-2 text-row">
+        <TriangleAlert aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {title}
+      </h4>
+      <ul aria-labelledby={titleId} className="flex flex-col gap-1 pl-6">
+        {shown.map((line, index) => (
+          <li key={index} className="text-row text-muted-foreground">
+            {line}
+          </li>
+        ))}
+      </ul>
+      {lines.length > shown.length && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-3.5 self-start touch:ml-2.5"
+          onClick={() => setAll(true)}
+        >
+          Show {lines.length - shown.length} more
+        </Button>
+      )}
+    </div>
   );
 }

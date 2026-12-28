@@ -148,12 +148,6 @@ const rowWords: Record<string, string> = {
   chosen: "a chosen row",
   chip: "a chip",
 };
-/** Where a row lies. */
-const placeWords: Record<string, string> = {
-  background: "on the page",
-  popover: "in menus and dialogs",
-  sidebar: "in the sidebar",
-};
 const roleWords: Record<(typeof textRoles)[number], string> = {
   foreground: "Code",
   comment: "Comments in code",
@@ -185,7 +179,7 @@ export interface HardToRead {
   ratio: string;
 }
 
-/** The pairs of a side that miss AA, in words. One on a row counts once, by what lies under the row. */
+/** The pairs of a side that miss AA, in words. A row counts once, wherever it reads worst. */
 export function hardToRead(theme: Theme, side: Side): HardToRead[] {
   const { tokens, code } = theme[side];
   const missed = textPairs(new Map(Object.entries(tokens))).filter(({ ratio }) => ratio < readable);
@@ -193,7 +187,7 @@ export function hardToRead(theme: Theme, side: Side): HardToRead[] {
   const words = missed
     .filter(({ text, on, row }) => !row || !direct.has(`${text} ${on}`))
     .map(({ text, on, row, ratio }) => ({
-      what: `${textWords[text] ?? text} on ${row ? `${rowWords[row]!} ${placeWords[on]!}` : (surfaceWords[on] ?? "a Project’s mark")}`,
+      what: `${textWords[text] ?? text} on ${row ? rowWords[row]! : (surfaceWords[on] ?? "a Project’s mark")}`,
       ratio,
     }));
   const inCode = codePairs(tokens["sidebar"]!, code)

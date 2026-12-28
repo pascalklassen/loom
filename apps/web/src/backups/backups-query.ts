@@ -1,11 +1,12 @@
 // How the backups are doing, live from the server: Settings shows it, and the
-// Inbox when the second copy is late.
+// Inbox when the second copy is late. And the backups themselves, for Settings.
 
 import type { BackupStatus } from "@loom/contract";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { client } from "../rpc/client.ts";
+import { client, orpc } from "../rpc/client.ts";
 
 export const backupsQuery = liveQueryOptions<BackupStatus, BackupStatus>({
   queryKey: ["backup", "status"],
@@ -17,6 +18,23 @@ export const backupsQuery = liveQueryOptions<BackupStatus, BackupStatus>({
 /** Undefined until the first snapshot. */
 export function useBackups(): BackupStatus | undefined {
   return useQuery(backupsQuery).data;
+}
+
+/** Loom's own backups, in both places. They are read again when one is made or copied. */
+export function useKeptBackups() {
+  const status = useBackups();
+  const made =
+    status && `${status.madeAt} ${status.secondCopy?.folder} ${status.secondCopy?.copiedAt}`;
+  const read = useRef(made);
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (made === undefined || made === read.current) return;
+    if (read.current !== undefined) {
+      void queryClient.invalidateQueries({ queryKey: orpc.backup.list.queryKey() });
+    }
+    read.current = made;
+  }, [made, queryClient]);
+  return useQuery(orpc.backup.list.queryOptions());
 }
 
 /** The second copy when it is late enough for the Inbox: for how many days, and why. */

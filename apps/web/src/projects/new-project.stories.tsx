@@ -4,6 +4,8 @@ import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { garden, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { sampleBackups, sampleKeptBackups } from "../../.storybook/story-data.ts";
+import { backupsQuery } from "../backups/backups-query.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { host } from "../host.ts";
@@ -92,6 +94,37 @@ export const AnEmptyLoom = meta.story({
     await expect(main.getByRole("button", { name: "Create Project" })).toBeDisabled();
     // There is nothing yet to chat about or to change.
     await expect(main.getAllByRole("textbox")).toHaveLength(1);
+  },
+});
+
+/** Who used Loom before starts from a backup: a dialog asks for its folder. */
+export const AnEmptyLoomFromABackup = meta.story({
+  ...appAt("/"),
+  beforeEach: [
+    empty,
+    seeded((queryClient: QueryClient) => {
+      queryClient.setMutationDefaults(orpc.backup.look.mutationKey(), {
+        mutationFn: async (input: unknown) => ({
+          folder: (input as { folder: string }).folder,
+          backups: sampleKeptBackups
+            .slice(1, 4)
+            .map(({ name, madeAt, size }) => ({ name, madeAt, size })),
+        }),
+      });
+      queryClient.setQueryData(backupsQuery.queryKey, { ...sampleBackups, secondCopy: null });
+    }),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const main = await mainOf(canvas);
+    await expect(await main.findByText(/^Used Loom before\?/)).toBeVisible();
+    await userEvent.click(main.getByRole("button", { name: "Restore a backup" }));
+    const dialog = within(await body().findByRole("dialog"));
+    await userEvent.type(
+      dialog.getByRole("textbox", { name: "Folder with backups" }),
+      "/media/ada/disk/loom{Enter}",
+    );
+    const list = await dialog.findByRole("list", { name: "Backups" });
+    await expect(within(list).getAllByRole("listitem")).toHaveLength(3);
   },
 });
 

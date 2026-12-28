@@ -38,9 +38,8 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-2.5 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
         sm: "h-7 gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-3.5 touch:text-row [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
-        // The composer's Send (apps/web/src/chats/composer.tsx): round, as the
-        // message box above it is.
-        send: "h-7 gap-1 rounded-full px-3 text-xs touch:px-4 touch:text-row [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
+        // The message box's Send and Stop (apps/web/src/chats/composer.tsx): round.
+        send: "size-8 rounded-full touch:size-11",
         // The phone's panel switcher: a thumb's height under a mouse too.
         switcher:
           "h-14 min-w-0 gap-1 rounded-none px-0.5 text-2xs font-normal [&_svg:not([class*='size-'])]:size-5",

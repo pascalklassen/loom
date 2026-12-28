@@ -22,11 +22,6 @@ export const Default = meta.story({
   },
 });
 
-/** The chat's message box: rounder than any other field, in the chat's type. */
-export const Message = meta.story({
-  args: { variant: "message", defaultValue: "Make the checkout faster" },
-});
-
 export const Invalid = meta.story({
   args: { "aria-invalid": true, defaultValue: "wip" },
 });

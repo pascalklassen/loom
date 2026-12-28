@@ -42,8 +42,8 @@ import { Textarea } from "./textarea.tsx";
 // at the phone's or the tablet's viewport is drawn under touch, and its test
 // fails on any control under 44 px (apps/web/.storybook/touch-targets.ts).
 
-const textSizes = ["xs", "sm", "send", "default", "lg"] as const;
-const iconSizes = ["icon-xs", "icon-sm", "icon", "icon-lg"] as const;
+const textSizes = ["xs", "sm", "default", "lg"] as const;
+const iconSizes = ["icon-xs", "icon-sm", "icon", "icon-lg", "send"] as const;
 const groupSizes = ["xs", "sm", "icon-xs", "icon-sm"] as const;
 
 /** Every control of the kit that is on the page itself, in every size. */
@@ -150,13 +150,13 @@ export const WithAMouse = meta.story({
     ).toEqual([
       ["xs", 24],
       ["sm", 28],
-      ["send", 28],
       ["default", 32],
       ["lg", 36],
       ["icon-xs", 24],
       ["icon-sm", 28],
       ["icon", 32],
       ["icon-lg", 36],
+      ["send", 32],
     ]);
     await expect(height("textbox", "Project name")).toBe(32);
     await expect(height("switch", "Bare switch")).toBe(16);

@@ -8,9 +8,10 @@ const textareaVariants = cva(
     variants: {
       variant: {
         default: "rounded-lg px-2.5 py-2 md:text-row",
-        // The message box (apps/web/src/chats/composer.tsx): rounder than any
-        // other field, and in the type of the chat above it.
-        message: "rounded-2xl px-3.5 py-2.5 md:text-chat",
+        // The message box's field (message-box.tsx): the box is its outline, and
+        // it is in the type of the chat above it.
+        message:
+          "min-h-11 resize-none rounded-2xl border-0 px-4 pt-3 pb-1.5 focus-visible:ring-0 md:text-chat",
       },
     },
     defaultVariants: { variant: "default" },

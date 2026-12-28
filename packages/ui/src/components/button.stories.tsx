@@ -139,7 +139,7 @@ export const Disabled = meta.story({
 export const Sizes = meta.story({
   render: () => (
     <div className="flex flex-col gap-3">
-      {(["xs", "sm", "send", "default", "lg"] as const).map((size) => (
+      {(["xs", "sm", "default", "lg"] as const).map((size) => (
         <div key={size} className="flex items-center gap-2">
           <span className="w-24 text-2xs text-muted-foreground">{size}</span>
           <Button size={size} variant="outline">

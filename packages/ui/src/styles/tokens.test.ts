@@ -41,10 +41,10 @@ function coloursOf(...selectors: string[]): Map<string, string> {
 const values = { light: coloursOf(":root"), dark: coloursOf(":root", ".dark") };
 
 /** Surfaces text is set on directly, besides each surface's own `-foreground`. */
-const textSurfaces = ["background", "card", "popover", "sidebar", "chrome", "tab-strip"];
+const textSurfaces = ["background", "card", "popover", "sidebar"];
 
 /** Surfaces that hold rows, which the pointer or a choice fills with a translucent tone. */
-const rowSurfaces = ["background", "popover", "sidebar", "chrome", "tab-strip"];
+const rowSurfaces = ["background", "popover", "sidebar"];
 
 /**
  * Text tokens the kit and the workbench put on every surface: body and strong

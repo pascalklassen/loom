@@ -1,12 +1,4 @@
-import {
-  AppWindow,
-  Files,
-  GitBranch,
-  PanelLeft,
-  Plus,
-  Search as SearchIcon,
-  Trash2,
-} from "lucide-react";
+import { Columns2, Files, GitBranch, Plus, Search as SearchIcon, Trash2 } from "lucide-react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
@@ -43,12 +35,12 @@ export const Toggle = meta.story({
   args: {
     variant: "toggle",
     size: "icon-sm",
-    "aria-label": "Left area",
+    "aria-label": "Side by side",
     "aria-pressed": true,
-    children: <PanelLeft />,
+    children: <Columns2 />,
   },
   play: async ({ args, canvas, userEvent }) => {
-    const toggle = canvas.getByRole("button", { name: "Left area" });
+    const toggle = canvas.getByRole("button", { name: "Side by side" });
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(toggle);
     await expect(args.onClick).toHaveBeenCalledOnce();
@@ -76,35 +68,43 @@ export const Tab = meta.story({
   },
 });
 
-/** The phone's panel switcher: icon over label, the panel showing marked by a line on top. */
-export const Switcher = meta.story({
-  args: { variant: "switcher", size: "switcher" },
+/** Files and Changes over Code's right sidebar: the one that shows is filled. */
+export const Section = meta.story({
+  args: { variant: "section", size: "sm" },
   render: (args) => (
-    <nav aria-label="Panels" className="flex w-90 border-t bg-chrome">
+    <div role="group" aria-label="Show" className="flex w-68 gap-0.5 bg-sidebar p-2">
       {[
-        { label: "Files", icon: <Files />, current: true },
-        { label: "Changes", icon: <GitBranch />, current: false },
-        { label: "README.md", icon: <AppWindow />, current: false },
-      ].map(({ label, icon, current }) => (
-        <Button
-          key={label}
-          {...args}
-          className="flex-1"
-          aria-current={current ? "true" : undefined}
-        >
+        { label: "Files", icon: <Files />, shown: true },
+        { label: "Changes", icon: <GitBranch />, shown: false },
+      ].map(({ label, icon, shown }) => (
+        <Button key={label} {...args} aria-pressed={shown}>
           {icon}
-          <span className="max-w-full truncate">{label}</span>
+          {label}
         </Button>
       ))}
-    </nav>
+    </div>
   ),
   play: async ({ args, canvas, userEvent }) => {
-    const files = canvas.getByRole("button", { name: "Files" });
-    await expect(files).toHaveAttribute("aria-current", "true");
-    // A thumb's height: 44 px or more.
-    await expect(files.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    await expect(canvas.getByRole("button", { name: "Files" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await userEvent.click(canvas.getByRole("button", { name: "Changes" }));
     await expect(args.onClick).toHaveBeenCalledOnce();
+  },
+});
+
+/** The branch in Code's status line, which leads to Changes. */
+export const Status = meta.story({
+  args: {
+    variant: "status",
+    size: "xs",
+    children: (
+      <>
+        <GitBranch />
+        loom/crossfade
+      </>
+    ),
   },
 });
 

@@ -1,6 +1,7 @@
 ; Installer hooks: put the `loom` command's folder on the user's PATH, and take
-; it off again on uninstall. An update runs the old uninstaller first, so the
-; folder stays on PATH through it.
+; it off again on uninstall, with "Start Loom when I sign in"
+; (src/main/start-at-sign-in.ts). An update runs the old uninstaller first, so
+; both stay through it.
 
 !include WinMessages.nsh
 
@@ -18,5 +19,7 @@
 !macro customUnInstall
   ${ifNot} ${isUpdated}
     !insertmacro loomUserPath "-Remove"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Loom"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Loom"
   ${endIf}
 !macroend

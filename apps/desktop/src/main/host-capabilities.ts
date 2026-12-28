@@ -10,6 +10,7 @@ import {
   powerMonitor,
   type IpcMainInvokeEvent,
 } from "electron";
+import type { StartAtSignIn } from "./start-at-sign-in.ts";
 import { menuPointFromPage, overlayFromPage, pageDrawsTitleBar } from "./title-bar.ts";
 
 /** What the window reports as its presence. */
@@ -21,7 +22,10 @@ interface SystemPresence {
   locked: boolean;
 }
 
-export function installHostCapabilities(origin: () => string): void {
+export function installHostCapabilities(
+  origin: () => string,
+  startAtSignIn: StartAtSignIn | null,
+): void {
   ipcMain.handle("loom:pick-folder", async (event) => {
     const window = trustedWindow(event, origin());
     if (!window) throw new Error("Not available to this page");
@@ -30,6 +34,20 @@ export function installHostCapabilities(origin: () => string): void {
       properties: ["openDirectory"],
     });
     return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+
+  // "Start Loom when I sign in": null where this Loom can't offer it.
+  ipcMain.handle("loom:start-at-sign-in", (event) => {
+    if (!trustedWindow(event, origin())) throw new Error("Not available to this page");
+    return startAtSignIn?.read() ?? null;
+  });
+  ipcMain.handle("loom:set-start-at-sign-in", (event, on: unknown) => {
+    if (!trustedWindow(event, origin()) || !startAtSignIn) {
+      throw new Error("Not available to this page");
+    }
+    if (typeof on !== "boolean") throw new Error("Not a switch's state");
+    startAtSignIn.set(on);
+    return startAtSignIn.read();
   });
 
   // The title bar the page draws (title-bar.ts): the application menu opens

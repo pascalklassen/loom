@@ -6,7 +6,10 @@ import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
-import { useEffect, useImperativeHandle, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { AddList } from "./add-list.tsx";
+import { addingIn } from "./block-editing.ts";
+import { BlockGrip } from "./block-grip.tsx";
 import { editorExtensions } from "./editor-extensions.ts";
 
 export interface PageTextHandle {
@@ -49,7 +52,9 @@ export function PageText({
       scrollThreshold: 48,
       scrollMargin: 64,
       handleKeyDown: (view, event) => {
-        if (event.key !== "ArrowUp" || event.shiftKey || !onFirstLine(view)) return false;
+        if (event.key !== "ArrowUp" || event.shiftKey || event.altKey) return false;
+        // While the list of blocks is open, its keys go through it.
+        if (addingIn(view.state) || !onFirstLine(view)) return false;
         onLeave();
         return true;
       },
@@ -70,7 +75,19 @@ export function PageText({
     window.addEventListener("resize", show);
     return () => window.removeEventListener("resize", show);
   }, [editor]);
-  return <EditorContent editor={editor} />;
+  const frame = useRef<HTMLDivElement>(null);
+  return (
+    // As wide as the column with the room beside it, where the grip is.
+    <div ref={frame} className="relative sm:-mx-14 sm:px-14">
+      <EditorContent editor={editor} />
+      {!readOnly && (
+        <>
+          <AddList editor={editor} frame={frame} />
+          <BlockGrip editor={editor} frame={frame} />
+        </>
+      )}
+    </div>
+  );
 }
 
 /** Whether the caret is in the first line of the text. */

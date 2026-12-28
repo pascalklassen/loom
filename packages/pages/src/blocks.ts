@@ -6,8 +6,10 @@
 // (format.ts).
 
 import { mergeAttributes, type Extensions } from "@tiptap/core";
+import { Blockquote } from "@tiptap/extension-blockquote";
 import { Document } from "@tiptap/extension-document";
 import { Heading } from "@tiptap/extension-heading";
+import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
 import { BulletList, ListItem, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Text } from "@tiptap/extension-text";
@@ -20,11 +22,16 @@ const PageHeading = Heading.extend({
   },
 }).configure({ levels: [1, 2, 3] });
 
+/** It holds lines of text alone, so that it is moved and changed as one block. */
+const Quote = Blockquote.extend({ content: "paragraph+" });
+
 export const pageBlocks: Extensions = [
   Document,
   Paragraph,
   Text,
   PageHeading,
+  Quote,
+  HorizontalRule,
   BulletList,
   OrderedList,
   ListItem,

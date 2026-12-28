@@ -102,6 +102,23 @@
   color: var(--muted-foreground);
 }
 
+/* -- a quote, and a divider: the line in the middle of the height a click finds */
+.page-text blockquote {
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid var(--strong);
+}
+.page-text blockquote > * + * {
+  margin-top: 0.5rem;
+}
+.page-text hr {
+  height: 1.5rem;
+  border: 0;
+  background-image: linear-gradient(var(--input), var(--input));
+  background-position: center;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
 /* -- the first line of a Page without text */
 .page-text > .is-editor-empty:first-child::before {
   float: left;
@@ -109,6 +126,17 @@
   color: var(--muted-foreground);
   content: attr(data-placeholder);
   pointer-events: none;
+}
+
+/*
+ * -- what is marked, or held by the grip (block-editing.ts). A block without text
+ * the caret has stopped at looks the same.
+ */
+.page-text :is([data-marked], hr.ProseMirror-selectednode) {
+  --muted-foreground: var(--foreground);
+  border-radius: var(--radius-sm);
+  background-color: var(--chosen);
+  box-shadow: 0 0 0 0.125rem var(--chosen);
 }
 
 /*

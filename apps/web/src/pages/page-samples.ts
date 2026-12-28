@@ -54,6 +54,13 @@ export const checklist = (...items: [string, boolean, ...Block[]][]): Block => (
     content: [line(words), ...inside],
   })),
 });
+export const bullets = (...items: [string, ...Block[]][]): Block => list("bulletList", ...items);
+export const numbers = (...items: [string, ...Block[]][]): Block => list("orderedList", ...items);
+export const quote = (...lines: string[]): Block => ({
+  type: "blockquote",
+  content: lines.map(line),
+});
+export const divider: Block = { type: "horizontalRule" };
 export const docOf = (...content: Block[]): PageDoc => ({ type: "doc", content });
 
 /** Every kind of block so far. */
@@ -78,6 +85,11 @@ export const everyBlock = docOf(
     ["Write with two windows open", false, checklist(["Both in the same paragraph", false])],
     ["Pull the plug, and see what is left", false],
   ),
+  quote(
+    "The palest ink is better than the best memory.",
+    "Said of notebooks, and long enough here to run on to a second line of the column it stands in.",
+  ),
+  divider,
   line("Everything is kept as it is typed."),
 );
 

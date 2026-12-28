@@ -20,6 +20,7 @@ import { useAfter } from "../use-after.ts";
 import { panelTitle, tabParams } from "../workbench/panel-kinds.ts";
 import { useFavourite } from "./favourites.ts";
 import { useCanGoForward } from "./forward.ts";
+import { useThings } from "./things.tsx";
 import { useSteps, useTrail, type Step } from "./trail.ts";
 import { useTitleBarLook } from "./title-bar.ts";
 
@@ -101,10 +102,15 @@ function LostConnection() {
   );
 }
 
-/** Makes what shows a favourite, or no longer one; not on a page of Loom's own. */
+/**
+ * Makes what shows a favourite, or no longer one; not on a page of Loom's own,
+ * nor where nothing is.
+ */
 function FavouriteStar() {
-  const favourite = useFavourite(useTrail().at(-1));
-  if (!favourite) return null;
+  const place = useTrail().at(-1) ?? "";
+  const thing = useThings()(place);
+  const favourite = useFavourite(place);
+  if (!thing || !favourite) return null;
   return (
     <Button
       variant="ghost"

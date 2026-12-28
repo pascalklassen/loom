@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { AddressInfo } from "node:net";
 import { hostname } from "node:os";
 import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
@@ -17,14 +17,17 @@ import {
   imageRoute,
   midTurn,
   publicOriginProblem,
+  serverFileName,
   workspaceStateFacts,
   type Project,
 } from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
+import { backupFilePatterns } from "./backups/backup-files.ts";
+import { backupsDir } from "./backups/backup-store.ts";
 import { Backups, backUpBeforeUpdate } from "./backups/backups.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
-import { openStores } from "./db/stores.ts";
+import { databaseFile, openStores } from "./db/stores.ts";
 import { deviceNameFrom } from "./devices/device-name.ts";
 import { Devices } from "./devices/devices.ts";
 import { Notifier } from "./notifications/notifier.ts";
@@ -32,6 +35,7 @@ import { Presence } from "./notifications/presence.ts";
 import { loadVapidKeys } from "./notifications/vapid.ts";
 import { acceptableEndpoint, sendPush } from "./notifications/web-push.ts";
 import { guards, type GuardEnv } from "./guards.ts";
+import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
 import { Sessions } from "./sessions/sessions.ts";
@@ -181,7 +185,9 @@ async function startClaimed(
     storedPublicOrigins: () => settings.read().publicOrigins,
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
-  const agent = createAgentAdapter(options.agent ?? "claude");
+  const agent = createAgentAdapter(options.agent ?? "claude", () =>
+    ownFiles(options.dataDir, backups.folder),
+  );
   const sessions = new Sessions({ db: stores.db, projects, adapter: agent, now });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });
   const sources = new CreateFromSearch({
@@ -391,6 +397,18 @@ async function startClaimed(
       await claim.release();
     },
   };
+}
+
+/**
+ * What no agent may open, so that it sees only its own Project's Pages
+ * (docs/adr/0007-agents-see-one-project.md): the database, the owner's
+ * credential, and the backups in both places.
+ */
+function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
+  return [
+    { folder: resolve(dataDir), files: [`${databaseFile}*`, serverFileName, `${backupsDir}/**`] },
+    ...(secondCopy ? [{ folder: secondCopy, files: backupFilePatterns }] : []),
+  ];
 }
 
 /** The data folder's record of the port a `--port 0` server last listened on. */

@@ -7,10 +7,12 @@
 //   --version                prints FAKE_CLAUDE_VERSION, or 2.1.336
 //   --session-id, --resume   the conversation's id
 //   --permission-mode        default, acceptEdits, bypassPermissions, …
-//   --settings               a JSON object, for its permission rules and folders
+//   --settings               a JSON object, for its permission rules and folders;
+//                            an apply_flag_settings request replaces them
 //
 // Its permissions behave as CLI 2.1.358's do, as recorded: what it suggests for
-// each kind of tool, and that a rule for `localSettings` is written to
+// each kind of tool, that a deny rule for a path holds in every mode and for a
+// command that names the file, and that a rule for `localSettings` is written to
 // .claude/settings.local.json, where every later session reads it.
 
 import { randomUUID } from "node:crypto";
@@ -49,6 +51,8 @@ let mode = flag("--permission-mode") ?? "default";
 /** Allow rules, as settings write them: `Tool` or `Tool(content)`. */
 const rules = new Set<string>();
 const folders = new Set([process.cwd()]);
+/** Deny rules for paths, as patterns the whole path fits. */
+let denied: RegExp[] = [];
 const queue: string[] = [];
 const permissionWaiters = new Map<string, (reply: PermissionReply) => void>();
 let turn: AbortController | null = null;
@@ -56,7 +60,7 @@ let draining = false;
 let initSent = false;
 
 interface PermissionSettings {
-  permissions?: { allow?: string[]; additionalDirectories?: string[] };
+  permissions?: { allow?: string[]; deny?: string[]; additionalDirectories?: string[] };
 }
 
 const localSettings = resolvePath(".claude", "settings.local.json");
@@ -69,12 +73,44 @@ function readLocalSettings(): PermissionSettings {
   }
 }
 
-for (const settings of [
-  readLocalSettings(),
-  JSON.parse(flag("--settings") ?? "{}") as PermissionSettings,
-]) {
+const flagSettings = JSON.parse(flag("--settings") ?? "{}") as PermissionSettings;
+denied = deniedBy(flagSettings);
+for (const settings of [readLocalSettings(), flagSettings]) {
   for (const rule of settings.permissions?.allow ?? []) rules.add(rule);
   for (const folder of settings.permissions?.additionalDirectories ?? []) folders.add(folder);
+}
+
+/** `Read(//folder/loom.db*)` and `Edit(…)`, of an absolute path only. */
+function deniedBy({ permissions }: PermissionSettings): RegExp[] {
+  return (permissions?.deny ?? []).flatMap((rule) => {
+    const [, content] = /^(?:Read|Edit)\(\/(\/.*)\)$/.exec(rule) ?? [];
+    if (content === undefined) return [];
+    const wild = { "**": ".*", "*": "[^/]*", "?": "[^/]" } as Record<string, string>;
+    const pattern = content
+      .replace(/\\([\\()])/g, "$1")
+      .replace(/\*\*|[*?]|[\\^$.|+()[\]{}]/g, (sign) => wild[sign] ?? `\\${sign}`);
+    return [new RegExp(`^${pattern}$`, process.platform === "win32" ? "i" : "")];
+  });
+}
+
+/** As the CLI compares paths: `/c/Users` on Windows. */
+function isDenied(path: string): boolean {
+  const posix = resolvePath(path)
+    .replaceAll(sep, "/")
+    .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
+  return denied.some((pattern) => pattern.test(posix));
+}
+
+/** What the CLI says when a deny rule covers a call, or null. */
+function refusal(step: Extract<FakeStep, { kind: "tool" }>): string | null {
+  const { file_path: file, command } = step.input;
+  if (typeof file === "string" && isDenied(file)) {
+    return "File is in a directory that is denied by your permission settings.";
+  }
+  if (typeof command === "string" && command.split(" ").some(isDenied)) {
+    return `Permission to use ${step.name} with command ${command} has been denied.`;
+  }
+  return null;
 }
 
 const write = (frame: Frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
@@ -108,6 +144,10 @@ function onControlRequest(frame: Frame): void {
       return;
     case "set_permission_mode":
       mode = String(request.mode);
+      reply(frame.request_id);
+      return;
+    case "apply_flag_settings":
+      denied = deniedBy(request.settings as PermissionSettings);
       reply(frame.request_id);
       return;
     default:
@@ -455,6 +495,8 @@ function suggestionsFor(step: Extract<FakeStep, { kind: "tool" }>): Frame[] {
 
 async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSignal): Promise<void> {
   const toolUseId = toolUse(step.name, step.input);
+  const refused = refusal(step);
+  if (refused !== null) return toolResult(toolUseId, refused, true);
   if (!step.needsApproval || isAllowed(step)) {
     return toolResult(toolUseId, step.output, false, fileResult(step));
   }

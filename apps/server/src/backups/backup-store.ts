@@ -16,6 +16,9 @@ import {
 import { readBackupState, writeBackupState, type BackupState } from "./backup-state.ts";
 import { backupsToKeep, dayOf } from "./retention.ts";
 
+/** Where they lie in the data folder. */
+export const backupsDir = "backups";
+
 export class BackupStore {
   readonly dir: string;
   #state: BackupState;
@@ -29,7 +32,7 @@ export class BackupStore {
   }
 
   static async open(dataDir: string): Promise<BackupStore> {
-    const dir = join(dataDir, "backups");
+    const dir = join(dataDir, backupsDir);
     const backups = await readBackups(dir).catch(() => []);
     return new BackupStore(dir, await readBackupState(dir), backups);
   }

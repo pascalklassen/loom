@@ -14,8 +14,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import type { BackupStatus, LiveEvent } from "@loom/contract";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { openDatabase } from "../db/database.ts";
@@ -55,8 +56,11 @@ function folder(name: string): string {
   return path;
 }
 
-async function start(clock: Date, where = dataDir): Promise<[SpawnedServer, WsClient["client"]]> {
-  const server = await spawnServer(["--agent", "fake"], { dataDir: where, clock });
+async function start(
+  clock: Date,
+  { where = dataDir, args = ["--agent", "fake"], env = {} as Record<string, string> } = {},
+): Promise<[SpawnedServer, WsClient["client"]]> {
+  const server = await spawnServer(args, { dataDir: where, clock, env });
   undo.push(() => server.stop());
   const { client, close } = await connectClient(server);
   undo.push(close);
@@ -124,7 +128,7 @@ test("a backup put in the place of loom.db brings back all that went in", async 
   const newest = backupsIn(beside()).at(-1)!;
   copyFileSync(join(beside(), newest), join(restored, "loom.db"));
   await server.stop();
-  const [, again] = await start(day(12, 2), restored);
+  const [, again] = await start(day(12, 2), { where: restored });
   expect(await everything(again)).toEqual(wentIn);
   expect(wentIn.chats[0]).toMatchObject({
     entries: expect.arrayContaining([
@@ -392,3 +396,51 @@ test("every client sees a backup being made, and then its copy", async () => {
   await watching;
   expect(seen).toEqual([null, "making", null, "copying", null]);
 });
+
+/** A folder with a `claude` in it that is the stand-in CLI. */
+function standInClaude(): string {
+  const bin = folder("bin");
+  const script = fileURLToPath(
+    new URL("../agents/claude/testing/fake-claude.mjs", import.meta.url),
+  );
+  const run = `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`;
+  writeFileSync(join(bin, "claude"), run, { mode: 0o755 });
+  return bin;
+}
+
+// Windows finds only a real program on PATH, and the stand-in is a script.
+test.skipIf(process.platform === "win32")(
+  "an agent can't open the database, its secret or a backup, in either place, whatever its mode",
+  async () => {
+    const repo = await makeRepo("curious");
+    undo.push(() => rmSync(dirname(repo), { recursive: true, force: true }));
+    const [, client] = await start(day(12, 1), {
+      args: ["--agent", "claude"],
+      // Without a login shell, whose own `claude` would come first.
+      env: { PATH: [standInClaude(), process.env.PATH].join(delimiter), SHELL: "/bin/false" },
+    });
+    const picked = folder("other-disk");
+    await client.backup.pickFolder({ folder: picked });
+    const [name] = backupsIn(picked);
+    const project = await client.project.add({ path: repo });
+    const reading = async (path: string) => {
+      const { id } = await client.session.create({
+        projectId: project.id,
+        text: `shell cat ${path}`,
+        permissionMode: "full-access",
+      });
+      const result = async () => {
+        const { entries } = await snapshot(client.session.subscribe({ sessionId: id }));
+        return entries.map(({ event }) => event).find((event) => event.type === "tool-result");
+      };
+      await expect.poll(result, { timeout: 10_000 }).toBeDefined();
+      return (await result())!.isError ? "refused" : "read";
+    };
+    expect(await reading(join(dataDir, "loom.db"))).toBe("refused");
+    expect(await reading(join(dataDir, "loom.db-wal"))).toBe("refused");
+    expect(await reading(join(dataDir, "server.json"))).toBe("refused");
+    expect(await reading(join(beside(), name!))).toBe("refused");
+    expect(await reading(join(picked, name!))).toBe("refused");
+    expect(await reading(join(picked, "holiday.jpg"))).toBe("read");
+  },
+);

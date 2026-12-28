@@ -35,6 +35,7 @@ import {
   type AgentOption,
   type AgentSession,
   type AnswerOutcome,
+  type OffLimits,
   type SendOutcome,
   type StartSpec,
 } from "../agent.ts";
@@ -65,6 +66,8 @@ export interface ClaudeAdapterOptions {
   graceMs?: number;
   /** Added to the CLI's cleaned environment. */
   env?: Record<string, string>;
+  /** What is closed to every Session; asked again with each message. */
+  offLimits?: () => readonly OffLimits[];
 }
 
 export function claudeAdapter(options: ClaudeAdapterOptions): AgentAdapter {
@@ -245,6 +248,9 @@ class ClaudeSession implements AgentSession {
   #turnEndWaiters: (() => void)[] = [];
   #pending = new Map<string, Pending>();
   readonly #rules: SessionRules;
+  readonly #offLimits: () => readonly OffLimits[];
+  /** What the CLI was last told is off limits, as JSON. */
+  #closedOff: string;
   /** The streaming message and block, which name the blocks of `assistant` messages. */
   #stream = { messageId: "", index: 0 };
 
@@ -261,6 +267,9 @@ class ClaudeSession implements AgentSession {
       nativeId,
     };
     this.#rules = rules;
+    this.#offLimits = options.offLimits ?? (() => []);
+    const offLimits = this.#offLimits();
+    this.#closedOff = JSON.stringify(offLimits);
     this.#emitEvent = emit;
     this.#mode = spec.permissionMode;
     const spawn = claudeSpawner(options.tree, options.graceMs);
@@ -273,7 +282,7 @@ class ClaudeSession implements AgentSession {
         includePartialMessages: true,
         // Lets a later setOption switch to full access.
         allowDangerouslySkipPermissions: true,
-        ...rules.startOptions(claudeMode(spec.permissionMode)),
+        ...rules.startOptions(claudeMode(spec.permissionMode), offLimits),
         ...(spec.model ? { model: spec.model } : {}),
         // Loom picks the id of a new conversation, so it is known before the CLI runs.
         ...(spec.resume ? { resume: nativeId } : { sessionId: nativeId }),
@@ -289,10 +298,26 @@ class ClaudeSession implements AgentSession {
   }
 
   async send(text: string, images: readonly AgentImage[] = []): Promise<SendOutcome> {
+    try {
+      await this.#closeOff();
+    } catch (error) {
+      console.error("[claude] Loom's own files couldn't be closed off:", error);
+      return "rejected";
+    }
     if (this.#closing || this.#ended) return "rejected";
     this.#inbox.push(text, images);
     this.#startTurn();
     return "accepted";
+  }
+
+  /** Closes what became off limits since the CLI was last told. */
+  async #closeOff(): Promise<void> {
+    const offLimits = this.#offLimits();
+    const closedOff = JSON.stringify(offLimits);
+    if (closedOff === this.#closedOff) return;
+    // It replaces the `permissions` the CLI started with, so all of them go along.
+    await this.#query.applyFlagSettings({ permissions: this.#rules.permissions(offLimits) });
+    this.#closedOff = closedOff;
   }
 
   async answer(waitingId: string, answer: WaitingAnswer): Promise<AnswerOutcome> {

@@ -281,6 +281,11 @@ message box, in `text-chat` (15 px at 1.6).
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
   to its diff, its command and output, or its plan.
+- A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
+  "Read Landing". A search says how many it found, "nothing found" included, and
+  folds open to them.
+- A link in a message is underlined. One to a Page (`PageLink`) has the Page's
+  icon before it and opens it in Loom.
 - A turn's end puts one summary (`ChangedFiles`) in place of its edits: three
   files, then "Show N more". An edit that failed or was cut off keeps its line.
 - A diff is the same in a line, in the summary and on a card (`EditDiff`): line

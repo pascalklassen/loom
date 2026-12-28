@@ -2,12 +2,16 @@
 // of row, served by a transcript store that needs no server.
 
 import type {
+  LoomToolName,
   Session,
   SessionDelta,
   SessionSnapshot,
+  ToolPage,
   TranscriptEntry,
   TranscriptEvent,
 } from "@loom/contract";
+import { loomToolId } from "@loom/contract";
+import { pageIds } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
 const base = {
@@ -351,6 +355,20 @@ const ran = (id: string, command: string, output: string, isError = false): Tran
   { type: "tool-result", toolCallId: id, isError, output },
 ];
 
+/** A call of a tool of Loom's own, with the Pages it found or read. */
+const usedLoom = (
+  id: string,
+  tool: LoomToolName,
+  input: Record<string, unknown>,
+  pages: ToolPage[],
+): TranscriptEvent[] => [
+  { type: "tool-call", toolCallId: id, name: loomToolId(tool), input },
+  { type: "tool-result", toolCallId: id, isError: false, output: "For Claude alone.", pages },
+];
+
+const landing = { id: pageIds.plan, title: "Landing" };
+const quayWall = { id: pageIds.long, title: "The quay wall" };
+
 const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
   {
     type: "tool-call",
@@ -538,6 +556,84 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     said("l1", longAnswer),
     { type: "turn-ended", verdict: "success" },
   ]),
+  readingPages: sampleChat(
+    "c0000000-0000-4000-8000-000000000009",
+    "When do the boats come in?",
+    [
+      ...asked("When do the boats come in? I wrote it down somewhere."),
+      ...usedLoom("n-f1", "find", { words: "boats quay" }, [landing, quayWall]),
+      ...usedLoom("n-r1", "read", { page: landing.id }, [landing]),
+      {
+        type: "tool-call",
+        toolCallId: "n-r2",
+        name: loomToolId("read"),
+        input: { page: quayWall.id, part: 2 },
+      },
+    ],
+    working,
+  ),
+  linkedPages: sampleChat("c0000000-0000-4000-8000-000000000010", "When do the boats come in?", [
+    ...asked("When do the boats come in? I wrote it down somewhere."),
+    ...usedLoom("n-f2", "find", { words: "boats quay" }, [landing, quayWall]),
+    ...usedLoom("n-r3", "read", { page: landing.id }, [landing]),
+    said(
+      "n1",
+      `At high water, says [Landing](/pages/${landing.id}). [The quay wall](/pages/${quayWall.id}) has the depths, and the [tide tables](https://example.com/tides) have the hours.`,
+    ),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  foundNothing: sampleChat("c0000000-0000-4000-8000-000000000011", "What did we pay for rope?", [
+    ...asked("What did we pay for rope?"),
+    ...usedLoom("n-f3", "find", { words: "rope price" }, []),
+    said("n2", "None of your Pages says what the rope cost."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  pageNotRead: sampleChat("c0000000-0000-4000-8000-000000000012", "Read the harbour rules", [
+    ...asked("Read the harbour rules."),
+    {
+      type: "tool-call",
+      toolCallId: "n-r4",
+      name: loomToolId("read"),
+      input: { page: "9a000000-0000-4000-8000-0000000000ff" },
+    },
+    {
+      type: "tool-result",
+      toolCallId: "n-r4",
+      isError: true,
+      output: "There is no such Page in this Project.",
+    },
+    said("n3", "I can't find that Page. Is it in another Project?"),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  askedToRead: sampleChat(
+    "c0000000-0000-4000-8000-000000000013",
+    "Read Landing",
+    [
+      ...asked("Read Landing."),
+      {
+        type: "tool-call",
+        toolCallId: "n-r5",
+        name: loomToolId("read"),
+        input: { page: landing.id },
+      },
+      {
+        type: "waiting",
+        waitingPoint: {
+          kind: "approval",
+          id: "n-w1",
+          toolCallId: "n-r5",
+          toolName: loomToolId("read"),
+          title: loomToolId("read"),
+          input: { page: landing.id },
+          options: [
+            { id: "allow", label: "Allow", intent: "allow_once" },
+            { id: "deny", label: "Deny", intent: "reject_once" },
+          ],
+        },
+      },
+    ],
+    needsYou,
+  ),
 };
 
 /** A Workspace's chat that has changed two files and is done: what is left is to land. */

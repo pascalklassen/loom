@@ -49,6 +49,7 @@ import {
 import { checkClaudeVersion } from "./claude-cli.ts";
 import { resultEdits } from "./claude-edits.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
+import { allowed, loomServer, resultPages } from "./loom-server.ts";
 import { allowsOnlyTheCommand, SessionRules } from "./session-rules.ts";
 
 export const claudeAgentDefinition: AgentDefinition = {
@@ -249,6 +250,8 @@ class ClaudeSession implements AgentSession {
   #pending = new Map<string, Pending>();
   readonly #rules: SessionRules;
   readonly #offLimits: () => readonly OffLimits[];
+  /** Loom's own tools, which run without asking. */
+  readonly #loomTools: readonly string[];
   /** What the CLI was last told is off limits, as JSON. */
   #closedOff: string;
   /** The streaming message and block, which name the blocks of `assistant` messages. */
@@ -270,6 +273,7 @@ class ClaudeSession implements AgentSession {
     this.#offLimits = options.offLimits ?? (() => []);
     const offLimits = this.#offLimits();
     this.#closedOff = JSON.stringify(offLimits);
+    this.#loomTools = spec.tools ? allowed(spec.tools) : [];
     this.#emitEvent = emit;
     this.#mode = spec.permissionMode;
     const spawn = claudeSpawner(options.tree, options.graceMs);
@@ -282,7 +286,8 @@ class ClaudeSession implements AgentSession {
         includePartialMessages: true,
         // Lets a later setOption switch to full access.
         allowDangerouslySkipPermissions: true,
-        ...rules.startOptions(claudeMode(spec.permissionMode), offLimits),
+        ...rules.startOptions(claudeMode(spec.permissionMode), offLimits, this.#loomTools),
+        ...(spec.tools ? loomServer(spec.tools) : {}),
         ...(spec.model ? { model: spec.model } : {}),
         // Loom picks the id of a new conversation, so it is known before the CLI runs.
         ...(spec.resume ? { resume: nativeId } : { sessionId: nativeId }),
@@ -316,7 +321,8 @@ class ClaudeSession implements AgentSession {
     const closedOff = JSON.stringify(offLimits);
     if (closedOff === this.#closedOff) return;
     // It replaces the `permissions` the CLI started with, so all of them go along.
-    await this.#query.applyFlagSettings({ permissions: this.#rules.permissions(offLimits) });
+    const permissions = this.#rules.permissions(offLimits, this.#loomTools);
+    await this.#query.applyFlagSettings({ permissions });
     this.#closedOff = closedOff;
   }
 
@@ -452,6 +458,7 @@ class ClaudeSession implements AgentSession {
         const content = message.message.content;
         if (!Array.isArray(content)) return;
         const edits = resultEdits(message.tool_use_result);
+        const pages = resultPages(message.tool_use_result);
         for (const block of content) {
           if (block.type !== "tool_result") continue;
           this.#emit({
@@ -460,6 +467,7 @@ class ClaudeSession implements AgentSession {
             isError: block.is_error === true,
             output: resultText(block.content),
             ...(edits ? { edits } : {}),
+            ...(pages ? { pages } : {}),
           });
         }
         return;
@@ -493,7 +501,13 @@ class ClaudeSession implements AgentSession {
     if (this.#rules.allows(toolName, input)) {
       return Promise.resolve({ behavior: "allow", updatedInput: input });
     }
+    // Loom's own tools are allowed, so one is here by a rule of the person's to ask.
+    const isLooms = options.mcpServer?.source === "sdk";
+    if (isLooms && this.#rules.allowsTool(toolName)) {
+      return Promise.resolve({ behavior: "allow", updatedInput: input });
+    }
     const interactive =
+      isLooms ||
       interactiveTools.has(toolName) ||
       (options as { requiresUserInteraction?: boolean }).requiresUserInteraction === true;
     if (!interactive && this.#mode === "full-access") {

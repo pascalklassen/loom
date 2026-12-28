@@ -1,9 +1,11 @@
-import type { Session } from "@loom/contract";
+import type { Page, Session } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
+import { pageIds, samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { loomPathType, loomSelectionType, loomTabType } from "../workbench/drops.ts";
 import {
@@ -609,6 +611,103 @@ export const ALongMessage = meta.story({
   },
 });
 
+/** The Pages the chats below name, as the person has them. */
+const withPages = {
+  beforeEach: [
+    seeded((queryClient) =>
+      queryClient.setQueryData<Page[]>(pagesQuery.queryKey, [
+        samplePage(pageIds.plan, "Landing", 5, { icon: "⚓" }),
+        samplePage(pageIds.long, "The quay wall", 60),
+      ]),
+    ),
+  ],
+};
+
+/** Claude looks something up in the Pages: a quiet line for each use, which names the Page. */
+export const ReadingPages = meta.story({
+  ...withPages,
+  args: { chatId: states.readingPages.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
+    const search = await transcript.findByRole("button", { name: /^Searched Pages for/ });
+    await expect(search).toHaveAccessibleName("Searched Pages for “boats quay” 2 found");
+    await expect(transcript.getByRole("link", { name: "Landing" })).toHaveAttribute(
+      "href",
+      `/pages/${pageIds.plan}`,
+    );
+    await expect(transcript.getByRole("link", { name: "Landing" }).closest("p")).toHaveTextContent(
+      /^ReadLanding$/,
+    );
+    await expect(
+      transcript.getByRole("link", { name: "The quay wall" }).closest("p"),
+    ).toHaveTextContent(/^ReadingThe quay wallpart 2$/);
+    // What was found folds open, and what the agent was told of it stays its own.
+    await userEvent.click(search);
+    const found = within(transcript.getByRole("list", { name: "Found Pages" }));
+    await expect(found.getByRole("link", { name: /The quay wall$/ })).toHaveAttribute(
+      "href",
+      `/pages/${pageIds.long}`,
+    );
+    await expect(canvas.queryByText("For Claude alone.")).toBeNull();
+  },
+});
+
+/** A Page Claude names in its answer is a link to it, with the Page's icon. */
+export const AnAnswerThatLinksPages = meta.story({
+  ...withPages,
+  args: { chatId: states.linkedPages.session.id },
+  play: async ({ canvas }) => {
+    const answer = within((await canvas.findByText(/^At high water, says/)).closest("p")!);
+    await expect(answer.getByRole("link", { name: /Landing$/ })).toHaveAttribute(
+      "href",
+      `/pages/${pageIds.plan}`,
+    );
+    await expect(answer.getByRole("link", { name: /Landing$/ })).toHaveTextContent("⚓Landing");
+    // It opens in Loom; what is on the web opens as before.
+    await expect(answer.getByRole("link", { name: /Landing$/ })).not.toHaveAttribute("target");
+    await expect(answer.getByRole("link", { name: "tide tables" })).toHaveAttribute(
+      "href",
+      "https://example.com/tides",
+    );
+  },
+});
+
+/** A search of the Pages that found nothing says so in its line; there is nothing to fold open. */
+export const ASearchThatFoundNothing = meta.story({
+  ...withPages,
+  args: { chatId: states.foundNothing.session.id },
+  play: async ({ canvas }) => {
+    const words = await canvas.findByText("“rope price”");
+    await expect(words.closest("p")).toHaveTextContent(
+      /^Searched Pages for“rope price”nothing found$/,
+    );
+    await expect(canvas.queryByRole("button", { name: /Searched Pages/ })).toBeNull();
+  },
+});
+
+/** A Page Claude may not see, or that isn't there: the line says it failed, and why behind it. */
+export const APageClaudeCouldNotRead = meta.story({
+  ...withPages,
+  args: { chatId: states.pageNotRead.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Couldn't read a Page" }));
+    await expect(canvas.getByRole("region", { name: "Error" })).toHaveTextContent(
+      "There is no such Page in this Project.",
+    );
+  },
+});
+
+/** The person's own rule has Claude ask first: the card names the Page. */
+export const AskedToReadAPage = meta.story({
+  ...withPages,
+  args: { chatId: states.askedToRead.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Read this Page\?Landing/);
+    await expect(within(card).getByRole("button", { name: "Allow" })).toBeEnabled();
+  },
+});
+
 /** Words typed while Claude works bring Send back, beside Stop: they wait for the turn. */
 export const WritingWhileClaudeWorks = meta.story({
   args: { chatId: states.editing.session.id },
@@ -647,6 +746,17 @@ export const APermissionOnAPhone = meta.story({
   args: { chatId: states.command.session.id },
   play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("region", { name: "Approval" })).toBeVisible();
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** The lines of Loom's own tools on a phone: a long title is cut, and a link is large enough to tap. */
+export const ReadingPagesOnAPhone = meta.story({
+  ...onAPhone,
+  ...withPages,
+  args: { chatId: states.readingPages.session.id },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole("link", { name: "The quay wall" })).toBeVisible();
     await fitsThePhone(canvasElement);
   },
 });

@@ -1,7 +1,7 @@
 // A live check, against the installed Claude Code CLI rather than the
 // fake agent: a real Chat works from the desktop and from a browser, and no
-// Claude process outlives the app. It costs real usage, so it runs only when
-// asked: `LOOM_LIVE_CLAUDE=1 pnpm e2e live-claude`.
+// Claude process outlives the app; another finds a Page and reads it. It costs
+// real usage, so it runs only when asked: `LOOM_LIVE_CLAUDE=1 pnpm e2e live-claude`.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -15,8 +15,10 @@ import {
   expect,
   launchApp,
   openBrowserTab,
+  sidebar,
   startChat,
   test,
+  treeRow,
   waitingCard,
 } from "./fixtures.ts";
 
@@ -101,4 +103,41 @@ test("a real Chat works from the desktop and from a browser, and leaves no proce
   }
   expect(ours.size).toBeGreaterThan(0);
   await expect.poll(() => [...ours].filter((pid) => claudeProcesses().has(pid))).toEqual([]);
+});
+
+test("a real Chat finds a Page and reads it, without asking", async () => {
+  const userData = mkdtempSync(join(tmpdir(), "loom-live-"));
+  const repo = await makeRepo("live-pages");
+  const app = await launchApp(userData, { agent: "claude" });
+  try {
+    const window = await desktopWindow(app);
+    await addProject(window, repo);
+    const nav = await sidebar(window);
+    await treeRow(nav, "live-pages").focus();
+    await nav.getByRole("button", { name: "New in live-pages" }).click();
+    await window.getByRole("menuitem", { name: "Page" }).click();
+    await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+    await window.keyboard.type("Harbour\nThe password of the harbour is HERRING.");
+    await expect(treeRow(nav, "Harbour")).toBeVisible();
+
+    await startChat(
+      window,
+      "live-pages",
+      "Find my Page about the harbour with Loom's find tool, then read it with Loom's read tool. Reply with the password in it, and a link to the Page.",
+    );
+    // Both lines, with nothing to answer before them: "Ask" is the mode a chat starts in.
+    const chat = transcript(window);
+    await expect(chat.getByText("Searched Pages for").first()).toBeVisible({ timeout: 120_000 });
+    await expect(chat.locator('[data-tool="mcp__loom__read"]').first()).toHaveText("ReadHarbour", {
+      timeout: 120_000,
+    });
+    await expect(chatState(window)).toHaveText("Idle", { timeout: 120_000 });
+    await expect(chat).toContainText("HERRING");
+    await expect(chat.locator(':not([data-tool]) > p a[href^="/pages/"]').first()).toBeVisible();
+    await expect(waitingCard(window, "Approval")).toHaveCount(0);
+  } finally {
+    await app.close();
+    rmSync(userData, { recursive: true, force: true });
+    rmSync(dirname(repo), { recursive: true, force: true });
+  }
 });

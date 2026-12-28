@@ -6,12 +6,14 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type {
-  AgentEvent,
-  PermissionMode,
-  ToolEdit,
-  WaitingAnswer,
-  WaitingPoint,
+import {
+  loomToolId,
+  type AgentEvent,
+  type LoomToolName,
+  type PermissionMode,
+  type ToolEdit,
+  type WaitingAnswer,
+  type WaitingPoint,
 } from "@loom/contract";
 import {
   AgentCallError,
@@ -25,6 +27,7 @@ import {
   type SendOutcome,
   type StartSpec,
 } from "../agent.ts";
+import { callTool, type AgentTool } from "../agent-tool.ts";
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
 import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
@@ -88,6 +91,7 @@ class FakeSession implements AgentSession {
   readonly #chunkDelayMs: number;
   /** Where an allowed Write or Edit lands. */
   readonly #cwd: string;
+  readonly #tools: readonly AgentTool[];
   #mode: PermissionMode;
   #queue: string[] = [];
   #draining: Promise<void> | null = null;
@@ -113,6 +117,7 @@ class FakeSession implements AgentSession {
     this.#emit = emit;
     this.#chunkDelayMs = chunkDelayMs;
     this.#cwd = spec.cwd;
+    this.#tools = spec.tools?.tools ?? [];
     this.#mode = spec.permissionMode;
   }
 
@@ -203,6 +208,9 @@ class FakeSession implements AgentSession {
       case "tool":
         await this.#tool(step, signal);
         return null;
+      case "loom-tool":
+        await this.#loomTool(step);
+        return null;
       case "question":
         await this.#question(step, signal);
         return null;
@@ -277,6 +285,28 @@ class FakeSession implements AgentSession {
             output: feedback ?? declinedWithoutWords,
           },
     );
+  }
+
+  /** Calls one of Loom's own tools, which never asks. */
+  async #loomTool({ tool: name, input }: Extract<FakeStep, { kind: "loom-tool" }>): Promise<void> {
+    const toolCallId = randomUUID();
+    const id = loomToolId(name as LoomToolName);
+    this.#emit({ type: "tool-call", toolCallId, name: id, input });
+    const tool = this.#tools.find((candidate) => candidate.name === name);
+    const {
+      isError,
+      text: output,
+      pages,
+    } = tool
+      ? await callTool(tool, input)
+      : { isError: true, text: `No such tool available: ${id}`, pages: undefined };
+    this.#emit({
+      type: "tool-result",
+      toolCallId,
+      isError,
+      output,
+      ...(pages ? { pages } : {}),
+    });
   }
 
   /** Makes an allowed Write or Edit real in the working folder. Returns what it changed, or why it failed. */

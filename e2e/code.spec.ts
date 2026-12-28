@@ -1,12 +1,21 @@
 // Code journey, in the workbench: the three code surfaces, a file tab, a
 // diff tab and a markdown tab's code block, load under the server's CSP with no
-// violation, and colour the same tokens the same way, in both themes.
+// violation, and colour the same tokens the same way, on both sides of a theme.
 
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
-import { addProject, expect, openCode, sidebar, startWorkspace, test } from "./fixtures.ts";
+import {
+  addProject,
+  expect,
+  openCode,
+  openSettings,
+  sidebar,
+  startWorkspace,
+  test,
+  themeChoice,
+} from "./fixtures.ts";
 
 // The stories' sample (apps/web/src/code/code-samples.ts), which e2e's
 // project can't import: a file at the base, its change, and the change in a
@@ -139,15 +148,23 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
     "false",
   );
 
-  for (const theme of ["Use the light appearance", "Use the dark appearance"]) {
-    await runFromPalette(window, theme);
-    // Polled: Monaco repaints a moment after the theme changes.
+  for (const appearance of ["Use the light appearance", "Use the dark appearance"]) {
+    await runFromPalette(window, appearance);
+    // Polled: Monaco repaints a moment after the side changes.
     await expect.poll(async () => sameColours(await coloursBySurface(window))).toBe("same");
     const fileView = (await coloursBySurface(window))["file-view"]!;
     expect(fileView).not.toContain("missing");
     // Highlighted, not one colour for everything.
     expect(new Set(fileView).size).toBe(tokens.length);
   }
+
+  // Another theme reaches every surface.
+  const loom = (await coloursBySurface(window))["file-view"]!;
+  await openSettings(window);
+  await themeChoice(window, "Sepia").click();
+  await window.goBack();
+  await expect.poll(async () => sameColours(await coloursBySurface(window))).toBe("same");
+  expect((await coloursBySurface(window))["file-view"]).not.toEqual(loom);
 
   expect(await window.evaluate("globalThis.cspViolations")).toEqual([]);
   expect(errors).toEqual([]);

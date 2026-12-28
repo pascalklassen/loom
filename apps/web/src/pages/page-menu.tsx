@@ -11,20 +11,14 @@ import {
 import { Kbd } from "@loom/ui/components/kbd";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis, History, Search } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { useFindItem } from "../find/use-find-item.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
+import { Covered } from "./with-side.tsx";
 
-export function PageMenu({
-  page,
-  historyShows,
-  covered,
-}: {
-  page: Page;
-  historyShows: boolean;
-  /** An old Version lies over the Page. */
-  covered: boolean;
-}) {
+export function PageMenu({ page, historyShows }: { page: Page; historyShows: boolean }) {
+  // Then there are no words in sight to find.
+  const covered = useContext(Covered);
   const find = useFindItem();
   const router = useRouter();
   const button = useRef<HTMLButtonElement>(null);

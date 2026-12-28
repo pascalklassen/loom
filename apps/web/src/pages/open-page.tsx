@@ -38,27 +38,20 @@ function WithHistory({ page, history }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
   const version = typeof history === "number" ? history : undefined;
   return (
-    <>
+    <WithSide
+      over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
+      // On a phone the list is a step of its own, before the Version.
+      side={
+        history !== undefined && (wide || !version) && <PageHistory page={page} chosen={version} />
+      }
+    >
       <TopBarEnd corner>
-        <PageMenu
-          page={page}
-          historyShows={history !== undefined}
-          covered={version !== undefined}
-        />
+        <PageMenu page={page} historyShows={history !== undefined} />
       </TopBarEnd>
-      <WithSide
-        over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
-        // On a phone the list is a step of its own, before the Version.
-        side={
-          history !== undefined &&
-          (wide || !version) && <PageHistory page={page} chosen={version} />
-        }
-      >
-        <FindInPage pageId={page.id}>
-          <Writing page={page} />
-        </FindInPage>
-      </WithSide>
-    </>
+      <FindInPage pageId={page.id}>
+        <Writing page={page} />
+      </FindInPage>
+    </WithSide>
   );
 }
 

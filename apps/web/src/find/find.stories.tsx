@@ -16,6 +16,7 @@ import { ThreadView } from "../chats/thread-view.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { monacoReady, peekMonaco } from "../code/monaco.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { seedHistory } from "../pages/history-samples.ts";
 import { OpenPage } from "../pages/open-page.tsx";
 import {
   checklist,
@@ -71,6 +72,26 @@ const withBoth = ({ loaded }: { loaded: Loaded }) => {
   })({ loaded });
 };
 const onThePage = { ...appAt(`/pages/${page.id}`), beforeEach: withBoth };
+/** The same, with an older Version of the Page. */
+const withItsHistory = {
+  ...onThePage,
+  beforeEach: ({ loaded }: { loaded: Loaded }) => {
+    const undoBoth = withBoth({ loaded });
+    const undoHistory = seeded((queryClient) =>
+      seedHistory(queryClient, page, (loaded.pageServers as SamplePageServers).of(page.id), [
+        {
+          at: new Date(2026, 11, 11, 9, 5),
+          content: { title: page.title, doc: docOf(line("The day the keys change hands.")) },
+        },
+        { at: new Date(2026, 11, 15, 8, 15), content: { title: page.title, doc: pageText } },
+      ]),
+    )({ loaded });
+    return () => {
+      undoHistory?.();
+      undoBoth?.();
+    };
+  },
+};
 const inTheChat = {
   ...appAt(`/projects/loom/chats/${sampleEndlessChat.session.id}`),
   beforeEach: withBoth,
@@ -103,7 +124,8 @@ async function isInSight(scroller: HTMLElement) {
   });
 }
 
-const textOf = (canvas: Canvas) => canvas.findByRole("textbox", { name: "Text" });
+const textOf = (canvas: Canvas): Promise<HTMLElement> =>
+  canvas.findByRole("textbox", { name: "Text" });
 
 /** The title counts too, whatever the umlauts and capitals. Esc goes back to the text, at the match. */
 export const InAPage = meta.story({
@@ -424,6 +446,88 @@ export const OnAPhone = meta.story({
     await isInSight(canvas.getByRole("main"));
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** Chooses this in the Page's "…". */
+async function chooseInTheMenu(
+  canvas: Canvas,
+  user: { click: (at: Element) => Promise<void> },
+  name: string,
+) {
+  await user.click(await canvas.findByRole("button", { name: /^More for/ }));
+  await user.click(await screen.findByRole("menuitem", { name }));
+}
+/** What covers the Page is drawn over its bar. What is inert takes no press, so it is lifted to ask. */
+async function coversTheBar() {
+  const close = bar().getByRole("button", { name: "Close Find" });
+  const covered = close.closest<HTMLElement>("[inert]")!;
+  const { left, top, width, height } = close.getBoundingClientRect();
+  covered.inert = false;
+  const drawn = document.elementFromPoint(left + width / 2, top + height / 2);
+  covered.inert = true;
+  await expect(close.closest("[role=search]")!.contains(drawn)).toBe(false);
+}
+
+/** With its history beside it the Page scrolls by itself, and the match comes into sight there. */
+export const WithTheHistoryBeside = meta.story({
+  ...withItsHistory,
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    await chooseInTheMenu(canvas, userEvent, "History");
+    const list = await canvas.findByRole("complementary", { name: "History" });
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("as it is now"));
+    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await userEvent.keyboard("ubergabe{Enter}{Enter}");
+    await says("3 of 4");
+    const column = text.closest<HTMLElement>("[data-page-column]")!;
+    await isInSight(column);
+    await expect(column.scrollTop).toBeGreaterThan(0);
+    await expect(list).toBeVisible();
+  },
+});
+
+/** An old Version lies over the bar as over the rest, and back at now it is as it was. */
+export const UnderAnOldVersion = meta.story({
+  ...withItsHistory,
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    await chooseInTheMenu(canvas, userEvent, "History");
+    const list = await canvas.findByRole("complementary", { name: "History" });
+    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await userEvent.keyboard("ubergabe{Enter}{Enter}");
+    await says("3 of 4");
+    const older = within(list).getByRole("button", { name: /9:05 AM/ });
+    await userEvent.click(older);
+    const version = await canvas.findByRole("region", { name: "An old Version" });
+    await within(version).findByRole("button", { name: "Restore this Version" });
+    await coversTheBar();
+    await userEvent.click(within(version).getByRole("button", { name: "Back to now" }));
+    await waitFor(() => expect(version).not.toBeInTheDocument());
+    await says("3 of 4");
+    await isInSight(text.closest<HTMLElement>("[data-page-column]")!);
+    // Over it again, for the picture.
+    await userEvent.click(older);
+    await canvas.findByRole("button", { name: "Restore this Version" });
+  },
+});
+
+/** On a phone the history covers the Page and its bar, and there is nothing to find words in. */
+export const UnderTheHistoryOnAPhone = meta.story({
+  ...withItsHistory,
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await findFromTheMenu(canvas, userEvent, /^More for/);
+    await userEvent.keyboard("übergabe");
+    await says("1 of 4");
+    await chooseInTheMenu(canvas, userEvent, "History");
+    await canvas.findByRole("complementary", { name: "History" });
+    await coversTheBar();
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: /^More for/ }));
+    await expect(await screen.findByRole("menuitem", { name: "Close the history" })).toBeVisible();
+    await expect(screen.queryByRole("menuitem", { name: /^Find in Page/ })).toBeNull();
   },
 });
 

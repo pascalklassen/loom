@@ -187,7 +187,10 @@ const titles = async (canvas: ReturnType<typeof within>) =>
     .getAllByRole("link")
     .map((link) => link.getAttribute("title"));
 
-/** Each state: a pill when it needs you or failed, a spinner while work runs, else an age. */
+/**
+ * Each state: a mark when it needs you, its agent works or it is ready to land,
+ * a pill when it failed, a spinner while Loom works on it, else an age.
+ */
 export const Default = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Projects" })).toBeVisible();
@@ -195,9 +198,10 @@ export const Default = meta.story({
     await expect(within(list).getAllByRole("listitem")).toHaveLength(6);
     // A new Workspace is on top: Add a Linux build is the newest.
     await expect((await titles(canvas))[0]).toBe("Add a Linux build");
-    await expect(within(list).getByText("Needs you")).toBeVisible();
+    for (const name of ["Needs you", "Working", "Ready to land", "Running setup"]) {
+      await expect(within(list).getByRole("img", { name })).toBeVisible();
+    }
     await expect(within(list).getByText("Setup failed")).toBeVisible();
-    await expect(within(list).getByRole("img", { name: "Working" })).toBeVisible();
     await expect(within(list).getByText("Idle · 3 threads · Check failed")).toBeVisible();
     await expect(within(list).getByText("Waiting on you · 2 threads")).toBeVisible();
     // An empty Project keeps its row, with nothing to fold.

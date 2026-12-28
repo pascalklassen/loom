@@ -31,8 +31,10 @@ export default defineConfig({
     },
   },
   // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts),
-  // named here because the dependency scan doesn't follow `?worker` imports.
-  optimizeDeps: { include: ["monaco-editor/editor/editor.worker"] },
+  // named here because the dependency scan doesn't follow `?worker` imports. And
+  // what only packages/pages imports: found late, it reloads the page under the
+  // first stories to run.
+  optimizeDeps: { include: ["monaco-editor/editor/editor.worker", "@tiptap/pm/model"] },
   build: {
     outDir: "dist",
     emptyOutDir: true,

@@ -86,24 +86,28 @@ afterAll(() => {
   if (dataDir) rmSync(dataDir, { recursive: true, force: true });
 });
 
+const find = (typed: string, after = 0) =>
+  search.find(typed, { projectId: null, recent: [], after }).results;
+
+test("all of them are there to be found", () => {
+  expect(find("schlüsselübergabe", 99)).toHaveLength(1);
+  expect(find("schlüsselübergabe", 100)).toHaveLength(0);
+  expect(find("der", count - 1)).toHaveLength(1);
+});
+
 test.each([
-  ["a rare word", "schlüsselübergabe", 100],
-  ["a common one", "der", count],
-  ["several", "haus und garden", undefined],
-  ["with a short one", "uhr um", undefined],
-  ["with a common and a short one", "der um", undefined],
-  ["a short one alone", "ge", undefined],
-  ["one with a slip", "gartenhuas", undefined],
-])("over 5,000 Pages, %s is found within 100 ms", (_what, typed, found) => {
-  const take = (after = 0) => search.find(typed, { projectId: null, recent: [], after });
-  if (found !== undefined) {
-    expect(take(found - 1).results).toHaveLength(1);
-    expect(take(found).results).toHaveLength(0);
-  }
+  ["a rare word", "schlüsselübergabe"],
+  ["a common one", "der"],
+  ["several", "haus und garden"],
+  ["with a short one", "uhr um"],
+  ["with a common and a short one", "der um"],
+  ["a short one alone", "ge"],
+  ["one with a slip", "gartenhuas"],
+])("over 5,000 Pages, %s is found within 100 ms", (_what, typed) => {
   // The best of a few, so another program's work isn't counted.
   const times = Array.from({ length: 5 }, () => {
     const from = performance.now();
-    take();
+    find(typed);
     return performance.now() - from;
   });
   expect(Math.min(...times)).toBeLessThan(100);

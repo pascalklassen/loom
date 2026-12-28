@@ -5,12 +5,9 @@
 
 import { setImmediate } from "node:timers/promises";
 import type { Node } from "@tiptap/pm/model";
-import { fold, plainText, type FindableTexts } from "@loom/contract";
+import { fold, plainText, textKeys, type FindableTexts } from "@loom/contract";
 import { pageText, readPage } from "@loom/pages";
 import type { Database, WriteTransaction } from "../db/database.ts";
-
-export const pageKey = (pageId: string) => `page:${pageId}`;
-export const chatKey = (sessionId: string) => `chat:${sessionId}`;
 
 /** A source has this many rows at most: they are its number times this, and up. */
 const rowsEach = 2 ** 20;
@@ -21,7 +18,7 @@ export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null
     "SELECT version FROM pages WHERE id = ?",
     pageId,
   )!;
-  const { number } = reached(tx, pageKey(pageId), version);
+  const { number } = reached(tx, textKeys.page(pageId), version);
   tx.run(
     "INSERT OR REPLACE INTO search_index (rowid, text) VALUES (?, ?)",
     number * rowsEach,
@@ -45,7 +42,7 @@ const spoken = "'user-message', 'text', 'text-delta', 'turn-ended', 'ended'";
  * far as it got.
  */
 export function indexChat(tx: WriteTransaction, sessionId: string): void {
-  const key = chatKey(sessionId);
+  const key = textKeys.chat(sessionId);
   const before = tx.get<{ upto: number }>("SELECT upto FROM search_sources WHERE key = ?", key);
   const rows = tx.all<TranscriptRow>(
     `SELECT seq, type, block_id, event FROM transcript_entries
@@ -109,13 +106,13 @@ export class SearchIndex implements FindableTexts {
     );
   }
 
-  havingAmong(textKeys: readonly string[], word: string): ReadonlySet<string> {
-    if (textKeys.length === 0) return new Set();
+  havingAmong(keys: readonly string[], word: string): ReadonlySet<string> {
+    if (keys.length === 0) return new Set();
     return this.#keys(
       `SELECT key FROM search_sources WHERE key IN (SELECT value FROM json_each(?)) AND EXISTS
          (SELECT 1 FROM search_index WHERE rowid BETWEEN number * ${rowsEach}
             AND number * ${rowsEach} + ${rowsEach - 1} AND instr(text, ?) > 0)`,
-      JSON.stringify(textKeys),
+      JSON.stringify(keys),
       word,
     );
   }
@@ -139,7 +136,7 @@ export class SearchIndex implements FindableTexts {
          WHERE key = ? AND (${words.map(() => "instr(search_index.text, ?) > 0").join(" OR ")})
          ORDER BY said.seq`,
         sessionId,
-        chatKey(sessionId),
+        textKeys.chat(sessionId),
         ...words,
       )
       .map(({ event }) => {

@@ -56,6 +56,7 @@ export * from "./prompt-image.ts";
 export * from "./search.ts";
 export * from "./search-match.ts";
 export * from "./search-order.ts";
+export * from "./search-things.ts";
 export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";

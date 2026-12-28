@@ -5,11 +5,11 @@
 import {
   excerptOf,
   findThings,
-  pageTitle,
   passageIn,
   resultsAtOnce,
   searchWords,
-  workspaceStateFacts,
+  textKeys,
+  thingsToFind,
   type Findable,
   type FoundThing,
   type Page,
@@ -22,7 +22,7 @@ import {
 } from "@loom/contract";
 import { pageText } from "@loom/pages";
 import type { Database } from "../db/database.ts";
-import { chatKey, pageKey, readable, SearchIndex } from "./search-index.ts";
+import { readable, SearchIndex } from "./search-index.ts";
 
 export interface SearchOptions {
   db: Database;
@@ -62,62 +62,14 @@ export class Search {
     this.#index.stop();
   }
 
-  /** What there is to find, with a name and a text each. What a removed Project held isn't there. */
   #things(): Findable[] {
-    const projects = new Map(this.#has.projects().map((project) => [project.id, project.name]));
-    const workspaces = this.#has.workspaces();
-    const closed = new Set(
-      workspaces.filter(({ state }) => workspaceStateFacts[state].ended).map(({ id }) => id),
-    );
-    const sessions = new Map(this.#has.sessions().map((session) => [session.id, session]));
-    /** A Workspace is its current chat: one result for both, by the Workspace's name. */
-    const current = new Set(workspaces.map(({ sessionId }) => sessionId));
-    const things: Omit<Findable, "project">[] = [
-      ...workspaces.map(({ id, projectId, title, sessionId, updatedAt }) => ({
-        kind: "workspace" as const,
-        id,
-        projectId,
-        name: title,
-        closed: closed.has(id),
-        changedAt: Math.max(updatedAt, sessions.get(sessionId ?? "")?.updatedAt ?? 0),
-        ...(sessionId ? { textKey: chatKey(sessionId) } : {}),
-      })),
-      ...[...sessions.values()]
-        .filter(({ id }) => !current.has(id))
-        .map(({ id, projectId, workspaceId, title, updatedAt }) => ({
-          kind: "chat" as const,
-          id,
-          projectId,
-          name: title,
-          closed: workspaceId !== undefined && closed.has(workspaceId),
-          changedAt: updatedAt,
-          textKey: chatKey(id),
-        })),
-      ...this.#has.pages().map((page) => ({
-        kind: "page" as const,
-        id: page.id,
-        projectId: page.projectId,
-        name: pageTitle(page),
-        closed: page.workspaceId !== null && closed.has(page.workspaceId),
-        changedAt: page.updatedAt,
-        textKey: pageKey(page.id),
-      })),
-    ];
-    return [
-      ...[...projects].map(([id, name]) => ({
-        kind: "project" as const,
-        id,
-        projectId: id,
-        name,
-        project: null,
-        closed: false,
-        changedAt: 0,
-      })),
-      ...things.flatMap((thing) => {
-        const project = projects.get(thing.projectId);
-        return project === undefined ? [] : [{ ...thing, project }];
-      }),
-    ];
+    const { projects, workspaces, sessions, pages } = this.#has;
+    return thingsToFind({
+      projects: projects(),
+      workspaces: workspaces(),
+      sessions: sessions(),
+      pages: pages(),
+    });
   }
 
   #shown({ thing, by }: FoundThing<Findable>, words: readonly string[]): SearchResult {
@@ -127,7 +79,7 @@ export class Search {
         ? []
         : kind === "page"
           ? this.#pageTexts(id)
-          : this.#index.saidIn(textKey.slice(chatKey("").length), words);
+          : this.#index.saidIn(textKey.slice(textKeys.chat("").length), words);
     const passage = passageIn(texts, words);
     return { kind, id, by, closed, passage: passage && excerptOf(passage) };
   }

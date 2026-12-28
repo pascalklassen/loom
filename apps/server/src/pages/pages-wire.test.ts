@@ -92,6 +92,16 @@ test("a Page is made empty in a Project or a Workspace, and every window's list 
   expect(await textOf(here, plan.id)).toBe("");
 });
 
+test("a Page can be made with its title", async () => {
+  const { client } = await connect();
+  const { id: projectId } = await client.project.add({ name: "Named" });
+  const place = { projectId, workspaceId: null, parentId: null };
+  expect(await client.page.create({ ...place, title: "Compost" })).toMatchObject({
+    ...place,
+    title: "Compost",
+  });
+});
+
 test("a Page needs a place that is there", async () => {
   const { client } = await connect();
   const { id: projectId } = await client.project.add({ name: "Somewhere" });

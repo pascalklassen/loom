@@ -167,7 +167,10 @@ export class Pages {
   }
 
   /** Makes an empty Page, on top of what is there. */
-  create(where: PagePlace, by: ChangedBy): Page {
+  create(
+    { title = "", ...where }: PagePlace & { title?: string | undefined },
+    by: ChangedBy,
+  ): Page {
     const pages = this.list();
     const place = this.#placeOf(pages, { in: where });
     const at = this.#now();
@@ -175,7 +178,7 @@ export class Pages {
       ...place,
       position: positionOnTop(pagesIn(pages, place)),
       id: randomUUID(),
-      title: "",
+      title,
       icon: null,
       createdAt: at,
       updatedAt: at,

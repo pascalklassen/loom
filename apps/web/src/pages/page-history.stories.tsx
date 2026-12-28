@@ -127,7 +127,7 @@ const rows = (list: HTMLElement) =>
     .map((day) => [
       within(day).getByRole("heading").textContent,
       ...within(day)
-        .getAllByRole("button")
+        .getAllByRole("listitem")
         .map((row) => row.innerText.replaceAll(/\s+/g, " ")),
     ]);
 const choose = async (list: HTMLElement, name: RegExp, userEvent: User) =>
@@ -157,6 +157,51 @@ export const AWeek = meta.story({
     // The Page is still there to write in.
     await expect(canvas.getByRole("textbox", { name: "Text" })).toBeVisible();
     await expect(Math.round(list.getBoundingClientRect().width)).toBeLessThanOrEqual(400);
+  },
+});
+
+/** The turns of a chat: one Version each, also when the person typed meanwhile; its name leads there. */
+const turns = withHistory([
+  ...week.slice(0, 2),
+  { at: at(12, 14, 16, 10), by: by.claude, content: { title: titled.first, doc: planned } },
+  {
+    at: at(12, 15, 9, 20),
+    by: by.claude,
+    reason: { type: "together" },
+    content: { title: titled.now, doc: planned },
+  },
+]);
+export const TurnsOfAChat = meta.story({
+  ...turns,
+  play: async ({ canvas, userEvent }) => {
+    const [chat] = sampleSessions;
+    const list = await openHistory(canvas, userEvent);
+    await expect(rows(list).slice(0, 2)).toEqual([
+      ["Today", `9:20 AM Claude and you, as it is now ${chat!.title}`],
+      ["Yesterday", `4:10 PM Claude ${chat!.title}`],
+    ]);
+    const [chatName] = within(list).getAllByRole("link", { name: chat!.title });
+    await expect(chatName).toHaveAttribute(
+      "href",
+      `/projects/${chat!.projectId}/chats/${chat!.id}`,
+    );
+    // The rest of the row chooses the Version, right beside the chat's name.
+    const row = chatName!.closest("li")!.getBoundingClientRect();
+    const beside = document.elementFromPoint(row.left + 20, row.bottom - 8);
+    await expect(beside).toBe(within(list).getByRole("button", { name: /9:20 AM/ }));
+    await choose(list, /9:20 AM/, userEvent);
+    await expect(await oldVersion(canvas)).toHaveTextContent("Today, 9:20 AM, by Claude and you");
+  },
+});
+
+/** The same on a phone. */
+export const TurnsOfAChatOnAPhone = meta.story({
+  ...turns,
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    const [chatName] = within(list).getAllByRole("link", { name: sampleSessions[0]!.title });
+    await expect(chatName!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   },
 });
 

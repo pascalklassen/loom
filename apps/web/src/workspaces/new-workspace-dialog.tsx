@@ -11,7 +11,6 @@ import {
   branchNameFor,
   freeBranchName,
   workspaceTitle,
-  type PermissionMode,
   type Workspace,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -49,6 +48,7 @@ import {
   X,
 } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
+import { AgentChoice } from "../chats/agent-choice.tsx";
 import { AttachFiles, ChipList } from "../chats/composer.tsx";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import { contextMessage, type ContextChip } from "../chats/context-chips.ts";
@@ -74,22 +74,6 @@ import {
 import { workspacesQuery } from "./workspaces-query.ts";
 
 const noChips: ContextChip[] = [];
-
-/** The models offered for the first Session, by the agent's own aliases; null is the agent's default. */
-const models: readonly { value: string | null; label: string }[] = [
-  { value: null, label: "Default model" },
-  { value: "opus", label: "Opus" },
-  { value: "sonnet", label: "Sonnet" },
-  { value: "haiku", label: "Haiku" },
-];
-
-const permissionModes: readonly { value: PermissionMode; label: string }[] = [
-  { value: "ask", label: "Ask first" },
-  { value: "accept-edits", label: "Accept edits" },
-  { value: "auto", label: "Auto" },
-  { value: "full-access", label: "Full access" },
-  { value: "own", label: "Agent's settings" },
-];
 
 export function NewWorkspaceDialog({
   projectId,
@@ -344,18 +328,7 @@ function NewWorkspaceForm({
             />
             <div className="flex items-center gap-1">
               <AttachFiles composerKey={composerKey} />
-              <Choice
-                label="Model"
-                options={models}
-                value={draft.model}
-                onChange={(model) => update({ model })}
-              />
-              <Choice
-                label="Permissions"
-                options={permissionModes}
-                value={draft.permissionMode}
-                onChange={(permissionMode) => update({ permissionMode })}
-              />
+              <AgentChoice choice={draft} onChange={update} />
             </div>
           </div>
 
@@ -409,38 +382,6 @@ function NewWorkspaceForm({
 function asSentence(text: string): string {
   const trimmed = text.trim();
   return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
-}
-
-/** One of a few choices, as a quiet menu under the first message. */
-function Choice<T extends string | null>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  const current = options.find((option) => option.value === value) ?? options[0]!;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" aria-label={`${label}: ${current.label}`}>
-          {current.label}
-          <ChevronDown />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {options.map((option) => (
-          <DropdownMenuItem key={option.label} onSelect={() => onChange(option.value)}>
-            {option.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }
 
 /** What the Workspace is made from: an issue, a PR or a branch, removable. */

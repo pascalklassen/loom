@@ -25,7 +25,7 @@ const meta = preview.meta({
  * Workspace's header, and the Workspace shows it working.
  */
 export const Working = meta.story({
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(
       await canvas.findByRole("heading", { name: sampleWorkspace.title, level: 1 }),
     ).toBeVisible();
@@ -35,9 +35,11 @@ export const Working = meta.story({
     await expect(transcript).toHaveTextContent("Counting the routes");
     await expect(canvas.getByRole("button", { name: "Stop" })).toBeEnabled();
     // The edit's file is named relative to the Worktree, and opens in Code.
-    await expect(
-      canvas.getByRole("button", { name: "apps/web/src/chats/composer.tsx" }),
-    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /^Edited composer\.tsx/ }));
+    await expect(await canvas.findByRole("button", { name: "Open file" })).toHaveAttribute(
+      "title",
+      "Open apps/web/src/chats/composer.tsx in Code",
+    );
   },
 });
 

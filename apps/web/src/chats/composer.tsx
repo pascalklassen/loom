@@ -5,12 +5,13 @@
 // images.
 
 import { Button } from "@loom/ui/components/button";
+import { MessageBox, MessageBoxBar, MessageBoxField } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
-import { Textarea } from "@loom/ui/components/textarea";
 import { applyListDelta, midTurn, type Session } from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowUp,
   FileDiff,
   FileText,
   Image as ImageIcon,
@@ -18,7 +19,6 @@ import {
   Paperclip,
   PauseCircle,
   Play,
-  SendHorizontal,
   Square,
   TextSelect,
   X,
@@ -27,6 +27,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
+import { useWorkspace } from "../workspaces/workspaces-query.ts";
+import { AgentChoice, defaultAgentWay, type AgentWay } from "./agent-choice.tsx";
+import { ChatColumn } from "./chat-column.tsx";
 import {
   newChatComposerKey,
   newWorkspaceChatKey,
@@ -55,6 +58,7 @@ function ComposerBox({
   placeholder,
   sending,
   blocked,
+  stop,
   onSend,
   autoFocus,
   context,
@@ -66,6 +70,11 @@ function ComposerBox({
   sending: boolean;
   /** Nothing can be sent now; the message can still be written. */
   blocked?: boolean;
+  /**
+   * Claude works: Stop stands in Send's place, and beside it once there is a
+   * message, which then waits for the turn.
+   */
+  stop?: { pending: boolean; onStop: () => void };
   /** Called with the message and what made it, to put back if sending fails. */
   onSend: (message: ComposerMessage, sent: Sent) => void;
   /** Takes the focus when it appears: the person asked to write here. */
@@ -75,6 +84,7 @@ function ComposerBox({
    * added by a menu.
    */
   context?: boolean;
+  /** What else goes with the message, after its files: how the agent works. */
   children?: ReactNode;
 }) {
   const text = useComposerStore((state) => state.words[composerKey] ?? "");
@@ -102,38 +112,61 @@ function ComposerBox({
       aria-label={label}
       data-dropping={drop.dropping || undefined}
       {...(context ? { [ownDropAttribute]: true } : {})}
-      className="flex flex-col gap-2 rounded-2xl data-dropping:ring-2 data-dropping:ring-strong"
       onSubmit={(event) => {
         event.preventDefault();
         send();
       }}
       {...(context ? drop.handlers : {})}
     >
-      {context && chips.length > 0 && <ChipList composerKey={composerKey} chips={chips} />}
-      <Textarea
-        variant="message"
-        aria-label="Message"
-        placeholder={placeholder}
-        value={text}
-        autoFocus={autoFocus}
-        className="max-h-48"
-        onChange={(event) => setWords(composerKey, event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            send();
-          }
-        }}
-      />
-      <div className="flex items-center justify-end gap-2">
-        {context && <AttachFiles composerKey={composerKey} />}
-        <span className="flex-1" />
-        {children}
-        <Button type="submit" size="send" disabled={sending || blocked || !message.text}>
-          {spinner ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
-          Send
-        </Button>
-      </div>
+      <MessageBox data-dropping={drop.dropping || undefined}>
+        {context && chips.length > 0 && (
+          <div className="px-3 pt-3">
+            <ChipList composerKey={composerKey} chips={chips} />
+          </div>
+        )}
+        <MessageBoxField
+          aria-label="Message"
+          placeholder={placeholder}
+          value={text}
+          autoFocus={autoFocus}
+          onChange={(event) => setWords(composerKey, event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              send();
+            }
+          }}
+        />
+        <MessageBoxBar>
+          {context && <AttachFiles composerKey={composerKey} />}
+          {children}
+          <span className="flex-1" />
+          {stop && (
+            <Button
+              type="button"
+              size="send"
+              variant={message.text ? "secondary" : "default"}
+              aria-label="Stop"
+              title="Stop"
+              disabled={stop.pending}
+              onClick={stop.onStop}
+            >
+              <Square className="size-3 fill-current" />
+            </Button>
+          )}
+          {(!stop || message.text) && (
+            <Button
+              type="submit"
+              size="send"
+              aria-label="Send"
+              title="Send"
+              disabled={sending || blocked || !message.text}
+            >
+              {spinner ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+            </Button>
+          )}
+        </MessageBoxBar>
+      </MessageBox>
     </form>
   );
 }
@@ -285,7 +318,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
   const running = midTurn(session?.state);
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pt-2 pb-3">
+    <ChatColumn className="flex flex-col gap-2 pb-4">
       {session?.state === "interrupted" && (
         <div
           role="status"
@@ -321,6 +354,9 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
         placeholder={running ? "Send a message; it waits for the turn" : "Send a message"}
         sending={send.isPending}
         blocked={otherWorking !== undefined}
+        {...(running
+          ? { stop: { pending: stop.isPending, onStop: () => stop.mutate({ sessionId }) } }
+          : {})}
         context
         onSend={(message, sent) => {
           clearComposer(sessionId);
@@ -330,22 +366,20 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
             { onError: () => restore(sessionId, sent) },
           );
         }}
-      >
-        {running && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={stop.isPending}
-            onClick={() => stop.mutate({ sessionId })}
-          >
-            <Square />
-            Stop
-          </Button>
-        )}
-      </ComposerBox>
-    </div>
+      />
+    </ChatColumn>
   );
+}
+
+/** How the agent of a chat not started yet will work, and what the person changes of it. */
+function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
+  const picked = useComposerStore((state) => state.ways[composerKey]);
+  const setWay = useComposerStore((state) => state.setWay);
+  return {
+    picked,
+    choice: { ...start, ...picked },
+    onChange: (change: Partial<AgentWay>) => setWay(composerKey, change),
+  };
 }
 
 /** Starts a Chat in a Project, then opens it. */
@@ -357,6 +391,7 @@ export function NewChatComposer({
   autoFocus?: boolean;
 }) {
   const composerKey = newChatComposerKey(projectId);
+  const { choice, onChange } = useAgentWay(composerKey);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -380,8 +415,17 @@ export function NewChatComposer({
       sending={create.isPending}
       autoFocus={autoFocus}
       context
-      onSend={(message) => create.mutate({ projectId, ...message })}
-    />
+      onSend={(message) =>
+        create.mutate({
+          projectId,
+          ...message,
+          permissionMode: choice.permissionMode,
+          ...(choice.model ? { model: choice.model } : {}),
+        })
+      }
+    >
+      <AgentChoice choice={choice} onChange={onChange} />
+    </ComposerBox>
   );
 }
 
@@ -397,6 +441,11 @@ export function NewWorkspaceChatComposer({
   autoFocus?: boolean;
 }) {
   const composerKey = newWorkspaceChatKey(workspaceId);
+  const workspace = useWorkspace(workspaceId);
+  const { picked, choice, onChange } = useAgentWay(composerKey, {
+    model: workspace?.model ?? defaultAgentWay.model,
+    permissionMode: workspace?.permissionMode ?? defaultAgentWay.permissionMode,
+  });
   const otherWorking = useWorkingChat(workspaceId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const navigate = useNavigate();
@@ -418,7 +467,7 @@ export function NewWorkspaceChatComposer({
       ),
   });
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-2 px-3 pt-2 pb-3">
+    <ChatColumn className="flex flex-col gap-2 pb-4">
       {otherWorking && <AnotherChatWorking chat={otherWorking} />}
       <ComposerBox
         composerKey={composerKey}
@@ -428,8 +477,11 @@ export function NewWorkspaceChatComposer({
         blocked={otherWorking !== undefined}
         autoFocus={autoFocus}
         context
-        onSend={(message) => start.mutate({ workspaceId, ...message })}
-      />
-    </div>
+        // Only what the person picked: the rest is the Workspace's own.
+        onSend={(message) => start.mutate({ workspaceId, ...message, ...picked })}
+      >
+        <AgentChoice choice={choice} onChange={onChange} />
+      </ComposerBox>
+    </ChatColumn>
   );
 }

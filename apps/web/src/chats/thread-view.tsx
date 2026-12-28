@@ -4,8 +4,10 @@
 // Transcript, so nothing the Transcript draws can move it while the person
 // answers.
 
-import type { ReactNode } from "react";
+import { touchSized } from "@loom/ui/lib/touch";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { useShowingSession } from "../presence/showing.ts";
+import { ChatColumn } from "./chat-column.tsx";
 import { CheckoutContext } from "./checkout-path.ts";
 import { ChatComposer } from "./composer.tsx";
 import { TranscriptList } from "./transcript-list.tsx";
@@ -23,6 +25,7 @@ export function ThreadView({
   header?: ReactNode;
 }) {
   const session = useChatSession(sessionId);
+  const chat = useRef<HTMLDivElement>(null);
   // The person sees this chat's Waiting points: no push for them meanwhile.
   useShowingSession(sessionId);
   if (!session) {
@@ -37,10 +40,10 @@ export function ThreadView({
   }
   return (
     <CheckoutContext value={checkout}>
-      <div className="flex h-full min-h-0 flex-1 flex-col">
+      <div ref={chat} className="flex h-full min-h-0 flex-1 flex-col">
         {header}
         <TranscriptList sessionId={sessionId} />
-        <OpenWaitingPoints sessionId={sessionId} />
+        <OpenWaitingPoints sessionId={sessionId} chat={chat} />
         <ChatComposer sessionId={sessionId} />
       </div>
     </CheckoutContext>
@@ -48,23 +51,45 @@ export function ThreadView({
 }
 
 /** The chat's open Waiting points, each as its card; nothing when none is open. */
-function OpenWaitingPoints({ sessionId }: { sessionId: string }) {
+function OpenWaitingPoints({
+  sessionId,
+  chat,
+}: {
+  sessionId: string;
+  chat: RefObject<HTMLDivElement | null>;
+}) {
   const rows = useWaitingRows(sessionId);
+  // The answered card goes, and the focus with it: it passes to the message box,
+  // unless that would bring up a touch screen's keyboard.
+  const onAnswered = (card: HTMLElement | null) => {
+    if (touchSized() || !(isUnfocused() || card?.contains(document.activeElement))) return;
+    chat.current?.querySelector<HTMLElement>("[data-slot=message-box] textarea")?.focus();
+  };
   return (
-    <div className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto px-4 pb-2 empty:hidden">
+    <ChatColumn className="flex max-h-3/5 flex-col gap-2 overflow-y-auto pb-2 empty:hidden">
       {rows.map((rowId) => (
-        <OpenWaitingPoint key={rowId} sessionId={sessionId} rowId={rowId} />
+        <OpenWaitingPoint key={rowId} sessionId={sessionId} rowId={rowId} onAnswered={onAnswered} />
       ))}
-    </div>
+    </ChatColumn>
   );
 }
 
-function OpenWaitingPoint({ sessionId, rowId }: { sessionId: string; rowId: string }) {
+function OpenWaitingPoint({
+  sessionId,
+  rowId,
+  onAnswered,
+}: {
+  sessionId: string;
+  rowId: string;
+  onAnswered: (card: HTMLElement | null) => void;
+}) {
   const row = useTranscriptRow(sessionId, rowId);
   if (row?.kind !== "waiting" || row.answered || row.withdrawn) return null;
-  return (
-    <div className="mx-auto w-full max-w-3xl">
-      <WaitingCard sessionId={sessionId} row={row} />
-    </div>
-  );
+  return <WaitingCard sessionId={sessionId} row={row} onAnswered={onAnswered} />;
+}
+
+/** Whether nothing holds the focus that could use it: what held it was withheld or taken away. */
+function isUnfocused(): boolean {
+  const { activeElement, body } = document;
+  return !activeElement || activeElement === body || activeElement.matches(":disabled");
 }

@@ -1,7 +1,7 @@
 import type { Session } from "@loom/contract";
 import { expect } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
-import { SessionStateIcon } from "./session-state.tsx";
+import { SessionStateIcon, SessionStateTag } from "./session-state.tsx";
 
 // A Session's state as an icon named in words, wherever a chat is
 // listed: the sidebar, a Project's page, the Inbox.
@@ -52,5 +52,34 @@ export const Failed = meta.story({
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByLabelText("Failed")).toHaveClass("text-destructive");
+  },
+});
+
+/** Beside a chat's title: a status as its tag, and any other state in quiet words. */
+export const Tags = meta.story({
+  args: { session: idle },
+  render: () => (
+    <ul className="flex flex-col items-start gap-2">
+      {[
+        { ...idle, state: "working" as const },
+        { ...idle, state: "needs-you" as const },
+        { ...idle, state: "interrupted" as const },
+        idle,
+        { ...idle, lastTurn: { verdict: "failure" as const, at: 1, error: "It broke." } },
+      ].map((session, index) => (
+        <li key={index} className="flex">
+          <SessionStateTag session={session} />
+        </li>
+      ))}
+    </ul>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Working",
+      "Needs you",
+      "Interrupted",
+      "Idle",
+      "Failed",
+    ]);
   },
 });

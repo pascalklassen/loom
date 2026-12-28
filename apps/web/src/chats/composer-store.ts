@@ -1,9 +1,10 @@
 // What the person has typed into a composer and not sent: its words, per Chat,
 // kept while they move around, with the context chips added to it. Not a Draft,
 // which is a file's unsaved edits (GLOSSARY.md). `new:<projectId>` holds a
-// Project's next Chat.
+// Project's next Chat, and with it how its agent will work.
 
 import { create } from "zustand";
+import type { AgentWay } from "./agent-choice.tsx";
 import { chipKey, type ContextChip } from "./context-chips.ts";
 
 /** What a composer sent, put back when sending fails. */
@@ -17,6 +18,8 @@ interface ComposerState {
   words: Record<string, string>;
   /** The context chips of each composer. */
   chips: Record<string, ContextChip[]>;
+  /** How the agent of a chat not started yet will work, as far as the person picked it. */
+  ways: Record<string, Partial<AgentWay>>;
   /** The chat composer shown now, which context from a menu goes to. */
   agentComposer: string | null;
   /** Context added by a menu while no chat composer shows: the next one takes it. */
@@ -26,7 +29,8 @@ interface ComposerState {
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
-  /** Clears a composer's words and chips. */
+  setWay(key: string, change: Partial<AgentWay>): void;
+  /** Clears a composer's words and chips, and how its agent would work. */
   clearComposer(key: string): void;
   /** Puts back what a composer sent. */
   restore(key: string, sent: Sent): void;
@@ -38,6 +42,7 @@ interface ComposerState {
 export const useComposerStore = create<ComposerState>()((set, get) => ({
   words: {},
   chips: {},
+  ways: {},
   agentComposer: null,
   waiting: [],
   setWords: (key, text) => set((state) => ({ words: { ...state.words, [key]: text } })),
@@ -55,11 +60,14 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         [key]: (state.chips[key] ?? []).filter((other) => chipKey(other) !== chipKey(chip)),
       },
     })),
+  setWay: (key, change) =>
+    set((state) => ({ ways: { ...state.ways, [key]: { ...state.ways[key], ...change } } })),
   clearComposer: (key) =>
     set((state) => {
       const { [key]: _words, ...words } = state.words;
       const { [key]: _chips, ...chips } = state.chips;
-      return { words, chips };
+      const { [key]: _way, ...ways } = state.ways;
+      return { words, chips, ways };
     }),
   restore: (key, sent) =>
     set((state) => ({

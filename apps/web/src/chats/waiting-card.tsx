@@ -1,19 +1,30 @@
 // A Waiting point as a card the person answers. Every client shows the same
 // card; the first answer wins on the server, and the card then says which
 // answer and where it came from. A later answer is refused with a toast.
-// Nothing times out.
+// Nothing times out. An approval shows the whole of what it is about: the change
+// to a file, the command, the plan.
 
-import type { ApprovalWaitingPoint, QuestionWaitingPoint, WaitingAnswer } from "@loom/contract";
+import type {
+  ApprovalWaitingPoint,
+  QuestionWaitingPoint,
+  ToolEdit,
+  WaitingAnswer,
+} from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation } from "@tanstack/react-query";
 import { Hand, MessageCircleQuestion } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Markdown } from "../code/markdown.tsx";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
+import { useCheckoutPath } from "./checkout-path.ts";
+import { EditDiff, LineCounts } from "./edit-diff.tsx";
+import { Output } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
+import { useTranscriptRow } from "./transcript-store.ts";
 
 type WaitingRow = Extract<TranscriptRow, { kind: "waiting" }>;
 
@@ -24,9 +35,10 @@ function errorCode(error: unknown): string | undefined {
   return (error as { code?: string } | null)?.code;
 }
 
-function useAnswer() {
+function useAnswer(onAnswered?: () => void) {
   return useMutation({
     ...orpc.session.answer.mutationOptions(),
+    onSuccess: () => onAnswered?.(),
     onError: (error) =>
       toast.error(
         errorCode(error) === "CONFLICT"
@@ -40,9 +52,12 @@ export function WaitingCard({
   sessionId,
   row,
   of,
+  onAnswered,
 }: {
   sessionId: string;
   row: WaitingRow;
+  /** The person's answer here was taken: the card goes now, or has gone. */
+  onAnswered?: (card: HTMLElement | null) => void;
   /**
    * The Session's title, where cards of several Sessions show together (the
    * Inbox beside a chat): each card's region is then named apart.
@@ -52,31 +67,84 @@ export function WaitingCard({
   const { point } = row;
   const open = !row.answered && !row.withdrawn;
   const kind = point.kind === "approval" ? "Approval" : "Question";
+  const Icon = point.kind === "approval" ? Hand : MessageCircleQuestion;
+  // The edit it asks for is on the tool call's own row.
+  const call = useTranscriptRow(sessionId, point.toolCallId ?? "");
+  const edits = call?.kind === "tool" && call.edits?.length ? call.edits : null;
+  const heading = useHeading(row, edits);
+  const card = useRef<HTMLElement>(null);
+  const answered = () => onAnswered?.(card.current);
   return (
     <section
+      ref={card}
       aria-label={of ? `${kind} for ${of}` : kind}
       className={cn(
-        "flex flex-col gap-3 rounded-xl p-3 text-row",
-        open ? "bg-needs-you" : "border text-muted-foreground",
+        "flex flex-col gap-2.5 rounded-xl px-3.5 py-3 text-row",
+        open ? "bg-needs-you text-strong" : "border text-muted-foreground",
       )}
     >
-      <header className="flex items-center gap-2 font-medium text-foreground">
-        {point.kind === "approval" ? (
-          <Hand className="size-4 shrink-0" />
-        ) : (
-          <MessageCircleQuestion className="size-4 shrink-0" />
-        )}
-        <span className="min-w-0 truncate">
-          {point.kind === "approval" ? point.title : "A question for you"}
+      <header className="flex items-center gap-2">
+        <Icon aria-hidden className="size-4 shrink-0" />
+        <span
+          title={heading}
+          className={cn("min-w-0 truncate", open ? "font-medium" : "text-foreground")}
+        >
+          {heading}
         </span>
+        {open && edits && <LineCounts edits={edits} />}
       </header>
       {point.kind === "approval" ? (
-        <ApprovalBody sessionId={sessionId} point={point} open={open} />
+        open && (
+          <>
+            <Asked point={point} edits={edits} />
+            <ApprovalAnswers sessionId={sessionId} point={point} onAnswered={answered} />
+          </>
+        )
       ) : (
-        <QuestionBody sessionId={sessionId} point={point} open={open} />
+        <QuestionBody sessionId={sessionId} point={point} open={open} onAnswered={answered} />
       )}
       <Outcome row={row} />
     </section>
+  );
+}
+
+const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
+
+/** One line for what waits. A settled approval of a command names it, since the card no longer shows it. */
+function useHeading({ point, answered, withdrawn }: WaitingRow, edits: ToolEdit[] | null): string {
+  const path = edits?.[0]?.path ?? null;
+  const inCheckout = useCheckoutPath(path);
+  if (point.kind === "question") return "A question for you";
+  if (path) return `${point.toolName}: ${inCheckout ?? path}`;
+  if (answered || withdrawn) return point.title;
+  if (text(point.input.plan)) return "Go ahead with this plan?";
+  if (text(point.input.command)) return "Run this command?";
+  return point.title;
+}
+
+/** What an approval is about, whole: nobody should allow what they can't see. */
+function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[] | null }) {
+  const command = text(point.input.command);
+  const plan = text(point.input.plan);
+  if (edits) return <EditDiff edits={edits} className="max-h-56" />;
+  if (plan) {
+    return (
+      <div
+        role="region"
+        aria-label="Plan"
+        tabIndex={0}
+        className="max-h-72 overflow-auto rounded-lg bg-background px-4 py-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Markdown text={plan} />
+      </div>
+    );
+  }
+  if (!command) return null;
+  return (
+    <>
+      {text(point.input.description) && <p>{text(point.input.description)}</p>}
+      <Output label="Command" text={command} />
+    </>
   );
 }
 
@@ -112,25 +180,24 @@ function describeAnswer(row: WaitingRow): string {
   return answer.feedback ? `${label}: “${answer.feedback}”.` : `${label}.`;
 }
 
-function ApprovalBody({
+function ApprovalAnswers({
   sessionId,
   point,
-  open,
+  onAnswered,
 }: {
   sessionId: string;
   point: ApprovalWaitingPoint;
-  open: boolean;
+  onAnswered?: () => void;
 }) {
   const [note, setNote] = useState("");
-  const answer = useAnswer();
-  if (!open) return null;
+  const answer = useAnswer(onAnswered);
   const send = (optionId: string, rejecting: boolean) => {
     const feedback = rejecting && note.trim() ? note.trim() : undefined;
     const body: WaitingAnswer = { kind: "option", optionId, ...(feedback ? { feedback } : {}) };
     answer.mutate({ sessionId, waitingId: point.id, answer: body, client: host.kind });
   };
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2.5">
       <Input
         aria-label="Note to the agent"
         placeholder="Why not? (optional, sent with Deny)"
@@ -156,9 +223,7 @@ function ApprovalBody({
       </div>
       {/* The server keeps such an answer in memory only, across a resume but not a restart. */}
       {point.options.some((option) => option.intent.endsWith("_always")) && (
-        <p className="text-xs text-muted-foreground">
-          “For this Session” holds until Loom restarts.
-        </p>
+        <p className="text-xs">“For this Session” holds until Loom restarts.</p>
       )}
     </div>
   );
@@ -168,14 +233,16 @@ function QuestionBody({
   sessionId,
   point,
   open,
+  onAnswered,
 }: {
   sessionId: string;
   point: QuestionWaitingPoint;
   open: boolean;
+  onAnswered?: () => void;
 }) {
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
-  const answer = useAnswer();
+  const answer = useAnswer(onAnswered);
 
   const answers = Object.fromEntries(
     point.questions.map(({ question }) => {
@@ -212,8 +279,12 @@ function QuestionBody({
       }}
     >
       {point.questions.map((question) => (
-        <fieldset key={question.question} className="flex flex-col gap-2" disabled={!open}>
-          <legend className="text-foreground">{question.question}</legend>
+        <fieldset
+          key={question.question}
+          className="flex flex-col gap-2"
+          disabled={!open || answer.isPending}
+        >
+          <legend className="mb-2 text-foreground">{question.question}</legend>
           {/* Once settled, the outcome line says what was chosen. */}
           {open && (
             <div className="flex flex-wrap gap-2">

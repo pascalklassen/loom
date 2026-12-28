@@ -3,7 +3,7 @@
 // text, so the files come among the names.
 
 import { matchName, searchWords, type SearchedFrom, type SearchResult } from "@loom/contract";
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { use, useMemo } from "react";
 import { checkoutOf, useFileTree } from "../files/files-query.ts";
@@ -21,6 +21,8 @@ export type Found = { kind: "thing"; result: SearchResult } | FileFound;
 export interface FoundSoFar {
   /** The text these were found by: the one before, while the answer to the next is on its way. */
   found: Found[];
+  /** How many entries of the Trash hold a match too. */
+  inTrash: number;
   /** Whether they answer what is typed now. */
   settled: boolean;
   failure: Error | null;
@@ -63,6 +65,7 @@ export function useFound(typed: string, from: SearchedFrom): FoundSoFar {
   );
   return {
     found,
+    inTrash: (text !== "" && data?.pages.at(-1)?.inTrash.length) || 0,
     settled:
       text === "" ||
       (files !== undefined &&
@@ -121,3 +124,16 @@ function useFilesFound(text: string): FileFound[] | undefined {
 }
 
 const noPaths: readonly string[] = [];
+
+/** The entries of the Trash that Search's text leads to, by their ids. */
+export function useFoundInTrash(text: string | undefined) {
+  const server = use(SearchServerContext);
+  const { data, error } = useQuery({
+    queryKey: ["search", "trash", text],
+    queryFn: ({ signal }) => server.find({ text: text!, projectId: null, recent: [] }, signal),
+    enabled: text !== undefined,
+    staleTime: 0,
+    retry: false,
+  });
+  return { ids: data?.inTrash, failure: error };
+}

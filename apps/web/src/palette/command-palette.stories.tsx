@@ -5,7 +5,8 @@ import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
-import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { garden, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { beansGone, everything } from "../../.storybook/trash-data.ts";
 import { sampleLongChat, sampleSessions } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { formatChord } from "../keyboard/chords.ts";
@@ -19,6 +20,8 @@ import {
   type SamplePageServers,
 } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
+import { trashQuery } from "../trash/trash-query.ts";
 import { useRecent } from "../shell/recent-things.ts";
 import { step } from "../shell/trail.ts";
 import type { SampleSearchServer } from "./search-samples.ts";
@@ -26,7 +29,7 @@ import type { SampleSearchServer } from "./search-samples.ts";
 // Search (Mod+K) in the whole app, over the sidebar's sample things and these Pages.
 // The matching and the order are the server's own (search-samples.ts).
 
-const id = (last: number) => `9c000000-0000-4000-8000-${`${last}`.padStart(12, "0")}`;
+const id = (last: number) => `9d000000-0000-4000-8000-${`${last}`.padStart(12, "0")}`;
 const plan = samplePage(id(1), "Garden plan", 30, { icon: "🌱" });
 const pergola = samplePage(id(2), "What the pergola costs", 60 * 24);
 const weeks = samplePage(id(3), "Week by week", 60 * 5);
@@ -68,6 +71,14 @@ const meta = preview.meta({
     return undo;
   },
 });
+
+/** The sample Trash, where one Page says something of a pergola. */
+function withADeletedPergola({ loaded }: { loaded: Record<string, unknown> }) {
+  const queryClient = loaded.queryClient as QueryClient;
+  queryClient.setQueryData(projectsQuery.queryKey, (projects) => [...(projects ?? []), garden]);
+  queryClient.setQueryData(trashQuery.queryKey, everything);
+  searchOf(loaded).texts.set(textKeys.page(beansGone.id), "They climb up the pergola.");
+}
 
 const searchOf = (loaded: Record<string, unknown>) => loaded.search as SampleSearchServer;
 
@@ -231,6 +242,46 @@ export const InAClosedWorkspace = meta.story({
       "A palette for the docsloom-docs",
       "The palette before this oneloom-reimagined· Closed",
       "Try a new paletteloom-reimagined· Closed",
+    ]);
+  },
+});
+
+/** What was deleted and matches is one quiet last line, below what a closed Workspace holds. */
+export const InTheTrash = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: withADeletedPergola,
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("pergola");
+    await expect((await lines(box)).at(-1)).toBe("1 more in the Trash");
+  },
+});
+
+/** That line opens the Trash with only those. */
+export const OpeningTheTrash = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: withADeletedPergola,
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("pergola");
+    await lines(box);
+    await userEvent.click(box.getByRole("option", { name: "1 more in the Trash" }));
+    const list = within(await canvas.findByRole("list", { name: "Deleted" }));
+    await expect(list.getAllByRole("listitem")).toHaveLength(1);
+    await expect(list.getByText("Beans")).toBeVisible();
+  },
+});
+
+/** Only the Trash has it: the line says so, below the new Page. */
+export const OnlyInTheTrash = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: withADeletedPergola,
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("greenhouse");
+    await expect(await lines(box)).toEqual([
+      "New Page “greenhouse”loom-reimagined",
+      "1 in the Trash",
     ]);
   },
 });

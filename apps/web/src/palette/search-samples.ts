@@ -2,6 +2,7 @@
 // and the texts it is given.
 
 import {
+  entriesFound,
   excerptOf,
   findThings,
   fold,
@@ -11,12 +12,16 @@ import {
   thingsToFind,
   type FindableTexts,
   type SearchInput,
+  type Project,
   type SearchResults,
+  type Session,
+  type Workspace,
 } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
+import { trashQuery } from "../trash/trash-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import type { SearchServer } from "./search-server.ts";
 
@@ -41,13 +46,13 @@ export class SampleSearchServer implements SearchServer {
     const list = <T>(query: { queryKey: readonly unknown[] }) =>
       this.#queryClient.getQueryData<T[]>(query.queryKey) ?? [];
     const words = searchWords(text);
+    const has = {
+      projects: list<Project>(projectsQuery),
+      workspaces: list<Workspace>(workspacesQuery),
+      sessions: list<Session>(sessionsQuery),
+    };
     const found = findThings(
-      thingsToFind({
-        projects: list(projectsQuery),
-        workspaces: list(workspacesQuery),
-        sessions: list(sessionsQuery),
-        pages: list(pagesQuery),
-      }),
+      thingsToFind({ ...has, pages: list(pagesQuery) }),
       words,
       this.#index,
       { projectId, recent },
@@ -60,6 +65,7 @@ export class SampleSearchServer implements SearchServer {
         return { kind, id, closed, by, passage: passage && excerptOf(passage) };
       }),
       more: found.length > after + resultsAtOnce,
+      inTrash: entriesFound(list(trashQuery), has, words, this.#index),
     };
   };
 

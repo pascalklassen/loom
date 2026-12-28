@@ -14,9 +14,10 @@ import { Link, type NavigateOptions } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { backupTitle } from "../backups/backup-words.ts";
+import { useFoundInTrash } from "../palette/found.ts";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
-import { pageLink, projectLink } from "../shell/links.ts";
+import { pageLink, projectLink, trashLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { Page } from "../shell/page.tsx";
 import { thingOf } from "../shell/things.tsx";
@@ -33,14 +34,19 @@ interface Back {
   link: NavigateOptions;
 }
 
-export function TrashPage() {
+export function TrashPage({ find }: { find?: string | undefined }) {
   const queryClient = useQueryClient();
   const trash = useTrash();
+  const searched = useFoundInTrash(find);
   const title = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [back, setBack] = useState<Back[]>([]);
-  if (!trash) return <Note busy>Loading the Trash…</Note>;
+  if (!trash || (find && !searched.ids && !searched.failure)) {
+    return <Note busy>Loading the Trash…</Note>;
+  }
+  const { ids } = searched;
+  const listed = find && ids ? trash.filter(({ id }) => ids.includes(id)) : trash;
 
   const ask = (about: Asked) => {
     opener.current = focusedNow();
@@ -59,20 +65,34 @@ export function TrashPage() {
         <h1 ref={title} tabIndex={-1} className="text-page-title text-strong outline-none">
           Trash
         </h1>
-        {trash.length > 0 && (
+        {trash.length > 0 && !find && (
           <Button variant="outline" onClick={() => ask({ all: trash })}>
             Empty trash
           </Button>
         )}
       </div>
+      {find && (
+        <div className="flex min-h-10 items-center justify-between gap-3 rounded-lg bg-card py-1 pr-1.5 pl-3 text-row">
+          <p className="min-w-0 wrap-anywhere">
+            {searched.failure
+              ? `Couldn't search for “${find}”: ${searched.failure.message} This is everything.`
+              : `Only what has “${find}” in it.`}
+          </p>
+          <Button variant="ghost" size="sm" className="shrink-0" asChild>
+            <Link {...trashLink}>Show everything</Link>
+          </Button>
+        </div>
+      )}
       <Restored back={back} />
-      {trash.length === 0 ? (
+      {listed.length === 0 ? (
         <p className="text-row text-muted-foreground">
-          Nothing in the Trash. What you delete stays here until you delete it for good.
+          {trash.length > 0
+            ? `Nothing in the Trash has “${find}” in it any more.`
+            : "Nothing in the Trash. What you delete stays here until you delete it for good."}
         </p>
       ) : (
         <ul aria-label="Deleted" className="-mx-2 flex flex-col max-sm:divide-y">
-          {trash.map((entry) => (
+          {listed.map((entry) => (
             <Row
               key={entry.id}
               entry={entry}

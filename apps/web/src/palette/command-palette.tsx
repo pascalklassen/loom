@@ -18,7 +18,7 @@ import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { FileCode, FilePlus, SquareChevronRight } from "lucide-react";
+import { FileCode, FilePlus, SquareChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { Marked } from "../marked.tsx";
@@ -26,6 +26,7 @@ import { newPage } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { pagePlaceHere } from "../shell/here.ts";
+import { trashLink } from "../shell/links.ts";
 import { useRecent } from "../shell/recent-things.ts";
 import { titleAlone, useThings, type Thing } from "../shell/things.tsx";
 import { step, useTrail } from "../shell/trail.ts";
@@ -85,6 +86,10 @@ interface Row {
   closed?: boolean;
   /** For a match in the text, the words around it. */
   passage?: string | null;
+  /** It isn't something found, so what was typed isn't marked in it. */
+  said?: boolean;
+  /** It stands back behind what was found. */
+  quiet?: boolean;
   /** Why it can't be chosen now. */
   withheld?: string | null | undefined;
   /** An action whose shortcut does the same. */
@@ -105,7 +110,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
   // As it was when the box opened: the list doesn't turn round under the person.
   const [from] = useState({ projectId: inProject, recent });
   const typedNow = typed.trim();
-  const { found, settled, failure, more } = useFound(typedNow, from);
+  const { found, inTrash, settled, failure, more } = useFound(typedNow, from);
   const rowOf = useRows();
 
   // The lines stay as they are until all of them answer what is typed, so none
@@ -142,6 +147,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
             icon: <FilePlus aria-hidden />,
             title: `New Page “${text}”`,
             where: project.name,
+            said: true,
             run: () =>
               void newPage(
                 router,
@@ -151,8 +157,21 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           },
         ]
       : [];
+  const trash: Row[] =
+    text !== "" && inTrash > 0
+      ? [
+          {
+            key: "trash",
+            icon: <Trash2 aria-hidden />,
+            title: `${inTrash} ${results.length > 0 ? "more " : ""}in the Trash`,
+            said: true,
+            quiet: true,
+            run: () => void router.navigate({ ...trashLink, search: { find: text } }),
+          },
+        ]
+      : [];
   const visible = results.slice(0, shown);
-  const rows = [...visible, ...commands, ...offered];
+  const rows = [...visible, ...commands, ...offered, ...trash];
   const moreToCome = results.length > shown || more !== undefined;
   const showMore = () => {
     if (results.length < shown + atOnce) more?.();
@@ -178,7 +197,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
     <ResultRow
       key={row.key}
       row={row}
-      words={offered.includes(row) ? [] : words}
+      words={row.said ? [] : words}
       onChoose={() => choose(row.run)}
     />
   );
@@ -216,6 +235,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           {visible.length > 0 && commands.length > 0 && <CommandSeparator className="my-1" />}
           {commands.map(line)}
           {offered.map(line)}
+          {trash.map(line)}
         </CommandGroup>
       </CommandList>
     </Command>
@@ -304,7 +324,7 @@ function usePicked(rows: readonly Row[], answered: string) {
 }
 
 function ResultRow({
-  row: { key, icon, title, where, closed, passage, withheld, shortcutOf },
+  row: { key, icon, title, where, closed, quiet, passage, withheld, shortcutOf },
   words,
   onChoose,
 }: {
@@ -326,7 +346,7 @@ function ResultRow({
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-3">
-          <span className="min-w-0 truncate">
+          <span className={cn("min-w-0 truncate", quiet && "text-muted-foreground")}>
             <Marked text={title} marks={marksIn(title, words, { typos: true })} />
           </span>
           {withheld && (

@@ -3,8 +3,9 @@
 
 import { pageTitle, type Page } from "./page.ts";
 import type { Project } from "./project.ts";
-import type { Findable } from "./search-order.ts";
+import { findThings, type Findable, type FindableTexts } from "./search-order.ts";
 import type { Session } from "./session.ts";
+import type { TrashEntry } from "./trash.ts";
 import { workspaceStateFacts } from "./workspace-lifecycle.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -14,18 +15,15 @@ export const textKeys = {
   chat: (sessionId: string) => `chat:${sessionId}`,
 };
 
-/** Everything in the Projects given; what others held is left out. */
-export function thingsToFind({
-  projects,
-  workspaces,
-  sessions,
-  pages,
-}: {
+export interface ToFindIn {
   projects: readonly Pick<Project, "id" | "name">[];
   workspaces: readonly Workspace[];
   sessions: readonly Session[];
   pages: readonly Page[];
-}): Findable[] {
+}
+
+/** Everything in the Projects given; what others held is left out. */
+export function thingsToFind({ projects, workspaces, sessions, pages }: ToFindIn): Findable[] {
   const projectNames = new Map(projects.map(({ id, name }) => [id, name]));
   const closed = new Set(
     workspaces.filter(({ state }) => workspaceStateFacts[state].ended).map(({ id }) => id),
@@ -79,4 +77,30 @@ export function thingsToFind({
       return project === undefined ? [] : [{ ...thing, project }];
     }),
   ];
+}
+
+/** The entries of the Trash that hold a match, each by its id: its own name, or anything that went with it. */
+export function entriesFound(
+  trash: readonly TrashEntry[],
+  { projects, workspaces, sessions }: Omit<ToFindIn, "pages">,
+  words: readonly string[],
+  texts: FindableTexts,
+): string[] {
+  if (trash.length === 0) return [];
+  const removed = trash.flatMap((entry) => (entry.kind === "project" ? [entry.project] : []));
+  const entryOf = new Map([
+    ...removed.map(({ id }) => [`project:${id}`, id] as const),
+    ...trash.flatMap(({ id, pages }) => pages.map((page) => [`page:${page.id}`, id] as const)),
+  ]);
+  const holding = ({ kind, id, projectId }: Findable) =>
+    entryOf.get(kind === "page" ? `page:${id}` : `project:${projectId}`);
+  const things = thingsToFind({
+    // A Page deleted by itself is found by its Project's name too, and that is still there.
+    projects: [...projects, ...removed],
+    workspaces,
+    sessions,
+    pages: trash.flatMap(({ pages }) => pages),
+  }).filter((thing) => holding(thing) !== undefined);
+  const found = findThings(things, words, texts, { projectId: null, recent: [] });
+  return [...new Set(found.map(({ thing }) => holding(thing)!))];
 }

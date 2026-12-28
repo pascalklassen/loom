@@ -53,6 +53,37 @@ export const Everything = meta.story({
   },
 });
 
+/** Reached from Search: only what holds what was looked for, with the way to the rest. */
+export const FoundBySearch = meta.story({
+  ...appAt("/trash?find=shelves"),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText("Only what has “shelves” in it.")).toBeVisible();
+    // The Page that was deleted, though one inside it has that name.
+    await expect(rows(await deleted(canvas)).map((row: HTMLElement) => row.textContent)).toEqual([
+      expect.stringMatching(/^🏡Greenhouse/),
+    ]);
+    // It would empty more than what shows.
+    await expect(canvas.queryByRole("button", { name: "Empty trash" })).toBeNull();
+    await userEvent.click(canvas.getByRole("link", { name: "Show everything" }));
+    await waitFor(async () => expect(rows(await deleted(canvas))).toHaveLength(4));
+  },
+});
+
+/** What Search led to has been restored, or is gone for good. */
+export const FoundNoMore = meta.story({
+  ...appAt("/trash?find=pergola"),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Nothing in the Trash has “pergola” in it any more."),
+    ).toBeVisible();
+  },
+});
+
+export const FoundBySearchOnAPhone = meta.story({
+  ...appAt("/trash?find=kitchen"),
+  globals: phone,
+});
+
 export const OnePage = meta.story({ beforeEach: seeded(seedTrash([beansGone])) });
 export const APageWithFiveInIt = meta.story({ beforeEach: seeded(seedTrash([greenhouseGone])) });
 export const AProject = meta.story({ beforeEach: seeded(seedTrash([kitchenGone])) });

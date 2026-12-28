@@ -302,6 +302,8 @@ headings and no filters.
   second line with the words around it; what matched is marked (`Marked`).
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why.
+- What the Trash holds is one quiet last line, "2 more in the Trash", which opens
+  the Trash with only those and the way to the rest.
 - A match in the text opens the page there. It is marked with the `found`
   highlight (`markPassage`), which goes at the first click or key. It takes no
   hue, as nothing that is only chosen does.

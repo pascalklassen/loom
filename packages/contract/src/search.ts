@@ -39,6 +39,8 @@ export const searchResults = z.object({
   results: z.array(searchResult),
   /** Whether there are any after these. */
   more: z.boolean(),
+  /** The entries of the Trash that hold a match, each by its id. */
+  inTrash: z.array(z.string()),
 });
 export type SearchResults = z.infer<typeof searchResults>;
 

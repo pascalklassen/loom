@@ -62,6 +62,7 @@ beforeAll(async () => {
     ],
     workspaces: () => [],
     sessions: () => [],
+    trash: () => [],
     pages: () =>
       stores.db
         .all<{ id: string; title: string; updated_at: number }>(

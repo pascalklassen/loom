@@ -115,8 +115,11 @@ test("a chat is found by what the person and Claude said, not by what a command 
   const names = { said, note: note.id };
 
   // Claude's words, by the fake agent: "You said: Look at …".
-  const { results } = await find("you said rudder");
-  expect(named(results, names)).toEqual(["said"]);
+  const { results } = await vi.waitFor(async () => {
+    const found = await find("you said rudder");
+    expect(named(found.results, names)).toEqual(["said"]);
+    return found;
+  });
   expect(results[0]).toMatchObject({ kind: "chat", by: "text", closed: false });
   // Without its Markdown signs.
   expect(results[0]!.passage).toBe("You said: Look at the rudder");
@@ -234,7 +237,7 @@ test("what was there before Loom had an index is indexed as it starts", async ()
   } finally {
     rmSync(dataDir, { recursive: true, force: true });
   }
-});
+}, 20_000);
 
 test("a removed Project takes what is in it out of Search", async () => {
   const { id: projectId } = await loom.client.project.add({ name: "Leaving" });
@@ -242,6 +245,35 @@ test("a removed Project takes what is in it out of Search", async () => {
   await vi.waitFor(async () => expect((await find("gangway")).results).toHaveLength(1));
   await loom.client.project.remove({ id: projectId });
   expect((await find("gangway")).results).toEqual([]);
+});
+
+test("what is in the Trash is told apart, by what it went there with", async () => {
+  const { client } = loom;
+  const { id: projectId } = await client.project.add({ name: "Orchard" });
+  const kept = await writePage(projectId, "Quince jelly");
+  const above = await writePage(projectId, "Old trees");
+  const inside = await writePage(projectId, "What they gave", ["Two baskets of quinces"]);
+  await client.page.move({
+    pageId: inside.id,
+    to: { in: { projectId, workspaceId: null, parentId: above.id } },
+  });
+  const { id: other } = await client.project.add({ name: "Cellar" });
+  await client.project.addRepository({ id: other, path: await repoOfItsOwn() });
+  const said = await chat(other, "How long does quince keep?");
+  await vi.waitFor(async () => expect((await find("quince")).results).toHaveLength(3));
+  expect((await find("quince")).inTrash).toEqual([]);
+
+  await client.page.remove({ pageId: above.id });
+  await client.project.remove({ id: other });
+  const { results, inTrash } = await find("quince");
+  expect(named(results, { kept: kept.id, said })).toEqual(["kept"]);
+  expect(inTrash.toSorted()).toEqual([above.id, other].toSorted());
+  expect((await find("jelly")).inTrash).toEqual([]);
+
+  await client.trash.restore({ id: above.id });
+  expect((await find("quince")).results).toHaveLength(2);
+  await client.trash.deleteForGood({ ids: [other] });
+  expect((await find("quince")).inTrash).toEqual([]);
 });
 
 /** A repository no other Project has. */

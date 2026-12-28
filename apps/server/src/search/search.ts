@@ -3,6 +3,7 @@
 // contract's (search-match.ts, search-order.ts), so a window marks the same words.
 
 import {
+  entriesFound,
   excerptOf,
   findThings,
   passageIn,
@@ -18,6 +19,7 @@ import {
   type SearchResult,
   type SearchResults,
   type Session,
+  type TrashEntry,
   type Workspace,
 } from "@loom/contract";
 import { pageText } from "@loom/pages";
@@ -30,6 +32,7 @@ export interface SearchOptions {
   workspaces: () => readonly Workspace[];
   sessions: () => readonly Session[];
   pages: () => readonly Page[];
+  trash: () => readonly TrashEntry[];
 }
 
 export class Search {
@@ -46,10 +49,14 @@ export class Search {
   /** The results after the first `after`, as many as show at once. */
   find(typed: string, { after, ...from }: SearchedFrom & { after: number }): SearchResults {
     const words = searchWords(typed);
-    const found = findThings(this.#things(), words, this.#index, from);
+    const { projects, workspaces, sessions, pages, trash } = this.#has;
+    const has = { projects: projects(), workspaces: workspaces(), sessions: sessions() };
+    const things = thingsToFind({ ...has, pages: pages() });
+    const found = findThings(things, words, this.#index, from);
     return {
       results: found.slice(after, after + resultsAtOnce).map((each) => this.#shown(each, words)),
       more: found.length > after + resultsAtOnce,
+      inTrash: entriesFound(trash(), has, words, this.#index),
     };
   }
 
@@ -60,16 +67,6 @@ export class Search {
 
   stop(): void {
     this.#index.stop();
-  }
-
-  #things(): Findable[] {
-    const { projects, workspaces, sessions, pages } = this.#has;
-    return thingsToFind({
-      projects: projects(),
-      workspaces: workspaces(),
-      sessions: sessions(),
-      pages: pages(),
-    });
   }
 
   #shown({ thing, by }: FoundThing<Findable>, words: readonly string[]): SearchResult {

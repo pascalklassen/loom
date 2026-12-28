@@ -367,12 +367,12 @@ export const ATablesMenu = meta.story({
 /** With the caret elsewhere there is no cell to add to, and the menu says so. */
 export const ATablesMenuFromElsewhere = meta.story({
   ...writingOn(page, docOf(line("What goes where:"), beds)),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await caretAfter(canvas, "What");
     await openMenu(canvas, "Peas");
     const item = screen.getByRole("menuitem", { name: /^Add a row below/ });
     await expect(item).toHaveAttribute("aria-disabled", "true");
-    await userEvent.keyboard("{Escape}");
+    await expect(item).toBeVisible();
   },
 });
 

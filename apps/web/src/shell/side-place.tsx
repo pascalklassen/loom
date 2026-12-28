@@ -2,7 +2,8 @@
 // the chat Ask Claude opens beside the code. A card at the page's right, 25rem
 // wide and never more than 42% of it. A phone has no room beside a page, so there
 // it covers the page, which stays as it was under it: the page's root is
-// `relative`, and what it covers is `inert`.
+// `relative`, and what it covers is `inert`. Elsewhere it is `relative` itself, so its
+// edge shows over a positioned page.
 
 import { Button } from "@loom/ui/components/button";
 import { X } from "lucide-react";
@@ -28,7 +29,7 @@ export function SidePlace({
     <aside
       aria-label={label}
       data-side-place
-      className="flex min-h-0 flex-col bg-background max-md:absolute max-md:inset-0 md:mr-3 md:mb-3 md:w-100 md:max-w-[42%] md:shrink-0 md:rounded-xl md:shadow-card"
+      className="flex min-h-0 flex-col bg-background max-md:absolute max-md:inset-0 md:relative md:mr-3 md:mb-3 md:w-100 md:max-w-[42%] md:shrink-0 md:rounded-xl md:shadow-card"
       onKeyDown={(event) => {
         // A menu opened from here takes its own Esc, though React passes it on.
         const own = event.target instanceof Node && event.currentTarget.contains(event.target);

@@ -2,8 +2,22 @@
 // changes in order and passes them on as Loom's does, for what is written in the
 // story and for what `elsewhere` changes.
 
-import type { LiveEvent, Page, PageChange, PageEdit, PageSnapshot } from "@loom/contract";
-import { emptyPage, pageFormat, readPage, type PageDoc, type PageServer } from "@loom/pages";
+import type {
+  LiveEvent,
+  Page,
+  PageChange,
+  PageContent,
+  PageEdit,
+  PageSnapshot,
+} from "@loom/contract";
+import {
+  emptyPage,
+  pageFormat,
+  readPage,
+  stepsBetween,
+  type PageDoc,
+  type PageServer,
+} from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { Step, Transform } from "@tiptap/pm/transform";
 
@@ -151,6 +165,13 @@ export class SamplePageServer implements PageServer {
   typeElsewhere(words: string, at = this.#doc.content.size - 1): void {
     const { steps } = new Transform(this.#doc).insert(at, this.#doc.type.schema.text(words));
     this.#add("elsewhere", steps);
+  }
+
+  /** Someone goes back to this: the title and the text become what they were. */
+  restoreElsewhere({ title, doc }: PageContent): void {
+    const steps = stepsBetween(this.#doc, readPage(doc));
+    if (steps.length > 0) this.#add("elsewhere", steps);
+    this.retitleElsewhere(title);
   }
 
   retitleElsewhere(title: string): void {

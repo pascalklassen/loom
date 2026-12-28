@@ -40,10 +40,14 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   taskItem: checklistItem,
 };
 
+/** The kinds of block as the editor draws them, and nothing that helps to write. */
+export const drawnBlocks = (): Extensions =>
+  pageBlocks.map((block) => drawn[block.name]?.(block) ?? block);
+
 /** For a copy of the Page at `version` that the server knows as `client`. */
 export function editorExtensions(version: number, client: string): Extensions {
   return [
-    ...pageBlocks.map((block) => drawn[block.name]?.(block) ?? block),
+    ...drawnBlocks(),
     // Takes back what was typed here alone: steps from elsewhere aren't its own.
     UndoRedo,
     ListKeymap,

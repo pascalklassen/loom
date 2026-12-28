@@ -403,7 +403,7 @@ export const InAPlan = meta.story({
 async function findFromTheMenu(
   canvas: Canvas,
   user: { click: (at: Element) => Promise<void> },
-  menu: string,
+  menu: string | RegExp,
 ) {
   await user.click(await canvas.findByRole("button", { name: menu }));
   await user.click(await screen.findByRole("menuitem", { name: /^Find in Page/ }));
@@ -418,7 +418,7 @@ export const OnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
-    await findFromTheMenu(canvas, userEvent, "Page actions");
+    await findFromTheMenu(canvas, userEvent, /^More for/);
     await userEvent.keyboard("übergabe");
     await says("1 of 4");
     await isInSight(canvas.getByRole("main"));
@@ -433,7 +433,7 @@ export const InTheMenuOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "Page actions" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^More for/ }));
     await expect(await screen.findByRole("menuitem", { name: /^Find in Page/ })).toBeVisible();
   },
 });
@@ -444,7 +444,7 @@ export const BackFromTheMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     const text = await textOf(canvas);
     text.focus();
-    await findFromTheMenu(canvas, userEvent, "Page actions");
+    await findFromTheMenu(canvas, userEvent, /^More for/);
     await userEvent.keyboard("ubergabe{Enter}{Enter}");
     await says("3 of 4");
     await userEvent.keyboard("{Escape}");

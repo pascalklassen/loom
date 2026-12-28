@@ -48,6 +48,8 @@ export const findBeside = (): FindPlace | null => findPlace(true);
 
 function findPlace(beside: boolean): FindPlace | null {
   for (const place of places) {
+    // Covered, such as by an old Version of the Page.
+    if (place.element.closest("[inert]")) continue;
     if ((place.element.closest("[data-side-place]") !== null) === beside) return place;
   }
   return null;

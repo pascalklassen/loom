@@ -1,5 +1,6 @@
 import { expect, within } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
+import { settled } from "../../.storybook/settled.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { sampleSessions } from "./chat-samples.ts";
 import { ThreadView } from "./thread-view.tsx";
@@ -75,7 +76,13 @@ export const Working = meta.story({
 export const WithoutACheckout = meta.story({
   args: { sessionId: sampleSessions[0]!.id, checkout: null },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: /^Read README\.md/ }));
+    const read = await canvas.findByRole("button", { name: /^Read README\.md/ });
+    // Folded open sooner, it would be followed down with the rest.
+    await settled();
+    // A font that came late may have left it a pixel short of the end.
+    const transcript = canvas.getByRole("log", { name: "Transcript" });
+    transcript.scrollTop = transcript.scrollHeight;
+    await userEvent.click(read);
     await expect(canvas.queryByRole("button", { name: "Open file" })).toBeNull();
   },
 });

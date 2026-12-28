@@ -107,7 +107,7 @@ const answering = (pick: (folder: string) => BackupStatus) =>
   seeded((queryClient: QueryClient) => {
     queryClient.setQueryData(backupsQuery.queryKey, { ...sampleBackups, secondCopy: null });
     queryClient.setMutationDefaults(orpc.backup.pickFolder.mutationKey(), {
-      mutationFn: async (input) => pick((input as { folder: string }).folder),
+      mutationFn: async (input: unknown) => pick((input as { folder: string }).folder),
     });
   });
 

@@ -115,6 +115,7 @@ test("a backup put in the place of loom.db brings back all that went in", async 
   undo.push(() => rmSync(dirname(repo), { recursive: true, force: true }));
 
   const project = await client.project.add({ path: repo });
+  await client.project.add({ name: "No code yet" });
   await client.settings.update({ theme: "dark", favourites: [`project:${project.id}`] });
   const chat = await client.session.create({ projectId: project.id, text: "Remember the milk" });
   await expect
@@ -296,20 +297,25 @@ function spoilAnIndex(path: string): void {
 function olderLoom(): number {
   const before = loomMigrations().slice(0, -1);
   const db = openDatabase({ path: join(dataDir, "loom.db"), migrations: before });
-  db.write((tx) => tx.run("INSERT INTO settings (key, value) VALUES ('theme', '\"dark\"')"));
+  db.write((tx) => {
+    tx.run("INSERT INTO settings (key, value) VALUES ('theme', '\"dark\"')");
+    tx.run(`INSERT INTO projects (id, name, path, path_key, base_branch, added_at)
+            VALUES ('shop', 'Shop', '/code/shop', '/code/shop', 'main', 1)`);
+  });
   db.close();
   return before.length;
 }
 
-/** The version of a database's tables, and its Appearance. */
-function lookInto(path: string): { version: number; theme: string } {
+/** The version of a database's tables, its Appearance and its Projects' names. */
+function lookInto(path: string): { version: number; theme: string; projects: unknown[] } {
   const db = new DatabaseSync(path, { readOnly: true });
   const { user_version: version } = db.prepare("PRAGMA user_version").get() as {
     user_version: number;
   };
   const row = db.prepare("SELECT value FROM settings WHERE key = 'theme'").get();
+  const projects = db.prepare("SELECT name FROM projects").all();
   db.close();
-  return { version, theme: String(row?.value) };
+  return { version, theme: String(row?.value), projects: projects.map(({ name }) => name) };
 }
 
 test("one is made before an update changes the database", async () => {
@@ -317,8 +323,16 @@ test("one is made before an update changes the database", async () => {
   const [, client] = await start(day(12, 1));
   const [name, ...others] = backupsIn(beside());
   expect(others).toEqual([]);
-  expect(lookInto(join(beside(), name!))).toEqual({ version: before, theme: '"dark"' });
-  expect(lookInto(join(dataDir, "loom.db"))).toEqual({ version: before + 1, theme: '"dark"' });
+  expect(lookInto(join(beside(), name!))).toEqual({
+    version: before,
+    theme: '"dark"',
+    projects: ["Shop"],
+  });
+  expect(lookInto(join(dataDir, "loom.db"))).toEqual({
+    version: before + 1,
+    theme: '"dark"',
+    projects: ["Shop"],
+  });
   expect(await status(client)).toMatchObject({ madeAt: expect.any(Number), failure: null });
 });
 
@@ -328,7 +342,11 @@ test("an update that can't be backed up stops, says so, and changes nothing", as
   await expect(start(day(12, 1))).rejects.toThrow(
     /^server refused: This version of Loom has to change its database, and couldn't back it up first\. .+ Nothing was changed\./,
   );
-  expect(lookInto(join(dataDir, "loom.db"))).toEqual({ version: before, theme: '"dark"' });
+  expect(lookInto(join(dataDir, "loom.db"))).toEqual({
+    version: before,
+    theme: '"dark"',
+    projects: ["Shop"],
+  });
 
   rmSync(beside());
   await start(day(12, 1));

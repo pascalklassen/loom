@@ -3,7 +3,7 @@
 // `src/routes` answer.
 
 import type { Page, Session, Workspace } from "@loom/contract";
-import type { CodeSearch } from "../search.ts";
+import type { CodeSearch, PageSearch } from "../search.ts";
 
 /** A Project's main checkout, or one of its Workspaces: where chats and Code belong. */
 export interface Checkout {
@@ -71,6 +71,11 @@ export function newChatLink({ projectId, workspaceId }: Checkout) {
 /** A Page, wherever it is: moving it leaves its address alone. */
 export function pageLink({ id }: Pick<Page, "id">) {
   return { to: "/pages/$pageId", params: { pageId: id } } as const;
+}
+
+/** A Page with its history beside it, or an old Version in its place. */
+export function pageHistoryLink(page: Pick<Page, "id">, history: PageSearch["history"]) {
+  return { ...pageLink(page), search: { history } } as const;
 }
 
 /** The files, changes and editors of a checkout, at a tab, a panel or with a chat when one is named. */

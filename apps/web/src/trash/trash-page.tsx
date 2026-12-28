@@ -1,0 +1,180 @@
+// The Trash: everything that was deleted, the newest on top, with the way back for
+// each. It leaves only by the person's word: restored here, or deleted for good.
+
+import type { TrashEntry } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@loom/ui/components/dropdown-menu";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, type NavigateOptions } from "@tanstack/react-router";
+import { Ellipsis } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { backupTitle } from "../backups/backup-words.ts";
+import { focusedNow } from "../workspaces/workspace-commands.ts";
+import { useNow } from "../workspaces/workspace-age.ts";
+import { pageLink, projectLink } from "../shell/links.ts";
+import { Note } from "../shell/note.tsx";
+import { Page } from "../shell/page.tsx";
+import { thingOf } from "../shell/things.tsx";
+import { step, useKnown } from "../shell/trail.ts";
+import { knownNow, restore, useRestoring } from "./deleting.ts";
+import { ForGoodDialog, type Asked } from "./for-good-dialog.tsx";
+import { useTrash, withTrash } from "./trash-query.ts";
+import { authorWords, backWords, entryTitle, wentAlong } from "./trash-words.ts";
+
+/** What was restored from here since the page opened. */
+interface Back {
+  id: string;
+  words: string;
+  link: NavigateOptions;
+}
+
+export function TrashPage() {
+  const queryClient = useQueryClient();
+  const trash = useTrash();
+  const title = useRef<HTMLHeadingElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const [back, setBack] = useState<Back[]>([]);
+  if (!trash) return <Note busy>Loading the Trash…</Note>;
+
+  const ask = (about: Asked) => {
+    opener.current = focusedNow();
+    setAsked(about);
+  };
+  const putBack = async ({ id }: TrashEntry) => {
+    const restored = await restore(queryClient, id);
+    if (!restored) return;
+    const words = backWords(restored, knownNow(queryClient));
+    const link = restored.page ? pageLink(restored.page) : projectLink(id);
+    setBack((before) => [{ id, words, link }, ...before.filter((each) => each.id !== id)]);
+  };
+  return (
+    <Page>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 ref={title} tabIndex={-1} className="text-page-title text-strong outline-none">
+          Trash
+        </h1>
+        {trash.length > 0 && (
+          <Button variant="outline" onClick={() => ask({ all: trash })}>
+            Empty trash
+          </Button>
+        )}
+      </div>
+      <Restored back={back} />
+      {trash.length === 0 ? (
+        <p className="text-row text-muted-foreground">
+          Nothing in the Trash. What you delete stays here until you delete it for good.
+        </p>
+      ) : (
+        <ul aria-label="Deleted" className="-mx-2 flex flex-col max-sm:divide-y">
+          {trash.map((entry) => (
+            <Row
+              key={entry.id}
+              entry={entry}
+              trash={trash}
+              onRestore={() => void putBack(entry)}
+              onDelete={() => ask({ one: entry })}
+            />
+          ))}
+        </ul>
+      )}
+      <ForGoodDialog
+        asked={asked}
+        onClose={() => setAsked(null)}
+        returnFocus={() => (opener.current?.isConnected ? opener.current : title.current)?.focus()}
+      />
+    </Page>
+  );
+}
+
+/** Says where each is again, with the way to it. The newest takes the focus its row had. */
+function Restored({ back }: { back: Back[] }) {
+  const list = useRef<HTMLUListElement>(null);
+  const newest = back[0];
+  useEffect(() => {
+    if (newest) list.current?.querySelector("a")?.focus();
+  }, [newest]);
+  return (
+    <ul
+      ref={list}
+      aria-label="Restored"
+      aria-live="polite"
+      className="flex flex-col gap-1 empty:hidden"
+    >
+      {back.map(({ id, words, link }) => (
+        <li
+          key={id}
+          className="flex min-h-10 items-center justify-between gap-2 rounded-lg bg-card py-1 pr-1.5 pl-3 text-row"
+        >
+          <span className="min-w-0 wrap-anywhere">{words}</span>
+          <Button variant="ghost" size="sm" asChild>
+            <Link {...link}>Open</Link>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Row({
+  entry,
+  trash,
+  onRestore,
+  onDelete,
+}: {
+  entry: TrashEntry;
+  trash: readonly TrashEntry[];
+  onRestore: () => void;
+  onDelete: () => void;
+}) {
+  const known = useKnown();
+  const now = useNow();
+  const restoring = useRestoring(entry.id);
+  const thing = thingOf(step[entry.kind](entry.id), withTrash(known, trash));
+  const title = entryTitle(entry);
+  const from = entry.kind === "project" ? "Project" : thing?.within.join(" › ");
+  const along = wentAlong(entry, known);
+  return (
+    <li className="flex min-h-13 items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-accent max-sm:flex-wrap max-sm:rounded-none max-sm:py-2.5 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
+      {thing?.icon}
+      <span className="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-3rem)]">
+        <span title={title} className="truncate text-row font-medium text-strong">
+          {title}
+        </span>
+        <span className="text-2xs wrap-anywhere text-muted-foreground">
+          {[from, along && `with ${along}`].filter(Boolean).join(", ")}
+        </span>
+      </span>
+      <span className="max-w-56 text-right text-2xs text-muted-foreground max-sm:max-w-none max-sm:flex-1 max-sm:pl-6.5 max-sm:text-left">
+        <time dateTime={new Date(entry.at).toISOString()}>{backupTitle(entry.at, now)}</time>, by{" "}
+        {authorWords(entry.by, known.sessions)}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Restore ${title}`}
+        disabled={restoring}
+        onClick={onRestore}
+      >
+        Restore
+      </Button>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`More for ${title}`}>
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+            Delete for good
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}

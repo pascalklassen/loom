@@ -22,6 +22,7 @@ import {
   projectLink,
   projectSettingsLink,
   settingsLink,
+  trashLink,
   workspaceLink,
 } from "../shell/links.ts";
 
@@ -132,6 +133,14 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         },
       ];
     }),
+  "/trash": () => [
+    {
+      id: "trash",
+      title: "Trash",
+      keywords: ["deleted", "restore", "removed", "undo"],
+      link: trashLink,
+    },
+  ],
   "/settings": () => [
     {
       id: "settings",

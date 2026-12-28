@@ -2,15 +2,18 @@
 // sidebar and over its page.
 
 import { hasRepository, type Project } from "@loom/contract";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { usePages } from "../pages/pages-query.ts";
 import { projectSettingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
-import { useRemoveProject } from "./use-remove-project.ts";
+import { askToRemove } from "./remove-project-store.ts";
 
 export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
   const router = useRouter();
-  const { remove } = useRemoveProject();
+  const queryClient = useQueryClient();
+  const pages = usePages() ?? [];
   return (project) => [
     ...(hasRepository(project)
       ? []
@@ -27,9 +30,11 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
       separated: hasRepository(project),
     },
     {
-      label: "Remove from Loom",
-      run: () => remove(project),
-      destructive: true,
+      // It asks first when it holds Pages.
+      label: pages.some(({ projectId }) => projectId === project.id)
+        ? "Remove from Loom…"
+        : "Remove from Loom",
+      run: () => askToRemove(queryClient, project),
       separated: true,
     },
   ];

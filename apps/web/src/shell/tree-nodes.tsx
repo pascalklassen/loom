@@ -28,6 +28,7 @@ import { movePageTo, newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
+import { deletePage } from "../trash/deleting.ts";
 import { workspaceMenu } from "../workspaces/workspace-menu.ts";
 import { moveId, orderWorkspaces, placeId } from "../workspaces/workspace-order.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
@@ -66,7 +67,10 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
       ? projectMenu(project)
       : workspace
         ? workspaceMenu(router, workspace, workspaceSession(workspace, sessions))
-        : page && [{ label: "Move to…", run: () => askWhereTo(page.id) }];
+        : page && [
+            { label: "Move to…", run: () => askWhereTo(page.id) },
+            deletePageItem(router, page),
+          ];
     return [{ ...thing, title: titleAlone(thing), ...(menu ? { menu } : {}) }];
   });
 
@@ -208,6 +212,7 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
         down: beside(page, pages[index + 1], "after"),
         to: () => askWhereTo(page.id),
       },
+      menu: [deletePageItem(router, page)],
       takesPage: (key, spot) => {
         const dragged = known.pages.find(({ id }) => step.page(id) === key);
         // Not into itself, nor into anything in it.
@@ -233,6 +238,12 @@ const takesPageInto =
 const newPageItem = (router: AnyRouter, place: PagePlace): TreeMenuItem => ({
   label: "New Page",
   run: () => void newPage(router, place),
+});
+
+const deletePageItem = (router: AnyRouter, page: Page): TreeMenuItem => ({
+  label: "Delete",
+  run: () => void deletePage(router.options.context.queryClient, page),
+  separated: true,
 });
 
 /** A Project's newest Chats, and the way to the rest. */

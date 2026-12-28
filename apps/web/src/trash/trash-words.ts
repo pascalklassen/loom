@@ -1,0 +1,96 @@
+// The Trash in words: what went along, who deleted it, where something is back.
+
+import {
+  hasRepository,
+  pageTitle,
+  type PageAuthor,
+  type Restored,
+  type Session,
+  type TrashEntry,
+} from "@loom/contract";
+import { thingOf } from "../shell/things.tsx";
+import { step, type Known } from "../shell/trail.ts";
+
+const listed = new Intl.ListFormat("en-GB");
+
+const counted = (many: number, one: string) => `${many} ${one}${many === 1 ? "" : "s"}`;
+
+/** "5 Pages, 2 chats and 1 Workspace": what is there; empty when nothing is. */
+function amounts(things: { pages: number; chats?: number; workspaces?: number }): string {
+  const { pages, chats = 0, workspaces = 0 } = things;
+  return listed.format([
+    ...(pages > 0 ? [counted(pages, "Page")] : []),
+    ...(chats > 0 ? [counted(chats, "chat")] : []),
+    ...(workspaces > 0 ? [counted(workspaces, "Workspace")] : []),
+  ]);
+}
+
+/** What a Project holds: these Pages, its chats and its Workspaces, whose own chats are part of them. */
+export function projectHolds(projectId: string, pages: number, known: Known): string {
+  return amounts({
+    pages,
+    chats: known.sessions.filter((chat) => chat.projectId === projectId && !chat.workspaceId)
+      .length,
+    workspaces: known.workspaces.filter((workspace) => workspace.projectId === projectId).length,
+  });
+}
+
+/** What went into the Trash along with an entry; empty when nothing did. */
+export function wentAlong(entry: TrashEntry, known: Known): string {
+  return entry.kind === "page"
+    ? amounts({ pages: entry.pages.length - 1 })
+    : projectHolds(entry.id, entry.pages.length, known);
+}
+
+/** "the 5 Pages in it", which went with a Page; empty when none did. */
+export function pagesInIt({ pages }: TrashEntry): string {
+  const inside = pages.length - 1;
+  return inside > 1 ? `the ${counted(inside, "Page")} in it` : inside === 1 ? "the Page in it" : "";
+}
+
+export const entryTitle = (entry: TrashEntry): string =>
+  entry.kind === "page" ? pageTitle(entry.pages[0]!) : entry.project.name;
+
+/** "you", "Claude in “Plan the beds”", "Loom". */
+export function authorWords(by: PageAuthor, sessions: readonly Session[]): string {
+  if (by.kind === "person") return "you";
+  if (by.kind === "loom") return "Loom";
+  const chat = sessions.find(({ id }) => id === by.sessionId);
+  return chat ? `Claude in “${chat.title}”` : "Claude";
+}
+
+/** "“Beds” is back in Garden, and so is the Project “Garden”." */
+export function backWords({ page, project }: Restored, known: Known): string {
+  if (!page) return `The Project “${project?.name}” is back.`;
+  const within = thingOf(step.page(page.id), known)?.within ?? [];
+  const place = within.length > 0 ? ` in ${within.join(" › ")}` : "";
+  const also = project ? `, and so is the Project “${project.name}”` : "";
+  return `“${pageTitle(page)}” is back${place}${also}.`;
+}
+
+const inBackups = "Backups keep it for up to 12 months.";
+
+/** What deleting one of them for good takes along, and what it leaves. */
+export function forGoodWords(entry: TrashEntry, trash: readonly TrashEntry[], known: Known) {
+  if (entry.kind === "page") {
+    const inside = pagesInIt(entry);
+    return `${inside ? `This also deletes ${inside}, with all history.` : "This also deletes its history."} ${inBackups}`;
+  }
+  // Those deleted before it have an entry of their own, and go with it all the same.
+  const pages = trash.flatMap((each) => each.pages).filter((page) => page.projectId === entry.id);
+  const holds = projectHolds(entry.id, pages.length, known);
+  return [
+    holds ? `This also deletes its ${holds}, with all history.` : "This also deletes its history.",
+    ...(hasRepository(entry.project) ? ["Its files and branches stay."] : []),
+    inBackups,
+  ].join(" ");
+}
+
+export function emptyWords(entries: readonly TrashEntry[]): string {
+  const files = entries.some((entry) => entry.kind === "project" && hasRepository(entry.project));
+  return [
+    "This deletes everything in it for good, with all history.",
+    ...(files ? ["The files and branches of its Projects stay."] : []),
+    inBackups,
+  ].join(" ");
+}

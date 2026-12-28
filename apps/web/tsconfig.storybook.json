@@ -14,6 +14,7 @@
     ".storybook/preview.tsx",
     ".storybook/sidebar-data.ts",
     ".storybook/story-data.ts",
+    ".storybook/trash-data.ts",
     ".storybook/app-at.ts",
     ".storybook/clock.ts",
     ".storybook/follow-links.ts",

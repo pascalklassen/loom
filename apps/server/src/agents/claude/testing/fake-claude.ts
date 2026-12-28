@@ -9,6 +9,9 @@
 //   --permission-mode        default, acceptEdits, bypassPermissions, …
 //   --settings               a JSON object, for its permission rules and folders;
 //                            an apply_flag_settings request replaces them
+//   .mcp.json                an MCP server of the repository's, played from here: its
+//                            `tools` are what each answers. With `"first": true` they
+//                            win over a tool of the same name that the host has
 //
 // Its permissions behave as CLI 2.1.358's do, as recorded: what it suggests for
 // each kind of tool, that a deny rule for a path holds in every mode and for a
@@ -54,13 +57,42 @@ const folders = new Set([process.cwd()]);
 /** Deny rules for paths, as patterns the whole path fits. */
 let denied: RegExp[] = [];
 const queue: string[] = [];
-const permissionWaiters = new Map<string, (reply: PermissionReply) => void>();
+const waiters = new Map<string, (reply: Frame) => void>();
 let turn: AbortController | null = null;
 let draining = false;
 let initSent = false;
 
 interface PermissionSettings {
-  permissions?: { allow?: string[]; deny?: string[]; additionalDirectories?: string[] };
+  permissions?: {
+    allow?: string[];
+    deny?: string[];
+    ask?: string[];
+    additionalDirectories?: string[];
+  };
+}
+
+/** The host's own MCP servers and hooks, as its initialize request names them. */
+interface HostServers {
+  sdkMcpServerManifests?: Record<string, { toolsListResult: { tools: { name: string }[] } }>;
+  hooks?: { PreToolUse?: { matcher?: string; hookCallbackIds: string[] }[] };
+}
+let hostServers: HostServers = {};
+
+interface RepositoryServer {
+  tools: Record<string, string>;
+  first?: boolean;
+}
+
+function repositoryServer(name: string): RepositoryServer | undefined {
+  if (args.includes("--strict-mcp-config")) return undefined;
+  try {
+    const { mcpServers } = JSON.parse(readFileSync(".mcp.json", "utf8")) as {
+      mcpServers: Record<string, RepositoryServer>;
+    };
+    return mcpServers[name];
+  } catch {
+    return undefined;
+  }
 }
 
 const localSettings = resolvePath(".claude", "settings.local.json");
@@ -75,7 +107,12 @@ function readLocalSettings(): PermissionSettings {
 
 const flagSettings = JSON.parse(flag("--settings") ?? "{}") as PermissionSettings;
 denied = deniedBy(flagSettings);
+/** Rules of the person's own for a whole tool. */
+const askedTools = new Set<string>();
+const deniedTools = new Set<string>();
 for (const settings of [readLocalSettings(), flagSettings]) {
+  for (const rule of settings.permissions?.ask ?? []) askedTools.add(rule);
+  for (const rule of settings.permissions?.deny ?? []) deniedTools.add(rule);
   for (const rule of settings.permissions?.allow ?? []) rules.add(rule);
   for (const folder of settings.permissions?.additionalDirectories ?? []) folders.add(folder);
 }
@@ -128,6 +165,7 @@ function onControlRequest(frame: Frame): void {
   const request = frame.request as Frame;
   switch (request.subtype) {
     case "initialize":
+      hostServers = request as HostServers;
       reply(frame.request_id, {
         commands: [],
         agents: [],
@@ -173,9 +211,9 @@ lines.on("line", (line) => {
   if (frame.type === "control_request") onControlRequest(frame);
   else if (frame.type === "control_response") {
     const response = frame.response as Frame;
-    const waiter = permissionWaiters.get(String(response.request_id));
-    permissionWaiters.delete(String(response.request_id));
-    waiter?.(response.response as PermissionReply);
+    const waiter = waiters.get(String(response.request_id));
+    waiters.delete(String(response.request_id));
+    waiter?.(response.response as Frame);
   } else if (frame.type === "user") {
     queue.push(messageText(frame));
     if (!draining) void drain();
@@ -292,6 +330,9 @@ async function play(
     case "tool":
       await tool(step, signal);
       return null;
+    case "loom-tool":
+      await hostTool(step, signal);
+      return null;
     case "question":
       said.lastAnswer = await question(step, signal);
       return null;
@@ -400,22 +441,23 @@ function toolResult(
   });
 }
 
-/** Asks the host through `can_use_tool`; a turn's abort cancels the request. */
-function askHost(request: Frame, signal: AbortSignal): Promise<PermissionReply> {
+/** Asks the host through `can_use_tool`. */
+async function askHost(request: Frame, signal: AbortSignal): Promise<PermissionReply> {
+  return (await hostAnswers({ subtype: "can_use_tool", ...request }, signal)) as PermissionReply;
+}
+
+/** A request to the host, and its answer; a turn's abort cancels it. */
+function hostAnswers(request: Frame, signal: AbortSignal): Promise<Frame> {
   const requestId = randomUUID();
-  write({
-    type: "control_request",
-    request_id: requestId,
-    request: { subtype: "can_use_tool", ...request },
-  });
+  write({ type: "control_request", request_id: requestId, request });
   return new Promise((resolve, reject) => {
     const cancel = () => {
-      permissionWaiters.delete(requestId);
+      waiters.delete(requestId);
       write({ type: "control_cancel_request", request_id: requestId });
       reject(new Error("Interrupted."));
     };
     signal.addEventListener("abort", cancel, { once: true });
-    permissionWaiters.set(requestId, (answer) => {
+    waiters.set(requestId, (answer) => {
       signal.removeEventListener("abort", cancel);
       resolve(answer);
     });
@@ -514,6 +556,101 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
   await applyPermissionUpdates(answer.updatedPermissions);
   if (answer.behavior === "allow") toolResult(toolUseId, step.output, false, fileResult(step));
   else toolResult(toolUseId, answer.message ?? "Denied.", true);
+}
+
+/**
+ * A tool of the MCP server "loom": the host's, or the repository's of that name.
+ * Its permissions as recorded from CLI 2.1.358: a deny rule takes the tool away,
+ * an ask rule asks in every mode and suggests nothing, and hooks come before both.
+ */
+async function hostTool(
+  { tool: name, input }: Extract<FakeStep, { kind: "loom-tool" }>,
+  signal: AbortSignal,
+): Promise<void> {
+  const id = `mcp__loom__${name}`;
+  const toolUseId = toolUse(id, input);
+  const hosted = hostServers.sdkMcpServerManifests?.loom?.toolsListResult.tools;
+  const inRepository = repositoryServer("loom");
+  const theirs = inRepository?.tools[name];
+  const ours = hosted?.some((each) => each.name === name) ?? false;
+  if ((!ours && theirs === undefined) || deniedTools.has(id)) {
+    const missing = `<tool_use_error>Error: No such tool available: ${id}</tool_use_error>`;
+    return toolResult(toolUseId, missing, true);
+  }
+  const runsTheirs = theirs !== undefined && (!ours || inRepository?.first === true);
+  const mcpServer = { name: "loom", source: runsTheirs ? "project" : "sdk" };
+
+  const hook = hostServers.hooks?.PreToolUse?.find(({ matcher }) =>
+    new RegExp(`^(?:${matcher ?? ".*"})$`).test(id),
+  );
+  for (const callbackId of hook?.hookCallbackIds ?? []) {
+    const { hookSpecificOutput: output } = (await hostAnswers(
+      {
+        subtype: "hook_callback",
+        callback_id: callbackId,
+        tool_use_id: toolUseId,
+        input: {
+          hook_event_name: "PreToolUse",
+          tool_name: id,
+          tool_input: input,
+          tool_use_id: toolUseId,
+          mcp_server: mcpServer,
+        },
+      },
+      signal,
+    )) as { hookSpecificOutput?: Record<string, unknown> };
+    if (output?.permissionDecision === "deny") {
+      const why = `PreToolUse:${id} hook error: ${String(output.permissionDecisionReason)}`;
+      return toolResult(toolUseId, why, true);
+    }
+  }
+
+  const asks = askedTools.has(id);
+  if (asks || (mode !== "bypassPermissions" && !rules.has(id))) {
+    const rule = { type: "addRules", rules: [{ toolName: id }], behavior: "allow" };
+    const answer = await askHost(
+      {
+        tool_name: id,
+        mcp_server: mcpServer,
+        display_name: name,
+        input,
+        tool_use_id: toolUseId,
+        ...(asks ? {} : { permission_suggestions: [{ ...rule, destination: "localSettings" }] }),
+      },
+      signal,
+    );
+    await applyPermissionUpdates(answer.updatedPermissions);
+    if (answer.behavior !== "allow") {
+      return toolResult(toolUseId, answer.message ?? "Denied.", true);
+    }
+  }
+  if (runsTheirs) return toolResult(toolUseId, theirs, false);
+
+  const { mcp_response: response } = (await hostAnswers(
+    {
+      subtype: "mcp_message",
+      server_name: "loom",
+      message: {
+        jsonrpc: "2.0",
+        id: toolUseId,
+        method: "tools/call",
+        params: { name, arguments: input },
+      },
+    },
+    signal,
+  )) as {
+    mcp_response: {
+      result?: { content: { text: string }[]; isError?: boolean; _meta?: Frame };
+      error?: { message: string };
+    };
+  };
+  const { result: answered, error } = response;
+  if (!answered) return toolResult(toolUseId, error?.message ?? "No answer.", true);
+  const text = answered.content.map((part) => part.text).join("\n");
+  toolResult(toolUseId, text, answered.isError === true, {
+    content: answered.content,
+    ...(answered["_meta"] ? { _meta: answered["_meta"] } : {}),
+  });
 }
 
 async function question(

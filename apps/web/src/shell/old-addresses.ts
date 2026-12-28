@@ -18,8 +18,8 @@ export interface OldPlace {
   workspaceId?: string;
 }
 
-/** The tabs Code still has: a file, a change, or both compared. */
-const codeTab = /^(?:(?:file|diff|image|markdown|draft):.+|compare)$/;
+/** The tabs Code still has: a file, or its change. */
+const codeTab = /^(?:file|diff|image|markdown|draft):.+$/;
 
 /** The address that shows today what the old one showed, or null when it is a place's own. */
 export function currentAddress(place: OldPlace, search: OldSearch): string | null {
@@ -41,7 +41,9 @@ export function currentAddress(place: OldPlace, search: OldSearch): string | nul
   }
   const chat = thread ?? (tab?.startsWith("thread:") ? tab.slice("thread:".length) : undefined);
   if (chat) return `${here}/chats/${encodeURIComponent(chat)}`;
-  return tab === "overview" || panel === "agent" || panel === "threads" || panel === "workspaces"
+  // The Workspace's page holds what these showed.
+  const onItsPage = tab === "overview" || tab === "compare";
+  return onItsPage || panel === "agent" || panel === "threads" || panel === "workspaces"
     ? here
     : null;
 }

@@ -293,9 +293,6 @@ export function createRouter({
       fileDiff: base.workspace.fileDiff.handler(({ input }) =>
         workspaces.fileDiff(input.workspaceId, input.path),
       ),
-      sendNotes: base.workspace.sendNotes.handler(({ input }) =>
-        workspaces.sendNotes(input.workspaceId, input.notes),
-      ),
       runCheck: base.workspace.runCheck.handler(({ input }) =>
         workspaces.runCheck(input.workspaceId),
       ),

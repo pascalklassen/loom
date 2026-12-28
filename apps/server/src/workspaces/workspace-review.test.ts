@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -11,7 +11,6 @@ import { Projects } from "../projects/projects.ts";
 import { Sessions } from "../sessions/sessions.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { Worktrees } from "../worktrees/worktrees.ts";
-import { notesMessage } from "./workspace-changes.ts";
 import { Workspaces } from "./workspaces.ts";
 
 let dataDir: string;
@@ -60,12 +59,8 @@ afterEach(async () => {
   }
 });
 
-async function openWorkspace(text = "hello", permissionMode?: "full-access"): Promise<Workspace> {
-  const created = workspaces.create({
-    projectId,
-    text,
-    ...(permissionMode ? { permissionMode } : {}),
-  });
+async function openWorkspace(): Promise<Workspace> {
+  const created = workspaces.create({ projectId, text: "hello" });
   for (let i = 0; i < 500; i += 1) {
     const workspace = workspaces.get(created.id)!;
     const session = workspace.sessionId ? sessions.get(workspace.sessionId) : undefined;
@@ -120,54 +115,3 @@ test("changes are measured from the fork point, not the base branch's tip", asyn
   await git(repo, "commit", "-m", "Elsewhere");
   expect((await workspaces.changes(workspace.id)).files).toEqual([]);
 });
-
-test("notes become File, Lines and User comment blocks", () => {
-  expect(
-    notesMessage([
-      { path: "src/app.ts", startLine: 3, endLine: 3, comment: "Rename this." },
-      { path: "README.md", startLine: 10, endLine: 12, comment: "Too long;\nshorten it." },
-    ]),
-  ).toBe(
-    [
-      "I left 2 notes on your changes. Please address each.",
-      "",
-      "File: src/app.ts",
-      "Lines: 3",
-      "User comment: Rename this.",
-      "",
-      "File: README.md",
-      "Lines: 10-12",
-      "User comment: Too long; shorten it.",
-    ].join("\n"),
-  );
-});
-
-test("a note on a line reaches the agent's next turn, and the next diff shows the fix", async () => {
-  const workspace = await openWorkspace("write notes.txt first draft", "full-access");
-  expect((await workspaces.fileDiff(workspace.id, "notes.txt")).modified).toBe("first draft\n");
-
-  const session = await workspaces.sendNotes(workspace.id, [
-    { path: "notes.txt", startLine: 1, endLine: 1, comment: "write notes.txt second draft" },
-  ]);
-  for (let i = 0; i < 500 && sessions.get(session.id)!.state !== "idle"; i += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  const user = (await collectUserMessages(session.id)).at(-1)!;
-  expect(user).toContain("File: notes.txt\nLines: 1\nUser comment: write notes.txt second draft");
-  expect((await workspaces.fileDiff(workspace.id, "notes.txt")).modified).toBe("second draft\n");
-  expect(readFileSync(join(workspace.worktree!.path, "notes.txt"), "utf8")).toBe("second draft\n");
-});
-
-async function collectUserMessages(sessionId: string): Promise<string[]> {
-  const abort = new AbortController();
-  const messages: string[] = [];
-  for await (const event of sessions.follow(sessionId, undefined, abort.signal)) {
-    if (event.type === "snapshot") {
-      for (const entry of event.data.entries) {
-        if (entry.event.type === "user-message") messages.push(entry.event.text);
-      }
-      abort.abort();
-    }
-  }
-  return messages;
-}

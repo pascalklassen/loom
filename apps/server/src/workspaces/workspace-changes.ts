@@ -2,7 +2,7 @@
 // from the base branch. Commits, uncommitted edits and new files all count,
 // since an agent's work is usually not committed yet.
 
-import type { ChangedFile, FileDiff, ReviewNote } from "@loom/contract";
+import type { ChangedFile, FileDiff } from "@loom/contract";
 import {
   checkoutText,
   decode,
@@ -99,20 +99,6 @@ export async function fileDiff(
     modified: after?.kind === "text" ? after.text : after === null ? null : "",
     unshown: tooLarge ? "too-large" : binary ? "binary" : null,
   };
-}
-
-/** The message review notes become: one block per note, in the order given. */
-export function notesMessage(notes: readonly ReviewNote[]): string {
-  const blocks = notes.map((note) => {
-    const lines =
-      note.startLine === note.endLine ? `${note.startLine}` : `${note.startLine}-${note.endLine}`;
-    return `File: ${note.path}\nLines: ${lines}\nUser comment: ${note.comment.trim().replaceAll(/\r?\n/g, " ")}`;
-  });
-  const intro =
-    notes.length === 1
-      ? "I left a note on your changes. Please address it."
-      : `I left ${notes.length} notes on your changes. Please address each.`;
-  return `${intro}\n\n${blocks.join("\n\n")}`;
 }
 
 /**

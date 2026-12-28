@@ -280,9 +280,9 @@ test("closing stops the Session, removes the Worktree, and keeps unmerged work",
   expect(existsSync(open.worktree!.path)).toBe(false);
 
   // The Transcript stays, but the Session takes no more messages.
-  const after = await sessions.send(open.sessionId!, "hello");
-  expect(after.lastTurn).toMatchObject({ verdict: "failure" });
-  expect(after.lastTurn!.error).toMatch(/Workspace is closed/);
+  const before = sessions.get(open.sessionId!);
+  await expect(sessions.send(open.sessionId!, "hello")).rejects.toThrow(/Workspace is closed/);
+  expect(sessions.get(open.sessionId!)).toEqual(before);
 });
 
 test("closing stops every Session of the Workspace first", async () => {
@@ -356,7 +356,6 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
   const unstarted = workspaces.create({ projectId, text: "unstarted" });
   await until(unstarted.id, "setup-failed");
   expect({
-    sendNotes: await refusalOf(() => workspaces.sendNotes(unstarted.id, [])),
     stopCheck: await refusalOf(() => workspaces.stopCheck(unstarted.id)),
     sendCheck: await refusalOf(() => workspaces.sendCheck(unstarted.id)),
     land: await refusalOf(() => workspaces.land(unstarted.id, { route: "local" })),
@@ -364,7 +363,6 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
     commit: await refusalOf(() => workspaces.commit(unstarted.id, "Commit")),
     draftMessage: await refusalOf(() => workspaces.draftMessage(unstarted.id)),
   }).toEqual({
-    sendNotes: "agent-not-started",
     stopCheck: "not-ready",
     sendCheck: "agent-not-started",
     land: "not-ready",
@@ -392,7 +390,6 @@ test("every Workspace procedure refuses with the lifecycle's reason", async () =
       () => workspaces.changes(open.id),
       () => workspaces.fileDiff(open.id, "README.md"),
       async () => workspaces.worktreePath(open.id),
-      () => workspaces.sendNotes(open.id, []),
       () => workspaces.runCheck(open.id),
       () => workspaces.stopCheck(open.id),
       () => workspaces.sendCheck(open.id),

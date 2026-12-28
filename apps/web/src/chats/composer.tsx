@@ -7,7 +7,14 @@
 import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar, MessageBoxField } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
-import { applyListDelta, midTurn, type Session } from "@loom/contract";
+import {
+  applyListDelta,
+  midTurn,
+  workspaceActions,
+  workspaceStateFacts,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -23,9 +30,11 @@ import {
   TextSelect,
   X,
 } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
+import { EndedNote } from "../workspaces/ended-note.tsx";
+import { withheldWords } from "../workspaces/withheld.ts";
 import { refusalOf } from "../workspaces/workspace-refusal.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { AgentChoice, defaultAgentWay, type AgentWay } from "./agent-choice.tsx";
@@ -57,7 +66,9 @@ function ComposerBox({
   label,
   placeholder,
   sending,
-  blocked,
+  blocked: otherWorks = false,
+  waits = null,
+  bar,
   stop,
   onSend,
   autoFocus,
@@ -70,6 +81,10 @@ function ComposerBox({
   sending: boolean;
   /** Nothing can be sent now; the message can still be written. */
   blocked?: boolean;
+  /** Why nothing can be sent now, in words, where nothing else on the page says so. */
+  waits?: string | null;
+  /** Sits on the box, joined to it. */
+  bar?: ReactNode;
   /**
    * Claude works: Stop stands in Send's place, and beside it once there is a
    * message, which then waits for the turn.
@@ -91,6 +106,8 @@ function ComposerBox({
   const chips = useComposerStore((state) => state.chips[composerKey] ?? noChips);
   const setWords = useComposerStore((state) => state.setWords);
   const spinner = useAfter(sending, spinnerAfterMs);
+  const blocked = otherWorks || waits !== null;
+  const waitsId = useId();
   const message = contextMessage(chips, text);
   const send = () => {
     if (message.text && !sending && !blocked) onSend(message, { words: text, chips });
@@ -108,66 +125,75 @@ function ComposerBox({
   }, [context, composerKey, setAgentComposer]);
 
   return (
-    <form
-      aria-label={label}
-      data-dropping={drop.dropping || undefined}
-      {...(context ? { [ownDropAttribute]: true } : {})}
-      onSubmit={(event) => {
-        event.preventDefault();
-        send();
-      }}
-      {...(context ? drop.handlers : {})}
-    >
-      <MessageBox data-dropping={drop.dropping || undefined}>
-        {context && chips.length > 0 && (
-          <div className="px-3 pt-3">
-            <ChipList composerKey={composerKey} chips={chips} />
-          </div>
-        )}
-        <MessageBoxField
-          aria-label="Message"
-          placeholder={placeholder}
-          value={text}
-          autoFocus={autoFocus}
-          onChange={(event) => setWords(composerKey, event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              send();
-            }
-          }}
-        />
-        <MessageBoxBar>
-          {context && <AttachFiles composerKey={composerKey} />}
-          {children}
-          <span className="flex-1" />
-          {stop && (
-            <Button
-              type="button"
-              size="send"
-              variant={message.text ? "secondary" : "default"}
-              aria-label="Stop"
-              title="Stop"
-              disabled={stop.pending}
-              onClick={stop.onStop}
-            >
-              <Square className="size-3 fill-current" />
-            </Button>
+    <div>
+      {waits && (
+        <p id={waitsId} className="px-3 pb-1.5 text-2xs text-muted-foreground">
+          {waits}
+        </p>
+      )}
+      {bar}
+      <form
+        aria-label={label}
+        data-dropping={drop.dropping || undefined}
+        {...(context ? { [ownDropAttribute]: true } : {})}
+        onSubmit={(event) => {
+          event.preventDefault();
+          send();
+        }}
+        {...(context ? drop.handlers : {})}
+      >
+        <MessageBox data-dropping={drop.dropping || undefined}>
+          {context && chips.length > 0 && (
+            <div className="px-3 pt-3">
+              <ChipList composerKey={composerKey} chips={chips} />
+            </div>
           )}
-          {(!stop || message.text) && (
-            <Button
-              type="submit"
-              size="send"
-              aria-label="Send"
-              title="Send"
-              disabled={sending || blocked || !message.text}
-            >
-              {spinner ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
-            </Button>
-          )}
-        </MessageBoxBar>
-      </MessageBox>
-    </form>
+          <MessageBoxField
+            aria-label="Message"
+            placeholder={placeholder}
+            value={text}
+            autoFocus={autoFocus}
+            onChange={(event) => setWords(composerKey, event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                send();
+              }
+            }}
+          />
+          <MessageBoxBar>
+            {context && <AttachFiles composerKey={composerKey} />}
+            {children}
+            <span className="flex-1" />
+            {stop && (
+              <Button
+                type="button"
+                size="send"
+                variant={message.text ? "secondary" : "default"}
+                aria-label="Stop"
+                title="Stop"
+                disabled={stop.pending}
+                onClick={stop.onStop}
+              >
+                <Square className="size-3 fill-current" />
+              </Button>
+            )}
+            {(!stop || message.text) && (
+              <Button
+                type="submit"
+                size="send"
+                aria-label="Send"
+                title="Send"
+                disabled={sending || blocked || !message.text}
+                aria-describedby={waits ? waitsId : undefined}
+              >
+                {spinner ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
+              </Button>
+            )}
+          </MessageBoxBar>
+        </MessageBox>
+      </form>
+    </div>
   );
 }
 
@@ -290,9 +316,23 @@ export function AnotherChatWorking({ chat }: { chat: Session }) {
   );
 }
 
+/** Why nothing can be said to Claude in a Workspace now, in words: it is being set up, say. */
+function whyNotNow(workspace: Workspace | undefined): string | null {
+  const answer = workspace && workspaceActions(workspace).startSession;
+  return !answer || answer.allowed ? null : withheldWords("Sending", answer.reason);
+}
+
 /** The composer under an open chat, with Stop while a turn runs. */
-export function ChatComposer({ sessionId }: { sessionId: string }) {
+export function ChatComposer({
+  sessionId,
+  bar,
+}: {
+  sessionId: string;
+  /** Sits on the message box. */
+  bar?: ReactNode;
+}) {
   const session = useChatSession(sessionId);
+  const waits = whyNotNow(useWorkspace(session?.workspaceId ?? ""));
   // A Workspace's chat waits while another works in its Worktree.
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
@@ -331,7 +371,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
           </span>
           <Button
             size="sm"
-            disabled={resume.isPending || otherWorking !== undefined}
+            disabled={resume.isPending || otherWorking !== undefined || waits !== null}
             onClick={() => resume.mutate({ sessionId })}
           >
             <Play />
@@ -354,6 +394,8 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
         placeholder={running ? "Send a message; it waits for the turn" : "Send a message"}
         sending={send.isPending}
         blocked={otherWorking !== undefined}
+        waits={waits}
+        bar={bar}
         {...(running
           ? { stop: { pending: stop.isPending, onStop: () => stop.mutate({ sessionId }) } }
           : {})}
@@ -436,9 +478,12 @@ export function NewChatComposer({
 export function NewWorkspaceChatComposer({
   workspaceId,
   autoFocus,
+  bar,
 }: {
   workspaceId: string;
   autoFocus?: boolean;
+  /** Sits on the message box. */
+  bar?: ReactNode;
 }) {
   const composerKey = newWorkspaceChatKey(workspaceId);
   const workspace = useWorkspace(workspaceId);
@@ -466,6 +511,9 @@ export function NewWorkspaceChatComposer({
         refusalOf(error) === "another-session-working" ? error.message : "Couldn't start the chat",
       ),
   });
+  if (workspace && workspaceStateFacts[workspace.state].ended) {
+    return <EndedNote workspace={workspace} />;
+  }
   return (
     <ChatColumn className="flex flex-col gap-2 pb-4">
       {otherWorking && <AnotherChatWorking chat={otherWorking} />}
@@ -475,6 +523,8 @@ export function NewWorkspaceChatComposer({
         placeholder="What should Claude work on? It works in this Worktree."
         sending={start.isPending}
         blocked={otherWorking !== undefined}
+        waits={whyNotNow(workspace)}
+        bar={bar}
         autoFocus={autoFocus}
         context
         // Only what the person picked: the rest is the Workspace's own.

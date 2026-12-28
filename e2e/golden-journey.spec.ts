@@ -96,9 +96,9 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
     window.getByRole("list", { name: "Recent commits" }).getByText("Write the reviewed notes"),
   ).toBeVisible();
 
-  // The Project's check, on the Workspace's page, passes on these files.
+  // The Project's check, in the bar on the message box, passes on these files.
   await backToWorkspace(window);
-  const check = window.getByRole("region", { name: "Check" });
+  const check = window.getByRole("region", { name: "Changes so far" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check passed", { timeout: 30_000 });
 

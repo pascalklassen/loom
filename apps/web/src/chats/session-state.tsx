@@ -20,22 +20,13 @@ export function stateLabel(session: Pick<Session, "state" | "lastTurn">): string
   }
 }
 
-/** A Session's state beside its title: a status on its colour, or quiet words. */
+/** A Session's state beside its title. */
 export function SessionStateTag({ session }: { session: Pick<Session, "state" | "lastTurn"> }) {
   if (session.state === "working" || session.state === "needs-you") {
     return <StatusTag status={session.state} />;
   }
   const failed = session.state === "idle" && session.lastTurn?.verdict === "failure";
-  return (
-    <span
-      className={cn(
-        "shrink-0 text-2xs whitespace-nowrap",
-        failed ? "text-destructive" : "text-muted-foreground",
-      )}
-    >
-      {stateLabel(session)}
-    </span>
-  );
+  return <StatusTag status={failed ? "failed" : "quiet"}>{stateLabel(session)}</StatusTag>;
 }
 
 export function SessionStateIcon({

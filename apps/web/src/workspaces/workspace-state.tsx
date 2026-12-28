@@ -1,77 +1,25 @@
-// A workspace's state in words and as an icon. Once the Session exists, the
+// A Workspace's state beside its title, as a tag. Once its Session exists, the
 // Session's state says how the agent is doing.
 
 import type { Session, Workspace } from "@loom/contract";
-import { cn } from "@loom/ui/lib/class-names";
-import {
-  CircleCheck,
-  CircleX,
-  GitBranch,
-  GitMerge,
-  LoaderCircle,
-  TriangleAlert,
-} from "lucide-react";
-import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
+import { StatusTag } from "@loom/ui/components/status";
+import { SessionStateTag } from "../chats/session-state.tsx";
+import { workspaceStateLabel, workspaceStatus } from "./workspace-summary.ts";
 
-export function workspaceStateLabel(
-  workspace: Pick<Workspace, "state"> & { landing?: Workspace["landing"] },
-  session?: Session,
-): string {
-  switch (workspace.state) {
-    case "creating":
-      return "Making the Worktree";
-    case "setting-up":
-      return "Running setup";
-    case "setup-failed":
-      return "Setup failed";
-    case "open":
-      return session ? stateLabel(session) : "Starting";
-    case "landing":
-      return "Landing";
-    case "closing":
-      return "Closing";
-    case "close-failed":
-      return "Close failed";
-    case "closed":
-      return workspace.landing ? "Landed" : "Closed";
-    case "failed":
-      return "Couldn't start";
-  }
-}
-
-export function WorkspaceStateIcon({
+export function WorkspaceStateTag({
   workspace,
   session,
-  className,
 }: {
-  workspace: Pick<Workspace, "state"> & { landing?: Workspace["landing"] };
+  workspace: Workspace;
+  /** The Session the Workspace shows (`workspaceSession`). */
   session?: Session | undefined;
-  className?: string;
 }) {
-  const label = workspaceStateLabel(workspace, session);
-  const classes = cn("size-4 shrink-0", className);
-  switch (workspace.state) {
-    case "creating":
-    case "setting-up":
-    case "landing":
-    case "closing":
-      return <LoaderCircle aria-label={label} className={cn(classes, "animate-spin")} />;
-    case "setup-failed":
-    case "close-failed":
-      return <TriangleAlert aria-label={label} className={cn(classes, "text-destructive")} />;
-    case "failed":
-      return <CircleX aria-label={label} className={cn(classes, "text-destructive")} />;
-    case "closed":
-      return workspace.landing ? (
-        <GitMerge aria-label={label} className={cn(classes, "text-muted-foreground")} />
-      ) : (
-        <CircleCheck aria-label={label} className={cn(classes, "text-muted-foreground")} />
-      );
-    case "open":
-      return session ? (
-        <SessionStateIcon session={session} className={className} />
-      ) : (
-        <GitBranch aria-label={label} className={cn(classes, "text-muted-foreground")} />
-      );
+  const status = workspaceStatus(workspace, session);
+  if (status.kind === "status") return <StatusTag status={status.status} />;
+  if (status.kind === "failure") return <StatusTag status="failed">{status.text}</StatusTag>;
+  if (workspace.state === "open") {
+    if (!workspace.sessionId) return <StatusTag status="quiet">No agent</StatusTag>;
+    if (session) return <SessionStateTag session={session} />;
   }
+  return <StatusTag status="quiet">{workspaceStateLabel(workspace)}</StatusTag>;
 }

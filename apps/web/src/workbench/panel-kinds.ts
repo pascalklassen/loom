@@ -1,6 +1,6 @@
 // What the workbench knows about each kind of tab, without its component. A
 // kind is declared in the contract (`panelKind`); this table says what it is
-// called and whether there is one of it, and `panels.tsx` gives it a component.
+// called, and `panels.tsx` gives it a component.
 // A new kind fails to typecheck here until it is listed.
 
 import {
@@ -11,18 +11,12 @@ import {
   type PanelParams,
 } from "@loom/contract";
 
-export interface PanelKindFacts {
-  /** What a tab of the kind is called; one with a path goes by its file's name. */
-  title: string;
-  /** One per layout: its id is its kind, and opening it again focuses it. */
-  single: boolean;
-}
-
 /**
  * The kinds a stored layout may still name, which are in the right sidebar or
  * pages of their own now, or gone.
  */
 type GoneKind =
+  | "compare"
   | "files"
   | "changes"
   | "settings"
@@ -34,14 +28,14 @@ type GoneKind =
   | "agent"
   | "inbox";
 
+/** What a tab of each kind is called; one with a path goes by its file's name. */
 export const panelKinds = {
-  file: { title: "File", single: false },
-  diff: { title: "Diff", single: false },
-  image: { title: "Image", single: false },
-  markdown: { title: "Markdown", single: false },
-  compare: { title: "Compare with base", single: true },
-  draft: { title: "Draft", single: false },
-} satisfies Record<Exclude<PanelKind, GoneKind>, PanelKindFacts>;
+  file: "File",
+  diff: "Diff",
+  image: "Image",
+  markdown: "Markdown",
+  draft: "Draft",
+} satisfies Record<Exclude<PanelKind, GoneKind>, string>;
 
 /** A kind of tab Code shows. */
 export type CodeKind = keyof typeof panelKinds;
@@ -56,7 +50,7 @@ export const storedKinds: readonly PanelKind[] = panelKind.options;
 
 /** A panel's title: its file's name for a tab with a path, else what the kind is called. */
 export function panelTitle(params: CodeParams): string {
-  if (!params.path) return panelKinds[params.kind].title;
+  if (!params.path) return panelKinds[params.kind];
   const name = params.path.slice(params.path.lastIndexOf("/") + 1);
   if (params.kind === "diff") return `${name} · Diff`;
   if (params.kind === "draft") return `${name} · Draft vs disk`;
@@ -65,21 +59,19 @@ export function panelTitle(params: CodeParams): string {
 
 /**
  * A panel's id in the layout, which is also how the URL names an active tab:
- * the kind for a single panel (`compare`), else `<kind>:<path>`
- * (`file:src/app.ts`).
+ * `<kind>:<path>` (`file:src/app.ts`).
  */
 export function panelId(params: CodeParams): string {
-  return panelKinds[params.kind].single ? params.kind : `${params.kind}:${params.path ?? ""}`;
+  return `${params.kind}:${params.path ?? ""}`;
 }
 
 /** The params a tab id names, or undefined when it names no tab. */
 export function tabParams(tabId: string): CodeParams | undefined {
   const colon = tabId.indexOf(":");
-  const kind = colon === -1 ? tabId : tabId.slice(0, colon);
-  if (!isCodeKind(kind)) return undefined;
-  if (panelKinds[kind].single) return colon === -1 ? { kind } : undefined;
-  const path = colon === -1 ? "" : tabId.slice(colon + 1);
-  return path ? { kind, path } : undefined;
+  if (colon === -1) return undefined;
+  const kind = tabId.slice(0, colon);
+  const path = tabId.slice(colon + 1);
+  return isCodeKind(kind) && path ? { kind, path } : undefined;
 }
 
 /**

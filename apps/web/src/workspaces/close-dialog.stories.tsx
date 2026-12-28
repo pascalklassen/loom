@@ -1,0 +1,90 @@
+import type { Session } from "@loom/contract";
+import type { UserEventObject } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
+import preview from "../../.storybook/preview.tsx";
+import { sessionsQuery } from "../chats/sessions-query.ts";
+import { loadHighlighter } from "../code/highlighter.ts";
+import { gitStatusKey } from "../git/git-query.ts";
+import { useWorkspaceCommands } from "./workspace-commands.ts";
+import { doneWorkspace, seedSampleWorkspace } from "./workspace-samples.ts";
+
+// The question before a Workspace closes, over its page, asked from the page's "…".
+
+const { loaders, parameters } = appAt(`/projects/loom/workspaces/${doneWorkspace.id}`);
+
+const meta = preview.meta({
+  parameters: { ...parameters, layout: "fullscreen" },
+  loaders: [...loaders, async () => void (await loadHighlighter())],
+  beforeEach: [
+    seeded((queryClient) => seedSampleWorkspace(queryClient, doneWorkspace)),
+    () => useWorkspaceCommands.setState({ landing: null, closing: null }),
+  ],
+});
+
+async function askToClose(canvas: ReturnType<typeof within>, userEvent: UserEventObject) {
+  await userEvent.click(await canvas.findByRole("button", { name: "Workspace actions" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Close…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Close without landing?" });
+  // Faded in, so the accessibility check reads its colours whole.
+  await waitFor(() => expect(dialog.getAnimations().length).toBe(0));
+  return within(dialog);
+}
+
+/** The files that aren't committed are named, as they would be lost. */
+export const WouldLoseChanges = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askToClose(canvas, userEvent);
+    await expect(dialog.getByRole("alert")).toHaveTextContent(
+      "2 files aren't committed, and would be lost: apps/server/src/fetch.test.ts, apps/server/src/fetch.ts.",
+    );
+    await expect(dialog.getByRole("button", { name: "Discard and close" })).toBeEnabled();
+    // Nothing is lost by the key that comes first.
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Keep it" })).toHaveFocus());
+  },
+});
+
+/** Everything is committed: it asks, and warns of nothing. */
+export const EverythingCommitted = meta.story({
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(gitStatusKey(doneWorkspace.id), {
+      staged: [],
+      unstaged: [],
+      conflicted: [],
+    }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askToClose(canvas, userEvent);
+    await expect(dialog.queryByRole("alert")).toBeNull();
+    await expect(dialog.getByRole("button", { name: "Close Workspace" })).toBeEnabled();
+    // The way back out returns to where it was asked from.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Workspace actions" })).toHaveFocus(),
+    );
+    await askToClose(canvas, userEvent);
+  },
+});
+
+/** Claude still works: closing stops it, and the question says so. */
+export const WhileClaudeWorks = meta.story({
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
+      sessions?.map((session) =>
+        session.id === doneWorkspace.sessionId ? { ...session, state: "working" } : session,
+      ),
+    ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askToClose(canvas, userEvent);
+    await expect(dialog.getByText(/^Claude is stopped\./)).toBeVisible();
+  },
+});
+
+export const OnAPhone = meta.story({
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await askToClose(canvas, userEvent);
+    await expect(dialog.getByRole("button", { name: "Discard and close" })).toBeVisible();
+  },
+});

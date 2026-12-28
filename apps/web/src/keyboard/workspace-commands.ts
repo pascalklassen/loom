@@ -13,12 +13,13 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type MutationOptions } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { wholeChangeKey } from "../git/git-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { workspaceIdHere } from "../shell/here.ts";
 import { workspaceLink } from "../shell/links.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
-import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
+import { askForDialog } from "../workspaces/workspace-commands.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import type { Action, ActionContext } from "./actions.ts";
 
@@ -60,6 +61,12 @@ function noCheckCommand(router: Router, workspace: Workspace): string | null {
   return project && !project.checkCommand
     ? "The Project has no check command: set one in Settings."
     : null;
+}
+
+/** The Check is in the bar of what changed, which isn't there while nothing has. */
+function nothingChanged(router: Router, workspace: Workspace): string | null {
+  const change = router.options.context.queryClient.getQueryData(wholeChangeKey(workspace.id));
+  return change?.files.length === 0 ? "Nothing has changed yet." : null;
 }
 
 /** Why setup can't run: the Workspace's Project has no setup command. */
@@ -109,7 +116,8 @@ const commands: WorkspaceCommand[] = [
     keywords: ["check", "test", "verify", "ci"],
     action: "runCheck",
     doing: "Running the check",
-    also: noCheckCommand,
+    also: (router, workspace) =>
+      noCheckCommand(router, workspace) ?? nothingChanged(router, workspace),
     run: (router, workspace) => {
       void router.navigate(workspaceLink(workspace));
       call(
@@ -137,7 +145,7 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.sendCheck",
-    title: "Send the failed check to the agent",
+    title: "Send the failed check to Claude",
     keywords: ["check", "fix", "output"],
     action: "sendCheck",
     doing: "Sending the check",
@@ -147,7 +155,7 @@ const commands: WorkspaceCommand[] = [
         orpc.workspace.sendCheck.mutationOptions(),
         { workspaceId: workspace.id },
         "Couldn't send the check output",
-        "Check output sent to the agent",
+        "The check's output went to Claude",
       ),
   },
   {
@@ -158,18 +166,18 @@ const commands: WorkspaceCommand[] = [
     doing: "Landing",
     run: (router, workspace) => {
       void router.navigate(workspaceLink(workspace));
-      useWorkspaceCommands.getState().setLanding(workspace.id);
+      askForDialog("landing", workspace.id);
     },
   },
   {
     id: "workspace.close",
-    title: "Close the Workspace",
+    title: "Close the Workspace…",
     keywords: ["remove", "discard", "worktree"],
     action: "close",
     doing: "Closing",
     run: (router, workspace) => {
       void router.navigate(workspaceLink(workspace));
-      useWorkspaceCommands.getState().setClosing(workspace.id);
+      askForDialog("closing", workspace.id);
     },
   },
   {
@@ -204,7 +212,7 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.startAnyway",
-    title: "Start the agent without the setup",
+    title: "Start without the setup",
     keywords: ["setup", "skip", "start anyway"],
     action: "startAnyway",
     doing: "Starting without the setup",
@@ -213,7 +221,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.startAnyway.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't start the agent",
+        "Couldn't start the Workspace",
       ),
   },
 ];

@@ -16,7 +16,7 @@ export interface ReviewDiffProps {
   path: string;
   /**
    * A prefix for the editor models' paths, so two views of one file's
-   * changes keep apart models (such as `against-base`); none by default.
+   * changes keep apart models (such as a draft's); none by default.
    */
   scope?: string;
   original: string;

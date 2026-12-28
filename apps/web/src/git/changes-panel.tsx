@@ -5,14 +5,14 @@
 // minus stages or unstages the whole file, and each list moves everything at
 // once.
 //
-// Compare with base sits beside the branch, the branch's recent commits under
-// the lists, and the commit box at the foot.
+// The branch's recent commits sit under the lists, and the commit box at the
+// foot.
 
 import type { DiffSide, GitFile, GitStatus, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { GitCompareArrows, Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
@@ -44,27 +44,14 @@ export function ChangesPanel() {
 
 /** The Workspace's branch, and its changes once its Worktree is ready. */
 function WorkspaceGit({ workspace }: { workspace: Workspace }) {
-  const openTab = useTabOpener();
   // Its changes can be read once its Worktree is ready, as the lifecycle says.
   const ready = workspaceActions(workspace).changes.allowed;
-  const base = workspace.worktree?.baseBranch ?? "the base branch";
   return (
     <>
-      <div className="flex min-h-8 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
+      <div className="flex min-h-8 shrink-0 items-center px-4">
+        <h2 className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
           {workspace.worktree?.branch ?? workspace.title}
         </h2>
-        {ready && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Compare with ${base}`}
-            title={`Compare with ${base}`}
-            onClick={() => openTab({ kind: "compare" })}
-          >
-            <GitCompareArrows />
-          </Button>
-        )}
       </div>
       {ready ? (
         <WorkspaceChanges workspace={workspace} />

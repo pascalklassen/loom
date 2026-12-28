@@ -12,13 +12,39 @@ import {
 } from "@loom/contract";
 import type { Status } from "@loom/ui/components/status";
 import { stateLabel } from "../chats/session-state.tsx";
-import { workspaceStateLabel } from "./workspace-state.tsx";
 
 export type WorkspaceStatus =
   | { kind: "status"; status: Status }
   | { kind: "failure"; text: string }
   | { kind: "spinner"; label: string }
   | { kind: "age"; at: number };
+
+/** A Workspace's state in words; once its Session exists, how the agent is doing. */
+export function workspaceStateLabel(
+  workspace: Pick<Workspace, "state"> & { landing?: Workspace["landing"] },
+  session?: Session,
+): string {
+  switch (workspace.state) {
+    case "creating":
+      return "Making the Worktree";
+    case "setting-up":
+      return "Running setup";
+    case "setup-failed":
+      return "Setup failed";
+    case "open":
+      return session ? stateLabel(session) : "Starting";
+    case "landing":
+      return "Landing";
+    case "closing":
+      return "Closing";
+    case "close-failed":
+      return "Close failed";
+    case "closed":
+      return workspace.landing ? "Landed" : "Closed";
+    case "failed":
+      return "Couldn't start";
+  }
+}
 
 /** `session` is the Session the Workspace shows (`workspaceSession`). */
 export function workspaceStatus(workspace: Workspace, session?: Session): WorkspaceStatus {

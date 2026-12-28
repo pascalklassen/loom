@@ -11,6 +11,7 @@ import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { devicesQuery } from "../src/settings/devices-query.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
+import { seedChange } from "../src/workspaces/workspace-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
 const minute = 60_000;
@@ -197,6 +198,7 @@ export function seedSidebar(queryClient: QueryClient): () => void {
   for (const { id } of workspaces) {
     seedCheckoutFiles(queryClient, { workspaceId: id });
     queryClient.setQueryData(layoutQueryKey({ workspaceId: id }), null);
+    seedChange(queryClient, id);
   }
   // New Workspace opens on what the Project has to make one from.
   queryClient.setQueryData(

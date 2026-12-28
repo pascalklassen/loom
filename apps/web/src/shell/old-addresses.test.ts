@@ -37,6 +37,8 @@ const cases: [string, Parameters<typeof currentAddress>, string][] = [
   ["a phone's Agent panel", [workspace, { panel: "agent" }], "/projects/loom/workspaces/w1"],
   ["the Threads panel", [project, { panel: "threads" }], "/projects/loom"],
   ["the workspace tree on a phone", [nowhere, { panel: "workspaces" }], "/"],
+  // The Workspace's page holds its whole change.
+  ["Compare with base", [workspace, { tab: "compare" }], "/projects/loom/workspaces/w1"],
   // Files and changes open in Code.
   [
     "a file's tab",

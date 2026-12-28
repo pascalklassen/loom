@@ -540,6 +540,14 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
   ]),
 };
 
+/** A Workspace's chat that has changed two files and is done: what is left is to land. */
+export const sampleDoneChat = sampleChat(
+  "9f1b3d5e-7a9c-4b1d-8e3f-5a7c9e1b3d55",
+  "Try a failed request again",
+  chatsInStates.twoFiles.entries.map((entry) => entry.event),
+  { workspaceId: sampleWorkspaceId },
+);
+
 const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
@@ -547,7 +555,7 @@ const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
   ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderChatEntries],
   ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingChatEntries],
-  ...Object.values(chatsInStates).map(
+  ...[...Object.values(chatsInStates), sampleDoneChat].map(
     ({ session, entries }) => [session.id, () => entries] as const,
   ),
 ]);
@@ -573,7 +581,7 @@ export function sampleTranscripts(): TranscriptStore {
       ...sampleSessions,
       ...sampleWorkspaceChats,
       sampleWaitingChat,
-      ...Object.values(chatsInStates).map((chat) => chat.session),
+      ...[...Object.values(chatsInStates), sampleDoneChat].map((chat) => chat.session),
     ].find((candidate) => candidate.id === sessionId);
     if (!session) return;
     const data: SessionSnapshot = {

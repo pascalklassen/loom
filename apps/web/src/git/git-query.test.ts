@@ -8,8 +8,8 @@ import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import { expect, test } from "vitest";
 import {
   applyGitStatus,
-  compareDiffKey,
-  compareKey,
+  wholeDiffKey,
+  wholeChangeKey,
   defaultSide,
   gitBadgeOf,
   gitDiffKey,
@@ -85,14 +85,14 @@ test("a new status replaces the cached one, and the Workspace's diffs are read a
   expect(queryClient.getQueryState(elsewhere)?.isInvalidated).toBe(false);
 });
 
-test("after a gap in the stream, the status, diffs, commits and comparison are all read again", () => {
+test("after a gap in the stream, the status, diffs, commits and whole change are all read again", () => {
   const queryClient = new QueryClient();
   const keys = [
     gitStatusKey(workspaceId),
     gitDiffKey(workspaceId, "src/both.ts", "unstaged"),
     recentCommitsKey(workspaceId),
-    compareKey(workspaceId),
-    compareDiffKey(workspaceId, "src/both.ts"),
+    wholeChangeKey(workspaceId),
+    wholeDiffKey(workspaceId, "src/both.ts"),
   ];
   for (const key of keys) queryClient.setQueryData<unknown>(key as QueryKey, {});
   refreshGit(queryClient, workspaceId);

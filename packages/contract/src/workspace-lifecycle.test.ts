@@ -87,7 +87,6 @@ describe("what each state allows, with an idle agent and no Check", () => {
       "creating",
       {
         changes: "in-progress",
-        sendNotes: "in-progress",
         runCheck: "in-progress",
         stopCheck: "in-progress",
         sendCheck: "in-progress",
@@ -106,7 +105,6 @@ describe("what each state allows, with an idle agent and no Check", () => {
       "setting-up",
       {
         changes: "in-progress",
-        sendNotes: "in-progress",
         runCheck: "in-progress",
         stopCheck: "in-progress",
         sendCheck: "in-progress",
@@ -125,7 +123,6 @@ describe("what each state allows, with an idle agent and no Check", () => {
       "setup-failed",
       {
         changes: true,
-        sendNotes: "agent-not-started",
         runCheck: true,
         stopCheck: "not-ready",
         sendCheck: "agent-not-started",
@@ -144,7 +141,6 @@ describe("what each state allows, with an idle agent and no Check", () => {
       "open",
       {
         changes: true,
-        sendNotes: true,
         runCheck: true,
         stopCheck: "not-ready",
         sendCheck: "no-failed-check",
@@ -163,7 +159,6 @@ describe("what each state allows, with an idle agent and no Check", () => {
       "landing",
       {
         changes: "in-progress",
-        sendNotes: "in-progress",
         runCheck: "in-progress",
         stopCheck: "in-progress",
         sendCheck: "in-progress",
@@ -182,7 +177,6 @@ describe("what each state allows, with an idle agent and no Check", () => {
       "closing",
       {
         changes: "in-progress",
-        sendNotes: "in-progress",
         runCheck: "in-progress",
         stopCheck: "in-progress",
         sendCheck: "in-progress",
@@ -201,7 +195,6 @@ describe("what each state allows, with an idle agent and no Check", () => {
       "close-failed",
       {
         changes: "not-ready",
-        sendNotes: "not-ready",
         runCheck: "not-ready",
         stopCheck: "not-ready",
         sendCheck: "not-ready",
@@ -253,7 +246,6 @@ describe("an open Workspace, by its agent and its Check", () => {
     expect(handMade).toMatchObject({
       land: true,
       startSession: true,
-      sendNotes: "agent-not-started",
       sendCheck: "agent-not-started",
     });
   });

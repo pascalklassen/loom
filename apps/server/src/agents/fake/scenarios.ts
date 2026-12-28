@@ -16,8 +16,7 @@
 //   anything else is echoed: "You said: <message>"
 //
 // Context mentions (`@path` lines, which a composer's chips put first) are
-// skipped: the words after them pick the turn. A message with review notes
-// (`User comment: …` lines) plays each comment as a message of its own.
+// skipped: the words after them pick the turn.
 //
 // The stand-in CLI runs this file under Node's type stripping, so it may use
 // only erasable TypeScript and must import nothing.
@@ -53,8 +52,6 @@ export function heard(text: string, images: number): string {
 }
 
 export function fakeTurn(message: string): FakeStep[] {
-  const comments = [...message.matchAll(/^User comment: (.+)$/gm)].map((match) => match[1]!);
-  if (comments.length > 0) return comments.flatMap((comment) => fakeTurn(comment));
   const spoken = withoutMentions(message);
   if (spoken !== message && spoken !== "") return fakeTurn(spoken);
   const word = message.trim().split(/\s+/)[0]?.toLowerCase() ?? "";

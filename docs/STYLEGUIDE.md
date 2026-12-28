@@ -40,7 +40,9 @@ shows only where it says something. Areas are set off by tone and hairlines.
 - A few choices side by side are `choice` buttons with `aria-pressed`.
 - A status is `StatusTag` (in words, beside a title) or `StatusMark` (at a
   row's end). Each mark has its own shape: a dot, a ring, a check, and for what
-  Loom itself does a spinner or a triangle. Don't draw one by hand.
+  Loom itself does a spinner or a triangle. Don't draw one by hand. Any other
+  state beside a title is a `StatusTag` too, `quiet` ("Idle", "Landed") or
+  `failed`, in its own words.
 - `accent`, `chosen` and `chip` are translucent, so they show on every surface. Use
   the `chosen-row` utility for a chosen row with captions: secondary text on
   that fill misses AA, so the utility steps it up to body text.
@@ -138,7 +140,8 @@ need, so nothing shifts when it changes.
 
 Every action has a quiet way back:
 
-- Esc closes a dialog, a menu or the palette, and leaves focus mode.
+- Esc closes a dialog, a menu, the palette or what a Workspace's bar opened,
+  and leaves focus mode.
 - Back undoes a change of place, or of the tab in Code: every place has an
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
@@ -241,6 +244,23 @@ message box, in `text-chat` (15 px at 1.6).
   there are words to send.
 - Following a chat down stops when the person scrolls up or folds something
   open, and starts again at the bottom, or when they send a message.
+
+## A Workspace
+
+`apps/web/src/workspaces/workspace-page.tsx`: its chat, with its own title and
+status on top. Its further chats are pages of their own, without the bar.
+
+- What it changed so far is a bar on its message box (`ChangeBar`), in the
+  sidebar's tone: the files with their counts, the Check, and Land. It opens
+  upwards, to the files or to what the Check printed, and isn't there while
+  nothing has changed. A Check that failed opens it by itself, once.
+- Land is outlined, and filled once the Workspace is ready to land. While it
+  waits, the bar says in words for what.
+- What keeps the Workspace from its work is a card at the top of the chat
+  (`WorkspaceStage`): the setup, or what couldn't be made or closed.
+- Closing is in "…" at the top bar's end, and asks first. Landing and closing
+  are dialogs of the page: ask for one from anywhere with `askForDialog`.
+- Once it is over, a note on how it ended takes the message box's place.
 
 ## Keyboard
 

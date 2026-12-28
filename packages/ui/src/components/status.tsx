@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { CheckIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@loom/ui/lib/class-names";
 
@@ -13,18 +14,26 @@ const words: Record<Status, string> = {
   ready: "Ready to land",
 };
 
-const tagColours: Record<Status, string> = {
+const tagColours: Record<Status | "quiet" | "failed", string> = {
   "needs-you": "bg-needs-you text-needs-you-foreground",
   working: "bg-working text-working-foreground",
   ready: "bg-ready text-ready-foreground",
+  quiet: "bg-chip text-foreground",
+  failed: "bg-chip text-destructive",
 };
 
-/** A status in words, on its colour, beside a title or in a list. */
+/**
+ * A status in words, on its colour, beside a title or in a list. A state that is
+ * none of the three has its own words, on the quiet fill of a chip.
+ */
 export function StatusTag({
   status,
+  children,
   className,
-}: {
-  status: Status;
+}: (
+  | { status: Status; children?: never }
+  | { status: "quiet" | "failed"; children: React.ReactNode }
+) & {
   /** Layout classes only. */
   className?: string;
 }) {
@@ -38,7 +47,7 @@ export function StatusTag({
         className,
       )}
     >
-      {words[status]}
+      {children ?? words[status as Status]}
     </span>
   );
 }

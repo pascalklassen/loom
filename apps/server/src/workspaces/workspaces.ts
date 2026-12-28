@@ -16,7 +16,6 @@ import type {
   GitFileDiff,
   GitStatus,
   PermissionMode,
-  ReviewNote,
   Session,
   WorkspaceChanges,
   WorkspaceCommand,
@@ -63,7 +62,7 @@ import { checkoutRelative } from "../files/checkout-path.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
 import { pullRequestBranches } from "./create-from-search.ts";
 import { WorkspaceError, refused } from "./workspace-error.ts";
-import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
+import { changedFiles, fileDiff, forkPoint } from "./workspace-changes.ts";
 import {
   commitStaged,
   draftPrompt,
@@ -556,17 +555,6 @@ export class Workspaces {
     if (!(await hasStaged(root))) {
       throw refused("nothing-staged", "Nothing is staged. Stage what the commit should take.");
     }
-  }
-
-  /** Sends review notes to the workspace's Session as one message. */
-  async sendNotes(id: string, notes: readonly ReviewNote[]): Promise<Session> {
-    const row = this.#allow(id, "sendNotes");
-    for (const note of notes) {
-      if (note.endLine < note.startLine) {
-        throw new WorkspaceError("invalid", `A note on ${note.path} ends before it starts`);
-      }
-    }
-    return this.#sessions.send(row.session_id!, notesMessage(notes));
   }
 
   /**

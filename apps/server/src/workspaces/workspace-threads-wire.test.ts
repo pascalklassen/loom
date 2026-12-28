@@ -147,3 +147,31 @@ test("a new chat takes the Workspace's model and permissions, or its own", async
   expect(await start({ model: null })).not.toHaveProperty("model");
   close();
 });
+
+test("a closed Workspace keeps its chat, to read only", async () => {
+  const { client, close } = await connectClient(server);
+  const created = await client.workspace.create({ projectId, text: "hello from before" });
+  let sessionId: string | undefined;
+  for await (const { data } of await client.workspace.subscribe({ workspaceId: created.id })) {
+    if ("workspace" in data) sessionId = data.workspace.sessionId ?? sessionId;
+    if (sessionId) break;
+  }
+  await client.workspace.close({ workspaceId: created.id, discard: true });
+
+  const refused = await client.session
+    .send({ sessionId: sessionId!, text: "one more thing" })
+    .catch((error) => error);
+  expect(refused).toMatchObject({ code: "CONFLICT" });
+  expect(workspaceRefusalData.parse(refused.data)).toEqual({ reason: "workspace-ended" });
+
+  // What was said stays, and what was refused isn't in it.
+  for await (const event of await client.session.subscribe({ sessionId: sessionId! })) {
+    if (event.type !== "snapshot") continue;
+    const said = event.data.entries.flatMap((entry) =>
+      entry.event.type === "user-message" ? [entry.event.text] : [],
+    );
+    expect(said).toEqual(["hello from before"]);
+    break;
+  }
+  close();
+});

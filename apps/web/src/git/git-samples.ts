@@ -13,8 +13,8 @@ import type {
 import type { QueryClient } from "@tanstack/react-query";
 import { sampleModified, sampleOriginal } from "../code/code-samples.ts";
 import {
-  compareDiffKey,
-  compareKey,
+  wholeDiffKey,
+  wholeChangeKey,
   gitDiffKey,
   gitStatusKey,
   recentCommitsKey,
@@ -145,8 +145,8 @@ export const sampleCommits: GitCommit[] = [
   ),
 ];
 
-/** What `workspace.changes` answers for the sample Workspace: its change against the base. */
-export const sampleComparison: WorkspaceChanges = {
+/** What `workspace.changes` answers for the sample Workspace: its whole change. */
+export const sampleWholeChange: WorkspaceChanges = {
   base: "f707c23a2b3c4d5e6f7a8b9c0d1e2f3a4b4c5d6e",
   files: [
     { path: "README.md", status: "modified", additions: 2, deletions: 0, binary: false },
@@ -155,7 +155,7 @@ export const sampleComparison: WorkspaceChanges = {
   ],
 };
 
-const comparedDiffs: FileDiff[] = [
+const wholeDiffs: FileDiff[] = [
   sampleDiffs.unstaged["README.md"]!,
   sampleDiffs.unstaged["src/app.ts"]!,
   { path: "src/count-lines.ts", original: sampleOriginal, modified: sampleModified, unshown: null },
@@ -163,14 +163,14 @@ const comparedDiffs: FileDiff[] = [
 
 /**
  * Seeds the Workspace's status, the sample diffs of both sides, its recent
- * commits and its comparison with the base.
+ * commits and its whole change.
  */
 export function seedGit(queryClient: QueryClient, workspaceId: string, status: GitStatus): void {
   queryClient.setQueryData(gitStatusKey(workspaceId), status);
   queryClient.setQueryData(recentCommitsKey(workspaceId), sampleCommits);
-  queryClient.setQueryData(compareKey(workspaceId), sampleComparison);
-  for (const diff of comparedDiffs) {
-    queryClient.setQueryData(compareDiffKey(workspaceId, diff.path), diff);
+  queryClient.setQueryData(wholeChangeKey(workspaceId), sampleWholeChange);
+  for (const diff of wholeDiffs) {
+    queryClient.setQueryData(wholeDiffKey(workspaceId, diff.path), diff);
   }
   for (const side of ["staged", "unstaged"] as const) {
     for (const [path, diff] of Object.entries(sampleDiffs[side])) {

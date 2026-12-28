@@ -1,4 +1,4 @@
-// A command's output, as the setup and check panels show it.
+// A command's output, as the setup's card and the Check show it.
 
 import { cn } from "@loom/ui/lib/class-names";
 import { useEffect, useRef } from "react";
@@ -11,7 +11,7 @@ export function OutputLog({
 }: {
   label: string;
   output: string;
-  /** Keeps the box low, for a panel above a Chat. */
+  /** Keeps the box low, where it takes its room from the chat. */
   short?: boolean;
 }) {
   const ref = useRef<HTMLPreElement>(null);
@@ -22,10 +22,13 @@ export function OutputLog({
   return (
     <pre
       ref={ref}
+      role="region"
       aria-label={label}
+      // It scrolls by itself, so the keyboard has to reach it.
+      tabIndex={0}
       className={cn(
-        "min-h-24 overflow-auto rounded-xl border bg-card p-3 font-mono text-2xs whitespace-pre-wrap",
-        short ? "max-h-56" : "max-h-[60vh]",
+        "overflow-auto rounded-lg border bg-background px-3 py-2 font-mono text-xs wrap-anywhere whitespace-pre-wrap text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        short ? "max-h-56" : "max-h-[60svh]",
       )}
     >
       {output}

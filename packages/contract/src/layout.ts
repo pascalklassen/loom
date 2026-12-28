@@ -16,13 +16,12 @@ export const panelKind = z.enum([
   "diff",
   "image",
   "markdown",
-  /** A Workspace's whole change against where it forked from its base branch. */
-  "compare",
   /** A file's draft against the file on disk, when the disk changed under it. */
   "draft",
   // Pages of their own now, in Code's right sidebar, or gone
   // (docs/adr/0004-one-page-at-a-time.md). A layout stored before still names
   // them; the web app drops them from it.
+  "compare",
   "files",
   "changes",
   "settings",
@@ -39,7 +38,7 @@ export type PanelKind = z.infer<typeof panelKind>;
 /** A panel's params: what it shows, never what that holds. */
 export const panelParams = z.object({
   kind: panelKind,
-  /** The file a tab shows, relative to the checkout; absent for a tab about the whole checkout. */
+  /** The file a tab shows, relative to the checkout; absent for a kind that is gone. */
   path: z.string().min(1).optional(),
   /** A preview tab, which the next preview replaces. */
   preview: z.boolean().optional(),

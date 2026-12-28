@@ -55,7 +55,7 @@ export const Failed = meta.story({
   },
 });
 
-/** Beside a chat's title: a status as its tag, and any other state in quiet words. */
+/** Beside a chat's title: a status on its colour, and any other state on a quiet tag. */
 export const Tags = meta.story({
   args: { session: idle },
   render: () => (

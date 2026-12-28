@@ -13,7 +13,6 @@ export const workspaceAction = z.enum([
    * its files (`files.tree` and `files.read`).
    */
   "changes",
-  "sendNotes",
   "runCheck",
   "stopCheck",
   "sendCheck",
@@ -156,9 +155,6 @@ export function workspaceActions(
 
   return {
     changes: answer(gate(workspace.state, worktreeReady)),
-    sendNotes: answer(
-      gate(workspace.state, worktreeReady) ?? (workspace.sessionId ? null : "agent-not-started"),
-    ),
     runCheck: answer(
       gate(workspace.state, worktreeReady) ?? (checkRunning ? "check-running" : null),
     ),

@@ -32,6 +32,11 @@ contextBridge.exposeInMainWorld("loomHost", {
   /** Paints the window's buttons in the top bar's colours, as tall as it is. */
   setTitleBar: (bar: { color: string; symbolColor: string; height: number }): Promise<void> =>
     ipcRenderer.invoke("loom:set-title-bar", bar),
+  /** Whether Loom starts when the person signs in; null where it can't. */
+  startsAtSignIn: (): Promise<boolean | null> => ipcRenderer.invoke("loom:start-at-sign-in"),
+  /** Turns that on or off, and answers how the system has it now. */
+  setStartsAtSignIn: (on: boolean): Promise<boolean> =>
+    ipcRenderer.invoke("loom:set-start-at-sign-in", on),
   /** Input anywhere on the computer, and the lock: for presence. */
   systemPresence: (): Promise<SystemPresence> => ipcRenderer.invoke("loom:system-presence"),
   /** Calls `listener` when the screen locks or unlocks, or the computer sleeps or wakes. */

@@ -24,6 +24,8 @@ interface LoomHost {
   pathForFile?(file: File): string;
   showAppMenu?(at: { x: number; y: number }): Promise<void>;
   setTitleBar?(look: TitleBarLook): Promise<void>;
+  startsAtSignIn?(): Promise<boolean | null>;
+  setStartsAtSignIn?(on: boolean): Promise<boolean>;
   systemPresence?(): Promise<SystemPresence>;
   onSystemPresenceChange?(listener: (presence: SystemPresence) => void): () => void;
 }
@@ -57,6 +59,19 @@ export const host = {
           /** Opens the application menu with its top left corner at `at`, in CSS pixels. */
           showAppMenu: (at: { x: number; y: number }) => loomHost.showAppMenu!(at),
           setLook: (look: TitleBarLook) => loomHost.setTitleBar!(look),
+        }
+      : undefined,
+  /**
+   * "Start Loom when I sign in" (the desktop app), which the system keeps.
+   * Undefined in a browser.
+   */
+  startAtSignIn:
+    loomHost?.startsAtSignIn && loomHost.setStartsAtSignIn
+      ? {
+          /** Null where this Loom can't offer it, as under `pnpm dev`. */
+          read: () => loomHost.startsAtSignIn!(),
+          /** Answers how the system has it afterwards. */
+          set: (on: boolean) => loomHost.setStartsAtSignIn!(on),
         }
       : undefined,
   /**

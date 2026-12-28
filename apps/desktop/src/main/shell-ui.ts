@@ -1,13 +1,8 @@
-// The tray and the application menu. Styling, including a real icon, waits
-// for later phases; this is the minimum that carries "Open in browser".
+// The tray and the application menu (their items: menus.ts).
 
-import { Menu, nativeImage, Tray, type MenuItemConstructorOptions } from "electron";
-
-export interface ShellActions {
-  showWindow(): void;
-  openInBrowser(): void;
-  restartToUpdate(): void;
-}
+import { join } from "node:path";
+import { app, Menu, Tray } from "electron";
+import { fileMenu, trayMenu, type ShellActions } from "./menus.ts";
 
 export interface ShellUi {
   readonly tray: Tray;
@@ -15,38 +10,12 @@ export interface ShellUi {
   setUpdateReady(version: string | null): void;
 }
 
-/** Menu item ids, for tests that click them. */
-export const menuIds = {
-  openInBrowser: "open-in-browser",
-  restartToUpdate: "restart-to-update",
-} as const;
-
 export function installShellUi(actions: ShellActions): ShellUi {
-  const openInBrowser: MenuItemConstructorOptions = {
-    id: menuIds.openInBrowser,
-    label: "Open in Browser",
-    accelerator: "CmdOrCtrl+Shift+B",
-    click: () => actions.openInBrowser(),
-  };
-
   let updateVersion: string | null = null;
-  const restartToUpdate = (): MenuItemConstructorOptions[] =>
-    updateVersion
-      ? [
-          {
-            id: menuIds.restartToUpdate,
-            label: `Restart to Update to ${updateVersion}`,
-            click: () => actions.restartToUpdate(),
-          },
-        ]
-      : [];
   const buildAppMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
-        {
-          label: "&File",
-          submenu: [openInBrowser, ...restartToUpdate(), { type: "separator" }, { role: "quit" }],
-        },
+        { label: "&File", submenu: fileMenu(actions, updateVersion) },
         { role: "editMenu" },
         { role: "viewMenu" },
         { role: "windowMenu" },
@@ -54,18 +23,10 @@ export function installShellUi(actions: ShellActions): ShellUi {
     );
   buildAppMenu();
 
-  const tray = new Tray(placeholderIcon());
+  const tray = new Tray(trayIcon());
   tray.setToolTip("Loom");
   const buildTrayMenu = () =>
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: "Show Loom", click: () => actions.showWindow() },
-        { ...openInBrowser, id: undefined, accelerator: undefined },
-        ...restartToUpdate().map((item) => ({ ...item, id: undefined })),
-        { type: "separator" },
-        { role: "quit" },
-      ]),
-    );
+    tray.setContextMenu(Menu.buildFromTemplate(trayMenu(actions, updateVersion)));
   buildTrayMenu();
   // Linux's AppIndicator trays send no click, and GNOME shows no tray at all,
   // so every action is also in the tray's menu and the File menu.
@@ -81,10 +42,15 @@ export function installShellUi(actions: ShellActions): ShellUi {
   };
 }
 
-/** A plain 16×16 square until the app has an icon. */
-function placeholderIcon(): Electron.NativeImage {
-  const size = 16;
-  const pixels = Buffer.alloc(size * size * 4);
-  for (let i = 0; i < size * size; i += 1) pixels.writeUInt32LE(0xff5b4bd6, i * 4); // BGRA
-  return nativeImage.createFromBitmap(pixels, { width: size, height: size });
+/**
+ * The tray's icon: the app's, redrawn for a few pixels (resources/tray/tray.svg),
+ * white on its own blue so it reads on a light and a dark taskbar. Windows
+ * picks the size for the screen's scale from the .ico; Linux panels scale the
+ * .png themselves.
+ */
+function trayIcon(): string {
+  const folder = app.isPackaged
+    ? join(process.resourcesPath, "tray")
+    : join(import.meta.dirname, "..", "..", "resources", "tray");
+  return join(folder, process.platform === "win32" ? "tray.ico" : "tray.png");
 }

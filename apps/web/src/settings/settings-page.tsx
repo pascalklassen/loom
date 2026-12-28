@@ -11,6 +11,7 @@ import { BranchPrefixField } from "./branch-prefix-field.tsx";
 import { DevicesSection } from "./devices-section.tsx";
 import { KeybindingsEditor } from "./keybindings-editor.tsx";
 import { PublicOriginField } from "./public-origin-field.tsx";
+import { StartAtSignInSection } from "./start-at-sign-in-section.tsx";
 import { useSaveSettings, useSettings } from "./settings-query.ts";
 
 const themes: { value: Settings["theme"]; label: string }[] = [
@@ -53,6 +54,7 @@ export function SettingsPage() {
               ))}
             </div>
           </section>
+          <StartAtSignInSection />
           <WorktreeRootField
             key={settings.worktreeRoot ?? ""}
             root={settings.worktreeRoot}

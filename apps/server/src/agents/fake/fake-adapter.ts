@@ -37,9 +37,16 @@ export interface FakeAdapterOptions {
 }
 
 export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): AgentAdapter {
+  /** By conversation, so a resumed one keeps them; a restart of Loom forgets them. */
+  const rulings = new Map<string, Rulings>();
   return {
     definition: fakeAgentDefinition,
-    start: async (spec, emit) => new FakeSession(spec, emit, chunkDelayMs),
+    start: async (spec, emit) => {
+      const nativeId = spec.resume?.nativeId ?? randomUUID();
+      const ruled = rulings.get(nativeId) ?? new Map();
+      rulings.set(nativeId, ruled);
+      return new FakeSession(nativeId, ruled, spec, emit, chunkDelayMs);
+    },
     complete: async ({ prompt, signal }) => {
       // A one-shot call has no tools: its turn's words are the answer.
       let answer = "";
@@ -57,6 +64,9 @@ export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): Agen
     },
   };
 }
+
+/** Tools allowed or denied for the rest of a Session. */
+type Rulings = Map<string, "allow" | "deny">;
 
 /** Why a turn was aborted. */
 type AbortCause = "stop" | "close";
@@ -77,17 +87,23 @@ class FakeSession implements AgentSession {
   #draining: Promise<void> | null = null;
   #turn: { controller: AbortController; ended: Promise<void> } | null = null;
   #pending = new Map<string, Pending>();
-  /** Tools allowed or denied for the rest of the Session. */
-  #ruled = new Map<string, "allow" | "deny">();
+  readonly #ruled: Rulings;
   #lastAnswer = "";
   #closed = false;
 
-  constructor(spec: StartSpec, emit: (event: AgentEvent) => void, chunkDelayMs: number) {
+  constructor(
+    nativeId: string,
+    ruled: Rulings,
+    spec: StartSpec,
+    emit: (event: AgentEvent) => void,
+    chunkDelayMs: number,
+  ) {
     this.handle = {
       transport: fakeAgentDefinition.transport,
       agent: fakeAgentDefinition.id,
-      nativeId: spec.resume?.nativeId ?? randomUUID(),
+      nativeId,
     };
+    this.#ruled = ruled;
     this.#emit = emit;
     this.#chunkDelayMs = chunkDelayMs;
     this.#cwd = spec.cwd;

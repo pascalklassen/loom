@@ -6,6 +6,8 @@
 // Chromium tab signed in through it. LOOM_E2E_PROJECTS names a folder that Loom
 // sees at the same path, where `repo` makes repositories.
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -99,18 +101,31 @@ export const test = base.extend<{
  */
 export function launchApp(
   userData: string,
-  { agent = "fake" }: { agent?: "fake" | "claude" } = {},
+  {
+    agent = "fake",
+    args = [],
+    env = {},
+  }: { agent?: "fake" | "claude"; args?: string[]; env?: Record<string, string> } = {},
 ): Promise<ElectronApplication> {
+  const command = appCommand(userData, args);
+  return _electron.launch({
+    executablePath: command.path,
+    args: command.args,
+    env: { ...command.env, LOOM_AGENT: agent, ...env },
+  });
+}
+
+/** How the built app is started on the profile in `userData`. */
+function appCommand(userData: string, args: string[]) {
   // LOOM_E2E_APP names an installed Loom.exe: the journeys then run against
   // the installed build instead of the source checkout's.
   const installed = process.env.LOOM_E2E_APP;
-  return _electron.launch({
-    executablePath: installed ?? electronPath(),
-    args: installed ? [] : [desktopDir],
+  return {
+    path: installed ?? electronPath(),
+    args: [...(installed ? [] : [desktopDir]), ...args],
     env: {
       ...productionEnv(),
       LOOM_USER_DATA_DIR: userData,
-      LOOM_AGENT: agent,
       // Worktrees go beside the profile, never into the real home.
       LOOM_WORKTREE_ROOT: join(userData, "worktrees"),
       // An installed build would otherwise look for updates on GitHub.
@@ -118,7 +133,19 @@ export function launchApp(
       // The window stays off the screen; LOOM_E2E_SHOW=1 shows it, to watch a run.
       LOOM_E2E_HIDDEN: process.env.LOOM_E2E_SHOW === "1" ? "0" : "1",
     },
+  };
+}
+
+/** Starts Loom a second time on a profile it already runs on; done once that start has ended. */
+export async function startAgain(userData: string, args: string[] = []): Promise<void> {
+  const command = appCommand(userData, args);
+  // Without the sandbox on Linux, as Playwright starts the first.
+  const sandbox = process.platform === "linux" ? ["--no-sandbox"] : [];
+  const second = spawn(command.path, [...sandbox, ...command.args], {
+    env: command.env,
+    stdio: "ignore",
   });
+  await once(second, "exit");
 }
 
 export { expect };

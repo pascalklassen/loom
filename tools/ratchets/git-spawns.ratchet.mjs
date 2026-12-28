@@ -39,6 +39,8 @@ const spawners = new Set([
   "apps/server/src/processes/system-process-tree.ts",
   "apps/server/src/processes/windows-process-tree.ts",
   "apps/server/src/processes/windows-process-tree.test.ts",
+  // Starts the built app a second time on a profile it already runs on.
+  "e2e/fixtures.ts",
 ]);
 /** The ProcessTree implementations: importing one is spawning. */
 const processTrees = new Set([

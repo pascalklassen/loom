@@ -6,6 +6,8 @@
 //   write <file> <text>   a Write of <text> to <file> that asks for approval,
 //               then "Wrote <file>."
 //   edit …      an Edit that asks for approval, then "Edited."
+//   shell <command>   a Bash of <command> that asks for approval, then "Ran it."
+//   mcp …       a tool of an MCP server that asks for approval, then "Noted."
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
@@ -88,6 +90,28 @@ export function fakeTurn(message: string): FakeStep[] {
           needsApproval: true,
         },
         { kind: "say", text: "Edited." },
+      ];
+    case "shell":
+      return [
+        {
+          kind: "tool",
+          name: "Bash",
+          input: { command: message.trim().slice(word.length).trim() },
+          output: "ok",
+          needsApproval: true,
+        },
+        { kind: "say", text: "Ran it." },
+      ];
+    case "mcp":
+      return [
+        {
+          kind: "tool",
+          name: "mcp__notes__add",
+          input: { text: "Buy milk" },
+          output: "Added.",
+          needsApproval: true,
+        },
+        { kind: "say", text: "Noted." },
       ];
     case "ask":
       return [

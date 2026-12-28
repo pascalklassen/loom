@@ -200,10 +200,11 @@ export const CheckStoppedWithoutChanges = meta.story({
   },
 });
 
-/** Nothing changed, and the Check passed: there is nothing to say, so no bar. */
+/** Nothing changed, and the Check passed: there is nothing to land and nothing to say, so no bar. */
 export const CheckGreenWithoutChanges = meta.story({
   beforeEach: unchanged(() => ({ check: sampleRun("check", "passed") })),
   play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Idle");
     await expect(await canvas.findByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
   },

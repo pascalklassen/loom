@@ -4,11 +4,12 @@
 // Nothing times out. An approval shows the whole of what it is about: the change
 // to a file, the command, the plan.
 
-import type {
-  ApprovalWaitingPoint,
-  QuestionWaitingPoint,
-  ToolEdit,
-  WaitingAnswer,
+import {
+  loomToolOf,
+  type ApprovalWaitingPoint,
+  type QuestionWaitingPoint,
+  type ToolEdit,
+  type WaitingAnswer,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
@@ -23,6 +24,7 @@ import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 import { useCheckoutPath } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
+import { LoomToolSubject } from "./loom-tool-line.tsx";
 import { answeredWhere, answersOf } from "./message-text.ts";
 import { Output } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
@@ -121,6 +123,8 @@ function useHeading({ point, answered, withdrawn }: WaitingRow, edits: ToolEdit[
   if (path) return "Make this edit?";
   if (text(point.input.plan)) return "Go ahead with this plan?";
   if (text(point.input.command)) return "Run this command?";
+  const loomTool = loomToolOf(point.toolName);
+  if (loomTool) return loomTool === "read" ? "Read this Page?" : "Look through your Pages?";
   return point.title;
 }
 
@@ -153,6 +157,14 @@ function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[
       >
         <Markdown text={plan} />
       </div>
+    );
+  }
+  const loomTool = loomToolOf(point.toolName);
+  if (loomTool) {
+    return (
+      <p className="flex items-center gap-2">
+        <LoomToolSubject tool={loomTool} input={point.input} />
+      </p>
     );
   }
   if (!command) return null;

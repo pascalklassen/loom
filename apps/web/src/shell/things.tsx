@@ -31,6 +31,8 @@ export interface Thing {
   projectId: string;
   /** The names of what it is in, the outermost first. */
   within: string[];
+  /** Its Workspace is closed, or it is one that is. */
+  closed?: boolean;
 }
 
 /** A thing by its step; undefined for what is none, isn't known yet, or is gone. */
@@ -62,6 +64,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
           mark: workspaceMark(own, workspaceSession(own, known.sessions)),
           projectId: holder.id,
           within: [holder.name],
+          closed: hasEnded(own),
         }
       );
     }
@@ -80,6 +83,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
             ) : null,
           projectId: holder.id,
           within: [holder.name, ...(between ? [between.title] : [])],
+          closed: hasEnded(between),
         }
       );
     }
@@ -98,6 +102,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
             ...(between ? [between.title] : []),
             ...pagesAbove(known.pages, own).map(pageTitle),
           ],
+          closed: hasEnded(between),
         }
       );
     }
@@ -105,7 +110,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
       const between = workspace(id);
       const holder = project(between?.projectId ?? id);
       // A Workspace that ended has no files left to show.
-      if (!holder || (between && workspaceStateFacts[between.state].ended)) return undefined;
+      if (!holder || hasEnded(between)) return undefined;
       return {
         key,
         ...found,
@@ -117,6 +122,9 @@ export function thingOf(key: string, known: Known): Thing | undefined {
   }
   return undefined;
 }
+
+const hasEnded = (workspace: Workspace | undefined) =>
+  workspace !== undefined && workspaceStateFacts[workspace.state].ended;
 
 /** Finds things by their steps, in what is known now. */
 export function useThings(): (key: string) => Thing | undefined {

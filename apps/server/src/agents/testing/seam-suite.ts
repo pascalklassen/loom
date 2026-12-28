@@ -15,7 +15,7 @@ import type {
   ProviderHandle,
   WaitingPoint,
 } from "@loom/contract";
-import { agentEvent } from "@loom/contract";
+import { agentEvent, permissionMode as permissionModes, type LoomToolInput } from "@loom/contract";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import {
   AgentAnswerError,
@@ -24,8 +24,30 @@ import {
   type AgentAdapter,
   type AgentSession,
 } from "../agent.ts";
+import { loomTool, ToolRefusal, type AgentTools } from "../agent-tool.ts";
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { fakeFailure } from "../fake/scenarios.ts";
+
+/** A Page as Loom's tools name one. */
+export const foundPage = { id: "9a000000-0000-4000-8000-000000000001", title: "Landing" };
+
+/** Loom's own tools as a Session is given them, with one that says what it was asked. */
+export function sampleTools(whose: string): AgentTools {
+  return {
+    instructions: "Look in the Pages.",
+    tools: [
+      loomTool("find", {
+        description: "Finds Pages.",
+        readOnly: true,
+        run: ({ words }: LoomToolInput<"find">) => {
+          if (words === "refused") throw new ToolRefusal("Not that word.");
+          if (words === "broken") throw new Error("A secret of the server's");
+          return { text: `${whose} looked for ${words}`, pages: [foundPage] };
+        },
+      }),
+    ],
+  };
+}
 
 type EventOf<T extends AgentEventType> = Extract<AgentEvent, { type: T }>;
 
@@ -144,10 +166,14 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       rmSync(cwd, { recursive: true, force: true });
     });
 
-    const open = async (permissionMode: PermissionMode = "ask", resume?: ProviderHandle) => {
+    const open = async (
+      permissionMode: PermissionMode = "ask",
+      resume?: ProviderHandle,
+      tools?: AgentTools,
+    ) => {
       const log = new EventLog();
       const session = await adapter.start(
-        { cwd, permissionMode, ...(resume ? { resume } : {}) },
+        { cwd, permissionMode, ...(resume ? { resume } : {}), ...(tools ? { tools } : {}) },
         log.emit,
       );
       sessions.push(session);
@@ -371,6 +397,59 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(second.session.handle.nativeId).toBe(first.session.handle.nativeId);
       await second.session.send("again");
       expect((await second.log.until("turn-ended")).verdict).toBe("success");
+    });
+
+    test.each(permissionModes.options)(
+      "Loom's own tools answer and never ask, in the mode %s",
+      async (mode) => {
+        const { session, log } = await open(mode, undefined, sampleTools("One"));
+        await session.send('loom find {"words":"quay"}');
+        expect((await log.until("turn-ended")).verdict).toBe("success");
+        expect(log.all("waiting")).toEqual([]);
+        const [call] = log.all("tool-call");
+        expect(call).toMatchObject({ name: "mcp__loom__find", input: { words: "quay" } });
+        expect(log.all("tool-result")).toEqual([
+          {
+            type: "tool-result",
+            toolCallId: call!.toolCallId,
+            isError: false,
+            output: "One looked for quay",
+            pages: [foundPage],
+          },
+        ]);
+      },
+    );
+
+    test.each([
+      ["refused", "Not that word."],
+      ["broken", "Loom couldn't do this. It isn't your call that is wrong."],
+    ])("the agent hears in words why one of Loom's tools fails: %s", async (words, said) => {
+      const { session, log } = await open("ask", undefined, sampleTools("One"));
+      await session.send(`loom find ${JSON.stringify({ words })}`);
+      const result = await log.until("tool-result");
+      expect(result).toMatchObject({ isError: true, output: said });
+      expect(result).not.toHaveProperty("pages");
+      await log.until("turn-ended");
+    });
+
+    test("each Session has tools of its own, and a resumed one is given them again", async () => {
+      const first = await open("ask", undefined, sampleTools("One"));
+      const other = await open("ask", undefined, sampleTools("Two"));
+      const finds = async ({ session, log }: typeof first) => {
+        const mark = log.events.length;
+        await session.send('loom find {"words":"quay"}');
+        await log.until("turn-ended", () => true, mark);
+        return (await log.until("tool-result", () => true, mark)).output;
+      };
+      expect(await finds(first)).toBe("One looked for quay");
+      expect(await finds(other)).toBe("Two looked for quay");
+      await first.session.close();
+      const resumed = await open("ask", first.session.handle, sampleTools("One, resumed,"));
+      expect(await finds(resumed)).toBe("One, resumed, looked for quay");
+      // What it isn't given isn't there.
+      await resumed.session.close();
+      const without = await open("ask", first.session.handle);
+      expect(await finds(without)).toContain("No such tool available: mcp__loom__find");
     });
 
     describe.each([

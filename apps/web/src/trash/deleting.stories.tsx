@@ -110,6 +110,7 @@ export const RemovingAProject = meta.story({
   },
 });
 
+/** Undo puts it back in its place in the tree, with its Pages. */
 export const AProjectRemoved = meta.story({
   ...appAt("/projects/garden"),
   play: async ({ canvas, userEvent }) => {
@@ -120,6 +121,7 @@ export const AProjectRemoved = meta.story({
     await expect(await canvas.findByText(/^In the Trash since today/)).toBeVisible();
     await userEvent.click(await body().findByRole("button", { name: "Undo" }));
     await expect(await nav.findByRole("link", { name: "Garden" })).toBeVisible();
+    await expect(nav.getAllByRole("link")[0]).toHaveAccessibleName("Garden");
     await expect(nav.getByRole("link", { name: "Beds" })).toBeVisible();
   },
 });

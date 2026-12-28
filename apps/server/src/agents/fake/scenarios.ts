@@ -9,6 +9,9 @@
 //   shell <command>   a Bash of <command> that asks for approval, then "Ran it.";
 //               for one with a `$(…)`, Claude Code suggests no permission rule
 //   mcp …       a tool of an MCP server that asks for approval, then "Noted."
+//   loom <tool> <input as JSON>   a call of one of Loom's own tools, which really
+//               answers it, then "Looked."; one more call for each further line
+//               that starts with "loom"
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
 //   fail …      a turn that fails
@@ -34,6 +37,8 @@ export type FakeStep =
       /** A call Claude Code suggests no permission rule for. */
       suggestsNoRule?: boolean;
     }
+  /** One of Loom's own tools: the Session was given it, and it runs. */
+  | { kind: "loom-tool"; tool: string; input: Record<string, unknown> }
   | { kind: "question"; question: string; header: string; options: string[] }
   /** Says "You chose <answer>." for the last question's answer. */
   | { kind: "say-answer" }
@@ -115,6 +120,21 @@ export function fakeTurn(message: string): FakeStep[] {
           needsApproval: true,
         },
         { kind: "say", text: "Noted." },
+      ];
+    case "loom":
+      return [
+        ...message.split("\n").flatMap((line): FakeStep[] => {
+          const [, tool, input] = /^\s*loom\s+(\S+)\s*(.*)$/i.exec(line) ?? [];
+          if (tool === undefined) return [];
+          return [
+            {
+              kind: "loom-tool",
+              tool,
+              input: JSON.parse(input || "{}") as Record<string, unknown>,
+            },
+          ];
+        }),
+        { kind: "say", text: "Looked." },
       ];
     case "ask":
       return [

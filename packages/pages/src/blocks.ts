@@ -1,5 +1,5 @@
 // The kinds of block a Page's text has, for the server and the editor alike:
-// what each may hold, how it is written as HTML, and the signs that make it
+// what each may hold, how it is written as HTML and as Markdown, and the signs that make it
 // ("# ", "- "), and the link its words can carry. How the editor draws one is the web app's
 // (apps/web/src/pages/editor-extensions.ts). A new kind is one more entry here.
 // One that changes what documents already kept look like also needs a migration
@@ -56,6 +56,12 @@ const Callout = Node.create({
     const icon = node.attrs["icon"] as string;
     return ["div", { "data-callout": icon }, ["span", icon], ["div", 0]];
   },
+  // A quote that starts with the icon.
+  renderMarkdown: (node, { renderChildren }) =>
+    `${node.attrs?.["icon"]} ${renderChildren(node.content ?? [], "\n\n")}`
+      .split("\n")
+      .map((line) => (line === "" ? ">" : `> ${line}`))
+      .join("\n"),
 });
 
 /** Lines of code: one text with line breaks. "```" and a space make it, or "```ts" with its language. */
@@ -82,6 +88,13 @@ const Code = Node.create({
   renderHTML: ({ node }) => {
     const language = node.attrs["language"] as string | null;
     return ["pre", ["code", language ? { class: `language-${language}` } : {}, 0]];
+  },
+  renderMarkdown: (node, { renderChildren }) => {
+    const code = renderChildren(node.content ?? []);
+    // Longer than any fence in the code.
+    const longest = Math.max(2, ...(code.match(/`+/g) ?? []).map(({ length }) => length));
+    const fence = "`".repeat(longest + 1);
+    return `${fence}${node.attrs?.["language"] ?? ""}\n${code}\n${fence}`;
   },
   addInputRules() {
     return [
@@ -121,6 +134,10 @@ const WebLink = Mark.create({
     },
     0,
   ],
+  renderMarkdown: (link, { renderChildren }) => {
+    const href = String(link.attrs?.["href"]).replaceAll(/[\\()]/g, "\\$&");
+    return `[${renderChildren(link.content ?? [])}](${href})`;
+  },
 });
 
 export const pageBlocks: Extensions = [

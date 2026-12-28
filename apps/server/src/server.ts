@@ -47,6 +47,7 @@ import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
+import { loomTools } from "./tools/loom-tools.ts";
 import { Trash } from "./trash/trash.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
@@ -321,7 +322,20 @@ async function startLoom(
   const agent = createAgentAdapter(options.agent ?? "claude", () =>
     ownFiles(options.dataDir, backups.folder),
   );
-  const sessions = new Sessions({ db: stores.db, projects, adapter: agent, now });
+  const sessions = new Sessions({
+    db: stores.db,
+    projects,
+    adapter: agent,
+    tools: (sessionId) =>
+      loomTools(sessionId, {
+        session: (id) => sessions.get(id),
+        projects: () => projects.list(),
+        workspaces: () => workspaces.list(),
+        pages,
+        search,
+      }),
+    now,
+  });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });
   const sources = new CreateFromSearch({
     projects,

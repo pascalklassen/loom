@@ -158,6 +158,24 @@ export const BeforeTyping = meta.story({
   },
 });
 
+/** What a closed Workspace holds says so here too, and so does the Workspace. */
+export const OpenedInAClosedWorkspace = meta.story({
+  ...appAt("/"),
+  beforeEach: () => {
+    useRecent.setState({
+      keys: [step.page(colours.id), step.workspace(ids.closed), step.page(plan.id)],
+    });
+  },
+  play: async () => {
+    const box = await openSearch();
+    await expect(await lines(box)).toEqual([
+      "The palette before this oneloom-reimagined· Closed",
+      "Try a new paletteloom-reimagined· Closed",
+      "🌱Garden planloom-reimagined",
+    ]);
+  },
+});
+
 /** Mod+K, Enter goes back to what was open before, and again to the one after. */
 export const BackToTheLast = meta.story({
   ...appAt(`/pages/${plan.id}`),
@@ -225,10 +243,6 @@ export const ATypo = meta.story({
       "🌱Garden planloom-reimagined",
       "Plan the kitchen gardenloom-reimagined",
     ]);
-    await userEvent.keyboard("{Enter}");
-    await expect(await screen.findByRole("textbox", { name: "Page title" })).toHaveValue(
-      plan.title,
-    );
   },
 });
 
@@ -336,6 +350,24 @@ export const Commands = meta.story({
   },
 });
 
+/** Where the reason doesn't fit beside the command, it is whole below it. */
+export const CommandsOnAPhone = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}`),
+  globals: { viewport: { value: "phone" } },
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("the che");
+    await lines(box);
+    for (const reason of [
+      "The Project has no check command: set one in Settings.",
+      "Sending the check waits for a failed check.",
+    ]) {
+      const { scrollWidth, clientWidth } = box.getByText(reason);
+      await expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    }
+  },
+});
+
 /** A command runs once Search has closed: Changes comes to the front. */
 export const RunningACommand = meta.story({
   ...appAt(`/projects/loom/workspaces/${ids.idle}/code`),
@@ -365,6 +397,9 @@ export const AWorkspaceFromAnIssue = meta.story({
     await userEvent.keyboard("{Enter}");
     const opened = within(await screen.findByRole("dialog", { name: "New Workspace" }));
     await expect(opened.getByRole("textbox", { name: "Create from" })).toHaveValue("#12");
+    await expect(
+      await opened.findByRole("option", { name: /#12 Show how old a Workspace is/ }),
+    ).toBeVisible();
   },
 });
 

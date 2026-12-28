@@ -2,7 +2,7 @@
 // and `tableRole`, are the ones prosemirror-tables goes by, which the editor uses
 // to move and select in it.
 
-import { Node, type NodeConfig } from "@tiptap/core";
+import { Node, type JSONContent, type NodeConfig } from "@tiptap/core";
 
 const roles: Record<string, string> = {
   table: "table",
@@ -19,7 +19,38 @@ const Table = Node.create({
   extendNodeSchema: ({ name }) => (name in roles ? { tableRole: roles[name] } : {}),
   parseHTML: () => [{ tag: "table" }],
   renderHTML: () => ["table", ["tbody", 0]],
+  renderMarkdown: ({ content: rows = [] }, { renderChildren }) => {
+    const lines = inColumns(rows, (inside) =>
+      renderChildren(inside, "<br>").replaceAll("|", "\\|").replaceAll("\n", " "),
+    );
+    const [first = [], ...others] = lines;
+    // Markdown has a table start with its headings; one without them gets empty ones.
+    const headed = rows[0]?.content?.every(({ type }) => type === "tableHeader");
+    const written = [
+      headed ? first : first.map(() => ""),
+      first.map(() => "---"),
+      ...(headed ? others : lines),
+    ];
+    return written.map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+  },
 });
+
+/** Each row's texts, a cell that goes over several columns or rows in the first of them. */
+function inColumns(rows: JSONContent[], textOf: (cell: JSONContent[]) => string): string[][] {
+  const lines: string[][] = rows.map(() => []);
+  for (const [at, { content: cells = [] }] of rows.entries()) {
+    let column = 0;
+    for (const { attrs, content = [] } of cells) {
+      while (lines[at]![column] !== undefined) column += 1;
+      for (const line of lines.slice(at, at + (attrs?.["rowspan"] ?? 1))) {
+        for (let over = 0; over < (attrs?.["colspan"] ?? 1); over += 1) line[column + over] = "";
+      }
+      lines[at]![column] = textOf(content);
+    }
+  }
+  const width = Math.max(...lines.map(({ length }) => length));
+  return lines.map((line) => Array.from({ length: width }, (_, column) => line[column] ?? ""));
+}
 
 const TableRow = Node.create({
   name: "tableRow",

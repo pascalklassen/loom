@@ -10,6 +10,7 @@ import type {
   ProviderHandle,
   WaitingAnswer,
 } from "@loom/contract";
+import type { AgentTools } from "./agent-tool.ts";
 
 export interface AgentDefinition {
   /** The agent, as provider handles name it: `claude`, `fake`. */
@@ -29,6 +30,12 @@ export interface StartSpec {
   model?: string;
   /** Continues that conversation; a new one starts without it. */
   resume?: ProviderHandle;
+  /**
+   * Loom's own tools, beside those the agent has. They aren't part of a
+   * conversation, so a resumed one is given them again. None of them asks the
+   * person first, but for a rule of the person's own.
+   */
+  tools?: AgentTools;
 }
 
 /** Files no agent may open, whatever its permission mode: Loom's own. */

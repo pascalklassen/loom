@@ -2,6 +2,7 @@
 // "Editing thread.css +1 −1" or "Ran pnpm test". What is behind it, a diff, the
 // command and its output, a plan, folds open under it.
 
+import { loomToolOf } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import {
   Bot,
@@ -19,18 +20,20 @@ import {
   Terminal,
   Wrench,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
 import { FoldArrow, OpenFile, Unfolded } from "./changed-files.tsx";
 import { fileName } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
 import { useFold } from "./folds.ts";
+import { LoomToolLine } from "./loom-tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 
-type ToolRow = Extract<TranscriptRow, { kind: "tool" }>;
+export type ToolRow = Extract<TranscriptRow, { kind: "tool" }>;
 
 /** What a tool does, in words: before it may, while it runs, once it is done, when it failed, and when it was cut off. */
-interface ToolWords {
+export interface ToolWords {
   icon: LucideIcon;
   asking: string;
   running: string;
@@ -132,7 +135,7 @@ function subjectOf({ input }: ToolRow): string | null {
 }
 
 /** How far a tool call is, by the words for it. */
-function stepOf({ result, asks, cutOff }: ToolRow): Exclude<keyof ToolWords, "icon"> {
+export function stepOf({ result, asks, cutOff }: ToolRow): Exclude<keyof ToolWords, "icon"> {
   if (result) return result.isError ? "failed" : "done";
   // An answer still open is asked for, whatever became of the turn.
   if (asks) return "asking";
@@ -140,7 +143,12 @@ function stepOf({ result, asks, cutOff }: ToolRow): Exclude<keyof ToolWords, "ic
 }
 
 export function ToolLine({ row }: { row: ToolRow }) {
-  const { open, fresh, toggle } = useFold(row.id);
+  const loomTool = loomToolOf(row.name);
+  return loomTool ? <LoomToolLine row={row} tool={loomTool} /> : <AgentToolLine row={row} />;
+}
+
+/** A tool the agent has of its own, or of an MCP server's. */
+function AgentToolLine({ row }: { row: ToolRow }) {
   const file = fileOf(row);
   const edits = row.edits?.length ? row.edits : null;
   const own = edits ? editing : words[row.name];
@@ -162,6 +170,42 @@ export function ToolLine({ row }: { row: ToolRow }) {
       {edits && <LineCounts edits={edits} />}
     </>
   );
+  return (
+    <LineFrame row={row} line={line} title={file ?? subject ?? undefined} folds={folds}>
+      {edits && <EditDiff edits={edits} className="w-full" />}
+      {plan && (
+        <div className="w-full rounded-xl border px-4 py-3">
+          <Markdown text={plan} />
+        </div>
+      )}
+      {command && <Output label="Command" text={command} />}
+      {output && (
+        <Output
+          label={row.result?.isError ? "Error" : "Output"}
+          text={output}
+          isError={row.result?.isError}
+        />
+      )}
+      {file && <OpenFile path={file} />}
+    </LineFrame>
+  );
+}
+
+/** One quiet line, which folds its children open under itself when there is more to it. */
+export function LineFrame({
+  row,
+  line,
+  title,
+  folds,
+  children,
+}: {
+  row: ToolRow;
+  line: ReactNode;
+  title?: string | undefined;
+  folds: boolean;
+  children?: ReactNode;
+}) {
+  const { open, fresh, toggle } = useFold(row.id);
   const classes = "flex min-h-7 max-w-full items-center gap-2 text-row text-muted-foreground";
   return (
     <div data-tool={row.name} className={cn("flex flex-col items-start", row.parentId && "pl-6")}>
@@ -169,7 +213,7 @@ export function ToolLine({ row }: { row: ToolRow }) {
         <button
           type="button"
           aria-expanded={open}
-          title={file ?? subject ?? undefined}
+          title={title}
           // Its hover fill stands out over the column, so its icon stays on the text's edge.
           className={cn(
             classes,
@@ -183,30 +227,12 @@ export function ToolLine({ row }: { row: ToolRow }) {
       ) : (
         <p className={classes}>{line}</p>
       )}
-      {open && (
-        <Unfolded fresh={fresh}>
-          {edits && <EditDiff edits={edits} className="w-full" />}
-          {plan && (
-            <div className="w-full rounded-xl border px-4 py-3">
-              <Markdown text={plan} />
-            </div>
-          )}
-          {command && <Output label="Command" text={command} />}
-          {output && (
-            <Output
-              label={row.result?.isError ? "Error" : "Output"}
-              text={output}
-              isError={row.result?.isError}
-            />
-          )}
-          {file && <OpenFile path={file} />}
-        </Unfolded>
-      )}
+      {folds && open && <Unfolded fresh={fresh}>{children}</Unfolded>}
     </div>
   );
 }
 
-function StateIcon({
+export function StateIcon({
   row,
   icon: Icon,
   said,

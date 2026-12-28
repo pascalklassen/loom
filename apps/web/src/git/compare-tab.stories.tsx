@@ -48,10 +48,10 @@ const meta = preview.meta({
 
 const slow = { timeout: 5000 };
 
-/** The Workspace, its files, its git and its comparison in the cache, with the default layout. */
+/** The Workspace, its files, its git and its comparison in the cache, with no stored layout. */
 const withWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [open]);
-  queryClient.setQueryData(layoutQueryKey(open.id), null);
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: open.id }), null);
   seedCheckoutFiles(queryClient, { workspaceId: open.id });
   seedGit(queryClient, open.id, cleanStatus);
 });
@@ -72,7 +72,7 @@ export const AgainstTheBase = meta.story({
     await expect(
       await canvas.findByRole("tab", { name: "Compare with base", selected: true }, slow),
     ).toBeVisible();
-    const files = canvas.getByRole("list", { name: "Files changed against main" });
+    const files = await canvas.findByRole("list", { name: "Files changed against main" }, slow);
     await expect(files.querySelectorAll("li")).toHaveLength(3);
     await expect(canvas.getByRole("button", { name: /^README\.md modified/ })).toHaveAttribute(
       "aria-current",
@@ -101,7 +101,7 @@ export const NothingChanged = meta.story({
   ...appAt(`/projects/loom/workspaces/${open.id}/code?tab=compare`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [open]);
-    queryClient.setQueryData(layoutQueryKey(open.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: open.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: open.id });
     seedGit(queryClient, open.id, cleanStatus);
     queryClient.setQueryData(compareKey(open.id), { base: "f707c23", files: [] });
@@ -120,7 +120,7 @@ export const NotOpen = meta.story({
     const creating: Workspace = { ...open, state: "creating" };
     seeded((queryClient) => {
       queryClient.setQueryData(workspacesQuery.queryKey, [creating]);
-      queryClient.setQueryData(layoutQueryKey(open.id), null);
+      queryClient.setQueryData(layoutQueryKey({ workspaceId: open.id }), null);
     })(context);
     return seedWorkspaceStream({
       workspace: creating,
@@ -145,7 +145,7 @@ export const CompareError = meta.story({
   ...appAt(`/projects/loom/workspaces/${open.id}/code?tab=compare`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [open]);
-    queryClient.setQueryData(layoutQueryKey(open.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: open.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: open.id });
     seedGit(queryClient, open.id, cleanStatus);
     queryClient.removeQueries({ queryKey: compareKey(open.id), exact: true });
@@ -168,7 +168,7 @@ export const Renamed = meta.story({
   loaders: monacoFirst,
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [open]);
-    queryClient.setQueryData(layoutQueryKey(open.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: open.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: open.id });
     seedGit(queryClient, open.id, cleanStatus);
     queryClient.setQueryData(compareKey(open.id), {

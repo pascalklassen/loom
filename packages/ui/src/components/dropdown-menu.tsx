@@ -1,7 +1,7 @@
 // A menu opened from a button, on Radix's DropdownMenu: Enter, Space or the
 // down arrow open it from the keyboard, arrows move between items, Enter
-// picks one, Esc closes it. Loom uses it for the workbench's layout menu and
-// a group's menu (apps/web/src/workbench).
+// picks one, Esc closes it. Loom uses it for a tab group's menu, say
+// (apps/web/src/workbench/group-header.tsx).
 
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";

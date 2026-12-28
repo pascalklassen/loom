@@ -50,6 +50,17 @@ export function useReadableGitStatus(workspaceId: string | null) {
   return useGitStatus(readable ? workspaceId : null);
 }
 
+/** How many files the Workspace changed; undefined until its status is read. */
+export function useChangedCount(workspaceId: string | null): number | undefined {
+  const status = useReadableGitStatus(workspaceId).data;
+  // A file both staged and changed again counts once.
+  return (
+    status &&
+    new Set([...status.staged, ...status.unstaged, ...status.conflicted].map(({ path }) => path))
+      .size
+  );
+}
+
 export function useGitDiff(workspaceId: string, path: string, side: DiffSide) {
   return useQuery(orpc.git.diff.queryOptions({ input: { workspaceId, path, side } }));
 }

@@ -47,11 +47,11 @@ Putting a Workspace's change onto its base branch as one squash commit, locally 
 _Avoid_: merging, shipping
 
 **Workbench**:
-What "Code" opens for a Workspace or a Main checkout: its files and changes, in tabs and groups the person can dock, split and drag. Everything else in Loom shows one at a time, with nothing to dock.
+What "Code" opens for a Workspace or a Main checkout: its files, and a Workspace's changes, in tabs and groups the person can dock, split and drag. Everything else in Loom shows one at a time, with nothing to dock.
 _Avoid_: IDE, workbench (for all of Loom)
 
 **Layout**:
-How a Workspace's workbench is arranged: its groups, splits and tabs. The server keeps it per Workspace; a named layout can be restored on any Workspace.
+How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
 _Avoid_: layout (for the sidebar or a page)
 
 **Draft**:

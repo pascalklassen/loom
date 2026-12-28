@@ -1,6 +1,5 @@
 // The Workspace actions in the palette and the keyboard (spec #9, story 69):
-// what the Changes panel's Workspace actions and the Workspace page's setup bar
-// offer, for the Workspace the person is at. One the lifecycle withholds is
+// what the Workspace's page offers, for the Workspace the person is at. One the lifecycle withholds is
 // still listed, with its reason in the web app's words, as the buttons say.
 
 import {
@@ -17,7 +16,7 @@ import { sessionsQuery } from "../chats/sessions-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { workspaceIdHere } from "../shell/here.ts";
-import { openPanelHere } from "../workbench/open-tab.ts";
+import { workspaceLink } from "../shell/links.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -112,7 +111,7 @@ const commands: WorkspaceCommand[] = [
     doing: "Running the check",
     also: noCheckCommand,
     run: (router, workspace) => {
-      openPanelHere(router, "changes");
+      void router.navigate(workspaceLink(workspace));
       call(
         router,
         orpc.workspace.runCheck.mutationOptions(),
@@ -158,7 +157,7 @@ const commands: WorkspaceCommand[] = [
     action: "land",
     doing: "Landing",
     run: (router, workspace) => {
-      openPanelHere(router, "changes");
+      void router.navigate(workspaceLink(workspace));
       useWorkspaceCommands.getState().setLanding(workspace.id);
     },
   },
@@ -169,7 +168,7 @@ const commands: WorkspaceCommand[] = [
     action: "close",
     doing: "Closing",
     run: (router, workspace) => {
-      openPanelHere(router, "changes");
+      void router.navigate(workspaceLink(workspace));
       useWorkspaceCommands.getState().setClosing(workspace.id);
     },
   },

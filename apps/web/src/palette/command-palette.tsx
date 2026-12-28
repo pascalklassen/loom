@@ -27,8 +27,6 @@ import { useSettings } from "../settings/settings-query.ts";
 import { projectHere } from "../shell/here.ts";
 import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { useLayoutCommands } from "../workbench/layout-commands.ts";
-import { useNamedLayouts } from "../workbench/layout-query.ts";
 import { openTab } from "../workbench/open-tab.ts";
 import { fileTabOf, panelId, panelTitle } from "../workbench/panel-kinds.ts";
 import type { WorkbenchPlace } from "../workbench/place.ts";
@@ -159,7 +157,6 @@ export function CommandPalette() {
                     </CommandItem>
                   );
                 })}
-                {group === "Layout" && <NamedLayouts onRestore={(restore) => choose(restore)} />}
               </CommandGroup>
             );
           })}
@@ -241,23 +238,6 @@ function CheckoutEntries({
       )}
     </>
   );
-}
-
-/** "Restore the layout <name>" for each named layout, while a wide workbench shows. */
-function NamedLayouts({ onRestore }: { onRestore: (restore: () => void) => void }) {
-  const commands = useLayoutCommands((state) => state.commands);
-  const named = useNamedLayouts() ?? [];
-  if (!commands) return null;
-  return named.map(({ name, layout }) => (
-    <CommandItem
-      key={name}
-      value={`layout.restore:${name}`}
-      keywords={[`Restore the layout ${name}`, "named layout", "arrangement"]}
-      onSelect={() => onRestore(() => commands.restore(layout))}
-    >
-      <span>Restore the layout {name}</span>
-    </CommandItem>
-  ));
 }
 
 /** Whether a path holds the search's letters in order, ignoring case and spaces. */

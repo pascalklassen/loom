@@ -64,10 +64,6 @@
   --color-link: var(--link);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-chrome: var(--chrome);
-  --color-chrome-foreground: var(--chrome-foreground);
-  --color-tab-strip: var(--tab-strip);
-  --color-tab-strip-foreground: var(--tab-strip-foreground);
   --color-strong: var(--strong);
   --color-needs-you: var(--needs-you);
   --color-needs-you-foreground: var(--needs-you-foreground);
@@ -104,7 +100,6 @@
   --shadow-card: var(--shadow-of-card);
   --shadow-float: var(--shadow-of-float);
   /* The line that marks what shows among its neighbours, inside its edge. */
-  --shadow-mark-above: inset 0 2px 0 var(--strong);
   --shadow-mark-below: inset 0 -2px 0 var(--strong);
 
   /* Density: `h-row` in a side area, `h-list-row` in a list on a page; a thumb's height under touch. */

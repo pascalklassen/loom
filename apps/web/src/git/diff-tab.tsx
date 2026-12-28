@@ -1,5 +1,5 @@
 // A diff tab ("crossfade.ts · Diff"): one file's staged or unstaged change in
-// Monaco's DiffEditor, side by side or in one column. Its header switches
+// Monaco's DiffEditor, side by side or in one column (always one on a phone). Its header switches
 // between the two changes and stages or unstages the whole file; each hunk has
 // its own Stage hunk or Unstage hunk; Next file goes on to the next file with a
 // change on the same side. It follows the Worktree: a new status or a change on
@@ -9,11 +9,11 @@ import type { DiffSide, GitFile, GitFileDiff, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { ArrowRight, Columns2, FileDiff } from "lucide-react";
+import { useRouter } from "@tanstack/react-router";
 import { useId } from "react";
 import type { HunkAction } from "../code/hunk-bars.tsx";
 import { ReviewDiff } from "../code/review-diff.tsx";
-import { openPanel } from "../workbench/dock.ts";
-import { useDockApi } from "../workbench/dock-api.ts";
+import { openSectionHere } from "../workbench/open-tab.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
@@ -23,6 +23,7 @@ import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { LineCounts } from "./git-badge.tsx";
 import { defaultSide, sidePaths, useGitDiff, useGitStatus, useStaging } from "./git-query.ts";
 import { Note } from "../shell/note.tsx";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
 
 export function DiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();
@@ -45,7 +46,8 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
   const diff = useGitDiff(workspace.id, path, side);
   const staging = useStaging(workspace.id);
   const openTab = useTabOpener();
-  const api = useDockApi((state) => state.api);
+  const router = useRouter();
+  const wide = useWideScreen();
 
   const files = sidePaths(status.data, side);
   const file = fileOn(status.data, side, path);
@@ -102,16 +104,19 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
             </Button>
           ))}
         </div>
-        <Button
-          variant="toggle"
-          size="icon-xs"
-          aria-label="Side by side"
-          title="Side by side"
-          aria-pressed={sideBySide}
-          onClick={() => setSideBySide(!sideBySide)}
-        >
-          <Columns2 />
-        </Button>
+        {/* A phone has room for one column. */}
+        {wide && (
+          <Button
+            variant="toggle"
+            size="icon-xs"
+            aria-label="Side by side"
+            title="Side by side"
+            aria-pressed={sideBySide}
+            onClick={() => setSideBySide(!sideBySide)}
+          >
+            <Columns2 />
+          </Button>
+        )}
         <Button
           variant="outline"
           size="xs"
@@ -165,8 +170,8 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
           <Button
             variant="ghost"
             size="xs"
-            disabled={!api}
-            onClick={() => api && openPanel(api, { kind: "changes" })}
+            title="Show the changes"
+            onClick={() => openSectionHere(router, "changes")}
           >
             <FileDiff />
             {files.length === 1 ? "1 file" : `${files.length} files`} {side}

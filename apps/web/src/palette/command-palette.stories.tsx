@@ -1,4 +1,4 @@
-import type { NamedLayout, Session, Workspace } from "@loom/contract";
+import type { Session, Workspace } from "@loom/contract";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
@@ -9,14 +9,13 @@ import { seedGit, mixedStatus } from "../git/git-samples.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { usePaletteStore } from "./palette-store.ts";
-import { useLayoutCommands } from "../workbench/layout-commands.ts";
-import { layoutQueryKey, namedLayoutsKey } from "../workbench/layout-query.ts";
+import { layoutQueryKey } from "../workbench/layout-query.ts";
 import { useNew } from "../shell/new-store.ts";
 import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 
 // The palette (Mod+K) in the whole app at a Workspace's code: places, the
-// Workspace's files and changes, the panels, and the workbench's commands
+// Workspace's files and changes, and the workbench's commands
 // with their shortcuts spelled for this platform.
 
 const idle = sampleSessions[1] as Session;
@@ -43,52 +42,6 @@ const workspace: Workspace = {
   updatedAt: 1,
 };
 
-/** A layout the person saved: the comparison with the base, beside the files. */
-const review: NamedLayout = {
-  name: "Review",
-  savedAt: 1,
-  layout: {
-    dockview: {
-      grid: {
-        root: {
-          type: "branch",
-          size: 700,
-          data: [
-            {
-              type: "leaf",
-              size: 240,
-              data: { id: "tree", views: ["files"], activeView: "files", hideHeader: true },
-            },
-            {
-              type: "leaf",
-              size: 960,
-              data: { id: "main", views: ["compare"], activeView: "compare" },
-            },
-          ],
-        },
-        width: 1200,
-        height: 700,
-        orientation: "HORIZONTAL",
-      },
-      panels: {
-        files: {
-          id: "files",
-          contentComponent: "files",
-          title: "Files",
-          params: { kind: "files" },
-        },
-        compare: {
-          id: "compare",
-          contentComponent: "compare",
-          title: "Compare with base",
-          params: { kind: "compare" },
-        },
-      },
-      activeGroup: "main",
-    },
-  },
-};
-
 const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
@@ -97,17 +50,15 @@ const meta = preview.meta({
     // Stores outlive a story: each one starts with the palette and the dialogs closed.
     usePaletteStore.setState({ open: false });
     useNew.setState({ addingProject: false, workspaceIn: null });
-    useLayoutCommands.setState({ saving: false });
     useWorkspaceCommands.setState({ landing: null, closing: null });
     return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
   },
 });
 
-/** The Workspace with the default layout, its sample files, some changes and one named layout. */
+/** The Workspace with no stored layout, its sample files and some changes. */
 const atTheWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
-  queryClient.setQueryData(layoutQueryKey(workspace.id), null);
-  queryClient.setQueryData(namedLayoutsKey(), [review]);
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: workspace.id }), null);
   seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
   seedGit(queryClient, workspace.id, mixedStatus);
 });
@@ -118,7 +69,7 @@ const mod = () => (detectPlatform() === "mac" ? "Meta" : "Control");
 
 /** Opens the palette with Mod+K once the workbench shows. */
 async function openPalette(canvasElement: HTMLElement) {
-  await within(canvasElement).findByRole("group", { name: "Areas" }, slow);
+  await within(canvasElement).findByRole("region", { name: "Right sidebar" }, slow);
   await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
   return within(canvasElement.ownerDocument.body).findByRole("dialog", {
     name: "Search places and actions",
@@ -133,9 +84,8 @@ function headings(dialog: HTMLElement): string[] {
 }
 
 /**
- * The palette lists the places, the panels with Relay's keys, the tab and
- * group commands with their chips, the layout menu's commands and the
- * named layouts.
+ * The palette lists the places, Files, Changes and the chat with Relay's keys,
+ * and the tab and group commands with their chips.
  */
 export const EveryCommand = meta.story({
   ...appAt(`${at}?tab=file:src/app.ts`),
@@ -148,7 +98,6 @@ export const EveryCommand = meta.story({
       "Code",
       "Tabs",
       "Groups",
-      "Layout",
       "New",
       "Workspaces",
       "Appearance",
@@ -164,12 +113,11 @@ export const EveryCommand = meta.story({
     await expect(option("Focus the next group")).toHaveTextContent(
       formatChord("Alt+Period", platform),
     );
-    // The default layout has one editor group: no other for a tab to move to.
+    // There is one group: no other for a tab to move to.
     await expect(
       within(dialog).queryByRole("option", { name: /^Move the tab to the next group( |$)/ }),
     ).toBeNull();
-    await expect(option("Use the default layout")).toBeVisible();
-    await expect(option("Restore the layout Review")).toBeVisible();
+    await expect(option("Show or hide the right sidebar")).toBeVisible();
     await expect(option("New Workspace")).toBeVisible();
   },
 });
@@ -212,24 +160,21 @@ export const RunningACommand = meta.story({
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     await waitFor(() =>
       expect(
-        within(canvas.getByRole("group", { name: "Areas" })).getByRole("button", {
-          name: "Changes",
+        within(canvas.getByRole("region", { name: "Right sidebar" })).getByRole("button", {
+          name: /^Changes/,
         }),
       ).toHaveAttribute("aria-pressed", "true"),
     );
   },
 });
 
-/** A named layout restores from the palette, as from the layout menu. */
-export const RestoringALayout = meta.story({
-  ...appAt(at),
-  beforeEach: atTheWorkspace,
-  play: async ({ canvas, canvasElement }) => {
+/** At a Project's own code there are files to show, and no changes. */
+export const AtAProjectsCode = meta.story({
+  ...appAt("/projects/loom/code"),
+  play: async ({ canvasElement }) => {
     const dialog = await openPalette(canvasElement);
-    await userEvent.click(
-      within(dialog).getByRole("option", { name: "Restore the layout Review" }),
-    );
-    await expect(await canvas.findByRole("tab", { name: "Compare with base" }, slow)).toBeVisible();
+    await expect(within(dialog).getByRole("option", { name: /^Show the files/ })).toBeVisible();
+    await expect(within(dialog).queryByRole("option", { name: /^Show the changes/ })).toBeNull();
   },
 });
 
@@ -266,8 +211,7 @@ export const StartingAWorkspaceFromAnIssue = meta.story({
 });
 
 /**
- * The Workspace's own actions: Land opens the Land dialog in the Changes
- * panel; one the Workspace can't take now is listed disabled, saying why.
+ * The Workspace's own actions: Land opens the Land dialog on its page; one the Workspace can't take now is listed disabled, saying why.
  */
 export const WorkspaceActions = meta.story({
   ...appAt(at),

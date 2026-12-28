@@ -18,8 +18,8 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/15 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-link underline-offset-4 hover:underline",
-        // Pressed while what it shows shows: Code's areas in the top bar
-        // (apps/web/src/workbench/workbench.tsx).
+        // Pressed while what it stands for is on: a diff's "Side by side", a
+        // Markdown file's "Source" (apps/web/src/files, apps/web/src/git).
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
         // A few choices side by side, the picked one pressed: Settings' Appearance
@@ -29,10 +29,12 @@ const buttonVariants = cva(
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
         // with role="tab": the selected one is marked by a line underneath.
         tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-mark-below",
-        // The phone's panel switcher (apps/web/src/workbench/phone-workbench.tsx):
-        // icon over label; the panel showing is marked by a line on top.
-        switcher:
-          "flex-col text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=true]:text-strong aria-[current=true]:shadow-mark-above",
+        // Files and Changes over Code's right sidebar
+        // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled.
+        section:
+          "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
+        // The branch in Code's status line (apps/web/src/workbench/status-bar.tsx).
+        status: "text-2xs font-normal hover:bg-accent hover:text-accent-foreground",
       },
       // Dense under a mouse. On a touch screen each is a thumb's 44 px, with the
       // room, the icon and (but for `xs`) the type that fit it.
@@ -44,9 +46,6 @@ const buttonVariants = cva(
         lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
         // The message box's Send and Stop (apps/web/src/chats/composer.tsx): round.
         send: "size-8 rounded-full touch:size-11",
-        // The phone's panel switcher: a thumb's height under a mouse too.
-        switcher:
-          "h-14 min-w-0 gap-1 rounded-none px-0.5 text-2xs font-normal [&_svg:not([class*='size-'])]:size-5",
         icon: "size-8 touch:min-w-11",
         "icon-xs":
           "size-6 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",

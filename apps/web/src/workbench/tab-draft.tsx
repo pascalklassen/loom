@@ -54,5 +54,7 @@ export function useTabDraft(
 
 /** The mark of a draft, where the close mark is until the pointer is over it. */
 export function DraftDot() {
-  return <span aria-hidden data-draft-dot className="size-2 shrink-0 rounded-full bg-strong" />;
+  return (
+    <span aria-hidden data-draft-dot className="block size-2 shrink-0 rounded-full bg-strong" />
+  );
 }

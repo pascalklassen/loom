@@ -3,6 +3,7 @@
 
 import {
   defaultSettings,
+  type CheckoutRef,
   type DoctorCheck,
   type DoctorReport,
   type Settings,
@@ -23,6 +24,7 @@ import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { saveSettingsKey } from "../src/settings/save-settings.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
+import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
 export const sampleProjects = [
@@ -82,8 +84,8 @@ function check(
 
 /**
  * Stories have no server. A story answers a call itself by giving its
- * mutation key a `mutationFn` with `setMutationDefaults`. The workbench saves a Workspace's layout after the
- * person changes it (a story's drag, say), and settings when the person
+ * mutation key a `mutationFn` with `setMutationDefaults`. The workbench saves a
+ * checkout's layout after the person changes it (a story's drag, say), and settings when the person
  * changes one; without a server those saves failed. Here they are answered as
  * the server answers them. Every other call still fails as it would without one.
  */
@@ -109,7 +111,7 @@ class StoryMutationCache extends MutationCache {
       ? {
           ...options,
           mutationFn: async (input) =>
-            ({ workspaceId: (input as { workspaceId: string }).workspaceId }) as TData,
+            ({ checkout: (input as { checkout: CheckoutRef }).checkout }) as TData,
         }
       : savesSettings
         ? {
@@ -134,10 +136,11 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
-  // The layout menu's named layouts: none saved yet.
-  queryClient.setQueryData(orpc.layout.listNamed.queryKey(), []);
-  // Each Project's main checkout, for the workbench's Files panel and file tabs.
-  for (const project of sampleProjects) seedCheckoutFiles(queryClient, { projectId: project.id });
+  // Each Project's main checkout, for Code's files and tabs.
+  for (const project of sampleProjects) {
+    seedCheckoutFiles(queryClient, { projectId: project.id });
+    queryClient.setQueryData(layoutQueryKey({ projectId: project.id }), null);
+  }
   return queryClient;
 }
 

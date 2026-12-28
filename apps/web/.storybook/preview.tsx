@@ -19,6 +19,7 @@ import { lastPlaceKey } from "../src/shell/last-place.ts";
 import { useNew } from "../src/shell/new-store.ts";
 import { useSidebar } from "../src/shell/sidebar-store.ts";
 import { useTreeStore } from "../src/shell/tree-store.ts";
+import { sideWidth, useRightSidebar } from "../src/workbench/right-sidebar-store.ts";
 import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
 import { drawAsItsScreen } from "./touch.ts";
@@ -55,6 +56,7 @@ export default definePreview({
       useTreeStore.setState({ current: null, dragging: null, dropAt: null });
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null });
+      useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       localStorage.removeItem(lastPlaceKey);
     },
   ],

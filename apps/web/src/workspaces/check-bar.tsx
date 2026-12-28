@@ -51,7 +51,7 @@ export function CheckBar({ workspace, output }: { workspace: Workspace; output: 
   // Live output while it runs; once it ends, the trimmed tail Loom kept.
   const text = running ? output : (check?.output ?? "");
   return (
-    <section aria-label="Check" className="flex shrink-0 flex-col gap-2 border-b px-4 py-2">
+    <section aria-label="Check" className="flex shrink-0 flex-col gap-2 border-t py-2">
       <div className="flex min-h-7 flex-wrap items-center gap-2">
         {check && (
           <Button

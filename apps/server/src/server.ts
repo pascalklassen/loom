@@ -181,7 +181,11 @@ async function startClaimed(
     workspacesNotEnded: () =>
       workspaces.list().filter((workspace) => !workspaceStateFacts[workspace.state].ended),
   });
-  const layouts = new Layouts({ db: stores.db, hasWorkspace: (id) => !!workspaces.get(id) });
+  const layouts = new Layouts({
+    db: stores.db,
+    hasWorkspace: (id) => !!workspaces.get(id),
+    hasProject: (id) => !!projects.get(id),
+  });
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);

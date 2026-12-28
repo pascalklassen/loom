@@ -34,6 +34,11 @@ export const Working = meta.story({
     const transcript = await canvas.findByRole("log", { name: "Transcript" });
     await expect(transcript).toHaveTextContent("Counting the routes");
     await expect(canvas.getByRole("button", { name: "Stop" })).toBeEnabled();
+    // Its actions are under the header; one that is withheld says why.
+    const land = canvas.getByRole("button", { name: "Land" });
+    await expect(land).toBeDisabled();
+    await expect(land).toHaveAccessibleDescription("Landing waits until the agent's turn ends.");
+    await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
     // The edit's file is named relative to the Worktree, and opens in Code.
     await userEvent.click(canvas.getByRole("button", { name: /^Edited composer\.tsx/ }));
     await expect(await canvas.findByRole("button", { name: "Open file" })).toHaveAttribute(
@@ -58,7 +63,7 @@ export const SettingUp = meta.story({
   },
 });
 
-/** Setup failed: run it again, or start anyway. Land and Close are in Code's Changes. */
+/** Setup failed: run it again, start anyway, or close the Workspace. Its error shows once. */
 export const SetupFailed = meta.story({
   beforeEach: seeded((queryClient) =>
     seedSampleWorkspace(
@@ -72,7 +77,8 @@ export const SetupFailed = meta.story({
     await expect(canvas.getByRole("button", { name: "Start anyway" })).toBeEnabled();
     await expect(canvas.getByRole("alert")).toHaveTextContent("Setup failed with exit code 1.");
     await expect(canvas.getByLabelText("Setup output")).toHaveTextContent(/ERR_PNPM_FETCH_404/);
-    await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Land" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
   },
 });
 
@@ -91,6 +97,8 @@ export const Closed = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Closed");
     await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+    await expect(canvas.getByText(/^Closed\. Its Worktree/)).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
     await expect(canvas.queryByRole("heading", { name: workingChat.title, level: 1 })).toBeNull();
   },
 });

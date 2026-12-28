@@ -1,8 +1,7 @@
-// A Workspace's actions in the workbench: Land, Close and the Check, on top of
-// the Changes panel, where the change they act on is. What it offers is what
-// the Workspace lifecycle allows now: an action that is withheld still shows,
-// disabled, with the reason in words beside it. A closed Workspace says how it
-// ended instead.
+// A Workspace's actions: Land, Close and the Check, on its own page, under its
+// header, in the chat's column. What it offers is what the Workspace lifecycle
+// allows now: an action that is withheld still shows, disabled, with the reason
+// in words beside it. A closed Workspace says how it ended instead.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -19,6 +18,7 @@ import { workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { ChatColumn } from "../chats/chat-column.tsx";
 import { CodeSpans } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
 import { CheckBar } from "./check-bar.tsx";
@@ -28,7 +28,7 @@ import { useWorkspaceCommands } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
 /** States whose error belongs to the actions: setup's own show with the setup. */
-const actionErrorStates = new Set<Workspace["state"]>([
+export const actionErrorStates = new Set<Workspace["state"]>([
   "open",
   "landing",
   "closing",
@@ -57,43 +57,45 @@ export function WorkspaceActions({
       : withheldWords("Closing", can.close.reason);
 
   return (
-    <section aria-label="Workspace actions" className="flex shrink-0 flex-col border-b">
-      {workspace.state === "closed" && <ClosedNote workspace={workspace} />}
-      {workspace.lastError && actionErrorStates.has(workspace.state) && (
-        <p role="alert" className="px-4 pt-2 text-row text-destructive">
-          <CodeSpans text={workspace.lastError} />
-        </p>
-      )}
-      {!ended && (
-        <div className="flex flex-col gap-1.5 px-4 py-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <LandButton
-              workspace={workspace}
-              disabled={!can.land.allowed}
-              describedBy={landWhy ? `${ids}-land` : undefined}
-            />
-            <CloseWorkspaceButton
-              workspace={workspace}
-              allowed={can.close.allowed}
-              describedBy={closeWhy ? `${ids}-close` : undefined}
-            />
+    <ChatColumn>
+      <section aria-label="Workspace actions" className="flex flex-col border-b">
+        {workspace.state === "closed" && <ClosedNote workspace={workspace} />}
+        {workspace.lastError && actionErrorStates.has(workspace.state) && (
+          <p role="alert" className="pt-2 text-row text-destructive">
+            <CodeSpans text={workspace.lastError} />
+          </p>
+        )}
+        {!ended && (
+          <div className="flex flex-col gap-1.5 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <LandButton
+                workspace={workspace}
+                disabled={!can.land.allowed}
+                describedBy={landWhy ? `${ids}-land` : undefined}
+              />
+              <CloseWorkspaceButton
+                workspace={workspace}
+                allowed={can.close.allowed}
+                describedBy={closeWhy ? `${ids}-close` : undefined}
+              />
+            </div>
+            {landWhy && (
+              <p id={`${ids}-land`} className="text-2xs text-muted-foreground">
+                {landWhy}
+              </p>
+            )}
+            {closeWhy && (
+              <p id={`${ids}-close`} className="text-2xs text-muted-foreground">
+                {closeWhy}
+              </p>
+            )}
           </div>
-          {landWhy && (
-            <p id={`${ids}-land`} className="text-2xs text-muted-foreground">
-              {landWhy}
-            </p>
-          )}
-          {closeWhy && (
-            <p id={`${ids}-close`} className="text-2xs text-muted-foreground">
-              {closeWhy}
-            </p>
-          )}
-        </div>
-      )}
-      {(can.runCheck.allowed || can.runCheck.reason === "check-running") && (
-        <CheckBar workspace={workspace} output={checkOutput} />
-      )}
-    </section>
+        )}
+        {(can.runCheck.allowed || can.runCheck.reason === "check-running") && (
+          <CheckBar workspace={workspace} output={checkOutput} />
+        )}
+      </section>
+    </ChatColumn>
   );
 }
 
@@ -101,7 +103,7 @@ function ClosedNote({ workspace }: { workspace: Workspace }) {
   const branch = workspace.worktree?.branch;
   const landing = workspace.landing;
   return (
-    <div role="status" className="flex flex-col gap-1 px-4 py-2 text-row text-muted-foreground">
+    <div role="status" className="flex flex-col gap-1 py-2 text-row text-muted-foreground">
       {landing && (
         <p>
           Landed on {workspace.worktree?.baseBranch} as{" "}

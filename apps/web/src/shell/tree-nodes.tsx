@@ -215,11 +215,9 @@ function workspaceMenu(
   session: Session | undefined,
 ): TreeMenuItem[] {
   const can = workspaceActions(workspace, session);
-  /** Land and Close are in Code's Changes, with their dialogs: go there, and ask. */
+  /** Land and Close are on the Workspace's page, with their dialogs: go there, and ask. */
   const ask = async (asking: "setLanding" | "setClosing") => {
-    await router.navigate(
-      codeLink({ projectId: workspace.projectId, workspaceId: workspace.id }, { panel: "changes" }),
-    );
+    await router.navigate(workspaceLink(workspace));
     useWorkspaceCommands.getState()[asking](workspace.id);
   };
   const branch = workspace.worktree?.branch;

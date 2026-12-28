@@ -72,17 +72,17 @@ const atTheProject = seeded((queryClient) =>
   seedSampleDocument(queryClient, { projectId: "loom" }),
 );
 
-/** The Workspace, with the default layout unless one is given, its README the sample document. */
+/** The Workspace, with no stored layout unless one is given, its README the sample document. */
 function atTheWorkspace(layout: WorkbenchLayout | null = null) {
   return seeded((queryClient: QueryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
-    queryClient.setQueryData(layoutQueryKey(workspace.id), layout);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: workspace.id }), layout);
     seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
     seedSampleDocument(queryClient, { workspaceId: workspace.id });
   });
 }
 
-/** The Files panel's tree, inside its shadow root, once it has drawn its rows. */
+/** Files' tree, inside its shadow root, once it has drawn its rows. */
 async function filesTree(canvasElement: HTMLElement) {
   const host = await waitFor(() => {
     const found = canvasElement.querySelector("file-tree-container");
@@ -172,7 +172,7 @@ export const TheSource = meta.story({
       "true",
     );
     await editorText(canvasElement, "# loom-reimagined");
-    await expect(canvas.getByText(/Read-only: this is the Project's main checkout/)).toBeVisible();
+    await expect(canvas.getByText("Read only")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Rendered" }));
     await expect(
       within(await renderedDocument(canvasElement, "README.md")).getByRole("heading", {
@@ -258,7 +258,7 @@ function layoutWithBothKinds(views: Pick<CodeParams, "view" | "zoom"> = {}): Wor
     { kind: "image", path: "logo.png", ...(views.zoom ? { zoom: views.zoom } : {}) },
   ];
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
-  for (const params of [{ kind: "files" } satisfies CodeParams, ...tabs]) {
+  for (const params of tabs) {
     const id = panelId(params);
     panels[id] = { id, contentComponent: params.kind, title: panelTitle(params), params };
   }
@@ -271,12 +271,7 @@ function layoutWithBothKinds(views: Pick<CodeParams, "view" | "zoom"> = {}): Wor
           data: [
             {
               type: "leaf",
-              size: 260,
-              data: { id: "1", views: ["files"], activeView: "files", hideHeader: true },
-            },
-            {
-              type: "leaf",
-              size: 940,
+              size: 1200,
               data: { id: "main", views: tabs.map(panelId), activeView: "image:logo.png" },
             },
           ],

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { workspaceFileKey } from "./file-keys.ts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { useShallow } from "zustand/react/shallow";
 
 export interface Draft {
   /** The edited text. */
@@ -75,6 +76,19 @@ export const draftKey = workspaceFileKey;
 export function useDraft(workspaceId: string | null, path: string | undefined): Draft | undefined {
   return useDrafts((state) =>
     workspaceId && path ? state.drafts[draftKey(workspaceId, path)] : undefined,
+  );
+}
+
+/** The paths of the Workspace's files that have a draft. */
+export function useDraftPaths(workspaceId: string | null): string[] {
+  return useDrafts(
+    useShallow((state) => {
+      if (!workspaceId) return [];
+      const inWorkspace = draftKey(workspaceId, "");
+      return Object.keys(state.drafts)
+        .filter((key) => key.startsWith(inWorkspace))
+        .map((key) => key.slice(inWorkspace.length));
+    }),
   );
 }
 

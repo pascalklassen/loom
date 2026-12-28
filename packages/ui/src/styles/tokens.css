@@ -35,11 +35,6 @@
   /* The side areas, set off by tone; code blocks share it. */
   --sidebar: #f9f8f7;
   --sidebar-foreground: var(--foreground);
-  /* Code's frame: tab strips, group headers, the status bar. */
-  --chrome: var(--sidebar);
-  --chrome-foreground: var(--foreground);
-  --tab-strip: var(--sidebar);
-  --tab-strip-foreground: var(--foreground);
 
   /* The one main action: ink, with the page's colour on it. */
   --primary: var(--strong);

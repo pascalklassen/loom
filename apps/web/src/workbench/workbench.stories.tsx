@@ -9,8 +9,10 @@ import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { mixedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
+import { useRightSidebar } from "./right-sidebar-store.ts";
 
-// Code at an address (`appAt`), in the frame, from the seeded cache.
+// Code at an address (`appAt`), in the frame, from the seeded cache: what opens
+// the first time, the right sidebar, the status line, and layouts from before.
 
 const idle = sampleSessions[1] as Session;
 
@@ -54,7 +56,7 @@ const sampleWorkspaces = [settingUp, checkout];
 const withWorkspaces = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, sampleWorkspaces);
   for (const workspace of sampleWorkspaces) {
-    queryClient.setQueryData(layoutQueryKey(workspace.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: workspace.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
   }
 });
@@ -70,18 +72,33 @@ const meta = preview.meta({
 
 const slow = { timeout: 5000 };
 
-/** A Project's code: Files beside an empty editor, and its base branch in the status bar. */
+const rightSidebar = (canvas: ReturnType<typeof within>) =>
+  canvas.findByRole("region", { name: "Right sidebar" }, slow);
+
+/**
+ * A Project's own code, the first time: its README, read-only, beside its
+ * files. It has no changes, so the right sidebar has Files alone.
+ */
 export const AProjectsCode = meta.story({
   ...appAt("/projects/loom/code"),
+  loaders: [async () => void (await monacoReady())],
   beforeEach: withWorkspaces,
   play: async ({ canvas }) => {
     const crumbs = await canvas.findByRole("navigation", { name: "Breadcrumb" }, slow);
     await expect(crumbs).toHaveTextContent("loom-reimagined/Code");
     await expect(await canvas.findByTestId("branch")).toHaveTextContent("main");
-    await expect(canvas.getByRole("button", { name: "Files" })).toHaveAttribute(
+    await expect(
+      await canvas.findByRole("tab", { name: "README.md", selected: true }, slow),
+    ).toBeVisible();
+    const top = within(canvas.getByRole("banner"));
+    await expect(top.getByText("Read only")).toBeVisible();
+    await expect(top.queryByRole("button", { name: "Save" })).toBeNull();
+    const side = within(await rightSidebar(canvas));
+    await expect(side.getByRole("button", { name: "Files" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
+    await expect(side.queryByRole("button", { name: /^Changes/ })).toBeNull();
     const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await expect(nav.getAllByRole("link", { current: "page" })[0]).toHaveTextContent("Code");
   },
@@ -96,6 +113,7 @@ export const AWorkspacesCode = meta.story({
     await expect(
       await canvas.findByRole("tab", { name: "app.ts", selected: true }, slow),
     ).toBeVisible();
+    await expect(canvas.queryByText("Read only")).toBeNull();
     const crumbs = within(canvas.getByRole("navigation", { name: "Breadcrumb" }));
     await expect(crumbs.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "loom-reimagined",
@@ -107,7 +125,7 @@ export const AWorkspacesCode = meta.story({
       await canvas.findByRole("heading", { name: checkout.title, level: 1 }, slow),
     ).toBeVisible();
     // What the page put at the bar's end went with it.
-    await expect(canvas.queryByRole("group", { name: "Areas" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: /right sidebar/ })).toBeNull();
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await expect(
       await canvas.findByRole("tab", { name: "app.ts", selected: true }, slow),
@@ -115,26 +133,120 @@ export const AWorkspacesCode = meta.story({
   },
 });
 
-/** The top bar's toggles, and Alt+E and Alt+G: Files, Changes and the bottom area come and go. */
-export const HidingAnArea = meta.story({
-  ...appAt(`/projects/loom/workspaces/${checkout.id}/code`),
+/** Nothing open: the page says where files are. */
+export const NothingOpen = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=file:README.md`),
   beforeEach: withWorkspaces,
   play: async ({ canvas }) => {
-    const areas = within(await canvas.findByRole("group", { name: "Areas" }, slow));
-    const pressed = (name: string) =>
-      areas.getByRole("button", { name }).getAttribute("aria-pressed");
-    await waitFor(() => expect(pressed("Files")).toBe("true"));
-    await userEvent.click(areas.getByRole("button", { name: "Files" }));
-    await expect(pressed("Files")).toBe("false");
-    // Another panel takes the area's place, and the bar marks it.
+    const tab = await canvas.findByRole("tab", { name: "README.md", selected: true }, slow);
+    // A middle click closes a tab, as its close mark does.
+    await userEvent.pointer({ keys: "[MouseMiddle]", target: within(tab).getByText("README.md") });
+    await expect(await canvas.findByText(/^No file is open/)).toBeVisible();
+    await expect(canvas.queryByRole("tab")).toBeNull();
+  },
+});
+
+/** The right sidebar hidden, from the top bar: the code has the room. */
+export const TheRightSidebarHidden = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=file:src/app.ts`),
+  loaders: [async () => void (await monacoReady())],
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    await rightSidebar(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Hide the right sidebar" }));
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Right sidebar" })).toBeNull());
+    await expect(canvas.getByRole("button", { name: "Show the right sidebar" })).toBeVisible();
+  },
+});
+
+/** Alt+G and Alt+E show Changes and Files, bring the sidebar back, and take the keyboard there. */
+export const TheRightSidebarFromTheKeyboard = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=file:src/app.ts`),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    await rightSidebar(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Hide the right sidebar" }));
     await userEvent.keyboard("{Alt>}g{/Alt}");
-    await waitFor(() => expect(pressed("Changes")).toBe("true"));
-    await expect(pressed("Files")).toBe("false");
+    const side = await rightSidebar(canvas);
+    const changes = within(side).getByRole("button", { name: "Changes" });
+    await expect(changes).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(side.contains(document.activeElement)).toBe(true));
     await userEvent.keyboard("{Alt>}e{/Alt}");
-    await waitFor(() => expect(pressed("Files")).toBe("true"));
-    await expect(pressed("Bottom area")).toBe("true");
-    await userEvent.click(areas.getByRole("button", { name: "Bottom area" }));
-    await expect(pressed("Bottom area")).toBe("false");
+    await waitFor(() =>
+      expect(within(side).getByRole("button", { name: "Files" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    await expect(changes).toHaveAttribute("aria-pressed", "false");
+  },
+});
+
+/** The sidebar's edge: the arrow keys move it, within 208 and 480 px; a double-click gives 272 back. */
+export const SizingTheRightSidebar = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=file:src/app.ts`),
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    const side = await rightSidebar(canvas);
+    const wide = () => Math.round(side.getBoundingClientRect().width);
+    await expect(wide()).toBe(272);
+    const edge = canvas.getByRole("separator", { name: "Width of the right sidebar" });
+    edge.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(wide()).toBe(288);
+    await userEvent.keyboard("{Home}{ArrowLeft}");
+    await expect(wide()).toBe(480);
+    await userEvent.keyboard("{End}{ArrowRight}");
+    await expect(wide()).toBe(208);
+    await expect(edge).toHaveAttribute("aria-valuenow", "208");
+    await userEvent.dblClick(edge);
+    await expect(wide()).toBe(272);
+  },
+});
+
+/**
+ * Between a phone and a desk, both sidebars open: the way down to the code is
+ * still readable in the top bar, which spans the right sidebar.
+ */
+export const BothSidebarsOnATablet = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=file:src/app.ts`),
+  globals: { viewport: { value: "tablet" } },
+  loaders: [async () => void (await monacoReady())],
+  beforeEach: withWorkspaces,
+  play: async ({ canvas }) => {
+    await rightSidebar(canvas);
+    await expect(
+      await canvas.findByRole("tab", { name: "app.ts", selected: true }, slow),
+    ).toBeVisible();
+    const crumbs = canvas.getByRole("navigation", { name: "Breadcrumb" });
+    for (const step of within(crumbs).getAllByRole("link")) {
+      await expect(step.scrollWidth).toBeLessThanOrEqual(step.parentElement!.clientWidth);
+    }
+  },
+});
+
+/** The Workspace with changes, staged and not. */
+const withChanges = seeded((queryClient) => {
+  queryClient.setQueryData(workspacesQuery.queryKey, [checkout]);
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: checkout.id }), null);
+  seedCheckoutFiles(queryClient, { workspaceId: checkout.id });
+  seedGit(queryClient, checkout.id, mixedStatus);
+});
+
+/** A file's change beside Changes, which marks its row. */
+export const ADiff = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=diff:README.md&panel=changes`),
+  loaders: [async () => void (await monacoReady())],
+  beforeEach: withChanges,
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("tab", { name: "README.md · Diff", selected: true }, slow),
+    ).toBeVisible();
+    const side = within(await rightSidebar(canvas));
+    await expect(
+      await side.findByRole("button", { name: /^README\.md modified/, current: true }, slow),
+    ).toBeVisible();
+    await canvas.findAllByRole("button", { name: /^Stage hunk/ }, slow);
   },
 });
 
@@ -143,7 +255,7 @@ export const ToTheChatFromTheKeyboard = meta.story({
   ...appAt(`/projects/loom/workspaces/${checkout.id}/code`),
   beforeEach: withWorkspaces,
   play: async ({ canvas }) => {
-    await canvas.findByRole("group", { name: "Areas" }, slow);
+    await rightSidebar(canvas);
     await userEvent.keyboard("{Alt>}a{/Alt}");
     await expect(
       await canvas.findByRole("heading", { name: checkout.title, level: 1 }, slow),
@@ -152,41 +264,27 @@ export const ToTheChatFromTheKeyboard = meta.story({
 });
 
 /**
- * The status bar at a Workspace with a file open: its branch, how many files
- * it changed, its latest Check, then the editor's cursor, indentation,
- * encoding and language.
+ * The status line at a Workspace with a file open: its branch and how many
+ * files it changed, which lead to Changes, then the editor's cursor,
+ * indentation and language.
  */
-export const TheStatusBar = meta.story({
+export const TheStatusLine = meta.story({
   ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=file:src/app.ts`),
   loaders: [async () => void (await monacoReady())],
-  beforeEach: seeded((queryClient) => {
-    const checked: Workspace = {
-      ...checkout,
-      check: {
-        id: "3c1f6a2e-9b8d-4e7c-a6f5-0d1e2c3b4a59",
-        kind: "check",
-        command: "pnpm check",
-        state: "passed",
-        exitCode: 0,
-        output: "",
-        startedAt: 1,
-        endedAt: 2,
-      },
-    };
-    queryClient.setQueryData(workspacesQuery.queryKey, [checked]);
-    queryClient.setQueryData(layoutQueryKey(checkout.id), null);
-    seedCheckoutFiles(queryClient, { workspaceId: checkout.id });
-    seedGit(queryClient, checkout.id, mixedStatus);
-  }),
+  beforeEach: withChanges,
   play: async ({ canvas }) => {
-    const bar = await canvas.findByRole("contentinfo", { name: "Status" }, slow);
-    await expect(within(bar).getByTestId("changes")).toHaveTextContent("5 changes");
-    await expect(within(bar).getByTestId("check")).toHaveTextContent("Check passed");
-    const editor = await within(bar).findByTestId("editor-status", {}, slow);
+    const line = within(await canvas.findByRole("contentinfo", { name: "Status" }, slow));
+    await waitFor(() => expect(line.getByTestId("changes")).toHaveTextContent("5 changes"));
+    const editor = await line.findByTestId("editor-status", {}, slow);
     await expect(editor).toHaveTextContent("Ln 1, Col 1");
-    await expect(editor).toHaveTextContent("UTF-8");
     await expect(editor).toHaveTextContent("TypeScript");
     await expect(editor).toHaveTextContent(/Spaces: \d|Tab size: \d/);
+
+    useRightSidebar.setState({ hidden: true });
+    await userEvent.click(line.getByRole("button", { name: /5 changes$/ }));
+    await expect(
+      within(await rightSidebar(canvas)).getByRole("button", { name: /^Changes/ }),
+    ).toHaveAttribute("aria-pressed", "true");
   },
 });
 
@@ -273,7 +371,7 @@ export const WithAStoredLayout = meta.story({
   loaders: [async () => void (await monacoReady())],
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, sampleWorkspaces);
-    queryClient.setQueryData(layoutQueryKey(checkout.id), storedLayout);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: checkout.id }), storedLayout);
     seedCheckoutFiles(queryClient, { workspaceId: checkout.id });
   }),
   play: async ({ canvas }) => {
@@ -284,9 +382,7 @@ export const WithAStoredLayout = meta.story({
       "app.ts",
       ".gitignore",
     ]);
-    await expect(canvas.getByRole("button", { name: "Bottom area" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    // One group is left, which nothing need be told apart from.
+    await expect(canvas.queryByRole("button", { name: "Focus group" })).toBeNull();
   },
 });

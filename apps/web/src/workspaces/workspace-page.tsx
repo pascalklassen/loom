@@ -1,8 +1,8 @@
-// A Workspace's page: its header (title, branch and state), then its current
-// chat once its first Session exists, or, before that, how its Worktree and
-// setup are doing, with Retry and Start anyway when setup failed. Made without
-// a first message, it opens on a composer that starts its first chat. Its
-// actions (Land, Close, the Check) are in Code's Changes.
+// A Workspace's page: its header (title, branch and state), its actions (Land,
+// Close, the Check), then its current chat once its first Session exists, or,
+// before that, how its Worktree and setup are doing, with Retry and Start anyway
+// when setup failed. Made without a first message, it opens on a composer that
+// starts its first chat.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
@@ -22,6 +22,7 @@ import type { Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { OutputLog } from "./output-log.tsx";
+import { actionErrorStates, WorkspaceActions } from "./workspace-actions.tsx";
 import { WorkspaceStateIcon, workspaceStateLabel } from "./workspace-state.tsx";
 import { useWorkspaceStream } from "./workspaces-query.ts";
 
@@ -60,6 +61,13 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
           </span>
         </header>
       </ChatColumn>
+      {worktree && (
+        <WorkspaceActions
+          workspace={workspace}
+          session={session}
+          checkOutput={snapshot.output.check}
+        />
+      )}
       {sessionId !== null && workspace.state !== "setting-up" ? (
         <ThreadView key={sessionId} sessionId={sessionId} checkout={worktree?.path ?? null} />
       ) : workspace.state === "open" ? (
@@ -125,11 +133,13 @@ function SetupPanel({
   // Live output while setup runs; once it ends, the trimmed tail Loom kept.
   const shown = workspace.state === "setting-up" ? output : (workspace.setup?.output ?? output);
 
+  const stage = stageNote(workspace);
+
   return (
     <div className="min-h-0 flex-1 overflow-auto">
       <ChatColumn className="flex flex-col gap-3 pb-4">
-        <p className="text-row text-muted-foreground">{stageNote(workspace)}</p>
-        {workspace.lastError && (
+        {stage && <p className="text-row text-muted-foreground">{stage}</p>}
+        {workspace.lastError && !actionErrorStates.has(workspace.state) && (
           <p role="alert" className="text-row text-destructive">
             <CodeSpans text={workspace.lastError} />
           </p>
@@ -184,10 +194,9 @@ function stageNote(workspace: Workspace): string {
     case "closing":
       return "Removing the Worktree…";
     case "close-failed":
-      return "The Worktree wasn't removed. Close the Workspace again from Code's Changes.";
-    case "closed":
-      return "The Workspace is closed.";
+      return "The Worktree wasn't removed. Close the Workspace again.";
     default:
+      // Its actions say how a closed one ended.
       return "";
   }
 }

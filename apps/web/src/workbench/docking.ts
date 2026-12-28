@@ -22,11 +22,6 @@ export const sidePlaces: Record<Side, string> = {
   down: "below",
 };
 
-/** The same words starting a menu item: "On the left", "Up". */
-export function capitalized(words: string): string {
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /** A tab can leave its group for a new one only when something stays behind. */
 export function canSplit(panel: IDockviewPanel): boolean {
   return panel.group.panels.length > 1;
@@ -42,18 +37,14 @@ export function splitTab(panel: IDockviewPanel, side: "right" | "down"): void {
   focusInside(panel.group);
 }
 
-/**
- * The group next to `group` on `side` that tabs can join: one that shows and
- * has a tab strip (the left area's group has none).
- */
+/** The group next to `group` on `side`. */
 export function neighbour(
   api: DockviewApi,
   group: DockviewGroupPanel,
   side: Side,
 ): DockviewGroupPanel | undefined {
   const next = api.adjacentGroupInDirection(group, side);
-  const found = next && api.groups.find((candidate) => candidate.id === next.id);
-  return found && found.api.isVisible && !found.header.hidden ? found : undefined;
+  return next && api.groups.find((candidate) => candidate.id === next.id);
 }
 
 /** The group a tab or a group can go to on `side`: none while `group` is focused. */
@@ -98,20 +89,12 @@ export function joinNeighbour(api: DockviewApi, group: DockviewGroupPanel, side:
 
 /**
  * The groups the keyboard moves between, in reading order (left to right,
- * then top to bottom): the ones on screen that hold something, and with
- * `tabsOnly` only those of them that show a tab strip, the ones a tab can
- * join. An empty group, such as the default layout's bottom area, is passed
- * over. In focus, only the focused group.
+ * then top to bottom). In focus, only the focused group.
  */
-export function groupsInOrder(
-  api: DockviewApi,
-  { tabsOnly = false }: { tabsOnly?: boolean } = {},
-): DockviewGroupPanel[] {
+export function groupsInOrder(api: DockviewApi): DockviewGroupPanel[] {
   const focused = api.groups.find(isFocused);
   if (focused) return [focused];
   return api.groups
-    .filter((group) => group.api.isVisible)
-    .filter((group) => group.panels.length > 0 && !(tabsOnly && group.header.hidden))
     .map((group) => ({ group, box: group.element.getBoundingClientRect() }))
     .toSorted((a, b) => a.box.left - b.box.left || a.box.top - b.box.top)
     .map(({ group }) => group);
@@ -145,15 +128,15 @@ export function showTabBy(panel: IDockviewPanel, by: -1 | 1): void {
   focusInside(next.group);
 }
 
-/** Moves a tab into the next or previous group a tab can join, as a drop on its centre does. */
+/** Moves a tab into the next or previous group, as a drop on its centre does. */
 export function moveTabToGroupBy(api: DockviewApi, panel: IDockviewPanel, by: -1 | 1): void {
-  const target = groupBeside(groupsInOrder(api, { tabsOnly: true }), panel.group, by);
+  const target = groupBeside(groupsInOrder(api), panel.group, by);
   if (target) joinGroup(panel, target);
 }
 
 /** Whether `moveTabToGroupBy` has somewhere to go. */
 export function canMoveTabToGroup(api: DockviewApi, panel: IDockviewPanel): boolean {
-  return groupsInOrder(api, { tabsOnly: true }).some((group) => group !== panel.group);
+  return groupsInOrder(api).some((group) => group !== panel.group);
 }
 
 const focusable = [
@@ -284,7 +267,7 @@ function dragDivider(sash: HTMLElement, across: "x" | "y", by: number): void {
 }
 
 /**
- * Opens a tab beside the main area's active group, in a new group on its
+ * Opens a tab beside the active group, in a new group on its
  * right: a tree file's "Open to the side". A tab open already moves there,
  * unless it is the only tab of its group.
  */
@@ -295,8 +278,10 @@ export function openToTheSide(api: DockviewApi, params: CodeParams): void {
     existing.api.setActive();
     return;
   }
-  const group = groupFor(api, "main");
-  addLoomPanel(api, params, {
-    position: group ? { referenceGroup: group, direction: "right" } : { direction: "right" },
-  });
+  const group = groupFor(api);
+  addLoomPanel(
+    api,
+    params,
+    group ? { position: { referenceGroup: group, direction: "right" } } : {},
+  );
 }

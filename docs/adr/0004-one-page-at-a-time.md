@@ -19,4 +19,4 @@ The person reads or writes one thing at a time, and Pages, which are most of wha
 - On Windows the top bar is the window's title bar. A page puts its own actions at the top bar's end, so nothing is stacked under it.
 - Below 48rem the same sidebar is a drawer over the page; there is no phone frame of its own.
 - A chat and the code it is about are two pages. "Add to agent context" in Code opens the checkout's last chat with the lines on its message box; dragging from Code onto a chat needs both on the screen, so it waits for the changes inside the chat's own page (#59).
-- A layout is Code's alone. One kept by an older Loom opens without what is a page now (`normalizeLayout`); the contract still knows those panel kinds, so it can be read.
+- A layout is Code's alone: each Workspace and each Project's own code has one, kept by the server, and none is saved by name. The right sidebar with Files and Changes is not in it; whether it shows, how wide and which of the two is kept per device. A layout kept by an older Loom opens without what is a page now (`normalizeLayout`); the contract still knows those panel kinds, so it can be read.

@@ -62,7 +62,7 @@ const meta = preview.meta({
 
 const slow = { timeout: 5000 };
 
-/** The Files panel's tree, inside its shadow root, once it has drawn its rows. */
+/** Files' tree, inside its shadow root, once it has drawn its rows. */
 async function filesTree(canvasElement: HTMLElement) {
   const host = await waitFor(() => {
     const found = canvasElement.querySelector("file-tree-container");
@@ -166,7 +166,7 @@ export const ClosingFromTheTabMenu = meta.story({
   },
 });
 
-/** A link naming a file that isn't in the layout opens it in the main group, read-only. */
+/** A link naming a file that isn't in the layout opens it, read-only. */
 export const ADeepLinkToAFile = meta.story({
   ...appAt("/projects/loom/code?tab=file:src/count-lines.ts&panel=files"),
   play: async ({ canvas, canvasElement }) => {
@@ -195,7 +195,7 @@ export const ABinaryFile = meta.story({
 function crowdedLayout(): WorkbenchLayout {
   const tabs: CodeParams[] = sampleFilePaths.map((path) => ({ kind: "file", path }));
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
-  for (const params of [{ kind: "files" } satisfies CodeParams, ...tabs]) {
+  for (const params of tabs) {
     const id = panelId(params);
     panels[id] = { id, contentComponent: params.kind, title: panelTitle(params), params };
   }
@@ -208,12 +208,7 @@ function crowdedLayout(): WorkbenchLayout {
           data: [
             {
               type: "leaf",
-              size: 260,
-              data: { id: "1", views: ["files"], activeView: "files", hideHeader: true },
-            },
-            {
-              type: "leaf",
-              size: 540,
+              size: 800,
               data: {
                 id: "main",
                 views: tabs.map(panelId),
@@ -234,7 +229,7 @@ function crowdedLayout(): WorkbenchLayout {
 
 const withCrowdedWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-  queryClient.setQueryData(layoutQueryKey(busy.id), crowdedLayout());
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), crowdedLayout());
   seedCheckoutFiles(queryClient, { workspaceId: busy.id });
 });
 
@@ -258,11 +253,11 @@ export const TabsThatDontFit = meta.story({
   },
 });
 
-/** The Workspace with the default layout and the sample files, some of them already deleted on disk. */
+/** The Workspace with no stored layout and the sample files, some of them already deleted on disk. */
 function withWorkspaceFiles(deleted: string[]) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
     const changes = deleted.map((path) => ({ kind: "deleted" as const, path }));
     if (changes.length > 0) applyFileChanges(queryClient, { workspaceId: busy.id }, changes);
@@ -321,7 +316,7 @@ const draftText = 'export const app = "loom, edited";\n';
 function withDraftOfApp(base: string) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
     useDrafts.getState().edit(draftKey(busy.id, "src/app.ts"), draftText, base);
   });
@@ -362,16 +357,24 @@ function editorOf(suffix: string) {
   }, slow);
 }
 
-/** A file with a draft: its tab has a dot and says "Unsaved changes"; the editor shows the draft. */
+/**
+ * A file with a draft: its tab and its row under Files have a dot, the editor
+ * shows the draft, and the top bar has Save.
+ */
 export const ADraft = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   beforeEach: withDraftOfApp(sampleHash),
   play: async ({ canvas, canvasElement }) => {
     const tab = await canvas.findByRole("tab", { name: "app.ts", selected: true }, slow);
     await expect(tab).toHaveAccessibleDescription("Unsaved changes");
-    await expect(tab.querySelector("[data-draft-dot]")).toBeVisible();
+    await expect(tab.querySelector("[data-draft-dot]")!.getBoundingClientRect().width).toBe(8);
     await editorText(canvasElement, "loom, edited");
     await expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
+    const tree = await filesTree(canvasElement);
+    await userEvent.click(tree.getByRole("treeitem", { name: "src" }));
+    const row = await tree.findByRole("treeitem", { name: "app.ts" });
+    await expect(row.querySelector('[title="Unsaved changes"]')).not.toBeNull();
   },
 });
 
@@ -448,17 +451,31 @@ export const ChangedOnDisk = meta.story({
   },
 });
 
-/** A file of a Project's main checkout is read-only, and the tab says why. */
-export const AMainCheckoutFile = meta.story({
+/** A file of a Project's own code is read-only: the top bar says so, and nothing types into it. */
+export const ReadOnly = meta.story({
   ...appAt("/projects/loom/code?tab=file:README.md&panel=files"),
   play: async ({ canvas, canvasElement }) => {
-    await expect(
-      await canvas.findByText(/Read-only: this is the Project's main checkout/, undefined, slow),
-    ).toBeVisible();
+    await expect(await canvas.findByText("Read only", undefined, slow)).toBeVisible();
     await editorText(canvasElement);
     await expect(
       canvasElement.querySelector('[data-code-surface="file-view"][data-editable]'),
     ).toBeNull();
+  },
+});
+
+/** The question on closing a Draft, as it stands. */
+export const TheQuestionOnClosing = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
+  beforeEach: withDraftOfApp(sampleHash),
+  play: async ({ canvas, canvasElement }) => {
+    const tab = await canvas.findByRole("tab", { name: "app.ts" }, slow);
+    await editorText(canvasElement, "loom, edited");
+    await userEvent.pointer({ keys: "[MouseMiddle]", target: within(tab).getByText("app.ts") });
+    await expect(
+      await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+        name: "Save your changes to app.ts?",
+      }),
+    ).toBeVisible();
   },
 });
 
@@ -500,7 +517,7 @@ export const GitStatusOnTabsAndTree = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:README.md&panel=files`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
     seedGit(queryClient, busy.id, conflictedStatus);
   }),

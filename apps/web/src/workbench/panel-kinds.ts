@@ -1,7 +1,7 @@
-// What the workbench knows about each kind of panel, without its component. A
-// kind is declared in the contract (`panelKind`); this table says where it
-// opens and whether there is one of it, and `panels.tsx` gives it a component.
-// A new kind fails to typecheck here until it is placed.
+// What the workbench knows about each kind of tab, without its component. A
+// kind is declared in the contract (`panelKind`); this table says what it is
+// called and whether there is one of it, and `panels.tsx` gives it a component.
+// A new kind fails to typecheck here until it is listed.
 
 import {
   isMarkdownPath,
@@ -11,20 +11,20 @@ import {
   type PanelParams,
 } from "@loom/contract";
 
-/** The areas of the default layout. Tabs open in `main`. */
-export type Area = "left" | "main" | "bottom";
-
 export interface PanelKindFacts {
-  /** What a panel of the kind is called; one with a path goes by its file's name. */
+  /** What a tab of the kind is called; one with a path goes by its file's name. */
   title: string;
-  /** Where it opens when nothing says otherwise. A tab is a kind whose area is `main`. */
-  area: Area;
-  /** One per layout: its panel id is its kind, and opening it again focuses it. */
+  /** One per layout: its id is its kind, and opening it again focuses it. */
   single: boolean;
 }
 
-/** The kinds a stored layout may still name, which are pages of their own now, or gone. */
+/**
+ * The kinds a stored layout may still name, which are in the right sidebar or
+ * pages of their own now, or gone.
+ */
 type GoneKind =
+  | "files"
+  | "changes"
   | "settings"
   | "doctor"
   | "thread"
@@ -35,19 +35,17 @@ type GoneKind =
   | "inbox";
 
 export const panelKinds = {
-  file: { title: "File", area: "main", single: false },
-  diff: { title: "Diff", area: "main", single: false },
-  image: { title: "Image", area: "main", single: false },
-  markdown: { title: "Markdown", area: "main", single: false },
-  compare: { title: "Compare with base", area: "main", single: true },
-  draft: { title: "Draft", area: "main", single: false },
-  files: { title: "Files", area: "left", single: true },
-  changes: { title: "Changes", area: "left", single: true },
+  file: { title: "File", single: false },
+  diff: { title: "Diff", single: false },
+  image: { title: "Image", single: false },
+  markdown: { title: "Markdown", single: false },
+  compare: { title: "Compare with base", single: true },
+  draft: { title: "Draft", single: false },
 } satisfies Record<Exclude<PanelKind, GoneKind>, PanelKindFacts>;
 
-/** A kind of panel Code shows. */
+/** A kind of tab Code shows. */
 export type CodeKind = keyof typeof panelKinds;
-/** What a panel of Code shows. */
+/** What a tab of Code shows. */
 export type CodeParams = PanelParams & { kind: CodeKind };
 
 const isCodeKind = (kind: unknown): kind is CodeKind =>
@@ -65,11 +63,6 @@ export function panelTitle(params: CodeParams): string {
   return name;
 }
 
-/** A tab, as opposed to a dockable panel: it opens in an editor group and the URL names it. */
-export function isTab(kind: CodeKind): boolean {
-  return panelKinds[kind].area === "main";
-}
-
 /**
  * A panel's id in the layout, which is also how the URL names an active tab:
  * the kind for a single panel (`compare`), else `<kind>:<path>`
@@ -83,7 +76,7 @@ export function panelId(params: CodeParams): string {
 export function tabParams(tabId: string): CodeParams | undefined {
   const colon = tabId.indexOf(":");
   const kind = colon === -1 ? tabId : tabId.slice(0, colon);
-  if (!isCodeKind(kind) || !isTab(kind)) return undefined;
+  if (!isCodeKind(kind)) return undefined;
   if (panelKinds[kind].single) return colon === -1 ? { kind } : undefined;
   const path = colon === -1 ? "" : tabId.slice(colon + 1);
   return path ? { kind, path } : undefined;
@@ -112,7 +105,7 @@ export function fileTabOf(path: string): { kind: FileKind; path: string } {
   return { kind: "file", path };
 }
 
-/** Whether a tab shows its file itself (not its diff): the Files panel reveals it. */
+/** Whether a tab shows its file itself (not its diff): Files reveals it. */
 export function showsFile(kind: CodeKind): kind is FileKind {
   return kind === "file" || kind === "image" || kind === "markdown";
 }

@@ -28,7 +28,7 @@ interface Where {
   workspaces?: Workspace[];
 }
 
-/** The panel in the left area's width, at a place, with the URL's active tab. */
+/** Files at the right sidebar's width, at a place, with the URL's active tab. */
 function at({ place = nowhere, activeTab, workspaces }: Where) {
   return {
     decorators: [
@@ -41,7 +41,7 @@ function at({ place = nowhere, activeTab, workspaces }: Where) {
           <WorkbenchPlaceContext value={place}>
             <ActiveTabContext value={activeTab}>
               <TabOpenerContext value={openTab}>
-                <div className="h-[560px] w-[280px]">
+                <div className="h-140 w-68 bg-sidebar text-sidebar-foreground">
                   <Story />
                 </div>
               </TabOpenerContext>

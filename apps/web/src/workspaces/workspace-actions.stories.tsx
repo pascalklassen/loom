@@ -6,8 +6,7 @@ import { sampleSessions } from "../chats/chat-samples.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { WorkspaceActions } from "./workspace-actions.tsx";
 
-// A Workspace's actions on top of the Changes panel: Land, Close and the Check,
-// as the Workspace lifecycle allows them. A withheld action shows, disabled,
+// A Workspace's actions on its page: Land, Close and the Check, as the Workspace lifecycle allows them. A withheld action shows, disabled,
 // with its reason beside it.
 
 const idle = sampleSessions[1] as Session;
@@ -69,10 +68,10 @@ const meta = preview.meta({
   component: WorkspaceActions,
   tags: ["ai-generated"],
   args: { checkOutput: "" },
-  // The Changes panel's width, in the left area.
+  // As narrow as a phone's page, or narrower.
   decorators: [
     (Story) => (
-      <div className="w-[300px] bg-sidebar text-sidebar-foreground">
+      <div className="w-75 bg-background text-foreground">
         <Story />
       </div>
     ),

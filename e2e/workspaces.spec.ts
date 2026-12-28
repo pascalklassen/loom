@@ -8,7 +8,6 @@ import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
-  backToWorkspace,
   expect,
   openCode,
   openWaiting,
@@ -95,8 +94,6 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
   expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
 
-  // The Workspace's actions are in Code's Changes.
-  await openCode(window, "Changes");
   await window.getByRole("button", { name: "Close", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
   await expect(dialog).toContainText("draft.txt");
@@ -107,7 +104,6 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
     timeout: 15_000,
   });
   expect(existsSync(worktree)).toBe(false);
-  await backToWorkspace(window);
   await expect(workspaceState(window)).toHaveText("Closed");
 });
 
@@ -118,7 +114,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   await addProject(window, await repo("reviewing"));
   await writingWorkspace(window, "reviewing", "notes.txt", "first draft");
 
-  // Open the agent's file from the Files panel and select its first line.
+  // Open the agent's file from Files and select its first line.
   await openCode(window, "Files");
   await window.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
   const editor = window.locator('[data-code-surface="file-view"]');
@@ -167,8 +163,6 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
 
   await startWorkspace(window, "checking", "hello");
   await expect(workspaceState(window)).toHaveText("Idle");
-  // The Workspace's actions are in Code's Changes.
-  await openCode(window, "Changes");
   const check = window.getByRole("region", { name: "Check" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
@@ -177,7 +171,6 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await expect(output).not.toContainText("line 200\n");
 
   await check.getByRole("button", { name: "Send to agent" }).click();
-  await backToWorkspace(window);
   await expect(transcript(window)).toContainText("failed with exit code 2");
   await expect(transcript(window)).toContainText("… 200 lines left out");
   // The fake agent echoes the whole tail a chunk at a time; Windows' timers
@@ -193,8 +186,6 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
   await addProject(window, path);
   await writingWorkspace(window, "landing", "feature.txt", "landed from Loom");
 
-  // The Workspace's actions are in Code's Changes.
-  await openCode(window, "Changes");
   await window.getByRole("button", { name: "Land", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Land on main" });
   // No check command: the person says why they land anyway.
@@ -217,7 +208,6 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
     "A one-line file; nothing to check.",
     { timeout: 15_000 },
   );
-  await backToWorkspace(window);
   await expect(workspaceState(window)).toHaveText("Landed");
   expect(readFileSync(join(path, "feature.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "landed from Loom\n",

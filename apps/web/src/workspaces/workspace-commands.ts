@@ -1,6 +1,6 @@
-// The Workspace actions' dialogs, for the palette and the keyboard: asking to
-// land or close a Workspace opens the Changes panel, whose Land and Close then
-// take it from here, with their own dialogs. Each request names the Workspace
+// The Workspace actions' dialogs, for the palette, the keyboard and the
+// sidebar: asking to land or close a Workspace opens its page, whose Land and
+// Close then take it from here, with their own dialogs. Each request names the Workspace
 // it is for.
 
 import { create } from "zustand";

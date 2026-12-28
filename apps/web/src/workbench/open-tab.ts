@@ -1,13 +1,12 @@
-// Opening a tab, or a panel of the left area, is a navigation: the address of
-// Code names them, and the workbench opens what it names. The tab is then what
-// the person looks at: a phone's column shows it in place of the panel the
-// address named, so opening one drops the panel.
+// Opening a tab is a navigation: the address of Code names it, and the
+// workbench opens what it names. So is showing Files or Changes from elsewhere;
+// a wide workbench then takes them into its right sidebar.
 
 import type { AnyRouter } from "@tanstack/react-router";
 import { checkoutHere } from "../shell/here.ts";
 import { codeLink } from "../shell/links.ts";
-import { openPanel, type LeftPanel } from "./dock.ts";
 import { useDockApi } from "./dock-api.ts";
+import { focusRightSidebar, useRightSidebar, type SideSection } from "./right-sidebar-store.ts";
 
 /** Opens a tab (`file:src/app.ts`) in the Code of the checkout the person is at. */
 export function openTab(router: AnyRouter, tab: string): void {
@@ -16,16 +15,16 @@ export function openTab(router: AnyRouter, tab: string): void {
 }
 
 /**
- * Shows Files or Changes in the Code of the checkout the person is at, and
- * names it in the address, so a reload or a link keeps it. A wide workbench
- * shows it at once, even when the address named it already and the person had
- * hidden it.
+ * Shows Files or Changes in the Code of the checkout the person is at: in the
+ * right sidebar with the keyboard on it when a wide workbench shows, else at
+ * the address that names them.
  */
-export function openPanelHere(router: AnyRouter, panel: LeftPanel): void {
+export function openSectionHere(router: AnyRouter, section: SideSection): void {
+  if (useDockApi.getState().api) {
+    useRightSidebar.getState().show(section);
+    focusRightSidebar();
+    return;
+  }
   const checkout = checkoutHere(router);
-  if (!checkout) return;
-  const api = useDockApi.getState().api;
-  if (api) openPanel(api, { kind: panel });
-  const tab = (router.state.location.search as { tab?: string }).tab;
-  void router.navigate(codeLink(checkout, { ...(tab ? { tab } : {}), panel }));
+  if (checkout) void router.navigate(codeLink(checkout, { panel: section }));
 }

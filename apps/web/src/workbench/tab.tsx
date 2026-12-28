@@ -1,11 +1,11 @@
-// Loom's tab: dockview draws the strip and moves tabs; this draws one tab's
-// face and owns its menu. A preview tab's title is italic, and a double-click
-// keeps it. A pinned tab shows a pin in place of its close button. The menu
-// opens on right-click or the keyboard's menu key (Shift+F10) on the focused
-// tab. A dot marks a file with a draft, and closing it asks first. A file's tab
-// carries its git status letter. The menu also does what dragging a tab does:
-// split it off, join another group, move it along the strip, add it to the
-// agent's context.
+// Loom's tab, a soft pill: dockview draws the strip and moves tabs; this draws
+// one tab's face and owns its menu. A preview tab's title is italic, and a
+// double-click keeps it. The close mark, a middle click and Delete close it. A
+// pinned tab shows a pin in place of its close mark. The menu opens on
+// right-click or the keyboard's menu key (Shift+F10) on the focused tab. A dot
+// marks a file with a draft, and closing it asks first. A file's tab carries its
+// git status letter. The menu also does what dragging a tab does: split it off,
+// join another group, move it along the strip, add it to the agent's context.
 
 import {
   ContextMenu,
@@ -29,7 +29,6 @@ import { addToAgentContext } from "./agent-context.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
 import {
   canSplit,
-  capitalized,
   groupOnSide,
   isFocused,
   joinGroup,
@@ -39,6 +38,7 @@ import {
   splitTab,
   toggleFocus,
 } from "./docking.ts";
+import { capitalized } from "../words.ts";
 import { panelParamsOf } from "./panel-kinds.ts";
 import { useWorkbenchPlace } from "./place.ts";
 import { DraftDot, useTabDraft } from "./tab-draft.tsx";
@@ -124,7 +124,14 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
       <ContextMenuTrigger asChild>
         <span
           ref={face}
-          className="flex h-full items-center gap-1.5 pr-1.5 pl-3"
+          title={own?.path}
+          className="flex h-full items-center gap-1.5 pl-1"
+          // A middle press would start the browser's own scrolling.
+          onMouseDown={(event) => event.button === 1 && event.preventDefault()}
+          onAuxClick={(event) => {
+            const target = panel();
+            if (event.button === 1 && target) void closeTabs([target]);
+          }}
           onDoubleClick={() => {
             const target = panel();
             if (target) keepTab(target);
@@ -143,7 +150,7 @@ export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps
               ref={close}
               aria-hidden
               title="Close"
-              className="group/close flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              className="group/close -mr-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             >
               {/* A draft's dot stands where the close mark is, until the pointer is over it. */}
               {draft && (

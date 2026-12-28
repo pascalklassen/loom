@@ -82,7 +82,10 @@ export type CodeSearchInput = z.infer<typeof codeSearchInput>;
 export const foundLine = z.object({
   /** Its number in the file, from 1. */
   line: z.number().int().positive(),
-  /** The line without its indentation; a long one is cut to what surrounds the first match. */
+  /**
+   * The line without its indentation. Where a narrow list would hide the first
+   * match, it starts shortly before that, with "…"; a long one is cut at its end.
+   */
   text: z.string(),
   /** Where in `text` it matches: from `start` up to, not including, `end`. */
   matches: z.array(z.object({ start: z.number().int(), end: z.number().int() })),

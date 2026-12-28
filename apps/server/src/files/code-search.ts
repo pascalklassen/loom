@@ -3,6 +3,7 @@
 // git finds the lines; where in a line the matches are, and what a whole word
 // is beyond ASCII, is worked out here.
 
+import { StringDecoder } from "node:string_decoder";
 import {
   maxFoundLines,
   type CodeSearchInput,
@@ -53,10 +54,11 @@ async function grep(
   query: Query,
   signal: AbortSignal | undefined,
 ): Promise<Grepped> {
-  let lines = 0;
+  const found = linesFound(matcher(query));
+  const parts = patterns(query.text);
   let bytes = 0;
   let stopped = false;
-  const output = await runGitIn(
+  await runGitIn(
     root,
     [
       "grep",
@@ -69,8 +71,11 @@ async function grep(
       "--null",
       "-I",
       ...(query.matchCapitals ? [] : ["--ignore-case"]),
+      // Only spares output: for git a word has ASCII letters alone, so it prints
+      // more than are whole words here, never fewer. Parts are no words.
+      ...(query.wholeWords && parts.length === 1 ? ["--word-regexp"] : []),
       "--fixed-strings",
-      ...patterns(query.text),
+      ...parts.flatMap((part, i) => [...(i > 0 ? ["--and"] : []), "-e", part]),
     ],
     {
       signal,
@@ -78,29 +83,28 @@ async function grep(
       env: { LC_ALL: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8" },
       enough: (piece) => {
         bytes += piece.length;
-        for (let at = piece.indexOf(10); at !== -1; at = piece.indexOf(10, at + 1)) lines += 1;
         // One more than are shown, to know that there are more.
-        stopped = lines > maxFoundLines || bytes > maxBytes;
+        stopped = found.read(piece) > maxFoundLines || bytes > maxBytes;
         return stopped;
       },
     },
   ).catch((error: unknown) => {
     // git's way to say that nothing matches.
     if (error instanceof CommandError && error.failure === "exit" && error.exitCode === 1) {
-      return { stdout: "" };
+      return;
     }
     throw error;
   });
-  return { files: parse(output.stdout, matcher(query)), stopped };
+  return { files: found.files, stopped };
 }
 
 /**
- * The text as git's patterns. git hands a fixed string to its regular
- * expressions between `\Q` and `\E`, so a `\E` in the text would end that:
- * such a text is searched for in the parts around it, all on one line.
+ * The text as git's patterns, all to be on one line. git hands a fixed string
+ * to its regular expressions between `\Q` and `\E`, so a `\E` in the text would
+ * end that: such a text is searched for in the parts around it.
  */
 function patterns(text: string): string[] {
-  return text.split(/(?<=\\)(?=E)/).flatMap((part, i) => [...(i > 0 ? ["--and"] : []), "-e", part]);
+  return text.split(/(?<=\\)(?=E)/);
 }
 
 /** Letters, digits and what is written on them, in any language. */
@@ -114,22 +118,46 @@ function matcher({ text, matchCapitals, wholeWords }: Query): RegExp {
   );
 }
 
-/** Reads `path NUL line NUL text` lines; what a stop cut off at the end is left out. */
-function parse(stdout: string, match: RegExp): Grepped["files"] {
+/**
+ * Reads `path NUL line NUL text` lines as git prints them, piece by piece, and
+ * keeps those that match. `read` answers how many that are so far. What a stop
+ * cuts off at the end is left out.
+ */
+function linesFound(match: RegExp): { files: Grepped["files"]; read: (piece: Buffer) => number } {
   const files: Grepped["files"] = new Map();
-  for (const [, path = "", line, text = ""] of stdout.matchAll(/([^\0]+)\0(\d+)[\0:]([^\n]*)\n/g)) {
-    const shown = shownLine(text.replace(/\r$/, ""), match);
-    if (!shown) continue;
-    const lines = files.get(path) ?? [];
-    files.set(path, lines);
-    lines.push({ line: Number(line), ...shown });
-  }
-  return files;
+  const decoder = new StringDecoder("utf8");
+  let count = 0;
+  let rest = "";
+  const read = (piece: Buffer) => {
+    const more = decoder.write(piece);
+    const printed = rest + more;
+    let end = 0;
+    if (more.includes("\n")) {
+      for (const line of printed.matchAll(/([^\0]+)\0(\d+)[\0:]([^\n]*)\n/g)) {
+        const [whole, path = "", number, text = ""] = line;
+        end = line.index + whole.length;
+        const shown = shownLine(text.replace(/\r$/, ""), match);
+        if (!shown) continue;
+        const lines = files.get(path) ?? [];
+        files.set(path, lines);
+        lines.push({ line: Number(number), ...shown });
+        count += 1;
+      }
+    }
+    rest = printed.slice(end);
+    return count;
+  };
+  return { files, read };
 }
 
-/** How much of a line is shown, and how much of that comes before its first match. */
+/**
+ * How much of a line is shown, how many characters of it are in sight in the
+ * right sidebar as wide as it first is, and how many come before a first match
+ * that would be out of sight.
+ */
 const maxShown = 300;
-const maxBefore = 20;
+const inSight = 25;
+const maxBefore = 10;
 
 function shownLine(line: string, match: RegExp): Omit<FoundLine, "line"> | null {
   const all = [...line.matchAll(match)].map((found) => ({
@@ -139,8 +167,8 @@ function shownLine(line: string, match: RegExp): Omit<FoundLine, "line"> | null 
   const [first] = all;
   if (!first) return null;
   const indentation = Math.min(line.length - line.trimStart().length, first.start);
-  // Cut only where that hides something: a line that fits is shown from its start.
-  const cut = line.length - indentation > maxShown && first.start - indentation > maxBefore;
+  // Cut only where that shows more of the match.
+  const cut = first.end - indentation > inSight && first.start - indentation > maxBefore;
   const from = cut ? first.start - maxBefore : indentation;
   const lead = cut ? "…" : "";
   const to = Math.max(from + maxShown, first.end);

@@ -142,7 +142,11 @@ test("whole words leave out parts of words, beyond English too", async () => {
     "src/fade.ts:3",
     "src/words.txt:7",
   ]);
-  expect(found.files[1]?.lines[1]?.matches).toEqual([{ start: 25, end: 29 }]);
+  expect(found.files[1]?.lines[1]).toEqual({
+    line: 3,
+    text: "…ossfade = fade * 2;",
+    matches: [{ start: 11, end: 15 }],
+  });
   // "ü" is a letter: what follows it is no word of its own.
   expect(places(await find("bergabe", { wholeWords: true }))).toEqual([]);
 });
@@ -182,6 +186,52 @@ test("a search stops at 1,000 lines and says so", async () => {
   ]);
 });
 
+test("part-words aren't counted: a whole word after 1,200 lines of them is found", async () => {
+  const parts = await repoWith("parts", {
+    // git takes "ü" for no letter, so it finds "bergabe" in "Übergabe".
+    "a.txt": "concatenate\nÜbergabe\n".repeat(1200),
+    "b.txt": "cat\nbergabe\n",
+  });
+  const { id } = await wire.client.project.add({ path: parts });
+  for (const [text, line] of [
+    ["cat", 1],
+    ["bergabe", 2],
+  ] as const) {
+    expect(
+      await wire.client.files.search({
+        checkout: { projectId: id },
+        text,
+        matchCapitals: false,
+        wholeWords: true,
+      }),
+    ).toEqual({
+      files: [
+        { path: "b.txt", lines: [{ line, text, matches: [{ start: 0, end: text.length }] }] },
+      ],
+      stopped: false,
+    });
+  }
+});
+
+test("a line starts shortly before a match that a narrow list would hide", async () => {
+  const hosted = 'if (window.location.hostname.endsWith(".example.com")) return hosted("loom");';
+  const wide = await repoWith("wide", {
+    "a.ts": `  ${hosted}\n  return hosted("loom");\n`,
+  });
+  const { id } = await wire.client.project.add({ path: wide });
+  const found = await wire.client.files.search({
+    checkout: { projectId: id },
+    text: "loom",
+    matchCapitals: false,
+    wholeWords: false,
+  });
+  expect(found.files[0]?.lines).toEqual([
+    { line: 1, text: '…n hosted("loom");', matches: [{ start: 11, end: 15 }] },
+    // One that shows its match keeps its start.
+    { line: 2, text: 'return hosted("loom");', matches: [{ start: 15, end: 19 }] },
+  ]);
+});
+
 test("a long line is cut to what surrounds its first match", async () => {
   const long = await repoWith("long", {
     "min.js": `    ${"x".repeat(5000)}needle${"y".repeat(5000)}\n`,
@@ -194,9 +244,9 @@ test("a long line is cut to what surrounds its first match", async () => {
     wholeWords: false,
   });
   const line = found.files[0]?.lines[0];
-  expect(line?.text).toMatch(/^…x{20}needley+$/);
+  expect(line?.text).toMatch(/^…x{10}needley+$/);
   expect(line?.text.length).toBeLessThan(400);
-  expect(line?.matches).toEqual([{ start: 21, end: 27 }]);
+  expect(line?.matches).toEqual([{ start: 11, end: 17 }]);
 });
 
 // Windows has no named pipes in its folders.

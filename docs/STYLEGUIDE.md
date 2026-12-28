@@ -160,7 +160,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
   The layout the server keeps for the Workspace is left untouched, so the wide
   layout comes back on a wide screen.
 - Nothing is dragged on any touch screen, and menus do what drags do: "Move
-  up" and "Move down" for a Project, "Open" for a file, "Add to agent context"
+  up" and "Move down" for a Project or a Workspace, "Open" for a file, "Add to agent context"
   for a file or a tab. The selection's grip adds the selected lines with a tap.
 - What shows under the pointer on a computer, a row's "…", always shows on a
   touch screen, and its menu holds what "+" does.

@@ -1,3 +1,4 @@
+import { backupContract } from "./backup.ts";
 import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
 import { filesContract } from "./files.ts";
@@ -16,6 +17,7 @@ export const contractVersion = 0;
 /** Every procedure the server offers. */
 export const contract = defineContract({
   system,
+  backup: backupContract,
   doctor: doctorContract,
   device: deviceContract,
   files: filesContract,
@@ -30,6 +32,7 @@ export const contract = defineContract({
 export type Contract = typeof contract;
 
 export * from "./agent.ts";
+export * from "./backup.ts";
 export * from "./branch-name.ts";
 export * from "./device.ts";
 export * from "./doctor.ts";

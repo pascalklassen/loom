@@ -7,7 +7,8 @@ export const serverToHost = z.discriminatedUnion("type", [
   /** Sent once, when the server listens. */
   z.object({ type: z.literal("ready"), port: z.int().positive(), secret: z.string().min(1) }),
   z.object({ type: z.literal("login-code"), requestId: z.string(), code: z.string() }),
-  /** The server can't start, and starting it again won't help: another server holds its data folder. */
+  /** The server can't start, and starting it again won't help: another server holds its data
+   * folder, or its database couldn't be backed up before an update. */
   z.object({ type: z.literal("refused"), reason: z.string() }),
   /** Why a restart now would cut work off, or null when nothing would be. */
   z.object({ type: z.literal("busy"), requestId: z.string(), reason: z.string().nullable() }),
@@ -17,6 +18,8 @@ export const serverToHost = z.discriminatedUnion("type", [
     requestId: z.string(),
     token: z.string().nullable(),
   }),
+  /** The clock stands where it was set, and what fell due by then is done. */
+  z.object({ type: z.literal("clock"), requestId: z.string() }),
 ]);
 export type ServerToHost = z.infer<typeof serverToHost>;
 
@@ -28,6 +31,8 @@ export const hostToServer = z.discriminatedUnion("type", [
   /** Asks for the person's GitHub token, for the updater to read the private
    * releases. */
   z.object({ type: z.literal("github-token"), requestId: z.string() }),
+  /** Sets the clock of a server started with `--clock`, for tests; milliseconds since the epoch. */
+  z.object({ type: z.literal("clock"), requestId: z.string(), at: z.int() }),
 ]);
 export type HostToServer = z.infer<typeof hostToServer>;
 

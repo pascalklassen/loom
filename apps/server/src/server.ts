@@ -21,6 +21,8 @@ import {
   type Project,
 } from "@loom/contract";
 import { writeFileAtomic } from "./atomic-file.ts";
+import { Backups, backUpBeforeUpdate } from "./backups/backups.ts";
+import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
 import { openStores } from "./db/stores.ts";
 import { deviceNameFrom } from "./devices/device-name.ts";
@@ -76,6 +78,8 @@ export interface LoomServerOptions {
   publicOrigins?: readonly string[];
   /** Where children's PATH came from, for the Doctor (login-shell.ts). */
   pathSource?: PathSource;
+  /** The time everything stored goes by. Default: the system's. */
+  clock?: Clock;
 }
 
 export interface LoomServer {
@@ -110,7 +114,8 @@ const pruneIntervalMs = 60 * 60 * 1000;
 
 /**
  * Starts the server on its data folder. Throws DataDirInUseError while
- * another live server holds that folder (see server-file.ts).
+ * another live server holds that folder (see server-file.ts), and
+ * UpdateStoppedError when the database can't be backed up before a migration.
  */
 export async function startLoomServer(options: LoomServerOptions): Promise<LoomServer> {
   for (const origin of options.publicOrigins ?? []) {
@@ -132,15 +137,18 @@ async function startClaimed(
   claim: ServerFileClaim,
 ): Promise<LoomServer> {
   const startedAt = performance.now();
+  const clock = options.clock ?? systemClock;
+  const now = () => clock.now();
+  await backUpBeforeUpdate(options.dataDir, clock);
   const stores = openStores(options.dataDir);
   if (stores.db.readOnly) {
     console.error(`[server] ${stores.db.path} is from a newer Loom; opened read-only.`);
   }
-  const devices = new Devices(stores.db);
+  const backups = await Backups.open(stores.db, options.dataDir, clock);
+  const devices = new Devices(stores.db, { now });
   devices.prune();
-  const pruneTimer = setInterval(() => devices.prune(), pruneIntervalMs);
-  pruneTimer.unref();
-  const credentials = new Credentials({ devices });
+  const stopPruning = clock.every(pruneIntervalMs, () => void devices.prune());
+  const credentials = new Credentials({ devices, now });
   const presence = new Presence();
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
@@ -161,6 +169,7 @@ async function startClaimed(
     projects,
     root: worktreeRoot,
     branchPrefix: prefixFor,
+    now,
   });
   const doctor = new Doctor({
     worktreeRoot,
@@ -173,8 +182,8 @@ async function startClaimed(
     ...(options.pathSource ? { pathSource: options.pathSource } : {}),
   });
   const agent = createAgentAdapter(options.agent ?? "claude");
-  const sessions = new Sessions({ db: stores.db, projects, adapter: agent });
-  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent });
+  const sessions = new Sessions({ db: stores.db, projects, adapter: agent, now });
+  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });
   const sources = new CreateFromSearch({
     projects,
     branchPrefix: prefixFor,
@@ -185,6 +194,7 @@ async function startClaimed(
     db: stores.db,
     hasWorkspace: (id) => !!workspaces.get(id),
     hasProject: (id) => !!projects.get(id),
+    now,
   });
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
@@ -221,6 +231,7 @@ async function startClaimed(
     files,
     uploads,
     doctor,
+    backups,
     devices,
     presence,
     notifier,
@@ -342,6 +353,7 @@ async function startClaimed(
   port = (server.address() as AddressInfo).port;
   if (options.port === 0) await recordLastPort(options.dataDir, port);
   await claim.publish(port, credentials.secret);
+  backups.start();
 
   return {
     port,
@@ -363,7 +375,7 @@ async function startClaimed(
         : null;
     },
     close: async () => {
-      clearInterval(pruneTimer);
+      stopPruning();
       notifier.close();
       presence.close();
       ticker.close();
@@ -374,6 +386,7 @@ async function startClaimed(
         server.close(() => resolve());
         if ("closeAllConnections" in server) server.closeAllConnections();
       });
+      await backups.close();
       stores.close();
       await claim.release();
     },

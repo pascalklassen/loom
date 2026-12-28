@@ -4,6 +4,7 @@
 
 import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
+import type { Backups } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
 import type { Devices } from "./devices/devices.ts";
@@ -46,6 +47,7 @@ export interface RouterDeps {
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
+  backups: Backups;
   devices: Devices;
   presence: Presence;
   notifier: Notifier;
@@ -81,6 +83,7 @@ export function createRouter({
   files,
   uploads,
   doctor,
+  backups,
   devices,
   presence,
   notifier,
@@ -103,6 +106,13 @@ export function createRouter({
     doctor: {
       run: base.doctor.run.handler(() => doctor.run()),
       fix: base.doctor.fix.handler(({ input }) => doctor.fix(input.action)),
+    },
+    backup: {
+      status: base.backup.status.handler(({ lastEventId, signal }) =>
+        backups.live.follow(lastEventId, signal),
+      ),
+      make: base.backup.make.handler(() => backups.make()),
+      pickFolder: base.backup.pickFolder.handler(({ input }) => backups.pickFolder(input.folder)),
     },
     device: {
       list: base.device.list.handler(({ lastEventId, signal }) =>

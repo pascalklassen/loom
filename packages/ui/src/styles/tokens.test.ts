@@ -108,6 +108,15 @@ describe.each(sidesOfThemes)("$name, $side", ({ theme: whole, side, tokens, code
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(readable);
   });
 
+  // An edit that waits for the person: its line counts stand on the open card.
+  test.each(["added", "destructive"])("--%s on --needs-you meets AA", (text) => {
+    const ratio = contrastRatio(
+      linearSrgbOf(theme.get(text)!),
+      linearSrgbOf(theme.get("needs-you")!),
+    );
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(readable);
+  });
+
   // 2:1, not the 3:1 WCAG asks of a mark that stands alone: a changed line also
   // has its fill, and its sign or its side of the diff.
   const edges = ["added", "removed"].flatMap((kind) =>

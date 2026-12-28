@@ -1,0 +1,176 @@
+// Which names there are in a Database, and what each means: its own Properties,
+// the title, and the Pages that link in.
+
+import type { DatabaseSetup, PropertySetup } from "./setup.ts";
+import { folded } from "./values.ts";
+import type { Meaning } from "./tokens.ts";
+import type { Deleted } from "./wrong.ts";
+
+export interface Named {
+  name: string;
+  meaning: Meaning;
+  /** The Property meant, or the one the links that come in are made by. */
+  property?: PropertySetup;
+}
+interface Scope {
+  names: readonly Named[];
+  exactly: ReadonlyMap<string, Named>;
+  loosely: ReadonlyMap<string, Named>;
+  title: string;
+  /** The name of a Property, or of the Pages that link in by one. */
+  called: ReadonlyMap<string, string>;
+  /** What several ways in would all be called, and the name of each. */
+  ways: ReadonlyMap<string, readonly string[]>;
+  /** What is in the Trash, by the name it had. */
+  deleted: ReadonlyMap<string, { name: string; deleted: Deleted }>;
+}
+
+/** What stands for a name nobody knows any more, as in Excel. */
+export const lostName = "#REF!";
+const shownName = (name: string) => name.trim() || "Untitled";
+/** Capitals and spaces around a name don't count. */
+const loose = (name: string) => folded(name.trim());
+
+export class Names {
+  readonly databases: ReadonlyMap<string, DatabaseSetup>;
+  readonly #properties = new Map<string, { property: PropertySetup; database: DatabaseSetup }>();
+  readonly #linksTo = new Map<string, { property: PropertySetup; database: DatabaseSetup }[]>();
+  readonly #scopes = new Map<string, Scope>();
+
+  constructor(databases: Iterable<DatabaseSetup>) {
+    this.databases = new Map([...databases].map((database) => [database.id, database]));
+    for (const database of this.databases.values()) {
+      for (const property of database.properties) {
+        const owned = { property, database };
+        this.#properties.set(property.id, owned);
+        if (property.type !== "pages" || property.linksTo === undefined) continue;
+        const ways = this.#linksTo.get(property.linksTo);
+        if (ways) ways.push(owned);
+        else this.#linksTo.set(property.linksTo, [owned]);
+      }
+    }
+  }
+
+  property(id: string) {
+    return this.#properties.get(id);
+  }
+
+  /** The names in a Database, each different, so that what is shown can be read again. */
+  in(database: string): Scope {
+    const known = this.#scopes.get(database);
+    if (known) return known;
+    const names: Named[] = [];
+    const exactly = new Map<string, Named>();
+    const loosely = new Map<string, Named>();
+    const called = new Map<string, string>();
+    const add = (wanted: string, meaning: Meaning, property?: PropertySetup) => {
+      // Two Properties can differ in capitals only; whatever comes later can't.
+      const taken = (name: string) =>
+        exactly.has(name) || (meaning.is !== "property" && loosely.has(loose(name)));
+      let name = wanted;
+      for (let count = 2; taken(name); count += 1) name = `${wanted} ${count}`;
+      const named: Named = { name, meaning, ...(property ? { property } : {}) };
+      names.push(named);
+      exactly.set(name, named);
+      if (meaning.is !== "title") called.set(`${meaning.is} ${meaning.property}`, name);
+      if (!loosely.has(loose(name))) loosely.set(loose(name), named);
+      return name;
+    };
+
+    const deleted = new Map<string, { name: string; deleted: Deleted }>();
+    const gone = (name: string, what: Deleted) =>
+      deleted.set(loose(name), { name: shownName(name), deleted: what });
+    for (const property of this.databases.get(database)?.properties ?? []) {
+      if (property.deleted) gone(property.name, { database, property: property.id });
+      else add(shownName(property.name), { is: "property", property: property.id }, property);
+    }
+    const title = add(loosely.has(loose("Title")) ? "Page title" : "Title", { is: "title" });
+
+    const linked = Map.groupBy(
+      this.#linksTo.get(database) ?? [],
+      ({ database: from, property }) => {
+        if (from.deleted) gone(from.name, { database: from.id });
+        else if (property.deleted) gone(from.name, { database: from.id, property: property.id });
+        return from.deleted || property.deleted ? "" : loose(shownName(from.name));
+      },
+    );
+    linked.delete("");
+    const ways = new Map<string, string[]>();
+    for (const [name, all] of linked) {
+      const wayNames = all.map(({ database: from, property }) => {
+        const plain = shownName(from.name);
+        const long = `${plain}, ${shownName(property.name)}`;
+        const clear = all.length === 1 && !loosely.has(name);
+        return add(clear ? plain : long, { is: "linked", property: property.id }, property);
+      });
+      if (all.length > 1) ways.set(name, wayNames);
+    }
+    const scope = { names, exactly, loosely, title, called, ways, deleted };
+    this.#scopes.set(database, scope);
+    return scope;
+  }
+
+  /** What a name typed in a Database means. */
+  find(database: string, name: string): Named | undefined {
+    const { exactly, loosely } = this.in(database);
+    return exactly.get(name) ?? loosely.get(loose(name));
+  }
+
+  /** What a name is called where it stands; the Database counts for the title only. */
+  nameOf(meaning: Meaning, database: string | undefined): string {
+    if (meaning.is === "title") return database === undefined ? "Title" : this.in(database).title;
+    const found = this.property(meaning.property);
+    if (!found) return lostName;
+    const home = meaning.is === "property" ? found.database.id : found.property.linksTo;
+    const name = this.in(home ?? "").called.get(`${meaning.is} ${meaning.property}`);
+    if (name !== undefined) return name;
+    return shownName(meaning.is === "property" ? found.property.name : found.database.name);
+  }
+
+  /** Why a name that wasn't found means nothing, in a sentence. */
+  whyNot(database: string, name: string): { message: string; deleted?: Deleted } {
+    const { ways, deleted, names } = this.in(database);
+    const several = ways.get(loose(name));
+    if (several) {
+      const all = several.map((way) => `[${way}]`).join(" or ");
+      return { message: `${shownName(name)} link here in more than one way. Write ${all}.` };
+    }
+    const gone = deleted.get(loose(name));
+    if (gone) return { message: `${gone.name} was deleted.`, deleted: gone.deleted };
+    if (name.trim() === "") return { message: "There is no name in these brackets." };
+    const close = nearest(
+      name,
+      names.map((each) => each.name),
+    );
+    const hint = close === undefined ? "" : ` Did you mean ${close}?`;
+    return { message: `There is no Property called ${shownName(name)}.${hint}` };
+  }
+}
+
+/** The one of several names that was most likely meant, if any is close. */
+export function nearest(typed: string, names: readonly string[]): string | undefined {
+  const wanted = loose(typed);
+  // One slip in a short name, two in a longer one.
+  let least = wanted.length < 4 ? 2 : 3;
+  let found: string | undefined;
+  for (const name of names) {
+    if (Math.abs(name.length - wanted.length) >= least || name.length > 100) continue;
+    const far = slips(wanted, loose(name));
+    if (far < least) [least, found] = [far, name];
+  }
+  return found;
+}
+
+function slips(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let corner = row[0]!;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const above = row[j]!;
+      row[j] = Math.min(above + 1, row[j - 1]! + 1, corner + (a[i - 1] === b[j - 1] ? 0 : 1));
+      corner = above;
+    }
+  }
+  return row[b.length]!;
+}

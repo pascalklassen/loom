@@ -1,0 +1,496 @@
+// Checks a line's tree against the names there are: what each part means, which
+// kind it gives, and how it is worked out. What was typed is tied to ids on the way.
+
+import { bindValue, valueName } from "./criteria.ts";
+import { functionNamed, functions, given } from "./functions.ts";
+import { nearest, type Names } from "./names.ts";
+import {
+  heightOver,
+  kindInWords,
+  oneOf,
+  sharedRows,
+  wants,
+  wayTo,
+  whatItIs,
+  type Part,
+  type PartKind,
+} from "./parts.ts";
+import type { FormulaPlace, PropertySetup } from "./setup.ts";
+import type { NameToken, Node } from "./tree.ts";
+import {
+  asText,
+  comparing,
+  Failed,
+  failures,
+  madeDay,
+  madeText,
+  sameNumber,
+  type Comparison,
+  type One,
+  type Value,
+} from "./values.ts";
+import { both, kindOfType, reading, together, type Run, type Work } from "./work.ts";
+import { Wrong, type Problem } from "./wrong.ts";
+
+/** What another Formula turned out to be, for the line that reads it. */
+export type Other =
+  | { part: Pick<Part, "kind" | "run" | "height">; problem?: undefined }
+  | { problem: Problem; part?: undefined };
+
+export interface Surroundings {
+  names: Names;
+  place: FormulaPlace;
+  /** The line as it is shown, which every place in the tree is in. */
+  line: string;
+  /** What a Formula gives that this line reads, unless that one reads this one. */
+  other: (property: string) => Other;
+  /** The Properties from one Formula back to this one, where it reads it. */
+  loopFrom: (property: string) => readonly string[] | undefined;
+  /** Told of everything the line reads. */
+  reads: {
+    property: (id: string) => void;
+    link: (property: string, way: "out" | "in") => void;
+    title: () => void;
+    today: () => void;
+  };
+}
+
+/**
+ * Two hundred Formulas that each read the next are fine, and 600 parts inside one
+ * another need less than a fifth of the stack that Node and browsers have.
+ */
+export const highest = 600;
+
+export function partOf(node: Node, around: Surroundings): Part {
+  const made = give(node, around);
+  if (made.height > highest) {
+    throw new Wrong("Too many Formulas read one another here, one through the next.", node);
+  }
+  return made;
+}
+
+const constant = (node: Node, kind: PartKind, value: One): Part => ({
+  kind,
+  node,
+  height: 1,
+  run: () => value,
+});
+
+function give(node: Node, around: Surroundings): Part {
+  switch (node.is) {
+    case "number":
+      return constant(node, { of: "number" }, node.number);
+    case "checkbox":
+      return constant(node, { of: "checkbox" }, node.checked);
+    case "text": {
+      const { text, value } = node.token;
+      if (!value) return constant(node, { of: text === "" ? "nothing" : "text" }, text || null);
+      return constant(
+        node,
+        { of: "text", values: value.property },
+        valueName(node.token, around.names),
+      );
+    }
+    case "name":
+      return along(node, around);
+    case "word":
+      throw new Wrong(aboutWord(node.word, around), node);
+    case "call": {
+      const name = node.word.word.toUpperCase();
+      if (!functionNamed(name)) {
+        const close = nearest(
+          name,
+          functions.map((each) => each.name),
+        );
+        const hint = close ? ` Did you mean ${close}?` : "";
+        throw new Wrong(`Loom has no function called ${node.word.word}.${hint}`, node.word);
+      }
+      if (name === "TODAY") around.reads.today();
+      const args = node.args.map((arg) => partOf(arg, around));
+      const { names, line } = around;
+      return { ...given({ name, node, args, names, line }), node, height: heightOver(args) };
+    }
+    case "minus":
+    case "percent": {
+      const of = partOf(node.of, around);
+      const minus = node.is === "minus";
+      wants(minus ? "“-”" : "“%”", ["number", "checkbox"], of);
+      return {
+        kind: { of: "number", many: of.kind.many },
+        node,
+        height: of.height + 1,
+        run: (work, page) =>
+          together(work, [of.run(work, page)], ([value]) => {
+            if (value === null) return null;
+            // Divided, since 0.07 is nearer to 7/100 than to 7*0.01.
+            return minus ? 0 - Number(value) : Number(value) / 100;
+          }),
+      };
+    }
+    case "chain":
+      return signs(node, around);
+  }
+}
+
+function aboutWord(word: string, { names, place }: Surroundings): string {
+  const called = functionNamed(word);
+  if (called) return `After ${called.name} comes a (.`;
+  const property = names.find(place.database, word);
+  if (property) return `A Property's name goes in brackets: [${property.name}].`;
+  return `“${word}” isn't a function. A Property's name goes in [ ], and text in " ".`;
+}
+
+// ---------------------------------------------------------------- signs
+
+type Step = (work: Work, a: Value, b: Value) => Value;
+const comparisons = new Set(["=", "<>", "<", ">", "<=", ">="]);
+
+function signs(node: Node & { is: "chain" }, around: Surroundings): Part {
+  const nodes = [node.first, ...node.rest.map((each) => each.node)];
+  const parts: Part[] = [];
+  const known = new Map<Node, Part>();
+  if (comparisons.has(node.rest[0]!.sign)) {
+    // A text means one of the values of what it is compared with, so that goes first.
+    const [left, right] = [nodes[0]!, nodes[1]!];
+    const [text, other] = left.is === "text" ? [left, right] : [right, left];
+    const sign = node.rest[0]!.sign;
+    if (text.is === "text" && other.is !== "text" && (sign === "=" || sign === "<>")) {
+      const part = partOf(other, around);
+      known.set(other, part);
+      bindValue(text.token, part.kind.values, around.names);
+    }
+  }
+  for (const each of nodes) parts.push(known.get(each) ?? partOf(each, around));
+
+  let kind = parts[0]!.kind;
+  const steps: Step[] = [];
+  for (const [index, { sign }] of node.rest.entries()) {
+    const left: Part = index === 0 ? parts[0]! : { ...parts[0]!, kind, node };
+    const right = parts[index + 1]!;
+    const many = sharedRows([left, right]);
+    const [of, step] = comparisons.has(sign)
+      ? compared(sign as Comparison, left, right)
+      : sign === "&"
+        ? joined(left, right)
+        : reckoned(sign, left, right);
+    kind = { of, many };
+    steps.push(step);
+  }
+
+  const [first, ...rest] = parts.map(({ run }) => run);
+  return {
+    kind,
+    node,
+    parts,
+    height: heightOver(parts),
+    run: (work, page) => {
+      let value = first!(work, page);
+      for (const [index, step] of steps.entries())
+        value = step(work, value, rest[index]!(work, page));
+      return value;
+    },
+  };
+}
+
+function compared(sign: Comparison, left: Part, right: Part): [PartKind["of"], Step] {
+  const of = left.kind.of === "nothing" ? right.kind.of : left.kind.of;
+  if (right.kind.of !== of && right.kind.of !== "nothing") {
+    const hint = wayTo([right.kind.of], left) || wayTo([of], right);
+    throw new Wrong(
+      `This compares ${kindInWords(left.kind)} with ${kindInWords(right.kind)}.${hint}`,
+      right.node,
+    );
+  }
+  if (of === "pages" && sign !== "=" && sign !== "<>") {
+    throw new Wrong(`Pages have no order for “${sign}”.${wayTo(["text"], left)}`, left.node);
+  }
+  const compare = comparing(sign, of);
+  return ["checkbox", (work, a, b) => both(work, a, b, compare)];
+}
+
+function joined(left: Part, right: Part): [PartKind["of"], Step] {
+  for (const part of [left, right]) {
+    if (part.kind.of === "pages") {
+      throw new Wrong(`“&” joins texts, and ${whatItIs(part)}.${wayTo(["text"], part)}`, part.node);
+    }
+  }
+  const [a, b] = [left.kind.of, right.kind.of];
+  return [
+    "text",
+    (work, one, two) => both(work, one, two, (x, y) => madeText(asText(x, a) + asText(y, b))),
+  ];
+}
+
+const finite = (value: number): One => (Number.isFinite(value) ? value : failures.tooLarge);
+const sums: Record<string, (a: number, b: number) => One> = {
+  "+": (a, b) => difference(a, -b),
+  "-": (a, b) => difference(a, b),
+  "*": (a, b) => finite(a * b),
+  "/": (a, b) => (b === 0 ? failures.divides : finite(a / b)),
+  "^": (a, b) => {
+    if (a === 0 && b < 0) return failures.divides;
+    if (a === 0 && b === 0) return failures.noNumber;
+    const power = a ** b;
+    return Number.isNaN(power) ? failures.noNumber : finite(power);
+  },
+};
+/** Two numbers that look the same leave nothing over, as in Excel: 0.1+0.2-0.3 is 0. */
+const difference = (a: number, b: number): One => (sameNumber(a, b) ? 0 : finite(a - b));
+
+function reckoned(sign: string, left: Part, right: Part): [PartKind["of"], Step] {
+  const [a, b] = [left.kind.of, right.kind.of];
+  const who = `“${sign}”`;
+  let of: PartKind["of"] = "number";
+  let sum = sums[sign]!;
+  if ((a === "date" || b === "date") && (sign === "+" || sign === "-")) {
+    if (sign === "-" && b === "date") {
+      wants(`${who} before a date`, ["date"], left);
+    } else {
+      if (a === "date") wants(`${who} after a date`, ["number"], right);
+      else wants(`${who} before a date`, ["number"], left);
+      of = "date";
+      sum = (x, y) => madeDay(sign === "+" ? x + y : x - y);
+    }
+  } else {
+    for (const part of [left, right]) {
+      if (part.kind.of === "date") {
+        throw new Wrong(
+          `${who} needs a number, and ${whatItIs(part)}. Days can be added to a date or taken away.`,
+          part.node,
+        );
+      }
+      wants(who, ["number", "checkbox"], part);
+    }
+  }
+  return [
+    of,
+    // An empty value leaves nothing to reckon with, and a tick counts as 1.
+    (work, one, two) =>
+      both(work, one, two, (x, y) => (x === null || y === null ? null : sum(Number(x), Number(y)))),
+  ];
+}
+
+// ---------------------------------------------------------------- names
+
+/** One name, read from a Page. */
+interface Way {
+  kind: PartKind;
+  /** Whether it can hold several, so that what comes after belongs to other rows. */
+  several: boolean;
+  run: Run;
+  height: number;
+  /** For a link that is limited to no Database. */
+  anywhere?: boolean;
+}
+
+function along(node: Node & { is: "name" }, around: Surroundings): Part {
+  let database: string | undefined = around.place.database;
+  let before: { way: Way; token: NameToken } | undefined;
+  const ways: Way[] = [];
+  let many: string | undefined;
+  let path = "";
+  for (const token of node.steps) {
+    if (before && before.way.kind.of !== "pages") {
+      throw new Wrong(
+        `A dot follows a link, and ${before.token.name} is ${kindInWords(before.way.kind)}.`,
+        token,
+      );
+    }
+    const way = wayOf(token, database, before?.token, around);
+    path += `.${token.meaning!.is}:${token.meaning!.is === "title" ? "" : token.meaning!.property}`;
+    if (way.several) many = path;
+    ways.push(way);
+    before = { way, token };
+    database = way.kind.database;
+  }
+  const last = ways.at(-1)!;
+  const [first, ...rest] = ways as [Way, ...Way[]];
+  return {
+    kind: { ...last.kind, many },
+    node,
+    height: Math.max(...ways.map(({ height }) => height)) + 1,
+    run:
+      rest.length === 0
+        ? first.run
+        : (work, page) => {
+            let value = first.run(work, page);
+            for (const way of rest) value = onwards(work, value, way);
+            return value;
+          },
+  };
+}
+
+const titleOf: Run = (work, page) => {
+  work.spend(1);
+  return work.source.title(page) || null;
+};
+
+/** From the Pages one has come to on to what each of them holds. */
+function onwards(work: Work, from: Value, { run, several }: Way): Value {
+  if (from instanceof Failed) return from;
+  if (!Array.isArray(from)) {
+    return from === null ? (several ? [] : null) : run(work, from as string);
+  }
+  const found: One[] = [];
+  for (const page of from as readonly One[]) {
+    if (page === null || page instanceof Failed) {
+      // A list keeps a place for each of its rows, so that two of them fit together.
+      if (page !== null || !several) found.push(page);
+      continue;
+    }
+    const value = run(work, page as string);
+    if (Array.isArray(value)) for (const one of value as One[]) found.push(one);
+    else if (!several || value !== null) found.push(value as One);
+  }
+  work.spend(found.length + from.length);
+  return found;
+}
+
+function wayOf(
+  token: NameToken,
+  database: string | undefined,
+  link: NameToken | undefined,
+  around: Surroundings,
+): Way {
+  const { names, reads } = around;
+  const deletedOr = (id: string) => {
+    const home = names.databases.get(id);
+    if (home && !home.deleted) return;
+    throw new Wrong(
+      home
+        ? `${home.name.trim() || "Untitled"} was deleted.`
+        : "The Database it reads was deleted for good.",
+      token,
+      home ? { deleted: { database: id } } : {},
+    );
+  };
+  if (!token.meaning) {
+    const isTitle = token.name.trim().toLowerCase() === "title";
+    if (database === undefined && isTitle) token.meaning = { is: "title" };
+    else if (database !== undefined) {
+      deletedOr(database);
+      const found = names.find(database, token.name);
+      if (!found) {
+        const { message, deleted } = names.whyNot(database, token.name);
+        throw new Wrong(message, token, { deleted });
+      }
+      token.meaning = found.meaning;
+    }
+  }
+  const { meaning } = token;
+  if (meaning?.is === "title") {
+    reads.title();
+    return { kind: { of: "text" }, several: false, run: titleOf, height: 1 };
+  }
+  if (!meaning || database === undefined) {
+    throw new Wrong(
+      `${link?.name ?? "This link"} can hold any Page. Limit it to one Database to read a Property through it.`,
+      token,
+    );
+  }
+
+  const found = names.property(meaning.property);
+  if (!found) throw new Wrong("What stood here was deleted for good.", token);
+  const { property } = found;
+  const home = found.database.id;
+  deletedOr(home);
+  if (property.deleted) {
+    throw new Wrong(`${property.name} was deleted.`, token, {
+      deleted: { database: home, property: property.id },
+    });
+  }
+  if (meaning.is === "linked") {
+    if (property.type !== "pages" || property.linksTo !== database) {
+      throw new Wrong(
+        `${found.database.name} no longer link here: ${property.name} isn't limited to this Database.`,
+        token,
+      );
+    }
+    reads.link(property.id, "in");
+    const run: Run = (work, page) => {
+      const pages = work.source.linksTo(page, property.id);
+      work.spend(pages.length + 1);
+      return pages;
+    };
+    return { kind: { of: "pages", database: home }, several: true, run, height: 1 };
+  }
+  if (home !== database) {
+    throw new Wrong(
+      `${property.name} is a Property of ${found.database.name}, and ${link?.name ?? "this"} doesn't lead there any more.`,
+      token,
+    );
+  }
+  reads.property(property.id);
+  if (property.type === "formula") return throughFormula(property, token, around);
+  if (property.type === "pages") reads.link(property.id, "out");
+  const several = property.type === "tags" || (property.type === "pages" && !property.single);
+  return {
+    kind: {
+      of: kindOfType[property.type],
+      ...(property.type === "pages" ? { database: property.linksTo } : {}),
+      ...(isChoice(property) ? { values: property.id } : {}),
+    },
+    several,
+    run: reading(property),
+    height: 1,
+  };
+}
+
+const isChoice = ({ type }: PropertySetup) =>
+  type === "choice" || type === "status" || type === "tags";
+
+function throughFormula(property: PropertySetup, token: NameToken, around: Surroundings): Way {
+  const { names } = around;
+  const nameOf = (id: string) => names.nameOf({ is: "property", property: id }, undefined);
+  const loop = around.loopFrom(property.id);
+  if (loop) {
+    const own = nameOf(loop[0]!);
+    const others = loop.slice(1);
+    // A longer way round is told by its beginning.
+    const told = others
+      .slice(0, others.length > 9 ? 3 : 9)
+      .map(nameOf)
+      .join(", which reads ");
+    const rest =
+      others.length > 9 ? `, and so on through ${others.length - 3} more` : `, which reads ${own}`;
+    const way = others.length === 0 ? "" : `: it reads ${told}${rest}`;
+    const message = `${own} would read itself${way}.`;
+    throw new Wrong(message, token, { loop });
+  }
+  const { part, problem } = around.other(property.id);
+  if (problem) {
+    // The one at the bottom is what has to be put right, however far down.
+    const { broken = property.id, deleted } = problem;
+    const message = problem.broken
+      ? problem.message
+      : `${nameOf(broken)} doesn't work: ${problem.message}`;
+    throw new Wrong(message, token, { broken, deleted });
+  }
+  const { run } = part;
+  return {
+    kind: { ...part.kind, many: undefined },
+    several: part.kind.many !== undefined,
+    run: (work, page) => {
+      work.spend(1);
+      return work.formula(run, page);
+    },
+    height: part.height + 1,
+  };
+}
+
+/** What a whole line gives, which is always one kind and one value. */
+export function whole(part: Part) {
+  const { of, many } = part.kind;
+  if (of === "nothing") throw new Wrong("This never gives anything.", part.node);
+  if (many === undefined || of === "pages") return of;
+  const way = {
+    number: "SUM or MAX",
+    date: "MIN or MAX",
+    text: "TEXTJOIN or COUNTIF",
+    checkbox: "AND or OR",
+  }[of];
+  throw new Wrong(
+    `This can be several values, and a Formula gives one. A function such as ${way} makes ${oneOf(of) === "text" ? "one text" : "one"} of them.`,
+    part.node,
+  );
+}

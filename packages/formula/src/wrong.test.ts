@@ -1,0 +1,307 @@
+// What a line that doesn't work says, and which letters it underlines: here the
+// ones between « and ».
+
+import { describe, expect, test } from "vitest";
+import { formulasOf, type DatabaseSetup, type PropertySetup } from "./index.ts";
+import { databases } from "./testing/sample.ts";
+
+function said(line: string, database = "tasks", setup = databases) {
+  const { problem } = formulasOf(setup).read(line, { database });
+  if (!problem) return "It works.";
+  const { from, to, message } = problem;
+  return `${line.slice(0, from)}«${line.slice(from, to)}»${line.slice(to)} ${message}`;
+}
+
+test.each([
+  ["", "«» Nothing is written yet."],
+  ["  = ", "«»  =  Nothing is written yet."],
+  ["[Price]*", "[Price]«*» Something is missing at the end."],
+  ["[Price]**2", "[Price]*«*»2 Something is missing before “*”."],
+  ["[Price", "«[Price» This name has no ] at its end."],
+  ["[Price*[Amount]", "«[Price*»[Amount] This name has no ] at its end."],
+  ['"Done', '«"Done» This text has no " at its end.'],
+  ["(1+2", "«(»1+2 This ( has no )."],
+  ["1+2)", "1+2«)» “)” doesn't fit here. It has no ( before it."],
+  ["SUM([Price]", "«SUM»([Price] SUM has no ) at its end."],
+  ["SUM", "«SUM» After SUM comes a (."],
+  ["SUM(1,)", "SUM(1«,») Something is missing after this comma."],
+  ["SUM(,1)", "SUM(«,»1) Something is missing before “,”."],
+  ["Price*2", "«Price»*2 A Property's name goes in brackets: [Price]."],
+  [
+    "Prize*2",
+    "«Prize»*2 “Prize” isn't a function. A Property's name goes in [ ], and text in \" \".",
+  ],
+  ["[Price]*1,5", "[Price]*1«,»5 “,” doesn't fit here. A number is written with a point: 2.5."],
+  ["SUM(1;2)", "SUM(1«;»2) Values are parted by a comma."],
+  ['[Status]!="Done"', '[Status]«!=»"Done" “Is not” is written <>.'],
+  ["[Price]==1", "[Price]«==»1 “Is” is written with one =."],
+  ["[Paid]&&[Paid]", "[Paid]«&&»[Paid] Two conditions go in AND( , )."],
+  [
+    "[Paid] and [Paid]",
+    "[Paid] «and» [Paid] “and” doesn't fit here. Conditions go inside: AND( , ).",
+  ],
+  ["[Status]=“Done”", '[Status]=«“»Done” Text goes in straight quotes: "Done".'],
+  ["[Status]='Done'", "[Status]=«'»Done' Text goes in double quotes: \"Done\"."],
+  [
+    "[Price] [Amount]",
+    "[Price] «[Amount]» “[Amount]” doesn't fit here. A sign such as + or & is missing before it.",
+  ],
+  ["[Price]#", "[Price]«#» “#” means nothing here."],
+  ["{property:price}", "«{»property:price} “{” means nothing here."],
+  ["2 👍", "2 «👍» “👍” means nothing here."],
+  ["10%%", "10%«%» One % is enough."],
+  ["[Spec].", "[Spec]«.» After a dot comes a Property's name in [ ]."],
+  ["[Spec].Title", "[Spec].«Title» After a dot comes a Property's name in [ ]."],
+  [
+    "FILTER([Waits for],TRUE).[Price]",
+    "FILTER([Waits for],TRUE)«.»[Price] “.” doesn't fit here. A dot goes right after a name in [ ].",
+  ],
+])("%s", (line, message) => {
+  expect(said(line)).toBe(message);
+});
+
+test.each([
+  ["[Prise]*2", "«[Prise]»*2 There is no Property called Prise. Did you mean Price?"],
+  ["[Something else]", "«[Something else]» There is no Property called Something else."],
+  ["[]", "«[]» There is no name in these brackets."],
+  ["[Spec].[Area].[x]", "[Spec].[Area].«[x]» A dot follows a link, and Area is text."],
+  ["[Price].[x]", "[Price].«[x]» A dot follows a link, and Price is a number."],
+  [
+    "[About].[Price]",
+    "[About].«[Price]» About can hold any Page. Limit it to one Database to read a Property through it.",
+  ],
+  [
+    "COUNTIFS([Tags],1)",
+    "«COUNTIFS»([Tags],1) Loom has no function called COUNTIFS. Did you mean COUNTIF?",
+  ],
+  ["VLOOKUP(1,2,3)", "«VLOOKUP»(1,2,3) Loom has no function called VLOOKUP."],
+  ['[Status]="Dome"', '[Status]=«"Dome"» “Dome” isn\'t one of its values: Open, Doing, Done.'],
+  [
+    'COUNTIF([Tags],"<>nope")',
+    'COUNTIF([Tags],«"<>nope"») “nope” isn\'t one of its values: urgent, home, work.',
+  ],
+])("%s", (line, message) => {
+  expect(said(line)).toBe(message);
+});
+
+test.each([
+  [
+    'IF([Price]>2,"high",1)',
+    'IF([Price]>2,"high",«1») This can give text, and here a number. A Formula gives one kind.',
+  ],
+  [
+    "IFS(TRUE,1,TRUE,[Due date])",
+    "IFS(TRUE,1,TRUE,«[Due date]») This can give a number, and here a date. A Formula gives one kind.",
+  ],
+  [
+    'IFERROR([Price],"none")',
+    'IFERROR([Price],«"none"») This can give a number, and here text. A Formula gives one kind.',
+  ],
+  ["[Note]*2", "«[Note]»*2 “*” needs a number, and Note is text."],
+  ['"5"+1', '«"5"»+1 “+” needs a number, and this is text. A number stands without quotes.'],
+  [
+    '[Price]="5"',
+    '[Price]=«"5"» This compares a number with text. A number stands without quotes.',
+  ],
+  ['1<"a"', '1<«"a"» This compares a number with text.'],
+  ["1=TRUE", "1=«TRUE» This compares a number with yes or no."],
+  [
+    '[Due date]<"2026-12-28"',
+    '[Due date]<«"2026-12-28"» This compares a date with text. A date is written DATE(2026,12,28).',
+  ],
+  [
+    'YEAR("2026-12-27")',
+    'YEAR(«"2026-12-27"») YEAR needs a date, and this is text. A date is written DATE(2026,12,27).',
+  ],
+  [
+    "[Due date]*2",
+    "«[Due date]»*2 “*” needs a number, and Due date is a date. Days can be added to a date or taken away.",
+  ],
+  [
+    "[Due date]+[Begin]",
+    "[Due date]+«[Begin]» “+” after a date needs a number, and Begin is a date.",
+  ],
+  ["1-[Due date]", "«1»-[Due date] “-” before a date needs a date, and this is a number."],
+  ["-[Due date]", "-«[Due date]» “-” needs a number, and Due date is a date."],
+  [
+    '[Spec]="Alpha"',
+    '[Spec]=«"Alpha"» This compares a Page with text. Its title is [Spec].[Title].',
+  ],
+  ['[Spec]&""', '«[Spec]»&"" “&” joins texts, and Spec is a Page. Its title is [Spec].[Title].'],
+  ["[Spec]<[Spec]", "«[Spec]»<[Spec] Pages have no order for “<”. Its title is [Spec].[Title]."],
+  [
+    'TEXTJOIN(",",TRUE,[Waits for])',
+    'TEXTJOIN(",",TRUE,«[Waits for]») TEXTJOIN joins texts, and Waits for holds several Pages. Their titles are [Waits for].[Title].',
+  ],
+  ["SUM([Note])", "SUM(«[Note]») SUM needs a number, and Note is text."],
+  ["SUM([Paid])", "SUM(«[Paid]») SUM needs a number, and Paid is yes or no."],
+  [
+    "SUM([Waits for].[Paid])",
+    "SUM(«[Waits for].[Paid]») SUM needs a number, and Paid holds several answers of yes or no. COUNTIF(values,TRUE) counts those that are ticked.",
+  ],
+  [
+    "COUNT([Waits for])",
+    "COUNT(«[Waits for]») COUNT counts numbers and dates, and Waits for holds several Pages. COUNTA counts everything.",
+  ],
+  [
+    "MIN([Price],[Due date])",
+    "MIN([Price],«[Due date]») This can give a number, and here a date. A Formula gives one kind.",
+  ],
+  [
+    "IF([Price],1,2)",
+    "IF(«[Price]»,1,2) IF needs a condition, such as [Price]>2, and Price is a number.",
+  ],
+  [
+    'IF([Tags]="home",1,2)',
+    'IF(«[Tags]="home"»,1,2) IF decides once, and this has an answer for each of several Pages or values. AND or OR makes them one.',
+  ],
+  ["ROUND([Price])", "«ROUND([Price])» This is written: ROUND(number, digits)."],
+  ["TODAY(1)", "«TODAY(1)» TODAY needs nothing in its brackets: TODAY()."],
+  ["SUM()", "«SUM()» This is written: SUM(numbers,…)."],
+  ["IFS(TRUE,1,FALSE)", "IFS(TRUE,1,«FALSE») IFS goes in pairs: a condition, then its value."],
+  [
+    "FILTER([Price],TRUE)",
+    "FILTER(«[Price]»,TRUE) FILTER picks from several values, and this is only one.",
+  ],
+  [
+    "COUNTA(FILTER([Tags],TRUE))",
+    'COUNTA(FILTER([Tags],«TRUE»)) FILTER needs a condition about each of them, such as [Tasks].[Status]="Done".',
+  ],
+  [
+    'COUNTIF([Waits for].[Price],"many")',
+    'COUNTIF([Waits for].[Price],«"many"») This looks for text, and Price holds several numbers.',
+  ],
+  [
+    'COUNTIF([Waits for].[Due date],"<soon")',
+    'COUNTIF([Waits for].[Due date],«"<soon"») This looks for text, and Due date holds several dates. A date in quotes is written "2026-12-31".',
+  ],
+  [
+    "COUNTIF([Waits for].[Price],[Note])",
+    "COUNTIF([Waits for].[Price],«[Note]») COUNTIF looks through numbers, so it needs a number, and Note is text.",
+  ],
+  [
+    'COUNTIF([Waits for],"T1")',
+    'COUNTIF([Waits for],«"T1"») This looks for text, and Waits for holds several Pages. Their titles are [Waits for].[Title].',
+  ],
+  // Lists of different Pages can't be put together one by one.
+  [
+    "SUM([Waits for].[Price]*[Spec].[Tasks].[Price])",
+    "SUM([Waits for].[Price]*«[Spec].[Tasks].[Price]») These are values of other Pages than the ones before, so there are no pairs to put together.",
+  ],
+  // A whole line gives one value.
+  [
+    "[Tags]",
+    "«[Tags]» This can be several values, and a Formula gives one. A function such as TEXTJOIN or COUNTIF makes one text of them.",
+  ],
+  [
+    "[Waits for].[Price]",
+    "«[Waits for].[Price]» This can be several values, and a Formula gives one. A function such as SUM or MAX makes one of them.",
+  ],
+  ['""', '«""» This never gives anything.'],
+])("%s", (line, message) => {
+  expect(said(line)).toBe(message);
+});
+
+/** A line that worked, once a Property it reads is another. */
+function later(
+  line: string,
+  id: string,
+  change: Partial<PropertySetup> | "gone for good",
+  database = "tasks",
+) {
+  const { formula } = formulasOf(databases).read(line, { database });
+  const setup = databases.map((each): DatabaseSetup => ({
+    ...each,
+    properties: each.properties.flatMap((property) =>
+      property.id !== id ? property : change === "gone for good" ? [] : { ...property, ...change },
+    ),
+  }));
+  const read = formulasOf(setup).open(formula!.stored, { database });
+  const { from = 0, to = 0, message, deleted, broken } = read.problem ?? {};
+  return { line: read.line, at: read.line.slice(from, to), message, deleted, broken };
+}
+
+describe("a Formula that worked", () => {
+  test("says which Property was deleted, and what to restore", () => {
+    expect(later("[Price]*2", "price", { deleted: true })).toEqual({
+      line: "[Price]*2",
+      at: "[Price]",
+      message: "Price was deleted.",
+      deleted: { database: "tasks", property: "price" },
+    });
+    // Through another Formula as well.
+    expect(later("[Total]+1", "price", { deleted: true })).toEqual({
+      line: "[Total]+1",
+      at: "[Total]",
+      message: "Total doesn't work: Price was deleted.",
+      deleted: { database: "tasks", property: "price" },
+      broken: "total",
+    });
+    expect(later("[Price]*2", "price", "gone for good")).toMatchObject({
+      line: "[#REF!]*2",
+      at: "[#REF!]",
+      message: "What stood here was deleted for good.",
+    });
+  });
+
+  test("says when a Property has another type", () => {
+    expect(later("[Price]*2", "price", { type: "text" })).toMatchObject({
+      at: "[Price]",
+      message: "“*” needs a number, and Price is text.",
+    });
+    expect(later('[Status]="Done"', "status", { type: "text", values: undefined })).toMatchObject({
+      line: '[Status]="#REF!"',
+      at: '"#REF!"',
+      message: "This was a value of Status, which has none now.",
+    });
+    expect(later("[Spec].[Title]&[Spec].[Area]", "spec", { linksTo: undefined })).toMatchObject({
+      at: "[Area]",
+      message: "Spec can hold any Page. Limit it to one Database to read a Property through it.",
+    });
+    expect(later("[Spec].[Area]", "spec", { linksTo: "odd" })).toMatchObject({
+      at: "[Area]",
+      message: "Area is a Property of Specs, and Spec doesn't lead there any more.",
+    });
+    expect(later("COUNTA([Tasks])", "spec", { linksTo: "odd" }, "specs")).toMatchObject({
+      line: "COUNTA([Tasks])",
+      at: "[Tasks]",
+      message: "Tasks no longer link here: Spec isn't limited to this Database.",
+    });
+  });
+
+  test("says when a value or a whole Database was deleted", () => {
+    const values = [{ id: "open", name: "Open" }];
+    expect(later('[Status]="Done"', "status", { values }).message).toBe(
+      "This was a value of Status, and it was deleted.",
+    );
+    const setup = databases.map((each) => ({ ...each, deleted: each.id === "specs" }));
+    const { problem } = formulasOf(setup).read("[Spec].[Area]", { database: "tasks" });
+    expect(problem).toMatchObject({
+      message: "Specs was deleted.",
+      deleted: { database: "specs" },
+    });
+    const tasks = databases.map((each) => ({ ...each, deleted: each.id === "tasks" }));
+    expect(formulasOf(tasks).read("COUNTA([Tasks])", { database: "specs" }).problem).toMatchObject({
+      message: "Tasks was deleted.",
+      deleted: { database: "tasks" },
+    });
+  });
+
+  test("works again once it is put right", () => {
+    const { formula } = formulasOf(databases).read("[Total]*2", { database: "tasks" });
+    expect(formulasOf(databases).open(formula!.stored, { database: "tasks" }).formula).toEqual(
+      formula,
+    );
+  });
+});
+
+test("the name of a deleted Property is told when it is typed", () => {
+  const setup = databases.map((each) => ({
+    ...each,
+    properties: each.properties.map((property) => ({
+      ...property,
+      deleted: property.id === "price",
+    })),
+  }));
+  expect(said("[price]*2", "tasks", setup)).toBe("«[price]»*2 Price was deleted.");
+});

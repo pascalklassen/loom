@@ -1,0 +1,137 @@
+// The parts of a formula once they are checked: what kind each gives, and how
+// it is worked out; with what the signs and the functions ask of them.
+
+import type { Node } from "./tree.ts";
+import { inBrackets } from "./tokens.ts";
+import type { KindName } from "./values.ts";
+import type { Run } from "./work.ts";
+import { Wrong } from "./wrong.ts";
+
+export interface PartKind {
+  /** "nothing" is what "" gives: it is empty, and fits with every kind. */
+  of: KindName | "nothing";
+  /**
+   * Set when there can be several values: which rows they belong to. Two lists
+   * can be put together one by one only when this is the same.
+   */
+  many?: string | undefined;
+  /** For Pages: the one Database they are all in. */
+  database?: string | undefined;
+  /** For Text that is a Choice's, a Status's or Tags' value: the Property. */
+  values?: string | undefined;
+}
+
+export interface Part {
+  kind: PartKind;
+  run: Run;
+  node: Node;
+  /** How many parts stand inside one another here, those of the Formulas it reads included. */
+  height: number;
+  /** For signs in a row, what stands between them. */
+  parts?: readonly Part[] | undefined;
+}
+
+const words: Record<PartKind["of"], [one: string, several: string]> = {
+  number: ["a number", "numbers"],
+  text: ["text", "texts"],
+  date: ["a date", "dates"],
+  checkbox: ["yes or no", "answers of yes or no"],
+  pages: ["a Page", "Pages"],
+  nothing: ["nothing", "empty values"],
+};
+export const oneOf = (kind: KindName) => words[kind][0];
+export const severalOf = (kind: KindName) => words[kind][1];
+export const kindInWords = ({ of, many }: PartKind) =>
+  many === undefined ? words[of][0] : `several ${words[of][1]}`;
+
+/** The name a part goes by in a sentence. */
+function called(part: Part): string {
+  return part.node.is === "name" ? part.node.steps.at(-1)!.name : "this";
+}
+/** "Price is text", "Hours holds several numbers". */
+export const whatItIs = (part: Part) => {
+  const name = called(part);
+  const verb = part.kind.many !== undefined && name !== "this" ? "holds" : "is";
+  return `${name} ${verb} ${kindInWords(part.kind)}`;
+};
+
+/** How to get what was asked for from what is there, where that is easily said. */
+export function wayTo(wanted: readonly PartKind["of"][], part: Part): string {
+  const { node, kind } = part;
+  if (kind.of === "pages" && wanted.includes("text") && node.is === "name") {
+    const names = node.steps.map(({ name }) => inBrackets(name)).join(".");
+    return ` ${kind.many === undefined ? "Its title is" : "Their titles are"} ${names}.[Title].`;
+  }
+  if (wanted.includes("date") && node.is === "text") {
+    const day = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(node.token.text);
+    if (day)
+      return ` A date is written DATE(${Number(day[1])},${Number(day[2])},${Number(day[3])}).`;
+  }
+  if (wanted.includes("number") && node.is === "text" && node.token.text !== "") {
+    if (Number.isFinite(Number(node.token.text))) return " A number stands without quotes.";
+  }
+  if (kind.of === "checkbox" && kind.many !== undefined && wanted.includes("number")) {
+    return " COUNTIF(values,TRUE) counts those that are ticked.";
+  }
+  return "";
+}
+
+/** Whether a part gives one of these kinds; `who` asks for it. */
+export function wants(who: string, wanted: readonly KindName[], part: Part) {
+  const { of } = part.kind;
+  if (of === "nothing" || wanted.includes(of)) return;
+  // That a tick counts as 1 is more than anyone needs to hear.
+  const asked = wanted[0] === "number" && wanted[1] === "checkbox" ? [wanted[0]] : wanted;
+  throw new Wrong(
+    `${who} needs ${asked.map(oneOf).join(" or ")}, and ${whatItIs(part)}.${wayTo(wanted, part)}`,
+    part.node,
+  );
+}
+
+/** What two or more ways through a formula give together. */
+export function oneKind(parts: readonly Part[], line: string): PartKind {
+  const filled = parts.filter(({ kind }) => kind.of !== "nothing");
+  const first = filled[0];
+  if (!first) return { of: "nothing" };
+  for (const part of filled) {
+    if (part.kind.of !== first.kind.of) {
+      throw new Wrong(
+        `This can give ${kindInWords(first.kind)}, and here ${kindInWords(part.kind)}. A Formula gives one kind.`,
+        part.node,
+      );
+    }
+  }
+  const shared = (what: "many" | "database" | "values") =>
+    filled.every(({ kind }) => kind[what] === first.kind[what]) ? first.kind[what] : undefined;
+  const several = filled.some(({ kind }) => kind.many !== undefined);
+  return {
+    of: first.kind.of,
+    many: several
+      ? (shared("many") ?? line.slice(parts[0]!.node.from, parts.at(-1)!.node.to))
+      : undefined,
+    database: shared("database"),
+    values: shared("values"),
+  };
+}
+
+/** The rows that several lists share, when they are to be put together one by one. */
+export function sharedRows(parts: readonly Part[]): string | undefined {
+  let rows: string | undefined;
+  for (const { kind, node } of parts) {
+    if (kind.many === undefined || kind.many === rows) continue;
+    if (rows !== undefined) {
+      throw new Wrong(
+        "These are values of other Pages than the ones before, so there are no pairs to put together.",
+        node,
+      );
+    }
+    rows = kind.many;
+  }
+  return rows;
+}
+
+export const heightOver = (parts: readonly Part[]) => {
+  let height = 0;
+  for (const part of parts) height = Math.max(height, part.height);
+  return height + 1;
+};

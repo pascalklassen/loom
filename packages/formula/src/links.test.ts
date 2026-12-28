@@ -1,0 +1,185 @@
+// Lines that follow links, out of a Page and in to it, and lists of values.
+
+import { describe, expect, test } from "vitest";
+import { formulasOf, type DatabaseSetup } from "./index.ts";
+import { databases, giving, rows, sourceOf } from "./testing/sample.ts";
+
+const ofTask = giving("tasks");
+const ofSpec = giving("specs");
+
+test.each([
+  ["[Spec].[Title]", "t1", "Alpha"],
+  ["[Spec].[Due date]", "t1", "2027-01-10"],
+  ["[Spec].[Due date]-[Due date]", "t1", 21],
+  ['[Spec].[Area]="app"', "t1", true],
+  ["[Spec].[Main Task].[Price]", "t1", 4],
+  // Nothing comes of a link that isn't there.
+  ["[Spec].[Title]", "empty", null],
+  ["[Spec].[Main Task].[Price]", "t3", null],
+  ["SUM([Waits for].[Price])", "t2", 12],
+  ["SUM([Waits for].[Price])", "t1", 0],
+  ["MIN([Waits for].[Due date])", "t2", "2026-12-20"],
+  ["MIN([Waits for].[Due date])", "t1", null],
+  // From many to many: those of each, one after the other.
+  ["COUNTA([Spec].[Tasks])", "t1", 3],
+  ["COUNTA([Spec].[Tasks].[Waits for])", "t1", 2],
+  ["SUM([Waits for].[Spec].[Budget])", "t2", 200],
+  // One that isn't limited gives its Pages and their titles.
+  ["COUNTA([About])", "t4", 2],
+  ['TEXTJOIN(", ",TRUE,[About].[Title])', "t4", "Alpha, T1"],
+])("%s on %s gives %j", (line, page, value) => {
+  expect(ofTask(line, page)).toEqual(value);
+});
+
+test.each([
+  ["COUNTA([Tasks])", 3, 0],
+  ["COUNTA([Tasks].[Due date])", 3, 0],
+  ["COUNT([Tasks].[Price])", 3, 0],
+  ["SUM([Tasks].[Price])", 16, 0],
+  ["AVERAGE([Tasks].[Amount])", 3.33333333333333, "#DIV/0!"],
+  ["MAX([Tasks].[Due date])", "2026-12-30", null],
+  ['COUNTIF([Tasks].[Status],"Done")', 2, 0],
+  ['COUNTIF([Tasks].[Status],"Done")/COUNTA([Tasks])', 0.666666666666667, "#DIV/0!"],
+  ['COUNTIF([Tasks].[Tags],"urgent")', 1, 0],
+  ['SUMIF([Tasks].[Status],"Done",[Tasks].[Price])', 12, 0],
+  ["SUM([Tasks].[Price]*[Tasks].[Amount])", 42, 0],
+  // Formulas of the Pages it reads.
+  ["SUM([Tasks].[Total])", 42, 0],
+  ["[Open Tasks]", ["t2"], null],
+  ["SUM([Open Tasks].[Total])", 12, 0],
+  ["[Main Task]", ["t2"], null],
+  ["[Main Task].[Total]", 12, null],
+  ['FILTER([Tasks],[Tasks].[Status]="Done")', ["t1", "t4"], null],
+  ['SUM(FILTER([Tasks].[Price],[Tasks].[Status]="Done"))', 12, 0],
+  ['SUM(FILTER([Tasks].[Price],([Tasks].[Status]="Done")*([Tasks].[Price]>5)))', 10, 0],
+  ["SUM(FILTER([Tasks].[Price],MONTH([Tasks].[Due date])=12))", 16, 0],
+  ["SUM(FILTER([Tasks].[Price],NOT([Tasks].[Paid])))", 6, 0],
+  ['TEXTJOIN(", ",TRUE,FILTER([Tasks].[Title],[Tasks].[Price]>99,"none"))', "none", "none"],
+  // The same condition over the same Pages leaves pairs that fit.
+  [
+    "SUM(FILTER([Tasks].[Price],[Tasks].[Amount]>2)*FILTER([Tasks].[Amount],[Tasks].[Amount]>2))",
+    22,
+    0,
+  ],
+  ["ISBLANK([Tasks])", false, true],
+  ["AND([Tasks].[Price]>1)", true, false],
+  ["OR([Tasks].[Price]>5)", true, false],
+  ['TEXTJOIN(", ",TRUE,[Tasks].[Title]&" ("&[Tasks].[Price]&")")', "T1 (10), T2 (4), T4 (2)", null],
+  ["COUNTIF([Tasks],[Main Task])", 1, 0],
+  ["COUNTIF([Tasks].[Spec],[Main Task].[Spec])", 3, 0],
+  // The same Page counts each time, and is shown once.
+  ["COUNTA([Tasks].[Spec])", 3, 0],
+  ["[Tasks].[Spec]", ["alpha"], null],
+])("%s of a Spec with Tasks gives %j, of one without %j", (line, value, without) => {
+  expect(ofSpec(line)).toEqual(value);
+  expect(ofSpec(line, "gamma")).toEqual(without);
+});
+
+// What COUNTIF and SUMIF can look for.
+describe("over the prices 10, 4, 7, 2, 3 and one that is empty", () => {
+  const tasks = ["t1", "t2", "t3", "t4", "t5", "empty"];
+  const given = giving("tasks", sourceOf({ ...rows, all: { waits: tasks } }));
+  test.each([
+    ['COUNTIF([Waits for].[Price],">3")', 3],
+    ['COUNTIF([Waits for].[Price],">=3")', 4],
+    ['COUNTIF([Waits for].[Price],"<3")', 1],
+    ['COUNTIF([Waits for].[Price],"<=3")', 2],
+    ['COUNTIF([Waits for].[Price],"=3")', 1],
+    ['COUNTIF([Waits for].[Price],"3")', 1],
+    ["COUNTIF([Waits for].[Price],3)", 1],
+    ['COUNTIF([Waits for].[Price],"<>3")', 5],
+    ['COUNTIF([Waits for].[Price],"<>")', 5],
+    ['COUNTIF([Waits for].[Price],"")', 1],
+    ['COUNTIF([Waits for].[Price],">"&1+2)', 3],
+    ['COUNTIF([Waits for].[Due date],"<"&DATE(2026,12,29))', 3],
+    ['COUNTIF([Waits for].[Due date],"<2026-12-29")', 3],
+    ["COUNTIF([Waits for].[Due date],TODAY())", 1],
+    ["COUNTIF([Waits for].[Paid],TRUE)", 1],
+    ['COUNTIF([Waits for].[Paid],"FALSE")', 5],
+    ['COUNTIF([Waits for].[Title],"t*")', 5],
+    ['COUNTIF([Waits for].[Title],"<>t*")', 1],
+    ['COUNTIF([Waits for].[Title],"?1")', 1],
+    ['COUNTIF([Waits for].[Title],"T~*")', 0],
+    ['COUNTIF([Waits for].[Title],">T3")', 2],
+    ['COUNTIF([Waits for].[Status],"<>Done")', 3],
+    ['COUNTIF([Waits for].[Status],"D*")', 3],
+    ['COUNTIF([Waits for].[Status],"")', 1],
+    ['SUMIF([Waits for].[Price],">3")', 21],
+    ['SUMIF([Waits for].[Title],"T1",[Waits for].[Amount])', 2],
+  ])("%s gives %j", (line, value) => expect(given(line, "all")).toEqual(value));
+
+  test("a name that is worked out is meant as it is, signs and all", () => {
+    const signs = giving(
+      "tasks",
+      sourceOf({
+        a: { title: "Why?" },
+        b: { title: "Whys" },
+        all: { note: "Why?", waits: ["a", "b"] },
+      }),
+    );
+    expect(signs('COUNTIF([Waits for].[Title],"Why?")', "all")).toBe(2);
+    expect(signs("COUNTIF([Waits for].[Title],[Note])", "all")).toBe(1);
+  });
+});
+
+test("a value of one Page that can't be worked out", () => {
+  const given = giving(
+    "tasks",
+    sourceOf({
+      a: { price: 1, amount: 0 },
+      b: { price: 6, amount: 2 },
+      all: { waits: ["a", "b"] },
+    }),
+  );
+  const each = "[Waits for].[Price]/[Waits for].[Amount]";
+  expect(given(`SUM(${each})`, "all")).toBe("#DIV/0!");
+  expect(given(`SUM(IFERROR(${each},0))`, "all")).toBe(3);
+  expect(given(`COUNT(${each})`, "all")).toBe(1);
+  expect(given(`COUNTA(${each})`, "all")).toBe(2);
+  expect(given(`COUNTIF(${each},3)`, "all")).toBe(1);
+});
+
+test("two ways in have two names", () => {
+  const two: DatabaseSetup[] = databases.map((database) =>
+    database.id === "tasks"
+      ? {
+          ...database,
+          properties: [
+            ...database.properties,
+            { id: "epic", name: "Epic", type: "pages", linksTo: "specs" },
+          ],
+        }
+      : database,
+  );
+  const given = giving("specs", sourceOf({ ...rows, t5: { ...rows["t5"], epic: ["alpha"] } }), two);
+  expect(given("COUNTA([Tasks, Spec])")).toBe(3);
+  expect(given("COUNTA([Tasks, Epic])")).toBe(1);
+  const { problem } = formulasOf(two).read("COUNTA([Tasks])", { database: "specs" });
+  expect(problem?.message).toBe(
+    "Tasks link here in more than one way. Write [Tasks, Spec] or [Tasks, Epic].",
+  );
+});
+
+test("what the caller throws comes out as it is", () => {
+  const source = sourceOf(rows);
+  class Hidden extends Error {}
+  const given = giving("specs", {
+    ...source,
+    value: (page, property) => {
+      if (page === "t4") throw new Hidden();
+      return source.value(page, property);
+    },
+  });
+  for (const line of [
+    "SUM([Tasks].[Price])",
+    "IFERROR(SUM([Tasks].[Price]),0)",
+    "ISBLANK([Tasks].[Price])",
+    "COUNT([Tasks].[Total])",
+    "SUM(IFERROR([Tasks].[Total],0))",
+  ]) {
+    expect(() => given(line)).toThrow(Hidden);
+    // And again, now that something may be remembered.
+    expect(() => given(line)).toThrow(Hidden);
+  }
+  expect(given("SUM([Tasks].[Price])", "beta")).toBe(10);
+});

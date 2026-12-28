@@ -6,13 +6,7 @@
 // Ctrl+Enter creates from anywhere in it; what is filled in stays per Project
 // until a Create succeeds.
 
-import {
-  applyListDelta,
-  branchNameFor,
-  freeBranchName,
-  workspaceTitle,
-  type Workspace,
-} from "@loom/contract";
+import { branchNameFor, freeBranchName, workspaceTitle, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import {
@@ -57,6 +51,7 @@ import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
+import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { CreateFrom, useBaseBranches } from "./create-from.tsx";
@@ -168,10 +163,8 @@ function NewWorkspaceForm({
   const create = useMutation({
     ...orpc.workspace.create.mutationOptions(),
     onSuccess: (workspace) => {
-      // The workspace's page checks the list, which the server's delta may not have reached yet.
-      queryClient.setQueryData<Workspace[]>(workspacesQuery.queryKey, (list) =>
-        list ? applyListDelta(list, { type: "upsert", item: workspace }) : list,
-      );
+      // The Workspace's page finds it in the list.
+      addMade(queryClient, workspacesQuery, workspace);
       watch(workspace.id);
       clearComposer(composerKey);
       created(projectId, more);

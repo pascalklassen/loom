@@ -1,4 +1,5 @@
 import type { Session } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -159,6 +160,36 @@ export const ANewChatInAWorkspace = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("form", { name: "Start a chat" })).toBeVisible();
     await expect(canvas.getByRole("status", { name: "Another chat is working" })).toBeVisible();
+  },
+});
+
+const startedId = "5e000000-0000-4000-8000-0000000000fd";
+
+/** The live list may be ahead of the answer that made the chat: it says what the chat does. */
+export const AWorkspacesChatThatEndedAtOnce = meta.story({
+  render: () => <NewChatPage checkout={inTheWorkspace} />,
+  beforeEach: seeded((queryClient) => {
+    const started = { ...workingChat, id: startedId };
+    const others = sampleSessions.filter((session) => !session.workspaceId);
+    queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, others);
+    queryClient.setMutationDefaults(orpc.workspace.startSession.mutationKey(), {
+      mutationFn: async () => {
+        const ended: Session = { ...started, state: "idle" };
+        queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, [...others, ended]);
+        return started;
+      },
+    });
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await canvas.findByRole("form", { name: "Start a chat" });
+    const message = canvas.getByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "Say hello{Enter}");
+    await waitFor(() => expect(message).toHaveValue(""));
+    const queryClient = loaded.queryClient as QueryClient;
+    await expect(queryClient.getQueryData(sessionsQuery.queryKey)).toContainEqual(
+      expect.objectContaining({ id: startedId, state: "idle" }),
+    );
+    await expect(canvas.queryByRole("status", { name: "Another chat is working" })).toBeNull();
   },
 });
 

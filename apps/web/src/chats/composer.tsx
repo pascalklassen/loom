@@ -8,7 +8,6 @@ import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar, MessageBoxField } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
 import {
-  applyListDelta,
   midTurn,
   workspaceActions,
   workspaceStateFacts,
@@ -31,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
@@ -453,13 +453,8 @@ export function NewChatComposer({
     ...orpc.session.create.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The chat's page finds its Session in the list, which the server's delta may not have
-      // reached yet. One that is there is newer than this answer: its turn may have ended.
-      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
-        sessions && !sessions.some(({ id }) => id === session.id)
-          ? applyListDelta(sessions, { type: "upsert", item: session })
-          : sessions,
-      );
+      // The chat's page finds its Session in the list.
+      addMade(queryClient, sessionsQuery, session);
       if (onStarted) onStarted(session);
       else void navigate(chatLink(session));
     },
@@ -518,13 +513,8 @@ export function NewWorkspaceChatComposer({
     ...orpc.workspace.startSession.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The chat's page finds its Session in the list, which the server's delta may not have
-      // reached yet. One that is there is newer than this answer: its turn may have ended.
-      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
-        sessions && !sessions.some(({ id }) => id === session.id)
-          ? applyListDelta(sessions, { type: "upsert", item: session })
-          : sessions,
-      );
+      // The chat's page finds its Session in the list.
+      addMade(queryClient, sessionsQuery, session);
       // The Workspace's page shows its current chat, which this one is now.
       if (onStarted) onStarted(session);
       else void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));

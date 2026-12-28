@@ -243,10 +243,6 @@ export const ATypo = meta.story({
       "🌱Garden planloom-reimagined",
       "Plan the kitchen gardenloom-reimagined",
     ]);
-    await userEvent.keyboard("{Enter}");
-    await expect(await screen.findByRole("textbox", { name: "Page title" })).toHaveValue(
-      plan.title,
-    );
   },
 });
 

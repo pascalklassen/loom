@@ -5,13 +5,20 @@
 // copy takes its place.
 
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { copyFileAtomic, moveFile } from "../atomic-file.ts";
+import {
+  attachmentPath,
+  attachmentsDir,
+  copyAttachment,
+  isWhole,
+} from "../attachments/attachment-files.ts";
 import { removeDatabaseFiles } from "../db/cache-database.ts";
 import { openDatabase, type Database } from "../db/database.ts";
 import { databaseFile, loomMigrations } from "../db/stores.ts";
 import { carrySignIns } from "../devices/devices.ts";
+import { sharedAttachmentsDir } from "./backup-attachments.ts";
 import { BackupError, inWords, isDamage } from "./backup-error.ts";
 import { backupVersion, checkBackupFile } from "./backup-files.ts";
 import { settleWorkspaces, unknownWorktrees, type WorktreeOnDisk } from "./restored-work.ts";
@@ -45,9 +52,10 @@ export async function stageBackup(
   now: number,
 ): Promise<StagedRestore> {
   let refusal: unknown = new BackupError("invalid", "That backup isn't there any more.");
+  const copies = [...new Set(paths.map((path) => join(dirname(path), sharedAttachmentsDir)))];
   for (const path of paths) {
     try {
-      return await stage(dataDir, path, present, now);
+      return await stage(dataDir, path, copies, present, now);
     } catch (error) {
       refusal = error;
       await removeStaged(dataDir);
@@ -76,6 +84,7 @@ export async function stageEmpty(dataDir: string, signIns: Database): Promise<vo
 async function stage(
   dataDir: string,
   from: string,
+  copies: readonly string[],
   present: Present,
   now: number,
 ): Promise<StagedRestore> {
@@ -90,10 +99,29 @@ async function stage(
   const db = openStaged(dataDir);
   try {
     db.write((tx) => carrySignIns(present.signIns, tx));
+    await bringAttachments(dataDir, db, copies);
     const closed = await settleWorkspaces(db, now);
     return { closed, worktrees: await unknownWorktrees(db, await present.worktrees(db)) };
   } finally {
     db.close();
+  }
+}
+
+/**
+ * Brings back the Attachments a restored database names and that aren't there, or
+ * not whole. Those that came after it stay. One that no backup has is left out: its
+ * Page says that it is missing.
+ */
+async function bringAttachments(
+  dataDir: string,
+  db: Database,
+  copies: readonly string[],
+): Promise<void> {
+  const folder = join(dataDir, attachmentsDir);
+  for (const { id } of db.all<{ id: string }>("SELECT id FROM attachments")) {
+    if (await isWhole(attachmentPath(folder, id), id)) continue;
+    await mkdir(folder, { recursive: true });
+    await copyAttachment(id, copies, folder);
   }
 }
 

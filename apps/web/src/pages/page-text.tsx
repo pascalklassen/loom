@@ -6,7 +6,8 @@ import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { use, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { AddList } from "./add-list.tsx";
 import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
@@ -33,7 +34,8 @@ export function PageText({
   onLeave: () => void;
   ref: Ref<PageTextHandle>;
 }) {
-  const [extensions] = useState(() => editorExtensions(page.version, sync.client));
+  const attachments = use(AttachmentServerContext);
+  const [extensions] = useState(() => editorExtensions(page.version, sync.client, attachments));
   const editor = useEditor({
     extensions,
     content: page.doc,

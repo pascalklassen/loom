@@ -59,7 +59,7 @@ export async function fillFileAtomic(
 export async function copyFileAtomic(
   from: string,
   to: string,
-  check: (tempPath: string) => void,
+  check: (tempPath: string) => void | Promise<void>,
 ): Promise<void> {
   await fillFileAtomic(to, async (tempPath) => {
     await copyFile(from, tempPath);
@@ -67,8 +67,42 @@ export async function copyFileAtomic(
     const { mode } = await stat(tempPath);
     if (!(mode & 0o200)) await chmod(tempPath, mode | 0o200);
     await syncFile(tempPath);
-    check(tempPath);
+    await check(tempPath);
   });
+}
+
+/**
+ * Writes what comes into a file that isn't finished yet, from `at` on, as it comes;
+ * from 0 on the file starts anew. Answers how long it is then. Its own name says
+ * that it is unfinished: once it is whole and checked, `syncFile` and `moveFile` give
+ * it its place. Throws a `RangeError` before it would grow over `limit`.
+ */
+export async function writeUnfinished(
+  path: string,
+  at: number,
+  bytes: AsyncIterable<Uint8Array>,
+  limit: number,
+): Promise<number> {
+  const handle = await open(path, at === 0 ? "w" : "r+");
+  let end = at;
+  try {
+    for await (const chunk of bytes) {
+      if (end + chunk.byteLength > limit) throw new RangeError("More came than was said");
+      for (let written = 0; written < chunk.byteLength;) {
+        const { bytesWritten } = await handle.write(
+          chunk,
+          written,
+          chunk.byteLength - written,
+          end + written,
+        );
+        written += bytesWritten;
+      }
+      end += chunk.byteLength;
+    }
+  } finally {
+    await handle.close();
+  }
+  return end;
 }
 
 /** How the temp files for `path` begin, which a crash can leave behind. */

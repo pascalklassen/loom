@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fb9dd" />
+      <stop offset="1" stop-color="#f3e3c4" />
+    </linearGradient>
+    <linearGradient id="bed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7a5a3e" />
+      <stop offset="1" stop-color="#4c3524" />
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1200" fill="url(#sky)" />
+  <circle cx="1230" cy="260" r="90" fill="#fff4d6" />
+  <path d="M0 620 Q400 440 820 580 T1600 520 V1200 H0Z" fill="#7f9f77" />
+  <path d="M0 720 Q500 600 1000 700 T1600 660 V1200 H0Z" fill="#5d8255" />
+  <g fill="#d9c7a3" stroke="#a88f66" stroke-width="6">
+    <path d="M60 560h80v300H60zM260 560h80v300h-80zM460 560h80v300h-80zM660 560h80v300h-80zM860 560h80v300h-80zM1060 560h80v300h-80zM1260 560h80v300h-80zM1460 560h80v300h-80z" />
+    <path d="M0 620h1600v44H0zM0 760h1600v44H0z" />
+  </g>
+  <path d="M0 850 H1600 V1200 H0Z" fill="url(#bed)" />
+  <g stroke="#caa877" stroke-width="10">
+    <path d="M200 1080L260 500M480 1100L520 470M780 1090L790 480M1080 1100L1050 490M1380 1080L1320 510" />
+  </g>
+  <g fill="#3f7a3c">
+    <path d="M150 1090q60-170 90-20 60-190 50 20zM430 1110q50-210 90-20 70-170 60 20zM730 1100q50-220 80-20 70-190 70 20zM1020 1110q50-200 80-20 60-180 70 20zM1320 1090q50-190 80-10 60-180 70 10z" />
+    <circle cx="240" cy="800" r="46" /><circle cx="262" cy="650" r="38" /><circle cx="500" cy="770" r="50" /><circle cx="516" cy="600" r="40" /><circle cx="786" cy="790" r="48" /><circle cx="792" cy="620" r="42" /><circle cx="1066" cy="780" r="50" /><circle cx="1052" cy="620" r="38" /><circle cx="1350" cy="800" r="46" /><circle cx="1328" cy="640" r="40" />
+  </g>
+  <g fill="#c8433a">
+    <circle cx="214" cy="820" r="12" /><circle cx="286" cy="668" r="12" /><circle cx="528" cy="792" r="12" /><circle cx="494" cy="616" r="12" /><circle cx="812" cy="810" r="12" /><circle cx="766" cy="640" r="12" /><circle cx="1090" cy="800" r="12" /><circle cx="1330" cy="820" r="12" /><circle cx="1350" cy="660" r="12" />
+  </g>
+</svg>

@@ -39,6 +39,17 @@ export const Title = meta.story({
   },
 });
 
+/** A picture's caption in a Page, typed where it stands. */
+export const Caption = meta.story({
+  args: {
+    variant: "caption",
+    rows: 1,
+    "aria-label": "Caption",
+    placeholder: "What it shows",
+    defaultValue: "The beans along the fence, in the second week of July",
+  },
+});
+
 /** Before it has any words. */
 export const TitleWithoutWords = meta.story({
   args: { variant: "title", rows: 1, "aria-label": "Page title", placeholder: "Untitled" },

@@ -483,7 +483,7 @@ function standInClaude(): string {
 
 // Windows finds only a real program on PATH, and the stand-in is a script.
 test.skipIf(process.platform === "win32")(
-  "an agent can't open the database, its secret or a backup, in either place, whatever its mode",
+  "an agent can't open the database, its secret, an Attachment or a backup, in either place, whatever its mode",
   async () => {
     const repo = await makeRepo("curious");
     undo.push(() => rmSync(dirname(repo), { recursive: true, force: true }));
@@ -514,6 +514,10 @@ test.skipIf(process.platform === "win32")(
     expect(await reading(join(dataDir, "server.json"))).toBe("refused");
     expect(await reading(join(beside(), name!))).toBe("refused");
     expect(await reading(join(picked, name!))).toBe("refused");
+    const attachment = "0".repeat(64);
+    expect(await reading(join(dataDir, "attachments", attachment))).toBe("refused");
+    expect(await reading(join(beside(), "loom-attachments", attachment))).toBe("refused");
+    expect(await reading(join(picked, "loom-attachments", attachment))).toBe("refused");
     expect(await reading(join(picked, "holiday.jpg"))).toBe("read");
   },
 );

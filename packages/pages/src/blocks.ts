@@ -13,6 +13,7 @@ import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
 import { BulletList, ListItem, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Text } from "@tiptap/extension-text";
+import { attachmentBlocks } from "./attachment-blocks.ts";
 import { tableBlocks } from "./table-blocks.ts";
 import { webAddress } from "./web-address.ts";
 
@@ -149,6 +150,7 @@ export const pageBlocks: Extensions = [
   Callout,
   Code,
   ...tableBlocks,
+  ...attachmentBlocks,
   HorizontalRule,
   BulletList,
   OrderedList,

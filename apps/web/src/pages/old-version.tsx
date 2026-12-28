@@ -27,6 +27,7 @@ import { useNow } from "../workspaces/workspace-age.ts";
 import { drawnBlocks } from "./editor-extensions.ts";
 import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
+import { ReloadNote } from "./reload-note.tsx";
 import { versionInWords } from "./version-words.ts";
 
 export function OldVersion({ page, versionId }: { page: Page; versionId: number }) {
@@ -58,7 +59,9 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
       ) : !version ? (
         <Note busy>Loading the Version…</Note>
       ) : version.format !== pageFormat ? (
-        <Note>A newer Loom wrote on this Page. Reload to see its history.</Note>
+        <div className="mx-auto max-w-200 px-4 pt-4 sm:px-14">
+          <ReloadNote>A newer Loom wrote on this Page. Reload to see its history.</ReloadNote>
+        </div>
       ) : (
         <AsItStood key={version.id} version={version} />
       )}
@@ -81,8 +84,9 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   );
   return (
     <div className="sticky top-0 z-10 bg-background px-3 pt-1 pb-2">
-      <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted py-1 pr-1.5 pl-3.5">
-        <p className="mr-auto min-w-0 text-row font-medium text-strong">
+      <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-1.5 py-1">
+        {/* On a phone its words start where those of the button below do. */}
+        <p className="mr-auto min-w-0 pl-2 text-row font-medium text-strong max-md:pl-2.75 max-md:touch:pl-3.75">
           {version && versionInWords(version, now)}
           {isNow && version && (
             <span className="font-normal text-muted-foreground">, as it is now</span>
@@ -104,7 +108,7 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
               Back to now
             </Button>
           )}
-          {version && !isNow && (
+          {version && !isNow && version.format === pageFormat && (
             <Button
               size="sm"
               disabled={restore.isPending}

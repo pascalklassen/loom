@@ -1,74 +1,83 @@
 /*
- * Layer 1: raw colour tokens for light and dark. Colour values live only here
- * and, for code (Monaco takes only literal colours), in lib/syntax-palette.ts.
- * Every surface token X with an X-foreground partner must meet WCAG AA, and so
- * must the text tokens set on every surface (tokens.test.ts checks both). Make
- * tints with color-mix(in srgb, var(--token) N%, var(--background)); never add
- * a value.
+ * Layer 1: raw tokens, for light and dark. Colour values live only here and,
+ * for code (Monaco takes only literal colours), in lib/syntax-palette.ts. Every
+ * surface token X with an X-foreground partner must meet WCAG AA, and so must
+ * the text tokens set on every surface (tokens.test.ts checks both). Make tints
+ * with color-mix(in srgb, var(--token) N%, var(--background)); never add a
+ * value.
  *
- * Palette: dark is Relay's, the workbench's design prototype: cool neutral
- * surfaces a step apart, text dimmed from white with a brighter ink for what is
- * in use, and one periwinkle accent used as a mark. Each value is Relay's hex,
- * converted; none needed nudging. Light is Relay's structure turned to light
- * (the owner's pick of three variants): the page is the brightest surface, the
- * side areas and tab strips a grey step down, the top and status bars a step
- * further. Text, the mark and the status colours keep Relay's hues, deep enough
- * for a light page.
+ * The palette is the owner's pick for the default look (issue 15): white paper,
+ * or near-black, with warm greys on it, and a colour only where it says
+ * something. The main button is ink; blue is for links and focus only. A token
+ * that names another (`var(--strong)`) has no value of its own on either side.
  */
 
 :root {
   color-scheme: light;
-  --radius: 0.625rem;
 
-  /* An editor group's page: the brightest surface. */
-  --background: oklch(0.995 0.001 271);
-  /* Body text, dimmed from the ink as in dark. */
-  --foreground: oklch(0.37 0.012 272);
-  /* Raised on the page: a grey step, as dark's --raise is a step up. */
-  --card: oklch(0.965 0.003 271);
-  --card-foreground: oklch(0.37 0.012 272);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.37 0.012 272);
-  /* The one main action: filled with the ink, labelled in the page's white. */
-  --primary: oklch(0.235 0.008 271);
-  --primary-foreground: oklch(0.985 0.002 271);
-  --secondary: oklch(0.95 0.004 271);
-  --secondary-foreground: oklch(0.37 0.012 272);
-  --muted: oklch(0.965 0.003 271);
-  --muted-foreground: oklch(0.49 0.014 271);
-  /* Hover and selected rows: a grey step on the side areas. */
-  --accent: oklch(0.915 0.006 271);
-  --accent-foreground: oklch(0.235 0.008 271);
-  /* Relay's rose (hue 20), deepened. */
-  --destructive: oklch(0.525 0.165 22);
-  --border: oklch(0.885 0.006 271);
-  --input: oklch(0.86 0.007 271);
-  /* Relay's periwinkle, deepened to a mark that reads on every light surface. */
-  --ring: oklch(0.5 0.135 266);
-  --link: oklch(0.5 0.135 266);
+  /* The page: what an editor group shows. */
+  --background: #ffffff;
+  --foreground: #383734;
+  /* Titles, what is in use, the active tab's label. */
+  --strong: #1f1e1c;
+  --muted-foreground: #6b6a66;
 
-  --sidebar: oklch(0.96 0.003 271);
-  --sidebar-foreground: oklch(0.37 0.012 272);
-  --sidebar-primary: oklch(0.235 0.008 271);
-  --sidebar-primary-foreground: oklch(0.985 0.002 271);
-  --sidebar-accent: oklch(0.915 0.006 271);
-  --sidebar-accent-foreground: oklch(0.235 0.008 271);
-  --sidebar-border: oklch(0.885 0.006 271);
-  --sidebar-ring: oklch(0.5 0.135 266);
+  /* The fill of what is set on the page: the person's message, chips, callouts. */
+  --muted: #f1f0ee;
+  --card: var(--muted);
+  --card-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  /* What floats: menus, dialogs, the palette, toasts. */
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
 
-  /* The top bar, the status bar and the frame around groups: the greyest. */
-  --chrome: oklch(0.935 0.004 271);
-  --chrome-foreground: oklch(0.37 0.012 272);
-  /* A group's tab strip and header; the active tab takes --background. */
-  --tab-strip: oklch(0.96 0.003 271);
-  --tab-strip-foreground: oklch(0.37 0.012 272);
-  /* Titles, the item in use, the active tab's label: Relay's ink, as dark. */
-  --strong: oklch(0.235 0.008 271);
-  /* Git status, in Relay's hues (amber, sage). Removed and conflicted are --destructive. */
-  --modified: oklch(0.5 0.1 70);
-  --added: oklch(0.49 0.1 155);
-  /* Healthy: the server answering, a check that passed. Git's green, a role of its own. */
-  --ok: oklch(0.49 0.1 155);
+  /* The side areas, set off by tone; code blocks share it. */
+  --sidebar: #f9f8f7;
+  --sidebar-foreground: var(--foreground);
+  /* The workbench's frame: the top bar, the rails, the status bar, tab strips. */
+  --chrome: var(--sidebar);
+  --chrome-foreground: var(--foreground);
+  --tab-strip: var(--sidebar);
+  --tab-strip-foreground: var(--foreground);
+
+  /* The one main action: ink, with the page's colour on it. */
+  --primary: var(--strong);
+  --primary-foreground: var(--background);
+
+  /* A row under the pointer, and a chosen one. Translucent: they tint any surface. */
+  --accent: rgb(55 53 47 / 6%);
+  --accent-foreground: var(--strong);
+  --chosen: rgb(55 53 47 / 9%);
+  --chosen-foreground: var(--strong);
+
+  --border: #ecebe8;
+  --input: #bdbbb5;
+  /* Links and focus, and nothing else. */
+  --link: #1f66b8;
+  --ring: var(--link);
+
+  /* The three statuses: a tag's fill, and the text on it, which marks take too. */
+  --needs-you: #fbecdd;
+  --needs-you-foreground: #7d4311;
+  --working: #e4eef8;
+  --working-foreground: #1f5488;
+  --ready: #e3efe5;
+  --ready-foreground: #2b6140;
+
+  /* Errors, what can't be undone, and git's removed and conflicted. */
+  --destructive: #b3362c;
+  /* Git's modified and added. */
+  --modified: var(--needs-you-foreground);
+  --added: var(--ready-foreground);
+  /* Healthy: the server answering, a check that passed. */
+  --ok: var(--ready-foreground);
+
+  /* A changed line in a diff: its fill, and the edge at its start. */
+  --added-line: #edf6ef;
+  --added-edge: #7db892;
+  --removed-line: #fcf0ee;
+  --removed-edge: #dd8f86;
 
   /* Project marks: the swatch behind a Project's initial, in --strong. One
      of six, picked by the Project's id; periwinkle, coral, amber, sage, teal,
@@ -82,68 +91,67 @@
 
   /* QR codes stay dark on light in both themes: not every phone camera reads
      an inverted code. Not redefined under .dark on purpose. */
-  --qr: oklch(1 0 0);
-  --qr-foreground: oklch(0 0 0);
+  --qr: #ffffff;
+  --qr-foreground: #000000;
+
+  /* Shadows: a line around the thing, and its shade. */
+  --shadow-of-card: 0 0 0 1px rgb(15 15 15 / 6%), 0 2px 6px rgb(15 15 15 / 5%);
+  --shadow-of-float: 0 0 0 1px rgb(15 15 15 / 6%), 0 8px 28px rgb(15 15 15 / 14%);
+
+  /* The same on both sides from here on. */
+
+  /* The corner of a row or a button; those of cards and panels, and of the
+     message box and the person's messages, are in proportion to it. */
+  --radius: 0.5rem;
+  --card-radius: calc(var(--radius) * 1.75);
+  --message-radius: calc(var(--radius) * 2.25);
+  --interface-font: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --code-font: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* Density: a row in a side area, and one in a list on a page. */
+  --row-height: 1.875rem;
+  --list-row-height: 2.375rem;
 }
 
 .dark {
   color-scheme: dark;
 
-  /* Relay's --panel: an editor group's page. */
-  --background: oklch(0.231 0.006 271.2);
-  /* Relay's --text. */
-  --foreground: oklch(0.815 0.01 273.3);
-  /* Relay's --raise. */
-  --card: oklch(0.269 0.008 274.7);
-  --card-foreground: oklch(0.815 0.01 273.3);
-  --popover: oklch(0.269 0.008 274.7);
-  --popover-foreground: oklch(0.815 0.01 273.3);
-  /* The one main action: filled with Relay's --ink, labelled in its --back. */
-  --primary: oklch(0.931 0.004 271.4);
-  --primary-foreground: oklch(0.205 0.006 271.1);
-  --secondary: oklch(0.269 0.008 274.7);
-  --secondary-foreground: oklch(0.815 0.01 273.3);
-  --muted: oklch(0.269 0.008 274.7);
-  /* Relay's --muted. */
-  --muted-foreground: oklch(0.674 0.014 271.2);
-  /* Relay's selected row (#ffffff13 over --mid), made opaque. */
-  --accent: oklch(0.29 0.007 274.7);
-  --accent-foreground: oklch(0.931 0.004 271.4);
-  /* Relay's --red. */
-  --destructive: oklch(0.753 0.097 20.4);
-  /* Relay's --line and --edge. */
-  --border: oklch(0.314 0.009 276.8);
-  --input: oklch(0.333 0.009 268.4);
-  /* Relay's periwinkle --accent, a mark: focus rings, the active tab's line, links. */
-  --ring: oklch(0.847 0.063 265);
-  --link: oklch(0.847 0.063 265);
+  --background: #191919;
+  --foreground: #d9d8d5;
+  --strong: #f3f2f0;
+  --muted-foreground: #a3a29e;
 
-  /* Relay's --mid. */
-  --sidebar: oklch(0.218 0.006 271.1);
-  --sidebar-foreground: oklch(0.815 0.01 273.3);
-  --sidebar-primary: oklch(0.931 0.004 271.4);
-  --sidebar-primary-foreground: oklch(0.205 0.006 271.1);
-  --sidebar-accent: oklch(0.29 0.007 274.7);
-  --sidebar-accent-foreground: oklch(0.931 0.004 271.4);
-  --sidebar-border: oklch(0.314 0.009 276.8);
-  --sidebar-ring: oklch(0.847 0.063 265);
+  --muted: #272726;
+  --popover: #252525;
+  --sidebar: #202020;
 
-  /* Relay's --back. */
-  --chrome: oklch(0.205 0.006 271.1);
-  --chrome-foreground: oklch(0.815 0.01 273.3);
-  /* Relay's strip, on --mid. */
-  --tab-strip: oklch(0.218 0.006 271.1);
-  --tab-strip-foreground: oklch(0.815 0.01 273.3);
-  /* Relay's --ink. */
-  --strong: oklch(0.931 0.004 271.4);
-  /* Relay's --modified and --green. */
-  --modified: oklch(0.743 0.073 76.8);
-  --added: oklch(0.796 0.07 161.2);
-  --ok: oklch(0.796 0.07 161.2);
+  --accent: rgb(255 255 255 / 5%);
+  --chosen: rgb(255 255 255 / 9%);
+
+  --border: #2e2e2d;
+  --input: #6a6966;
+  --link: #7db4ee;
+
+  --needs-you: #43301d;
+  --needs-you-foreground: #f0c293;
+  --working: #1f3348;
+  --working-foreground: #a6cdf2;
+  --ready: #22382a;
+  --ready-foreground: #a5d3b2;
+
+  --destructive: #f0958b;
+
+  --added-line: #1d2920;
+  --added-edge: #4f8a63;
+  --removed-line: #2e2120;
+  --removed-edge: #a5554d;
+
   --project-1: oklch(0.42 0.08 266);
   --project-2: oklch(0.42 0.08 30);
   --project-3: oklch(0.43 0.07 80);
   --project-4: oklch(0.42 0.07 155);
   --project-5: oklch(0.42 0.06 205);
   --project-6: oklch(0.42 0.08 320);
+
+  --shadow-of-card: 0 0 0 1px rgb(255 255 255 / 8%), 0 2px 6px rgb(0 0 0 / 25%);
+  --shadow-of-float: 0 0 0 1px rgb(255 255 255 / 9%), 0 8px 28px rgb(0 0 0 / 50%);
 }

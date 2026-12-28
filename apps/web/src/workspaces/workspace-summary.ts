@@ -1,15 +1,23 @@
 // What a Workspace's card in the tree says: its status at the title's right
-// edge (words when it needs the person or failed, a spinner while work is under
-// way, else how long ago it last moved), and its second line: the issue or PR
+// edge (a mark when it needs the person, its agent works, or it is ready to land;
+// words when it failed; a spinner while Loom works on it; else how long ago it
+// last moved), and its second line: the issue or PR
 // it was made from, the state in words, how many threads when more than one,
 // and the Check.
 
-import { workspaceStateFacts, type Session, type Workspace } from "@loom/contract";
+import {
+  workspaceActions,
+  workspaceStateFacts,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
+import type { Status } from "@loom/ui/components/status";
 import { stateLabel } from "../chats/session-state.tsx";
 import { workspaceStateLabel } from "./workspace-state.tsx";
 
 export type WorkspaceStatus =
-  | { kind: "pill"; text: string; tone: "mark" | "destructive" }
+  | { kind: "status"; status: Status }
+  | { kind: "pill"; text: string }
   | { kind: "spinner"; label: string }
   | { kind: "age"; at: number };
 
@@ -22,14 +30,21 @@ export function workspaceStatus(workspace: Workspace, session?: Session): Worksp
     case "closing":
       return { kind: "spinner", label: workspaceStateLabel(workspace) };
     case "setup-failed":
-      return { kind: "pill", text: "Setup failed", tone: "destructive" };
+      return { kind: "pill", text: "Setup failed" };
     case "close-failed":
-      return { kind: "pill", text: "Close failed", tone: "destructive" };
+      return { kind: "pill", text: "Close failed" };
     case "failed":
-      return { kind: "pill", text: "Couldn't start", tone: "destructive" };
+      return { kind: "pill", text: "Couldn't start" };
     case "open":
-      if (session?.state === "needs-you") return { kind: "pill", text: "Needs you", tone: "mark" };
-      if (session?.state === "working") return { kind: "spinner", label: "Working" };
+      if (session?.state === "needs-you" || session?.state === "working") {
+        return { kind: "status", status: session.state };
+      }
+      if (
+        workspace.check?.state === "passed" &&
+        workspaceActions(workspace, session).land.allowed
+      ) {
+        return { kind: "status", status: "ready" };
+      }
       return { kind: "age", at: lastMoved(workspace, session) };
     case "closed":
       return { kind: "age", at: workspace.updatedAt };

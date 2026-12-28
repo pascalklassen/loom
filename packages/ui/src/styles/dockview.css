@@ -24,7 +24,7 @@
   --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
 
   /* Type and size: tab labels are chrome (docs/STYLEGUIDE.md, Type). */
-  --dv-tabs-and-actions-container-font-size: 0.75rem;
+  --dv-tabs-and-actions-container-font-size: 0.8125rem;
   --dv-tabs-and-actions-container-height: 2.375rem;
   --dv-tab-font-size: inherit;
   --dv-tab-close-icon-size: inherit;
@@ -33,36 +33,36 @@
   --dv-border-radius: 0px;
   --dv-tab-border-radius: 0px;
   --dv-sash-border-radius: 0px;
-  --dv-dropdown-border-radius: var(--radius);
+  --dv-dropdown-border-radius: var(--card-radius);
 
-  /* Marks: focus, the drop zones and a dragged divider use the ring. */
+  /* Marks: focus is the ring; the drop zones and a dragged divider are ink. */
   --dv-paneview-active-outline-color: var(--ring);
-  --dv-drag-over-background-color: color-mix(in srgb, var(--ring) 14%, transparent);
-  --dv-drag-over-border-color: var(--ring);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--strong) 14%, transparent);
+  --dv-drag-over-border-color: var(--strong);
   --dv-drag-over-border: none;
-  --dv-edge-dock-indicator-color: var(--ring);
+  --dv-edge-dock-indicator-color: var(--strong);
   --dv-edge-drop-strip-size: 8px;
   --dv-sash-color: transparent;
-  --dv-active-sash-color: var(--ring);
+  --dv-active-sash-color: var(--strong);
   --dv-active-sash-transition-duration: 0.1s;
   --dv-active-sash-transition-delay: 0.5s;
   --dv-icon-hover-background-color: var(--accent);
   --dv-tabs-container-scrollbar-color: var(--border);
   --dv-scrollbar-background-color: var(--border);
-  --dv-dnd-compass-color: var(--ring);
-  --dv-dnd-compass-cell-color: color-mix(in srgb, var(--ring) 20%, transparent);
-  --dv-dnd-compass-edge-cell-color: color-mix(in srgb, var(--ring) 10%, transparent);
-  --dv-dnd-compass-active-cell-color: color-mix(in srgb, var(--ring) 40%, transparent);
-  --dv-smart-guides-color: var(--ring);
-  --dv-smart-guides-preview-color: color-mix(in srgb, var(--ring) 20%, transparent);
+  --dv-dnd-compass-color: var(--strong);
+  --dv-dnd-compass-cell-color: color-mix(in srgb, var(--strong) 20%, transparent);
+  --dv-dnd-compass-edge-cell-color: color-mix(in srgb, var(--strong) 10%, transparent);
+  --dv-dnd-compass-active-cell-color: color-mix(in srgb, var(--strong) 40%, transparent);
+  --dv-smart-guides-color: var(--strong);
+  --dv-smart-guides-preview-color: color-mix(in srgb, var(--strong) 20%, transparent);
 
   /* Floating surfaces: menus and the overflow list sit on the popover. */
   --dv-context-menu-background-color: var(--popover);
   --dv-context-menu-color: var(--popover-foreground);
   --dv-overlay-z-index: 999;
-  --dv-floating-box-shadow: none;
-  --dv-floating-border: 1px solid var(--border);
-  --dv-floating-group-border: 1px solid var(--border);
+  --dv-floating-box-shadow: var(--shadow-of-float);
+  --dv-floating-border: none;
+  --dv-floating-group-border: none;
   --dv-floating-group-dragging-opacity: 0.5;
   --dv-floating-titlebar-height: 22px;
   --dv-floating-titlebar-background-color: var(--tab-strip);
@@ -70,25 +70,25 @@
 
   /* Tab groups (dockview's chips): unused by Loom, but kept on the tokens. */
   --dv-tab-group-color-grey: var(--muted-foreground);
-  --dv-tab-group-color-blue: var(--ring);
+  --dv-tab-group-color-blue: var(--working-foreground);
   --dv-tab-group-color-red: var(--destructive);
   --dv-tab-group-color-yellow: var(--modified);
   --dv-tab-group-color-green: var(--added);
   --dv-tab-group-color-pink: var(--destructive);
-  --dv-tab-group-color-purple: var(--ring);
+  --dv-tab-group-color-purple: var(--working-foreground);
   --dv-tab-group-color-cyan: var(--added);
   --dv-tab-group-color-orange: var(--modified);
   --dv-tab-group-chip-padding: 4px 8px;
   --dv-tab-group-chip-border-radius: var(--radius);
-  --dv-tab-group-chip-font-size: 0.6875rem;
+  --dv-tab-group-chip-font-size: 0.75rem;
   --dv-tab-group-line-height: 2px;
   --dv-tab-group-line-opacity: 0.6;
 }
 
-/* The active tab of the active group carries the ring as a line along its top (Relay). */
+/* The active tab of the active group carries an ink line along its top. */
 .dockview-theme-loom
   .dv-groupview.dv-active-group
   > .dv-tabs-and-actions-container
   .dv-tab.dv-active-tab {
-  box-shadow: inset 0 2px 0 var(--ring);
+  box-shadow: inset 0 2px 0 var(--strong);
 }

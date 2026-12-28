@@ -13,19 +13,19 @@ const meta = preview.meta({
 
 const idle: Pick<Session, "state" | "lastTurn"> = { state: "idle", lastTurn: null };
 
-/** A turn runs: a spinning icon. */
+/** A turn runs: the status's ring. */
 export const Working = meta.story({
   args: { session: { ...idle, state: "working" } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByLabelText("Working")).toHaveClass("animate-spin");
+    await expect(canvas.getByRole("img", { name: "Working" })).toBeVisible();
   },
 });
 
-/** A turn waits on the person: the mark colour. */
+/** A turn waits on the person: the status's dot. */
 export const NeedsYou = meta.story({
   args: { session: { ...idle, state: "needs-you" } },
   play: async ({ canvas }) => {
-    await expect(canvas.getByLabelText("Needs you")).toHaveClass("text-link");
+    await expect(canvas.getByRole("img", { name: "Needs you" })).toBeVisible();
   },
 });
 

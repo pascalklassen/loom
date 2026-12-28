@@ -72,7 +72,7 @@ function RadioGroupItem<T extends string>({
         disabled={disabled}
         aria-labelledby={labelId}
         aria-describedby={description === undefined ? undefined : descriptionId}
-        className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-background transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary dark:bg-input/30"
+        className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-background transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary"
       >
         <RadioGroupPrimitive.Indicator
           data-slot="radio-group-indicator"

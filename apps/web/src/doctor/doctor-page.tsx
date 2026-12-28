@@ -31,7 +31,7 @@ function BeforeYouStart() {
   return (
     <section
       aria-labelledby="before-you-start"
-      className="flex items-center gap-3 rounded-lg border bg-card p-4"
+      className="flex items-center gap-3 rounded-xl p-4 shadow-card"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h2 id="before-you-start" className="text-row font-semibold">

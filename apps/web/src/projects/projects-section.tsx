@@ -30,7 +30,7 @@ export function ProjectsSection() {
           No Projects yet. Add one from the workspace tree.
         </p>
       ) : (
-        <ul aria-label="Projects" className="flex flex-col divide-y rounded-lg border">
+        <ul aria-label="Projects" className="flex flex-col divide-y rounded-xl shadow-card">
           {projects.map((project, index) => (
             <ProjectRow
               key={project.id}

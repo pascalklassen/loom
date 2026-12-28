@@ -1,41 +1,54 @@
 # Style guide
 
 How Loom's UI looks, reads and behaves. Values live in code, not here:
-colours in `packages/ui/src/styles/tokens.css` (code colours in
+colours, fonts, corners, shadows and density in
+`packages/ui/src/styles/tokens.css` (code colours in
 `packages/ui/src/lib/syntax-palette.ts`), type steps in `globals.css`.
 
 ## Colour roles
 
 Pick a role, never a colour. Each surface token comes with its `-foreground`.
-The palette is Relay's: cool neutral surfaces a step apart, hairline lines, and
-one periwinkle accent used as a mark, not a fill. Light keeps dark's order of
-depth: the content is the brightest surface, and the frame around it greys a step
-at a time.
+The page is white paper, or near-black, with warm greys on it, and a colour
+shows only where it says something. Areas are set off by tone and hairlines.
 
 | Role | Tokens | For |
 |---|---|---|
 | Content | `background`, `foreground` | what an editor group shows: code, a file, a diff, an Overview, Settings |
-| Chrome | `chrome`, `chrome-foreground` | the top bar, the rails, the status bar, the frame around groups |
-| Side areas | `sidebar-*` | the left area: the workspace tree, Files, Changes, Threads |
-| Tab strip | `tab-strip`, `tab-strip-foreground` | a group's tab strip and header; the active tab takes the content's colour |
-| Raised | `card` | things set on a surface: the composer, a message from the person, a card in the Transcript |
+| Frame | `chrome`, `tab-strip` | the top bar, the rails, the status bar; a group's tab strip and header. The active tab takes the content's colour |
+| Side areas | `sidebar` | the left area: the workspace tree, Files, Changes, Threads; code blocks |
+| Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, chips, callouts, shortcut keys |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
-| Strong text | `strong` | titles, the item in use, the active tab's label |
-| Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs |
-| Hover, selected | `accent` | rows and items under the pointer or chosen |
-| Primary | `primary` | the one main action of a view, filled with the strong text colour |
-| Mark | `ring`, `link` | focus rings, the active tab's line, links, hunk headers; never a fill behind text |
-| Modified | `modified` | git status `M`, a changed line count |
-| Added | `added` | git status `A` and `U`, added lines and their count |
-| Removed, conflicted | `destructive` | git status `!`, removed lines and their count |
+| Strong text | `strong` | titles, the item in use, the active tab's label, the line that marks what shows |
+| Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
+| Main action | `primary` | the one main action of a view: ink, with the page's colour on it |
+| Hover | `accent` | the row or button under the pointer |
+| Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked |
+| Links | `link` | links, and nothing else |
+| Focus | `ring` | focus rings, and nothing else |
+| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card |
+| Working | `working` | a Session at work |
+| Ready | `ready` | a Workspace whose Check passed and that can Land |
 | Healthy | `ok` | the server answering, a check that passed; never git status |
+| Destructive | `destructive` | actions that can't be undone, and errors; git status `!`, removed lines' count |
+| Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
+| Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the 3 px edge at its start |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
-| Destructive | `destructive` | actions that can't be undone, and errors |
-| Diff fills | the syntax palette's `insertedLine`, `insertedText`, `deletedLine`, `deletedText` | a changed line's fill and a changed word's fill over it, behind code |
-| Lines | `border`, `input` | dividers, group edges and field outlines |
+| Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
-- Code colours come from the syntax palette, never from these roles; each is
-  at least 5.5:1 on the content surface and meets AA on both diff fills.
+- Blue means a link or the focus. What is active, picked or about to take a
+  drop is marked in ink or by the chosen fill.
+- A status is `StatusTag` (in words, beside a title) or `StatusMark` (at a
+  row's end). Each mark has its own shape: a dot, a ring, a check. Don't draw
+  one by hand.
+- `accent` and `chosen` are translucent, so they show on every surface. Use
+  the `chosen-row` utility for a chosen row with captions: secondary text on
+  that fill misses AA, so the utility steps it up to body text.
+- Light and dark differ only in the values in `tokens.css`. A component never
+  sets a colour for dark.
+- Code colours come from the syntax palette, never from these roles; each
+  meets AA on the content, on a code block and on both diff fills. Monaco and
+  the desktop window's buttons take only literal colours, so theirs are copies
+  of the tokens, and a test holds them equal.
 - dockview's chrome and the file tree's own variables are mapped to these
   roles in one place in the `ui` package. A component never sets a `--dv-*`
   or tree variable itself.
@@ -44,10 +57,6 @@ at a time.
 - A tint is `color-mix(in srgb, var(--token) N%, var(--surface))`, mixed
   into the surface it sits on: `--background` on content, `--popover` on a
   floating surface.
-- A highlighted row in a list on a floating surface (the palette, New
-  Workspace's Create From) is a 14% tint of `primary` over `popover`, not
-  `accent`: in dark, `accent` sits barely above `popover` (L 0.29 against
-  0.269), so a row marked with it would hardly show.
 - A new need (a status colour, say) is a new token in both themes; the token
   test must still pass.
 - A one-off look is a named variant in the primitive, with a comment naming the
@@ -59,23 +68,48 @@ at a time.
 
 ## Type
 
-Relay's type: Geist for the interface, JetBrains Mono for code and paths, both
-bundled. The workbench is dense: 13 px is the body size, not 14.
+Inter for the interface, JetBrains Mono for code and paths, both bundled. The
+body is 14 px.
 
 | Step | For |
 |---|---|
-| `text-xl` | a tab's own title (Settings, Doctor) |
-| `text-row` | body: rows in the tree and in Changes, the Transcript, menus, dialogs |
+| `text-page-title` | a tab's own title (Settings, Doctor), a document's title |
+| `text-section` | a document's sections |
+| `text-workspace-title` | a Workspace's title over its own page |
+| `text-document` | a document's text: a Markdown file |
+| `text-chat` | a thread's text, the person's messages and the composer |
+| `text-row` | body: rows in the tree and in Changes, menus, dialogs, buttons |
 | `text-xs` | chrome: tab labels, the breadcrumb, panel headers, the status bar, buttons in a header |
-| `text-2xs` | captions, git status letters, line counts, chips, shortcut keys |
-| `font-mono` | code, paths, branch names, commit hashes |
+| `text-2xs` | captions, git status letters, line counts, chips, status tags, shortcut keys |
+| `text-base` | a dialog's title; fields on a phone, where iOS zooms in on a smaller one |
+| `font-mono` | code, paths, branch names, commit hashes; `text-code` within a sentence |
 
+- A title step brings its weight and spacing. Elsewhere, weight marks what is
+  in use (the current Project, the active tab), never a bigger size.
 - A preview tab's label is italic; a pinned tab carries a pin icon. Neither
   changes the size.
-- Weight marks what is in use (the current Project, the active tab), never a
-  bigger size.
-- Monaco sets code in the same mono family, half a pixel above body, so code
-  stays readable at this density.
+- Monaco sets code in the same mono family at 13.5 px.
+
+## Corners, shadows and density
+
+| Token | For |
+|---|---|
+| `rounded-sm`, `rounded-md` | what sits in a row or a button: a chip, a tag; what sits close inside a rounded box |
+| `rounded-lg` | rows, buttons, fields, menu items (8 px) |
+| `rounded-xl` | cards, panels, dialogs, menus (14 px) |
+| `rounded-2xl` | the message box and the person's messages (18 px) |
+| `rounded-full` | the Send button, dots, switches, counts |
+| `shadow-card` | a card on a page |
+| `shadow-float` | what floats: dialogs, menus, the palette, toasts, a dragged tab |
+| `shadow-mark-above`, `shadow-mark-below` | the ink line on the tab or panel that shows |
+| `h-row` | a row in a side area (30 px) |
+| `min-h-list-row` | a row in a list on a page (38 px) |
+
+Both sizes give way to a thumb's 44 px on a touch screen (Small screens).
+
+A theme can change every value here, so a component names the token.
+`pnpm lint` (`loom/theme-tokens`) refuses a corner, shadow, font or spacing
+written as a value, and a `dark:` class.
 
 ## Feedback timing
 
@@ -147,7 +181,7 @@ docking (`apps/web/src/workbench/phone-workbench.tsx`):
 - The rails sit at the workbench's edges, below the top bar. The left rail
   switches the left area between the workspace tree, Files, Changes and
   Threads; the right rail holds Needs you, Doctor and Settings. What shows is
-  marked by an `accent` tile and a `ring` line on the rail's outer edge; a
+  marked by a `chosen` tile and an ink line on the rail's outer edge; a
   count sits under its icon, never over it.
 - A thread is a tab. "+" right after a group's last tab opens a menu of the
   tabs it can start; it lists only what Loom can do now.
@@ -163,7 +197,7 @@ The defaults are Relay's.
 
 - A drag shows what a drop will do before the drop: a group's edge lights the
   half it would split into, its centre lights the whole group, and a gap
-  between tabs shows a line.
+  between tabs shows a line, all in ink.
 - Every drag has a menu entry and a keyboard action that does the same.
 - A drop that Loom doesn't accept (bare text, say) does nothing, and says
   nothing.

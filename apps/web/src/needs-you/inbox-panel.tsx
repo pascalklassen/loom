@@ -89,7 +89,7 @@ function WaitingSession({ session }: { session: Session }) {
     <article
       aria-label={session.title}
       aria-busy={!loaded}
-      className="flex flex-col gap-2 overflow-hidden rounded-lg border"
+      className="flex flex-col gap-2 overflow-hidden rounded-xl shadow-card"
     >
       <ThreadLink session={session} />
       <div className="flex flex-col gap-2 px-3 pb-3 empty:hidden">
@@ -115,7 +115,7 @@ function ThreadLink({ session }: { session: Session }) {
     <Link
       {...threadLink(session)}
       aria-current={shown ? "true" : undefined}
-      className="flex min-h-11 items-center gap-2 px-3 py-2 text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:bg-accent"
+      className="flex min-h-11 items-center gap-2 px-3 py-2 text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-[current]:chosen-row"
     >
       <SessionStateIcon session={session} />
       <span className="flex min-w-0 flex-1 flex-col">

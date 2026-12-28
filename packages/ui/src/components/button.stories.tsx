@@ -156,7 +156,7 @@ export const Disabled = meta.story({
 export const Sizes = meta.story({
   render: () => (
     <div className="flex flex-col gap-3">
-      {(["xs", "sm", "answer", "default", "lg"] as const).map((size) => (
+      {(["xs", "sm", "answer", "send", "default", "lg"] as const).map((size) => (
         <div key={size} className="flex items-center gap-2">
           <span className="w-24 text-2xs text-muted-foreground">{size}</span>
           <Button size={size} variant="outline">
@@ -210,9 +210,7 @@ export const CssCheck = meta.story({
     // The default variant is bg-primary, --primary in tokens.css (light): fails if
     // the ui kit's stylesheet or Tailwind did not load.
     // waitFor: the theme decorator swaps the <html> class after the first render.
-    await waitFor(() =>
-      expect(getComputedStyle(button).backgroundColor).toBe("oklch(0.235 0.008 271)"),
-    );
+    await waitFor(() => expect(getComputedStyle(button).backgroundColor).toBe("rgb(31, 30, 28)"));
     // Tailwind 4 leaves buttons on the arrow; globals.css gives them the pointer.
     await expect(getComputedStyle(button).cursor).toBe("pointer");
   },

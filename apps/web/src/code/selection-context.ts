@@ -66,7 +66,7 @@ export function useSelectionContext(
     grip.tabIndex = -1;
     grip.dataset.selectionGrip = "";
     grip.className =
-      "flex size-6 cursor-grab items-center justify-center rounded-md border bg-popover text-popover-foreground shadow-sm hover:bg-accent";
+      "flex size-6 cursor-grab items-center justify-center rounded-md bg-popover text-popover-foreground shadow-float hover:bg-muted";
     grip.innerHTML = gripIcon;
     grip.addEventListener("click", () => {
       const lines = selectedLines(editor, path);

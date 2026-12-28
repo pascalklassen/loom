@@ -143,7 +143,8 @@ export function HunkBars({
 function band(header?: string): HTMLElement {
   const zone = document.createElement("div");
   const fill = document.createElement("div");
-  fill.className = "flex h-full items-center border-y bg-muted px-3 font-mono text-xs text-link";
+  fill.className =
+    "flex h-full items-center border-y bg-muted px-3 font-mono text-xs text-muted-foreground";
   if (header) fill.textContent = header;
   zone.append(fill);
   return zone;

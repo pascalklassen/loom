@@ -2,8 +2,9 @@
 // shown: the Agent panel, the workspace tree, the Needs-you inbox.
 
 import type { Session } from "@loom/contract";
+import { StatusMark } from "@loom/ui/components/status";
 import { cn } from "@loom/ui/lib/class-names";
-import { CircleAlert, CircleDot, LoaderCircle, PauseCircle } from "lucide-react";
+import { CircleDot, PauseCircle } from "lucide-react";
 
 /** A Session's state in words, with the last turn's verdict when it matters. */
 export function stateLabel(session: Pick<Session, "state" | "lastTurn">): string {
@@ -30,9 +31,8 @@ export function SessionStateIcon({
   const classes = cn("size-4 shrink-0", className);
   switch (session.state) {
     case "working":
-      return <LoaderCircle aria-label={label} className={cn(classes, "animate-spin")} />;
     case "needs-you":
-      return <CircleAlert aria-label={label} className={cn(classes, "text-link")} />;
+      return <StatusMark status={session.state} className={className} />;
     case "interrupted":
       return <PauseCircle aria-label={label} className={cn(classes, "text-muted-foreground")} />;
     case "idle":

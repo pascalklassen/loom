@@ -2,7 +2,7 @@
 // code blocks directly and Monaco through @shikijs/monaco, so one theme gives
 // every code surface the same colours.
 
-import { oklchToHex } from "@loom/ui/lib/oklch";
+import { toHex } from "@loom/ui/lib/colour";
 import { type SyntaxPalette, syntaxPalettes } from "@loom/ui/lib/syntax-palette";
 import type { ThemeRegistration } from "shiki/core";
 
@@ -15,7 +15,7 @@ const rule = (scope: string[], foreground: string, fontStyle?: string) => ({
 
 function theme(mode: "light" | "dark"): ThemeRegistration {
   const palette: Record<keyof SyntaxPalette, string> = Object.fromEntries(
-    Object.entries(syntaxPalettes[mode]).map(([key, value]) => [key, oklchToHex(value)]),
+    Object.entries(syntaxPalettes[mode]).map(([key, value]) => [key, toHex(value)]),
   ) as Record<keyof SyntaxPalette, string>;
 
   return {
@@ -27,7 +27,7 @@ function theme(mode: "light" | "dark"): ThemeRegistration {
       "editor.background": palette.background,
       "editor.foreground": palette.foreground,
       "editorLineNumber.foreground": palette.mutedForeground,
-      "editorLineNumber.activeForeground": palette.foreground,
+      "editorLineNumber.activeForeground": palette.strong,
       "editor.lineHighlightBackground": palette.muted,
       "editor.lineHighlightBorder": palette.muted,
       "editor.selectionBackground": palette.selection,
@@ -37,6 +37,25 @@ function theme(mode: "light" | "dark"): ThemeRegistration {
       "editorGutter.background": palette.background,
       "editorWidget.background": palette.popover,
       "editorWidget.border": palette.border,
+      // What Monaco floats over the code looks as Loom's own menus do.
+      "editorHoverWidget.background": palette.popover,
+      "editorHoverWidget.border": palette.border,
+      "editorSuggestWidget.background": palette.popover,
+      "editorSuggestWidget.border": palette.border,
+      "editorSuggestWidget.foreground": palette.strong,
+      "editorSuggestWidget.selectedBackground": palette.chosen,
+      "editorSuggestWidget.selectedForeground": palette.strong,
+      "editorSuggestWidget.selectedIconForeground": palette.strong,
+      "editorSuggestWidget.highlightForeground": palette.link,
+      "editorSuggestWidget.focusHighlightForeground": palette.link,
+      "menu.background": palette.popover,
+      "menu.foreground": palette.strong,
+      "menu.border": palette.border,
+      "menu.separatorBackground": palette.border,
+      "menu.selectionBackground": palette.chosen,
+      "menu.selectionForeground": palette.strong,
+      "list.hoverBackground": palette.accent,
+      focusBorder: palette.link,
       "editorOverviewRuler.border": palette.border,
       "scrollbarSlider.background": `${palette.mutedForeground}33`,
       "scrollbarSlider.hoverBackground": `${palette.mutedForeground}55`,
@@ -45,6 +64,9 @@ function theme(mode: "light" | "dark"): ThemeRegistration {
       "diffEditor.removedTextBackground": palette.deletedText,
       "diffEditor.insertedLineBackground": palette.insertedLine,
       "diffEditor.removedLineBackground": palette.deletedLine,
+      // The gutter carries a changed line's edge (globals.css draws it) over the same fill.
+      "diffEditorGutter.insertedLineBackground": palette.insertedLine,
+      "diffEditorGutter.removedLineBackground": palette.deletedLine,
       "diffEditor.diagonalFill": palette.border,
       // @pierre/diffs takes its added and removed colours (the +1 −1 counts, the
       // change bars, the line tints) from these; its own red fails WCAG AA.

@@ -17,9 +17,9 @@ export const pageDrawsTitleBar = process.platform === "win32";
 const topBarHeight = 47;
 
 /** The chrome colours until the page reports its own: tokens.css's, in hex. */
-const chromeColours = {
-  light: { color: "#e8e9ec", symbolColor: "#3d3f46" },
-  dark: { color: "#16171a", symbolColor: "#c0c2c9" },
+export const chromeColours = {
+  light: { color: "#f9f8f7", symbolColor: "#383734" },
+  dark: { color: "#202020", symbolColor: "#d9d8d5" },
 };
 
 export function titleBarOptions(dark: boolean): BrowserWindowConstructorOptions {

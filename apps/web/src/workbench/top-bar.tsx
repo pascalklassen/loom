@@ -75,7 +75,7 @@ export function TopBar({
     <>
       <Link
         to="/"
-        className="rounded-md px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-lg px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         Loom
       </Link>
@@ -257,7 +257,7 @@ export function WindowTitleBar() {
     >
       <Link
         to="/"
-        className="rounded-md px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-lg px-2 text-row font-semibold text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         Loom
       </Link>

@@ -102,7 +102,7 @@ function ComposerBox({
       aria-label={label}
       data-dropping={drop.dropping || undefined}
       {...(context ? { [ownDropAttribute]: true } : {})}
-      className="flex flex-col gap-2 rounded-lg data-dropping:ring-2 data-dropping:ring-ring"
+      className="flex flex-col gap-2 rounded-2xl data-dropping:ring-2 data-dropping:ring-strong"
       onSubmit={(event) => {
         event.preventDefault();
         send();
@@ -111,6 +111,7 @@ function ComposerBox({
     >
       {context && chips.length > 0 && <ChipList composerKey={composerKey} chips={chips} />}
       <Textarea
+        variant="message"
         aria-label="Message"
         placeholder={placeholder}
         value={text}
@@ -128,7 +129,7 @@ function ComposerBox({
         {context && <AttachFiles composerKey={composerKey} />}
         <span className="flex-1" />
         {children}
-        <Button type="submit" size="sm" disabled={sending || blocked || !message.text}>
+        <Button type="submit" size="send" disabled={sending || blocked || !message.text}>
           {spinner ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
           Send
         </Button>
@@ -166,7 +167,7 @@ export function ChipList({
           <li
             key={chipKey(chip)}
             title={chipPlace(chip)}
-            className="flex max-w-full items-center gap-1 rounded-md bg-accent py-0.5 pr-0.5 pl-1.5 text-2xs text-accent-foreground"
+            className="flex max-w-full items-center gap-1 rounded-md bg-muted py-0.5 pr-0.5 pl-1.5 text-2xs text-foreground"
           >
             <Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             <span className="truncate">{label}</span>
@@ -233,7 +234,7 @@ export function AnotherThreadWorking({ thread }: { thread: Session }) {
     <div
       role="status"
       aria-label="Another thread is working"
-      className="flex flex-wrap items-center gap-2 rounded-lg border p-2 pl-3 text-row"
+      className="flex flex-wrap items-center gap-2 rounded-xl border p-2 pl-3 text-row"
     >
       <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
       <p className="min-w-0 flex-1">
@@ -289,7 +290,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
         <div
           role="status"
           aria-label="Interrupted"
-          className="flex flex-wrap items-center gap-2 rounded-lg border p-2 pl-3 text-row"
+          className="flex flex-wrap items-center gap-2 rounded-xl border p-2 pl-3 text-row"
         >
           <PauseCircle className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">

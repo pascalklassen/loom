@@ -45,6 +45,7 @@ export * from "./git-status.ts";
 export * from "./layout.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
+export * from "./matching.ts";
 export * from "./page.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";

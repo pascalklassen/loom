@@ -59,7 +59,14 @@ export const linkOptionId = ({ id }: LinkChoice): string => `link-${id}`;
 /** Longer than any name is likely to be: a sentence that has an "@" in it. */
 const longest = 60;
 
-function nextLinking(tr: Transaction, before: Linking | null): Linking | null {
+/**
+ * Whether the words go on as a sentence, so that they name no new Page: a sign that
+ * ends a part of one, or more than three words. `Enter` is the end of a line then.
+ */
+const isSentence = (words: string): boolean =>
+  /[.,;:!?…)]/.test(words) || words.trim().split(/\s+/).length > 3;
+
+function nextLinking(tr: Transaction, before: Linking | null, around: PagesAround): Linking | null {
   if (!tr.docChanged && !tr.selectionSet) return before;
   const { selection, doc } = tr;
   const { $from } = selection;
@@ -74,6 +81,7 @@ function nextLinking(tr: Transaction, before: Linking | null): Linking | null {
   const words = typed.slice(1);
   if (!typed.startsWith("@") || /^\s|[\n\ufffc]|[.!?]\s/.test(words)) return null;
   if (words.length > longest) return null;
+  if (isSentence(words) && around.choices(words).every(({ kind }) => kind === "new")) return null;
   return { from, to, words, at: words === before.words ? before.at : 0 };
 }
 
@@ -274,7 +282,8 @@ export const LinkEditing = Extension.create<{ around: PagesAround }>({
             const told = (tr.getMeta(key) ?? {}) as Partial<Links>;
             const { addressing, making } = { ...before, ...told };
             return {
-              linking: told.linking !== undefined ? told.linking : nextLinking(tr, before.linking),
+              linking:
+                told.linking !== undefined ? told.linking : nextLinking(tr, before.linking, around),
               addressing: addressing && moved(tr, addressing),
               making: making.flatMap((each) => moved(tr, each) ?? []),
             };

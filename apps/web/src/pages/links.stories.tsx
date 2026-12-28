@@ -140,6 +140,7 @@ async function caretAfter(canvas: Canvas, words: string): Promise<void> {
 const bar = (canvas: Canvas) => canvas.findByRole("toolbar", { name: "Selected text" });
 const card = (canvas: Canvas) => canvas.findByRole("group", { name: "Link" });
 const list = () => screen.findByRole("listbox", { name: "Link a Page" });
+const listIsGone = () => waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 const offered = async () =>
   within(await list())
     .getAllByRole("option")
@@ -341,6 +342,74 @@ export const SelectedTextOnAPhone = meta.story({
   },
 });
 
+const lines = docOf(
+  ...Array.from({ length: 40 }, (_, index) =>
+    line(`Row ${index + 1} is sown once the soil is warm.`),
+  ),
+);
+const seen = (canvas: Canvas) => canvas.getByRole("main").getBoundingClientRect();
+async function isSeen(canvas: Canvas, element: HTMLElement): Promise<void> {
+  await waitFor(() => {
+    const { top, bottom } = element.getBoundingClientRect();
+    expect(top).toBeGreaterThanOrEqual(seen(canvas).top);
+    expect(bottom).toBeLessThanOrEqual(seen(canvas).bottom);
+  });
+}
+
+/** More words than the window shows: the bar is at the top of what is seen of them. */
+export const SelectedPastTheWindow = meta.story({
+  ...writing(lines),
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "Row 20");
+    const main = canvas.getByRole("main");
+    main.scrollTop = 500;
+    await userEvent.keyboard("{Control>}a{/Control}");
+    await isSeen(canvas, await bar(canvas));
+    // It comes along as the person scrolls on.
+    main.scrollTop = 600;
+    await isSeen(canvas, await bar(canvas));
+    // From the first line on it is over that again.
+    main.scrollTop = 0;
+    const first = within(await textOf(canvas)).getByText(/^Row 1 /);
+    await waitFor(async () =>
+      expect((await bar(canvas)).getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        first.getBoundingClientRect().top,
+      ),
+    );
+    main.scrollTop = 500;
+    await isSeen(canvas, await bar(canvas));
+  },
+});
+
+/** A press on a line near the edge leaves the text where it is, so the words under the pointer are the ones. */
+export const PressingALineAtTheEdge = meta.story({
+  ...writing(lines),
+  play: async ({ canvas, userEvent }) => {
+    const main = canvas.getByRole("main");
+    const row = within(await textOf(canvas)).getByText(/^Row 20 /);
+    for (const under of [10, 40]) {
+      main.scrollTop += row.getBoundingClientRect().top - seen(canvas).top - under;
+      const { scrollTop } = main;
+      const { left, top } = row.getBoundingClientRect();
+      const press = { target: row, coords: { clientX: left + 60, clientY: top + 12 } };
+      await userEvent.pointer([
+        { keys: "[MouseLeft>]", ...press },
+        { target: row, coords: { clientX: left + 160, clientY: top + 12 } },
+        { keys: "[/MouseLeft]" },
+      ]);
+      await waitFor(() => expect(document.getSelection()!.toString()).not.toBe(""));
+      await expect(row.textContent).toContain(document.getSelection()!.toString());
+      await expect(main.scrollTop).toBe(scrollTop);
+    }
+    // While typing there the line keeps clear of the edge.
+    main.scrollTop += row.getBoundingClientRect().top - seen(canvas).top - 10;
+    await userEvent.keyboard("The last row");
+    await waitFor(() =>
+      expect(row.getBoundingClientRect().top - seen(canvas).top).toBeGreaterThan(40),
+    );
+  },
+});
+
 // ---------------------------------------------------------------- "@"
 
 /** "@" lists the Pages by name, those of this Project first; the last line makes a new one. */
@@ -420,10 +489,34 @@ export const LinkingANewPage = meta.story({
   },
 });
 
-/**
- * Without a connection none can be made: the person is told at once, and what they
- * typed for it stays as words, which are sent with the rest.
- */
+/** An "@" in a sentence: once the words can't be a name any more, the list is gone, and Enter ends the line. */
+export const ASentenceWithAnAt = meta.story({
+  ...writing(docOf(line("Ask "))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "Ask ");
+    await userEvent.keyboard("@Anna about it");
+    await expect(await offered()).toEqual(["New Page “Anna about it” in this Page"]);
+    await userEvent.keyboard(", she knows the soil.");
+    await listIsGone();
+    await userEvent.keyboard("{Enter}Then @Anna.{Enter}Or @the one with the shed");
+    await listIsGone();
+    await userEvent.keyboard("{Enter}");
+    await becomes(
+      loaded,
+      "Ask @Anna about it, she knows the soil.",
+      "Then @Anna.",
+      "Or @the one with the shed",
+      "",
+    );
+    // As long as a Page has these words, it can be taken.
+    await userEvent.keyboard("@the beds of last year");
+    await expect((await offered())[0]).toBe("🍂 The beds of last year");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(written(loaded).at(-1)).toBe("<The beds of last year> "));
+  },
+});
+
+/** Without a connection none can be made: the person is told at once, and what they typed for it stays as words. */
 export const NewPageWithoutAConnection = meta.story({
   ...writing(docOf(line("Look at ")), {
     more: (queryClient, loaded) => {
@@ -438,17 +531,29 @@ export const NewPageWithoutAConnection = meta.story({
       };
     },
   }),
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "Look at ");
     // The browser knows it too.
     window.dispatchEvent(new Event("offline"));
     await userEvent.keyboard("@Winter jobs{Enter} first");
-    const told = await within(document.body).findByText(/^Couldn't make the Page/);
+    const told = await within(document.body).findByText(
+      "Couldn't make the Page: Loom can't be reached",
+    );
     await waitFor(() => expect(told).toBeVisible());
+    await expect(within(document.body).getByText("What you typed is still there.")).toBeVisible();
     const text = await textOf(canvas);
     await expect(text).toHaveTextContent("Look at @Winter jobs first");
     await expect(await canvas.findByText("Not sent yet, kept on this device")).toBeVisible();
+  },
+});
 
+/** Once Loom is reached again, those words are sent with the rest. */
+export const TheWordsForANewPageAreSent = NewPageWithoutAConnection.extend({
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "Look at ");
+    await userEvent.keyboard("@Winter jobs{Enter} first");
+    await within(document.body).findByText(/^Couldn't make the Page/);
+    const text = await textOf(canvas);
     serverOf(loaded, page.id).reachable = true;
     useConnection.setState({ open: true });
     await becomes(loaded, "Look at @Winter jobs first");
@@ -602,8 +707,7 @@ export const CopyingALink = meta.story({
   },
 });
 
-/** An old Version has its links too, which lead to the Pages as they are now. */
-export const LinksInAnOldVersion = meta.story({
+const withAnOldVersion = {
   ...writing(linking, {
     more: (queryClient, loaded) =>
       seedHistory(queryClient, page, serverOf(loaded, page.id), [
@@ -623,15 +727,26 @@ export const LinksInAnOldVersion = meta.story({
         },
       ]),
   }),
+};
+async function openTheOldVersion(
+  canvas: Canvas,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  await textOf(canvas);
+  await userEvent.click(
+    within(canvas.getAllByRole("banner")[0]!).getByRole("button", { name: /^More for/ }),
+  );
+  await userEvent.click(await screen.findByRole("menuitem", { name: "History" }));
+  const history = within(await canvas.findByRole("complementary", { name: "History" }));
+  await userEvent.click(await history.findByRole("button", { name: /18:40|6:40/ }));
+  return within(await canvas.findByRole("region", { name: "An old Version" }));
+}
+
+/** An old Version has its links too, which lead to the Pages as they are now. */
+export const LinksInAnOldVersion = meta.story({
+  ...withAnOldVersion,
   play: async ({ canvas, userEvent }) => {
-    await textOf(canvas);
-    await userEvent.click(
-      within(canvas.getAllByRole("banner")[0]!).getByRole("button", { name: /^More for/ }),
-    );
-    await userEvent.click(await screen.findByRole("menuitem", { name: "History" }));
-    const history = within(await canvas.findByRole("complementary", { name: "History" }));
-    await userEvent.click(await history.findByRole("button", { name: /18:40|6:40/ }));
-    const version = within(await canvas.findByRole("region", { name: "An old Version" }));
+    const version = await openTheOldVersion(canvas, userEvent);
     await expect(await version.findByRole("link", { name: "Beans" })).toBeVisible();
     await expect(version.getByRole("link", { name: "the guide" })).toHaveAttribute(
       "target",
@@ -641,6 +756,27 @@ export const LinksInAnOldVersion = meta.story({
       "href",
       `/pages/${compost.id}`,
     );
+  },
+});
+
+/** There a website's card shows the address and copies it, and changes nothing. Esc closes the card first. */
+export const AWebsitesCardInAnOldVersion = meta.story({
+  ...withAnOldVersion,
+  play: async ({ canvas, userEvent }) => {
+    const version = await openTheOldVersion(canvas, userEvent);
+    const link = await version.findByRole("link", { name: "the guide" });
+    await userEvent.hover(link);
+    await expect(
+      within(await card(canvas))
+        .getAllByRole("button")
+        .map((each) => each.textContent),
+    ).toEqual(["Copy"]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.queryByRole("group", { name: "Link" })).toBeNull());
+    await expect(canvas.getByRole("region", { name: "An old Version" })).toBeVisible();
+    await userEvent.unhover(link);
+    await userEvent.hover(link);
+    await expect(within(await card(canvas)).getByText("garden.example/guide")).toBeVisible();
   },
 });
 
@@ -704,6 +840,55 @@ export const AWebsitesCard = meta.story({
     });
     await expect(wrote).toBe("https://garden.example/guide?after=may");
     await expect(await card(canvas)).toBeVisible();
+  },
+});
+
+/** On the window's last line the card is over the link. */
+export const AWebsitesCardAtTheEdge = meta.story({
+  ...writing(
+    docOf(
+      ...Array.from({ length: 20 }, (_, index) => line(`Row ${index + 1} is sown.`)),
+      linked("Beans are in ", "the guide", "https://garden.example/guide"),
+      ...Array.from({ length: 20 }, (_, index) => line(`Row ${index + 21} is sown.`)),
+    ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const link = within(await textOf(canvas)).getByRole("link", { name: "the guide" });
+    canvas.getByRole("main").scrollTop +=
+      link.getBoundingClientRect().bottom - seen(canvas).bottom + 8;
+    await userEvent.hover(link);
+    await isSeen(canvas, await card(canvas));
+    const { bottom } = (await card(canvas)).getBoundingClientRect();
+    await expect(bottom).toBeLessThanOrEqual(link.getBoundingClientRect().top);
+  },
+});
+
+/** Selected words have the bar, and no card with it. Esc closes a card that is only rested on. */
+export const TheCardMakesWayForTheBar = meta.story({
+  ...writing(guide),
+  play: async ({ canvas, userEvent }) => {
+    const link = within(await textOf(canvas)).getByRole("link", { name: "the guide" });
+    const noCard = () =>
+      waitFor(() => expect(canvas.queryByRole("group", { name: "Link" })).toBeNull());
+    await caretAfter(canvas, "Beans");
+    await userEvent.hover(link);
+    await card(canvas);
+    await userEvent.keyboard("{Escape}");
+    await noCard();
+    // It was for the card alone: the block isn't marked by it.
+    await userEvent.keyboard(" ");
+    await waitFor(async () => expect(await textOf(canvas)).toHaveTextContent("Beans are in"));
+    await userEvent.unhover(link);
+    await userEvent.hover(link);
+    await card(canvas);
+    await select(canvas, "the guide");
+    await bar(canvas);
+    await noCard();
+    await userEvent.unhover(link);
+    await userEvent.hover(link);
+    // Longer than the pointer has to rest.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await noCard();
   },
 });
 

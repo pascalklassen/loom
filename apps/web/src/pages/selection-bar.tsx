@@ -41,6 +41,7 @@ import { turnsInto } from "./block-kinds.ts";
 import { hasLines, held, kindsIn, turnInto } from "./blocks.ts";
 import { addressingIn, askForAddress, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
+import { seenOf } from "./seen-of.ts";
 
 /** Between the words and the bar, and at least between the bar and the page's edge. */
 const apart = 6;
@@ -99,19 +100,27 @@ export function SelectionBar({
   const { from, to } = words ?? { from: 0, to: 0 };
 
   useLayoutEffect(() => {
-    if (!shows || !frame.current || !bar.current) return;
-    const box = frame.current.getBoundingClientRect();
-    // What is seen of the page: the top bar is over it.
-    const page = frame.current.closest("main")!.getBoundingClientRect();
-    const [first, last] = [view.coordsAtPos(from), view.coordsAtPos(to, -1)];
-    const { width, height } = bar.current.getBoundingClientRect();
-    const over = first.top - height - 2 * apart >= page.top;
-    setPlace({
-      left: Math.max(0, Math.min(first.left - box.left - 12, box.width - width)),
-      ...(over
-        ? { bottom: box.bottom - first.top + apart }
-        : { top: last.bottom - box.top + apart }),
-    });
+    if (!shows) return;
+    const put = () => {
+      if (!frame.current || !bar.current) return;
+      const box = frame.current.getBoundingClientRect();
+      const page = seenOf(frame.current);
+      const [first, last] = [view.coordsAtPos(from), view.coordsAtPos(to, -1)];
+      const { width, height } = bar.current.getBoundingClientRect();
+      const room = height + 2 * apart;
+      const left = Math.max(0, Math.min(first.left - box.left - 12, box.width - width));
+      if (first.top - room >= page.top && first.top <= page.bottom) {
+        setPlace({ left, bottom: box.bottom - first.top + apart });
+        return;
+      }
+      // Words that go on past both edges have it at the top of what is seen of them.
+      const goOn = first.top < page.bottom && last.bottom > page.top;
+      const below = goOn && last.bottom + room > page.bottom ? page.top : last.bottom;
+      setPlace({ left, top: below - box.top + apart });
+    };
+    put();
+    window.addEventListener("scroll", put, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", put, { capture: true });
   }, [view, frame, shows, typing, state, from, to]);
 
   if (!shows) return null;

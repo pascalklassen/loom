@@ -24,6 +24,7 @@ import { CodeView } from "./code-view.tsx";
 import { LinkEditing } from "./link-editing.ts";
 import { pageAddress, type PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
+import { StillUnderPointer } from "./still-under-pointer.ts";
 import { TableEditing, tableView } from "./table-editing.ts";
 
 /**
@@ -108,6 +109,7 @@ export function editorExtensions(version: number, client: string, around: PagesA
     Clipboard.configure({ around }),
     CodeEditing,
     TableEditing,
+    StillUnderPointer,
     Placeholder.configure({
       placeholder: ({ editor }) => (editor.isEmpty ? "Write something, or type / for more" : ""),
     }),

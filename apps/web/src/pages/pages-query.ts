@@ -14,6 +14,7 @@ import { hashKey, MutationObserver, useQuery, type QueryClient } from "@tanstack
 import type { AnyRouter } from "@tanstack/react-router";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { client, orpc } from "../rpc/client.ts";
+import { useConnection } from "../rpc/connection.ts";
 import { pageLink } from "../shell/links.ts";
 
 export const pagesQuery = liveQueryOptions<Page[], ListDelta<Page>>({
@@ -36,11 +37,12 @@ export function wasJustNamed(pageId: string): boolean {
   return named.delete(pageId);
 }
 
-/** Makes an empty Page there; null when that failed, which the person is told. */
+/** Makes an empty Page there; null when that failed, which the person is told, with what is `left`. */
 export async function makePage(
   queryClient: QueryClient,
   place: PagePlace,
   title?: string,
+  left?: string,
 ): Promise<Page | null> {
   // Without a connection it fails now, and doesn't wait for one without a word.
   const create = orpc.page.create.mutationOptions({ networkMode: "always" });
@@ -51,7 +53,10 @@ export async function makePage(
     addMade(queryClient, pagesQuery, page);
     return page;
   } catch (error) {
-    toast.error(`Couldn't make the Page: ${(error as Error).message}`);
+    // `fetch` says no more than that it failed, in each browser's own words.
+    const isCutOff = error instanceof TypeError || !useConnection.getState().open;
+    const why = isCutOff ? "Loom can't be reached" : (error as Error).message;
+    toast.error(`Couldn't make the Page: ${why}`, { description: left });
     return null;
   }
 }

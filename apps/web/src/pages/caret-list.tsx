@@ -12,6 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { seenOf } from "./seen-of.ts";
 
 /** Between the caret's line and the list, and at least between the list and the page's edge. */
 const apart = 6;
@@ -63,8 +64,7 @@ export function CaretList({
   useLayoutEffect(() => {
     if (!frame.current || !box.current || !options.current) return;
     const around = frame.current.getBoundingClientRect();
-    // What is seen of the page: the top bar is over it.
-    const page = frame.current.closest("main")!.getBoundingClientRect();
+    const page = seenOf(frame.current);
     const line = editor.view.coordsAtPos(from);
     const { width, height } = box.current.getBoundingClientRect();
     /** What the box has besides its options. */

@@ -150,7 +150,8 @@ export function pagesAround(queryClient: QueryClient, pageId: string): PagesArou
       ),
     make: async (title) => {
       const here = pages().find(({ id }) => id === pageId);
-      return here ? makePage(queryClient, insideOf(here), title) : null;
+      const left = "What you typed is still there.";
+      return here ? makePage(queryClient, insideOf(here), title, left) : null;
     },
   };
 }

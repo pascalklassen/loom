@@ -1,13 +1,29 @@
 // The card of a link to a website, once the pointer rests on it: where it leads, with
-// Copy, Edit and Remove. A finger has no way to rest, so there a tap only opens it.
+// Copy, Edit and Remove; in a text that can't be changed with Copy alone. A finger has
+// no way to rest, so there a tap only opens it.
 
 import { Button } from "@loom/ui/components/button";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { copyText } from "../shell/copy-text.ts";
 import { AddressField } from "./address-field.tsx";
-import { addressingIn, addressOf, linkAt, linkWords, setAddressing } from "./link-editing.ts";
+import {
+  addressingIn,
+  addressOf,
+  linkAt,
+  linkWords,
+  selectedWords,
+  setAddressing,
+} from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
+import { seenOf } from "./seen-of.ts";
 
 /** How long the pointer rests before the card comes, and may be away before it goes. */
 const restsMs = 350;
@@ -31,7 +47,8 @@ export function LinkCard({
   editor: Editor;
   /** What it is placed in. */
   frame: RefObject<HTMLDivElement | null>;
-  around: PagesAround;
+  /** Without them the link can't be changed: an old Version's. */
+  around?: PagesAround;
 }) {
   const { view } = editor;
   const { state, typing } = useEditorState({
@@ -43,7 +60,7 @@ export function LinkCard({
     equalityFn: (a, b) => a.state === b?.state,
   });
   const [rested, setRested] = useState<Shown | null>(null);
-  const [place, setPlace] = useState<{ left: number; top: number }>();
+  const [place, setPlace] = useState<CSSProperties>();
   const card = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -54,7 +71,8 @@ export function LinkCard({
       const y = event.clientY;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
-        if (!link.isConnected) return;
+        // Selected words have the bar.
+        if (!link.isConnected || selectedWords(view.state)) return;
         const found = linkAt(view.state, view.posAtDOM(link, 0));
         const line = [...link.getClientRects()].findIndex(
           ({ top, bottom }) => y >= top && y <= bottom,
@@ -66,9 +84,9 @@ export function LinkCard({
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setRested(null), leavesMs);
     };
-    // The words move on, here or from elsewhere.
+    // The words move on, here or from elsewhere, or are selected.
     const changed = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) setRested(null);
+      if (transaction.docChanged || selectedWords(view.state)) setRested(null);
     };
     view.dom.addEventListener("pointerover", over);
     view.dom.addEventListener("pointerout", out);
@@ -81,6 +99,20 @@ export function LinkCard({
     };
   }, [editor, view]);
 
+  const isRested = rested !== null && !typing;
+  useEffect(() => {
+    if (!isRested) return;
+    // Before the text, or an old Version, takes it: the card is what lies on top.
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      clearTimeout(timer.current);
+      setRested(null);
+    };
+    window.addEventListener("keydown", leave, { capture: true });
+    return () => window.removeEventListener("keydown", leave, { capture: true });
+  }, [isRested]);
+
   const words = typing ?? rested;
   const from = words?.from;
   const line = rested?.line ?? 0;
@@ -91,10 +123,15 @@ export function LinkCard({
     const link = node.parentElement?.closest("a");
     const lines = link ? [...link.getClientRects()] : [];
     const beside = lines[line] ?? lines[0] ?? view.coordsAtPos(from);
-    const { width } = card.current.getBoundingClientRect();
+    const { width, height } = card.current.getBoundingClientRect();
+    const page = seenOf(frame.current);
+    const room = height + 2 * apart;
+    const over = beside.bottom + room > page.bottom && beside.top - room >= page.top;
     setPlace({
       left: Math.max(0, Math.min(beside.left - box.left, box.width - width)),
-      top: beside.bottom - box.top + apart,
+      ...(over
+        ? { bottom: box.bottom - beside.top + apart }
+        : { top: beside.bottom - box.top + apart }),
     });
   }, [view, frame, from, line, typing, state]);
 
@@ -120,7 +157,7 @@ export function LinkCard({
         if (!(event.target as Element).closest("input")) event.preventDefault();
       }}
     >
-      {typing ? (
+      {typing && around ? (
         <AddressField editor={editor} around={around} />
       ) : (
         <>
@@ -130,26 +167,30 @@ export function LinkCard({
           <Button variant="ghost" size="sm" onClick={() => copyText(href, "Link")}>
             Copy
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setAddressing(view, { from: words.from, to: words.to, in: "card" });
-              close();
-            }}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              linkWords(view, words, null, around);
-              close();
-            }}
-          >
-            Remove
-          </Button>
+          {around && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setAddressing(view, { from: words.from, to: words.to, in: "card" });
+                  close();
+                }}
+              >
+                Edit
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  linkWords(view, words, null, around);
+                  close();
+                }}
+              >
+                Remove
+              </Button>
+            </>
+          )}
         </>
       )}
     </div>

@@ -28,6 +28,7 @@ import { useNow } from "../workspaces/workspace-age.ts";
 import { drawnBlocks } from "./editor-extensions.ts";
 import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
+import { LinkCard } from "./link-card.tsx";
 import { pagesAround } from "./linked-pages.ts";
 import { ReloadNote } from "./reload-note.tsx";
 import { versionInWords } from "./version-words.ts";
@@ -53,7 +54,7 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
       ref={region}
       tabIndex={-1}
       aria-label="An old Version"
-      className="h-full overflow-y-auto outline-none"
+      className="below-notice h-full overflow-y-auto outline-none"
     >
       <Bar page={page} version={version} />
       {error ? (
@@ -187,7 +188,13 @@ function MarkedText({ pageId, text }: { pageId: string; text: MarkedDoc }) {
     editable: false,
     editorProps: { attributes: { class: "page-text", role: "document", "aria-label": "Text" } },
   });
-  return <EditorContent editor={editor} />;
+  const frame = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={frame} className="relative">
+      <EditorContent editor={editor} />
+      <LinkCard editor={editor} frame={frame} />
+    </div>
+  );
 }
 
 /** Marks each change; how it looks is page.css's. */

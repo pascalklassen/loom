@@ -191,10 +191,11 @@ type HeldPages = ReadonlyMap<string, readonly Page[]>;
 
 /** The Pages directly in a place, all of them in the person's order, each with those inside it. */
 function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: HeldPages): TreeNode[] {
-  const { queryClient } = router.options.context;
   const pages = held.get(pageHolder(place)) ?? [];
   const beside = (page: Page, other: Page | undefined, edge: "before" | "after") =>
-    other && (() => void movePageTo(queryClient, page.id, { beside: other.id, edge }));
+    other &&
+    (() =>
+      void movePageTo(router.options.context.queryClient, page.id, { beside: other.id, edge }));
   return pages.map((page, index): TreeNode => {
     const inside = insideOf(page);
     const into = takesPageInto(router, inside);

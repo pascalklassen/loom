@@ -306,6 +306,8 @@ export async function startChat(page: Page, projectName: string, text: string): 
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
   await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
+  // The address changes first: until the chat shows, the Project's page still does.
+  await form.waitFor({ state: "hidden" });
 }
 
 /**
@@ -322,6 +324,12 @@ export async function startWorkspace(page: Page, projectName: string, text: stri
   await dialog.getByRole("button", { name: /^Create/ }).click();
   await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}$/);
   await dialog.waitFor({ state: "hidden" });
+  // The address changes first: until the Workspace shows, the page before it
+  // still does, with a way to its own Code.
+  await page
+    .getByRole("main")
+    .getByRole("heading", { level: 1, name: text, exact: true })
+    .waitFor();
 }
 
 /**

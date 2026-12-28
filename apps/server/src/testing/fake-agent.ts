@@ -4,6 +4,7 @@
 // might, and sees what it would get.
 
 import type {
+  FromPages,
   LoomToolName,
   PermissionMode,
   Session,
@@ -48,9 +49,12 @@ export class AgentChat {
     return chat;
   }
 
-  /** Sends a message and answers with what happened in its turn, once it has ended. */
-  async say(text: string): Promise<TranscriptEvent[]> {
-    await this.#loom.client.session.send({ sessionId: this.#id, text });
+  /**
+   * Sends a message and answers with what happened in its turn, once it has ended.
+   * `picked` are the Pages the person picked for it.
+   */
+  async say(text: string, picked: FromPages = {}): Promise<TranscriptEvent[]> {
+    await this.#loom.client.session.send({ sessionId: this.#id, text, ...picked });
     return this.#turn();
   }
 

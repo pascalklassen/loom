@@ -329,11 +329,13 @@ async function startLoom(
     tools: (sessionId) =>
       loomTools(sessionId, {
         session: (id) => sessions.get(id),
+        mentionedIn: (id) => sessions.mentionedIn(id),
         projects: () => projects.list(),
         workspaces: () => workspaces.list(),
         pages,
         search,
       }),
+    pages: () => pages.list(),
     now,
   });
   const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });

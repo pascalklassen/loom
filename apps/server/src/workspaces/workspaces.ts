@@ -15,6 +15,7 @@ import type {
   GitCommit,
   GitFileDiff,
   GitStatus,
+  FromPages,
   PermissionMode,
   Session,
   WorkspaceChanges,
@@ -302,7 +303,7 @@ export class Workspaces {
    */
   async startSession(
     id: string,
-    input: {
+    input: FromPages & {
       text: string;
       images?: readonly NamedImage[];
       permissionMode?: PermissionMode;
@@ -323,7 +324,7 @@ export class Workspaces {
       workspace: { id, cwd: worktree.path },
     });
     this.#set(id, { session_id: session.id });
-    return this.#sessions.send(session.id, input.text, input.images);
+    return this.#sessions.send(session.id, input.text, input.images, input);
   }
 
   /**

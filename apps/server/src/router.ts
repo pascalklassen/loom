@@ -246,7 +246,7 @@ export function createRouter({
                 input.images,
               )
             : [];
-        return sessions.send(input.sessionId, input.text, images);
+        return sessions.send(input.sessionId, input.text, images, input);
       }),
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
@@ -392,6 +392,8 @@ export function createRouter({
         workspaces.startSession(input.workspaceId, {
           text: input.text,
           images: await files.promptImages({ workspaceId: input.workspaceId }, input.images ?? []),
+          ...(input.mentions ? { mentions: input.mentions } : {}),
+          ...(input.passages ? { passages: input.passages } : {}),
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
           ...(input.model === undefined ? {} : { model: input.model }),
         }),

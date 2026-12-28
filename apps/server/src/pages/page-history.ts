@@ -68,12 +68,14 @@ const listed = "id, at, author, author_id, turn, reason, change_id";
 export interface PageAsKept {
   id: string;
   title: string;
+  icon: string | null;
   doc: string;
   format: number;
 }
 
-const contentOf = ({ title, doc }: PageAsKept): PageContent => ({
+const contentOf = ({ title, icon, doc }: PageAsKept): PageContent => ({
   title,
+  icon,
   doc: JSON.parse(doc) as PageDoc,
 });
 

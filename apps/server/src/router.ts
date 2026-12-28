@@ -17,12 +17,14 @@ import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Projects } from "./projects/projects.ts";
+import type { Search } from "./search/search.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
 import type { Themes } from "./themes/themes.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
+import type { Trash } from "./trash/trash.ts";
 
 /** Who is calling. Set from the credential, never from params. */
 export interface Caller {
@@ -48,6 +50,8 @@ export interface RouterDeps {
   sources: CreateFromSearch;
   layouts: Layouts;
   pages: Pages;
+  search: Search;
+  trash: Trash;
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
@@ -121,6 +125,8 @@ export function createRouter({
   sources,
   layouts,
   pages,
+  search,
+  trash,
   files,
   uploads,
   doctor,
@@ -201,8 +207,8 @@ export function createRouter({
         projects.addRepository(input.id, input.path),
       ),
       update: base.project.update.handler(({ input }) => projects.checkedUpdate(input)),
-      remove: base.project.remove.handler(({ input }) => {
-        projects.remove(input.id);
+      remove: base.project.remove.handler(({ input, context }) => {
+        trash.removeProject(input.id, personOf(context).by);
         return { id: input.id };
       }),
     },
@@ -270,6 +276,16 @@ export function createRouter({
       update: base.page.update.handler(({ input, context }) =>
         pages.retitle(input.pageId, input.title, personOf(context, input.client)),
       ),
+      setIcon: base.page.setIcon.handler(({ input, context }) =>
+        pages.setIcon(input.pageId, input.icon, personOf(context)),
+      ),
+      move: base.page.move.handler(({ input, context }) =>
+        pages.move(input.pageId, input.to, personOf(context)),
+      ),
+      remove: base.page.remove.handler(({ input, context }) => {
+        trash.removePage(input.pageId, personOf(context).by);
+        return { id: input.pageId };
+      }),
       versions: base.page.versions.handler(({ input }) => pages.versions(input.pageId)),
       version: base.page.version.handler(({ input }) =>
         pages.version(input.pageId, input.versionId),
@@ -277,6 +293,20 @@ export function createRouter({
       restore: base.page.restore.handler(({ input, context }) =>
         pages.restore(input.pageId, input.versionId, personOf(context)),
       ),
+    },
+    trash: {
+      list: base.trash.list.handler(({ lastEventId, signal }) =>
+        trash.live.follow(lastEventId, signal),
+      ),
+      restore: base.trash.restore.handler(({ input, context }) =>
+        trash.restore(input.id, personOf(context)),
+      ),
+      deleteForGood: base.trash.deleteForGood.handler(async ({ input }) => ({
+        ids: await trash.deleteForGood(input.ids),
+      })),
+    },
+    search: {
+      find: base.search.find.handler(({ input: { text, ...from } }) => search.find(text, from)),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

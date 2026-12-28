@@ -1,20 +1,32 @@
-// The open Page's "…", in the top bar's corner.
+// A Page's "…" at the top bar's end: about the Page itself. Its row in the
+// sidebar offers the same but its history, with its place among the others.
 
-import { pageTitle, type Page } from "@loom/contract";
+import { insideOf, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@loom/ui/components/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { Ellipsis, History } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { deletePage } from "../trash/deleting.ts";
+import { shortcutLabel } from "../keyboard/shortcut-label.ts";
+import { useSettings } from "../settings/settings-query.ts";
+import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
+import { askWhereTo } from "./move-page-store.ts";
+import { newPage } from "./pages-query.ts";
+
+/** The Workspace a Page is in, if that is closed: it takes no more Pages. */
+export function useClosedWorkspaceOf(page: Page) {
+  const workspace = useQuery(workspacesQuery).data?.find(({ id }) => id === page.workspaceId);
+  return workspace && workspaceStateFacts[workspace.state].ended ? workspace : undefined;
+}
 
 export function PageMenu({ page, historyShows }: { page: Page; historyShows: boolean }) {
   const router = useRouter();
+  const keybindings = useSettings()?.keybindings;
+  const closed = useClosedWorkspaceOf(page) !== undefined;
   const button = useRef<HTMLButtonElement>(null);
   // Closing the history takes the focus's place with it, so it goes back to where it was opened.
   const showed = useRef(historyShows);
@@ -36,14 +48,29 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          onSelect={() => (historyShows ? closeHistory(router, page) : openHistory(router, page))}
-        >
-          <History />
-          {historyShows ? "Close the history" : "History"}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+      <TreeDropdownItems
+        items={[
+          {
+            label: "New Page inside",
+            run: () => void newPage(router, insideOf(page)),
+            withheld: closed ? "Its Workspace is closed." : null,
+          },
+          {
+            label: "Move to…",
+            run: () => askWhereTo(page.id),
+            keys: shortcutLabel("page.move", keybindings),
+          },
+          {
+            label: historyShows ? "Close the history" : "History",
+            run: () => (historyShows ? closeHistory : openHistory)(router, page),
+          },
+          {
+            label: "Delete",
+            run: () => void deletePage(router.options.context.queryClient, page),
+            separated: true,
+          },
+        ]}
+      />
     </DropdownMenu>
   );
 }

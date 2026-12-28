@@ -101,7 +101,9 @@ function withHistory(
       (loaded.pageServers as SamplePageServers).put(page.id, server);
       return seeded((queryClient: QueryClient) => {
         const undo = seedSidebar(queryClient);
-        queryClient.setQueryData(pagesQuery.queryKey, [{ ...page, title: now.title }]);
+        queryClient.setQueryData(pagesQuery.queryKey, [
+          { ...page, title: now.title, icon: now.icon ?? null },
+        ]);
         seedHistory(queryClient, page, server, history);
         then?.(queryClient);
         return undo;
@@ -226,6 +228,36 @@ export const AChangedTitle = meta.story({
       await expect(getComputedStyle(part).fontFamily).toMatch(/^"Literata Variable"/);
     }
     applyTheme(loomTheme);
+  },
+});
+
+const potted: SampleVersion[] = [
+  { at: at(12, 9, 18, 40), content: { title: titled.now, icon: null, doc: first } },
+  { at: at(12, 11, 9, 5), content: { title: titled.now, icon: "🌱", doc: first } },
+  { at: at(12, 14, 21, 30), content: { title: titled.now, icon: "🥕", doc: first } },
+];
+
+/** The icon is compared too. */
+export const AChangedIcon = meta.story({
+  ...withHistory(potted, "?history=3"),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await within(version).findByText("🥕");
+    await expect([changed(version, "del"), changed(version, "ins")]).toEqual([["🌱"], ["🥕"]]);
+  },
+});
+
+/** The first icon a Page got: there was none to strike through. It comes back with its Version. */
+export const TheFirstIcon = meta.story({
+  ...withHistory(potted, "?history=2"),
+  play: async ({ canvas, userEvent }) => {
+    const version = await oldVersion(canvas);
+    await within(version).findByText("🌱");
+    await expect([changed(version, "del"), changed(version, "ins")]).toEqual([[], ["🌱"]]);
+    await userEvent.click(within(version).getByRole("button", { name: "Restore this Version" }));
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Change the icon" })).toHaveTextContent("🌱"),
+    );
   },
 });
 

@@ -11,9 +11,10 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/component
 import { cn } from "@loom/ui/lib/class-names";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, LoaderCircle, Search } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef } from "react";
 import { showLine } from "../code/line-to-show.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
+import { Marked } from "../marked.tsx";
 import { orpc } from "../rpc/client.ts";
 import { Note } from "../shell/note.tsx";
 import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
@@ -225,7 +226,9 @@ function FoundFile({
                   <span className="sr-only">Line </span>
                   {line.line}
                 </span>
-                <span className="truncate font-mono text-xs whitespace-pre">{marked(line)}</span>
+                <span className="truncate font-mono text-xs whitespace-pre">
+                  <Marked text={line.text} marks={line.matches} />
+                </span>
               </button>
             </li>
           ))}
@@ -233,22 +236,6 @@ function FoundFile({
       )}
     </li>
   );
-}
-
-/** The line's text with its matches marked. */
-function marked({ text, matches }: FoundLine): ReactNode[] {
-  let at = 0;
-  const parts = matches.flatMap(({ start, end }) => {
-    const before = text.slice(at, start);
-    at = end;
-    return [
-      before,
-      <mark key={start} className="rounded-sm bg-chosen text-strong">
-        {text.slice(start, end)}
-      </mark>,
-    ];
-  });
-  return [...parts, text.slice(at)];
 }
 
 function counted(count: number, what: string): string {

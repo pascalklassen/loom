@@ -11,7 +11,8 @@ const inputVariants = cva(
         // New Workspace's branch field (apps/web/src/workspaces/new-workspace-dialog.tsx):
         // a branch name is set in mono, as branch names are everywhere.
         branch: "font-mono",
-        // A repository's folder (apps/web/src/projects/repository-folder.tsx): a path is mono too.
+        // A folder: a repository's (apps/web/src/projects/repository-folder.tsx) and the
+        // backups' (apps/web/src/backups/backups-section.tsx). A path is mono too.
         path: "font-mono",
         // The first Project's name (apps/web/src/projects/new-project-form.tsx),
         // the one thing an empty Loom asks.

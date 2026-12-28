@@ -13,21 +13,36 @@ import { workspaceId } from "./workspace.ts";
 
 export const pageId = z.uuid();
 
-/** Where a Page is: directly in a Project, or in one of its Workspaces. */
+/**
+ * Where a Page is: directly in a Project, in one of its Workspaces, or in another
+ * Page, whose Project and Workspace are then its own too.
+ */
 export const pagePlace = z.object({
   projectId,
   workspaceId: workspaceId.nullable(),
+  parentId: pageId.nullable(),
 });
 export type PagePlace = z.infer<typeof pagePlace>;
 
+/** Its place, and where it stands among the Pages there: a lower one is further up. */
+export const pageSpot = pagePlace.extend({ position: z.number() });
+
+/** One emoji. */
+export const pageIcon = z
+  .string()
+  .max(64)
+  .regex(/^\p{RGI_Emoji}$/v, { error: "An icon is one emoji" });
+
 /** A Page as lists show it, without its text. */
-export const page = pagePlace.extend({
+export const page = pageSpot.extend({
   id: pageId,
   /** As typed; empty until the person gives one (`pageTitle` says what to show). */
   title: z.string(),
+  /** Null until the person picks one: lists show a plain sign. */
+  icon: pageIcon.nullable(),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
-  /** When it last changed; a list hears of typing at most once a minute. */
+  /** When what it says last changed, not its place; a list hears of typing at most once a minute. */
   updatedAt: z.int().nonnegative(),
 });
 export type Page = z.infer<typeof page>;
@@ -54,7 +69,12 @@ export const pageDoc = z.looseObject({ type: z.string() });
 export const pageStep = z.looseObject({ stepType: z.string() });
 
 /** What a Page says, whole: what a Version keeps, as JSON. */
-export const pageContent = z.object({ title: z.string(), doc: pageDoc });
+export const pageContent = z.object({
+  title: z.string(),
+  /** Absent in what was kept before a Page could have one: it had none. */
+  icon: pageIcon.nullable().optional(),
+  doc: pageDoc,
+});
 export type PageContent = z.infer<typeof pageContent>;
 
 /** Names one open copy of a Page, so its window knows its own changes when they come back. */
@@ -71,6 +91,13 @@ export const pageEdit = z.discriminatedUnion("type", [
     steps: z.array(pageStep).min(1),
   }),
   z.object({ type: z.literal("title"), title: z.string(), before: z.string() }),
+  z.object({
+    type: z.literal("icon"),
+    icon: pageIcon.nullable(),
+    before: pageIcon.nullable(),
+  }),
+  /** What is inside it went along, without a change of its own. */
+  z.object({ type: z.literal("moved"), to: pageSpot, before: pageSpot }),
 ]);
 export type PageEdit = z.infer<typeof pageEdit>;
 
@@ -106,14 +133,22 @@ export const pageWriteInput = z.object({
   steps: z.array(pageStep).min(1),
 });
 
-export const pageUpdateInput = z.object({
-  pageId,
-  client: pageClient,
-  title: z
-    .string()
-    .max(maxPageTitle)
-    .regex(/^[^\n\r]*$/, { error: "A title is one line" }),
-});
+const typedTitle = z
+  .string()
+  .max(maxPageTitle)
+  .regex(/^[^\n\r]*$/, { error: "A title is one line" });
+
+export const pageUpdateInput = z.object({ pageId, client: pageClient, title: typedTitle });
+
+/** A place for a new Page, and its title when it has one already. */
+export const pageCreateInput = pagePlace.extend({ title: typedTitle.optional() });
+
+/** Where a move leads: into a place, on top of what is there, or just beside another Page. */
+export const pageTarget = z.union([
+  z.object({ in: pagePlace }),
+  z.object({ beside: pageId, edge: z.enum(["before", "after"]) }),
+]);
+export type PageTarget = z.infer<typeof pageTarget>;
 
 /** Why a Version was made, where who made it doesn't say enough. */
 export const versionReason = z.discriminatedUnion("type", [
@@ -161,11 +196,11 @@ export function keptWholeSince(now: number): number {
 }
 
 export const pageContract = defineContract({
-  /** Every Page, kept live, without its text. */
+  /** Every Page but those in the Trash, kept live, without its text. */
   list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(page)),
-  /** Makes an empty Page. */
+  /** Makes an empty Page, on top of what is there. */
   create: procedure({ permission: "operate", callers: ["person"] })
-    .input(pagePlace)
+    .input(pageCreateInput)
     .output(page),
   /** One Page's text and title, then each change to it as it is made. */
   subscribe: procedure({ permission: "read", callers: ["person"] })
@@ -183,10 +218,22 @@ export const pageContract = defineContract({
   changesSince: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId, version: z.int().nonnegative() }))
     .output(z.array(pageChange).nullable()),
-  /** Changes what is beside the text: the title. Answers with the change's id. */
+  /** Changes the title. Answers with the change's id. */
   update: procedure({ permission: "operate", callers: ["person"] })
     .input(pageUpdateInput)
     .output(z.object({ changeId: z.int().positive() })),
+  /** Gives it another icon, or takes it away. */
+  setIcon: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, icon: pageIcon.nullable() }))
+    .output(page),
+  /** Moves it, with everything inside it. Not into itself, nor into a closed Workspace. */
+  move: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, to: pageTarget }))
+    .output(page),
+  /** Puts it into the Trash, with everything inside it (`trash.restore` takes it out). */
+  remove: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(z.object({ id: pageId })),
   /** A Page's Versions, the newest first. The newest is the Page as it is now. */
   versions: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId }))

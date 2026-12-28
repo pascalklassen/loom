@@ -65,7 +65,7 @@ const turnRound: PageMigration = (doc) => ({
 test("a Page in an older format is migrated once, and an open copy of it is taken anew", async () => {
   const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
   const before = startedWith([]);
-  const page = before.create({ projectId, workspaceId: null }, here);
+  const page = before.create({ projectId, workspaceId: null, parentId: null }, here);
   const typed = {
     stepType: "replace",
     from: 1,
@@ -100,7 +100,10 @@ test("a Page in an older format is migrated once, and an open copy of it is take
 
 test("a Page a newer Loom wrote is shown to nobody as something else, and takes no changes", async () => {
   const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
-  const page = startedWith([(doc) => doc]).create({ projectId, workspaceId: null }, here);
+  const page = startedWith([(doc) => doc]).create(
+    { projectId, workspaceId: null, parentId: null },
+    here,
+  );
   const older = startedWith([]);
   expect(await kept(older, page.id)).toMatchObject({ format: 2 });
   expect(() => older.retitle(page.id, "Beds", here)).toThrow("A newer Loom wrote this Page");
@@ -146,7 +149,7 @@ function saidAndReplayed(pages: Pages, pageId: string) {
 test("a new format carries the history along: every Version and every single change", async () => {
   const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
   const before = startedWith([]);
-  const { id: pageId } = before.create({ projectId, workspaceId: null }, here);
+  const { id: pageId } = before.create({ projectId, workspaceId: null, parentId: null }, here);
   before.retitle(pageId, "Beds", here);
   before.write({ pageId, version: 0, steps: [insert(1, "B"), insert(2, "eans")] }, here);
   before.write({ pageId, version: 2, steps: [newLine(6)] }, here);
@@ -192,7 +195,7 @@ test("a new format carries the history along: every Version and every single cha
 test("a Session's turn is one Version, and each thing Loom does is one, with its reason", async () => {
   const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
   const pages = startedWith([]);
-  const { id: pageId } = pages.create({ projectId, workspaceId: null }, here);
+  const { id: pageId } = pages.create({ projectId, workspaceId: null, parentId: null }, here);
   const claude = { by: { kind: "session", sessionId: "s1" }, client: null } as const;
   const loom = { by: { kind: "loom" }, client: null } as const;
   let version = 0;

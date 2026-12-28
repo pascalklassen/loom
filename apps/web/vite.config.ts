@@ -31,7 +31,15 @@ export default defineConfig({
     },
   },
   // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts),
-  // named here because the dependency scan doesn't follow `?worker` imports.
-  optimizeDeps: { include: ["monaco-editor/editor/editor.worker"] },
-  build: { outDir: "dist", emptyOutDir: true },
+  // named here because the dependency scan doesn't follow `?worker` imports. And
+  // what only packages/pages imports: found late, it reloads the page under the
+  // first stories to run.
+  optimizeDeps: { include: ["monaco-editor/editor/editor.worker", "@tiptap/pm/model"] },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    // No small file goes into the CSS or a script as a data: address, which the
+    // server's Content-Security-Policy refuses: a subset of the mono font did.
+    assetsInlineLimit: 0,
+  },
 });

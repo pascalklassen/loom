@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { applyListDelta, type Page } from "@loom/contract";
+import { applyListDelta, pagesIn, type Page, type PagePlace } from "@loom/contract";
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
@@ -49,7 +49,7 @@ async function open(connected: WsClient, pageId: string): Promise<PageWindow> {
 /** A new, empty Page in a Project of its own. */
 async function newPage({ client }: WsClient, name = "Garden"): Promise<Page> {
   const { id: projectId } = await client.project.add({ name });
-  return client.page.create({ projectId, workspaceId: null });
+  return client.page.create({ projectId, workspaceId: null, parentId: null });
 }
 
 /** Follows the list of Pages until its socket closes. */
@@ -75,10 +75,15 @@ test("a Page is made empty in a Project or a Workspace, and every window's list 
   const project = await here.client.project.add({ path: repo });
   const workspace = await here.client.workspace.create({ projectId: project.id, text: "dig" });
 
-  const plan = await here.client.page.create({ projectId: project.id, workspaceId: null });
+  const plan = await here.client.page.create({
+    projectId: project.id,
+    workspaceId: null,
+    parentId: null,
+  });
   const notes = await here.client.page.create({
     projectId: project.id,
     workspaceId: workspace.id,
+    parentId: null,
   });
 
   expect(plan).toMatchObject({ projectId: project.id, workspaceId: null, title: "" });
@@ -87,13 +92,24 @@ test("a Page is made empty in a Project or a Workspace, and every window's list 
   expect(await textOf(here, plan.id)).toBe("");
 });
 
+test("a Page can be made with its title", async () => {
+  const { client } = await connect();
+  const { id: projectId } = await client.project.add({ name: "Named" });
+  const place = { projectId, workspaceId: null, parentId: null };
+  expect(await client.page.create({ ...place, title: "Compost" })).toMatchObject({
+    ...place,
+    title: "Compost",
+  });
+});
+
 test("a Page needs a place that is there", async () => {
   const { client } = await connect();
   const { id: projectId } = await client.project.add({ name: "Somewhere" });
 
   for (const place of [
-    { projectId: "nowhere", workspaceId: null },
-    { projectId, workspaceId: crypto.randomUUID() },
+    { projectId: "nowhere", workspaceId: null, parentId: null },
+    { projectId, workspaceId: crypto.randomUUID(), parentId: null },
+    { projectId, workspaceId: null, parentId: crypto.randomUUID() },
   ]) {
     await expect(client.page.create(place)).rejects.toMatchObject({ code: "NOT_FOUND" });
   }
@@ -288,6 +304,249 @@ test("a removed Project's Pages come back with it, and aren't another's of that 
   await client.project.remove({ id: page.projectId });
   const other = await client.project.add({ name: "Attic" });
   expect(other.id).not.toBe(page.projectId);
-  await client.project.add({ id: page.projectId, name: "Attic" });
+  await client.trash.restore({ id: page.projectId });
   expect(await textOf(connected, page.id)).toBe("Boxes");
+});
+
+/** Makes a Page with this title, directly in the Project unless told. */
+async function titled(
+  { client }: WsClient,
+  projectId: string,
+  title: string,
+  place: Partial<PagePlace> = {},
+): Promise<Page> {
+  const page = await client.page.create({ projectId, workspaceId: null, parentId: null, ...place });
+  await client.page.update({ pageId: page.id, client: "test", title });
+  return { ...page, title };
+}
+
+/** A repository of a test's own, away once the test is over. */
+async function ownRepo(name: string): Promise<string> {
+  const path = await makeRepo(name);
+  toClose.push(() => rmSync(dirname(path), { recursive: true, force: true }));
+  return path;
+}
+
+async function closeWorkspace({ client }: WsClient, workspaceId: string): Promise<void> {
+  await client.workspace.close({ workspaceId, discard: true });
+  await vi.waitFor(async () => {
+    const list = await client.workspace.list();
+    for await (const event of list) {
+      if (event.type !== "snapshot") continue;
+      expect(event.data.find(({ id }) => id === workspaceId)?.state).toBe("closed");
+      return;
+    }
+  });
+}
+
+/** What a place holds, by title, as a window's list has it. */
+const titlesIn = (pages: readonly Page[], place: PagePlace) =>
+  pagesIn(pages, place).map(({ title }) => title);
+const directlyIn = (projectId: string): PagePlace => ({
+  projectId,
+  workspaceId: null,
+  parentId: null,
+});
+const inside = ({ id, projectId, workspaceId }: Page): PagePlace => ({
+  projectId,
+  workspaceId,
+  parentId: id,
+});
+
+test("a new Page goes on top of its like, in a Project and inside a Page", async () => {
+  const desk = await connect();
+  const list = await followList(await connect());
+  const { id: projectId } = await desk.client.project.add({ name: "Tree" });
+  const older = await titled(desk, projectId, "Older");
+  await titled(desk, projectId, "Newer");
+  await titled(desk, projectId, "First inside", { parentId: older.id });
+  await titled(desk, projectId, "Second inside", { parentId: older.id });
+  await vi.waitFor(() => {
+    expect(titlesIn(list.pages, directlyIn(projectId))).toEqual(["Newer", "Older"]);
+    expect(titlesIn(list.pages, inside(older))).toEqual(["Second inside", "First inside"]);
+  });
+});
+
+test("Pages are put in order one beside the other, and every window has the same order after a restart", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "loom-pages-"));
+  try {
+    let own = await spawnServer(["--agent", "fake"], { dataDir });
+    const before = await connectClient(own);
+    const { id: projectId } = await before.client.project.add({ name: "Order" });
+    const [c, b, a] = [
+      await titled(before, projectId, "C"),
+      await titled(before, projectId, "B"),
+      await titled(before, projectId, "A"),
+    ];
+    const list = await followList(before);
+    const move = async (page: Page, beside: Page, edge: "before" | "after", then: string) => {
+      await before.client.page.move({ pageId: page.id, to: { beside: beside.id, edge } });
+      await vi.waitFor(() =>
+        expect(titlesIn(list.pages, directlyIn(projectId)).join("")).toBe(then),
+      );
+    };
+    await move(a, b, "after", "BAC");
+    await move(c, b, "before", "CBA");
+    await move(b, a, "after", "CAB");
+    // Between the same two until no number lies between theirs.
+    for (let turn = 0; turn < 40; turn += 1) {
+      await before.client.page.move({ pageId: a.id, to: { beside: c.id, edge: "after" } });
+      await before.client.page.move({ pageId: b.id, to: { beside: c.id, edge: "after" } });
+    }
+    await vi.waitFor(() => {
+      expect(titlesIn(list.pages, directlyIn(projectId))).toEqual(["C", "B", "A"]);
+    });
+    before.close();
+    await own.stop();
+
+    own = await spawnServer(["--agent", "fake"], { dataDir });
+    const after = await connectClient(own);
+    const again = await followList(after);
+    await vi.waitFor(() =>
+      expect(titlesIn(again.pages, directlyIn(projectId))).toEqual(["C", "B", "A"]),
+    );
+    after.close();
+    await own.stop();
+  } finally {
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("a Page moves to another Page, Project and Workspace, with everything inside it", async () => {
+  const desk = await connect();
+  const list = await followList(await connect());
+  const { client } = desk;
+  const { id: gardenId } = await client.project.add({ name: "Beds" });
+  const code = await client.project.add({ path: await ownRepo("moved-to") });
+  const workspace = await client.workspace.create({ projectId: code.id, text: "Beans" });
+  const top = await titled(desk, gardenId, "Top");
+  const middle = await titled(desk, gardenId, "Middle", { parentId: top.id });
+  const deep = await titled(desk, gardenId, "Deep", { parentId: middle.id });
+  const other = await titled(desk, gardenId, "Other");
+  const writtenAt = () => list.pages.find(({ id }) => id === middle.id)?.updatedAt;
+  await vi.waitFor(() => expect(list.pages.some(({ id }) => id === other.id)).toBe(true));
+  const written = writtenAt();
+  await server.setClock(new Date(2026, 11, 2, 9));
+  const placeOf = (page: Page) => {
+    const { projectId, workspaceId, parentId } = list.pages.find(({ id }) => id === page.id)!;
+    return { projectId, workspaceId, parentId };
+  };
+
+  await client.page.move({ pageId: middle.id, to: { in: inside(other) } });
+  await vi.waitFor(() => expect(placeOf(middle)).toEqual(inside(other)));
+  expect(placeOf(deep)).toEqual(inside(middle));
+
+  // Into a Workspace of another Project, on top of what is there.
+  const there = { projectId: code.id, workspaceId: workspace.id, parentId: null };
+  await titled(desk, code.id, "Already there", there);
+  await client.page.move({ pageId: middle.id, to: { in: there } });
+  await vi.waitFor(() => {
+    expect(placeOf(middle)).toEqual(there);
+    expect(placeOf(deep)).toEqual({ ...there, parentId: middle.id });
+    expect(titlesIn(list.pages, there)).toEqual(["Middle", "Already there"]);
+  });
+  // Moving isn't writing.
+  expect(writtenAt()).toBe(written);
+
+  // Beside another is where that one is.
+  await client.page.move({ pageId: middle.id, to: { beside: top.id, edge: "after" } });
+  await vi.waitFor(() => {
+    expect(placeOf(middle)).toEqual(directlyIn(gardenId));
+    expect(placeOf(deep)).toEqual(inside({ ...middle, ...directlyIn(gardenId) }));
+    expect(titlesIn(list.pages, directlyIn(gardenId))).toEqual(["Other", "Top", "Middle"]);
+  });
+  await client.project.remove({ id: code.id });
+});
+
+test("a Page can't be moved into itself, into anything in it, or to a place that isn't there", async () => {
+  const desk = await connect();
+  const { client } = desk;
+  const { id: projectId } = await client.project.add({ name: "Loops" });
+  const top = await titled(desk, projectId, "Top");
+  const middle = await titled(desk, projectId, "Middle", { parentId: top.id });
+  const deep = await titled(desk, projectId, "Deep", { parentId: middle.id });
+
+  for (const to of [
+    { in: inside(top) },
+    { in: inside(deep) },
+    { beside: middle.id, edge: "before" as const },
+    { beside: top.id, edge: "after" as const },
+  ]) {
+    await expect(client.page.move({ pageId: top.id, to })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+  }
+  const nowhere = crypto.randomUUID();
+  for (const to of [
+    { in: { projectId: "nowhere", workspaceId: null, parentId: null } },
+    { in: { projectId, workspaceId: nowhere, parentId: null } },
+    { in: { projectId, workspaceId: null, parentId: nowhere } },
+    { beside: nowhere, edge: "before" as const },
+  ]) {
+    await expect(client.page.move({ pageId: top.id, to })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  }
+  const list = await followList(desk);
+  await vi.waitFor(() => expect(titlesIn(list.pages, directlyIn(projectId))).toEqual(["Top"]));
+});
+
+test("a closed Workspace's Pages are read, and moved to the Project, but it takes no more", async () => {
+  const desk = await connect();
+  const { client } = desk;
+  const project = await client.project.add({ path: await ownRepo("closing") });
+  const workspace = await client.workspace.create({ projectId: project.id, text: "Paths" });
+  const place = { projectId: project.id, workspaceId: workspace.id, parentId: null };
+  const notes = await titled(desk, project.id, "Notes", place);
+  const more = await titled(desk, project.id, "More", { ...place, parentId: notes.id });
+  const other = await titled(desk, project.id, "Other");
+  const window = await open(desk, notes.id);
+  window.type("Gravel first");
+  await vi.waitFor(async () => expect(await textOf(desk, notes.id)).toBe("Gravel first"));
+  await closeWorkspace(desk, workspace.id);
+
+  expect(await textOf(desk, notes.id)).toBe("Gravel first");
+  for (const to of [
+    { in: place },
+    { in: inside(notes) },
+    { beside: notes.id, edge: "after" as const },
+  ]) {
+    await expect(client.page.move({ pageId: other.id, to })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+  }
+  await expect(client.page.create({ ...place, parentId: notes.id })).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+
+  await client.page.move({ pageId: notes.id, to: { in: directlyIn(project.id) } });
+  const list = await followList(desk);
+  await vi.waitFor(() => {
+    expect(titlesIn(list.pages, directlyIn(project.id))).toEqual(["Notes", "Other"]);
+    expect(list.pages.find(({ id }) => id === more.id)).toMatchObject({
+      workspaceId: null,
+      parentId: notes.id,
+    });
+  });
+});
+
+test("a Page's icon is one emoji, or none, and is kept with who picked it", async () => {
+  const desk = await connect();
+  const { client } = desk;
+  const list = await followList(await connect());
+  const page = await newPage(desk, "Icons");
+  expect(page.icon).toBeNull();
+  const iconInList = () => list.pages.find(({ id }) => id === page.id)?.icon;
+
+  for (const icon of ["🌱", "❤️", "🧑‍🌾", "🇩🇪"]) {
+    await client.page.setIcon({ pageId: page.id, icon });
+    await vi.waitFor(() => expect(iconInList()).toBe(icon));
+  }
+  for (const icon of ["", "a", "🌱🌱", "<b>"]) {
+    await expect(client.page.setIcon({ pageId: page.id, icon })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+  }
+  await client.page.setIcon({ pageId: page.id, icon: null });
+  await vi.waitFor(() => expect(iconInList()).toBeNull());
 });

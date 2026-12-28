@@ -14,6 +14,8 @@ export interface Checkout {
 /** Where Loom opens. */
 export const homeLink = { to: "/" } as const;
 export const inboxLink = { to: "/inbox" } as const;
+/** What was deleted, until it is restored or deleted for good. */
+export const trashLink = { to: "/trash" } as const;
 export const settingsLink = { to: "/settings" } as const;
 /** Sections of Settings, by their anchors. */
 export const backupsLink = { to: "/settings", hash: "backups" } as const;

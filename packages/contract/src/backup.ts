@@ -10,7 +10,10 @@ export const secondCopy = z.object({
   folder: z.string().min(1),
   /** When the folder last got a backup; null before the first. */
   copiedAt: z.int().nullable(),
-  /** In a sentence, why the newest backup isn't in the folder; null when it is. */
+  /**
+   * In a sentence, why the newest backup isn't in the folder; once that is
+   * late, why nothing new came. Null while the folder has the newest one.
+   */
   problem: z.string().nullable(),
   /** For how many days the folder has gone without, from 7 on; null before that. */
   lateDays: z.int().positive().nullable(),

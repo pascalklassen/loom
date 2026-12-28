@@ -9,6 +9,7 @@ import { DeviceError } from "./devices/devices.ts";
 import { PageError } from "./pages/page-error.ts";
 import { ProjectError } from "./projects/projects.ts";
 import { SessionError } from "./sessions/sessions.ts";
+import { TrashError } from "./trash/trash.ts";
 import { WorkspaceError } from "./workspaces/workspace-error.ts";
 
 const codes = {
@@ -23,6 +24,7 @@ export function wireError(error: unknown): ORPCError<string, unknown> | undefine
     error instanceof ProjectError ||
     error instanceof DeviceError ||
     error instanceof PageError ||
+    error instanceof TrashError ||
     error instanceof BackupError
   ) {
     return new ORPCError(codes[error.reason], { message: error.message });

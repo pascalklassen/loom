@@ -42,10 +42,12 @@ import { Pages } from "./pages/pages.ts";
 import { Projects } from "./projects/projects.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
+import { Search } from "./search/search.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
+import { Trash } from "./trash/trash.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
@@ -339,6 +341,15 @@ async function startLoom(
     workspace: (id) => workspaces.get(id),
     now,
   });
+  const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
+  const search = new Search({
+    db: stores.db,
+    projects: () => projects.list(),
+    workspaces: () => workspaces.list(),
+    sessions: () => sessions.list(),
+    pages: () => pages.list(),
+    trash: () => trash.list(),
+  });
   pages.thinOutHistory();
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
@@ -374,6 +385,8 @@ async function startLoom(
     sources,
     layouts,
     pages,
+    search,
+    trash,
     files,
     uploads,
     doctor,
@@ -405,6 +418,9 @@ async function startLoom(
     pages.thinOutHistory();
   });
   backups.start();
+  void search
+    .catchUp()
+    .catch((error: unknown) => console.error("[search] Couldn't index what was there:", error));
 
   return {
     port,
@@ -427,6 +443,7 @@ async function startLoom(
     },
     close: async ({ stopWork } = { stopWork: false }) => {
       stopPruning();
+      search.stop();
       notifier.close();
       presence.close();
       ticker.close();

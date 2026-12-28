@@ -16,7 +16,7 @@ import { useFavourite } from "./favourites.ts";
 import { useSidebar } from "./sidebar-store.ts";
 import { onTreeKeyDown } from "./tree-keys.ts";
 import { TreeContextMenu, TreeDropdownItems, type TreeMenuItem } from "./tree-menu.tsx";
-import { useTreeStore } from "./tree-store.ts";
+import { useTreeStore, type DropSpot } from "./tree-store.ts";
 import { useTouchScreen } from "./use-wide-screen.ts";
 
 export interface TreeNode {
@@ -37,14 +37,24 @@ export interface TreeNode {
   unfoldedAtFirst?: boolean;
   /** Set when the person orders the row among its like. */
   order?: {
-    /** Rows of one group trade places by dragging. */
+    /** Rows of one group trade places by dragging; a Page's is `draggedPages`. */
     group: string;
     /** Puts the row with this key just before or after this one. */
-    drop: (key: string, edge: "before" | "after") => void;
+    drop?: (key: string, edge: "before" | "after") => void;
     up?: () => void;
     down?: () => void;
+    /** Asks where else it should go. */
+    to?: () => void;
   };
+  /**
+   * What dropping a Page on the row does, the Page by its row's key: into what the
+   * row is, or just before or after it. Nothing where that can't be.
+   */
+  takesPage?: (key: string, spot: DropSpot) => (() => void) | undefined;
 }
+
+/** The group of the Pages' rows, which go anywhere a Page can. */
+export const draggedPages = "pages";
 
 /** A drag inside the tree carries this type, so no other drop target takes it. */
 export const loomTreeType = "application/x-loom-tree";
@@ -68,6 +78,7 @@ export function Tree({
   const moveKeys = {
     up: shortcutLabel("tree.moveUp", keybindings),
     down: shortcutLabel("tree.moveDown", keybindings),
+    to: shortcutLabel("page.move", keybindings),
   };
   const isUnfolded = (node: TreeNode) => unfolded[node.key] ?? node.unfoldedAtFirst ?? false;
 
@@ -85,6 +96,18 @@ export function Tree({
   const held = shown.some((node) => node.key === current) ? current : null;
   const stop = held ?? marked ?? shown[0]?.key ?? null;
 
+  // A row that goes while it has the focus, itself or in its menu, hands it to the one in its place.
+  const focused = useRef<string | null>(null);
+  const before = useRef(shown);
+  useLayoutEffect(() => {
+    const at = before.current.findIndex(({ key }) => key === focused.current);
+    before.current = shown;
+    if (at === -1 || shown.some(({ key }) => key === focused.current)) return;
+    focused.current = null;
+    const next = shown[Math.min(at, shown.length - 1)]?.key;
+    if (next) rowIn(list.current, next)?.focus();
+  });
+
   // For the actions that move the row with the focus.
   useLayoutEffect(() => {
     useTreeStore
@@ -100,9 +123,7 @@ export function Tree({
     useTreeStore.getState().setCurrent(label, marked);
     const pressed = document.activeElement?.closest("[data-tree]");
     if (pressed && pressed !== list.current) return;
-    list.current
-      ?.querySelector(`[data-tree-item="${CSS.escape(marked)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    rowIn(list.current, marked)?.scrollIntoView({ block: "nearest" });
   }, [label, marked]);
 
   return (
@@ -115,9 +136,15 @@ export function Tree({
       onKeyDown={(event) =>
         onTreeKeyDown(event, { setUnfolded: (key, to) => setUnfolded([key], to) })
       }
+      onFocusCapture={() => (focused.current = null)}
+      onBlur={() => (focused.current = null)}
       onFocus={(event) => {
         const key = (event.target as HTMLElement).dataset["treeItem"];
         if (key) useTreeStore.getState().setCurrent(label, key);
+      }}
+      // Over a row that doesn't take what is dragged, nothing shows.
+      onDragOver={(event) => {
+        if (!event.defaultPrevented) useTreeStore.getState().setDropAt(null);
       }}
     >
       {nodes.map((node) => (
@@ -130,11 +157,16 @@ export function Tree({
           top={trail[0]}
           stop={stop}
           moveKeys={moveKeys}
+          // The innermost row hears of it first; those it is in, after it.
+          onFocused={(key) => (focused.current ??= key)}
         />
       ))}
     </ul>
   );
 }
+
+const rowIn = (list: HTMLElement | null, key: string) =>
+  list?.querySelector<HTMLElement>(`[data-tree-item="${CSS.escape(key)}"]`);
 
 /** Every row that shows, from the top. */
 function rowsOf(nodes: readonly TreeNode[], isUnfolded: (node: TreeNode) => boolean): TreeNode[] {
@@ -156,17 +188,19 @@ interface RowProps {
   /** The row Tab lands on. */
   stop: string | null;
   /** The shortcuts that move a row, for its menu. */
-  moveKeys: { up: string | null; down: string | null };
+  moveKeys: { up: string | null; down: string | null; to: string | null };
+  /** Hears that a row, or a menu of its, has the focus. */
+  onFocused: (key: string) => void;
 }
 
 function Row({ node, ...tree }: RowProps) {
   const { key, title, children } = node;
   const router = useRouter();
   const setUnfolded = useSidebar((state) => state.setUnfolded);
-  const drag = useRowDrag(node);
   const favourite = useFavourite(key);
   const holds = children !== undefined && children.length > 0;
   const unfolded = holds && tree.isUnfolded(node);
+  const drag = useRowDrag(node, unfolded);
   const listId = `under-${key}`;
   const tabIndex = tree.stop === key ? 0 : -1;
   const menu: TreeMenuItem[] = [
@@ -188,6 +222,7 @@ function Row({ node, ...tree }: RowProps) {
           },
         ]
       : []),
+    ...(node.order?.to ? [{ label: "Move to…", run: node.order.to, keys: tree.moveKeys.to }] : []),
     ...(favourite
       ? [
           {
@@ -207,13 +242,15 @@ function Row({ node, ...tree }: RowProps) {
   ];
 
   return (
-    <li className="relative" {...drag.target}>
-      {drag.edge && <DropLine edge={drag.edge} />}
+    <li className="relative" onFocus={() => tree.onFocused(key)} {...drag.target}>
+      {drag.spot && drag.spot !== "into" && <DropLine edge={drag.spot} />}
       <TreeContextMenu items={menu} label={`${title} actions`}>
         <div
           {...drag.source}
+          {...drag.rowTarget}
           data-marked={tree.marked === key || undefined}
-          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-2.5 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row"
+          data-drop-into={drag.spot === "into" || undefined}
+          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-2.5 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row data-drop-into:bg-chosen data-drop-into:ring-2 data-drop-into:ring-strong"
         >
           {holds ? (
             <button
@@ -333,17 +370,35 @@ function RowActions({
   );
 }
 
-/** Makes a row that has an order a drag source, and a drop target for its own group. */
-function useRowDrag({ key, order }: TreeNode) {
+/**
+ * Makes a row that has an order a drag source, and a drop target: the whole of it for
+ * its own group, the row itself for a Page.
+ */
+function useRowDrag({ key, order, takesPage }: TreeNode, unfolded: boolean) {
   const touch = useTouchScreen();
   const dragging = useTreeStore((state) => state.dragging);
   const dropAt = useTreeStore((state) => state.dropAt);
   const { setDrag, setDropAt } = useTreeStore.getState();
-  if (!order) return { edge: null };
-  const takes = dragging !== null && dragging.group === order.group && dragging.key !== key;
+  const other = dragging !== null && dragging.key !== key ? dragging : null;
+  const drop = other !== null && other.group === order?.group ? order.drop : undefined;
+  const over = (event: DragEvent<HTMLElement>, spot: DropSpot) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (dropAt?.key !== key || dropAt.spot !== spot) setDropAt({ key, spot });
+  };
+  /** What dropping the dragged Page where the pointer is does, and where that puts it. */
+  const landing = (event: DragEvent<HTMLElement>) => {
+    if (other?.group !== draggedPages || !takesPage) return undefined;
+    const spots = spotsOf(event).filter((spot) => spot !== "after" || !unfolded);
+    for (const spot of spots) {
+      const run = takesPage(other.key, spot);
+      if (run) return { spot, run };
+    }
+    return undefined;
+  };
   return {
-    edge: takes && dropAt?.key === key ? dropAt.edge : null,
-    source: {
+    spot: other !== null && dropAt?.key === key ? dropAt.spot : null,
+    source: order && {
       // A finger scrolls; the row's menu moves it.
       draggable: !touch,
       onDragStart: (event: DragEvent<HTMLElement>) => {
@@ -353,23 +408,41 @@ function useRowDrag({ key, order }: TreeNode) {
       },
       onDragEnd: () => setDrag(null),
     },
-    // The row with all that is under it, so a drop lands beside the whole of it.
-    target: {
+    rowTarget: takesPage && {
       onDragOver: (event: DragEvent<HTMLElement>) => {
-        if (!takes) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        const edge = edgeOf(event);
-        if (dropAt?.key !== key || dropAt.edge !== edge) setDropAt({ key, edge });
+        const lands = landing(event);
+        if (lands) over(event, lands.spot);
       },
       onDrop: (event: DragEvent<HTMLElement>) => {
-        if (!takes || !dragging) return;
+        const lands = landing(event);
+        if (!lands) return;
         event.preventDefault();
-        order.drop(dragging.key, edgeOf(event));
+        lands.run();
+        // So that it shows where it went.
+        if (lands.spot === "into") useSidebar.getState().setUnfolded([key], true);
+        setDrag(null);
+      },
+    },
+    // The row with all that is under it, so a drop lands beside the whole of it.
+    target: drop && {
+      onDragOver: (event: DragEvent<HTMLElement>) => over(event, edgeOf(event)),
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        drop(dragging!.key, edgeOf(event));
         setDrag(null);
       },
     },
   };
+}
+
+/**
+ * Where on a row the pointer is, the likeliest first: near its edges beside it, else into it.
+ * What follows an unfolded row is in it already, so its lower edge is the middle too.
+ */
+function spotsOf(event: DragEvent<HTMLElement>): DropSpot[] {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const down = (event.clientY - rect.top) / rect.height;
+  return down < 0.25 ? ["before", "into"] : down > 0.75 ? ["after", "into"] : ["into"];
 }
 
 /** Which half the pointer is on: the top one drops before, the bottom one after. */

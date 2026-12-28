@@ -264,6 +264,36 @@ test("one that can't be written costs no old one, and the next look makes up for
   expect(daysIn(beside())).toEqual(before.map((_, index) => `12-0${index + 2}`));
 });
 
+test("a folder that has the newest one isn't blamed for a backup that failed", async () => {
+  const [server, client] = await start(day(12, 1));
+  await client.backup.pickFolder({ folder: folder("other-disk") });
+  // No backup can be noted, so none is made.
+  const notes = join(beside(), "backups.json");
+  rmSync(notes);
+  mkdirSync(join(notes, "in the way"), { recursive: true });
+  await client.settings.update({ theme: "dark" });
+  await server.setClock(day(12, 2));
+  expect(await status(client)).toMatchObject({
+    failure: expect.any(String),
+    secondCopy: { copiedAt: expect.any(Number), problem: null, lateDays: null },
+  });
+
+  // Without a new one for a week, the folder is late, and why is said.
+  await server.setClock(day(12, 8));
+  const { failure, secondCopy } = await status(client);
+  expect(secondCopy).toMatchObject({
+    problem: `Loom couldn't make a new backup. ${failure}`,
+    lateDays: 7,
+  });
+
+  rmSync(notes, { recursive: true });
+  await server.setClock(day(12, 8, 10));
+  expect(await status(client)).toMatchObject({
+    failure: null,
+    secondCopy: { problem: null, lateDays: null },
+  });
+});
+
 test("a damaged one isn't kept, and costs no old one", async () => {
   const [server] = await eightDays();
   const before = backupsIn(beside());

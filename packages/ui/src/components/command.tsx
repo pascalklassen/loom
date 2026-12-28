@@ -33,12 +33,18 @@ function CommandDialog({
   className,
   showCloseButton = false,
   onCloseAutoFocus,
+  phone = "floats",
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   title?: string;
   description?: string;
   className?: string;
   showCloseButton?: boolean;
+  /**
+   * "fills" is for Search (apps/web/src/palette/command-palette.tsx), which takes a
+   * phone's whole screen. It needs a way out of its own there.
+   */
+  phone?: "floats" | "fills";
   /** Called once it has closed, before focus goes back where it was. */
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
 }) {
@@ -49,7 +55,13 @@ function CommandDialog({
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogContent
-        className={cn("top-1/3 bottom-auto overflow-hidden rounded-xl! p-0", className)}
+        className={cn(
+          "top-1/3 bottom-auto overflow-hidden rounded-xl! p-0",
+          // As high as the keyboard leaves it.
+          phone === "fills" &&
+            "max-md:top-0 max-md:m-0 max-md:h-dvh max-md:max-w-none max-md:rounded-none! max-md:shadow-none max-md:*:data-[slot=command]:rounded-none!",
+          className,
+        )}
         showCloseButton={showCloseButton}
         onCloseAutoFocus={onCloseAutoFocus}
       >

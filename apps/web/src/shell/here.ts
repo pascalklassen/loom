@@ -18,12 +18,18 @@ import type { Checkout } from "./links.ts";
 const projectsOf = (router: AnyRouter): Project[] | undefined =>
   router.options.context.queryClient.getQueryData(projectsQuery.queryKey);
 
+/** The Page that shows, if it is in Loom. */
+export function pageIdHere(router: AnyRouter): string | null {
+  const { pageId } = (router.state.matches.at(-1)?.params ?? {}) as { pageId?: string };
+  return pageId && openIn(router) ? pageId : null;
+}
+
 /** What the person's page is in, by its address, or by where the Page that shows is. */
 function openIn(router: AnyRouter): PagePlace | null {
   const { projectId, workspaceId, pageId } = (router.state.matches.at(-1)?.params ?? {}) as Partial<
     Checkout & { pageId: string }
   >;
-  if (projectId) return { projectId, workspaceId: workspaceId ?? null };
+  if (projectId) return { projectId, workspaceId: workspaceId ?? null, parentId: null };
   const pages: Page[] | undefined = router.options.context.queryClient.getQueryData(
     pagesQuery.queryKey,
   );
@@ -53,8 +59,9 @@ export function projectHere(router: AnyRouter): string | null {
 }
 
 /**
- * Where a new Page goes: the Workspace the person is at while it is open, else
- * the Project they are at, else their first. Null without any Project.
+ * Where a new Page goes: beside the Page that shows, or in the Workspace the
+ * person is at; once that is closed, or anywhere else, in the Project they are
+ * at, else their first. Null without any Project.
  */
 export function pagePlaceHere(router: AnyRouter): PagePlace | null {
   const open = openIn(router);
@@ -64,6 +71,7 @@ export function pagePlaceHere(router: AnyRouter): PagePlace | null {
     workspacesQuery.queryKey,
   );
   const workspace = workspaces?.find(({ id }) => id === open?.workspaceId);
-  const takesPages = workspace && !workspaceStateFacts[workspace.state].ended;
-  return { projectId, workspaceId: takesPages ? workspace.id : null };
+  const closed = workspace && workspaceStateFacts[workspace.state].ended;
+  if (!open || closed) return { projectId, workspaceId: null, parentId: null };
+  return { projectId, workspaceId: open.workspaceId, parentId: open.parentId };
 }

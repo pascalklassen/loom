@@ -4,6 +4,8 @@
 // thing is one more case here.
 
 import {
+  pagesAbove,
+  pageTitle,
   workspaceSession,
   workspaceStateFacts,
   type Session,
@@ -11,8 +13,9 @@ import {
 } from "@loom/contract";
 import { StatusMark } from "@loom/ui/components/status";
 import type { NavigateOptions } from "@tanstack/react-router";
-import { FileText, GitPullRequestArrow, MessageCircle, SquareTerminal } from "lucide-react";
+import { GitPullRequestArrow, MessageCircle, SquareTerminal } from "lucide-react";
 import type { ReactNode } from "react";
+import { PageIcon } from "../pages/page-icon.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { workspaceStatus } from "../workspaces/workspace-summary.ts";
 import { step, stepOf, useKnown, type Known } from "./trail.ts";
@@ -88,9 +91,13 @@ export function thingOf(key: string, known: Known): Thing | undefined {
         holder && {
           key,
           ...found,
-          icon: <FileText />,
+          icon: <PageIcon icon={own.icon} />,
           projectId: holder.id,
-          within: [holder.name, ...(between ? [between.title] : [])],
+          within: [
+            holder.name,
+            ...(between ? [between.title] : []),
+            ...pagesAbove(known.pages, own).map(pageTitle),
+          ],
         }
       );
     }
@@ -124,8 +131,8 @@ export function titleAlone({ key, title, within }: Thing): string {
 
 /** Whether a step is a thing, not a page of Loom's own such as the Inbox, or a chat not started yet. */
 export function isThing(key: string): boolean {
-  return [step.project(""), step.workspace(""), step.chat(""), "code:"].some((kind) =>
-    key.startsWith(kind),
+  return [step.project(""), step.workspace(""), step.chat(""), step.page(""), "code:"].some(
+    (kind) => key.startsWith(kind),
   );
 }
 

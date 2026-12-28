@@ -1,7 +1,16 @@
 // Writing a Page: from New to words that are kept, in two windows at once.
 
 import type { Page } from "@playwright/test";
-import { expect, newProject, openBrowserTab, sidebar, test, topBar, treeRow } from "./fixtures.ts";
+import {
+  expect,
+  newProject,
+  openBrowserTab,
+  pickInRow,
+  sidebar,
+  test,
+  topBar,
+  treeRow,
+} from "./fixtures.ts";
 
 const titleOf = (page: Page) => page.getByRole("textbox", { name: "Page title" });
 const textOf = (page: Page) => page.getByRole("textbox", { name: "Text" });
@@ -48,4 +57,111 @@ test("a new Page is written in two windows at once, and is there after a reload"
   } finally {
     await browser.close();
   }
+});
+
+test("a Page dragged onto another is inside it, also after a reload", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  for (const title of ["Peas", "Beds", "Beans"]) {
+    await treeRow(nav, "Garden").focus();
+    await nav.getByRole("button", { name: "New in Garden" }).click();
+    await expect(titleOf(window)).toBeFocused();
+    await window.keyboard.type(title);
+    await expect(treeRow(nav, title)).toBeVisible();
+  }
+  const inBeds = nav.getByRole("list", { name: "In Beds" }).getByRole("link");
+
+  // With a real pointer: onto the row, then between two that are in it.
+  await treeRow(nav, "Peas").dragTo(treeRow(nav, "Beds"));
+  await expect(inBeds).toHaveText(["Peas"]);
+  await treeRow(nav, "Beans").dragTo(treeRow(nav, "Peas"), { targetPosition: { x: 40, y: 27 } });
+  await expect(inBeds).toHaveText(["Peas", "Beans"]);
+  await expect(topBar(window)).toContainText("Garden/Beds/Beans");
+
+  await window.reload();
+  await expect(inBeds).toHaveText(["Peas", "Beans"]);
+  await expect(topBar(window)).toContainText("Garden/Beds/Beans");
+});
+
+test("a deleted Page waits in the Trash, comes back as it was, and goes for good", async ({
+  app,
+  window,
+}) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await treeRow(nav, "Garden").focus();
+  await nav.getByRole("button", { name: "New in Garden" }).click();
+  await expect(titleOf(window)).toBeFocused();
+  await window.keyboard.type("Beds\nBeans by the fence");
+  await expect(treeRow(nav, "Beds")).toBeVisible();
+
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    const address = new URL(new URL(window.url()).pathname, tab.url()).href;
+    await tab.goto(address);
+    await expect(textOf(tab)).toHaveText("Beans by the fence");
+
+    // Deleted in one window, restored where the other had it open.
+    await pickInRow(window, "Beds", "Delete");
+    await expect(window.getByText("Deleted “Beds”")).toBeVisible();
+    await expect(treeRow(nav, "Beds")).toHaveCount(0);
+    await expect(tab.getByText(/^In the Trash since today/)).toBeVisible();
+    await tab.getByRole("button", { name: "Restore" }).click();
+    await expect(textOf(tab)).toHaveText("Beans by the fence");
+    await expect(treeRow(nav, "Beds")).toBeVisible();
+
+    await pickInRow(window, "Beds", "Delete");
+    await nav.getByRole("link", { name: "Trash" }).click();
+    await window.getByRole("button", { name: "More for Beds" }).click();
+    await window.getByRole("menuitem", { name: "Delete for good" }).click();
+    await window
+      .getByRole("dialog", { name: "Delete “Beds” for good?" })
+      .getByRole("button", { name: "Delete for good" })
+      .click();
+    await expect(window.getByText(/^Nothing in the Trash\./)).toBeVisible();
+    await expect(tab.getByText("This Page is no longer in Loom.")).toBeVisible();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("what a Page says is found as soon as it is written, and opens there", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  const search = window.getByRole("dialog", { name: "Search", exact: true });
+  const openSearch = async () => {
+    await nav.getByRole("button", { name: /^Search/ }).click();
+    await expect(search).toBeVisible();
+  };
+
+  // Nothing has that name: it becomes a Page's.
+  await openSearch();
+  await window.keyboard.type("Beds");
+  await search.getByRole("option", { name: /^New Page “Beds”/ }).click();
+  await expect(titleOf(window)).toHaveValue("Beds");
+  await expect(textOf(window)).toBeFocused();
+  await window.keyboard.type("Sow the beans in May\nStraße behind the greenhouse");
+  await expect(textOf(window)).toContainText("greenhouse");
+  await nav.getByRole("link", { name: "Home" }).click();
+  await expect(textOf(window)).toBeHidden();
+
+  // Words in any order, and without the signs a keyboard may lack.
+  await openSearch();
+  await window.keyboard.type("greenhouse strasse");
+  await expect(search.getByRole("option").first()).toContainText("Straße behind the greenhouse");
+  await window.keyboard.press("Enter");
+  await expect(titleOf(window)).toHaveValue("Beds");
+  const marked = () =>
+    window.evaluate<string[]>(
+      `[...(CSS.highlights.get("found") ?? [])].map((range) => range.toString())`,
+    );
+  await expect.poll(marked).toEqual(["Straße", "greenhouse"]);
+  await textOf(window).click();
+  await expect.poll(marked).toEqual([]);
 });

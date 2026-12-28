@@ -49,6 +49,13 @@ test("a Project added by one client reaches another's live list, and so does its
   await actor.client.project.remove({ id: added.id });
   expect(await next()).toEqual([]);
 
+  // Its repository is taken until it is deleted for good.
+  await expect(actor.client.project.add({ path: repo })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: expect.stringMatching(/is in the Trash, as the Project wired\. Restore it there$/),
+  });
+  await actor.client.trash.deleteForGood({ ids: [added.id] });
+
   await events.return();
   watcher.close();
   actor.close();

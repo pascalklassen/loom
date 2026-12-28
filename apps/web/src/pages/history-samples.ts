@@ -56,7 +56,12 @@ export function seedHistory(
     mutationFn: async (input: unknown) => {
       const { versionId } = input as { versionId: number };
       const { at, content } = samples[versionId - 1]!;
-      const now = { ...page, title: content.title, updatedAt: Date.now() };
+      const now = {
+        ...page,
+        title: content.title,
+        icon: content.icon ?? null,
+        updatedAt: Date.now(),
+      };
       say(now, [
         ...samples,
         {

@@ -11,18 +11,20 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import { useState } from "react";
 import { RestoreFromFolder } from "../backups/restore-from-folder.tsx";
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { homeComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import { NewChatComposer } from "../chats/composer.tsx";
 import { usePlaceOfChat, useSessions, waitingNewestFirst } from "../chats/sessions-query.ts";
+import { usePaletteStore } from "../palette/palette-store.ts";
 import { NewProjectForm } from "../projects/new-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
+import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useRecent } from "../shell/recent-things.ts";
 import { useThings, type Thing } from "../shell/things.tsx";
 import { useNow } from "../workspaces/workspace-age.ts";
@@ -74,6 +76,9 @@ function Home({ projects }: { projects: Project[] }) {
         ? { note: "Claude can help once one of your Projects has a repository." }
         : {})}
     >
+      <TopBarEnd>
+        <SearchButton />
+      </TopBarEnd>
       {/* It starts on the Project the person was in last. */}
       {toAsk.length > 0 && (
         <HomeComposer projects={toAsk} first={first?.projectId ?? toAsk[0]!.id} />
@@ -94,6 +99,22 @@ function Home({ projects }: { projects: Project[] }) {
       )}
       <LatestChats projects={projects} />
     </Page>
+  );
+}
+
+/** On a phone the sidebar, which has Search on top, is away. */
+function SearchButton() {
+  const setSearching = usePaletteStore((state) => state.setOpen);
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Search"
+      className="md:hidden"
+      onClick={() => setSearching(true)}
+    >
+      <Search />
+    </Button>
   );
 }
 

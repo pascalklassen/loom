@@ -556,6 +556,26 @@ export const sampleStoppedChat = sampleChat(
   { workspaceId: sampleWorkspaceId, lastTurn: { verdict: "cancelled", at: 0 } },
 );
 
+/** A long chat: forty questions and answers, more than is drawn at once. */
+export const sampleLongChat = sampleChat(
+  "1c3e5a7b-9d1f-4a3c-8e5a-7c9e1b3d5f88",
+  "Plan the kitchen garden",
+  Array.from({ length: 40 }, (_, index): TranscriptEvent[] => [
+    { type: "user-message", text: `What is left to do in week ${index + 1}?` },
+    { type: "turn-started" },
+    {
+      type: "text",
+      blockId: `l${index}:0`,
+      kind: "text",
+      text:
+        index === 11
+          ? "Set the posts first. The **pergola** needs four of them, and concrete that has had two days.\n\n[How concrete sets](https://example.com/concrete)"
+          : "Water in the morning, pick what is ripe, and turn the compost once.\n\nEverything else can wait.",
+    },
+    { type: "turn-ended", verdict: "success" },
+  ]).flat(),
+);
+
 const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
@@ -563,7 +583,7 @@ const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
   ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderChatEntries],
   ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingChatEntries],
-  ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat].map(
+  ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat, sampleLongChat].map(
     ({ session, entries }) => [session.id, () => entries] as const,
   ),
 ]);
@@ -589,7 +609,7 @@ export function sampleTranscripts(): TranscriptStore {
       ...sampleSessions,
       ...sampleWorkspaceChats,
       sampleWaitingChat,
-      ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat].map(
+      ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat, sampleLongChat].map(
         (chat) => chat.session,
       ),
     ].find((candidate) => candidate.id === sessionId);

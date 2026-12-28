@@ -1,17 +1,18 @@
-// A Project's Pages on its own page: those directly in it and those of its
+// A Project's Pages on its own page: every one, however deep, and those of its
 // Workspaces, also closed ones, which have no place in the tree. The one that
 // changed last is on top. It is there while empty too, with the way to a first one.
 
-import { pageTitle, type PagePlace } from "@loom/contract";
+import { pagesAbove, pageTitle, type PagePlace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { FileText, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { orpc } from "../rpc/client.ts";
 import { pageLink } from "../shell/links.ts";
 import { PageRow, PageRows } from "../shell/page-rows.tsx";
 import { PageSection } from "../shell/page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { PageIcon } from "./page-icon.tsx";
 import { newPage, usePages } from "./pages-query.ts";
 
 export function PagesSection({ projectId }: { projectId: string }) {
@@ -28,16 +29,19 @@ export function PagesSection({ projectId }: { projectId: string }) {
           {pages.map((page) => (
             <PageRow
               key={page.id}
-              icon={<FileText aria-hidden />}
+              icon={<PageIcon icon={page.icon} />}
               title={pageTitle(page)}
               link={pageLink(page)}
-              where={workspaces.find(({ id }) => id === page.workspaceId)?.title}
+              where={[
+                ...workspaces.filter(({ id }) => id === page.workspaceId).map(({ title }) => title),
+                ...pagesAbove(all, page).map(pageTitle),
+              ].join(" › ")}
               at={page.updatedAt}
             />
           ))}
         </PageRows>
       )}
-      <NewPageButton place={{ projectId, workspaceId: null }} />
+      <NewPageButton place={{ projectId, workspaceId: null, parentId: null }} />
     </PageSection>
   );
 }

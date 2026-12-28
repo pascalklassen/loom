@@ -15,13 +15,16 @@ export const projectsQuery = liveQueryOptions<Project[], ListDelta<Project>>({
   apply: applyListDelta,
 });
 
-/** For the loader of an address that needs the Project's repository: without one there is nothing at it. */
+/**
+ * For the loader of an address that needs the Project's repository: without one there is
+ * nothing at it. The Project's own route says what is there once the Project has gone.
+ */
 export async function requireRepository(
   queryClient: QueryClient,
   projectId: string,
 ): Promise<void> {
   const projects = await queryClient.ensureQueryData(projectsQuery);
-  if (!projects.some((each) => each.id === projectId && hasRepository(each))) throw notFound();
+  if (projects.some((each) => each.id === projectId && !hasRepository(each))) throw notFound();
 }
 
 /** Every Project in the person's order, or undefined until the first snapshot. */

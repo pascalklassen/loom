@@ -20,7 +20,11 @@ import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
 import { PageServerContext } from "../src/pages/page-server.ts";
 import { SamplePageServers } from "../src/pages/page-samples.ts";
+import { useMovePage } from "../src/pages/move-page-store.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
+import { SampleSearchServer } from "../src/palette/search-samples.ts";
+import { SearchServerContext } from "../src/palette/search-server.ts";
+import { useRemoveProject } from "../src/projects/remove-project-store.ts";
 import { useConnection } from "../src/rpc/connection.ts";
 import { useNew } from "../src/shell/new-store.ts";
 import { useRecent } from "../src/shell/recent-things.ts";
@@ -44,14 +48,18 @@ const startingTheme = typeof LOOM_STORY_THEME === "undefined" ? "light" : LOOM_S
 
 export default definePreview({
   addons: [addonA11y(), addonDocs(), addonThemes()],
-  // A fresh, seeded cache, transcript store and server of Pages per story, so no story talks to
+  // A fresh, seeded cache, transcript store, server of Pages and Search per story, so no story talks to
   // Loom's server.
   loaders: [
-    async () => ({
-      queryClient: storyQueryClient(),
-      transcripts: sampleTranscripts(),
-      pageServers: new SamplePageServers(),
-    }),
+    async () => {
+      const queryClient = storyQueryClient();
+      return {
+        queryClient,
+        transcripts: sampleTranscripts(),
+        pageServers: new SamplePageServers(queryClient),
+        search: new SampleSearchServer(queryClient),
+      };
+    },
   ],
   beforeEach: [
     startClock,
@@ -77,6 +85,8 @@ export default definePreview({
       useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
+      useMovePage.setState({ open: false, pageId: null, opener: null });
+      useRemoveProject.setState({ open: false, project: null, opener: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });
@@ -89,7 +99,9 @@ export default definePreview({
           {/* Images come from bundled samples, never from the server's image route. */}
           <ImageSourceContext value={storyImageSource}>
             <PageServerContext value={loaded.pageServers.of}>
-              <Story />
+              <SearchServerContext value={loaded.search}>
+                <Story />
+              </SearchServerContext>
             </PageServerContext>
           </ImageSourceContext>
         </TranscriptStoreContext>

@@ -3,13 +3,14 @@
 
 import { create } from "zustand";
 
-/** Where a drop would put the dragged row: just before or after this one. */
+/** Where a drop would put the dragged row: just before or after another, or into what that is. */
+export type DropSpot = "before" | "after" | "into";
 export interface TreeDropAt {
   key: string;
-  edge: "before" | "after";
+  spot: DropSpot;
 }
 
-/** The row being dragged; it moves only among the rows of its own group. */
+/** The row being dragged, and what kind of row it is. */
 export interface TreeDrag {
   key: string;
   group: string;
@@ -28,10 +29,11 @@ interface TreeState {
   setOrders: (tree: string, orders: ReadonlyMap<string, RowOrder>) => void;
 }
 
-/** What moves a row one place among its like; undefined at that end. */
+/** What moves a row: one place among its like, undefined at that end, or to a place the person picks. */
 export interface RowOrder {
   up?: () => void;
   down?: () => void;
+  to?: () => void;
 }
 
 export const useTreeStore = create<TreeState>()((set) => ({

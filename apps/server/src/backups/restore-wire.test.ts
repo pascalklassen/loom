@@ -184,7 +184,11 @@ test("a restore brings back all of Loom as it was, and keeps the present in a ba
   const chat = await client.session.create({ projectId: project.id, text: "Remember the milk" });
   await idle(client, chat.id);
   await openWorkspace(client, project.id, "Half done");
-  const page = await client.page.create({ projectId: project.id, workspaceId: null });
+  const page = await client.page.create({
+    projectId: project.id,
+    workspaceId: null,
+    parentId: null,
+  });
   expect(await typeIn(client, page.id, 0, "Beans")).toEqual({ accepted: true });
   await client.backup.make();
   const name = newestIn(beside());
@@ -197,7 +201,7 @@ test("a restore brings back all of Loom as it was, and keeps the present in a ba
   await client.project.update({ id: project.id, name: "Renamed" });
   await client.project.add({ name: "Later" });
   expect(await typeIn(client, page.id, 1, "No ")).toEqual({ accepted: true });
-  await client.page.create({ projectId: project.id, workspaceId: null });
+  await client.page.create({ projectId: project.id, workspaceId: null, parentId: null });
   const before = await everything(client);
 
   const [again, now] = await restore(server, client, { name });

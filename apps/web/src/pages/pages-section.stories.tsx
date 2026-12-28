@@ -134,6 +134,9 @@ export const FoundInSearch = meta.story({
     await userEvent.type(dialog.getByRole("combobox"), "first version{Enter}");
     await canvas.findByRole("textbox", { name: "Text" });
     await expect(wayOf(canvas)).toHaveTextContent("loom-reimagined/The first version of Pages");
+    await expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveValue(
+      "The first version of Pages",
+    );
   },
 });
 

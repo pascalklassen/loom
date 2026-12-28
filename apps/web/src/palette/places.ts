@@ -1,37 +1,26 @@
-// The palette's places. `placesByRoute` is keyed by every route the router
-// knows, so a new route doesn't typecheck until it says how the palette
-// reaches it.
+// Loom's own places in Search, beside its commands. `placesByRoute` is keyed by
+// every route the router knows, so a new route doesn't typecheck until it says
+// how Search reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
-import {
-  hasRepository,
-  pageTitle,
-  workspaceStateFacts,
-  type Page,
-  type Project,
-  type Session,
-  type Workspace,
-} from "@loom/contract";
+import { hasRepository, type Project } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 import {
-  chatLink,
   codeLink,
   homeLink,
   inboxLink,
-  pageLink,
-  projectLink,
   projectSettingsLink,
   settingsLink,
-  workspaceLink,
+  trashLink,
 } from "../shell/links.ts";
 
 type RoutePath = keyof FileRoutesByTo;
 
 export interface Place {
-  /** Unique within the palette. */
+  /** Unique among them. */
   id: string;
   title: string;
-  /** Shown after the title, e.g. the Project a Chat belongs to. */
+  /** Shown beside the title: the Project whose it is. */
   detail?: string;
   keywords?: string[];
   link: NavigateOptions;
@@ -42,9 +31,6 @@ export interface Place {
 /** What places are made from. */
 export interface PlaceData {
   projects: readonly Project[];
-  sessions: readonly Session[];
-  workspaces: readonly Workspace[];
-  pages: readonly Page[];
 }
 
 const none = () => [];
@@ -61,13 +47,6 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       link: inboxLink,
     },
   ],
-  "/projects/$projectId": ({ projects }) =>
-    projects.map((project) => ({
-      id: `project:${project.id}`,
-      title: project.name,
-      detail: "Project",
-      link: projectLink(project.id),
-    })),
   "/projects/$projectId/settings": ({ projects }) =>
     projects.map((project) => ({
       id: `project-settings:${project.id}`,
@@ -86,49 +65,14 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       keywords: ["files", "editor"],
       link: codeLink({ projectId: project.id }),
     })),
-  "/projects/$projectId/chats/$chatId": ({ projects, sessions }) =>
-    sessions.flatMap((chat): Place[] => {
-      const project = projects.find((candidate) => candidate.id === chat.projectId);
-      // A Workspace's chats are reached through it.
-      if (chat.workspaceId || !project) return [];
-      return [
-        {
-          id: `chat:${chat.id}`,
-          title: chat.title,
-          detail: project.name,
-          keywords: ["chat"],
-          link: chatLink(chat),
-        },
-      ];
-    }),
-  "/projects/$projectId/workspaces/$workspaceId": ({ projects, workspaces }) =>
-    workspaces.flatMap((workspace): Place[] => {
-      const project = projects.find((candidate) => candidate.id === workspace.projectId);
-      if (!project || workspaceStateFacts[workspace.state].ended) return [];
-      return [
-        {
-          id: `workspace:${workspace.id}`,
-          title: workspace.title,
-          detail: project.name,
-          keywords: ["workspace", ...(workspace.worktree ? [workspace.worktree.branch] : [])],
-          link: workspaceLink(workspace),
-        },
-      ];
-    }),
-  "/pages/$pageId": ({ projects, pages }) =>
-    pages.flatMap((page): Place[] => {
-      const project = projects.find((candidate) => candidate.id === page.projectId);
-      if (!project) return [];
-      return [
-        {
-          id: `page:${page.id}`,
-          title: pageTitle(page),
-          detail: project.name,
-          keywords: ["page"],
-          link: pageLink(page),
-        },
-      ];
-    }),
+  "/trash": () => [
+    {
+      id: "trash",
+      title: "Trash",
+      keywords: ["deleted", "restore", "removed", "undo"],
+      link: trashLink,
+    },
+  ],
   "/settings": () => [
     {
       id: "settings",
@@ -158,6 +102,11 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       shortcutOf: "go.settings",
     },
   ],
+  // The server finds these, by their names and what they say (found.ts).
+  "/projects/$projectId": none,
+  "/projects/$projectId/chats/$chatId": none,
+  "/projects/$projectId/workspaces/$workspaceId": none,
+  "/pages/$pageId": none,
   // Actions go to these, in the checkout the person is at: "New chat", "Show the files".
   "/projects/$projectId/chats/new": none,
   "/projects/$projectId/workspaces/$workspaceId/chats/new": none,

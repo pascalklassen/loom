@@ -55,6 +55,16 @@ const untitled = samplePage(pageIds.untitled, "", 0);
 const titleOf = (canvas: Canvas) =>
   canvas.findByRole("textbox", { name: "Page title" }) as Promise<HTMLTextAreaElement>;
 const textOf = (canvas: Canvas) => canvas.findByRole("textbox", { name: "Text" });
+/** Resolves once the Page is called this wherever it shows: over its text, in the tree and in the top bar. */
+async function called(canvas: Canvas, title: string) {
+  await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(title));
+  const way = within(canvas.getByRole("navigation", { name: "Breadcrumb" }));
+  await waitFor(() => expect(way.getByText(title)).toHaveAttribute("aria-current", "page"));
+  const nav = within(canvas.getByRole("list", { name: "Projects" }));
+  await waitFor(() =>
+    expect(nav.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page"),
+  );
+}
 /** Resolves once the server has the text, a line for each block. */
 const kept = (loaded: Loaded, id: string, text: string) =>
   waitFor(() => expect(serverOf(loaded, id).text).toBe(text));
@@ -120,6 +130,7 @@ export const FromTheTitleIntoTheText = meta.story({
     await expect(title).toHaveFocus();
     await userEvent.keyboard(" 2027");
     await waitFor(() => expect(serverOf(loaded, untitled.id).title).toBe("Beds 2027"));
+    await called(canvas, "Beds 2027");
   },
 });
 
@@ -284,6 +295,7 @@ export const ATitleArrives = meta.story({
     await waitFor(() => expect(title).toHaveValue("The Plan for May"));
     await userEvent.keyboard("s");
     await expect(title).toHaveValue("The Plans for May");
+    await called(canvas, "The Plans for May");
   },
 });
 
@@ -322,7 +334,7 @@ export const LeftWhileTyping = meta.story({
     within(canvas.getByRole("list", { name: "Projects" }))
       .getByRole("link", { name: "Reading list" })
       .click();
-    await waitFor(async () => expect(await titleOf(canvas)).not.toHaveValue(plan.title));
+    await called(canvas, "Reading list");
     await kept(loaded, plan.id, "Bread, eggs");
   },
 });

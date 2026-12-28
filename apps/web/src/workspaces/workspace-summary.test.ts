@@ -70,6 +70,17 @@ describe("workspaceStatus", () => {
     });
   });
 
+  test("without a change there is nothing to land, however green the Check is", () => {
+    const green = { ...workspace, check: run("passed") };
+    expect(workspaceStatus(green, session("idle"), { unchanged: true })).toEqual({
+      kind: "age",
+      at: 20,
+    });
+    expect(workspaceStatus(green, session("working"), { unchanged: true })).toMatchObject({
+      status: "working",
+    });
+  });
+
   test("work on the Workspace itself is a spinner, named", () => {
     expect(workspaceStatus({ ...workspace, state: "setting-up" })).toEqual({
       kind: "spinner",

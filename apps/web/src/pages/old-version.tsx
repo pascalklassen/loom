@@ -12,13 +12,14 @@ import {
 } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
+import { cn } from "@loom/ui/lib/class-names";
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { FileText, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { orpc } from "../rpc/client.ts";
 import { Note } from "../shell/note.tsx";
@@ -123,7 +124,7 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   );
 }
 
-/** The title and the text, with what the Version changed in them. */
+/** The icon, the title and the text, with what the Version changed in them. */
 function AsItStood({ version: { content, before } }: { version: OpenedVersion }) {
   const text = useMemo((): MarkedDoc => {
     const doc = readPage(content.doc);
@@ -132,6 +133,7 @@ function AsItStood({ version: { content, before } }: { version: OpenedVersion })
   const title = changedWords(before?.title ?? content.title, content.title);
   return (
     <article className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 sm:px-14">
+      <Icon was={(before ?? content).icon ?? null} is={content.icon ?? null} />
       <h1 className="font-page text-page-title wrap-break-word text-strong">
         {title.length === 0 && <span className="text-muted-foreground">Untitled</span>}
         {title.map(({ text: words, kind }, at) => {
@@ -145,6 +147,24 @@ function AsItStood({ version: { content, before } }: { version: OpenedVersion })
       </h1>
       <MarkedText text={text} />
     </article>
+  );
+}
+
+/** As large as over the Page itself (page-head-icon.tsx), a plain sign while there was none. */
+function Icon({ was, is }: { was: string | null; is: string | null }) {
+  const place = "flex size-15 items-center justify-center rounded-lg";
+  if (was === is) {
+    return (
+      <p className={cn("-ml-2 text-page-icon text-muted-foreground", place)}>
+        {is ?? <FileText aria-hidden className="size-11 stroke-1" />}
+      </p>
+    );
+  }
+  return (
+    <p className="-ml-2 flex text-page-icon">
+      {was && <del className={cn("page-change", place)}>{was}</del>}
+      {is && <ins className={cn("page-change", place)}>{is}</ins>}
+    </p>
   );
 }
 

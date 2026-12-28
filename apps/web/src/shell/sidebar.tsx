@@ -1,6 +1,6 @@
 // The sidebar: what is always one press away (New, Search, Home, the Inbox), the
-// Favourites, the tree of Projects, and Settings, which stays at the bottom,
-// under a hairline while more of the tree is below it. Beside the page in
+// Favourites, the tree of Projects, and the Trash and Settings, which stay at the
+// bottom, under a hairline while more of the tree is below it. Beside the page in
 // a wide window, in a drawer in a narrow one (`shell.tsx`).
 
 import { Button } from "@loom/ui/components/button";
@@ -15,13 +15,14 @@ import {
   Inbox,
   Search,
   Settings,
+  Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { useSettings } from "../settings/settings-query.ts";
-import { homeLink, inboxLink, settingsLink } from "./links.ts";
+import { homeLink, inboxLink, settingsLink, trashLink } from "./links.ts";
 import { NewMenu } from "./new-menu.tsx";
 import { useNew } from "./new-store.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -101,8 +102,11 @@ export function Sidebar() {
       </div>
       <div
         data-more={more || undefined}
-        className="shrink-0 border-t border-transparent px-2 pt-1 pb-2 data-more:border-border"
+        className="flex shrink-0 flex-col gap-px border-t border-transparent px-2 pt-1 pb-2 data-more:border-border"
       >
+        <SidebarLink link={trashLink} step={step.trash} icon={<Trash2 aria-hidden />}>
+          Trash
+        </SidebarLink>
         <SidebarLink link={settingsLink} step={step.settings} icon={<Settings aria-hidden />}>
           Settings
         </SidebarLink>

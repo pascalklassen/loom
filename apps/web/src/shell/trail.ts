@@ -6,10 +6,12 @@
 
 import {
   hasRepository,
+  pagesAbove,
   pageTitle,
   type Page,
   type Project,
   type Session,
+  type TrashEntry,
   type Workspace,
 } from "@loom/contract";
 import { useQuery } from "@tanstack/react-query";
@@ -19,6 +21,7 @@ import { sessionsQuery } from "../chats/sessions-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
+import { entryOfPage, entryOfProject, trashQuery, withTrash } from "../trash/trash-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {
   chatLink,
@@ -30,6 +33,7 @@ import {
   projectLink,
   projectSettingsLink,
   settingsLink,
+  trashLink,
   workspaceLink,
   type Checkout,
 } from "./links.ts";
@@ -41,6 +45,7 @@ import {
 export const step = {
   home: "home",
   inbox: "inbox",
+  trash: "trash",
   settings: "settings",
   /** An address that names no place. */
   nowhere: "nowhere",
@@ -73,6 +78,7 @@ const inWorkspace = ({ projectId, workspaceId }: Params) => [
 const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) | null } = {
   "/": () => [step.home],
   "/inbox": () => [step.inbox],
+  "/trash": () => [step.trash],
   "/settings": () => [step.settings],
   "/projects/$projectId": inProject,
   "/projects/$projectId/settings": ({ projectId }) => [
@@ -124,27 +130,49 @@ function trailOf(matches: readonly Pick<AnyRouteMatch, "routeId" | "fullPath" | 
   return trails[path as keyof typeof trails]?.(last.params as Params) ?? [];
 }
 
-/** The steps down to a Page: what it is in, then the Page itself. */
-function wayTo({ id, projectId, workspaceId }: Page): string[] {
+/** The steps down to a Page: what it is in, each Page above it, then the Page itself. */
+function wayTo(page: Page, pages: readonly Page[]): string[] {
+  const { projectId, workspaceId } = page;
   return [
     step.project(projectId),
     ...(workspaceId ? [step.workspace(workspaceId)] : []),
-    step.page(id),
+    ...[...pagesAbove(pages, page), page].map(({ id }) => step.page(id)),
   ];
+}
+
+/** The steps down to an address of something in the Trash: the Trash, then the Page or the Project. */
+function wayInTrash(address: string, trash: readonly TrashEntry[]): string[] | undefined {
+  const first = address.split(" ")[0]!;
+  const [kind, id = ""] = first.split(":");
+  const entry =
+    kind === "page"
+      ? entryOfPage(trash, id)
+      : kind === "project"
+        ? entryOfProject(trash, id)
+        : undefined;
+  return entry && [step.trash, first];
 }
 
 /** The steps down to where the person is, the outermost first. */
 export function useTrail(): readonly string[] {
   // A string, so moving within one page changes nothing.
   const joined = useMatches({ select: (matches) => trailOf(matches).join(" ") });
-  const page = useQuery(pagesQuery).data?.find(({ id }) => step.page(id) === joined);
-  const way = page ? wayTo(page).join(" ") : joined;
+  const pages = useQuery(pagesQuery).data ?? [];
+  const projects = useQuery(projectsQuery).data ?? [];
+  const trash = useQuery(trashQuery).data ?? [];
+  const page = pages.find(({ id }) => step.page(id) === joined);
+  const here = projects.some(({ id }) => joined.split(" ")[0] === step.project(id));
+  const way = page
+    ? wayTo(page, pages).join(" ")
+    : ((here ? undefined : wayInTrash(joined, trash)?.join(" ")) ?? joined);
   return useMemo(() => (way ? way.split(" ") : []), [way]);
 }
 
 export interface Step {
   key: string;
   title: string;
+  /** A Page's icon, once it has one. */
+  emoji?: string | null;
   /** The way back up to it; the place itself has none. */
   link?: NavigateOptions;
 }
@@ -161,9 +189,13 @@ export interface Known {
 }
 
 /** A step's name and address; undefined while it isn't known, or is gone. */
-export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> | undefined {
+export function stepOf(
+  key: string,
+  known: Known,
+): (Omit<Step, "key"> & { link: NavigateOptions }) | undefined {
   if (key === step.home) return { title: "Home", link: homeLink };
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
+  if (key === step.trash) return { title: "Trash", link: trashLink };
   if (key === step.settings) return { title: "Settings", link: settingsLink };
   const kind = key.slice(0, key.indexOf(":"));
   const id = key.slice(kind.length + 1);
@@ -187,7 +219,7 @@ export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> |
     }
     case "page": {
       const page = known.pages.find((each) => each.id === id);
-      return page && { title: pageTitle(page), link: pageLink(page) };
+      return page && { title: pageTitle(page), emoji: page.icon, link: pageLink(page) };
     }
     case "new-chat":
       return checkout && { title: "New chat", link: newChatLink(checkout) };
@@ -224,7 +256,10 @@ const placeWords: Record<string, string> = {
  */
 export function useSteps(): Step[] {
   const trail = useTrail();
-  const known = useKnown();
+  const held = useKnown();
+  const trash = useQuery(trashQuery).data ?? [];
+  const inTrash = trail[0] === step.trash;
+  const known = inTrash ? withTrash(held, trash) : held;
   const gone = useMatches({
     select: (matches) =>
       // The router marks an address no route matches with `_notFound` alone.
@@ -236,8 +271,15 @@ export function useSteps(): Step[] {
       const found = stepOf(key, known);
       return found ? [{ key, ...found }] : [];
     }
-    if (gone) return [{ key, title: nothingHere }];
+    if (gone && !inTrash) return [{ key, title: nothingHere }];
     const kind = key.slice(0, key.indexOf(":"));
-    return [{ key, title: stepOf(key, known)?.title ?? placeWords[kind] ?? nothingHere }];
+    const found = stepOf(key, known);
+    return [
+      {
+        key,
+        title: found?.title ?? placeWords[kind] ?? nothingHere,
+        emoji: found?.emoji ?? null,
+      },
+    ];
   });
 }

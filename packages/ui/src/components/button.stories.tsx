@@ -55,6 +55,26 @@ export const Toggle = meta.story({
   },
 });
 
+/** A few choices side by side, the picked one on the chosen fill, as Settings' Appearance. */
+export const Choice = meta.story({
+  args: { variant: "choice", size: "sm" },
+  render: (args) => (
+    <div role="group" aria-label="Appearance" className="flex gap-1">
+      {["System", "Light", "Dark"].map((label) => (
+        <Button key={label} {...args} aria-pressed={label === "Dark"}>
+          {label}
+        </Button>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const picked = canvas.getByRole("button", { name: "Dark", pressed: true });
+    const other = canvas.getByRole("button", { name: "Light", pressed: false });
+    const fill = (element: HTMLElement) => getComputedStyle(element).backgroundColor;
+    await expect(fill(picked)).not.toBe(fill(other));
+  },
+});
+
 /** New Workspace's Create From tabs: icons, the selected one marked by a line underneath. */
 export const Tab = meta.story({
   args: { variant: "tab", size: "icon-sm" },

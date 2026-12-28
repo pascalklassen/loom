@@ -1,5 +1,5 @@
 import { Ellipsis } from "lucide-react";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
 import {
@@ -56,6 +56,24 @@ export const Closed = meta.story({
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("button", { name: "Group menu" })).toBeVisible();
     await expect(within(canvasElement.ownerDocument.body).queryByRole("menu")).toBeNull();
+  },
+});
+
+/** Open: the first item has the focus, one is withheld, one leads to a submenu. */
+export const Open = meta.story({
+  parameters: {
+    // Radix hides the page behind an open menu from screen readers and keeps
+    // the focus in the menu, so the trigger left in that page can't be reached.
+    a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } },
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    canvas.getByRole("button", { name: "Group menu" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const body = within(canvasElement.ownerDocument.body);
+    const menu = await body.findByRole("menu", { name: "Group menu" });
+    await waitFor(() => expect(menu).toBeVisible());
+    await expect(within(menu).getByRole("menuitem", { name: "Split right" })).toHaveFocus();
+    await expect(within(menu).getByRole("menuitem", { name: "Close group" })).toBeVisible();
   },
 });
 

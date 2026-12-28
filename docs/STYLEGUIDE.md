@@ -16,7 +16,8 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, what a group shows: a file, a diff |
 | Frame | `chrome`, `tab-strip` | Code's own frame: a group's tab strip and header, the status bar. The active tab takes the content's colour, and so does the top bar |
 | Side areas | `sidebar` | the sidebar; Code's left area with Files and Changes; code blocks |
-| Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, chips, callouts, shortcut keys |
+| Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
+| Chips | `chip` | a picked item or an attached file, on the page or in a dialog |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
 | Strong text | `strong` | titles, the item in use, the active tab's label, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
@@ -28,7 +29,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card |
 | Working | `working` | a Session at work |
 | Ready | `ready` | a Workspace whose Check passed and that can Land |
-| Healthy | `ok` | the server answering, a check that passed; never git status |
+| Healthy | `ok` | a check that passed; never git status |
 | Destructive | `destructive` | actions that can't be undone, and errors; git status `!`, removed lines' count |
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the 3 px edge at its start |
@@ -37,10 +38,11 @@ shows only where it says something. Areas are set off by tone and hairlines.
 
 - Blue means a link or the focus. What is active, picked or about to take a
   drop is marked in ink or by the chosen fill.
+- A few choices side by side are `choice` buttons with `aria-pressed`.
 - A status is `StatusTag` (in words, beside a title) or `StatusMark` (at a
   row's end). Each mark has its own shape: a dot, a ring, a check. Don't draw
   one by hand.
-- `accent` and `chosen` are translucent, so they show on every surface. Use
+- `accent`, `chosen` and `chip` are translucent, so they show on every surface. Use
   the `chosen-row` utility for a chosen row with captions: secondary text on
   that fill misses AA, so the utility steps it up to body text.
 - Light and dark differ only in the values in `tokens.css`. A component never

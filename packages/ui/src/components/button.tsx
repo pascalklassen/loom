@@ -22,6 +22,10 @@ const buttonVariants = cva(
         // (apps/web/src/workbench/workbench.tsx).
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
+        // A few choices side by side, the picked one pressed: Settings' Appearance
+        // and branch prefix (apps/web/src/settings).
+        choice:
+          "hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
         // with role="tab": the selected one is marked by a line underneath.
         tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-mark-below",

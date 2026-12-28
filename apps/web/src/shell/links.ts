@@ -15,7 +15,8 @@ export interface Checkout {
 export const homeLink = { to: "/" } as const;
 export const inboxLink = { to: "/inbox" } as const;
 export const settingsLink = { to: "/settings" } as const;
-/** Doctor's checks: a section of Settings. */
+/** Sections of Settings, by their anchors. */
+export const backupsLink = { to: "/settings", hash: "backups" } as const;
 export const doctorLink = { to: "/settings", hash: "doctor" } as const;
 
 export function projectLink(projectId: string) {

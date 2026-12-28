@@ -3,6 +3,7 @@
 
 import {
   defaultSettings,
+  type BackupStatus,
   type CheckoutRef,
   type DoctorCheck,
   type DoctorReport,
@@ -17,6 +18,7 @@ import {
   type MutationState,
   type QueryKey,
 } from "@tanstack/react-query";
+import { backupsQuery } from "../src/backups/backups-query.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
@@ -61,6 +63,19 @@ export const sampleDoctorReport: DoctorReport = {
     check("defender", "Windows Defender", "pass", "D:\\loom-worktrees isn't scanned"),
     check("remote-access", "Remote access", "skip", "Off"),
   ],
+};
+
+/** Backups as they should be: made and copied this morning. */
+export const sampleBackups: BackupStatus = {
+  doing: null,
+  madeAt: Date.now() - 3 * 60 * 60_000,
+  failure: null,
+  secondCopy: {
+    folder: "E:\\Loom backups",
+    copiedAt: Date.now() - 3 * 60 * 60_000,
+    problem: null,
+    lateDays: null,
+  },
 };
 
 /** The same machine, with these checks failing instead. */
@@ -135,6 +150,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(projectsQuery.queryKey, sampleProjects);
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
+  queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
   // Each Project's main checkout, for Code's files and tabs.
   for (const project of sampleProjects) {

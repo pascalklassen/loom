@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, resolve as absolute } from "node:path";
 import type { AddressInfo } from "node:net";
 import { hostname } from "node:os";
 import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
@@ -406,7 +406,7 @@ async function startClaimed(
  */
 function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
   return [
-    { folder: resolve(dataDir), files: [`${databaseFile}*`, serverFileName, `${backupsDir}/**`] },
+    { folder: absolute(dataDir), files: [`${databaseFile}*`, serverFileName, `${backupsDir}/**`] },
     ...(secondCopy ? [{ folder: secondCopy, files: backupFilePatterns }] : []),
   ];
 }

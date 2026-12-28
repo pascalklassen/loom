@@ -84,32 +84,35 @@ const backupsIn = (where: string) =>
         .toSorted()
     : [];
 
+const two = (part: number) => String(part).padStart(2, "0");
+
 /** The local days the backups in a folder are of, oldest first: `12-28`, or with the year. */
 const daysIn = (where: string, withYear?: "year") =>
   backupsIn(where).map((name) => {
     const [, date, time] = /^loom-(.+)T(.+)Z\.db$/.exec(name)!;
     const at = new Date(`${date}T${time!.replaceAll("-", ":")}Z`);
-    const two = (part: number) => String(part).padStart(2, "0");
     const local = `${two(at.getMonth() + 1)}-${two(at.getDate())}`;
     return withYear ? `${at.getFullYear()}-${local}` : local;
   });
+
+/** What a client can see of Loom. */
+const everything = async (from: WsClient["client"]) => {
+  const sessions = await snapshot(from.session.list());
+  return {
+    projects: await snapshot(from.project.list()),
+    sessions,
+    chats: await Promise.all(
+      sessions.map(({ id }) => snapshot(from.session.subscribe({ sessionId: id }))),
+    ),
+    workspaces: await snapshot(from.workspace.list()),
+    settings: await snapshot(from.settings.get()),
+  };
+};
 
 test("a backup put in the place of loom.db brings back all that went in", async () => {
   const [server, client] = await start(day(12, 1));
   const repo = await makeRepo("kept-safe");
   undo.push(() => rmSync(dirname(repo), { recursive: true, force: true }));
-  const everything = async (from: WsClient["client"]) => {
-    const sessions = await snapshot(from.session.list());
-    return {
-      projects: await snapshot(from.project.list()),
-      sessions,
-      chats: await Promise.all(
-        sessions.map(({ id }) => snapshot(from.session.subscribe({ sessionId: id }))),
-      ),
-      workspaces: await snapshot(from.workspace.list()),
-      settings: await snapshot(from.settings.get()),
-    };
-  };
 
   const project = await client.project.add({ path: repo });
   await client.settings.update({ theme: "dark", favourites: [`project:${project.id}`] });
@@ -149,9 +152,9 @@ test("a backup is made while Loom is written to, and holds what was written befo
 
   const [newest] = backupsIn(beside()).toReversed();
   const db = new DatabaseSync(join(beside(), newest!), { readOnly: true });
-  const root = db.prepare("SELECT value FROM settings WHERE key = 'worktreeRoot'").get();
+  const saved = db.prepare("SELECT value FROM settings WHERE key = 'worktreeRoot'").get();
   db.close();
-  expect(root).toEqual({ value: '"/before"' });
+  expect(saved).toEqual({ value: '"/before"' });
   // One file that needs no other: nothing of SQLite's own is left beside it.
   expect(readdirSync(beside()).filter((name) => /-wal|-shm|-journal|\.tmp$/.test(name))).toEqual(
     [],
@@ -199,12 +202,30 @@ test("7 daily, 4 weekly and 12 monthly ones stay, in both places, and nothing Lo
 
   const kept = [
     // Monthly: the last Sunday of each.
-    ...["2025-12-28", "2026-01-25", "2026-02-22", "2026-03-29", "2026-04-26", "2026-05-31"],
-    ...["2026-06-28", "2026-07-26", "2026-08-30", "2026-09-27", "2026-10-25", "2026-11-29"],
+    "2025-12-28",
+    "2026-01-25",
+    "2026-02-22",
+    "2026-03-29",
+    "2026-04-26",
+    "2026-05-31",
+    "2026-06-28",
+    "2026-07-26",
+    "2026-08-30",
+    "2026-09-27",
+    "2026-10-25",
+    "2026-11-29",
     // Weekly: older than the daily ones.
-    ...["2026-12-06", "2026-12-13", "2026-12-20", "2026-12-21"],
+    "2026-12-06",
+    "2026-12-13",
+    "2026-12-20",
+    "2026-12-21",
     // Daily.
-    ...["2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"],
+    "2026-12-22",
+    "2026-12-23",
+    "2026-12-24",
+    "2026-12-25",
+    "2026-12-26",
+    "2026-12-27",
     "2026-12-28",
   ];
   expect(daysIn(beside(), "year")).toEqual(kept);
@@ -336,7 +357,7 @@ test("a second copy goes into the picked folder, and once it is 7 days late the 
   };
   for (let date = 2; date <= 7; date += 1) await changeOn(date);
   expect((await status(client)).secondCopy).toMatchObject({
-    problem: "The folder isn't there.",
+    problem: "The folder isn't there. Is its disk connected?",
     lateDays: null,
   });
   await changeOn(8);
@@ -347,7 +368,11 @@ test("a second copy goes into the picked folder, and once it is 7 days late the 
   const [again, client2] = await start(day(12, 9));
   await expect
     .poll(async () => (await status(client2)).secondCopy)
-    .toMatchObject({ folder: picked, problem: "The folder isn't there.", lateDays: 8 });
+    .toMatchObject({
+      folder: picked,
+      problem: "The folder isn't there. Is its disk connected?",
+      lateDays: 8,
+    });
 
   // The disk comes back: the next look copies the newest one.
   renameSync(away, picked);

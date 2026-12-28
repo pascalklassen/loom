@@ -356,7 +356,15 @@ export const TheSettingsPage = meta.story({
       within(canvas.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((each) => each.textContent),
-    ).toEqual(["Appearance", "Keyboard", "Worktrees", "Devices", "Remote access", "Doctor"]);
+    ).toEqual([
+      "Appearance",
+      "Keyboard",
+      "Worktrees",
+      "Backups",
+      "Devices",
+      "Remote access",
+      "Doctor",
+    ]);
   },
 });
 

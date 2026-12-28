@@ -173,10 +173,11 @@ export class Backups {
       }
       // Without a new backup, the folder goes without one too.
       if (!this.#failure) await this.#store.copyIsGood(now);
-      this.#copyProblem = this.#failure;
+      this.#copyProblem = this.#failure && `Loom couldn't make a new backup. ${this.#failure}`;
     } catch (error) {
       console.error(`[backups] No copy in ${this.folder}:`, error);
-      this.#copyProblem = inWords(error);
+      const why = inWords(error);
+      this.#copyProblem = why === folderGone ? `${why} Is its disk connected?` : why;
     }
     this.#now(null);
   }
@@ -200,10 +201,12 @@ export class Backups {
   }
 }
 
+const folderGone = "The folder isn't there.";
+
 /** Why something failed, as a sentence for the person. */
 function inWords(error: unknown): string {
   const { code, errcode } = error as { code?: string; errcode?: number };
-  if (code === "ENOENT" || code === "ENOTDIR") return "The folder isn't there.";
+  if (code === "ENOENT" || code === "ENOTDIR") return folderGone;
   // 13 is SQLite's own word for a full disk.
   if (code === "ENOSPC" || errcode === 13) return "The disk is full.";
   if (code === "EACCES" || code === "EPERM" || code === "EROFS") {

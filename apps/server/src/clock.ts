@@ -45,7 +45,7 @@ export class SettableClock implements Clock {
   /** Puts the clock at `at`. Resolves once the tasks due by then are done. */
   async set(at: number): Promise<void> {
     this.#ahead = at - Date.now();
-    for (const entry of [...this.#tasks]) {
+    for (const entry of this.#tasks) {
       if (entry.dueAt > at) continue;
       entry.dueAt = at + entry.ms;
       await run(entry.task);

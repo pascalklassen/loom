@@ -39,9 +39,10 @@ export function dayOf(at: number): string {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join("-");
 }
 
+const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+
 /** How many midnights lie between two times. */
 export function daysBetween(from: number, to: number): number {
-  const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
   // Rounded, since a day the clocks change on has 23 or 25 hours.
   return Math.round((midnight(to) - midnight(from)) / (24 * 60 * 60_000));
 }

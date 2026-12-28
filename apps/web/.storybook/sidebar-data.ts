@@ -200,28 +200,28 @@ export function seedSidebar(queryClient: QueryClient): () => void {
     queryClient.setQueryData(layoutQueryKey({ workspaceId: id }), null);
     seedChange(queryClient, id);
   }
-  // New Workspace opens on what the Project has to make one from.
-  queryClient.setQueryData(
-    orpc.workspace.createFrom.queryKey({
-      input: { projectId: "loom", query: "", among: "all" },
-    }),
-    {
-      items: [
-        {
-          kind: "issue" as const,
-          number: 12,
-          title: "Show how old a Workspace is",
-          url: "https://github.com/example/loom/issues/12",
-          headBranch: null,
-          fromFork: false,
-          workspaceId: null,
-        },
-      ],
-      branches: [],
-      elsewhere: null,
-      githubError: null,
-    },
-  );
+  // New Workspace opens on what the Project has to make one from, or on an issue by its number.
+  for (const query of ["", "#12"]) {
+    queryClient.setQueryData(
+      orpc.workspace.createFrom.queryKey({ input: { projectId: "loom", query, among: "all" } }),
+      {
+        items: [
+          {
+            kind: "issue" as const,
+            number: 12,
+            title: "Show how old a Workspace is",
+            url: "https://github.com/example/loom/issues/12",
+            headBranch: null,
+            fromFork: false,
+            workspaceId: null,
+          },
+        ],
+        branches: [],
+        elsewhere: null,
+        githubError: null,
+      },
+    );
+  }
   const undo = workspaces.map((workspace) =>
     seedWorkspaceStream({
       workspace,

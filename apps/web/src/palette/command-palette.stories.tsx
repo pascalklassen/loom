@@ -397,6 +397,9 @@ export const AWorkspaceFromAnIssue = meta.story({
     await userEvent.keyboard("{Enter}");
     const opened = within(await screen.findByRole("dialog", { name: "New Workspace" }));
     await expect(opened.getByRole("textbox", { name: "Create from" })).toHaveValue("#12");
+    await expect(
+      await opened.findByRole("option", { name: /#12 Show how old a Workspace is/ }),
+    ).toBeVisible();
   },
 });
 

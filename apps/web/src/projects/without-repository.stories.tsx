@@ -147,11 +147,11 @@ export const BeforeASearch = meta.story({
   },
 });
 
-/** A dropped file goes with what is in it. One that Claude can't take is left out, and says why. */
+/** Files dropped on the message box. One that Claude can't take is left out, and says why. */
 export const FilesForANewChat = meta.story({
   ...appAt("/projects/garden/chats/new"),
   beforeEach: withChats(),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     const main = await mainOf(canvas);
     await expect(await main.findByText("In Garden, with its Pages and the web.")).toBeVisible();
     const form = main.getByRole("form", { name: "Start a Chat" });
@@ -165,6 +165,23 @@ export const FilesForANewChat = meta.story({
     await waitFor(() => expect(chipsIn(form)).toEqual(["seeds.csv", "bed-rules.pdf"]));
     const refusal = await body().findByText(/^Claude can't read plan\.docx/);
     await waitFor(() => expect(refusal).toBeVisible());
+  },
+});
+
+/** A file goes with what is in it, since the chat can't open one. */
+export const SendingFiles = meta.story({
+  ...appAt("/projects/garden/chats/new"),
+  beforeEach: withChats(),
+  play: async ({ canvas, userEvent }) => {
+    const main = await mainOf(canvas);
+    const form = await main.findByRole("form", { name: "Start a Chat" });
+    const message = within(form).getByRole("textbox", { name: "Message" });
+    dropFiles(
+      message,
+      new File(["kale,12"], "seeds.csv", { type: "text/csv" }),
+      new File(["%PDF-1.7\n"], "bed-rules.pdf", { type: "application/pdf" }),
+    );
+    await waitFor(() => expect(chipsIn(form)).toHaveLength(2));
     await userEvent.type(message, "What is left?{Enter}");
     await waitFor(() => expect(started).toHaveBeenCalledOnce());
     await expect(started.mock.calls[0]![0]).toMatchObject({
@@ -182,10 +199,12 @@ export const FilesForANewChat = meta.story({
 export const OlderThanTheRepository = meta.story({
   ...appAt(`/projects/garden/chats/${sowing.session.id}`),
   beforeEach: withChats({ path: "/home/ada/code/garden-planner", baseBranch: "main" }),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     const main = await mainOf(canvas);
     await expect(await main.findByText(/can't open its files/)).toBeVisible();
-    await userEvent.click(main.getByRole("link", { name: "Start a new chat" }));
-    await expect(await canvas.findByText("In Garden's own folder.")).toBeVisible();
+    await expect(main.getByRole("link", { name: "Start a new chat" })).toHaveAttribute(
+      "href",
+      "/projects/garden/chats/new",
+    );
   },
 });

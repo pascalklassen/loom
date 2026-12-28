@@ -5,7 +5,7 @@
 // tokens.css holds the same values for Loom's own theme, so nothing has to run
 // for that one; theme.test.ts beside it holds the two equal.
 
-import { readTheme, type ThemeFile, type ThemeSide } from "@loom/contract";
+import { readTheme, type NewTheme, type ThemeFile, type ThemeSide } from "@loom/contract";
 import contrast from "../themes/contrast.json";
 import loom from "../themes/loom.json";
 import sepia from "../themes/sepia.json";
@@ -55,6 +55,8 @@ export interface SyntaxPalette {
 
 export interface Theme {
   name: string;
+  /** What it was made from. */
+  file: ThemeFile;
   light: { tokens: Record<string, string>; code: SyntaxPalette };
   dark: { tokens: Record<string, string>; code: SyntaxPalette };
   /** Code in Monaco, which measures its letters and takes their size in pixels. */
@@ -106,7 +108,8 @@ const bundledFonts: Record<string, string> = {
   "JetBrains Mono": "JetBrains Mono Variable",
   Literata: "Literata Variable",
 };
-const family = (name: string) => `"${bundledFonts[name] ?? name}"`;
+const family = (name: string) =>
+  `"${Object.hasOwn(bundledFonts, name) ? bundledFonts[name] : name}"`;
 const interfaceFont = `${family("Inter")}, ui-sans-serif, system-ui, sans-serif`;
 const codeFont = `${family("JetBrains Mono")}, ui-monospace, monospace`;
 /** A font, and Loom's own for a device without it. */
@@ -146,6 +149,7 @@ export function resolveTheme(file: ThemeFile): Theme {
   };
   return {
     name: file.name ?? "Unnamed",
+    file,
     light: on("light"),
     dark: on("dark"),
     // Half a pixel under the 14 px body, as JetBrains Mono's letters are larger than Inter's.
@@ -155,6 +159,22 @@ export function resolveTheme(file: ThemeFile): Theme {
       lineHeight: Math.round(22 * scale),
     },
     treeRow: rows.treeRow,
+  };
+}
+
+/** What a new theme's file starts with: what `theme` has, but only page and text of its colours. */
+export function newThemeFrom(theme: Theme): NewTheme {
+  const { file } = theme;
+  const side = (from: Side) => ({
+    page: theme[from].tokens["background"]!,
+    text: theme[from].tokens["foreground"]!,
+  });
+  return {
+    roundness: file.roundness ?? base.roundness,
+    density: file.density ?? base.density,
+    fonts: { ...base.fonts, ...file.fonts },
+    light: side("light"),
+    dark: side("dark"),
   };
 }
 

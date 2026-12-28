@@ -1,13 +1,20 @@
 // What a theme's file comes to: a table of values in and tokens out. The shares
 // are those of "What a theme file holds" (issue 16).
 
-import type { ThemeFile } from "@loom/contract";
+import { readTheme, type ThemeFile } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import { linearSrgbOf, linearToHex } from "./colour.ts";
-import { loomTheme, resolveTheme, themeCss } from "./theme.ts";
+import { hardToRead } from "./contrast.ts";
+import { loomTheme, newThemeFrom, resolveTheme, shippedThemes, themeCss } from "./theme.ts";
 
 const light = (file: ThemeFile) => resolveTheme(file).light.tokens;
 const dark = (file: ThemeFile) => resolveTheme(file).dark.tokens;
+
+/** The CSS of a file as it lies on the disk. */
+const css = (file: unknown) => themeCss(resolveTheme(readTheme(file).theme));
+/** What Settings says is hard to read, a line each. */
+const words = (file: ThemeFile, side: "light" | "dark" = "light") =>
+  hardToRead(resolveTheme(file), side).map(({ what, ratio }) => `${what}: ${ratio}`);
 
 /** A colour's channels, 0 to 255. */
 const bytes = (colour: string) =>
@@ -172,6 +179,76 @@ describe("a theme's CSS", () => {
   test("what differs on one side is written for both, as one lies over the other", () => {
     expect(themeCss(resolveTheme({ light: { link: "#aa0000" } }))).toBe(
       `html:root{--link:#aa0000;}html:root.dark{--link:${loomTheme.dark.tokens["link"]};}`,
+    );
+  });
+});
+
+describe("nothing in a file reaches the CSS as more than a value", () => {
+  test.each([
+    "url(https://example.com/a.png)",
+    'url("data:image/svg+xml,x")',
+    "red; background: blue",
+    "#fff}body{display:none",
+    "#fff/**/",
+    "var(--link)",
+    "#fff\n--link: red",
+    '"; } @import "https://example.com/a.css',
+    "\\22 ; }",
+    "image-set('a.png' 1x)",
+  ])("%s", (value) => {
+    const fonts = { interface: value, page: value, code: value, size: value };
+    const colours = Object.fromEntries(
+      ["page", "text", "link", "hover", "line", "project1"].map((name) => [name, value]),
+    );
+    const side = { ...colours, code: { keyword: value, selection: value } };
+    const controls = { roundness: value, density: value, lines: value, shadows: value };
+    expect(css({ name: value, ...controls, fonts, light: side, dark: side })).toBe("");
+  });
+
+  // Words that mean something to CSS or to JavaScript, but are names like any other.
+  test.each(["inherit", "constructor", "toString"])("a font called %s", (name) => {
+    expect(light({ fonts: { code: name } })["code-font"]).toBe(
+      `"${name}", ${loomTheme.light.tokens["code-font"]}`,
+    );
+  });
+});
+
+describe("a new theme's file", () => {
+  test("has the current one's page and text, fonts, roundness and density, and no more", () => {
+    expect(newThemeFrom(shippedThemes["sepia"]!)).toEqual({
+      roundness: 10,
+      density: "normal",
+      fonts: { interface: "Inter", page: "Literata", code: "JetBrains Mono", size: 14 },
+      light: { page: "#f6efe0", text: "#43372a" },
+      dark: { page: "#211c16", text: "#ddd0ba" },
+    });
+  });
+});
+
+describe("what is hard to read", () => {
+  test("a pair is named in words, with its ratio", () => {
+    // #8c8c8c has a luminance of 0.262: 1.05 / 0.312 on white.
+    expect(words({ light: { secondary: "#8c8c8c" } })).toEqual([
+      "Secondary text on a fill: 2.9",
+      "Secondary text on the page: 3.3",
+      "Secondary text on menus and dialogs: 3.3",
+      "Secondary text on the sidebar: 3.1",
+      "Secondary text on an added line: 3.0",
+      "Secondary text on a removed line: 3.0",
+    ]);
+    expect(words({ light: { secondary: "#8c8c8c" } }, "dark")).toEqual([]);
+  });
+
+  test("one that passes on the page but not on a row there is named for the row", () => {
+    // #767676 on white is WCAG's own 4.54.
+    expect(words({ light: { link: "#767676", sidebar: "#ffffff", fill: "#ffffff" } })).toContain(
+      "Links on a row under the pointer on the page: 4.0",
+    );
+  });
+
+  test("a colour of code is named for each surface it misses on", () => {
+    expect(words({ dark: { code: { comment: "#777777" } } }, "dark")).toContain(
+      "Comments in code on the page: 3.9",
     );
   });
 });

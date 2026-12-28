@@ -1,0 +1,213 @@
+// Which text a theme sets on which surface, and how well each reads. A theme
+// Loom ships has to meet WCAG AA in every pair (tokens.test.ts); of the
+// person's own, Settings lists the pairs that don't.
+
+import { contrastRatio, linearSrgbOf, over, parseColour } from "./colour.ts";
+import { textRoles, type Side, type SyntaxPalette, type Theme } from "./theme.ts";
+
+/** WCAG AA for text of Loom's sizes. */
+export const readable = 4.5;
+
+export interface TextPair {
+  text: string;
+  /** What it is set on, or what lies under `row`. */
+  on: string;
+  /** A translucent fill between the two: a row under the pointer, a chosen one, a chip. */
+  row?: string;
+  ratio: number;
+}
+
+/** Surfaces text is set on directly, besides each surface's own `-foreground`. */
+export const textSurfaces = ["background", "card", "muted", "popover", "sidebar"];
+
+/** Surfaces that hold rows, which the pointer or a choice fills with a translucent tone. */
+export const rowSurfaces = ["background", "popover", "sidebar"];
+
+/**
+ * Text tokens the kit and the workbench put on every surface: body and strong
+ * text, captions, links, the git status colours (modified, added, and removed
+ * or conflicted, which is `destructive`), healthy (`ok`), and the three
+ * statuses as marks.
+ */
+export const surfaceText = [
+  "foreground",
+  "strong",
+  "muted-foreground",
+  "link",
+  "destructive",
+  "modified",
+  "added",
+  "ok",
+  "needs-you-foreground",
+  "working-foreground",
+  "ready-foreground",
+];
+
+/**
+ * Every X / X-foreground pair, plus text tokens the kit puts on several
+ * surfaces, by their names in tokens.css. A pair is left out where `tokens`
+ * lacks one of its names: a theme's own hold none that only stands for another.
+ */
+export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
+  const colour = (name: string) => linearSrgbOf(tokens.get(name)!);
+  const pair = (text: string, on: string): TextPair[] =>
+    tokens.has(text) && tokens.has(on)
+      ? [{ text, on, ratio: contrastRatio(colour(text), colour(on)) }]
+      : [];
+  const onRow = (text: string, row: string, on: string): TextPair[] =>
+    tokens.has(text)
+      ? [
+          {
+            text,
+            on,
+            row,
+            ratio: contrastRatio(colour(text), over(tokens.get(row)!, colour(on))),
+          },
+        ]
+      : [];
+  const names = [...tokens.keys()];
+  const partnered = names
+    .filter((name) => name.endsWith("-foreground"))
+    .map((name): [string, string] => [name, name.replace(/-foreground$/, "")])
+    .filter(([, surface]) => tokens.has(surface))
+    .filter(([, surface]) => parseColour(tokens.get(surface)!).alpha === 1)
+    .flatMap(([text, surface]) => pair(text, surface));
+  const onSurfaces = surfaceText.flatMap((text) =>
+    textSurfaces.flatMap((surface) => pair(text, surface)),
+  );
+  // A chosen row's captions step up to the body text (the `chosen-row` utility):
+  // secondary text would miss AA on its fill.
+  const onRows = rowSurfaces.flatMap((surface) => [
+    ...surfaceText.flatMap((text) => onRow(text, "accent", surface)),
+    ...onRow("foreground", "chip", surface),
+    ...surfaceText
+      .filter((text) => text !== "muted-foreground")
+      .flatMap((text) => onRow(text, "chosen", surface)),
+  ]);
+  // A Project's initial on its mark's swatch.
+  const marks = names
+    .filter((name) => /^project-\d$/.test(name))
+    .flatMap((swatch) => pair("strong", swatch));
+  // A diff's line numbers.
+  const numbers = ["added-line", "removed-line"].flatMap((fill) => pair("muted-foreground", fill));
+  return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers];
+}
+
+type CodeSurface = "page" | "block" | `${"inserted" | "deleted"}${"Line" | "Word"}`;
+
+/**
+ * Code on what it is set on: the page, a code block in the sidebar's tone, and
+ * in a diff a changed line's fill with a changed word's over that (Monaco, and
+ * @pierre/diffs through chats/edit-diff.tsx).
+ */
+export function codePairs(
+  sidebar: string,
+  code: SyntaxPalette,
+): { role: (typeof textRoles)[number]; on: CodeSurface; ratio: number }[] {
+  const [insertedLine, deletedLine] = [code.insertedLine, code.deletedLine].map(linearSrgbOf);
+  const surfaces = {
+    page: linearSrgbOf(code.background),
+    block: linearSrgbOf(sidebar),
+    insertedLine: insertedLine!,
+    insertedWord: over(code.insertedText, insertedLine!),
+    deletedLine: deletedLine!,
+    deletedWord: over(code.deletedText, deletedLine!),
+  } satisfies Record<CodeSurface, unknown>;
+  return textRoles.flatMap((role) =>
+    (Object.keys(surfaces) as CodeSurface[]).map((on) => ({
+      role,
+      on,
+      ratio: contrastRatio(linearSrgbOf(code[role]), surfaces[on]),
+    })),
+  );
+}
+
+const textWords: Record<string, string> = {
+  foreground: "Text",
+  strong: "Strong text",
+  "muted-foreground": "Secondary text",
+  link: "Links",
+  destructive: "Errors",
+  "needs-you-foreground": "“Needs you”",
+  "working-foreground": "“Working”",
+  "ready-foreground": "“Ready to land”",
+};
+const surfaceWords: Record<string, string> = {
+  background: "the page",
+  muted: "a fill",
+  popover: "menus and dialogs",
+  sidebar: "the sidebar",
+  "needs-you": "its tag",
+  working: "its tag",
+  ready: "its tag",
+  "added-line": "an added line",
+  "removed-line": "a removed line",
+};
+const rowWords: Record<string, string> = {
+  accent: "a row under the pointer",
+  chosen: "a chosen row",
+  chip: "a chip",
+};
+/** Where a row lies. */
+const placeWords: Record<string, string> = {
+  background: "on the page",
+  popover: "in menus and dialogs",
+  sidebar: "in the sidebar",
+};
+const roleWords: Record<(typeof textRoles)[number], string> = {
+  foreground: "Code",
+  comment: "Comments in code",
+  keyword: "Keywords in code",
+  string: "Strings in code",
+  number: "Numbers in code",
+  function: "Functions in code",
+  type: "Types in code",
+  property: "Properties in code",
+  punctuation: "Punctuation in code",
+  regexp: "Patterns in code",
+  tag: "Tags in code",
+  inserted: "What a diff adds",
+  deleted: "What a diff removes",
+};
+const codeSurfaceWords: Record<CodeSurface, string> = {
+  page: "the page",
+  block: "a code block",
+  insertedLine: "an added line",
+  insertedWord: "an added word",
+  deletedLine: "a removed line",
+  deletedWord: "a removed word",
+};
+
+export interface HardToRead {
+  /** "Secondary text on the sidebar". */
+  what: string;
+  /** To one digit, rounded down: never one that would pass. */
+  ratio: string;
+}
+
+/** The pairs of a side that miss AA, in words. One on a row counts once, by what lies under the row. */
+export function hardToRead(theme: Theme, side: Side): HardToRead[] {
+  const { tokens, code } = theme[side];
+  const missed = textPairs(new Map(Object.entries(tokens))).filter(({ ratio }) => ratio < readable);
+  const direct = new Set(missed.filter(({ row }) => !row).map(({ text, on }) => `${text} ${on}`));
+  const words = missed
+    .filter(({ text, on, row }) => !row || !direct.has(`${text} ${on}`))
+    .map(({ text, on, row, ratio }) => ({
+      what: `${textWords[text] ?? text} on ${row ? `${rowWords[row]!} ${placeWords[on]!}` : (surfaceWords[on] ?? "a Project’s mark")}`,
+      ratio,
+    }));
+  const inCode = codePairs(tokens["sidebar"]!, code)
+    .filter(({ ratio }) => ratio < readable)
+    .map(({ role, on, ratio }) => ({
+      what: `${roleWords[role]} on ${codeSurfaceWords[on]}`,
+      ratio,
+    }));
+  const lowest = new Map<string, number>();
+  for (const { what, ratio } of [...words, ...inCode]) {
+    lowest.set(what, Math.min(ratio, lowest.get(what) ?? ratio));
+  }
+  return [...lowest].map(([what, ratio]) => ({
+    what,
+    ratio: (Math.floor(ratio * 10) / 10).toFixed(1),
+  }));
+}

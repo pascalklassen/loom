@@ -4,14 +4,16 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { contrastRatio, linearSrgbOf, over, toHex } from "../lib/colour.ts";
 import {
-  contrastRatio,
-  type LinearRgb,
-  linearSrgbOf,
-  over,
-  parseColour,
-  toHex,
-} from "../lib/colour.ts";
+  codePairs,
+  hardToRead,
+  readable,
+  rowSurfaces,
+  surfaceText,
+  textPairs,
+  textSurfaces,
+} from "../lib/contrast.ts";
 import { loomTheme, shippedThemes, type Side, textRoles } from "../lib/theme.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
@@ -39,82 +41,9 @@ function valuesOf(side: Side, tokens: Record<string, string>): Map<string, strin
   return new Map([...all].map(([name, value]) => [name, valueOf(value)]));
 }
 
-const sidesOfThemes = Object.values(shippedThemes).flatMap((theme) =>
-  (["light", "dark"] as const).map((side) => ({ name: theme.name, side, ...theme[side] })),
+const sidesOfThemes = Object.entries(shippedThemes).flatMap(([id, theme]) =>
+  (["light", "dark"] as const).map((side) => ({ id, name: theme.name, side, ...theme[side] })),
 );
-
-/** Surfaces text is set on directly, besides each surface's own `-foreground`. */
-const textSurfaces = ["background", "card", "popover", "sidebar"];
-
-/** Surfaces that hold rows, which the pointer or a choice fills with a translucent tone. */
-const rowSurfaces = ["background", "popover", "sidebar"];
-
-/**
- * Text tokens the kit and the workbench put on every surface: body and strong
- * text, captions, links, the git status colours (modified, added, and removed
- * or conflicted, which is `destructive`), healthy (`ok`), and the three
- * statuses as marks.
- */
-const surfaceText = [
-  "foreground",
-  "strong",
-  "muted-foreground",
-  "link",
-  "destructive",
-  "modified",
-  "added",
-  "ok",
-  "needs-you-foreground",
-  "working-foreground",
-  "ready-foreground",
-];
-
-interface Pair {
-  text: string;
-  on: string;
-  ratio: number;
-}
-
-/** Every X / X-foreground pair, plus text tokens the kit puts on several surfaces. */
-function textPairs(theme: Map<string, string>): Pair[] {
-  const colour = (name: string) => linearSrgbOf(theme.get(name)!);
-  const pair = (text: string, surface: string): Pair => ({
-    text: `--${text}`,
-    on: `--${surface}`,
-    ratio: contrastRatio(colour(text), colour(surface)),
-  });
-  const onRow = (text: string, row: string, surface: string): Pair => ({
-    text: `--${text}`,
-    on: `--${row} over --${surface}`,
-    ratio: contrastRatio(colour(text), over(theme.get(row)!, colour(surface))),
-  });
-  const names = [...theme.keys()];
-  const partnered = names
-    .filter((name) => name.endsWith("-foreground"))
-    .map((name): [string, string] => [name, name.replace(/-foreground$/, "")])
-    .filter(([, surface]) => theme.has(surface))
-    .filter(([, surface]) => parseColour(theme.get(surface)!).alpha === 1)
-    .map(([text, surface]) => pair(text, surface));
-  const onSurfaces = surfaceText.flatMap((text) =>
-    textSurfaces.map((surface) => pair(text, surface)),
-  );
-  // A chosen row's captions step up to the body text (the `chosen-row` utility):
-  // secondary text would miss AA on its fill.
-  const onRows = rowSurfaces.flatMap((surface) => [
-    ...surfaceText.map((text) => onRow(text, "accent", surface)),
-    onRow("foreground", "chip", surface),
-    ...surfaceText
-      .filter((text) => text !== "muted-foreground")
-      .map((text) => onRow(text, "chosen", surface)),
-  ]);
-  // A Project's initial on its mark's swatch.
-  const marks = names
-    .filter((name) => /^project-\d$/.test(name))
-    .map((swatch) => pair("strong", swatch));
-  // A diff's line numbers.
-  const numbers = ["added-line", "removed-line"].map((fill) => pair("muted-foreground", fill));
-  return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers];
-}
 
 test.each(["light", "dark"] as const)("tokens.css holds Loom's own %s side", (side) => {
   const values = valuesOf(side, {});
@@ -130,11 +59,23 @@ test("QR codes stay black on white in every theme", () => {
   }
 });
 
-describe.each(sidesOfThemes)("$name, $side", ({ side, tokens, code: palette }) => {
+describe.each(sidesOfThemes)("$name, $side", ({ id, side, tokens, code: palette }) => {
   const theme = valuesOf(side, tokens);
 
-  test.each(textPairs(theme))("$text on $on meets AA", ({ ratio }) => {
-    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  // textPairs leaves out a pair with a name it doesn't find.
+  test("every text and surface has its token", () => {
+    expect([...surfaceText, ...textSurfaces, ...rowSurfaces].filter((n) => !theme.has(n))).toEqual(
+      [],
+    );
+  });
+
+  const pairs = textPairs(theme).map(({ text, on, row, ratio }) => ({
+    text,
+    on: row ? `--${row} over --${on}` : `--${on}`,
+    ratio,
+  }));
+  test.each(pairs)("--$text on $on meets AA", ({ ratio }) => {
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(readable);
   });
 
   // 2:1, not the 3:1 WCAG asks of a mark that stands alone: a changed line also
@@ -167,25 +108,15 @@ describe.each(sidesOfThemes)("$name, $side", ({ side, tokens, code: palette }) =
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(5.5);
   });
 
-  // Diffs draw code on a changed line's fill, and a changed word's fill over
-  // that (Monaco, and @pierre/diffs through chats/edit-diff.tsx). A code block
-  // is set in the sidebar's tone.
-  const codeSurfaces: [surface: string, colour: LinearRgb][] = [
-    ["a code block", linearSrgbOf(theme.get("sidebar")!)],
-    ...(["inserted", "deleted"] as const).flatMap((kind): [string, LinearRgb][] => {
-      const line = linearSrgbOf(palette[`${kind}Line`]);
-      return [
-        [`an ${kind} line`, line],
-        [`an ${kind} word`, over(palette[`${kind}Text`], line)],
-      ];
-    }),
-  ];
-  const code = textRoles.flatMap((role) =>
-    codeSurfaces.map(([surface, colour]) => ({ role, surface, colour })),
+  test.each(codePairs(theme.get("sidebar")!, palette))(
+    "syntax $role meets AA on $on",
+    ({ ratio }) => {
+      expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(readable);
+    },
   );
-  test.each(code)("syntax $role meets AA on $surface", ({ role, colour }) => {
-    const ratio = contrastRatio(linearSrgbOf(palette[role]), colour);
-    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+
+  test("Settings would have nothing to say about it", () => {
+    expect(hardToRead(shippedThemes[id]!, side)).toEqual([]);
   });
 });
 

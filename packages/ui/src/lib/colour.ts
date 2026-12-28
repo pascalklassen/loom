@@ -35,7 +35,7 @@ export function parseColour(value: string): Colour {
       call[1] === "oklch"
         ? oklchToLinearSrgb(x, y, z)
         : triple([x, y, z].map((c) => decode(c / 255))),
-    alpha: fraction(parts[3] ?? "1"),
+    alpha: clamp(fraction(parts[3] ?? "1")),
   };
 }
 

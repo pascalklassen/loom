@@ -1,7 +1,7 @@
 // Settings → Backups: when the last one was made, the folder their second
-// copies go into, and "Back up now".
+// copies go into, "Back up now", and the backups to go back to.
 
-import type { BackupStatus, SecondCopy } from "@loom/contract";
+import type { BackupFile, BackupStatus, KeptBackup, SecondCopy } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
@@ -14,7 +14,9 @@ import { Section } from "../settings/section.tsx";
 import { backupsLink } from "../shell/links.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { longAge, useNow } from "../workspaces/workspace-age.ts";
-import { backupsQuery, useBackups } from "./backups-query.ts";
+import { BackupList } from "./backup-list.tsx";
+import { backupsQuery, useBackups, useKeptBackups } from "./backups-query.ts";
+import { RestoreDialog } from "./restore-question.tsx";
 
 export function BackupsSection() {
   const status = useBackups();
@@ -44,8 +46,47 @@ export function BackupsSection() {
           </p>
         )}
         {status && <SecondCopyCard copy={status.secondCopy} copying={status.doing === "copying"} />}
+        {status?.restoreFailure && (
+          <p role="alert" className="text-row wrap-anywhere text-destructive">
+            Loom couldn't go back to the backup, and is as it was. {status.restoreFailure}
+          </p>
+        )}
+        {status && <KeptBackups folder={status.secondCopy?.folder ?? null} />}
       </div>
     </Section>
+  );
+}
+
+/** What to go back to: all of Loom's backups, wherever they lie. */
+function KeptBackups({ folder }: { folder: string | null }) {
+  const kept = useKeptBackups();
+  const [chosen, setChosen] = useState<BackupFile | null>(null);
+  const whereOf = (places: KeptBackup["places"]) => {
+    if (!folder) return null;
+    if (places.length > 1) return "in both places";
+    return places[0] === "beside" ? "only beside Loom's data" : "only in the second folder";
+  };
+  return (
+    <div aria-busy={kept.isPending} className="flex flex-col gap-1">
+      <h3 className="text-row font-medium text-strong">Go back to a backup</h3>
+      {kept.isError && (
+        <p role="alert" className="text-row text-destructive">
+          Couldn't list the backups: {kept.error.message}
+        </p>
+      )}
+      {kept.data &&
+        (kept.data.backups.length > 0 ? (
+          <BackupList backups={kept.data.backups} whereOf={whereOf} onRestore={setChosen} />
+        ) : (
+          <p className="text-row text-muted-foreground">There is none yet.</p>
+        ))}
+      {kept.data?.problem && (
+        <p className="text-row text-muted-foreground">
+          What is in the second folder isn't listed. {kept.data.problem}
+        </p>
+      )}
+      <RestoreDialog backup={chosen} onClose={() => setChosen(null)} />
+    </div>
   );
 }
 

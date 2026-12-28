@@ -4,6 +4,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { restoredBackup } from "@loom/contract";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic-file.ts";
 
@@ -18,13 +19,23 @@ const backupState = z.object({
   made: z.array(z.string()),
   /** The same for each folder that got copies, by its path. */
   copied: z.record(z.string(), z.array(z.string())),
+  /** When Loom last went back to a backup. */
+  restoredAt: z.number().nullable().default(null),
+  /** What came of it, until the person has seen it. */
+  restored: restoredBackup.nullable().default(null),
 });
 export type BackupState = z.infer<typeof backupState>;
 
 const stateFile = "backups.json";
 
 export async function readBackupState(dir: string): Promise<BackupState> {
-  const empty: BackupState = { folder: null, copiedAt: null, goodAt: 0, made: [], copied: {} };
+  const empty = backupState.parse({
+    folder: null,
+    copiedAt: null,
+    goodAt: 0,
+    made: [],
+    copied: {},
+  });
   const text = await readFile(join(dir, stateFile), "utf8").catch(() => null);
   if (text === null) return empty;
   try {

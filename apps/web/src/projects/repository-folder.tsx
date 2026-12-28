@@ -1,4 +1,4 @@
-// The field for a repository's folder: a path typed in any client or, where
+// The field for a repository's folder, or another one: a path typed in any client or, where
 // the host has one, a folder chosen in the system's picker. The server checks
 // the folder and says why when it can't take it.
 
@@ -18,6 +18,7 @@ export function RepositoryFolder({
   onChange,
   problem,
   disabled,
+  label = "Repository folder",
   children,
 }: {
   value: string;
@@ -25,6 +26,8 @@ export function RepositoryFolder({
   /** Why the server refused it, in its words. */
   problem?: string | undefined;
   disabled?: boolean;
+  /** What the folder is for. */
+  label?: string;
   /** At the end of its line. */
   children?: ReactNode;
 }) {
@@ -34,7 +37,7 @@ export function RepositoryFolder({
       <div className="flex w-full gap-2">
         <Input
           variant="path"
-          aria-label="Repository folder"
+          aria-label={label}
           // It shows because the person asked for it.
           autoFocus
           value={value}

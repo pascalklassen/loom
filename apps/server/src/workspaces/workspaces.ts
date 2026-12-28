@@ -185,6 +185,8 @@ interface Runtime {
   setupAbort: AbortController | null;
   /** Aborts the check that runs now. */
   checkAbort: AbortController | null;
+  /** Settles once that check has ended and is noted. */
+  check: Promise<void> | null;
   /** The step running in the background, so close can wait for it. */
   step: Promise<void> | null;
   /** Watches the Worktree's files while the stream has subscribers. */
@@ -662,7 +664,10 @@ export class Workspaces {
         runtime.checkAbort = null;
         if (this.#row(id)) this.#publish(id);
       });
-    void run;
+    runtime.check = run.then(
+      () => {},
+      (error: unknown) => console.error(`[workspaces] workspace ${id}:`, error),
+    );
     try {
       await started.promise;
     } catch (error) {
@@ -934,6 +939,7 @@ export class Workspaces {
         output: { setup: workspace?.setup?.output ?? "", check: workspace?.check?.output ?? "" },
         setupAbort: null,
         checkAbort: null,
+        check: null,
         step: null,
         watch: null,
         unwatched: Promise.resolve(),
@@ -1027,6 +1033,33 @@ export class Workspaces {
     runtime.unwatched = Promise.all([runtime.unwatched, stopping, runtime.gitStatus.settle()]).then(
       () => {},
       (error: unknown) => console.error("[workspaces] stopping a watch:", error),
+    );
+  }
+
+  /**
+   * In a sentence, why the server can't stop now without leaving a repository
+   * half way: a Workspace is being made, landed or closed. Null when it can.
+   */
+  cannotStop(): string | null {
+    const words: Partial<Record<WorkspaceState, string>> = {
+      creating: "being made",
+      landing: "landing",
+      closing: "closing",
+    };
+    for (const { state, title } of this.list()) {
+      if (words[state]) return `The Workspace “${title}” is ${words[state]}.`;
+    }
+    return null;
+  }
+
+  /** Stops every setup and Check that runs, and waits until that is noted. */
+  async stopCommands(): Promise<void> {
+    await Promise.all(
+      [...this.#runtimes.values()].map(async (runtime) => {
+        runtime.setupAbort?.abort();
+        runtime.checkAbort?.abort();
+        await Promise.all([runtime.step, runtime.check]);
+      }),
     );
   }
 

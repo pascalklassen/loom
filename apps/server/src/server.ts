@@ -1,66 +1,53 @@
-// Assembles the Loom server: guards, then routes for oRPC over HTTP (/rpc) and
-// WebSocket (/ws), sign-in, and the web build. Listens on 127.0.0.1 only.
+// Assembles the Loom server behind its front (front.ts), and starts it again
+// within the same process when Loom goes back to a backup.
 
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { join, resolve as absolute } from "node:path";
-import type { AddressInfo } from "node:net";
-import { hostname } from "node:os";
-import { createAdaptorServer, upgradeWebSocket } from "@hono/node-server";
-import { RPCHandler as FetchRpcHandler } from "@orpc/server/fetch";
-import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
-import { Hono } from "hono";
-import { WebSocketServer, type WebSocket } from "ws";
-import { z } from "zod";
+import { resolve as absolute } from "node:path";
 import {
   imageRoute,
   midTurn,
   publicOriginProblem,
   serverFileName,
   workspaceStateFacts,
+  type DatabaseTrouble,
   type ProjectWithRepository,
 } from "@loom/contract";
-import { writeFileAtomic } from "./atomic-file.ts";
+import type { OffLimits } from "./agents/agent.ts";
+import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
+import { inWords, isDamage } from "./backups/backup-error.ts";
 import { backupFilePatterns } from "./backups/backup-files.ts";
-import { backupsDir } from "./backups/backup-store.ts";
-import { Backups, backUpBeforeUpdate } from "./backups/backups.ts";
+import { BackupStore, backupsDir } from "./backups/backup-store.ts";
+import { Backups, backUpBeforeUpdate, type Restart } from "./backups/backups.ts";
+import { describeTrouble, findTrouble } from "./backups/database-trouble.ts";
+import { Recovery } from "./backups/recovery.ts";
+import { removeStaged } from "./backups/restore.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import { Credentials } from "./credentials.ts";
-import { databaseFile, openStores } from "./db/stores.ts";
-import { deviceNameFrom } from "./devices/device-name.ts";
+import { openDatabase } from "./db/database.ts";
+import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
 import { Devices } from "./devices/devices.ts";
+import { Doctor } from "./doctor/doctor.ts";
+import { CheckoutFiles } from "./files/checkout-files.ts";
+import { serveImage } from "./files/image-route.ts";
+import { Uploads } from "./files/uploads.ts";
+import { openFront } from "./front.ts";
+import { Layouts } from "./layouts/layouts.ts";
+import type { PathSource } from "./login-shell.ts";
 import { Notifier } from "./notifications/notifier.ts";
 import { Presence } from "./notifications/presence.ts";
 import { loadVapidKeys } from "./notifications/vapid.ts";
 import { acceptableEndpoint, sendPush } from "./notifications/web-push.ts";
-import { guards, type GuardEnv } from "./guards.ts";
-import type { OffLimits } from "./agents/agent.ts";
-import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { Projects } from "./projects/projects.ts";
+import { createRecoveryRouter, createRouter } from "./router.ts";
+import { claimServerFile } from "./server-file.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
-import { CheckoutFiles } from "./files/checkout-files.ts";
-import { serveImage } from "./files/image-route.ts";
-import { Uploads } from "./files/uploads.ts";
-import { Layouts } from "./layouts/layouts.ts";
-import { Doctor } from "./doctor/doctor.ts";
+import { Ticker } from "./ticker.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
-import { createRouter, type RpcContext } from "./router.ts";
-import { claimServerFile, type ServerFileClaim } from "./server-file.ts";
-import type { PathSource } from "./login-shell.ts";
-import { Ticker } from "./ticker.ts";
 import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
-import {
-  installFiles,
-  loginPage,
-  loginScript,
-  relaunchScript,
-  securityHeaders,
-  serveWeb,
-} from "./web.ts";
 
 export interface LoomServerOptions {
   /** 0 picks a free port. */
@@ -84,6 +71,8 @@ export interface LoomServerOptions {
   pathSource?: PathSource;
   /** The time everything stored goes by. Default: the system's. */
   clock?: Clock;
+  /** Loom stopped to go back to a backup, and couldn't start again. */
+  onLost?: (error: unknown) => void;
 }
 
 export interface LoomServer {
@@ -95,26 +84,32 @@ export interface LoomServer {
   linkOrigin(): string;
   /**
    * Why a restart now would cut work off (an agent working or waiting on the
-   * person, a workspace being set up, landed or closed), or null.
+   * person, a workspace being set up, landed or closed, a restore), or null.
    */
   busy(): string | null;
   close(): Promise<void>;
 }
 
-const publicRoutes = new Set([
-  "GET /login",
-  "HEAD /login",
-  "GET /login.js",
-  "GET /relaunch.js",
-  "GET /auth/status",
-  "POST /auth/exchange",
-  // The installable app's own files: a browser fetches the manifest without
-  // cookies.
-  ...installFiles.map((path) => `GET ${path}`),
-]);
-
 /** How often to look for Devices not seen for 30 days. */
 const pruneIntervalMs = 60 * 60 * 1000;
+
+/** What runs on the data folder: Loom, or without its database only the backups. */
+interface Running extends Omit<LoomServer, "busy" | "close"> {
+  busy(): string | null;
+  /** Before another start in this process, `stopWork` also ends what only an exit would. */
+  close(options?: { stopWork: boolean }): Promise<void>;
+}
+
+/** What one start gets from the process it runs in. */
+interface StartContext {
+  secret: string;
+  clock: Clock;
+  restart: Restart;
+  restoreFailure: string | null;
+}
+
+/** Before Loom stops for a restore, its clients get this long to hear of it. */
+const hearMs = 200;
 
 /**
  * Starts the server on its data folder. Throws DataDirInUseError while
@@ -128,36 +123,158 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
   }
   mkdirSync(options.dataDir, { recursive: true });
   const claim = await claimServerFile(options.dataDir);
+  const secret = randomBytes(32).toString("base64url");
+  const clock = options.clock ?? systemClock;
+  /** A restore under way: Loom stops, the database changes places, Loom starts. */
+  let restarting: Promise<void> | null = null;
+
+  const start = async (port: number, restoreFailure: string | null): Promise<Running> => {
+    const started = await startOnce(
+      { ...options, port },
+      { secret, clock, restart, restoreFailure },
+    );
+    await claim.publish(started.port, secret);
+    return started;
+  };
+  const restart: Restart = (step) => {
+    const again = async () => {
+      await new Promise((resolve) => setTimeout(resolve, hearMs));
+      const { port } = running;
+      await running.close({ stopWork: true });
+      let failure: string | null = null;
+      try {
+        await step();
+      } catch (error) {
+        console.error("[backups] The backup couldn't take the database's place:", error);
+        failure = inWords(error);
+      }
+      running = await start(port, failure);
+    };
+    restarting = again()
+      .catch(async (error: unknown) => {
+        await claim.release();
+        if (!options.onLost) throw error;
+        options.onLost(error);
+      })
+      .finally(() => (restarting = null));
+  };
+
+  let running: Running;
   try {
-    return await startClaimed(options, claim);
+    running = await start(options.port, null);
   } catch (error) {
     await claim.release();
     throw error;
   }
+  return {
+    get port() {
+      return running.port;
+    },
+    get credentials() {
+      return running.credentials;
+    },
+    get publicOrigins() {
+      return running.publicOrigins;
+    },
+    linkOrigin: () => running.linkOrigin(),
+    busy: () => (restarting ? "Loom is going back to a backup." : running.busy()),
+    close: async () => {
+      await restarting;
+      await running.close();
+      await claim.release();
+    },
+  };
 }
 
-async function startClaimed(
+async function startOnce(options: LoomServerOptions, context: StartContext): Promise<Running> {
+  const { dataDir } = options;
+  await removeStaged(dataDir);
+  const store = await BackupStore.open(dataDir);
+  let trouble = await findTrouble(dataDir, store);
+  if (!trouble) {
+    try {
+      await backUpBeforeUpdate(dataDir, context.clock);
+      const stores = openStores(dataDir);
+      try {
+        return await startLoom(options, context, stores);
+      } catch (error) {
+        stores.close();
+        throw error;
+      }
+    } catch (error) {
+      if (!isDamage(error)) throw error;
+      trouble = await describeTrouble(dataDir, store, error);
+    }
+  }
+  console.error(`[server] ${trouble.file} is ${trouble.kind}. ${trouble.why ?? ""}`);
+  return startRecovery(options, context, trouble);
+}
+
+/** Loom without its database: a page that says so, and the backups to go back to. */
+async function startRecovery(
   options: LoomServerOptions,
-  claim: ServerFileClaim,
-): Promise<LoomServer> {
+  { secret, clock, restart, restoreFailure }: StartContext,
+  trouble: DatabaseTrouble,
+): Promise<Running> {
   const startedAt = performance.now();
-  const clock = options.clock ?? systemClock;
   const now = () => clock.now();
-  await backUpBeforeUpdate(options.dataDir, clock);
-  const stores = openStores(options.dataDir);
+  // The Devices that were signed in are in the database that doesn't open.
+  const signIns = openDatabase({ path: ":memory:", migrations: loomMigrations() });
+  const devices = new Devices(signIns, { now });
+  const credentials = new Credentials({ devices, now, secret });
+  const recovery = await Recovery.open({
+    dataDir: options.dataDir,
+    clock,
+    trouble,
+    signIns,
+    worktreeRoot: options.worktreeRoot ?? defaultWorktreeRoot(),
+    restart,
+    restoreFailure,
+  });
+  const publicOrigins = options.publicOrigins ?? [];
+  const front = await openFront({
+    port: options.port,
+    dataDir: options.dataDir,
+    webRoot: options.webRoot,
+    extraOrigins: options.extraOrigins ?? [],
+    publicOrigins,
+    credentials,
+    devices,
+    router: createRecoveryRouter({ backups: recovery, startedAt }),
+  });
+  return {
+    port: front.port,
+    credentials,
+    publicOrigins,
+    linkOrigin: () =>
+      publicOrigins[0] ?? options.extraOrigins?.[0] ?? `http://127.0.0.1:${front.port}`,
+    busy: () => null,
+    close: async () => {
+      await front.close();
+      signIns.close();
+    },
+  };
+}
+
+async function startLoom(
+  options: LoomServerOptions,
+  { secret, clock, restart, restoreFailure }: StartContext,
+  stores: Stores,
+): Promise<Running> {
+  const startedAt = performance.now();
+  const now = () => clock.now();
   if (stores.db.readOnly) {
     console.error(`[server] ${stores.db.path} is from a newer Loom; opened read-only.`);
   }
-  const backups = await Backups.open(stores.db, options.dataDir, clock);
   const devices = new Devices(stores.db, { now });
   devices.prune();
-  const stopPruning = clock.every(pruneIntervalMs, () => void devices.prune());
-  const credentials = new Credentials({ devices, now });
+  const credentials = new Credentials({ devices, now, secret });
   const presence = new Presence();
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
   // A change to the setting applies at the next start, like the listener's port.
+  let port = 0;
   const publicOrigins = [
     ...new Set([...(options.publicOrigins ?? []), ...settings.read().publicOrigins]),
   ];
@@ -174,6 +291,17 @@ async function startClaimed(
     root: worktreeRoot,
     branchPrefix: prefixFor,
     now,
+  });
+  const backups = await Backups.open({
+    db: stores.db,
+    dataDir: options.dataDir,
+    clock,
+    present: {
+      worktrees: () => worktrees.list().filter(({ state }) => state !== "removed"),
+    },
+    cannotStop: () => workspaces.cannotStop(),
+    restart,
+    restoreFailure,
   });
   const doctor = new Doctor({
     worktreeRoot,
@@ -246,119 +374,21 @@ async function startClaimed(
     linkOrigin,
     startedAt,
   });
-  const httpRpc = new FetchRpcHandler(router);
-  const wsRpc = new WsRpcHandler(router);
-  let port = 0;
-
-  const app = new Hono<GuardEnv>();
-  app.use(securityHeaders);
-  app.use(
-    guards({
-      port: () => port,
-      extraOrigins: options.extraOrigins ?? [],
-      publicOrigins,
-      credentials,
-      isPublic: (method, path) => publicRoutes.has(`${method} ${path}`),
-    }),
-  );
-
-  app.get("/login", (c) => c.html(loginPage));
-  app.get("/login.js", (c) =>
-    c.body(loginScript, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
-  );
-  app.get("/relaunch.js", (c) =>
-    c.body(relaunchScript, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
-  );
-  // The sign-in page asks this first: a browser already signed in keeps its
-  // Device and leaves the code unspent.
-  app.get("/auth/status", (c) =>
-    c.json({ server: `Loom on ${hostname()}`, signedIn: c.get("caller") !== null }),
-  );
-  app.post("/auth/exchange", async (c) => {
-    const body = z.object({ code: z.string() }).safeParse(await c.req.json().catch(() => null));
-    if (!body.success || !credentials.redeemLoginCode(body.data.code)) {
-      return c.text("Invalid or expired code", 401);
-    }
-    const replaced = c.get("caller")?.deviceId;
-    const { token } = devices.create(deviceNameFrom(c.req.header("user-agent")));
-    if (replaced !== undefined) devices.revoke(replaced);
-    // Through a public origin the page is on HTTPS, so the cookie can say Secure.
-    const secure = publicOrigins.includes(c.req.header("origin") ?? "");
-    c.header("Set-Cookie", credentials.deviceCookie(port, token, { secure }));
-    return c.body(null, 204);
+  const front = await openFront({
+    port: options.port,
+    dataDir: options.dataDir,
+    webRoot: options.webRoot,
+    extraOrigins: options.extraOrigins ?? [],
+    publicOrigins,
+    credentials,
+    devices,
+    router,
+    // An image tab's bytes, same-origin.
+    routes: (app) => app.get(imageRoute, serveImage(files)),
+    onClientGone: (id) => presence.disconnect(id),
   });
-
-  // An image tab's bytes, same-origin.
-  app.get(imageRoute, serveImage(files));
-
-  app.all("/rpc/*", async (c) => {
-    const context: RpcContext = { caller: c.get("caller")! };
-    const { matched, response } = await httpRpc.handle(c.req.raw, { prefix: "/rpc", context });
-    return matched ? response : c.notFound();
-  });
-
-  // A revoked or expired Device loses its open sockets at once.
-  const deviceSockets = new Map<string, Set<WebSocket>>();
-  devices.onRemoved((id) => {
-    for (const socket of deviceSockets.get(id) ?? []) socket.terminate();
-    deviceSockets.delete(id);
-  });
-
-  app.get(
-    "/ws",
-    upgradeWebSocket((c) => {
-      const caller = c.get("caller")!;
-      // One client per socket: its presence report lasts as long as the socket.
-      const client = { id: randomUUID() };
-      const context: RpcContext = { caller, client };
-      return {
-        onClose: () => presence.disconnect(client.id),
-        onOpen: (_event, ws) => {
-          const socket = ws.raw as WebSocket;
-          const id = caller.deviceId;
-          if (id !== undefined) {
-            const sockets = deviceSockets.get(id) ?? new Set<WebSocket>();
-            deviceSockets.set(id, sockets.add(socket));
-            socket.once("close", () => sockets.delete(socket));
-          }
-          void wsRpc.upgrade(socket, { context });
-        },
-      };
-    }),
-  );
-
-  app.use(serveWeb(options.webRoot));
-
-  const wss = new WebSocketServer({ noServer: true });
-  const server = createAdaptorServer({ fetch: app.fetch, websocket: { server: wss } });
-  const listen = (wanted: number) =>
-    new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(wanted, "127.0.0.1", () => {
-        server.off("error", reject);
-        resolve();
-      });
-    });
-  if (options.port === 0) {
-    // Any free port, but the same one as last time when it is still free:
-    // tailscale serve and the Devices' cookies name it.
-    const last = await readLastPort(options.dataDir);
-    const reused =
-      last !== null &&
-      (await listen(last).then(
-        () => true,
-        (error: NodeJS.ErrnoException) => {
-          if (error.code !== "EADDRINUSE" && error.code !== "EACCES") throw error;
-          return false;
-        },
-      ));
-    if (!reused) await listen(0);
-  } else {
-    await listen(options.port);
-  }
-  port = (server.address() as AddressInfo).port;
-  if (options.port === 0) await recordLastPort(options.dataDir, port);
-  await claim.publish(port, credentials.secret);
+  port = front.port;
+  const stopPruning = clock.every(pruneIntervalMs, () => void devices.prune());
   backups.start();
 
   return {
@@ -380,51 +410,32 @@ async function startClaimed(
         ? `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`
         : null;
     },
-    close: async () => {
+    close: async ({ stopWork } = { stopWork: false }) => {
       stopPruning();
       notifier.close();
       presence.close();
       ticker.close();
       await sessions.close();
+      if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();
-      for (const client of wss.clients) client.terminate();
-      await new Promise<void>((resolve) => {
-        server.close(() => resolve());
-        if ("closeAllConnections" in server) server.closeAllConnections();
-      });
+      await front.close();
       await backups.close();
       stores.close();
-      await claim.release();
     },
   };
 }
 
 /**
  * What no agent may open, so that it sees only its own Project's Pages
- * (docs/adr/0007-agents-see-one-project.md): the database, the owner's
- * credential, and the backups in both places.
+ * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
+ * is kept, the owner's credential, and the backups in both places.
  */
 function ownFiles(dataDir: string, secondCopy: string | null): OffLimits[] {
   return [
-    { folder: absolute(dataDir), files: [`${databaseFile}*`, serverFileName, `${backupsDir}/**`] },
+    {
+      folder: absolute(dataDir),
+      files: [`${databaseFile}*`, `.${databaseFile}*`, serverFileName, `${backupsDir}/**`],
+    },
     ...(secondCopy ? [{ folder: secondCopy, files: backupFilePatterns }] : []),
   ];
-}
-
-/** The data folder's record of the port a `--port 0` server last listened on. */
-const lastPortFile = "port";
-
-async function readLastPort(dataDir: string): Promise<number | null> {
-  const text = await readFile(join(dataDir, lastPortFile), "utf8").catch(() => null);
-  const port = Number(text?.trim());
-  return Number.isInteger(port) && port > 0 && port <= 65_535 ? port : null;
-}
-
-async function recordLastPort(dataDir: string, port: number): Promise<void> {
-  if ((await readLastPort(dataDir)) === port) return;
-  await writeFileAtomic(
-    join(dataDir, lastPortFile),
-    `${port}
-`,
-  );
 }

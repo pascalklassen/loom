@@ -7,6 +7,7 @@ import {
   type CheckoutRef,
   type DoctorCheck,
   type DoctorReport,
+  type KeptBackup,
   type Settings,
   type SettingsPatch,
 } from "@loom/contract";
@@ -76,7 +77,34 @@ export const sampleBackups: BackupStatus = {
     problem: null,
     lateDays: null,
   },
+  trouble: null,
+  restoredAt: null,
+  restored: null,
+  restoreFailure: null,
 };
+
+const backupOf = (month: number, day: number, megabytes: number): KeptBackup => {
+  const at = new Date(2026, month - 1, day, 8, 15);
+  return {
+    name: `loom-${at.toISOString().slice(0, 19).replaceAll(":", "-")}Z.db`,
+    madeAt: at.getTime(),
+    size: Math.round(megabytes * 1024 * 1024),
+    places: ["beside", "second-copy"],
+  };
+};
+/** Loom's backups by the stories' day, 15 December 2026: in both places but for two. */
+export const sampleKeptBackups: KeptBackup[] = [
+  { ...backupOf(12, 15, 18.2), places: ["beside"] },
+  backupOf(12, 14, 18.1),
+  backupOf(12, 13, 18.1),
+  backupOf(12, 11, 17.9),
+  backupOf(12, 10, 17.8),
+  backupOf(12, 9, 17.8),
+  backupOf(12, 8, 17.6),
+  backupOf(12, 6, 17.4),
+  backupOf(11, 29, 16.8),
+  { ...backupOf(10, 25, 14), places: ["second-copy"] },
+];
 
 /** The same machine, with these checks failing instead. */
 export function doctorReportWith(...failures: DoctorCheck[]): DoctorReport {
@@ -151,6 +179,10 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);
+  queryClient.setQueryData(orpc.backup.list.queryKey(), {
+    backups: sampleKeptBackups,
+    problem: null,
+  });
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
   // Each Project's main checkout, for Code's files and tabs.
   for (const project of sampleProjects) {

@@ -5,7 +5,7 @@
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { deviceExpiryMs, type Device, type PushSubscription } from "@loom/contract";
-import type { Database } from "../db/database.ts";
+import type { Database, WriteTransaction } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
@@ -207,6 +207,30 @@ export class Devices {
     this.live.removed(id);
     for (const listener of this.#removedListeners) listener(id);
     return true;
+  }
+}
+
+/**
+ * Puts the sign-ins of `now` in the place of those in a restored database, so
+ * that a browser signed out since the backup doesn't get back in, and the one
+ * that restores isn't thrown out.
+ */
+export function carrySignIns(now: Database, restored: WriteTransaction): void {
+  restored.run("DELETE FROM devices");
+  for (const row of now.all<DeviceRow>("SELECT * FROM devices")) {
+    restored.run(
+      `INSERT INTO devices (id, name, token_hash, signed_in_at, last_seen_at, last_seen_from,
+         push_endpoint, push_p256dh, push_auth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      row.id,
+      row.name,
+      row.token_hash,
+      row.signed_in_at,
+      row.last_seen_at,
+      row.last_seen_from,
+      row.push_endpoint ?? null,
+      row.push_p256dh ?? null,
+      row.push_auth ?? null,
+    );
   }
 }
 

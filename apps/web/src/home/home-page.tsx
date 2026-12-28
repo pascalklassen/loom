@@ -13,6 +13,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { RestoreFromFolder } from "../backups/restore-from-folder.tsx";
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { homeComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import { NewChatComposer } from "../chats/composer.tsx";
@@ -43,6 +44,14 @@ function FirstProject() {
           </h1>
         )}
       />
+      <p className="flex flex-wrap items-center text-row text-muted-foreground">
+        Used Loom before?
+        <RestoreFromFolder present="nothing">
+          <Button variant="link" className="-ml-1.5 touch:-ml-2.5">
+            Restore a backup
+          </Button>
+        </RestoreFromFolder>
+      </p>
     </Page>
   );
 }

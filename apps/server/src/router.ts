@@ -4,7 +4,7 @@
 
 import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
-import type { Backups } from "./backups/backups.ts";
+import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
 import type { Devices } from "./devices/devices.ts";
@@ -47,7 +47,7 @@ export interface RouterDeps {
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
-  backups: Backups;
+  backups: BackupDesk;
   devices: Devices;
   presence: Presence;
   notifier: Notifier;
@@ -72,6 +72,35 @@ const base = implement(contract)
     }
   });
 
+const health = (startedAt: number) =>
+  base.system.health.handler(() => ({
+    status: "ok" as const,
+    contractVersion,
+    uptimeMs: performance.now() - startedAt,
+  }));
+
+const backupRoutes = (backups: BackupDesk) =>
+  base.backup.router({
+    status: base.backup.status.handler(({ lastEventId, signal }) =>
+      backups.live.follow(lastEventId, signal),
+    ),
+    make: base.backup.make.handler(() => backups.make()),
+    pickFolder: base.backup.pickFolder.handler(({ input }) => backups.pickFolder(input.folder)),
+    list: base.backup.list.handler(() => backups.list()),
+    look: base.backup.look.handler(({ input }) => lookForBackups(input.folder)),
+    restore: base.backup.restore.handler(({ input }) => backups.restore(input)),
+    dismissRestored: base.backup.dismissRestored.handler(() => backups.dismissRestored()),
+    startEmpty: base.backup.startEmpty.handler(() => backups.startEmpty()),
+  });
+
+/** What Loom answers without its database: how it is, and its backups. */
+export function createRecoveryRouter({
+  backups,
+  startedAt,
+}: Pick<RouterDeps, "backups" | "startedAt">) {
+  return { system: { health: health(startedAt) }, backup: backupRoutes(backups) };
+}
+
 export function createRouter({
   ticker,
   projects,
@@ -94,11 +123,7 @@ export function createRouter({
 }: RouterDeps) {
   return base.router({
     system: {
-      health: base.system.health.handler(() => ({
-        status: "ok" as const,
-        contractVersion,
-        uptimeMs: performance.now() - startedAt,
-      })),
+      health: health(startedAt),
       ticks: base.system.ticks.handler(({ input, lastEventId, signal }) =>
         ticker.stream(input.rate).follow(lastEventId, signal),
       ),
@@ -107,13 +132,7 @@ export function createRouter({
       run: base.doctor.run.handler(() => doctor.run()),
       fix: base.doctor.fix.handler(({ input }) => doctor.fix(input.action)),
     },
-    backup: {
-      status: base.backup.status.handler(({ lastEventId, signal }) =>
-        backups.live.follow(lastEventId, signal),
-      ),
-      make: base.backup.make.handler(() => backups.make()),
-      pickFolder: base.backup.pickFolder.handler(({ input }) => backups.pickFolder(input.folder)),
-    },
+    backup: backupRoutes(backups),
     device: {
       list: base.device.list.handler(({ lastEventId, signal }) =>
         devices.live.follow(lastEventId, signal),

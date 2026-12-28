@@ -18,18 +18,22 @@ export class PageWindow {
   constructor(connection: WsClient, pageId: string) {
     this.connection = connection;
     const pages = () => this.connection.client.page;
-    const follow = (resumeFrom: string | undefined, signal: AbortSignal) => {
-      const { client, socket } = this.connection;
-      // Over a socket that is closed there is nothing left to cancel.
-      const cancel = new AbortController();
-      signal.addEventListener("abort", () => {
-        if (socket.readyState === socket.OPEN) cancel.abort();
+    // Left, it is only read no further: a cancel sent as the socket closes is an
+    // error of the socket's, outside any test.
+    async function* follow(resumeFrom: string | undefined, signal: AbortSignal) {
+      const left = new Promise<never>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("The window left the Page")));
       });
-      const options = { lastEventId: resumeFrom, signal: cancel.signal };
-      return (async function* () {
-        yield* await client.page.subscribe({ pageId }, options);
-      })();
-    };
+      left.catch(() => {});
+      const events = (await pages().subscribe({ pageId }, { lastEventId: resumeFrom }))[
+        Symbol.asyncIterator
+      ]();
+      for (;;) {
+        const next = await Promise.race([events.next(), left]);
+        if (next.done) return;
+        yield next.value;
+      }
+    }
     this.sync = new PageSync(
       {
         follow,

@@ -137,7 +137,7 @@ function SetupPanel({
 
   return (
     <div className="min-h-0 flex-1 overflow-auto">
-      <ChatColumn className="flex flex-col gap-3 pb-4">
+      <ChatColumn className="flex flex-col gap-3 pt-3 pb-4">
         {stage && <p className="text-row text-muted-foreground">{stage}</p>}
         {workspace.lastError && !actionErrorStates.has(workspace.state) && (
           <p role="alert" className="text-row text-destructive">

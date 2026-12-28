@@ -133,8 +133,8 @@ function CheckSummary({ workspace, command }: { workspace: Workspace; command: s
     }
   })();
   return (
-    // Beside buttons a thumb's size it keeps its words clear: the buttons wrap under it.
-    <span className="flex min-w-0 flex-1 items-center gap-2 text-row touch:basis-52">
+    // Where it is narrow it keeps its words clear: the buttons wrap under it.
+    <span className="flex min-w-0 flex-1 items-center gap-2 text-row basis-52">
       {words.icon}
       <span data-testid="check-state" className="shrink-0 whitespace-nowrap">
         {words.text}

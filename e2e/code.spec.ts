@@ -161,7 +161,7 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
   // Another theme reaches every surface.
   const loom = (await coloursBySurface(window))["file-view"]!;
   await openSettings(window);
-  await themeChoice(window, "Paper").click();
+  await themeChoice(window, "Atom One").click();
   await window.goBack();
   await expect.poll(async () => sameColours(await coloursBySurface(window))).toBe("same");
   expect((await coloursBySurface(window))["file-view"]).not.toEqual(loom);

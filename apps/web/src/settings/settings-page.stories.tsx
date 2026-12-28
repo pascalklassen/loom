@@ -80,19 +80,21 @@ export const Appearance = meta.story({
   },
 });
 
-/** The three Loom ships, in their order; the pick is saved. */
+/** The four Loom ships, in their order; the pick is saved. */
 export const Theme = meta.story({
   render: () => <ThemeSection />,
   play: async ({ canvas, loaded, userEvent }) => {
     const themes = within(canvas.getByRole("group", { name: "Theme" }));
     const names = themes.getAllByRole("button").map((button: HTMLElement) => button.textContent);
-    await expect(names).toEqual(["Loom", "Mono", "Paper"]);
+    await expect(names).toEqual(["Loom", "Notion", "GitHub", "Atom One"]);
     await expect(themes.getByRole("button", { name: "Loom", pressed: true })).toBeVisible();
-    await userEvent.click(themes.getByRole("button", { name: "Paper" }));
-    await expect(await themes.findByRole("button", { name: "Paper", pressed: true })).toBeVisible();
+    await userEvent.click(themes.getByRole("button", { name: "Atom One" }));
+    await expect(
+      await themes.findByRole("button", { name: "Atom One", pressed: true }),
+    ).toBeVisible();
     await expect(
       (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.theme,
-    ).toBe("paper");
+    ).toBe("atom-one");
   },
 });
 
@@ -123,6 +125,15 @@ const longPath = "C:\\Users\\a-longer-name\\loom\\themes\\my-theme.json";
 const longName = "the-one-for-late-evenings-and-very-early-mornings.json";
 const newsprint = ownTheme("newsprint.json", { name: "Newsprint", fonts: { page: "Georgia" } });
 
+/** Pages in a serif Loom brings, which no theme it ships uses. */
+const essays = ownTheme("essays.json", {
+  name: "Essays",
+  roundness: 6,
+  density: "roomy",
+  fonts: { page: "Literata" },
+  light: { page: "#ffffff", text: "#37352f" },
+});
+
 /** Settings with these files in the themes folder, and one of the ids picked. */
 const withThemes = (picked: string, ...own: OwnTheme[]) =>
   seeded((queryClient) => {
@@ -134,14 +145,14 @@ const withThemes = (picked: string, ...own: OwnTheme[]) =>
 const fileAt = (path: string) => (_text: string, element: Element | null) =>
   element?.tagName === "P" && element.textContent === path;
 
-/** The person's own beside the three; the picked one says where its file is. */
+/** The person's own beside the four; the picked one says where its file is. */
 export const AThemeOfYourOwn = meta.story({
   render: () => <ThemeSection />,
   beforeEach: withThemes("dusk.json", newsprint, dusk),
   play: async ({ canvas }) => {
     const themes = within(canvas.getByRole("group", { name: "Theme" }));
     const names = themes.getAllByRole("button").map((button: HTMLElement) => button.textContent);
-    await expect(names).toEqual(["Loom", "Mono", "Paper", "Dusk", "Newsprint"]);
+    await expect(names).toEqual(["Loom", "Notion", "GitHub", "Atom One", "Dusk", "Newsprint"]);
     await expect(themes.getByRole("button", { name: "Dusk", pressed: true })).toBeVisible();
     // Nothing is wrong with the other, so it takes no room.
     const files = within(canvas.getByRole("list", { name: "Your themes" }));
@@ -155,12 +166,12 @@ export const AThemeOfYourOwn = meta.story({
 export const NewTheme = meta.story({
   render: () => <ThemeSection />,
   beforeEach: [
-    withThemes("paper"),
+    withThemes("essays.json", essays),
     seeded((queryClient) =>
       queryClient.setMutationDefaults(orpc.theme.create.mutationKey(), {
         mutationFn: async (values: unknown) => {
           const made = ownTheme("my-theme.json", { name: "My theme", ...(values as object) });
-          queryClient.setQueryData(ownThemesQuery.queryKey, [made]);
+          queryClient.setQueryData(ownThemesQuery.queryKey, [essays, made]);
           queryClient.setQueryData(settingsQuery.queryKey, { ...defaultSettings, theme: made.id });
           return made;
         },
@@ -173,7 +184,9 @@ export const NewTheme = meta.story({
       await canvas.findByRole("button", { name: "My theme", pressed: true }),
     ).toBeVisible();
     await expect(canvas.getByText(fileAt(`${themesFolder}\\my-theme.json`))).toBeVisible();
-    const [made] = (loaded.queryClient as QueryClient).getQueryData(ownThemesQuery.queryKey)!;
+    const made = (loaded.queryClient as QueryClient)
+      .getQueryData(ownThemesQuery.queryKey)!
+      .find(({ id }) => id === "my-theme.json");
     await expect(made?.theme).toMatchObject({
       roundness: 6,
       density: "roomy",
@@ -213,9 +226,9 @@ export const AThemeBrokenSinceTheStart = meta.story({
 /** One that isn't picked is listed for its trouble alone: nothing in Loom hangs on it. */
 export const ABrokenThemeThatIsNotPicked = meta.story({
   render: () => <ThemeSection />,
-  beforeEach: withThemes("mono", neverWorked("dusk.json")),
+  beforeEach: withThemes("github", neverWorked("dusk.json")),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("button", { name: "Mono", pressed: true })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "GitHub", pressed: true })).toBeVisible();
     await expect(canvas.getByText(/Can't read it, line 4\./)).toHaveTextContent(
       /before "light"\.$/,
     );

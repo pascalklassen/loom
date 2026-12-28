@@ -1,5 +1,5 @@
 import { applyTheme } from "@loom/ui/lib/document-theme";
-import { loomTheme, shippedThemes } from "@loom/ui/lib/theme";
+import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
 import { pageTitle, type Page } from "@loom/contract";
 import type { PageDoc } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
@@ -86,13 +86,13 @@ export const New = meta.story({
 const fontOf = (element: HTMLElement) => getComputedStyle(element).fontFamily;
 const onEveryBlock = writingOn(plan, everyBlock);
 
-/** In Paper, whose Pages are in a serif: the title and the text, and nothing around them. */
-export const InPaper = meta.story({
+/** In a theme that names a serif for Pages: the title and the text are in it, and nothing around them. */
+export const InAThemesPageFont = meta.story({
   ...onEveryBlock,
   beforeEach: [
     onEveryBlock.beforeEach,
     () => {
-      applyTheme(shippedThemes["paper"]!);
+      applyTheme(resolveTheme({ fonts: { page: "Literata" } }));
       return () => applyTheme(loomTheme);
     },
   ],

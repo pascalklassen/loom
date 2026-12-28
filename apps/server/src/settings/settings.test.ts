@@ -24,11 +24,11 @@ test("a new database reads as the defaults", () => {
 test("an update is stored, survives reopening, and leaves other settings alone", () => {
   const store = new SettingsStore(stores.db);
   store.update({ keybindings: { "palette.toggle": ["Mod+P"] } });
-  const after = store.update({ appearance: "dark", theme: "mono" });
+  const after = store.update({ appearance: "dark", theme: "github" });
   expect(after).toEqual({
     ...defaultSettings,
     appearance: "dark",
-    theme: "mono",
+    theme: "github",
     keybindings: { "palette.toggle": ["Mod+P"] },
   });
 

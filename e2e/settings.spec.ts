@@ -95,8 +95,8 @@ test("a reload shows the chosen side and theme from the first paint, before the 
   for (const [theme, name, side, page, text] of [
     ["Loom", "Dark", "dark", "rgb(25, 25, 25)", "rgb(217, 216, 213)"],
     ["Loom", "Light", "light", "rgb(255, 255, 255)", "rgb(56, 55, 52)"],
-    ["Mono", "Light", "light", "rgb(255, 255, 255)", "rgb(42, 42, 42)"],
-    ["Mono", "Dark", "dark", "rgb(16, 16, 16)", "rgb(201, 201, 201)"],
+    ["Atom One", "Light", "light", "rgb(250, 250, 250)", "rgb(56, 58, 66)"],
+    ["Atom One", "Dark", "dark", "rgb(40, 44, 52)", "rgb(171, 178, 191)"],
   ] as const) {
     await themeChoice(ui, theme).click();
     await appearance(ui, name).click();
@@ -127,11 +127,12 @@ test("a theme of one's own: made in Settings, changed in its file, and kept when
   try {
     await openSettings(window);
     await appearance(window, "Light").click();
-    await themeChoice(window, "Paper").click();
+    await themeChoice(window, "Atom One").click();
     await window.getByRole("button", { name: "New theme" }).click();
     await expect(themeChoice(window, "My theme")).toHaveAttribute("aria-pressed", "true");
     const path = join(home, "loom", "themes", "my-theme.json");
     await expect(window.getByText(path)).toBeVisible();
+    await expect(window.getByText(/^Hard to read/)).toHaveCount(0);
 
     const theme = JSON.parse(readFileSync(path, "utf8"));
     theme.light.page = "#e0f0ff";
@@ -149,7 +150,10 @@ test("a theme of one's own: made in Settings, changed in its file, and kept when
     await tab.reload();
     await topBar(tab).waitFor();
 
-    writeFileSync(path, JSON.stringify(theme, null, 2).replace('"density": "roomy",', '"density"'));
+    writeFileSync(
+      path,
+      JSON.stringify(theme, null, 2).replace('"density": "compact",', '"density"'),
+    );
     for (const page of [window, tab]) {
       await expect(page.getByText(/Can't read my-theme\.json, line 6\./)).toBeVisible();
       await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 240, 255)");
@@ -179,7 +183,7 @@ test("the appearance, the theme, a shortcut and the Project order survive a rest
 
   await openSettings(window);
   await appearance(window, "Dark").click();
-  await themeChoice(window, "Mono").click();
+  await themeChoice(window, "GitHub").click();
   await window.getByRole("button", { name: "Change the shortcut for Go to Settings" }).click();
   await window.keyboard.press(`${mod}+Shift+S`);
   await expect(window.getByTestId("shortcut-go.settings")).toHaveText(
@@ -191,7 +195,7 @@ test("the appearance, the theme, a shortcut and the Project order survive a rest
   try {
     const again = await desktopWindow(second);
     await expect(html(again)).toHaveClass(/\bdark\b/);
-    await expect(again.locator("body")).toHaveCSS("background-color", "rgb(16, 16, 16)");
+    await expect(again.locator("body")).toHaveCSS("background-color", "rgb(33, 40, 48)");
     await expect(await treeProjects(again)).toHaveText([/^newer/, /^older/]);
     await expect.poll(() => again.evaluate("document.hasFocus()")).toBe(true);
     // The look is drawn from a local hint before the settings arrive, so the

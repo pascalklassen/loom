@@ -5,7 +5,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/jetbrains-mono";
-/* The serif of Paper's Pages. */
+/* A serif that a theme may name, for its Pages say. */
 @import "@fontsource-variable/literata";
 @import "@fontsource-variable/literata/wght-italic.css";
 @import "./tokens.css";

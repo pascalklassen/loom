@@ -1,7 +1,8 @@
 // Every file Loom writes outside SQLite goes through writeFileAtomic
-// (apps/server/src/atomic-file.ts), so a crash never leaves a torn file. This
-// flags the fs functions that write or replace a file anywhere else in the
-// server and the desktop shell. Tests may write fixtures directly.
+// (apps/server/src/atomic-file.ts; apps/desktop/src/main/atomic-file.ts in the
+// desktop shell), so a crash never leaves a torn file. This flags the fs
+// functions that write or replace a file anywhere else in the server and the
+// desktop shell. Tests may write fixtures directly.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +12,8 @@ import { repoPath, shippedSourceFiles } from "./module-specifiers.mjs";
 const scannedDirs = ["apps/server/src", "apps/desktop/src"];
 const allowed = new Set([
   "apps/server/src/atomic-file.ts",
+  // The desktop shell's own, since main can't import the server's.
+  "apps/desktop/src/main/atomic-file.ts",
   // Copies the person's own gitignored files into a new Worktree, as they are.
   "apps/server/src/worktrees/worktree-include.ts",
 ]);

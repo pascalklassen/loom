@@ -260,7 +260,7 @@ function resize(
 export const actions: readonly Action[] = [
   {
     id: "palette.toggle",
-    title: "Search places and actions",
+    title: "Search",
     group: null,
     shortcuts: everywhere("Mod+K"),
     run: () => usePaletteStore.getState().toggle(),

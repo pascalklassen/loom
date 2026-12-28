@@ -28,19 +28,28 @@ export function usePages(): Page[] | undefined {
   return useQuery(pagesQuery).data;
 }
 
-/** Makes an empty Page there and opens it. */
-export async function newPage(router: AnyRouter, place: PagePlace): Promise<void> {
+/** Pages made here with a name, until they open: their text is what comes next. */
+const named = new Set<string>();
+
+/** Whether a Page that opens was just made with a name; asked once. */
+export function wasJustNamed(pageId: string): boolean {
+  return named.delete(pageId);
+}
+
+/** Makes an empty Page there and opens it, with its title when it has one already. */
+export async function newPage(router: AnyRouter, place: PagePlace, title?: string): Promise<void> {
   const { queryClient } = router.options.context;
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions());
   let page: Page;
   try {
-    page = await making.mutate(place);
+    page = await making.mutate(title ? { ...place, title } : place);
   } catch (error) {
     toast.error(`Couldn't make the Page: ${(error as Error).message}`);
     return;
   }
   // The page looks it up in the list, which the server's word of it may not have reached.
   addMade(queryClient, pagesQuery, page);
+  if (title) named.add(page.id);
   await router.navigate(pageLink(page));
 }
 

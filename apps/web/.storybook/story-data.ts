@@ -12,8 +12,10 @@ import {
   type KeptBackup,
   type Page,
   type PagePlace,
+  type Restored,
   type Settings,
   type SettingsPatch,
+  type TrashEntry,
 } from "@loom/contract";
 import {
   hashKey,
@@ -33,6 +35,7 @@ import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { saveSettingsKey } from "../src/settings/save-settings.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
+import { trashQuery } from "../src/trash/trash-query.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
@@ -131,12 +134,88 @@ function check(
   return { id, title, status, detail, fix: null, action: null };
 }
 
+/** What the server answers a call with, for the calls stories make without answering themselves. */
+type Answer = (client: QueryClient, input: unknown) => unknown;
+
+const trashOf = (client: QueryClient) => client.getQueryData(trashQuery.queryKey) ?? [];
+
+/** By the hash of the call's mutation key. */
+const answers = new Map<string, Answer>(
+  (
+    [
+      // The workbench saves a checkout's layout after the person changes it, by a drag say.
+      [
+        orpc.layout.save.mutationKey(),
+        (_, input) => ({ checkout: (input as { checkout: CheckoutRef }).checkout }),
+      ],
+      // A setting saved (the tree's order, say) is kept, as the server keeps it.
+      [
+        saveSettingsKey,
+        (client, patch) =>
+          client.setQueryData<Settings>(settingsQuery.queryKey, (settings) =>
+            settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
+          ),
+      ],
+      [
+        orpc.page.create.mutationKey(),
+        (client, input) => {
+          const { title = "", ...place } = input as PagePlace & { title?: string };
+          const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
+          const position = positionOnTop(pagesIn(pages, place));
+          return samplePage(crypto.randomUUID(), title, 0, { ...place, position });
+        },
+      ],
+      // What these change shows before they are answered.
+      [orpc.page.move.mutationKey(), () => undefined],
+      [orpc.page.setIcon.mutationKey(), () => undefined],
+      [
+        orpc.page.remove.mutationKey(),
+        (_, input) => ({ id: (input as { pageId: string }).pageId }),
+      ],
+      [orpc.project.remove.mutationKey(), (_, input) => input],
+      // A Page's Project comes back first; a place that is gone leaves it directly in its Project.
+      [
+        orpc.trash.restore.mutationKey(),
+        (client, input): Restored => {
+          const trash = trashOf(client);
+          const entry = trash.find(({ id }) => id === (input as { id: string }).id);
+          if (!entry) throw new Error("That isn't in the Trash any more.");
+          if (entry.kind === "project") return { page: null, project: entry.project };
+          const page = entry.pages[0]!;
+          const holder = trash.find(({ id }) => id === page.projectId);
+          const known = [
+            ...(client.getQueryData<Page[]>(pagesQuery.queryKey) ?? []),
+            ...(holder?.pages ?? []),
+          ];
+          const inPlace = !page.parentId || known.some(({ id }) => id === page.parentId);
+          return {
+            page: inPlace ? page : { ...page, workspaceId: null, parentId: null },
+            project: holder?.kind === "project" ? holder.project : null,
+          };
+        },
+      ],
+      [
+        orpc.trash.deleteForGood.mutationKey(),
+        (client, input) => {
+          const { ids } = input as { ids: string[] };
+          const goes = ({ id, pages }: TrashEntry) =>
+            ids.includes(id) || ids.includes(pages[0]?.projectId ?? "");
+          return {
+            ids: trashOf(client)
+              .filter(goes)
+              .map(({ id }) => id),
+          };
+        },
+      ],
+    ] satisfies [QueryKey, Answer][]
+  ).map(([key, answer]) => [hashKey(key), answer]),
+);
+
 /**
- * Stories have no server. A story answers a call itself by giving its
- * mutation key a `mutationFn` with `setMutationDefaults`. The workbench saves a
- * checkout's layout after the person changes it (a story's drag, say), and settings when the person
- * changes one, and a Page is made, moved or given an icon; without a server those failed. Here they are answered as
- * the server answers them. Every other call still fails as it would without one.
+ * Stories have no server. A story answers a call itself (with a refusal, say) by giving
+ * its mutation key a `mutationFn` with `setMutationDefaults`. Without that the calls in
+ * `answers` are answered as the server answers them, and every other one fails as it
+ * would without one.
  */
 class StoryMutationCache extends MutationCache {
   override build<TData, TError, TVariables, TOnMutateResult>(
@@ -144,51 +223,16 @@ class StoryMutationCache extends MutationCache {
     options: MutationOptions<TData, TError, TVariables, TOnMutateResult>,
     state?: MutationState<TData, TError, TVariables, TOnMutateResult>,
   ) {
-    const key = options.mutationKey === undefined ? undefined : hashKey(options.mutationKey);
-    // A story answers a call itself (a refusal, say) by setting the mutation's defaults.
-    const story =
-      options.mutationKey === undefined
-        ? undefined
-        : client.getMutationDefaults(options.mutationKey).mutationFn;
-    if (story) {
-      return super.build(client, { ...options, mutationFn: story } as typeof options, state);
-    }
-    const savesLayout = key === hashKey(orpc.layout.save.mutationKey());
-    // A setting saved (the tree's order, say) is kept, as the server keeps it.
-    const savesSettings = key === hashKey(saveSettingsKey);
-    // What a Page's move or its icon changes shows before it is answered.
-    const changesPage =
-      key === hashKey(orpc.page.move.mutationKey()) ||
-      key === hashKey(orpc.page.setIcon.mutationKey());
-    const makesPage = key === hashKey(orpc.page.create.mutationKey());
-    const answered: typeof options = makesPage
-      ? {
-          ...options,
-          mutationFn: async (input) => {
-            const place = input as PagePlace;
-            const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
-            const position = positionOnTop(pagesIn(pages, place));
-            return samplePage(crypto.randomUUID(), "", 0, { ...place, position }) as TData;
-          },
-        }
-      : changesPage
-        ? { ...options, mutationFn: async () => undefined as TData }
-        : savesLayout
-          ? {
-              ...options,
-              mutationFn: async (input) =>
-                ({ checkout: (input as { checkout: CheckoutRef }).checkout }) as TData,
-            }
-          : savesSettings
-            ? {
-                ...options,
-                mutationFn: async (patch) =>
-                  client.setQueryData<Settings>(settingsQuery.queryKey, (settings) =>
-                    settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
-                  ) as TData,
-              }
-            : options;
-    return super.build(client, answered, state);
+    const key = options.mutationKey;
+    const answer = key && answers.get(hashKey(key));
+    const mutationFn =
+      (key && client.getMutationDefaults(key).mutationFn) ??
+      (answer && (async (input: unknown) => answer(client, input)));
+    return super.build(
+      client,
+      mutationFn ? ({ ...options, mutationFn } as typeof options) : options,
+      state,
+    );
   }
 }
 
@@ -202,6 +246,7 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(pagesQuery.queryKey, []);
+  queryClient.setQueryData(trashQuery.queryKey, []);
   queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);
   queryClient.setQueryData(orpc.backup.list.queryKey(), {
     backups: sampleKeptBackups,

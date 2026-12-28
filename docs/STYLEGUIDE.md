@@ -147,6 +147,10 @@ Every action has a quiet way back:
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
   Save, Don't save or Cancel; Cancel is the default.
+- Deleting a Page is immediate and a toast offers Undo; so is removing a Project,
+  which asks first only to say what goes along when it holds Pages. Neither is
+  red: what is deleted is in the Trash. Only what leaves the Trash for good asks
+  and is `destructive`, and it says that backups keep it for up to 12 months.
 - What can be hidden comes back where it went: the button that hides the
   sidebar, or Code's right sidebar, shows it again.
 
@@ -197,8 +201,9 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
 - The sidebar holds, from the top: "Loom" and New, Search, Home, the Inbox with
-  its count, Favourites, Projects, and Settings at the bottom. Favourites and
-  Projects scroll; a hairline over Settings says that more is below. Favourites
+  its count, Favourites, Projects, and the Trash and Settings at the bottom.
+  Favourites and Projects scroll; a hairline over the Trash says that more is
+  below. Favourites
   isn't there while nothing is one.
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its
@@ -286,6 +291,23 @@ status on top. Its further chats are pages of their own, without the bar.
 - Closing is in "…" at the top bar's end, and asks first. Landing and closing
   are dialogs of the page: ask for one from anywhere with `askForDialog`.
 - Once it is over, a note on how it ended takes the message box's place.
+
+## Search
+
+`apps/web/src/palette`: one box and one list (`CommandPalette`), with no
+headings and no filters.
+
+- A line has an icon, the name, and at its end in secondary text the Project,
+  then "Closed" for what a closed Workspace holds. A match in the text adds a
+  second line with the words around it; what matched is marked (`Marked`).
+- What was found comes first, commands below it after a hairline. A command that
+  can't run now stays in the list and says why.
+- What the Trash holds is one quiet last line, "2 more in the Trash", which opens
+  the Trash with only those and the way to the rest.
+- A match in the text opens the page there. It is marked with the `found`
+  highlight (`markPassage`), which goes at the first click or key. It takes no
+  hue, as nothing that is only chosen does.
+- On a phone it fills the screen, and Cancel stands beside the box.
 
 ## A Page
 

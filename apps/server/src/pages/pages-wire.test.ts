@@ -92,6 +92,16 @@ test("a Page is made empty in a Project or a Workspace, and every window's list 
   expect(await textOf(here, plan.id)).toBe("");
 });
 
+test("a Page can be made with its title", async () => {
+  const { client } = await connect();
+  const { id: projectId } = await client.project.add({ name: "Named" });
+  const place = { projectId, workspaceId: null, parentId: null };
+  expect(await client.page.create({ ...place, title: "Compost" })).toMatchObject({
+    ...place,
+    title: "Compost",
+  });
+});
+
 test("a Page needs a place that is there", async () => {
   const { client } = await connect();
   const { id: projectId } = await client.project.add({ name: "Somewhere" });
@@ -294,7 +304,7 @@ test("a removed Project's Pages come back with it, and aren't another's of that 
   await client.project.remove({ id: page.projectId });
   const other = await client.project.add({ name: "Attic" });
   expect(other.id).not.toBe(page.projectId);
-  await client.project.add({ id: page.projectId, name: "Attic" });
+  await client.trash.restore({ id: page.projectId });
   expect(await textOf(connected, page.id)).toBe("Boxes");
 });
 

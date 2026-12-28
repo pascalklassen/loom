@@ -1,0 +1,52 @@
+// Search: everything in Loom by name and by text, in one list, the best match
+// first. What matches is said in search-match.ts, the order in search-order.ts.
+// Files and commands aren't the server's to find: a window adds them.
+
+import { z } from "zod";
+import { defineContract, procedure } from "./procedure.ts";
+import { projectId } from "./project.ts";
+
+export const searchInput = z.object({
+  /** As typed. */
+  text: z.string().max(500),
+  /** The Project the person is in: its matches come before their equals. */
+  projectId: projectId.nullable(),
+  /** What this device opened last, the newest first, each as `<kind>:<id>`. */
+  recent: z.array(z.string().max(100)).max(50),
+  /** How many of the results the window has already. */
+  after: z.int().nonnegative().default(0),
+});
+export type SearchInput = z.input<typeof searchInput>;
+
+/** How many results come at once. */
+export const resultsAtOnce = 20;
+
+/** A thing Search found. Its name, its icon and where it is, a window knows from its lists. */
+export const searchResult = z.object({
+  /** A Workspace stands for its current chat too. */
+  kind: z.enum(["project", "workspace", "page", "chat"]),
+  id: z.string(),
+  /** What matched: its name, its name but for a slip, or its text. */
+  by: z.enum(["name", "typo", "text"]),
+  /** For a match in the text, the words around it. */
+  passage: z.string().nullable(),
+  /** Its Workspace is closed. */
+  closed: z.boolean(),
+});
+export type SearchResult = z.infer<typeof searchResult>;
+
+export const searchResults = z.object({
+  results: z.array(searchResult),
+  /** Whether there are any after these. */
+  more: z.boolean(),
+  /** The entries of the Trash that hold a match, each by its id. */
+  inTrash: z.array(z.string()),
+});
+export type SearchResults = z.infer<typeof searchResults>;
+
+export const searchContract = defineContract({
+  /** What holds every word of the text, best first. Commands' output isn't looked through. */
+  find: procedure({ permission: "read", callers: ["person"] })
+    .input(searchInput)
+    .output(searchResults),
+});

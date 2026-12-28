@@ -96,6 +96,18 @@ export function Tree({
   const held = shown.some((node) => node.key === current) ? current : null;
   const stop = held ?? marked ?? shown[0]?.key ?? null;
 
+  // A row that goes while it has the focus, itself or in its menu, hands it to the one in its place.
+  const focused = useRef<string | null>(null);
+  const before = useRef(shown);
+  useLayoutEffect(() => {
+    const at = before.current.findIndex(({ key }) => key === focused.current);
+    before.current = shown;
+    if (at === -1 || shown.some(({ key }) => key === focused.current)) return;
+    focused.current = null;
+    const next = shown[Math.min(at, shown.length - 1)]?.key;
+    if (next) rowIn(list.current, next)?.focus();
+  });
+
   // For the actions that move the row with the focus.
   useLayoutEffect(() => {
     useTreeStore
@@ -111,9 +123,7 @@ export function Tree({
     useTreeStore.getState().setCurrent(label, marked);
     const pressed = document.activeElement?.closest("[data-tree]");
     if (pressed && pressed !== list.current) return;
-    list.current
-      ?.querySelector(`[data-tree-item="${CSS.escape(marked)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    rowIn(list.current, marked)?.scrollIntoView({ block: "nearest" });
   }, [label, marked]);
 
   return (
@@ -126,6 +136,8 @@ export function Tree({
       onKeyDown={(event) =>
         onTreeKeyDown(event, { setUnfolded: (key, to) => setUnfolded([key], to) })
       }
+      onFocusCapture={() => (focused.current = null)}
+      onBlur={() => (focused.current = null)}
       onFocus={(event) => {
         const key = (event.target as HTMLElement).dataset["treeItem"];
         if (key) useTreeStore.getState().setCurrent(label, key);
@@ -145,11 +157,16 @@ export function Tree({
           top={trail[0]}
           stop={stop}
           moveKeys={moveKeys}
+          // The innermost row hears of it first; those it is in, after it.
+          onFocused={(key) => (focused.current ??= key)}
         />
       ))}
     </ul>
   );
 }
+
+const rowIn = (list: HTMLElement | null, key: string) =>
+  list?.querySelector<HTMLElement>(`[data-tree-item="${CSS.escape(key)}"]`);
 
 /** Every row that shows, from the top. */
 function rowsOf(nodes: readonly TreeNode[], isUnfolded: (node: TreeNode) => boolean): TreeNode[] {
@@ -172,6 +189,8 @@ interface RowProps {
   stop: string | null;
   /** The shortcuts that move a row, for its menu. */
   moveKeys: { up: string | null; down: string | null; to: string | null };
+  /** Hears that a row, or a menu of its, has the focus. */
+  onFocused: (key: string) => void;
 }
 
 function Row({ node, ...tree }: RowProps) {
@@ -223,7 +242,7 @@ function Row({ node, ...tree }: RowProps) {
   ];
 
   return (
-    <li className="relative" {...drag.target}>
+    <li className="relative" onFocus={() => tree.onFocused(key)} {...drag.target}>
       {drag.spot && drag.spot !== "into" && <DropLine edge={drag.spot} />}
       <TreeContextMenu items={menu} label={`${title} actions`}>
         <div

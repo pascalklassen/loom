@@ -147,6 +147,13 @@
   --text-code: 0.9em;
 }
 
+/* What a search led to, on the page it opened (apps/web/src/palette/found-marks.ts). */
+::highlight(found) {
+  background-color: var(--chosen);
+  color: var(--strong);
+  text-decoration: underline 2px var(--strong);
+}
+
 /*
  * A chosen row: its fill, its strong text, and its captions a step up, since
  * secondary text on that fill would miss WCAG AA.

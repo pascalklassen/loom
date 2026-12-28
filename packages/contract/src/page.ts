@@ -124,14 +124,15 @@ export const pageWriteInput = z.object({
   steps: z.array(pageStep).min(1),
 });
 
-export const pageUpdateInput = z.object({
-  pageId,
-  client: pageClient,
-  title: z
-    .string()
-    .max(maxPageTitle)
-    .regex(/^[^\n\r]*$/, { error: "A title is one line" }),
-});
+const typedTitle = z
+  .string()
+  .max(maxPageTitle)
+  .regex(/^[^\n\r]*$/, { error: "A title is one line" });
+
+export const pageUpdateInput = z.object({ pageId, client: pageClient, title: typedTitle });
+
+/** A place for a new Page, and its title when it has one already. */
+export const pageCreateInput = pagePlace.extend({ title: typedTitle.optional() });
 
 /** Where a move leads: into a place, on top of what is there, or just beside another Page. */
 export const pageTarget = z.union([
@@ -141,11 +142,11 @@ export const pageTarget = z.union([
 export type PageTarget = z.infer<typeof pageTarget>;
 
 export const pageContract = defineContract({
-  /** Every Page, kept live, without its text. */
+  /** Every Page but those in the Trash, kept live, without its text. */
   list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(page)),
   /** Makes an empty Page, on top of what is there. */
   create: procedure({ permission: "operate", callers: ["person"] })
-    .input(pagePlace)
+    .input(pageCreateInput)
     .output(page),
   /** One Page's text and title, then each change to it as it is made. */
   subscribe: procedure({ permission: "read", callers: ["person"] })
@@ -175,4 +176,8 @@ export const pageContract = defineContract({
   move: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId, to: pageTarget }))
     .output(page),
+  /** Puts it into the Trash, with everything inside it (`trash.restore` takes it out). */
+  remove: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(z.object({ id: pageId })),
 });

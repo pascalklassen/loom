@@ -7,23 +7,35 @@ import { PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
+import { step } from "../shell/trail.ts";
+import { InTheTrash } from "../trash/in-the-trash.tsx";
+import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
-import { movePageTo, usePages } from "./pages-query.ts";
+import { movePageTo, usePages, wasJustNamed } from "./pages-query.ts";
 
 export function OpenPage({ pageId }: { pageId: string }) {
   const projects = useProjects();
   const pages = usePages();
+  const trash = useTrash();
   const page = pages?.find(({ id }) => id === pageId);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (page && !wasOpen) setWasOpen(true);
   if (!projects || !pages) return <Note busy>Loading the Page…</Note>;
+  if (!page) {
+    if (!trash) return <Note busy>Loading the Page…</Note>;
+    const entry = entryOfPage(trash, pageId);
+    if (entry) return <InTheTrash entry={entry} pageId={pageId} wasOpen={wasOpen} />;
+  }
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <Gone note="This Page is no longer in Loom." />;
   }
@@ -71,6 +83,15 @@ function Writing({ page }: { page: Page }) {
   useEffect(() => {
     if (isNew) titleField.current?.focus();
   }, [isNew]);
+  // One made with a name, at its text.
+  const opened = copy !== null;
+  useEffect(() => {
+    if (opened && wasJustNamed(page.id)) text.current?.enter();
+  }, [opened, page.id]);
+
+  const article = useRef<HTMLElement>(null);
+  const drawn = useCallback(() => article.current?.querySelector(".page-text") ?? null, []);
+  useShownPassage(step.page(page.id), opened, drawn);
 
   const toTitle = useCallback(() => {
     const field = titleField.current;
@@ -80,6 +101,7 @@ function Writing({ page }: { page: Page }) {
 
   return (
     <article
+      ref={article}
       aria-busy={copy === null && stopped === null}
       className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10"
     >

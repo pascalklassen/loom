@@ -79,15 +79,17 @@ test("one repository can't be added twice, and same-named ones get distinct ids"
   expect(other.id).toBe("twin-2");
 });
 
-test("removing forgets the Project and leaves its files", async () => {
+const deletion = { by: { kind: "person" }, at: 1000 } as const;
+
+test("removing takes the Project away and leaves its files", async () => {
   const path = await repo();
   const added = await projects.add({ path: path });
-  projects.remove(added.id);
+  projects.remove(added.id, deletion)();
   expect(projects.list()).toEqual([]);
   expect(
     (await runGit(["rev-parse", "--show-toplevel"], { cwd: path, kind: "read" })).stdout,
   ).toBeTruthy();
-  expect(() => projects.remove(added.id)).toThrow(/There's no Project/);
+  expect(() => projects.remove(added.id, deletion)).toThrow(/There's no Project/);
 });
 
 test("the live list sends a snapshot, then each add and remove", async () => {
@@ -99,7 +101,7 @@ test("the live list sends a snapshot, then each add and remove", async () => {
     seq: 1,
     data: { type: "upsert", item: added },
   });
-  projects.remove(added.id);
+  projects.remove(added.id, deletion)();
   expect((await events.next()).value).toMatchObject({
     type: "delta",
     seq: 2,

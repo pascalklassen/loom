@@ -104,7 +104,7 @@ function LostConnection() {
 
 /**
  * Makes what shows a favourite, or no longer one; not on a page of Loom's own,
- * nor where nothing is.
+ * nor where nothing is, or only something in the Trash.
  */
 function FavouriteStar() {
   const place = useTrail().at(-1) ?? "";

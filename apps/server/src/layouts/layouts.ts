@@ -3,7 +3,7 @@
 // reads a layout when it opens a checkout, so no stream is needed.
 
 import { workbenchLayout, type CheckoutRef, type WorkbenchLayout } from "@loom/contract";
-import type { Database } from "../db/database.ts";
+import type { Database, WriteTransaction } from "../db/database.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 
 export interface LayoutsOptions {
@@ -47,6 +47,15 @@ export class Layouts {
         JSON.stringify(layout),
         this.#now(),
       ),
+    );
+  }
+
+  /** Deletes the layouts of a Project and of its Workspaces, while those still have rows. */
+  forgetProject(tx: WriteTransaction, projectId: string): void {
+    tx.run("DELETE FROM project_layouts WHERE project_id = ?", projectId);
+    tx.run(
+      "DELETE FROM workspace_layouts WHERE workspace_id IN (SELECT id FROM workspaces WHERE project_id = ?)",
+      projectId,
     );
   }
 

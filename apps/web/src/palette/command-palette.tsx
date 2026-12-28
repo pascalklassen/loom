@@ -1,279 +1,395 @@
-// Mod+K (Relay's palette): every place, the files and changes of the checkout
-// the person is in, and every command, searchable.
+// Search (Mod+K): one box over everything in Loom, by name and by text, and the
+// commands below (https://github.com/pascalklassen/loom/issues/40). Before
+// anything is typed it lists what was opened last, so Mod+K, Enter goes back.
 
-import { hasRepository, itemReference } from "@loom/contract";
-import { Kbd } from "@loom/ui/components/kbd";
+import { marksIn, searchWords, type SearchResult } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
 import {
   Command,
   CommandDialog,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
   CommandShortcut,
 } from "@loom/ui/components/command";
-import { useParams, useRouter } from "@tanstack/react-router";
+import { Kbd } from "@loom/ui/components/kbd";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { type Action, actionById, actionGroups, actions } from "../keyboard/actions.ts";
+import { useRouter } from "@tanstack/react-router";
+import { FileCode, FilePlus, SquareChevronRight, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
-import type { Keybindings } from "../keyboard/keyboard-router.ts";
-import { useSessions } from "../chats/sessions-query.ts";
-import { checkoutOf, useFileTree } from "../files/files-query.ts";
-import { sidePaths, useCheckoutReadable, useReadableGitStatus } from "../git/git-query.ts";
+import { Marked } from "../marked.tsx";
+import { newPage } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
-import { projectHere } from "../shell/here.ts";
-import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
-import { Emoji } from "../pages/page-icon.tsx";
-import { usePages } from "../pages/pages-query.ts";
-import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { pagePlaceHere } from "../shell/here.ts";
+import { trashLink } from "../shell/links.ts";
+import { useRecent } from "../shell/recent-things.ts";
+import { titleAlone, useThings, type Thing } from "../shell/things.tsx";
+import { step, useTrail } from "../shell/trail.ts";
 import { openTab } from "../workbench/open-tab.ts";
-import { fileTabOf, panelId, panelTitle } from "../workbench/panel-kinds.ts";
-import type { WorkbenchPlace } from "../workbench/place.ts";
+import { fileTabOf, panelId } from "../workbench/panel-kinds.ts";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { findCommands } from "./commands.ts";
+import { useFound, type Found } from "./found.ts";
 import { usePaletteStore } from "./palette-store.ts";
-import { allPlaces } from "./places.ts";
+import { showPassage } from "./passage-to-show.ts";
 
-/** How many files a search lists at most; typing more narrows them. */
-export const filesShown = 50;
+/** How many of the things opened last it lists. */
+const lastOpened = 8;
+/** How many results show at first, and how many more on scrolling. */
+const atOnce = 20;
 
 export function CommandPalette() {
   const open = usePaletteStore((state) => state.open);
   const setOpen = usePaletteStore((state) => state.setOpen);
-  const router = useRouter();
-  const projects = useProjects() ?? [];
-  const sessions = useSessions() ?? [];
-  const workspaces = useQuery(workspacesQuery).data ?? [];
-  const pages = usePages() ?? [];
-  const keybindings = useSettings()?.keybindings ?? noOverrides;
-  const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
-  const projectAt = projects.find(({ id }) => id === params.projectId);
-  const here: WorkbenchPlace = {
-    // A Project without a repository has no files to list.
-    projectId: projectAt && !hasRepository(projectAt) ? null : (params.projectId ?? null),
-    workspaceId: params.workspaceId ?? null,
-  };
-  const [search, setSearch] = useState("");
-  // What the person chose, run once the palette has closed and focus is back,
+  // What the person chose, run once the box has closed and focus is back,
   // so an action that moves focus (into a group, a dialog) keeps it there.
   const chosen = useRef<(() => void) | null>(null);
-
-  const choose = (run: () => void) => {
-    chosen.current = run;
-    setOpen(false);
-  };
-
-  const available = (action: Action) =>
-    open && (action.available ? action.available({ router }) : true);
-
   return (
     <CommandDialog
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setSearch("");
-      }}
+      onOpenChange={setOpen}
       onCloseAutoFocus={() => {
         const run = chosen.current;
         chosen.current = null;
-        setSearch("");
         // After the dialog has put focus back where it was.
         if (run) queueMicrotask(run);
       }}
-      title="Search places and actions"
-      description="Type to filter; Enter goes there or runs it."
+      title="Search"
+      description="Type to find something; Enter opens it."
+      phone="fills"
+      className="sm:max-w-xl"
     >
-      <Command>
-        <CommandInput
-          placeholder="Search places, files and actions"
-          value={search}
-          onValueChange={setSearch}
-        />
-        <CommandList>
-          <CommandEmpty>Nothing matches.</CommandEmpty>
-          <CommandGroup heading="Places">
-            {allPlaces({ projects, sessions, workspaces, pages }).map((place) => (
-              <CommandItem
-                key={place.id}
-                value={place.id}
-                keywords={[place.title, place.detail ?? "", ...(place.keywords ?? [])]}
-                onSelect={() => choose(() => void router.navigate(place.link))}
-              >
-                {place.emoji && <Emoji>{place.emoji}</Emoji>}
-                <span>{place.title}</span>
-                {place.detail && (
-                  <span className="text-row text-muted-foreground">{place.detail}</span>
-                )}
-                {place.shortcutOf && (
-                  <Shortcut actionId={place.shortcutOf} overrides={keybindings} />
-                )}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-          {/* `#123` or an issue's or PR's URL: a Workspace can be made from it. */}
-          {open && namesAnItem(search.trim()) && projectHere(router) && (
-            <CommandGroup heading="Workspaces">
-              <CommandItem
-                value={`New Workspace from ${search.trim()}`}
-                keywords={[search.trim()]}
-                onSelect={() =>
-                  choose(() => {
-                    // The draft of the Project New Workspace opens in, then New Workspace itself.
-                    const projectId = projectHere(router)!;
-                    useNewWorkspaceStore
-                      .getState()
-                      .update(projectId, { tab: "anything", query: search.trim(), picked: null });
-                    actionById("workspace.new")?.run({ router });
-                  })
-                }
-              >
-                <span className="truncate">New Workspace from {search.trim()}</span>
-              </CommandItem>
-            </CommandGroup>
-          )}
-          {/* A checkout's files are many: they're listed once the person types. */}
-          {open && search.trim() !== "" && (
-            <CheckoutEntries
-              place={here}
-              search={search.trim()}
-              onOpen={(tab) => choose(() => openTab(router, tab))}
-            />
-          )}
-          {actionGroups.map((group) => {
-            const shown = actions.filter((action) => action.group === group && available(action));
-            if (shown.length === 0) return null;
-            return (
-              <CommandGroup key={group} heading={group}>
-                {shown.map((action) => {
-                  const withheld = action.withheld?.({ router }) ?? null;
-                  return (
-                    <CommandItem
-                      key={action.id}
-                      value={action.id}
-                      keywords={[action.title, ...(action.keywords ?? [])]}
-                      disabled={withheld !== null}
-                      onSelect={() => choose(() => action.run({ router }))}
-                    >
-                      <span>{action.title}</span>
-                      {withheld && (
-                        <span className="truncate text-row text-muted-foreground">{withheld}</span>
-                      )}
-                      <Shortcut actionId={action.id} overrides={keybindings} />
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            );
-          })}
-        </CommandList>
-      </Command>
+      <Search
+        choose={(run) => {
+          chosen.current = run;
+          setOpen(false);
+        }}
+        close={() => setOpen(false)}
+      />
     </CommandDialog>
   );
 }
 
-const noOverrides: Keybindings = {};
-
-/** Whether the search names a GitHub issue or PR: `#123`, or its URL; a bare number may be a file's. */
-function namesAnItem(search: string): boolean {
-  return itemReference(search) !== null && !/^\d+$/.test(search);
+/** One line of the list, whatever it leads to. */
+interface Row {
+  key: string;
+  icon: ReactNode;
+  title: string;
+  /** In grey at its end: the Project it is in. */
+  where?: string;
+  /** Its Workspace is closed, or it is one that is. */
+  closed?: boolean;
+  /** For a match in the text, the words around it. */
+  passage?: string | null;
+  /** It isn't something found, so what was typed isn't marked in it. */
+  said?: boolean;
+  /** It stands back behind what was found. */
+  quiet?: boolean;
+  /** Why it can't be chosen now. */
+  withheld?: string | null | undefined;
+  /** An action whose shortcut does the same. */
+  shortcutOf?: string | undefined;
+  run: () => void;
 }
 
-/**
- * The files of the checkout the person is in that match the search (its
- * letters in order, as the palette matches), and the changes of a
- * Workspace's files, each opening its tab.
- */
-function CheckoutEntries({
-  place,
-  search,
-  onOpen,
-}: {
-  place: WorkbenchPlace;
-  search: string;
-  onOpen: (tab: string) => void;
-}) {
-  const checkout = checkoutOf(place);
-  // A Workspace's files are read once its Worktree can be; a Project's always.
-  const readable = useCheckoutReadable(place.workspaceId);
-  const paths = useFileTree(place.workspaceId && !readable ? null : checkout).data?.paths ?? [];
-  const status = useReadableGitStatus(place.workspaceId).data;
-  if (!checkout) return null;
-  const matches = inOrder(search);
-  const files = paths.filter(matches).slice(0, filesShown);
-  const changed = [
-    ...new Set([...sidePaths(status, "unstaged"), ...sidePaths(status, "staged")]),
-  ].filter(matches);
+/** The box and its list. It is there only while it is open, so closing forgets what was typed. */
+function Search({ choose, close }: { choose: (run: () => void) => void; close: () => void }) {
+  const router = useRouter();
+  const [typed, setTyped] = useState("");
+  const [shown, setShown] = useState(atOnce);
+  const current = useTrail().at(-1);
+  const recent = useRecent((state) => state.keys);
+  const projects = useProjects() ?? [];
+  const place = pagePlaceHere(router);
+  const inProject = useProjectHere();
+  // As it was when the box opened: the list doesn't turn round under the person.
+  const [from] = useState({ projectId: inProject, recent });
+  const typedNow = typed.trim();
+  const { found, inTrash, settled, failure, more } = useFound(typedNow, from);
+  const rowOf = useRows();
+
+  // The lines stay as they are until all of them answer what is typed, so none
+  // moves away under the pointer.
+  const [text, setText] = useState("");
+  if (settled && text !== typedNow) {
+    setText(typedNow);
+    setShown(atOnce);
+  }
+  const words = searchWords(text);
+  const commands =
+    text === ""
+      ? []
+      : findCommands(text, words, { router }, { projects }).map(
+          ({ id, title, detail, ...rest }): Row => ({
+            key: `command:${id}`,
+            icon: <SquareChevronRight aria-hidden />,
+            title,
+            ...(detail ? { where: detail } : {}),
+            ...rest,
+          }),
+        );
+  const results =
+    text === ""
+      ? rowOf.opened(recent.filter((key) => key !== current))
+      : found.flatMap((each) => rowOf.found(each, text) ?? []);
+  const nothing = text !== "" && results.length === 0 && commands.length === 0;
+  const project = projects.find(({ id }) => id === place?.projectId);
+  const offered: Row[] =
+    nothing && project && !failure
+      ? [
+          {
+            key: "new-page",
+            icon: <FilePlus aria-hidden />,
+            title: `New Page “${text}”`,
+            where: project.name,
+            said: true,
+            run: () =>
+              void newPage(
+                router,
+                { projectId: project.id, workspaceId: null, parentId: null },
+                text,
+              ),
+          },
+        ]
+      : [];
+  const trash: Row[] =
+    text !== "" && inTrash > 0
+      ? [
+          {
+            key: "trash",
+            icon: <Trash2 aria-hidden />,
+            title: `${inTrash} ${results.length > 0 ? "more " : ""}in the Trash`,
+            said: true,
+            quiet: true,
+            run: () => void router.navigate({ ...trashLink, search: { find: text } }),
+          },
+        ]
+      : [];
+  const visible = results.slice(0, shown);
+  const rows = [...visible, ...commands, ...offered, ...trash];
+  const moreToCome = results.length > shown || more !== undefined;
+  const showMore = () => {
+    if (results.length < shown + atOnce) more?.();
+    setShown((count) => (count <= results.length ? count + atOnce : count));
+  };
+
+  const [picked, pick] = usePicked(rows, text);
+  // Enter before the answer is there takes what the answer puts first.
+  const [enterFor, setEnterFor] = useState<string | null>(null);
+  const first = rows.find(({ withheld }) => !withheld);
+  useEffect(() => {
+    if (enterFor === null || !settled) return;
+    setEnterFor(null);
+    if (enterFor === typedNow && first) choose(first.run);
+  }, [enterFor, settled, typedNow, first, choose]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Enter" || settled || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    setEnterFor(typedNow);
+  };
+
+  const line = (row: Row) => (
+    <ResultRow
+      key={row.key}
+      row={row}
+      words={row.said ? [] : words}
+      onChoose={() => choose(row.run)}
+    />
+  );
   return (
-    <>
-      {files.length > 0 && (
-        <CommandGroup heading="Files">
-          {files.map((path) => {
-            const tab = panelId(fileTabOf(path));
-            return (
-              <CommandItem key={tab} value={tab} keywords={[path]} onSelect={() => onOpen(tab)}>
-                <span>{basename(path)}</span>
-                {path.includes("/") && (
-                  <span className="truncate text-row text-muted-foreground">{folderOf(path)}</span>
-                )}
-              </CommandItem>
-            );
-          })}
-        </CommandGroup>
+    <Command
+      label="Search"
+      shouldFilter={false}
+      loop
+      value={picked}
+      onValueChange={pick}
+      onKeyDown={onKeyDown}
+    >
+      <div className="flex items-center">
+        <div className="min-w-0 flex-1">
+          <CommandInput placeholder="Search everything" value={typed} onValueChange={setTyped} />
+        </div>
+        {/* Nothing is left beside the box to tap there. */}
+        <Button variant="ghost" size="sm" className="mt-1 md:hidden" onClick={close}>
+          Cancel
+        </Button>
+      </div>
+      {failure && <Said>Couldn't search: {failure.message}</Said>}
+      {nothing && !failure && <Said>Nothing found for “{text}”.</Said>}
+      {text === "" && results.length === 0 && (
+        <Said>Finds Projects, Workspaces, Pages, chats, files and commands.</Said>
       )}
-      {changed.length > 0 && (
-        <CommandGroup heading="Changes">
-          {changed.map((path) => {
-            const params = { kind: "diff", path } as const;
-            const tab = panelId(params);
-            return (
-              <CommandItem
-                key={tab}
-                value={tab}
-                keywords={[path, "diff", "review", "changes"]}
-                onSelect={() => onOpen(tab)}
-              >
-                <span>{panelTitle(params)}</span>
-                {path.includes("/") && (
-                  <span className="truncate text-row text-muted-foreground">{folderOf(path)}</span>
-                )}
-              </CommandItem>
-            );
-          })}
+      <CommandList
+        label={text === "" ? "Opened last" : "Results"}
+        aria-busy={!settled}
+        className="max-md:max-h-none max-md:flex-1"
+      >
+        <CommandGroup>
+          {visible.map(line)}
+          {moreToCome && <MoreToCome key={shown + found.length} show={showMore} />}
+          {visible.length > 0 && commands.length > 0 && (
+            <CommandSeparator alwaysRender aria-hidden className="my-1" />
+          )}
+          {commands.map(line)}
+          {offered.map(line)}
+          {trash.map(line)}
         </CommandGroup>
-      )}
-    </>
+      </CommandList>
+    </Command>
   );
 }
 
-/** Whether a path holds the search's letters in order, ignoring case and spaces. */
-function inOrder(search: string): (path: string) => boolean {
-  const letters = search.toLowerCase().replaceAll(/\s+/g, "");
-  return (path) => {
-    const text = path.toLowerCase();
-    let at = 0;
-    for (const letter of letters) {
-      at = text.indexOf(letter, at);
-      if (at === -1) return false;
-      at += 1;
-    }
-    return true;
+function Said({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="px-3 py-3 text-row text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
+/** The Project the person is in; not one they aren't in, which `pagePlaceHere` may name. */
+function useProjectHere(): string | null {
+  const trail = useTrail();
+  const at = trail.find((key) => key.startsWith(step.project("")));
+  return at?.slice(step.project("").length) ?? null;
+}
+
+/** Makes lines of what was opened and what was found; none of what this window doesn't know, or no more. */
+function useRows() {
+  const router = useRouter();
+  const thingAt = useThings();
+  const workspaces = useQuery(workspacesQuery).data ?? [];
+  const lineOf = (thing: Thing, closed: boolean): Row => ({
+    key: thing.key,
+    icon: thing.icon,
+    title: titleAlone(thing),
+    where: thing.within[0] ?? "Project",
+    closed,
+    run: () => void router.navigate(thing.link),
+  });
+  /** What holds the text a result matched by: a Workspace's is its chat. */
+  const textOf = ({ kind, id }: SearchResult) =>
+    kind === "workspace"
+      ? step.chat(workspaces.find((each) => each.id === id)?.sessionId ?? "")
+      : `${kind}:${id}`;
+  return {
+    opened: (keys: readonly string[]): Row[] =>
+      keys
+        .flatMap((key) => {
+          const thing = thingAt(key);
+          return thing ? [lineOf(thing, false)] : [];
+        })
+        .slice(0, lastOpened),
+    found: (each: Found, text: string): Row | undefined => {
+      if (each.kind === "file") {
+        const { path } = each;
+        const slash = path.lastIndexOf("/");
+        return {
+          key: `file:${path}`,
+          icon: <FileCode aria-hidden />,
+          title: path.slice(slash + 1),
+          ...(slash === -1 ? {} : { where: path.slice(0, slash) }),
+          run: () => openTab(router, panelId(fileTabOf(path))),
+        };
+      }
+      const { result } = each;
+      const thing = thingAt(`${result.kind}:${result.id}`);
+      if (!thing) return undefined;
+      const line = lineOf(thing, result.closed);
+      if (result.by !== "text") return line;
+      return {
+        ...line,
+        passage: result.passage,
+        run: () => {
+          showPassage(textOf(result), text);
+          line.run();
+        },
+      };
+    },
   };
 }
 
-function basename(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1);
+/**
+ * The line that is picked: the first one of each new answer, until the person
+ * moves on from there. `answered` is the text the lines answer.
+ */
+function usePicked(rows: readonly Row[], answered: string) {
+  const [picked, setPicked] = useState<{ key: string; by: string } | null>(null);
+  const stands = picked && picked.by === answered && rows.some(({ key }) => key === picked.key);
+  const first = rows.find(({ withheld }) => !withheld)?.key ?? "";
+  return [stands ? picked.key : first, (key: string) => setPicked({ key, by: answered })] as const;
 }
 
-function folderOf(path: string): string {
-  return path.slice(0, path.lastIndexOf("/"));
+function ResultRow({
+  row: { key, icon, title, where, closed, quiet, passage, withheld, shortcutOf },
+  words,
+  onChoose,
+}: {
+  row: Row;
+  words: readonly string[];
+  onChoose: () => void;
+}) {
+  const overrides = useSettings()?.keybindings;
+  const shortcut = shortcutOf && shortcutLabel(shortcutOf, overrides);
+  return (
+    <CommandItem value={key} disabled={Boolean(withheld)} onSelect={onChoose}>
+      <span
+        className={cn(
+          "flex size-4 shrink-0 items-center justify-center",
+          passage && "mt-0.5 self-start",
+        )}
+      >
+        {icon}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className={cn("min-w-0 truncate", quiet && "text-muted-foreground")}>
+            <Marked text={title} marks={marksIn(title, words, { typos: true })} />
+          </span>
+          {withheld && (
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{withheld}</span>
+          )}
+          {/* Also without words: it keeps the kit's check mark away. */}
+          <CommandShortcut className="max-w-2/5 min-w-0 shrink-0">
+            <span className="flex items-center gap-1.5">
+              {where && <span className="truncate">{where}</span>}
+              {closed && <span className="shrink-0">· Closed</span>}
+              {shortcut && <Kbd>{shortcut}</Kbd>}
+            </span>
+          </CommandShortcut>
+        </span>
+        {passage && (
+          <span className="truncate text-muted-foreground">
+            <Marked text={passage} marks={marksIn(passage, words)} />
+          </span>
+        )}
+      </span>
+    </CommandItem>
+  );
 }
 
-function Shortcut({ actionId, overrides }: { actionId: string; overrides: Keybindings }) {
-  const label = shortcutLabel(actionId, overrides);
-  return label ? (
-    <CommandShortcut>
-      <Kbd>{label}</Kbd>
-    </CommandShortcut>
-  ) : null;
+/** At the end of the results so far: brings more as soon as it is nearly in sight. */
+function MoreToCome({ show }: { show: () => void }) {
+  const end = useRef<HTMLDivElement>(null);
+  const latest = useRef(show);
+  useEffect(() => {
+    latest.current = show;
+  });
+  useEffect(() => {
+    if (!end.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) latest.current();
+      },
+      { root: end.current.closest("[cmdk-list]"), rootMargin: "200px" },
+    );
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={end} aria-hidden className="h-px" />;
 }

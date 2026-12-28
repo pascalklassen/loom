@@ -1,6 +1,6 @@
 // On a phone the sidebar is a drawer over one page at a time, and Code shows
-// one panel at a time, with a switcher at the bottom. The Inbox lists what waits
-// on the person across Projects, a Waiting point is answered there with a thumb,
+// its files as a list, then one file, and back. The Inbox lists what waits on
+// the person across Projects, a Waiting point is answered there with a thumb,
 // and menus do what drags do on a wide screen.
 
 import { writeFileSync } from "node:fs";
@@ -47,8 +47,7 @@ test("a phone answers a Waiting point from the Inbox, and goes around by the dra
   const { browser, tab } = await openBrowserTab(app, phone);
   try {
     // The sidebar is away; the bar's button opens it as a drawer, which a place shuts again.
-    const switcher = tab.getByRole("navigation", { name: "Panels" });
-    const panel = (name: string) => switcher.getByRole("button", { name, exact: true });
+    const files = tab.getByRole("group", { name: "Show" }).getByRole("button", { name: "Files" });
     const drawer = tab.getByRole("dialog", { name: "Sidebar" });
     const openDrawer = async () => {
       await topBar(tab)
@@ -105,29 +104,30 @@ test("a phone answers a Waiting point from the Inbox, and goes around by the dra
     await expect(tab).toHaveURL(openChat);
     await expect(tab.getByTestId("chat-state")).toHaveText("Working");
     await topBar(tab).getByRole("link", { name: "Code" }).tap();
-    await expect(tab.getByRole("group", { name: "Areas" })).toHaveCount(0);
-    for (const name of ["Files", "Changes"]) {
-      expect((await panel(name).boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    }
-
-    // Files: tapping a file shows it as the tab, which the switcher then offers.
-    await expect(panel("Files")).toHaveAttribute("aria-current", "true");
+    // A Project's own code has files and no changes; tapping a file gives it the page.
+    await expect(files).toHaveAttribute("aria-pressed", "true");
+    expect((await files.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(tab.getByRole("button", { name: /^Changes/ })).toHaveCount(0);
     await tab.getByRole("treeitem", { name: "notes.txt" }).tap();
-    await expect(panel("notes.txt")).toHaveAttribute("aria-current", "true");
+    await expect(topBar(tab).getByRole("navigation", { name: "Breadcrumb" })).toContainText(
+      "notes.txt",
+    );
+    await expect(files).toHaveCount(0);
     await expect(tab).toHaveURL((url) => url.searchParams.get("tab") === "file:notes.txt");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
-    // Nothing is dragged: the tab's menu opens the chat, with the file on its composer.
-    await tab.getByRole("button", { name: "Tab menu" }).tap();
+    // Nothing is dragged: the file's menu opens the chat, with the file on its composer.
+    await tab.getByRole("button", { name: "File menu" }).tap();
     await tab.getByRole("menuitem", { name: "Add to agent context" }).tap();
     await expect(tab.getByRole("list", { name: "Context" })).toContainText("notes.txt");
     await expect(tab.getByTestId("chat-state")).toBeVisible();
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
-    // Changes are a Workspace's: at a Project the panel says so, and fits.
+    // Back from the chat is the file, and back from the file the list.
     await topBar(tab).getByRole("button", { name: "Back" }).tap();
-    await panel("Changes").tap();
-    await expect(tab.getByText(/^Changes are a Workspace's/)).toBeVisible();
+    await expect(tab).toHaveURL((url) => url.searchParams.get("tab") === "file:notes.txt");
+    await topBar(tab).getByRole("button", { name: "Back" }).tap();
+    await expect(files).toHaveAttribute("aria-pressed", "true");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
     // An older push notification's link names the chat beside its Project: it lands there.

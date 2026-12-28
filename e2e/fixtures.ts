@@ -246,21 +246,32 @@ export async function openSettings(page: Page): Promise<void> {
   await page.getByRole("main").getByRole("heading", { level: 1, name: "Settings" }).waitFor();
 }
 
-/** Shows Files or Changes in the code of the Project, Workspace or chat the page is at. */
-export async function openCode(page: Page, panel: "Files" | "Changes"): Promise<void> {
-  const areas = topBar(page).getByRole("group", { name: "Areas" });
+/** The right sidebar of a wide Code. */
+export const rightSidebar = (page: Page): Locator =>
+  page.getByRole("main").getByRole("region", { name: "Right sidebar", exact: true });
+
+/**
+ * Shows Files or Changes beside the code of the Project, Workspace or chat the
+ * page is at, on a wide screen.
+ */
+export async function openCode(page: Page, section: "Files" | "Changes"): Promise<void> {
+  const show = topBar(page).getByRole("button", { name: "Show the right sidebar" });
+  const inCode = show.or(topBar(page).getByRole("button", { name: "Hide the right sidebar" }));
   const code = topBar(page).getByRole("link", { name: "Code", exact: true });
-  await areas.or(code).first().waitFor();
-  if (!(await areas.isVisible())) await code.click();
+  await inCode.or(code).first().waitFor();
+  if (!(await inCode.isVisible())) await code.click();
   // Its layout has been restored.
   await page
     .getByRole("main")
     .getByRole("region", { name: "Code", exact: true })
     .and(page.locator(":not([aria-busy])"))
     .waitFor();
-  const toggle = areas.getByRole("button", { name: panel, exact: true });
-  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await inCode.waitFor();
+  if (await show.isVisible()) await show.click();
+  // Changes carries how many there are after its name.
+  const button = rightSidebar(page).getByRole("button", { name: new RegExp(`^${section}`) });
+  if ((await button.getAttribute("aria-pressed")) !== "true") await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", "true");
 }
 
 /** Goes up from a Workspace's code or chat to the Workspace, by the way in the top bar. */

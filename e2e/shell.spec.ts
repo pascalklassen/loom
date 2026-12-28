@@ -135,6 +135,7 @@ test("Settings and Doctor are pages, and their old addresses open them", async (
 test("a Workspace's layout is its own, and survives a reload", async ({ window, repo }) => {
   const path = await repo("layout");
   writeFileSync(join(path, "README.md"), "# Layout\n");
+  writeFileSync(join(path, "notes.md"), "# Notes\n");
   await runGit(["add", "."], { cwd: path, kind: "write" });
   await runGit(
     ["-c", "user.name=Loom Test", "-c", "user.email=test@loom.invalid", "commit", "-m", "Sample"],
@@ -144,10 +145,13 @@ test("a Workspace's layout is its own, and survives a reload", async ({ window, 
   await startWorkspace(window, "layout", "Keep my tabs");
   const workspace = new URL(window.url()).pathname;
   const workspaceId = workspace.split("/").at(-1)!;
-  const tab = window.getByRole("tab", { name: "README.md", exact: true });
+  const tab = window.getByRole("tab", { name: "notes.md", exact: true });
 
+  // The first time, the code opens on the README.
+  const readme = window.getByRole("tab", { name: "README.md", exact: true });
   await openCode(window, "Files");
-  await window.getByRole("treeitem", { name: "README.md", exact: true }).dblclick();
+  await expect(readme).toHaveAttribute("aria-selected", "true");
+  await window.getByRole("treeitem", { name: "notes.md", exact: true }).dblclick();
   await expect(tab).toHaveCount(1);
   // The server keeps the layout once it has held still a moment.
   const stored = () =>
@@ -155,14 +159,15 @@ test("a Workspace's layout is its own, and survives a reload", async ({ window, 
       `fetch("/rpc/layout/get", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: ${JSON.stringify(JSON.stringify({ json: { workspaceId } }))},
+        body: ${JSON.stringify(JSON.stringify({ json: { checkout: { workspaceId } } }))},
       }).then((response) => response.json()).then((body) => JSON.stringify(body.json))`,
     );
-  await expect.poll(stored).toContain("README.md");
+  await expect.poll(stored).toContain("notes.md");
 
   // The Project's main checkout has a layout of its own, without the tab.
   await treeRow(await sidebar(window), "layout").click();
   await openCode(window, "Files");
+  await expect(readme).toHaveAttribute("aria-selected", "true");
   await expect(tab).toHaveCount(0);
 
   // Loaded afresh at an address that names no tab, its stored layout brings the file back.

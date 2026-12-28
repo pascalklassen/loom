@@ -83,7 +83,7 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   await expect(changedSide).toContainText("a first draft");
   await expect(changedSide).toContainText("reviewed by hand");
 
-  // Stage it by its hunk, in the diff: the Changes panel lists it as staged.
+  // Stage it by its hunk, in the diff: Changes lists it as staged.
   await window.getByRole("button", { name: /^Stage hunk, / }).click();
   await expect(
     window.getByRole("list", { name: /Staged/ }).getByRole("button", { name: /^notes\.txt added/ }),
@@ -96,7 +96,8 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
     window.getByRole("list", { name: "Recent commits" }).getByText("Write the reviewed notes"),
   ).toBeVisible();
 
-  // The Project's check passes on these files.
+  // The Project's check, on the Workspace's page, passes on these files.
+  await backToWorkspace(window);
   const check = window.getByRole("region", { name: "Check" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check passed", { timeout: 30_000 });
@@ -112,8 +113,7 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   // written there (the agent's, the saved edit, the check's run) stay held by
   // the file system for a while after Loom has let go of them, and the
   // removal retries for up to about 4 s (worktrees/remove-tree.ts); the same
-  // landing takes about 0.6 s on a desktop. The Workspace's page says so.
-  await backToWorkspace(window);
+  // landing takes about 0.6 s on a desktop.
   await expect(workspaceState(window)).toHaveText("Landed", { timeout: 15_000 });
   expect(readFileSync(join(path, "notes.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "a first draft\nreviewed by hand\n",

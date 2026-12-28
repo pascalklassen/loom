@@ -9,11 +9,11 @@ import {
   addProject,
   expect,
   openCode,
+  rightSidebar,
   selectProject,
   sidebar,
   startChat,
   test,
-  topBar,
 } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
@@ -111,9 +111,9 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
   await selectProject(window, "sample-repo");
   await openCode(window, "Files");
 
-  // The code's panels, tabs, groups, the layout menu and what makes something new are listed.
+  // The code's own commands, tabs, groups and what makes something new are listed.
   await openPalette(window);
-  for (const name of ["Places", "Code", "Groups", "Layout", "New", "Theme"]) {
+  for (const name of ["Places", "Code", "Groups", "New", "Theme"]) {
     await expect(section(window, name).first()).toBeVisible();
   }
   // Files show once the person types.
@@ -143,21 +143,20 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
     "true",
   );
 
-  // Alt F focuses the group and Esc leaves focus; Alt W closes the tab.
+  // Beside another group, Alt F focuses this one and Esc leaves focus; Alt W closes the tab.
+  await window.keyboard.press("Alt+Backslash");
+  const beside = group(window, "notes.md");
+  await expect(beside).toBeVisible();
   await window.keyboard.press("Alt+F");
-  const files = group(window, "Files");
-  await expect(files).toBeHidden();
+  await expect(beside).toBeHidden();
   await window.keyboard.press("Escape");
-  await expect(files).toBeVisible();
+  await expect(beside).toBeVisible();
   await window.keyboard.press("Alt+W");
   await expect(window.getByRole("tab", { name: "todo.txt" })).toHaveCount(0);
 
-  // A command chosen in the palette runs: Changes takes the place of the files.
+  // A command chosen in the palette runs: the right sidebar makes room for the code.
   await openPalette(window);
-  await window.keyboard.type("Show the changes");
+  await window.keyboard.type("Show or hide the right");
   await window.keyboard.press("Enter");
-  await expect(topBar(window).getByRole("button", { name: "Changes" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(rightSidebar(window)).toHaveCount(0);
 });

@@ -62,6 +62,18 @@
       }
     },
     {
+      "files": ["apps/web/src/**/*.{ts,tsx}", "packages/ui/src/**/*.{ts,tsx}"],
+      "rules": {
+        "loom/theme-tokens": "error"
+      }
+    },
+    {
+      "files": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "loom/theme-tokens": "off"
+      }
+    },
+    {
       "files": [
         "apps/web/src/keyboard/**",
         "apps/web/src/**/*.test.*",

@@ -24,7 +24,7 @@ export function OutputLog({
       ref={ref}
       aria-label={label}
       className={cn(
-        "min-h-24 overflow-auto rounded-lg border bg-card p-3 font-mono text-2xs whitespace-pre-wrap",
+        "min-h-24 overflow-auto rounded-xl border bg-card p-3 font-mono text-2xs whitespace-pre-wrap",
         short ? "max-h-56" : "max-h-[60vh]",
       )}
     >

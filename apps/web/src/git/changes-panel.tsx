@@ -280,14 +280,14 @@ function ChangeRow({
   return (
     <li
       className={cn(
-        "group flex h-7 items-center gap-1 pr-2 hover:bg-sidebar-accent",
-        current && "bg-sidebar-accent",
+        "group flex h-row items-center gap-1 pr-2",
+        current ? "chosen-row" : "hover:bg-accent",
       )}
     >
       <button
         type="button"
         aria-current={current || undefined}
-        className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left text-row outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset"
+        className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left text-row outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onClick={() => open(true)}
         onDoubleClick={() => open(false)}
       >

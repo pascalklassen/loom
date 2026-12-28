@@ -18,7 +18,7 @@ import { followThemeSetting } from "./settings/theme.ts";
 
 const queryClient = new QueryClient();
 registerSettingsMutation(queryClient);
-// Before the first render, so the first paint is in the right theme.
+// Before the first render, so nothing renders in a theme the setting has left.
 followThemeSetting(queryClient);
 const router = createAppRouter({ queryClient });
 installKeyboardRouter(

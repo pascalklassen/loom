@@ -1,13 +1,17 @@
 // Electron main: a shell around the Loom server. It owns the window and the
 // server's lifecycle; the window is a browser on the server's loopback URL.
+// Closing the window hides it, and Loom goes on in the tray; quitting ends it.
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { app, BrowserWindow, dialog, nativeTheme, session, shell } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, session, shell } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { mayNavigate, opensExternally } from "./navigation.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { installShellUi } from "./shell-ui.ts";
+import { inTrayFlag, startAtSignIn } from "./start-at-sign-in.ts";
+import { sayStillRunningOnce } from "./still-running-note.ts";
+import { systemHasTray, waitForTray } from "./system-tray.ts";
 import { titleBarOptions } from "./title-bar.ts";
 import { startUpdater, type Updater } from "./updater.ts";
 
@@ -46,11 +50,18 @@ if (!app.requestSingleInstanceLock()) {
 async function run(): Promise<void> {
   let window: BrowserWindow | null = null;
   let appOrigin = "";
+  /** Loom is on its way out, so closing the window really closes it. */
+  let quitting = false;
+  /** Started at sign-in: no window until the person asks for one. */
+  let inTray = process.argv.includes(inTrayFlag);
+  /** Opens the window or brings it to the front; set once the server runs. */
+  let showWindow: (() => void) | null = null;
 
-  app.on("second-instance", () => {
-    if (!window) return;
-    if (window.isMinimized()) window.restore();
-    window.focus();
+  app.on("before-quit", () => (quitting = true));
+  app.on("second-instance", (_event, argv) => {
+    if (argv.includes(inTrayFlag)) return;
+    inTray = false;
+    showWindow?.();
   });
 
   await app.whenReady();
@@ -80,19 +91,45 @@ async function run(): Promise<void> {
     app.quit();
     return;
   }
-  installHostCapabilities(() => appOrigin);
-  window = createWindow(() => appOrigin);
-  window.on("closed", () => (window = null));
+  installHostCapabilities(() => appOrigin, startAtSignIn(devOrigin !== undefined));
+
+  const openWindow = () => {
+    const opened = createWindow(() => appOrigin);
+    window = opened;
+    opened.on("closed", () => (window = null));
+    opened.on("close", (event) => {
+      if (quitting) return;
+      event.preventDefault();
+      void closeToTray(opened);
+    });
+    // Windows is signing the person out or shutting down, and ends Loom right
+    // after this. Not app.quit(), which would start installing an update.
+    opened.on("session-end", () => {
+      quitting = true;
+      server.stop();
+    });
+    loadWithRetry(opened, appOrigin).catch((error: unknown) => {
+      if (!opened.isDestroyed()) throw error;
+    });
+  };
+  showWindow = () => {
+    if (!window) return openWindow();
+    if (window.isMinimized()) window.restore();
+    if (offScreen) return window.showInactive();
+    window.show();
+    window.focus();
+  };
+  // Linux ends a session with SIGTERM, which Electron takes as a quit; this is
+  // the computer shutting down, which it tells sooner.
+  powerMonitor.on("shutdown", () => app.quit());
+
+  // Without a tray there would be no way back to Loom but starting it again.
+  if (inTray && !(await waitForTray(() => inTray))) inTray = false;
 
   let updater: Updater | null = null;
   // Kept referenced: a collected Tray disappears.
   const shellUi = installShellUi({
-    showWindow: () => {
-      if (!window) return;
-      if (window.isMinimized()) window.restore();
-      window.show();
-      window.focus();
-    },
+    showWindow,
     openInBrowser: () => void openInBrowser(server, appOrigin),
     restartToUpdate: () =>
       void updater?.restartToUpdate().then((why) => {
@@ -112,9 +149,16 @@ async function run(): Promise<void> {
     onReady: (version) => shellUi.setUpdateReady(version),
   });
 
-  await loadWithRetry(window, appOrigin);
-
   app.on("window-all-closed", () => app.quit());
+  if (!inTray && !window) openWindow();
+}
+
+/** Hides the window and leaves Loom in the tray; quits where the system has none. */
+async function closeToTray(window: BrowserWindow): Promise<void> {
+  if (!(await systemHasTray())) return app.quit();
+  if (window.isDestroyed()) return;
+  window.hide();
+  sayStillRunningOnce();
 }
 
 /**

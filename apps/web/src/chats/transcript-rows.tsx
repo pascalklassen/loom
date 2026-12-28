@@ -36,7 +36,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
   switch (row.kind) {
     case "user":
       return (
-        <div className="ml-auto max-w-[85%] rounded-lg bg-card px-3 py-2 text-row whitespace-pre-wrap text-card-foreground">
+        <div className="ml-auto max-w-[85%] rounded-2xl bg-card px-3.5 py-2 text-chat whitespace-pre-wrap text-card-foreground">
           {row.text}
           {row.images.length > 0 && (
             <p className="mt-1 flex items-center gap-1 text-2xs text-muted-foreground">
@@ -145,7 +145,7 @@ function ToolCard({ row }: { row: Extract<TranscriptRow, { kind: "tool" }> }) {
   return (
     <section
       aria-label={`Tool ${row.name}`}
-      className={cn("flex flex-col gap-2 rounded-lg border bg-card p-3", row.parentId && "ml-6")}
+      className={cn("flex flex-col gap-2 rounded-xl border bg-card p-3", row.parentId && "ml-6")}
     >
       <header className="flex items-center gap-2 text-row">
         <Wrench className="size-4 shrink-0 text-muted-foreground" />
@@ -171,7 +171,7 @@ function ToolCard({ row }: { row: Extract<TranscriptRow, { kind: "tool" }> }) {
           </summary>
           <pre
             className={cn(
-              "mt-2 max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono whitespace-pre-wrap",
+              "mt-2 max-h-64 overflow-auto rounded-lg bg-sidebar p-2 font-mono whitespace-pre-wrap",
               row.result.isError && "text-destructive",
             )}
           >

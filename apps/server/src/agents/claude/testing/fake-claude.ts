@@ -7,10 +7,18 @@
 //   --version                prints FAKE_CLAUDE_VERSION, or 2.1.336
 //   --session-id, --resume   the conversation's id
 //   --permission-mode        default, acceptEdits, bypassPermissions, …
+//   --settings               a JSON object, for its permission rules and folders
+//
+// Its permissions behave as CLI 2.1.358's do, as recorded: what it suggests for
+// each kind of tool, and that a rule for `localSettings` is written to
+// .claude/settings.local.json, where every later session reads it.
 
 import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, resolve as resolvePath, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
+import { writeFileAtomic } from "../../../atomic-file.ts";
 import { chunks, fakeTurn, heard, type FakeStep } from "../../fake/scenarios.ts";
 
 type Frame = Record<string, unknown>;
@@ -38,12 +46,36 @@ if (args.includes("--version")) {
 
 const sessionId = flag("--session-id") ?? flag("--resume") ?? randomUUID();
 let mode = flag("--permission-mode") ?? "default";
-const ruled = new Map<string, "allow" | "deny">();
+/** Allow rules, as settings write them: `Tool` or `Tool(content)`. */
+const rules = new Set<string>();
+const folders = new Set([process.cwd()]);
 const queue: string[] = [];
 const permissionWaiters = new Map<string, (reply: PermissionReply) => void>();
 let turn: AbortController | null = null;
 let draining = false;
 let initSent = false;
+
+interface PermissionSettings {
+  permissions?: { allow?: string[]; additionalDirectories?: string[] };
+}
+
+const localSettings = resolvePath(".claude", "settings.local.json");
+
+function readLocalSettings(): PermissionSettings {
+  try {
+    return JSON.parse(readFileSync(localSettings, "utf8")) as PermissionSettings;
+  } catch {
+    return {};
+  }
+}
+
+for (const settings of [
+  readLocalSettings(),
+  JSON.parse(flag("--settings") ?? "{}") as PermissionSettings,
+]) {
+  for (const rule of settings.permissions?.allow ?? []) rules.add(rule);
+  for (const folder of settings.permissions?.additionalDirectories ?? []) folders.add(folder);
+}
 
 const write = (frame: Frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 const stamp = () => ({ session_id: sessionId, uuid: randomUUID() });
@@ -315,22 +347,78 @@ function askHost(request: Frame, signal: AbortSignal): Promise<PermissionReply> 
   });
 }
 
-function applyPermissionUpdates(updates: PermissionReply["updatedPermissions"]): void {
+type Rule = { toolName: string; ruleContent?: string };
+
+/** A rule as settings write it: its content's `\\`, `(` and `)` are escaped. */
+function ruleText({ toolName, ruleContent }: Rule): string {
+  return ruleContent === undefined
+    ? toolName
+    : `${toolName}(${ruleContent.replace(/[\\()]/g, "\\$&")})`;
+}
+
+async function applyPermissionUpdates(
+  updates: PermissionReply["updatedPermissions"],
+): Promise<void> {
   for (const update of updates ?? []) {
     if (update.type === "setMode") mode = String(update.mode);
+    if (update.type === "addDirectories") {
+      for (const folder of update.directories as string[]) folders.add(folder);
+    }
     if (update.type === "addRules") {
-      for (const rule of update.rules as Array<{ toolName: string }>) {
-        ruled.set(rule.toolName, update.behavior === "deny" ? "deny" : "allow");
+      const added = (update.rules as Rule[]).map(ruleText);
+      for (const rule of added) rules.add(rule);
+      if (update.destination === "localSettings") {
+        const allow = [...(readLocalSettings().permissions?.allow ?? []), ...added];
+        mkdirSync(dirname(localSettings), { recursive: true });
+        await writeFileAtomic(localSettings, JSON.stringify({ permissions: { allow } }));
       }
     }
   }
 }
 
+/** The rules a call needs: one for each command of a Bash call, or one for the tool. */
+function rulesFor(step: Extract<FakeStep, { kind: "tool" }>): Rule[] {
+  if (step.name !== "Bash") return [{ toolName: step.name }];
+  return String(step.input.command)
+    .split(" && ")
+    .map((ruleContent) => ({ toolName: "Bash", ruleContent }));
+}
+
+/** The folder a file tool works in, or null for any other tool. */
+function folderOf(step: Extract<FakeStep, { kind: "tool" }>): string | null {
+  const file = step.input.file_path;
+  return typeof file === "string" ? dirname(resolvePath(file)) : null;
+}
+
+const inReach = (folder: string) =>
+  [...folders].some((known) => folder === known || folder.startsWith(known + sep));
+
+function isAllowed(step: Extract<FakeStep, { kind: "tool" }>): boolean {
+  if (mode === "bypassPermissions" || rules.has(step.name)) return true;
+  const folder = folderOf(step);
+  if (folder !== null) return mode === "acceptEdits" && inReach(folder);
+  return rulesFor(step).every((rule) => rules.has(ruleText(rule)));
+}
+
+function suggestionsFor(step: Extract<FakeStep, { kind: "tool" }>): Frame[] {
+  const folder = folderOf(step);
+  if (folder === null) {
+    const destination = "localSettings";
+    return [{ type: "addRules", rules: rulesFor(step), behavior: "allow", destination }];
+  }
+  return [
+    ...(inReach(folder)
+      ? []
+      : [{ type: "addDirectories", directories: [folder], destination: "session" }]),
+    ...(mode === "acceptEdits"
+      ? []
+      : [{ type: "setMode", mode: "acceptEdits", destination: "session" }]),
+  ];
+}
+
 async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSignal): Promise<void> {
   const toolUseId = toolUse(step.name, step.input);
-  const asks = step.needsApproval && mode !== "bypassPermissions" && !ruled.has(step.name);
-  if (ruled.get(step.name) === "deny") return toolResult(toolUseId, "Denied by a rule.", true);
-  if (!asks) return toolResult(toolUseId, step.output, false);
+  if (!step.needsApproval || isAllowed(step)) return toolResult(toolUseId, step.output, false);
 
   const answer = await askHost(
     {
@@ -338,11 +426,11 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
       display_name: step.name,
       input: step.input,
       tool_use_id: toolUseId,
-      permission_suggestions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }],
+      permission_suggestions: suggestionsFor(step),
     },
     signal,
   );
-  applyPermissionUpdates(answer.updatedPermissions);
+  await applyPermissionUpdates(answer.updatedPermissions);
   if (answer.behavior === "allow") toolResult(toolUseId, step.output, false);
   else toolResult(toolUseId, answer.message ?? "Denied.", true);
 }

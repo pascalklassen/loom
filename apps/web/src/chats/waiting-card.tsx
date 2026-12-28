@@ -56,8 +56,8 @@ export function WaitingCard({
     <section
       aria-label={of ? `${kind} for ${of}` : kind}
       className={cn(
-        "flex flex-col gap-3 rounded-lg border p-3 text-row",
-        open ? "border-ring" : "text-muted-foreground",
+        "flex flex-col gap-3 rounded-xl p-3 text-row",
+        open ? "bg-needs-you" : "border text-muted-foreground",
       )}
     >
       <header className="flex items-center gap-2 font-medium text-foreground">
@@ -154,6 +154,12 @@ function ApprovalBody({
           );
         })}
       </div>
+      {/* The server keeps such an answer in memory only, across a resume but not a restart. */}
+      {point.options.some((option) => option.intent.endsWith("_always")) && (
+        <p className="text-xs text-muted-foreground">
+          “For this Session” holds until Loom restarts.
+        </p>
+      )}
     </div>
   );
 }

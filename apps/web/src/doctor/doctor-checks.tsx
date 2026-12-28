@@ -71,7 +71,7 @@ export function DoctorChecks() {
       <ul
         aria-label="Checks"
         aria-busy={report.isPending}
-        className="flex flex-col divide-y rounded-lg border"
+        className="flex flex-col divide-y rounded-xl shadow-card"
       >
         {checks
           ? checks.map((check) => (

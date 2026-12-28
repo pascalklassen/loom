@@ -44,29 +44,43 @@ const run = (state: "running" | "passed" | "failed") => ({
 });
 
 describe("workspaceStatus", () => {
-  test("needing the person is a pill in the mark's colour", () => {
+  test("an agent that needs the person, or works, is a status of its own", () => {
     expect(workspaceStatus(workspace, session("needs-you"))).toEqual({
-      kind: "pill",
-      text: "Needs you",
-      tone: "mark",
+      kind: "status",
+      status: "needs-you",
+    });
+    expect(workspaceStatus(workspace, session("working"))).toEqual({
+      kind: "status",
+      status: "working",
     });
   });
 
-  test("work under way is a spinner, named", () => {
-    expect(workspaceStatus(workspace, session("working"))).toEqual({
-      kind: "spinner",
-      label: "Working",
+  test("a green Check makes a Workspace that can land ready", () => {
+    const green = { ...workspace, check: run("passed") };
+    const ready = { kind: "status", status: "ready" };
+    expect(workspaceStatus(green, session("idle"))).toEqual(ready);
+    expect(workspaceStatus({ ...green, sessionId: null })).toEqual(ready);
+    // A new turn may change the files again.
+    expect(workspaceStatus(green, session("working"))).toMatchObject({ status: "working" });
+    // Its Session isn't loaded yet, so nobody knows whether it works.
+    expect(workspaceStatus(green)).toMatchObject({ kind: "age" });
+    expect(workspaceStatus({ ...green, state: "closed" })).toMatchObject({ kind: "age" });
+    expect(workspaceStatus({ ...workspace, check: run("failed") }, session("idle"))).toMatchObject({
+      kind: "age",
     });
+  });
+
+  test("work on the Workspace itself is a spinner, named", () => {
     expect(workspaceStatus({ ...workspace, state: "setting-up" })).toEqual({
       kind: "spinner",
       label: "Running setup",
     });
   });
 
-  test("a failure is a destructive pill", () => {
+  test("a failure is a pill", () => {
     expect(workspaceStatus({ ...workspace, state: "setup-failed" })).toMatchObject({
+      kind: "pill",
       text: "Setup failed",
-      tone: "destructive",
     });
     expect(workspaceStatus({ ...workspace, state: "close-failed" })).toMatchObject({
       text: "Close failed",

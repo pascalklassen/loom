@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { app, Notification } from "electron";
 import electronUpdater, { type UpdateInfo } from "electron-updater";
+import { inTrayFlag } from "./start-at-sign-in.ts";
 import { githubFeed, type GithubFeed } from "./update-feed.ts";
 
 // electron-updater is CommonJS; its named exports aren't visible to ESM.
@@ -78,10 +79,14 @@ export function startUpdater(hooks: UpdaterHooks): Updater | null {
     const onError = (error: Error) => (failure = error);
     autoUpdater.once("error", onError);
     try {
-      // Silent, and Loom starts again on the new version.
-      autoUpdater.quitAndInstall(true, true);
+      // Silent, and Loom starts again on the new version. On Linux that start
+      // would repeat this one's arguments, and so could stay in the tray.
+      autoUpdater.quitAndInstall(true, process.platform !== "linux");
     } finally {
       autoUpdater.off("error", onError);
+    }
+    if (!failure && process.platform === "linux") {
+      app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== inTrayFlag) });
     }
     return failure ? `The update wasn't installed: ${(failure as Error).message}` : null;
   };

@@ -1,0 +1,74 @@
+import { CheckIcon } from "lucide-react";
+import { cn } from "@loom/ui/lib/class-names";
+
+/** What an agent's work is waiting for: the person, nothing yet, or Landing. */
+export type Status = "needs-you" | "working" | "ready";
+
+const words: Record<Status, string> = {
+  "needs-you": "Needs you",
+  working: "Working",
+  ready: "Ready to land",
+};
+
+const tagColours: Record<Status, string> = {
+  "needs-you": "bg-needs-you text-needs-you-foreground",
+  working: "bg-working text-working-foreground",
+  ready: "bg-ready text-ready-foreground",
+};
+
+/** A status in words, on its colour, beside a title or in a list. */
+export function StatusTag({
+  status,
+  className,
+}: {
+  status: Status;
+  /** Layout classes only. */
+  className?: string;
+}) {
+  return (
+    <span
+      data-slot="status-tag"
+      data-status={status}
+      className={cn(
+        "inline-flex h-5.5 shrink-0 items-center rounded-md px-2 text-2xs font-medium whitespace-nowrap",
+        tagColours[status],
+        className,
+      )}
+    >
+      {words[status]}
+    </span>
+  );
+}
+
+/**
+ * A status as a mark at the end of a row, each with its own shape, so it reads
+ * without colour: a dot (needs you), a ring (working), a check (ready to land).
+ * It sits in an icon's 16 px box, and its words are its name.
+ */
+export function StatusMark({
+  status,
+  className,
+}: {
+  status: Status;
+  /** Layout classes only. */
+  className?: string;
+}) {
+  return (
+    <span
+      role="img"
+      aria-label={words[status]}
+      title={words[status]}
+      data-slot="status-mark"
+      data-status={status}
+      className={cn("inline-flex size-4 shrink-0 items-center justify-center", className)}
+    >
+      {status === "needs-you" && <span className="size-2 rounded-full bg-needs-you-foreground" />}
+      {status === "working" && (
+        <span className="size-2.5 rounded-full border-2 border-working-foreground" />
+      )}
+      {status === "ready" && (
+        <CheckIcon aria-hidden className="size-3.5 text-ready-foreground" strokeWidth={3} />
+      )}
+    </span>
+  );
+}

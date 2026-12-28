@@ -1,12 +1,14 @@
 // Applies the theme setting to <html>, now and whenever any client changes
-// it. This browser remembers the last theme it applied, so the first paint
-// after a reload is already right; the setting on the server decides.
+// it. This browser remembers the last theme it applied, and
+// public/first-paint.js puts it on <html> before the first paint; the setting
+// on the server decides.
 
 import { applyDocumentTheme, type ThemePreference } from "@loom/ui/lib/document-theme";
 import { QueryObserver, type QueryClient } from "@tanstack/react-query";
 import { themePreference } from "@loom/contract";
 import { settingsQuery } from "./settings-query.ts";
 
+/** public/first-paint.js reads it too. */
 const hintKey = "loom.theme";
 
 /** main.tsx calls this once, before the first render. */

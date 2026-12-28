@@ -34,7 +34,7 @@ export function ProjectMark({
       aria-hidden
       data-initial={[...project.name][0]}
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-[4px] text-2xs leading-none font-semibold text-strong uppercase before:content-[attr(data-initial)]",
+        "flex size-4 shrink-0 items-center justify-center rounded-sm text-2xs leading-none font-semibold text-strong uppercase before:content-[attr(data-initial)]",
         projectSwatch(project.id),
         className,
       )}

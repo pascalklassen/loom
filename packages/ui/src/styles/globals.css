@@ -1,9 +1,9 @@
 /* Loom's stylesheet. The web app imports this once; tokens come in three layers. */
 @import "tailwindcss";
 @import "tw-animate-css";
-/* Relay's type, bundled: never from a CDN. The italic is for preview tabs. */
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist/wght-italic.css";
+/* Loom's fonts, bundled: never from a CDN. The italic is for preview tabs. */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/jetbrains-mono";
 @import "./tokens.css";
 /* dockview's variables on the tokens; the web app imports dockview's own sheet. */
@@ -14,8 +14,6 @@
 /* The app scans its own sources; the kit's are outside its root. */
 @source "../";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 /* Set by applyDocumentTheme during a swap, so transitions don't smear the palette change. */
 .theme-transition-disabled *,
 .theme-transition-disabled *::before,
@@ -25,8 +23,8 @@
 
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-sans: var(--interface-font);
+  --font-mono: var(--code-font);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -42,6 +40,8 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-chosen: var(--chosen);
+  --color-chosen-foreground: var(--chosen-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -49,17 +49,17 @@
   --color-link: var(--link);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
   --color-chrome: var(--chrome);
   --color-chrome-foreground: var(--chrome-foreground);
   --color-tab-strip: var(--tab-strip);
   --color-tab-strip-foreground: var(--tab-strip-foreground);
   --color-strong: var(--strong);
+  --color-needs-you: var(--needs-you);
+  --color-needs-you-foreground: var(--needs-you-foreground);
+  --color-working: var(--working);
+  --color-working-foreground: var(--working-foreground);
+  --color-ready: var(--ready);
+  --color-ready-foreground: var(--ready-foreground);
   --color-modified: var(--modified);
   --color-added: var(--added);
   --color-ok: var(--ok);
@@ -72,24 +72,74 @@
   --color-qr: var(--qr);
   --color-qr-foreground: var(--qr-foreground);
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  /*
+   * Corners and shadows are Loom's only: Tailwind's own would be out of a
+   * theme's reach, and `pnpm lint` (loom/theme-tokens) refuses them. sm is for
+   * what sits in a row or a button, md for what sits close inside a rounded box,
+   * lg for rows and buttons, xl for cards and panels, 2xl for the message box.
+   */
+  --radius-*: initial;
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-xl: var(--card-radius);
+  --radius-2xl: var(--message-radius);
+
+  --shadow-*: initial;
+  --shadow-card: var(--shadow-of-card);
+  --shadow-float: var(--shadow-of-float);
+  /* The line that marks what shows among its neighbours, inside its edge. */
+  --shadow-mark-above: inset 0 2px 0 var(--strong);
+  --shadow-mark-below: inset 0 -2px 0 var(--strong);
+
+  /* Density: `h-row` in a side area, `h-list-row` in a list on a page. */
+  --spacing-row: var(--row-height);
+  --spacing-list-row: var(--list-row-height);
 }
 
 /*
- * Layer 3: text steps between Tailwind's. Each is also registered in
- * lib/class-names.ts (textSteps), or tailwind-merge drops it.
+ * Layer 3: the text steps, all of them; docs/STYLEGUIDE.md says what each is
+ * for. The ones Tailwind has no name for are also registered in
+ * lib/class-names.ts (textSteps), or tailwind-merge drops them.
  */
 @theme {
-  /* Captions and chips. */
-  --text-2xs: 0.6875rem;
-  --text-2xs--line-height: calc(1 / 0.6875);
-  /* Dense list rows. */
-  --text-row: 0.8125rem;
-  --text-row--line-height: calc(1.25 / 0.8125);
+  --text-*: initial;
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: calc(1 / 0.75);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+  --text-row: 0.875rem;
+  --text-row--line-height: 1.45;
+  --text-chat: 0.9375rem;
+  --text-chat--line-height: 1.6;
+  --text-document: 1rem;
+  --text-document--line-height: 1.6;
+  /* Dialog titles, and fields on a phone: under 16 px, iOS zooms in on the one in use. */
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-workspace-title: 1.125rem;
+  --text-workspace-title--line-height: 1.35;
+  --text-workspace-title--font-weight: 650;
+  --text-section: 1.375rem;
+  --text-section--line-height: 1.3;
+  --text-section--font-weight: 650;
+  --text-section--letter-spacing: -0.012em;
+  --text-page-title: 2.125rem;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--font-weight: 700;
+  --text-page-title--letter-spacing: -0.022em;
+  /* Code within a sentence: a little under the text it sits in. */
+  --text-code: 0.9em;
+}
+
+/*
+ * A chosen row: its fill, its strong text, and its captions a step up, since
+ * secondary text on that fill would miss WCAG AA.
+ */
+@utility chosen-row {
+  background-color: var(--chosen);
+  color: var(--chosen-foreground);
+  --muted-foreground: var(--foreground);
 }
 
 @layer base {
@@ -99,7 +149,7 @@
   html {
     @apply font-sans;
   }
-  /* Relay's density: 13 px is the body size (on body, so rem stays 16 px). */
+  /* 14 px is the body size (on body, so rem stays 16 px). */
   body {
     @apply bg-background text-row text-foreground antialiased;
   }
@@ -167,19 +217,16 @@
 /*
  * Shiki's dual-theme output (apps/web/src/code/code-block.tsx): each token
  * carries its light and dark colour and font style as variables, so a theme
- * switch is CSS only.
+ * switch is CSS only. The block sits on the sidebar's tone, not on the page's.
  */
 .shiki {
-  background-color: var(--shiki-light-bg);
+  background-color: var(--sidebar);
 }
 .shiki,
 .shiki span {
   color: var(--shiki-light);
   font-style: var(--shiki-light-font-style);
   font-weight: var(--shiki-light-font-weight);
-}
-.dark .shiki {
-  background-color: var(--shiki-dark-bg);
 }
 .dark .shiki,
 .dark .shiki span {
@@ -190,8 +237,23 @@
 
 /*
  * @pierre/diffs (apps/web/src/chats/edit-diff.tsx) sets code in its own
- * fallback stack unless given a family; give it Loom's mono.
+ * fallback stack unless given a family; give it Loom's.
  */
 [data-code-surface="edit-diff"] {
-  --diffs-font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  --diffs-font-family: var(--code-font);
+}
+
+/*
+ * Monaco's diff (apps/web/src/code/review-diff.tsx) has no colour for a changed
+ * line's edge, so its gutter gets one here.
+ */
+.monaco-diff-editor :is(.gutter-insert, .inline-added-margin-view-zone) {
+  box-shadow: inset 3px 0 0 var(--added-edge);
+}
+.monaco-diff-editor :is(.gutter-delete, .inline-deleted-margin-view-zone) {
+  box-shadow: inset 3px 0 0 var(--removed-edge);
+}
+/* In one column a removed line shows in both editors' gutters; one edge is enough. */
+.monaco-diff-editor:not(.side-by-side) .editor.original .gutter-delete {
+  box-shadow: none;
 }

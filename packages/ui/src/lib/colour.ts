@@ -1,0 +1,109 @@
+// Colours as plain maths: a token's value to linear sRGB, to hex, laid over
+// another, and WCAG contrast. Used where a literal colour is needed (Monaco
+// takes only hex) and by the contrast tests.
+
+export type LinearRgb = readonly [number, number, number];
+
+/** A colour as the tokens write it: `#rrggbb`, `rgb(r g b / A)` or `oklch(L C H / A)`. */
+export interface Colour {
+  rgb: LinearRgb;
+  /** 0 to 1; 1 when the value names none. */
+  alpha: number;
+}
+
+/** Reads `#rrggbb`, `#rrggbbaa`, `rgb(r g b)` and `oklch(L C H)`, the last two with ` / A` too. */
+export function parseColour(value: string): Colour {
+  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(value.trim());
+  if (hex) {
+    return {
+      rgb: triple(
+        [0, 2, 4].map((at) => decode(Number.parseInt(hex[1]!.slice(at, at + 2), 16) / 255)),
+      ),
+      alpha: hex[2] === undefined ? 1 : Number.parseInt(hex[2], 16) / 255,
+    };
+  }
+  const call = /^(rgb|oklch)\(([^)]+)\)$/.exec(value.trim());
+  const parts = call?.[2]!.split(/[\s/]+/).filter(Boolean) ?? [];
+  if (!call || parts.length < 3) throw new Error(`Not a colour Loom reads: ${value}`);
+  const [x, y, z] = parts.slice(0, 3).map(Number.parseFloat) as [number, number, number];
+  return {
+    rgb:
+      call[1] === "oklch"
+        ? oklchToLinearSrgb(x, y, z)
+        : triple([x, y, z].map((c) => decode(c / 255))),
+    alpha: fraction(parts[3] ?? "1"),
+  };
+}
+
+const triple = (channels: number[]) => channels as unknown as LinearRgb;
+
+/** `0.5` or `50%` as 0.5. */
+const fraction = (part: string) =>
+  part.endsWith("%") ? Number.parseFloat(part) / 100 : Number.parseFloat(part);
+
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+
+/** OKLCH to linear sRGB (Björn Ottosson's OKLab matrices), clamped to gamut. */
+function oklchToLinearSrgb(l: number, c: number, hue: number): LinearRgb {
+  const a = c * Math.cos((hue * Math.PI) / 180);
+  const b = c * Math.sin((hue * Math.PI) / 180);
+  const lms = [
+    (l + 0.3963377774 * a + 0.2158037573 * b) ** 3,
+    (l - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+    (l - 0.0894841775 * a - 1.291485548 * b) ** 3,
+  ] as const;
+  return [
+    clamp(4.0767416621 * lms[0] - 3.3077115913 * lms[1] + 0.2309699292 * lms[2]),
+    clamp(-1.2684380046 * lms[0] + 2.6097574011 * lms[1] - 0.3413193965 * lms[2]),
+    clamp(-0.0041960863 * lms[0] - 0.7034186147 * lms[1] + 1.707614701 * lms[2]),
+  ];
+}
+
+/** The colour itself, without its alpha. */
+export function linearSrgbOf(value: string): LinearRgb {
+  return parseColour(value).rgb;
+}
+
+/** Linear light to the sRGB transfer curve. */
+const encode = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+
+const byte = (x: number) =>
+  Math.round(clamp(x) * 255)
+    .toString(16)
+    .padStart(2, "0");
+
+/** `#rrggbb`, or `#rrggbbaa` when the colour has alpha. */
+export function toHex(value: string): string {
+  const { rgb, alpha } = parseColour(value);
+  return `${linearToHex(rgb)}${alpha === 1 ? "" : byte(alpha)}`;
+}
+
+/** The sRGB transfer curve back to linear light. */
+function decode(x: number): number {
+  return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+}
+
+/**
+ * `top` (often translucent) painted over the opaque `under`,
+ * blended in sRGB as a browser does.
+ */
+export function over(top: string, under: LinearRgb): LinearRgb {
+  const { rgb, alpha } = parseColour(top);
+  return triple(
+    rgb.map((channel, index) =>
+      decode(alpha * encode(channel) + (1 - alpha) * encode(under[index]!)),
+    ),
+  );
+}
+
+/** `#rrggbb` of an opaque linear colour. */
+export function linearToHex(colour: LinearRgb): string {
+  return `#${colour.map((channel) => byte(encode(channel))).join("")}`;
+}
+
+/** WCAG 2 contrast ratio between two opaque colours. */
+export function contrastRatio(x: LinearRgb, y: LinearRgb): number {
+  const luminance = ([r, g, b]: LinearRgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const [hi, lo] = [luminance(x), luminance(y)].toSorted((p, q) => q - p) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}

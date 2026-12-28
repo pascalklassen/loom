@@ -3,6 +3,7 @@
 // Check. It has no buttons of its own; its actions are in its right-click menu.
 
 import { toast } from "@loom/ui/components/sonner";
+import { StatusMark } from "@loom/ui/components/status";
 import { cn } from "@loom/ui/lib/class-names";
 import { workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { Link, useRouter } from "@tanstack/react-router";
@@ -22,7 +23,7 @@ import { TreeContextMenu, type TreeMenuItem } from "./tree-menu.tsx";
 export const workspaceKey = (id: string) => `w:${id}`;
 
 const cardClasses =
-  "flex min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none pointer-coarse:py-2.5 hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[status=active]:bg-sidebar-accent data-[status=active]:text-sidebar-accent-foreground";
+  "flex min-w-0 flex-col gap-0.5 rounded-lg px-2 py-1.5 outline-none pointer-coarse:py-2.5 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:chosen-row";
 
 export function WorkspaceCard({
   workspace,
@@ -105,16 +106,11 @@ export function ClosedWorkspaceRow({
 
 function StatusEnd({ status, now }: { status: WorkspaceStatus; now: number }) {
   switch (status.kind) {
+    case "status":
+      return <StatusMark status={status.status} />;
     case "pill":
       return (
-        <span
-          className={cn(
-            "inline-flex h-4 shrink-0 items-center rounded-[5px] border px-1.5 text-2xs leading-none font-semibold",
-            status.tone === "mark"
-              ? "border-link/50 text-link"
-              : "border-destructive/50 text-destructive",
-          )}
-        >
+        <span className="inline-flex h-4.5 shrink-0 items-center rounded-sm border border-destructive/50 px-1.5 text-2xs leading-none font-medium text-destructive">
           {status.text}
         </span>
       );

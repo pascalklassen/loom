@@ -420,18 +420,18 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(existsSync(join(cwd, ".claude"))).toBe(false);
     });
 
-    test("the answer that allows only one command says so", async () => {
-      const labelOf = async (message: string) => {
-        const { session, log } = await open();
-        await session.send(message);
-        const { waitingPoint } = await log.until("waiting");
-        assert(waitingPoint.kind === "approval");
-        return waitingPoint.options.find((option) => option.intent === "allow_always")?.label;
-      };
-      expect(await labelOf("shell echo $(date) > now.txt")).toBe(
-        "Allow this command for this Session",
-      );
-      expect(await labelOf("shell node build.mjs")).toBe("Allow for this Session");
+    test.each([
+      ["shell echo $(date) > now.txt", "Allow this command for this Session"],
+      ["shell node build.mjs", "Allow for this Session"],
+    ])("what an answer for the Session allows is in its words: %s", async (message, words) => {
+      const { session, log } = await open();
+      await session.send(message);
+      const { waitingPoint } = await log.until("waiting");
+      expect(waitingPoint).toMatchObject({
+        options: expect.arrayContaining([
+          expect.objectContaining({ intent: "allow_always", label: words }),
+        ]),
+      });
     });
 
     test("an edit's result says what changed, and at which lines of the file", async () => {

@@ -322,10 +322,16 @@ function fileResult(step: Extract<FakeStep, { kind: "tool" }>): Frame | undefine
   const hunk = fakeHunk(text, String(before), String(after));
   if (!hunk) return undefined;
   const { oldStart, newStart, oldLines, newLines } = hunk;
-  const lines = oldLines.flatMap((line, at) =>
+  const changed = oldLines.flatMap((line, at) =>
     line === newLines[at] ? [` ${line}`] : [`-${line}`, `+${newLines[at]}`],
   );
-  const patch = { oldStart, newStart, oldLines: oldLines.length, newLines: newLines.length, lines };
+  const patch = {
+    oldStart,
+    newStart,
+    oldLines: oldLines.length,
+    newLines: newLines.length,
+    lines: changed,
+  };
   return { filePath, oldString: before, newString: after, structuredPatch: [patch] };
 }
 

@@ -36,6 +36,7 @@ import type { Database, WriteTransaction } from "../db/database.ts";
 import { authorColumns, authorOf, type AuthorColumns } from "./author-columns.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
 import { PageError } from "./page-error.ts";
+import type { PageSince } from "./page-undo.ts";
 
 /** The person's sitting is over once they changed nothing for this long. */
 const sittingEndsAfterMs = 30 * 60_000;
@@ -253,6 +254,36 @@ export class PageHistory {
     return before && { before, changes: changes.map(changeFrom) };
   }
 
+  /**
+   * Everything done to a Page from its change `from` on, and whether it was in one
+   * of these turns. The text before that is worked out from the last Version whole.
+   */
+  since(page: PageAsKept, from: number, turns: ReadonlySet<string>): PageSince {
+    const start = this.#db.get<VersionRow>(
+      "SELECT * FROM page_versions WHERE page_id = ? AND change_id < ? ORDER BY id DESC LIMIT 1",
+      page.id,
+      from,
+    );
+    const rows = this.#db.all<ChangeRow & { turn: string | null }>(
+      "SELECT * FROM page_changes WHERE page_id = ? AND id > ? ORDER BY id",
+      page.id,
+      start?.change_id ?? 0,
+    );
+    const readable = rows.every(({ format }) => format === this.#format);
+    const changes = rows.map(({ turn, ...row }) => {
+      const { edit } = changeFrom(row);
+      const steps = readable && edit.type === "steps" ? edit.steps.map(readStep) : [];
+      return { id: row.id, edit, steps, ours: turn !== null && turns.has(turn) };
+    });
+    const first = changes[0]?.edit;
+    const content = start ? this.#read(start, page) : first && madeAs(first);
+    let text = readable && content ? readPage(content.doc) : null;
+    for (const { id, steps } of changes) {
+      if (id < from) for (const step of steps) text = text && step.apply(text).doc;
+    }
+    return { text, changes: changes.filter(({ id }) => id >= from) };
+  }
+
   #withBefore(pageId: string, versionId: number): [VersionRow, VersionRow | undefined] {
     const [version, before] = this.#db.all<VersionRow>(
       "SELECT * FROM page_versions WHERE page_id = ? AND id <= ? ORDER BY id DESC LIMIT 2",
@@ -453,7 +484,9 @@ function takesAway(edit: PageEdit, typed: readonly PageEdit[]): boolean {
 }
 
 const mapsOf = (edit: PageEdit): StepMap[] =>
-  edit.type === "steps" ? edit.steps.map((step) => Step.fromJSON(pageSchema, step).getMap()) : [];
+  edit.type === "steps" ? edit.steps.map((step) => readStep(step).getMap()) : [];
+
+const readStep = (step: unknown): Step => Step.fromJSON(pageSchema, step);
 
 /** What a Page was made as. Before that was kept, it was always one empty line. */
 const madeAs = (edit: PageEdit): PageContent | null =>

@@ -22,6 +22,7 @@ import {
   type SessionState,
   type TranscriptEvent,
   type TurnVerdict,
+  type UndonePage,
   type WaitingAnswer,
   type WaitingPoint,
   type WorkspaceRefusal,
@@ -248,6 +249,17 @@ export class Sessions {
     if (editing.size === runtime.editing.size) return;
     runtime.editing = editing;
     this.#tell(id);
+  }
+
+  /** Whether this turn of the Session's is still under way. */
+  isInTurn(id: string, turn: string): boolean {
+    return midTurn(this.get(id)?.state) && this.turnOf(id) === turn;
+  }
+
+  /** Writes into the Transcript what the person undid of a turn, or did again. */
+  undid(id: string, turn: string, pages: UndonePage[]): void {
+    this.#record(id, { type: "turn-undone", turn, pages });
+    this.#transcripts.flush();
   }
 
   /** Starts a Chat in a Project, working on its first message. */

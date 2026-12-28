@@ -99,7 +99,7 @@ function written(places: readonly Place[], before: Node, after: Node): Place[] {
     others.push({ ...moved(place, spans, map), touched: place.touched || over });
     return false;
   });
-  const all = [...spans.map((span) => ({ ...span, places: [] as Place[] }))];
+  const all = spans.map((span) => ({ ...span, places: [] as Place[] }));
   all.push(...again.map((place) => ({ from: place.from, to: place.to, places: [place] })));
   for (const each of all.toSorted((a, b) => a.from - b.from || a.to - b.to)) {
     const last = groups.at(-1);

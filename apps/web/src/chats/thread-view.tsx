@@ -18,11 +18,14 @@ export function ThreadView({
   sessionId,
   checkout,
   header,
+  autoFocus,
 }: {
   sessionId: string;
   /** The folder the chat works in; files its tool calls name open in its Code. */
   checkout: string | null;
   header?: ReactNode;
+  /** The message box takes the focus as the chat shows. */
+  autoFocus?: boolean;
 }) {
   const session = useChatSession(sessionId);
   const chat = useRef<HTMLDivElement>(null);
@@ -44,7 +47,7 @@ export function ThreadView({
         {header}
         <TranscriptList sessionId={sessionId} />
         <OpenWaitingPoints sessionId={sessionId} chat={chat} />
-        <ChatComposer sessionId={sessionId} />
+        <ChatComposer sessionId={sessionId} autoFocus={autoFocus} />
       </div>
     </CheckoutContext>
   );

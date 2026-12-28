@@ -31,11 +31,7 @@ export function ChatPage({ chatId, checkout }: { chatId: string; checkout: Check
       {!sessions ? (
         <Note busy>Loading the chat…</Note>
       ) : !here ? (
-        <Note>
-          {checkout.workspaceId
-            ? "That chat isn't in this Workspace. It may have been removed."
-            : "That chat isn't in this Project. It may have been removed."}
-        </Note>
+        <NotHere checkout={checkout} />
       ) : (
         <OpenChat key={session.id} session={session} />
       )}
@@ -43,12 +39,26 @@ export function ChatPage({ chatId, checkout }: { chatId: string; checkout: Check
   );
 }
 
+/** Says that the address names a chat the checkout doesn't have. */
+export function NotHere({ checkout }: { checkout: Checkout }) {
+  return (
+    <Note>
+      {checkout.workspaceId
+        ? "That chat isn't in this Workspace. It may have been removed."
+        : "That chat isn't in this Project. It may have been removed."}
+    </Note>
+  );
+}
+
+/** The folder a chat works in: its Workspace's Worktree, or its Project's own. */
+export function useChatFolder(session: Session | undefined): string | null {
+  const workspace = useWorkspace(session?.workspaceId ?? "");
+  const project = useProjects()?.find((candidate) => candidate.id === session?.projectId);
+  return (session?.workspaceId ? workspace?.worktree?.path : project?.path) ?? null;
+}
+
 function OpenChat({ session }: { session: Session }) {
-  const workspace = useWorkspace(session.workspaceId ?? "");
-  const project = useProjects()?.find((candidate) => candidate.id === session.projectId);
-  const folder = session.workspaceId
-    ? (workspace?.worktree?.path ?? null)
-    : (project?.path ?? null);
+  const folder = useChatFolder(session);
   const { id, projectId, workspaceId } = session;
   useEffect(() => rememberChat({ projectId, workspaceId }, id), [id, projectId, workspaceId]);
   return (
@@ -81,16 +91,37 @@ function ChatHeader({ session }: { session: Session }) {
 
 /** A chat before its first message: the composer that starts it. */
 export function NewChatPage({ checkout }: { checkout: Checkout }) {
-  const { projectId, workspaceId } = checkout;
-  const project = useProjects()?.find((candidate) => candidate.id === projectId);
-  const workspace = useWorkspace(workspaceId ?? "");
   return (
     <div className="flex h-full min-h-0 flex-col justify-end">
       <TopBarEnd>
         <CodeButton checkout={checkout} />
       </TopBarEnd>
+      <NewChat checkout={checkout} title="New chat" autoFocus />
+    </div>
+  );
+}
+
+/** What a new chat is about to work on, and the composer that starts it. */
+export function NewChat({
+  checkout,
+  title,
+  autoFocus,
+  onStarted,
+}: {
+  checkout: Checkout;
+  /** Its heading, where it is the page. */
+  title?: string;
+  autoFocus?: boolean;
+  /** Shows the chat once it has started; it opens as a page without. */
+  onStarted?: (session: Session) => void;
+}) {
+  const { projectId, workspaceId } = checkout;
+  const project = useProjects()?.find((candidate) => candidate.id === projectId);
+  const workspace = useWorkspace(workspaceId ?? "");
+  return (
+    <>
       <ChatColumn className="flex flex-col gap-1 pb-3">
-        <h1 className="text-workspace-title text-strong">New chat</h1>
+        {title && <h1 className="text-workspace-title text-strong">{title}</h1>}
         <p className="text-row text-muted-foreground">
           Say what you want to know, or what should change.{" "}
           <span>
@@ -101,18 +132,22 @@ export function NewChatPage({ checkout }: { checkout: Checkout }) {
         </p>
       </ChatColumn>
       {workspaceId ? (
-        <NewWorkspaceChatComposer workspaceId={workspaceId} autoFocus />
+        <NewWorkspaceChatComposer
+          workspaceId={workspaceId}
+          autoFocus={autoFocus}
+          onStarted={onStarted}
+        />
       ) : (
         <ChatColumn className="pb-4">
-          <NewChatComposer projectId={projectId} autoFocus />
+          <NewChatComposer projectId={projectId} autoFocus={autoFocus} onStarted={onStarted} />
         </ChatColumn>
       )}
-    </div>
+    </>
   );
 }
 
 /** Whether a Session is a chat of the checkout: its Workspace's, or its Project's own. */
-function belongsTo(session: Session, { projectId, workspaceId }: Checkout): boolean {
+export function belongsTo(session: Session, { projectId, workspaceId }: Checkout): boolean {
   if (workspaceId) return session.workspaceId === workspaceId;
   return session.projectId === projectId && !session.workspaceId;
 }

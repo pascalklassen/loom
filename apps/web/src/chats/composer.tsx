@@ -291,7 +291,7 @@ export function AnotherChatWorking({ chat }: { chat: Session }) {
 }
 
 /** The composer under an open chat, with Stop while a turn runs. */
-export function ChatComposer({ sessionId }: { sessionId: string }) {
+export function ChatComposer({ sessionId, autoFocus }: { sessionId: string; autoFocus?: boolean }) {
   const session = useChatSession(sessionId);
   // A Workspace's chat waits while another works in its Worktree.
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
@@ -357,6 +357,7 @@ export function ChatComposer({ sessionId }: { sessionId: string }) {
         {...(running
           ? { stop: { pending: stop.isPending, onStop: () => stop.mutate({ sessionId }) } }
           : {})}
+        autoFocus={autoFocus}
         context
         onSend={(message, sent) => {
           clearComposer(sessionId);
@@ -382,13 +383,15 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
   };
 }
 
-/** Starts a Chat in a Project, then opens it. */
+/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it. */
 export function NewChatComposer({
   projectId,
   autoFocus,
+  onStarted,
 }: {
   projectId: string;
   autoFocus?: boolean;
+  onStarted?: (session: Session) => void;
 }) {
   const composerKey = newChatComposerKey(projectId);
   const { choice, onChange } = useAgentWay(composerKey);
@@ -403,7 +406,8 @@ export function NewChatComposer({
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
       );
-      void navigate(chatLink(session));
+      if (onStarted) onStarted(session);
+      else void navigate(chatLink(session));
     },
     onError: () => toast.error("Couldn't start the Chat"),
   });
@@ -431,14 +435,16 @@ export function NewChatComposer({
 
 /**
  * Starts another chat in a Workspace: a Session in its Worktree, which becomes
- * its current one, then opens the Workspace.
+ * its current one, then opens the Workspace, unless `onStarted` shows the chat.
  */
 export function NewWorkspaceChatComposer({
   workspaceId,
   autoFocus,
+  onStarted,
 }: {
   workspaceId: string;
   autoFocus?: boolean;
+  onStarted?: (session: Session) => void;
 }) {
   const composerKey = newWorkspaceChatKey(workspaceId);
   const workspace = useWorkspace(workspaceId);
@@ -459,7 +465,8 @@ export function NewWorkspaceChatComposer({
         sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
       );
       // The Workspace's page shows its current chat, which this one is now.
-      void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
+      if (onStarted) onStarted(session);
+      else void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
     },
     onError: (error) =>
       toast.error(

@@ -1,6 +1,7 @@
 // The workbench below `md` (docs/STYLEGUIDE.md, Small screens): no docking and
 // no sidebar. Files or Changes fill the page as a list; a file or a diff opened
-// from it takes the page, and Back returns to the list. The address says which:
+// from it takes the page, and Back returns to the list. The chat Ask Claude opens
+// covers both. The address says which:
 // the tab it names, unless it names a section, else the list. Nothing drags;
 // menus do what drags do. The layout the server keeps is left alone, for a wide
 // screen.
@@ -19,6 +20,7 @@ import { Ellipsis } from "lucide-react";
 import { tabChipOf } from "../chats/context-drop.ts";
 import type { CodeSearch } from "../search.ts";
 import { addToAgentContext } from "./agent-context.ts";
+import { ChatBeside } from "./chat-beside.tsx";
 import { useCloseTabOf } from "./close-tabs.tsx";
 import { CodeActions } from "./code-actions.tsx";
 import { editsFile, tabParams, type CodeParams } from "./panel-kinds.ts";
@@ -28,7 +30,19 @@ import { useRightSidebar, type SideSection } from "./right-sidebar-store.ts";
 import { sectionAt, SideSections } from "./side-sections.tsx";
 import { StatusBar } from "./status-bar.tsx";
 
-export function PhoneWorkbench({ place, tab, panel }: { place: CodePlace } & CodeSearch) {
+export function PhoneWorkbench({ place, tab, panel, chat }: { place: CodePlace } & CodeSearch) {
+  return (
+    <div className="relative h-full min-h-0">
+      {/* A chat covers it and leaves it as it is, so that Back is at the same place. */}
+      <div inert={chat !== undefined} className="isolate h-full min-h-0">
+        <ListOrFile place={place} tab={tab} panel={panel} chat={chat} />
+      </div>
+      {chat && <ChatBeside place={place} chat={chat} />}
+    </div>
+  );
+}
+
+function ListOrFile({ place, tab, panel, chat }: { place: CodePlace } & CodeSearch) {
   const navigate = useNavigate();
   const kept = useRightSidebar((state) => state.section);
   const params = tab && !panel ? tabParams(tab) : undefined;
@@ -49,7 +63,7 @@ export function PhoneWorkbench({ place, tab, panel }: { place: CodePlace } & Cod
   const Tab = panelComponents[params.kind];
   return (
     <section aria-label="Code" className="flex h-full min-h-0 flex-col">
-      <CodeActions place={place} tab={tab}>
+      <CodeActions place={place} tab={tab} chatShown={chat !== undefined}>
         <FileMenu place={place} params={params} closed={() => show(sectionAt(place, kept), true)} />
       </CodeActions>
       <div key={tab} className="min-h-0 flex-1 overflow-auto">

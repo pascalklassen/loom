@@ -138,7 +138,8 @@ need, so nothing shifts when it changes.
 
 Every action has a quiet way back:
 
-- Esc closes a dialog, a menu or the palette, and leaves focus mode.
+- Esc closes a dialog, a menu or the palette, and leaves focus mode. In a chat
+  beside a page it closes the chat.
 - Back undoes a change of place, or of the tab in Code: every place has an
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
@@ -161,6 +162,8 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
   focus mode; lines wrap, a diff has one column, and the top bar names the
   file. The layout the server keeps is left untouched, so the wide layout
   comes back on a wide screen.
+- What opens beside a page covers it here, and Back returns to the page at the
+  same place.
 - Nothing is dragged on any touch screen, and menus do what drags do: "Move
   up" and "Move down" for a Project or a Workspace, "Open" for a file, "Add to agent context"
   for a file or a tab. The selection's grip adds the selected lines with a tap.
@@ -215,6 +218,14 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   background, with its status line below.
 - Code's right sidebar starts under the top bar, so the way in the bar keeps
   its room. It is 272 px wide, between 208 and 480, and can be hidden.
+- The way in a bar under 48rem leaves out the Project before it shortens what
+  is in it: a 1024 px window with both sidebars still names the Workspace.
+- What goes with a page opens beside it, in `SidePlace`
+  (`apps/web/src/shell/side-place.tsx`): a card, 25rem wide and at most 42% of
+  the page, with its name, its own buttons and Close in one line. In Code it is
+  the chat Ask Claude opens, in the right sidebar's place; Files and Changes come
+  back, as they were, when it closes or when the person asks for them. The button
+  that opened it is pressed while it shows, and closes it too.
 
 ## A chat
 
@@ -237,6 +248,8 @@ message box, in `text-chat` (15 px at 1.6).
   bar: what goes with the message at its start, Send at its end. Send and Stop
   are round (`size="send"`) and share one place; Stop moves beside Send once
   there are words to send.
+- What Ask Claude attaches is a chip like any other, and can be removed. It is
+  attached once, on opening; the next time, what shows then takes its place.
 - Following a chat down stops when the person scrolls up or folds something
   open, and starts again at the bottom, or when they send a message.
 

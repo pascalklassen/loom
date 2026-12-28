@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import type { SelectionDrag } from "../chats/context-drop.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
 import { loomSelectionType } from "../workbench/drops.ts";
+import { selectedLines } from "./editor-status.ts";
 import { peekMonaco } from "./monaco.ts";
 
 /** Lucide's message-square-plus, drawn into the grip. */
@@ -16,18 +17,13 @@ const gripIcon =
   '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></svg>';
 
 /** The lines the editor's selection covers; null when nothing is selected. */
-function selectedLines(
+function linesIn(
   editor: MonacoEditor.ICodeEditor,
   path: string,
 ): (SelectionDrag & { words: string }) | null {
-  const selection = editor.getSelection();
-  if (!selection || selection.isEmpty()) return null;
-  const start = selection.startLineNumber;
-  // A selection that ends at a line's start doesn't take that line.
-  const end =
-    selection.endColumn === 1 && selection.endLineNumber > start
-      ? selection.endLineNumber - 1
-      : selection.endLineNumber;
+  const lines = selectedLines(editor.getSelection());
+  if (!lines) return null;
+  const { start, end } = lines;
   const words = start === end ? `line ${start}` : `lines ${start}–${end}`;
   return { path, start, end, words };
 }
@@ -54,7 +50,7 @@ export function useSelectionContext(
       contextMenuOrder: 0,
       precondition: "editorHasSelection",
       run: () => {
-        const lines = selectedLines(editor, path);
+        const lines = linesIn(editor, path);
         if (lines) addLines(lines);
       },
     });
@@ -69,11 +65,11 @@ export function useSelectionContext(
       "flex size-6 cursor-grab items-center justify-center rounded-md bg-popover text-popover-foreground shadow-float hover:bg-muted";
     grip.innerHTML = gripIcon;
     grip.addEventListener("click", () => {
-      const lines = selectedLines(editor, path);
+      const lines = linesIn(editor, path);
       if (lines) addLines(lines);
     });
     grip.addEventListener("dragstart", (event) => {
-      const lines = selectedLines(editor, path);
+      const lines = linesIn(editor, path);
       if (!lines || !event.dataTransfer) return;
       const { words: _words, ...dragged } = lines;
       event.dataTransfer.setData(loomSelectionType, JSON.stringify(dragged));
@@ -97,7 +93,7 @@ export function useSelectionContext(
     };
     editor.addContentWidget(widget);
     const follow = () => {
-      const lines = selectedLines(editor, path);
+      const lines = linesIn(editor, path);
       const selection = editor.getSelection();
       position = lines && selection ? selection.getEndPosition() : null;
       const label = lines ? `Add ${lines.words} to the agent context` : "";

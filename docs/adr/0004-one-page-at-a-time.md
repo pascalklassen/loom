@@ -7,7 +7,7 @@ The person reads or writes one thing at a time, and Pages, which are most of wha
 ## Considered options
 
 - **Keep the workbench as the window and open Pages as tabs in it.** Rejected. The way to a thing would be whichever tab it was left in, and Back would step through a layout instead of places.
-- **One page, with a second one beside it on request.** Left out. A browser tab or a second window does it today, and nothing in the addresses stands in its way.
+- **One page, with any second one beside it on request.** Left out. A browser tab or a second window does it today. Only what goes with the page itself has a place beside it, one thing at a time: the chat about it.
 - **A tab strip over the pages.** Rejected. It repeats the tree and the Search, and has to be tidied.
 - **Give each device its own last page on the server.** Rejected. A desktop and a phone are at different places at the same time; the server would send one to the other's.
 
@@ -18,5 +18,5 @@ The person reads or writes one thing at a time, and Pages, which are most of wha
 - Whether the sidebar shows, what is folded in it, and where the person was last are kept per device, in the browser. The order of things is the server's (ADR 0001).
 - On Windows the top bar is the window's title bar. A page puts its own actions at the top bar's end, so nothing is stacked under it.
 - Below 48rem the same sidebar is a drawer over the page; there is no phone frame of its own.
-- A chat and the code it is about are two pages. "Add to agent context" in Code opens the checkout's last chat with the lines on its message box; dragging from Code onto a chat needs both on the screen, so it waits for the changes inside the chat's own page (#59).
+- The side place (`apps/web/src/shell/side-place.tsx`) is that place beside a page. In Code, Ask Claude opens the checkout's chat there, over the right sidebar, with the open file or the selected lines on its message box; "Add to agent context" opens it too, and tabs and lines drag onto it. The address of Code names the chat (`?chat=<id>`, or `new`), so Back closes it and a reload keeps it. A phone has no room beside a page: there it covers the page, which stays as it was. The chat has its own page as well.
 - A layout is Code's alone: each Workspace and each Project's own code has one, kept by the server, and none is saved by name. The right sidebar with Files and Changes is not in it; whether it shows, how wide and which of the two is kept per device. A layout kept by an older Loom opens without what is a page now (`normalizeLayout`); the contract still knows those panel kinds, so it can be read.

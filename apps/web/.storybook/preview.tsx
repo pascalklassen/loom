@@ -86,6 +86,12 @@ export default definePreview({
     viewport: {
       options: {
         ...MINIMAL_VIEWPORTS,
+        // The smallest window with both sidebars and the code (apps/web/src/workbench).
+        "small-window": {
+          name: "Small window",
+          styles: { width: "1024px", height: "768px" },
+          type: "desktop",
+        },
         // The phone Loom is made to fit (docs/STYLEGUIDE.md, Small screens), as e2e/phone.spec.ts sizes it.
         phone: { name: "Phone", styles: { width: "360px", height: "780px" }, type: "mobile" },
       },

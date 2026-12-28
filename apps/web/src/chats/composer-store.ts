@@ -24,11 +24,18 @@ interface ComposerState {
   agentComposer: string | null;
   /** Context added by a menu while no chat composer shows: the next one takes it. */
   waiting: ContextChip[];
+  /** What Ask Claude put on a composer by itself, until it is sent. */
+  offered: { key: string; chip: ContextChip } | null;
   setWords(key: string, text: string): void;
   clearWords(key: string): void;
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
+  /**
+   * Puts what the person looks at on a composer, in place of what was put there
+   * the last time, on this composer or another; null only takes that away.
+   */
+  offer(key: string, chip: ContextChip | null): void;
   setWay(key: string, change: Partial<AgentWay>): void;
   /** Clears a composer's words and chips, and how its agent would work. */
   clearComposer(key: string): void;
@@ -45,6 +52,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
   ways: {},
   agentComposer: null,
   waiting: [],
+  offered: null,
   setWords: (key, text) => set((state) => ({ words: { ...state.words, [key]: text } })),
   clearWords: (key) =>
     set((state) => {
@@ -60,6 +68,14 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         [key]: (state.chips[key] ?? []).filter((other) => chipKey(other) !== chipKey(chip)),
       },
     })),
+  offer: (key, chip) => {
+    const { offered, removeChip } = get();
+    if (offered) removeChip(offered.key, offered.chip);
+    // One the person added is theirs, and stays when the next is offered.
+    const has = chip && get().chips[key]?.some((other) => chipKey(other) === chipKey(chip));
+    set({ offered: chip && !has ? { key, chip } : null });
+    if (chip) get().addChips(key, [chip]);
+  },
   setWay: (key, change) =>
     set((state) => ({ ways: { ...state.ways, [key]: { ...state.ways[key], ...change } } })),
   clearComposer: (key) =>
@@ -67,7 +83,7 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
       const { [key]: _words, ...words } = state.words;
       const { [key]: _chips, ...chips } = state.chips;
       const { [key]: _way, ...ways } = state.ways;
-      return { words, chips, ways };
+      return { words, chips, ways, ...(state.offered?.key === key ? { offered: null } : {}) };
     }),
   restore: (key, sent) =>
     set((state) => ({

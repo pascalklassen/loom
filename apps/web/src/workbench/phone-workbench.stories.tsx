@@ -209,7 +209,7 @@ export const AFile = meta.story({
 
 /**
  * "Add to agent context" in the file's menu does what dragging its tab does:
- * the Workspace's chat opens, with the file as a chip on its composer.
+ * the Workspace's chat opens over it, with the file as a chip on its composer.
  */
 export const ToTheAgentsContext = meta.story({
   ...at("?tab=file:src/app.ts"),
@@ -224,7 +224,7 @@ export const ToTheAgentsContext = meta.story({
     );
     const context = await canvas.findByRole("list", { name: "Context" }, slow);
     await expect(context).toHaveTextContent("app.ts");
-    await expect(canvas.getByRole("heading", { name: workspace.title, level: 1 })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: chat.title, level: 2 })).toBeVisible();
     await fits(canvasElement);
     // The file is one step back.
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));

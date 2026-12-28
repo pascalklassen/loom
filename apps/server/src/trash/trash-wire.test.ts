@@ -394,6 +394,8 @@ test("nothing leaves the Trash on its own, over a year and a restart, until it i
     Gone: ["Beds", "Fence", "Beans", "Path", "Tools"],
   });
   expect(loom.pages.map(({ title }) => title)).toEqual(["Tools"]);
+  // The single changes of a year ago are gone; one from today is kept beside the Versions.
+  await loom.client.page.update({ pageId: kept.beds.id, client: "test", title: "Old beds" });
   await loom.client.trash.deleteForGood({ ids: [gone.projectId, kept.beds.id] });
   await vi.waitFor(() => expect(loom.trash).toEqual({}));
   loom.close();
@@ -402,8 +404,10 @@ test("nothing leaves the Trash on its own, over a year and a restart, until it i
   // Nothing of them is left in the database.
   const db = new DatabaseSync(join(dataDir, "loom.db"), { readOnly: true });
   const pages = db.prepare("SELECT title FROM pages").all();
-  const changes = db.prepare("SELECT DISTINCT page_id AS id FROM page_changes").all();
+  const history = db
+    .prepare("SELECT page_id AS id FROM page_changes UNION SELECT page_id FROM page_versions")
+    .all();
   db.close();
   expect(pages).toEqual([{ title: "Tools" }]);
-  expect(changes).toEqual([{ id: kept.tools.id }]);
+  expect(history).toEqual([{ id: kept.tools.id }]);
 });

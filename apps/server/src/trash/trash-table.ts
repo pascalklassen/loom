@@ -5,7 +5,7 @@
 
 import type { PageAuthor } from "@loom/contract";
 import type { WriteTransaction } from "../db/database.ts";
-import { authorColumns } from "../pages/page-author.ts";
+import { authorColumns } from "../pages/author-columns.ts";
 
 /** Whether the Project whose id is in this column is in the Trash. */
 export const projectInTrash = (projectId: string): string =>
@@ -25,12 +25,14 @@ export function putInTrash(
   { kind, id }: { kind: "page" | "project"; id: string },
   { by, at }: Deletion,
 ): void {
+  const { author, author_id } = authorColumns(by);
   tx.run(
     "INSERT INTO trash (id, kind, at, author, author_id) VALUES (?, ?, ?, ?, ?)",
     id,
     kind,
     at,
-    ...authorColumns(by),
+    author,
+    author_id,
   );
 }
 

@@ -1,17 +1,19 @@
 // A Page's "…" at the top bar's end: about the Page itself. Its row in the
-// sidebar offers the same, with its place among the others.
+// sidebar offers the same but its history, with its place among the others.
 
-import { insideOf, workspaceStateFacts, type Page } from "@loom/contract";
+import { insideOf, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { newPage } from "./pages-query.ts";
 
@@ -21,14 +23,28 @@ export function useClosedWorkspaceOf(page: Page) {
   return workspace && workspaceStateFacts[workspace.state].ended ? workspace : undefined;
 }
 
-export function PageMenu({ page }: { page: Page }) {
+export function PageMenu({ page, historyShows }: { page: Page; historyShows: boolean }) {
   const router = useRouter();
   const keybindings = useSettings()?.keybindings;
   const closed = useClosedWorkspaceOf(page) !== undefined;
+  const button = useRef<HTMLButtonElement>(null);
+  // Closing the history takes the focus's place with it, so it goes back to where it was opened.
+  const showed = useRef(historyShows);
+  useEffect(() => {
+    if (showed.current && !historyShows && document.activeElement === document.body) {
+      button.current?.focus();
+    }
+    showed.current = historyShows;
+  }, [historyShows]);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Page actions">
+        <Button
+          ref={button}
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`More for ${pageTitle(page)}`}
+        >
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
@@ -43,6 +59,10 @@ export function PageMenu({ page }: { page: Page }) {
             label: "Move to…",
             run: () => askWhereTo(page.id),
             keys: shortcutLabel("page.move", keybindings),
+          },
+          {
+            label: historyShows ? "Close the history" : "History",
+            run: () => (historyShows ? closeHistory : openHistory)(router, page),
           },
           {
             label: "Delete",

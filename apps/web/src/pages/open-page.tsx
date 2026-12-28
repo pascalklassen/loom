@@ -1,6 +1,6 @@
 // A Page, open: its title and its text, both typed where they stand and kept
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
-// what changes elsewhere shows as it happens.
+// what changes elsewhere shows as it happens. Its history opens beside it.
 
 import type { Page, PageSnapshot } from "@loom/contract";
 import { PageSync, type StoppedBecause } from "@loom/pages";
@@ -10,20 +10,26 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
+import type { PageSearch } from "../search.ts";
 import { Gone } from "../shell/nothing-here.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { step } from "../shell/trail.ts";
 import { InTheTrash } from "../trash/in-the-trash.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
+import { OldVersion } from "./old-version.tsx";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
+import { PageHistory } from "./page-history.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
 import { movePageTo, usePages, wasJustNamed } from "./pages-query.ts";
+import { ReloadNote } from "./reload-note.tsx";
+import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId }: { pageId: string }) {
+export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const trash = useTrash();
@@ -39,12 +45,28 @@ export function OpenPage({ pageId }: { pageId: string }) {
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <Gone note="This Page is no longer in Loom." />;
   }
+  return <WithHistory page={page} history={history} />;
+}
+
+/** The Page, and once its history is open that beside it, or an old Version over it. */
+function WithHistory({ page, history }: { page: Page } & PageSearch) {
+  const wide = useWideScreen();
+  const version = typeof history === "number" ? history : undefined;
   return (
     <>
       <TopBarEnd corner>
-        <PageMenu page={page} />
+        <PageMenu page={page} historyShows={history !== undefined} />
       </TopBarEnd>
-      <Writing page={page} />
+      <WithSide
+        over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
+        // On a phone the list is a step of its own, before the Version.
+        side={
+          history !== undefined &&
+          (wide || !version) && <PageHistory page={page} chosen={version} />
+        }
+      >
+        <Writing page={page} />
+      </WithSide>
     </>
   );
 }
@@ -105,7 +127,7 @@ function Writing({ page }: { page: Page }) {
       aria-busy={copy === null && stopped === null}
       className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10"
     >
-      {stopped && <Stopped why={stopped} />}
+      {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
       <InAClosedWorkspace page={page} />
       <PageHeadIcon page={page} />
       <PageTitle
@@ -167,14 +189,3 @@ const whyStopped: Record<StoppedBecause, string> = {
   refused:
     "Loom couldn't keep the last words you typed here. Copy them if you need them, then reload.",
 };
-
-function Stopped({ why }: { why: StoppedBecause }) {
-  return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-card p-3">
-      <p className="min-w-0 flex-1 text-row">{whyStopped[why]}</p>
-      <Button variant="outline" onClick={() => location.reload()}>
-        Reload
-      </Button>
-    </div>
-  );
-}

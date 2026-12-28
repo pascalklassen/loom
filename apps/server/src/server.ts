@@ -348,6 +348,7 @@ async function startLoom(
     pages: () => pages.list(),
     trash: () => trash.list(),
   });
+  pages.thinOutHistory();
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
@@ -409,7 +410,10 @@ async function startLoom(
     onClientGone: (id) => presence.disconnect(id),
   });
   port = front.port;
-  const stopPruning = clock.every(pruneIntervalMs, () => void devices.prune());
+  const stopPruning = clock.every(pruneIntervalMs, () => {
+    devices.prune();
+    pages.thinOutHistory();
+  });
   backups.start();
   void search
     .catchUp()

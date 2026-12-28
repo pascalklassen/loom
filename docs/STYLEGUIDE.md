@@ -31,7 +31,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Healthy | `ok` | a check that passed; never git status |
 | Destructive | `destructive` | actions that can't be undone, and errors; git status `!`, removed lines' count |
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
-| Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the 3 px edge at its start |
+| Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the 3 px edge at its start; what an old Version of a Page changed |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
@@ -142,7 +142,8 @@ need, so nothing shifts when it changes.
 Every action has a quiet way back:
 
 - Esc closes a dialog, a menu, the palette or what a Workspace's bar opened,
-  and leaves focus mode. In a chat beside a page it closes the chat.
+  and leaves focus mode. In a chat beside a page it closes the chat, and
+  from a Page's history or an old Version it goes back to now.
 - Back undoes a change of place, or of the tab in Code: every place has an
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
@@ -331,6 +332,12 @@ no Save button and nothing that says "saved".
   under a hairline, in quiet lines folded shut: "2 Pages inside".
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload.
+- Its history opens beside it (`WithSide`), from "…": by day, with who made each
+  Version. One opens over the Page, which stays as it was under it, with a bar on
+  top that says which it is and holds Restore.
+- An old Version shows words that went struck through and words that came with a
+  line under them. A block that is new or gone is filled whole, with a diff's edge.
+  The icon before stands struck through beside the new one.
 
 ## Keyboard
 

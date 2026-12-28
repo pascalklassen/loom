@@ -283,6 +283,13 @@ export function createRouter({
         trash.removePage(input.pageId, personOf(context).by);
         return { id: input.pageId };
       }),
+      versions: base.page.versions.handler(({ input }) => pages.versions(input.pageId)),
+      version: base.page.version.handler(({ input }) =>
+        pages.version(input.pageId, input.versionId),
+      ),
+      restore: base.page.restore.handler(({ input, context }) =>
+        pages.restore(input.pageId, input.versionId, personOf(context)),
+      ),
     },
     trash: {
       list: base.trash.list.handler(({ lastEventId, signal }) =>

@@ -209,7 +209,7 @@ export const FromTheKeyboard = meta.story({
 });
 
 async function askWhere(canvas: Canvas, userEvent: { click: (at: Element) => Promise<void> }) {
-  await userEvent.click(await canvas.findByRole("button", { name: "Page actions" }));
+  await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
   await userEvent.click(await body().findByRole("menuitem", { name: /^Move to…/ }));
   return within(await body().findByRole("dialog", { name: /^Move “/ }));
 }
@@ -405,7 +405,7 @@ export const TheEndOfAPageOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByText("2 Pages inside"));
-    await userEvent.click(canvas.getByRole("button", { name: "Page actions" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^More for/ }));
     await expect(await body().findByRole("menuitem", { name: "New Page inside" })).toBeVisible();
   },
 });
@@ -421,7 +421,7 @@ export const InAClosedWorkspace = meta.story({
     // The nearest row above it is the Project's.
     const nav = await tree(canvas);
     await expect(rowOf(nav, "loom-reimagined")).toHaveAttribute("aria-current", "true");
-    await userEvent.click(canvas.getByRole("button", { name: "Page actions" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^More for/ }));
     await expect(await body().findByRole("menuitem", { name: /^New Page inside/ })).toHaveAttribute(
       "aria-disabled",
       "true",

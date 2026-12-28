@@ -7,6 +7,9 @@
 // migration at the end. Bring a numbered SQL migration that says
 // `-- raises-write-floor` with it (apps/server/src/db/migrations): the server
 // then backs the database up first, and an older Loom no longer writes to it.
+// Never take one out: a Version keeps the format it was made in, and is brought
+// up each time it is read. The single changes of the last 30 days are carried
+// along once (apps/server/src/pages/page-history.ts).
 
 import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "@tiptap/pm/model";
@@ -36,13 +39,14 @@ export function pageText(doc: Node): string {
   return doc.textBetween(0, doc.content.size, "\n");
 }
 
-/** Brings a document from `format` up to the last of `migrations`. */
+/** Brings a document from `format` up to the last of `migrations`, or to the format `to`. */
 export function migratePage(
   doc: PageDoc,
   format: number,
   migrations: readonly PageMigration[] = pageMigrations,
+  to: number = formatAfter(migrations),
 ): PageDoc {
-  return migrations.slice(format - 1).reduce((each, migrate) => migrate(each), doc);
+  return migrations.slice(format - 1, to - 1).reduce((each, migrate) => migrate(each), doc);
 }
 
 /** The document as the editor holds it. Throws on one this build can't read. */

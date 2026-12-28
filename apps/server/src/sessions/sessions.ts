@@ -231,6 +231,18 @@ export class Sessions {
     return this.send(session.id, input.text, images);
   }
 
+  /** A closed Workspace's chats stay to be read; nothing more is said in them. */
+  #refuseOnceClosed(id: string): void {
+    const { cwd } = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
+    if (cwd && !existsSync(cwd)) {
+      throw new SessionError(
+        "conflict",
+        "This Workspace is closed. Its chat is only there to read.",
+        "workspace-ended",
+      );
+    }
+  }
+
   /** Images go only to an agent that takes them. */
   #refuseImages(images: readonly NamedImage[] = []): void {
     if (images.length > 0 && !this.#adapter.definition.capabilities.imagePrompts) {
@@ -274,6 +286,7 @@ export class Sessions {
   async send(id: string, text: string, images: readonly NamedImage[] = []): Promise<Session> {
     const session = this.#require(id);
     this.#refuseImages(images);
+    this.#refuseOnceClosed(id);
     const startsTurn = session.state === "idle" || session.state === "interrupted";
     if (startsTurn && session.workspaceId) this.refuseWhileAnotherWorks(session.workspaceId, id);
     const runtime = this.#runtime(id);
@@ -464,9 +477,6 @@ export class Sessions {
       const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
       const project = this.#projects.get(row.project_id);
       if (!project) throw new SessionError("invalid", "This Session's Project was removed.");
-      if (row.cwd && !existsSync(row.cwd)) {
-        throw new SessionError("invalid", "This Workspace is closed: its Worktree was removed.");
-      }
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(
         {

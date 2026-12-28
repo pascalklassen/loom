@@ -331,22 +331,7 @@ export const fileDiff = z.object({
 });
 export type FileDiff = z.infer<typeof fileDiff>;
 
-/** A person's note on lines of the changed file, for the agent. */
-export const reviewNote = z.object({
-  path: z.string().min(1),
-  /** Lines of the file as it is now, from 1. */
-  startLine: z.int().positive(),
-  endLine: z.int().positive(),
-  comment: z.string().trim().min(1).max(10_000),
-});
-export type ReviewNote = z.infer<typeof reviewNote>;
-
 export const workspaceFileInput = z.object({ workspaceId, path: z.string().min(1) });
-
-export const workspaceNotesInput = z.object({
-  workspaceId,
-  notes: z.array(reviewNote).min(1).max(200),
-});
 
 export const workspaceContract = defineContract({
   /** Every workspace, kept live, newest first. */
@@ -410,13 +395,6 @@ export const workspaceContract = defineContract({
   fileDiff: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(workspaceFileInput)
     .output(fileDiff),
-  /**
-   * Sends review notes to the workspace's Session as one message of `File:`,
-   * `Lines:` and `User comment:` blocks.
-   */
-  sendNotes: procedure({ permission: "operate", callers: ["person"] })
-    .input(workspaceNotesInput)
-    .output(session),
   /**
    * Runs the Project's check command in the Worktree. Returns once it has
    * started; its output streams on the workspace. CONFLICT while one runs, or when

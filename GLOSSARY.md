@@ -151,7 +151,7 @@ The rules for what each Workspace state means: whether work is in progress, what
 Where a Workspace is in its life: creating, setting-up, setup-failed, open, landing, closing, close-failed, closed or failed. How the agent is doing is its Sessions' state, not the Workspace's.
 
 **Workspace action**:
-Something a person can do to a Workspace (review its changes, send notes, run, stop or send a Check, save a file, stage, commit, land, close, retry setup, start anyway); the Workspace lifecycle allows or withholds each one, and gives a reason when it withholds.
+Something a person can do to a Workspace (read its changes, run, stop or send a Check, save a file, stage, commit, land, close, retry setup, start anyway); the Workspace lifecycle allows or withholds each one, and gives a reason when it withholds.
 
 **Busy**:
 A Workspace is busy while work on it is in progress (being created, set up, landed or closed); a Workspace that waits on the person is not busy.

@@ -12,10 +12,12 @@ import {
   maxImageBytes,
   maxReadBytes,
   type CheckoutRef,
+  type CodeSearchInput,
   type PromptImage,
   type FileContent,
   type FileSaved,
   type FileTree,
+  type FoundInCode,
 } from "@loom/contract";
 import type { NamedImage } from "../agents/agent.ts";
 import { writeFileAtomic } from "../atomic-file.ts";
@@ -24,6 +26,7 @@ import { ProjectError, type Projects } from "../projects/projects.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
 import { insideCheckout, newFileIn } from "./checkout-path.ts";
+import { searchCode } from "./code-search.ts";
 
 const git = (cwd: string, args: string[]) => runGitIn(cwd, args);
 
@@ -70,6 +73,11 @@ export class CheckoutFiles {
       return { path, content: null, unshown: "binary", hash };
     }
     return { path, content: bytes.toString("utf8"), unshown: null, hash };
+  }
+
+  /** The lines that hold a text, in the files `tree` lists. Aborting `signal` stops the search. */
+  async search(input: CodeSearchInput, signal?: AbortSignal): Promise<FoundInCode> {
+    return searchCode(this.#root(input.checkout), input, signal);
   }
 
   /**

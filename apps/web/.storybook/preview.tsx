@@ -14,6 +14,7 @@ import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
+import { useCodeSearches } from "../src/files/code-search-store.ts";
 import { useDrafts } from "../src/files/drafts.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
@@ -68,6 +69,7 @@ export default definePreview({
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
+      useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });
     },
   ],

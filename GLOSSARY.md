@@ -118,6 +118,10 @@ _Avoid_: capture, memo, draft
 The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash.
 _Avoid_: palette, find (that is inside one open Page or chat)
 
+**Search in Code**:
+The place in Code that finds text inside the files of one Workspace, or of a Project's own code: those git knows and new ones, not ignored ones.
+_Avoid_: grep, global search
+
 ## Keeping Pages safe
 
 **Version**:

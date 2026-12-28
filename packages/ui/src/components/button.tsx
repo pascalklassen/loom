@@ -30,7 +30,7 @@ const buttonVariants = cva(
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
         // with role="tab": the selected one is marked by a line underneath.
         tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-mark-below",
-        // Files and Changes over Code's right sidebar
+        // Files, Changes and Search over Code's right sidebar
         // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled.
         section:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",

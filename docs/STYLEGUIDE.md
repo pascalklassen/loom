@@ -14,7 +14,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Role | Tokens | For |
 |---|---|---|
 | Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, a file or a diff with its row of tabs and the status line |
-| Side areas | `sidebar` | the sidebar; Code's right sidebar with Files and Changes; code blocks |
+| Side areas | `sidebar` | the sidebar; Code's right sidebar with Files, Changes and Search; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
 | Chips | `chip` | a picked item or an attached file, on the page or in a dialog |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
@@ -159,7 +159,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - The sidebar is a drawer over the page, opened by the top bar's first button.
   Choosing a place shuts it, and so do Esc, Back and a tap beside it. Forward
   leaves the top bar, and the way in it shortens from its start.
-- Code shows Files or Changes as a list, then one file or one diff, and Back
+- Code shows Files, Changes or Search as a list, then one file or one diff, and Back
   (`apps/web/src/workbench/phone-workbench.tsx`). No tabs, splits, groups or
   focus mode; lines wrap, a diff has one column, and the top bar names the
   file. The layout the server keeps is left untouched, so the wide layout
@@ -234,7 +234,7 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - What goes with a page opens beside it, in `SidePlace`
   (`apps/web/src/shell/side-place.tsx`): a card, 25rem wide and at most 42% of
   the page, with its name, its own buttons and Close in one line. In Code it is
-  the chat Ask Claude opens, in the right sidebar's place; Files and Changes come
+  the chat Ask Claude opens, in the right sidebar's place; its sections come
   back, as they were, when it closes or when the person asks for them. The button
   that opened it is pressed while it shows, and closes it too.
 

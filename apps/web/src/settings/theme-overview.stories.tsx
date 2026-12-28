@@ -57,7 +57,7 @@ function Overview() {
             code={'// Once per file.\nconst lines = await countLines("a.ts", 10_000);'}
           />
           <p className="text-row text-muted-foreground">Written this morning, linked twice</p>
-          <div className="h-48 overflow-hidden border-t">
+          <div className="h-52 overflow-hidden border-t">
             <FileView path="overview.ts" language="typescript" code={sampleModified} />
           </div>
         </article>

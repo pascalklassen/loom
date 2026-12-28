@@ -52,8 +52,8 @@ function codeTheme(name: string, side: Side, colours: SyntaxPalette): NamedTheme
       "editor.lineHighlightBorder": palette.muted,
       "editor.selectionBackground": palette.selection,
       "editorCursor.foreground": palette.foreground,
-      "editorIndentGuide.background1": palette.border,
-      "editorWhitespace.foreground": palette.border,
+      "editorIndentGuide.background1": palette.guide,
+      "editorWhitespace.foreground": palette.guide,
       "editorGutter.background": palette.background,
       "editorWidget.background": palette.popover,
       "editorWidget.border": palette.border,
@@ -87,7 +87,7 @@ function codeTheme(name: string, side: Side, colours: SyntaxPalette): NamedTheme
       // The gutter carries a changed line's edge (globals.css draws it) over the same fill.
       "diffEditorGutter.insertedLineBackground": palette.insertedLine,
       "diffEditorGutter.removedLineBackground": palette.deletedLine,
-      "diffEditor.diagonalFill": palette.border,
+      "diffEditor.diagonalFill": palette.guide,
       // @pierre/diffs takes its added and removed colours (the +1 −1 counts, the
       // change bars, the line tints) from these; its own red fails WCAG AA.
       "gitDecoration.addedResourceForeground": palette.inserted,

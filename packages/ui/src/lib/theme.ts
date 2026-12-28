@@ -21,6 +21,8 @@ export interface SyntaxPalette {
   mutedForeground: string;
   strong: string;
   border: string;
+  /** What is drawn faintly between code: indent guides, spaces, a diff's empty side. */
+  guide: string;
   popover: string;
   muted: string;
   accent: string;
@@ -140,7 +142,7 @@ export function resolveTheme(file: ThemeFile): Theme {
       ...shadowsOf(file, side, colours, line),
       ...alike,
     };
-    return { tokens, code: paletteOf(colours, line) };
+    return { tokens, code: paletteOf(colours, line, guideOf(colours, side)) };
   };
   return {
     name: file.name ?? "Unnamed",
@@ -252,7 +254,13 @@ function shadowsOf(
   };
 }
 
-function paletteOf(colours: Required<ThemeSide>, line: string): SyntaxPalette {
+/** Loom's own line, or one as soft on this page: a theme's own lines may be black. */
+function guideOf({ page, text }: Required<ThemeSide>, side: Side): string {
+  const isLooms = page === base[side].page && text === base[side].text;
+  return isLooms ? base[side].line : mix(page, text, shares.line[side]);
+}
+
+function paletteOf(colours: Required<ThemeSide>, line: string, guide: string): SyntaxPalette {
   const code = colours.code as Required<typeof colours.code>;
   const { text, addedWord, removedWord, ...own } = code;
   return {
@@ -261,6 +269,7 @@ function paletteOf(colours: Required<ThemeSide>, line: string): SyntaxPalette {
     mutedForeground: colours.secondary,
     strong: colours.strong,
     border: line,
+    guide,
     popover: colours.floating,
     muted: colours.fill,
     accent: colours.hover,

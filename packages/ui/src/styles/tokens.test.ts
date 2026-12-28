@@ -154,6 +154,13 @@ describe.each(sidesOfThemes)("$name, $side", ({ side, tokens, code: palette }) =
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.12);
   });
 
+  // Loom's own is at 1.11 in light: this holds the others near it.
+  test.each(rowSurfaces)("a row under the pointer stands out from --%s", (surface) => {
+    const under = linearSrgbOf(theme.get(surface)!);
+    const ratio = contrastRatio(over(theme.get("accent")!, under), under);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.1);
+  });
+
   // 5.5:1, not AA's 4.5: the headroom is what keeps code at AA on a diff's fills.
   test.each(textRoles)("syntax %s is at least 5.5:1 on the background", (role) => {
     const ratio = contrastRatio(linearSrgbOf(palette[role]), linearSrgbOf(palette.background));

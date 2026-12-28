@@ -149,6 +149,12 @@ describe("one control each", () => {
     expect(tokens["shadow-of-card"]).toBe(`0 0 0 1px ${border}, 0 2px 6px rgb(15 15 15 / 5%)`);
   });
 
+  test("the guides in code stay soft, however strong the theme's lines are", () => {
+    const strong = resolveTheme({ lines: 2, light: { ...greys, line: "#000000" } }).light.code;
+    expect(strong).toMatchObject({ border: "#000000", guide: "#dedede" });
+    expect(loomTheme.dark.code.guide).toBe(loomTheme.dark.code.border);
+  });
+
   test.each([
     [0, "0 0 0 1px rgb(15 15 15 / 6%)"],
     [1, "0 0 0 1px rgb(15 15 15 / 6%), 0 8px 28px rgb(15 15 15 / 14%)"],

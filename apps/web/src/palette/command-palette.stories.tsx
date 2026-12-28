@@ -49,7 +49,7 @@ const meta = preview.meta({
   beforeEach: () => {
     // Stores outlive a story: each one starts with the palette and the dialogs closed.
     usePaletteStore.setState({ open: false });
-    useNew.setState({ addingProject: false, workspaceIn: null });
+    useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
     useWorkspaceCommands.setState({ landing: null, closing: null });
     return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
   },

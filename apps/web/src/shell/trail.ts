@@ -4,7 +4,7 @@
 // A new kind of page says its trail in `trails`, which doesn't typecheck until
 // it does, and names its steps in `stepOf`.
 
-import type { Project, Session, Workspace } from "@loom/contract";
+import { hasRepository, type Project, type Session, type Workspace } from "@loom/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useMatches, type AnyRouteMatch, type NavigateOptions } from "@tanstack/react-router";
 import { useMemo } from "react";
@@ -146,7 +146,9 @@ export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> |
   const workspace = known.workspaces.find((each) => each.id === id);
   const checkout: Checkout | undefined = workspace
     ? { projectId: workspace.projectId, workspaceId: id }
-    : project && { projectId: id };
+    : project && hasRepository(project)
+      ? { projectId: id }
+      : undefined;
   switch (kind) {
     case "project":
       return project && { title: project.name, link: projectLink(id) };

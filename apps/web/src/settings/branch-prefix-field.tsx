@@ -3,7 +3,12 @@
 // which the server works out per Project; a prefix of their own; or none. A
 // preview shows the branch it gives.
 
-import { branchNameFor, branchPrefixText, type BranchPrefixSetting } from "@loom/contract";
+import {
+  branchNameFor,
+  branchPrefixText,
+  hasRepository,
+  type BranchPrefixSetting,
+} from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { useQuery } from "@tanstack/react-query";
@@ -35,8 +40,8 @@ export function BranchPrefixField({
   const problem =
     kind === "custom" && custom !== "" && !parsed.success ? parsed.error.issues[0]?.message : null;
 
-  // The username as the server works it out, for the Project listed first.
-  const first = useProjects()?.[0];
+  // The username as the server works it out, for the first Project with a repository.
+  const first = useProjects()?.find(hasRepository);
   const resolved = useQuery({
     ...orpc.workspace.baseBranches.queryOptions({ input: { projectId: first?.id ?? "" } }),
     enabled: first !== undefined && setting.kind === "git-username",

@@ -1,6 +1,7 @@
 // "New" at the top of the sidebar: a chat or a Workspace in the Project the
-// person is at, or else their first, and a Project.
+// person is at, or else their first with a repository, and a Project.
 
+import { hasRepository } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -18,7 +19,9 @@ import { useNew } from "./new-store.ts";
 
 export function NewMenu() {
   const router = useRouter();
-  const none = useProjects()?.length === 0;
+  const projects = useProjects();
+  // Chats and Workspaces work on a repository.
+  const none = projects !== undefined && !projects.some(hasRepository);
   const { setAddingProject, setWorkspaceIn } = useNew.getState();
   const inProject = (run: (projectId: string) => void) => () => {
     const projectId = projectHere(router);

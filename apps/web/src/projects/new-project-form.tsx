@@ -1,0 +1,131 @@
+// Makes a Project: its name, and a repository's folder if it has one. The
+// folder's name is offered as the Project's until the person writes their own.
+// An empty Loom shows it as its page, New Project as a dialog.
+
+import type { Project } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { Input } from "@loom/ui/components/input";
+import { touchSized } from "@loom/ui/lib/touch";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { Folder, X } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
+import { addMade } from "../live/live-query.ts";
+import { orpc } from "../rpc/client.ts";
+import { projectLink } from "../shell/links.ts";
+import { projectsQuery } from "./projects-query.ts";
+import { hasFolderPicker, pickFolder, RepositoryFolder } from "./repository-folder.tsx";
+
+/** What a folder is called, on any system. */
+const folderName = (path: string) =>
+  path
+    .trim()
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .at(-1) ?? "";
+
+export function NewProjectForm({
+  heading,
+  large,
+  onMade,
+}: {
+  /** The question over the name, whose field has this id. */
+  heading: (nameId: string) => ReactNode;
+  /** Where it is the whole page. */
+  large?: boolean;
+  onMade?: (project: Project) => void;
+}) {
+  const nameId = useId();
+  const [name, setName] = useState("");
+  const [offered, setOffered] = useState("");
+  // Null while there is none.
+  const [folder, setFolder] = useState<string | null>(null);
+  const [leftOut, setLeftOut] = useState(false);
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const add = useMutation({
+    ...orpc.project.add.mutationOptions(),
+    onSuccess: (project) => {
+      // The Project's page finds it in the list.
+      addMade(queryClient, projectsQuery, project);
+      onMade?.(project);
+      void navigate(projectLink(project.id));
+    },
+  });
+
+  const change = (next: string | null) => {
+    const offer = folderName(next ?? "");
+    if (name.trim() === "" || name === offered) setName(offer);
+    setOffered(offer);
+    setFolder(next);
+    setLeftOut(next === null);
+    if (add.isError) add.reset();
+  };
+  const choose = async () => {
+    if (!hasFolderPicker()) return change("");
+    const picked = await pickFolder();
+    if (picked) change(picked);
+  };
+
+  const path = folder?.trim();
+  return (
+    <form
+      aria-label="New Project"
+      className="flex max-w-xl min-w-0 flex-col items-start gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim() && !add.isPending) add.mutate({ name, ...(path ? { path } : {}) });
+      }}
+    >
+      {heading(nameId)}
+      <Input
+        id={nameId}
+        variant={large ? "large" : "default"}
+        // On a touch screen it would open the keyboard over what the page says.
+        autoFocus={!touchSized()}
+        placeholder="A thing you build, a place, a subject"
+        maxLength={200}
+        autoComplete="off"
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      {folder === null ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button type="button" variant="outline" autoFocus={leftOut} onClick={() => void choose()}>
+            <Folder />
+            {hasFolderPicker() ? "Choose a repository folder" : "Add a repository folder"}
+          </Button>
+          <span className="text-row text-muted-foreground">
+            Only if it has code. You can add one later.
+          </span>
+        </div>
+      ) : (
+        <RepositoryFolder
+          value={folder}
+          onChange={change}
+          problem={add.error?.message}
+          disabled={add.isPending}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Leave the repository out"
+            title="Leave the repository out"
+            onClick={() => change(null)}
+          >
+            <X />
+          </Button>
+        </RepositoryFolder>
+      )}
+      {folder === null && add.isError && (
+        <p role="alert" className="text-row wrap-anywhere text-destructive">
+          Couldn't create the Project: {add.error.message}
+        </p>
+      )}
+      <Button type="submit" disabled={!name.trim() || add.isPending}>
+        Create Project
+      </Button>
+    </form>
+  );
+}

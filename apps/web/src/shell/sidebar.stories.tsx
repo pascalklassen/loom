@@ -390,7 +390,9 @@ export const TheNewMenu = meta.story({
     await expect(canvas.getByText("In loom-docs's own folder.")).toBeVisible();
     await userEvent.click(nav.getByRole("button", { name: "New" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Project" }));
-    await expect(await body.findByRole("dialog", { name: "Add a Project" })).toBeVisible();
+    await expect(
+      await body.findByRole("dialog", { name: "What is the Project called?" }),
+    ).toBeVisible();
   },
 });
 
@@ -502,7 +504,9 @@ export const NoProjects = meta.story({
   play: async ({ canvas }) => {
     const nav = await sidebar(canvas);
     await expect(nav.getByText("No Projects yet.")).toBeVisible();
-    await expect(await canvas.findByRole("heading", { name: "Welcome to Loom" })).toBeVisible();
+    await expect(
+      await canvas.findByRole("heading", { name: "What is your first Project called?" }),
+    ).toBeVisible();
   },
 });
 

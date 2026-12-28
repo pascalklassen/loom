@@ -61,7 +61,7 @@ export default definePreview({
       useSidebar.setState({ hidden: false, unfolded: {}, drawer: false });
       useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
       usePaletteStore.setState({ open: false });
-      useNew.setState({ addingProject: false, workspaceIn: null });
+      useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useRecent.setState({ keys: [] });
     },

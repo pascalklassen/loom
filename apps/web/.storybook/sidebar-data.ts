@@ -268,3 +268,14 @@ export function seedFifteen(queryClient: QueryClient): void {
     ),
   );
 }
+
+/** A Project that isn't about code. */
+export const garden: Project = {
+  id: "garden",
+  name: "Garden",
+  path: null,
+  baseBranch: null,
+  addedAt: 3,
+  setupCommand: null,
+  checkCommand: null,
+};

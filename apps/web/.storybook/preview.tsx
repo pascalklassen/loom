@@ -12,6 +12,9 @@ import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
 import { configure } from "storybook/test";
 import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { AttachmentServerContext } from "../src/attachments/attachment-server.ts";
+import { SampleAttachmentServer } from "../src/attachments/attachment-samples.ts";
+import { useSending } from "../src/attachments/sending.ts";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { useCodeSearches } from "../src/files/code-search-store.ts";
@@ -56,6 +59,7 @@ export default definePreview({
       return {
         queryClient,
         transcripts: sampleTranscripts(),
+        attachments: new SampleAttachmentServer(),
         pageServers: new SamplePageServers(queryClient),
         search: new SampleSearchServer(queryClient),
       };
@@ -69,6 +73,10 @@ export default definePreview({
     // every story file shares, so one left over would show in the next.
     () => {
       useDrafts.setState({ drafts: {} });
+    },
+    // Nor with what another still sends.
+    () => {
+      useSending.setState({ files: {} });
     },
     // Nor without its connection.
     () => {
@@ -99,9 +107,11 @@ export default definePreview({
           {/* Images come from bundled samples, never from the server's image route. */}
           <ImageSourceContext value={storyImageSource}>
             <PageServerContext value={loaded.pageServers.of}>
-              <SearchServerContext value={loaded.search}>
-                <Story />
-              </SearchServerContext>
+              <AttachmentServerContext value={loaded.attachments}>
+                <SearchServerContext value={loaded.search}>
+                  <Story />
+                </SearchServerContext>
+              </AttachmentServerContext>
             </PageServerContext>
           </ImageSourceContext>
         </TranscriptStoreContext>

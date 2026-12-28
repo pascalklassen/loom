@@ -21,6 +21,10 @@ export function cleaned(html: string): string {
 export function cleanedToLines(html: string): string {
   const body = read(html);
   clean(body);
+  // No picture stands in a line, so its name does.
+  for (const own of body.querySelectorAll("[data-attachment]")) {
+    renamed(own, "p").textContent = own.getAttribute("alt") || own.getAttribute("data-name");
+  }
   body.replaceChildren(...linesIn(body));
   return body.innerHTML;
 }
@@ -38,6 +42,12 @@ export function wordsOf(html: string): string {
 export function isTable(html: string): boolean {
   const { children } = read(html);
   return children.length === 1 && children[0]!.localName === "table";
+}
+
+/** Whether this is one picture and nothing else, as "Copy image" in a browser gives it. */
+export function isPictureAlone(html: string): boolean {
+  const body = read(html);
+  return body.textContent.trim() === "" && body.querySelectorAll("img").length === 1;
 }
 
 export function codeHtml(code: string, language: string): string {
@@ -117,7 +127,14 @@ function clean(body: HTMLElement): void {
   // Copied from a Page: it has its shape already, a cell by itself say.
   const isOwn = body.querySelector("[data-pm-slice]") !== null;
   for (const each of body.querySelectorAll(nothingToRead)) each.remove();
-  for (const picture of body.querySelectorAll("img")) toLink(picture);
+  if (!isOwn) {
+    for (const each of body.querySelectorAll("[data-attachment]")) {
+      each.removeAttribute("data-attachment");
+    }
+  }
+  for (const picture of body.querySelectorAll("img:not([data-attachment])")) {
+    toLink(picture as HTMLImageElement);
+  }
   // Google Docs wraps all it copies in a <b> that isn't bold.
   for (const plain of body.querySelectorAll("b[style*='font-weight:normal']")) {
     plain.replaceWith(...plain.childNodes);
@@ -143,7 +160,7 @@ function clean(body: HTMLElement): void {
   for (const lines of body.querySelectorAll("td, th, blockquote, [data-callout] > div")) {
     lines.replaceChildren(...linesIn(lines));
   }
-  for (const link of body.querySelectorAll("a")) {
+  for (const link of body.querySelectorAll("a:not([data-attachment])")) {
     const href = webAddress(link.getAttribute("href"));
     if (href === null) link.replaceWith(...link.childNodes);
     else link.setAttribute("href", href);
@@ -151,10 +168,11 @@ function clean(body: HTMLElement): void {
   doc.normalize();
 }
 
-function renamed(element: Element, tag: string): void {
+function renamed(element: Element, tag: string): Element {
   const other = element.ownerDocument.createElement(tag);
   other.append(...element.childNodes);
   element.replaceWith(other);
+  return other;
 }
 
 /** A picture becomes a link to it, beside the link it was in. An emoji drawn as one is that emoji. */

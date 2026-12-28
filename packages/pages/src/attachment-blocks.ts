@@ -45,17 +45,21 @@ function check(fits: (value: never) => boolean, what: string) {
   };
 }
 
+/** Without a default, so no block of theirs is ever made to fill an empty place. */
 const id = {
+  isRequired: true,
   validate: check(isId, "id"),
   parseHTML: (element: Written) => element.getAttribute("data-attachment"),
   rendered: false,
 };
 const name = {
+  isRequired: true,
   validate: check((each: unknown) => typeof each === "string" && each !== "", "name"),
   parseHTML: (element: Written) => element.getAttribute("data-name") || "File",
   rendered: false,
 };
 const lengthIn = (attribute: string, least: number) => ({
+  isRequired: true,
   validate: check((each: unknown) => isLength(each) && each >= least, attribute),
   parseHTML: (element: Written) =>
     Math.max(least, Number.parseInt(element.getAttribute(`data-${attribute}`) ?? "", 10) || 0),
@@ -66,6 +70,8 @@ const lengthIn = (attribute: string, least: number) => ({
 const own = (tag: string) => [
   {
     tag: `${tag}[data-attachment]`,
+    // Before the rule for a link.
+    priority: 60,
     getAttrs: (element: Written) =>
       isId(element.getAttribute("data-attachment")) ? null : (false as const),
   },
@@ -133,8 +139,6 @@ const File = Node.create({
   atom: true,
   addAttributes: () => ({ id, name, size: lengthIn("size", 0) }),
   parseHTML: () => own("a"),
-  // Before the rule for a link.
-  priority: 1100,
   renderHTML: ({ node }) => {
     const file = node.attrs as FileAttrs;
     return ["a", { href: attachmentUrl(file.id, file.name), ...ownAttributes(file) }, file.name];

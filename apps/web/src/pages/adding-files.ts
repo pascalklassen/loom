@@ -1,0 +1,274 @@
+// Pictures and files from this device on their way into a Page's text: picked for
+// "/picture" and "/file", pasted, or dropped. Each is made ready first, which a large
+// photo takes a moment for, while the person writes on; a quiet line holds its place.
+// Then it stands there, and is sent from outside the text (attachments/sending.ts).
+
+import { toast } from "@loom/ui/components/sonner";
+import { Extension } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import type { Node } from "@tiptap/pm/model";
+import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { AttachmentServer } from "../attachments/attachment-server.ts";
+import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
+import { sendAttachment } from "../attachments/sending.ts";
+import { blockAt, held, isBare, put } from "./blocks.ts";
+
+/** Where files go: above or below the block that starts at `at`, or in its place when it has no words. */
+interface Place {
+  at: number;
+  above: boolean;
+}
+/** Files being made ready. */
+interface Waiting extends Place {
+  key: number;
+  /** The names of those that aren't there yet. */
+  names: readonly string[];
+}
+interface Adding {
+  server: AttachmentServer;
+  waiting: readonly Waiting[];
+}
+const pluginKey = new PluginKey<Adding>("adding-files");
+let lastKey = 0;
+
+/** Has the person pick files, which go below the block the caret is in. `accept` is as for an `<input>`. */
+export function pickFiles(view: EditorView, accept: string): void {
+  const input = view.dom.parentElement?.querySelector<HTMLInputElement>(`[${pickerMark}]`);
+  if (!input) return;
+  input.accept = accept;
+  input.click();
+}
+const pickerMark = "data-page-files";
+
+/** The files in what is pasted or dropped. */
+export const filesIn = (data: DataTransfer | null): File[] => [...(data?.files ?? [])];
+
+/** Adds files to the text, one under the other. */
+export function addFiles(view: EditorView, files: readonly File[], place?: Place): void {
+  const where = place ?? placeOfCaret(view.state);
+  if (!view.editable || files.length === 0 || !where) return;
+  lastKey += 1;
+  const waiting = { ...where, key: lastKey, names: files.map(({ name }) => name) };
+  view.dispatch(view.state.tr.setMeta(pluginKey, waiting));
+  void addInTurn(view, files, lastKey);
+}
+
+function placeOfCaret(state: EditorState): Place | null {
+  const blocks = held(state);
+  if (!blocks) return null;
+  const { from, to } = blocks;
+  const isOne = state.doc.nodeAt(from)!.nodeSize === to - from;
+  return { at: isOne ? from : (blockAt(state.doc, to - 1) ?? from), above: false };
+}
+
+async function addInTurn(view: EditorView, files: readonly File[], key: number): Promise<void> {
+  const { server } = pluginKey.getState(view.state)!;
+  for (const [index, file] of files.entries()) {
+    const left = files.slice(index + 1).map(({ name }) => name);
+    try {
+      const { type, attrs, file: ready } = await prepareFile(file);
+      const waiting = view.isDestroyed ? undefined : waitingIn(view.state, key);
+      if (!waiting) {
+        const names = [file.name, ...left].join(", ");
+        toast.error(`${names} wasn't added, because the Page was closed.`);
+        return;
+      }
+      sendAttachment(server, attrs.id, ready);
+      const { tr } = view.state;
+      const at = insert(tr, waiting, view.state.schema.nodes[type]!.create(attrs));
+      view.dispatch(closeHistory(tr.setMeta(pluginKey, { key, at, above: false, names: left })));
+    } catch (error) {
+      if (!(error instanceof NotAddedError)) console.error(error);
+      toast.error(error instanceof NotAddedError ? error.message : `Couldn't add ${file.name}.`);
+      if (view.isDestroyed) return;
+      const waiting = waitingIn(view.state, key);
+      if (!waiting) return;
+      view.dispatch(view.state.tr.setMeta(pluginKey, { ...waiting, names: left }));
+    }
+  }
+}
+
+const waitingIn = (state: EditorState, key: number): Waiting | undefined =>
+  pluginKey.getState(state)?.waiting.find((each) => each.key === key);
+
+/** Puts one in, and answers where it is. The caret stays, unless it waits where the file goes. */
+function insert(tr: Transaction, { at, above }: Place, node: Node): number {
+  const { selection } = tr;
+  const steps = tr.steps.length;
+  if (above) tr.insert(at, node);
+  else {
+    const block = { from: at, to: at + tr.doc.nodeAt(at)!.nodeSize };
+    put(tr, block, node);
+    if (selection.from < block.from || selection.to > block.to) {
+      tr.setSelection(selection.map(tr.doc, tr.mapping.slice(steps)));
+    } else tr.scrollIntoView();
+  }
+  let found = at;
+  tr.doc.descendants((each, pos) => {
+    if (each === node) found = pos;
+  });
+  return found;
+}
+
+/** The place after a change. When its block is gone, the one nearest to it. */
+function moved(tr: Transaction, waiting: Waiting): Waiting {
+  const { doc } = tr;
+  const pos = Math.min(tr.mapping.map(waiting.at), doc.content.size);
+  return { ...waiting, at: blockAt(doc, pos) ?? doc.content.size - doc.lastChild!.nodeSize };
+}
+
+/** The lines that hold a place, between two blocks of the text itself. */
+function placeholders({ doc }: EditorState, waiting: readonly Waiting[]): DecorationSet {
+  return DecorationSet.create(
+    doc,
+    waiting.map(({ key, at, above, names }) => {
+      const $at = doc.resolve(at);
+      const end = $at.depth === 0 ? at + $at.nodeAfter!.nodeSize : $at.after(1);
+      const draw = () => {
+        const line = document.createElement("div");
+        line.className = "adding-files";
+        line.setAttribute("role", "status");
+        line.textContent = `Adding ${names.length === 1 ? names[0] : `${names.length} files`}…`;
+        return line;
+      };
+      return Decoration.widget(above ? at : end, draw, { key: `${key}-${names.length}`, side: -1 });
+    }),
+  );
+}
+
+// ---------------------------------------------------------------- dropping
+
+/** Where files dropped at this height go: between the two blocks nearest to it. */
+function placeAt({ dom, state: { doc } }: EditorView, y: number): Place & { top: number } {
+  let best = { at: 0, above: true, top: 0 };
+  let nearest = Infinity;
+  const consider = (place: Place, top: number) => {
+    const away = Math.abs(top - y);
+    if (away < nearest) [best, nearest] = [{ ...place, top }, away];
+  };
+  const drawn = [...dom.children].filter((each) => !each.matches(".adding-files"));
+  doc.forEach((block, at, index) => {
+    const box = drawn[index]?.getBoundingClientRect();
+    if (!box) return;
+    // A line without words is taken by the file.
+    if (index === 0 && !isBare(block)) consider({ at, above: true }, box.top - 4);
+    consider({ at, above: false }, box.bottom + 4);
+  });
+  return best;
+}
+
+const hasFiles = (event: DragEvent): boolean =>
+  event.dataTransfer?.types.includes("Files") === true;
+
+/** The line in ink that shows where dropped files land. */
+class Landing {
+  readonly #line = document.createElement("div");
+
+  constructor(readonly view: EditorView) {
+    this.#line.className = "file-landing";
+    this.#line.dataset.slot = "file-landing";
+    this.hide();
+    view.dom.parentElement?.append(this.#line);
+  }
+
+  show(y: number): void {
+    const { top } = placeAt(this.view, y);
+    this.#line.hidden = false;
+    this.#line.style.top = `${top - this.#line.offsetParent!.getBoundingClientRect().top}px`;
+  }
+
+  hide(): void {
+    this.#line.hidden = true;
+  }
+
+  remove(): void {
+    this.#line.remove();
+  }
+}
+
+/** The way files come from this device, sent to `server`. */
+export const addingFiles = (server: AttachmentServer) =>
+  Extension.create({
+    name: "addingFiles",
+    // Before the clipboard, which takes every drop and paste as words.
+    priority: 1100,
+    addProseMirrorPlugins() {
+      let landing: Landing | null = null;
+      return [
+        new Plugin<Adding>({
+          key: pluginKey,
+          state: {
+            init: () => ({ server, waiting: [] }),
+            apply(tr, before) {
+              const told = tr.getMeta(pluginKey) as Waiting | undefined;
+              let { waiting } = before;
+              if (tr.docChanged) waiting = waiting.map((each) => moved(tr, each));
+              if (told) {
+                waiting = waiting.filter(({ key }) => key !== told.key);
+                if (told.names.length > 0) waiting = [...waiting, told];
+              }
+              return waiting === before.waiting ? before : { ...before, waiting };
+            },
+          },
+          props: {
+            decorations: (state) => {
+              const { waiting } = pluginKey.getState(state)!;
+              return waiting.length > 0 ? placeholders(state, waiting) : null;
+            },
+            handleDOMEvents: {
+              dragover(view, event) {
+                if (!hasFiles(event) || !view.editable) return false;
+                event.preventDefault();
+                event.dataTransfer!.dropEffect = "copy";
+                landing?.show(event.clientY);
+                return true;
+              },
+              dragleave(view, event) {
+                if (!view.dom.contains(event.relatedTarget as HTMLElement | null)) landing?.hide();
+                return false;
+              },
+              drop(view, event) {
+                landing?.hide();
+                const files = filesIn(event.dataTransfer);
+                if (files.length === 0) return false;
+                event.preventDefault();
+                const { at, above } = placeAt(view, event.clientY);
+                addFiles(view, files, { at, above });
+                return true;
+              },
+            },
+          },
+          view(view) {
+            const picker = document.createElement("input");
+            picker.type = "file";
+            picker.multiple = true;
+            picker.hidden = true;
+            picker.setAttribute(pickerMark, "");
+            picker.addEventListener("change", () => {
+              addFiles(view, [...(picker.files ?? [])]);
+              picker.value = "";
+            });
+            view.dom.parentElement?.append(picker);
+            landing = new Landing(view);
+            // Beside the text a file does nothing, where the browser would leave Loom to show it.
+            const leaveAlone = (event: DragEvent) => {
+              if (event.defaultPrevented || !hasFiles(event)) return;
+              event.preventDefault();
+              if (event.type === "dragover") event.dataTransfer!.dropEffect = "none";
+            };
+            window.addEventListener("dragover", leaveAlone);
+            window.addEventListener("drop", leaveAlone);
+            return {
+              destroy() {
+                window.removeEventListener("dragover", leaveAlone);
+                window.removeEventListener("drop", leaveAlone);
+                picker.remove();
+                landing?.remove();
+              },
+            };
+          },
+        }),
+      ];
+    },
+  });

@@ -1,0 +1,39 @@
+// How the pictures and files in a Page reach the server. A context, so that a story
+// brings a server of its own (attachment-samples.ts).
+
+import {
+  attachmentArrival,
+  attachmentPartUrl,
+  attachmentUrl,
+  type AttachmentArrival,
+  type AttachmentState,
+} from "@loom/contract";
+import { createContext } from "react";
+import { client } from "../rpc/client.ts";
+
+export interface AttachmentServer {
+  states: (ids: string[]) => Promise<{ id: string; state: AttachmentState }[]>;
+  /** Says how much of one is there already. */
+  begin: (id: string, size: number) => Promise<AttachmentArrival>;
+  /** Sends the bytes from `at` on. The answer says from where to go on. */
+  send: (id: string, size: number, at: number, part: Blob) => Promise<AttachmentArrival>;
+  /** Where one is shown from, or saved from. */
+  url: (id: string, name: string, options?: { save?: boolean }) => string;
+}
+
+const loomAttachments: AttachmentServer = {
+  states: (ids) => client.attachment.states({ ids }),
+  begin: (id, size) => client.attachment.begin({ id, size }),
+  async send(id, size, at, part) {
+    const response = await fetch(attachmentPartUrl(id, { size, at }), {
+      method: "POST",
+      body: part,
+    });
+    // 409: it has another number of them, and says how many.
+    if (!response.ok && response.status !== 409) throw new Error(await response.text());
+    return attachmentArrival.parse(await response.json());
+  },
+  url: attachmentUrl,
+};
+
+export const AttachmentServerContext = createContext(loomAttachments);

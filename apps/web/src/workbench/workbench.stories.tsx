@@ -4,8 +4,8 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
-import { monacoReady } from "../code/monaco.ts";
-import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { monacoReady, peekMonaco } from "../code/monaco.ts";
+import { foundLoom, longFile, seedCheckoutFiles, seedFound } from "../files/file-samples.ts";
 import { mixedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
@@ -179,6 +179,83 @@ export const TheRightSidebarFromTheKeyboard = meta.story({
       ),
     );
     await expect(changes).toHaveAttribute("aria-pressed", "false");
+  },
+});
+
+const withFound = seeded((queryClient) => {
+  withWorkspaces({ loaded: { queryClient } });
+  seedFound(queryClient, { workspaceId: checkout.id }, "loom", foundLoom);
+});
+
+/** Presses Search in Code's shortcut, and waits until the caret is in its field. */
+async function searchInCode(canvas: ReturnType<typeof within>) {
+  await userEvent.keyboard("{Control>}{Shift>}f{/Shift}{/Control}");
+  const field = await canvas.findByRole("textbox", { name: "Search in Code" }, slow);
+  await waitFor(() => expect(field).toHaveFocus(), slow);
+  return field;
+}
+
+/** Waits until the editor of `path` has the line in its middle, marked. */
+async function shownLine(path: string, line: number) {
+  await waitFor(() => {
+    const editor = peekMonaco()
+      ?.editor.getEditors()
+      .find((each) => each.getModel()?.uri.path.endsWith(path));
+    expect(editor?.getPosition()?.lineNumber).toBe(line);
+    const lastLine = editor?.getModel()?.getLineCount() ?? 0;
+    const [seen] = editor?.getVisibleRanges() ?? [];
+    // With as many lines before it as fit, up to half a window.
+    expect(seen?.startLineNumber).toBeLessThanOrEqual(Math.max(1, line - 10));
+    expect(seen?.endLineNumber).toBeGreaterThanOrEqual(Math.min(line + 10, lastLine));
+    expect(editor?.getDomNode()?.querySelector(".view-overlays .bg-chosen")).not.toBeNull();
+  }, slow);
+}
+
+/**
+ * Ctrl+Shift+F shows Search with the caret in its field, over a hidden sidebar
+ * too. A result opens its file at the line, marked; in a tab that is open
+ * already as well, and a Markdown file as its source.
+ */
+export const SearchInCode = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=markdown:README.md`),
+  loaders: [async () => void (await monacoReady())],
+  beforeEach: withFound,
+  play: async ({ canvas }) => {
+    await rightSidebar(canvas);
+    await canvas.findByRole("tab", { name: "README.md", selected: true }, slow);
+    await userEvent.click(canvas.getByRole("button", { name: "Hide the right sidebar" }));
+    await userEvent.type(await searchInCode(canvas), "loom");
+    const heading = await canvas.findByRole("button", { name: /^Line 1 # loom/ }, slow);
+    await userEvent.click(heading);
+    await shownLine("README.md", 1);
+    await userEvent.dblClick(canvas.getByRole("button", { name: /^Line 2/ }));
+    await shownLine("package.json", 2);
+    await userEvent.click(canvas.getByRole("button", { name: /^Line 150/ }));
+    await canvas.findByRole("tab", { name: "steps.ts", selected: true }, slow);
+    await shownLine(longFile, 150);
+    // Away and back: the tab that is open goes to the line again.
+    await userEvent.click(canvas.getByRole("tab", { name: "package.json" }));
+    await userEvent.click(canvas.getByRole("button", { name: /^Line 150/ }));
+    await canvas.findByRole("tab", { name: "steps.ts", selected: true }, slow);
+    await shownLine(longFile, 150);
+    // Once more, and what was typed is there to be typed over.
+    const field = (await searchInCode(canvas)) as HTMLInputElement;
+    await expect(field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)).toBe(
+      "loom",
+    );
+  },
+});
+
+/** From a Workspace's page, the shortcut leads to its code, with the caret in the field. */
+export const SearchInCodeFromAWorkspace = meta.story({
+  ...appAt(`/projects/loom/workspaces/${checkout.id}`),
+  beforeEach: withFound,
+  play: async ({ canvas }) => {
+    await canvas.findByRole("heading", { name: checkout.title, level: 1 }, slow);
+    await searchInCode(canvas);
+    await expect(
+      within(await rightSidebar(canvas)).getByRole("button", { name: "Search" }),
+    ).toHaveAttribute("aria-pressed", "true");
   },
 });
 

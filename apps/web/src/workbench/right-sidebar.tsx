@@ -1,4 +1,4 @@
-// The right sidebar of a wide Code: Files or Changes beside the tabs, hidden
+// The right sidebar of a wide Code: Files, Changes or Search beside the tabs, hidden
 // and shown from the top bar, and dragged to size at its edge. The arrow keys
 // move the edge too, and a double-click gives it back its first width. A chat
 // beside the code takes its place.

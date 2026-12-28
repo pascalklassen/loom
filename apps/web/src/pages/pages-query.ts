@@ -66,18 +66,10 @@ export async function movePageTo(
   await aheadOf(queryClient, moved, () => moving.mutate({ pageId, to }), "move the Page");
 }
 
-/** Gives a Page another icon, or none. */
-export async function setPageIcon(
-  queryClient: QueryClient,
-  page: Page,
-  icon: string | null,
-): Promise<void> {
-  const setting = new MutationObserver(queryClient, orpc.page.setIcon.mutationOptions());
-  await aheadOf(
-    queryClient,
-    [{ ...page, icon }],
-    () => setting.mutate({ pageId: page.id, icon }),
-    "change the icon",
+/** Shows a Page with this icon, before the server's own word of it. */
+export function showIcon(queryClient: QueryClient, pageId: string, icon: string | null): void {
+  queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
+    pages?.map((page) => (page.id === pageId ? { ...page, icon } : page)),
   );
 }
 

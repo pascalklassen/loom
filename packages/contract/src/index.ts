@@ -10,6 +10,7 @@ import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
 import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
+import { themeContract } from "./theme.ts";
 import { workspaceContract } from "./workspace.ts";
 import { system } from "./system.ts";
 
@@ -29,6 +30,7 @@ export const contract = defineContract({
   project: projectContract,
   session: sessionContract,
   settings: settingsContract,
+  theme: themeContract,
   workspace: workspaceContract,
 });
 export type Contract = typeof contract;
@@ -53,6 +55,7 @@ export * from "./prompt-image.ts";
 export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";
+export * from "./theme.ts";
 export * from "./title.ts";
 export * from "./workspace.ts";
 export * from "./workspace-lifecycle.ts";

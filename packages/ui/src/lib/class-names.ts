@@ -15,11 +15,12 @@ export const textSteps = [
 
 // Unregistered, tailwind-merge doesn't know `text-row` is a font size, so
 // `cn("text-xs", "text-row")` keeps both and CSS order picks the winner. The
-// same goes for Loom's shadows and row heights.
+// same goes for Loom's shadows, row heights and the Pages' font.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       text: [...textSteps],
+      font: ["page"],
       shadow: ["card", "float", "mark-below"],
       spacing: ["row", "list-row"],
     },

@@ -42,6 +42,6 @@ file-tree-container {
 
   /* Type: the interface's, at the row step (docs/STYLEGUIDE.md, Type). */
   --trees-font-family-override: var(--interface-font);
-  --trees-font-size-override: 0.875rem;
+  --trees-font-size-override: calc(0.875rem * var(--text-scale));
   --trees-border-radius-override: var(--radius);
 }

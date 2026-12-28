@@ -347,7 +347,7 @@ function NewWorkspaceForm({
 
       {/* On a phone it stays in view while the panes scroll under it. */}
       {/* "Create more" at the start and Create at the end, at every width, so an error between them moves neither. */}
-      <DialogFooter className="flex-row items-center justify-between sm:justify-between max-md:sticky max-md:bottom-0">
+      <DialogFooter className="flex-row items-center justify-between sm:justify-between max-md:sticky max-md:-bottom-4">
         <Switch checked={more} onCheckedChange={setMore}>
           <span className="text-muted-foreground">Create more</span>
         </Switch>

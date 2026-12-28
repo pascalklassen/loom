@@ -3,7 +3,7 @@
 // it; the app never imports anything from this folder.
 
 import { Button } from "@loom/ui/components/button";
-import { applyDocumentTheme, useDocumentTheme } from "@loom/ui/lib/document-theme";
+import { applyAppearance, useShownSide } from "@loom/ui/lib/document-theme";
 import { ChevronLeft, ChevronRight, Moon, Sun } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 
@@ -70,7 +70,7 @@ export function VariantSwitcher({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const theme = useDocumentTheme();
+  const side = useShownSide();
   const variant = variants[index];
   if (!variant) return null;
   return (
@@ -108,10 +108,10 @@ export function VariantSwitcher({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={theme === "dark" ? "Light theme" : "Dark theme"}
-        onClick={() => applyDocumentTheme(theme === "dark" ? "light" : "dark")}
+        aria-label={side === "dark" ? "Light theme" : "Dark theme"}
+        onClick={() => applyAppearance(side === "dark" ? "light" : "dark")}
       >
-        {theme === "dark" ? <Sun /> : <Moon />}
+        {side === "dark" ? <Sun /> : <Moon />}
       </Button>
     </div>
   );

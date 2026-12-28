@@ -23,9 +23,9 @@
   --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
   --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
 
-  /* Type and size: a row of 38 px around pills of 30. */
-  --dv-tabs-and-actions-container-font-size: 0.8125rem;
-  --dv-tabs-and-actions-container-height: max(2.375rem, var(--thumb));
+  /* Type and size: a row around pills as tall as a side area's rows, 4 px over and under them. */
+  --dv-tabs-and-actions-container-font-size: calc(0.8125rem * var(--text-scale));
+  --dv-tabs-and-actions-container-height: max(var(--row-height) + 0.5rem, var(--thumb));
   --dv-tab-font-size: inherit;
   --dv-tab-close-icon-size: inherit;
   --dv-tab-margin: 0;
@@ -92,7 +92,7 @@
   padding-inline: 0.5rem;
 }
 .dockview-theme-loom .dv-tabs-container .dv-tab {
-  height: max(1.875rem, var(--thumb));
+  height: max(var(--row-height), var(--thumb));
   border-radius: var(--radius);
   font-weight: 500;
 }

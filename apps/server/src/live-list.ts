@@ -3,13 +3,13 @@
 // Whoever writes the table reports the change here after the write commits.
 
 import type { ListDelta } from "@loom/contract";
-import { LiveStream } from "./live-stream.ts";
+import { LiveStream, type LiveStreamOptions } from "./live-stream.ts";
 
 export class LiveList<T extends { id: string }> {
   readonly stream: LiveStream<T[], ListDelta<T>>;
 
   /** `load` reads the whole list from its table, in display order. */
-  constructor(load: () => T[], options: { capacity?: number } = {}) {
+  constructor(load: () => T[], options: Omit<LiveStreamOptions<T[]>, "snapshot"> = {}) {
     this.stream = new LiveStream<T[], ListDelta<T>>({ snapshot: load, ...options });
   }
 

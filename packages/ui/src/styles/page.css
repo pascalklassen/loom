@@ -10,6 +10,7 @@
   padding-bottom: 30vh;
   outline: none;
   overflow-wrap: break-word;
+  font-family: var(--page-font);
   font-size: var(--text-document);
   line-height: var(--text-document--line-height);
   caret-color: var(--strong);
@@ -26,7 +27,7 @@
 }
 .page-text h1 {
   margin-top: 2.25rem;
-  font-size: 1.75rem;
+  font-size: calc(1.75rem * var(--text-scale));
   line-height: 1.25;
 }
 .page-text h2 {

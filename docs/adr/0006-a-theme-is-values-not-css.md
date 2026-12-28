@@ -11,5 +11,6 @@ A theme is a JSON file with a light and a dark side: colours, and one control ea
 
 ## Consequences
 
-- The names in the file are a format people's files depend on. Renaming a token in the code must not rename them.
+- The names in the file are a format people's files depend on (`packages/contract/src/theme.ts`). Renaming a token in the code must not rename them.
+- Loom's own look is written twice: as its theme file, and as `tokens.css`, which shows without any code having run. A test holds the two equal.
 - A component takes its corners, shadows, fonts, spacing and dark colours from tokens; a value of its own is one no theme can reach.

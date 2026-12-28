@@ -9,14 +9,8 @@ import { orpc } from "../rpc/client.ts";
 /** Removes a Project; `pending` while the server works on it. */
 export function useRemoveProject(): { remove: (project: Project) => void; pending: boolean } {
   const putBack = useMutation({
-    mutationFn: async (project: Project) => {
-      const { id: before, name } = project;
-      if (!hasRepository(project)) return void (await orpc.project.add.call({ id: before, name }));
-      const { path, baseBranch, setupCommand, checkCommand } = project;
-      const { id } = await orpc.project.add.call({ id: before, name, path });
-      await orpc.project.update.call({ id, baseBranch, setupCommand, checkCommand });
-    },
-    onError: (error, project) => toast.error(`Couldn't add ${project.name}: ${error.message}`),
+    mutationFn: ({ id }: Project) => orpc.trash.restore.call({ id }),
+    onError: (error, project) => toast.error(`Couldn't restore ${project.name}: ${error.message}`),
   });
   const removal = useMutation({
     mutationFn: (project: Project) => orpc.project.remove.call({ id: project.id }),

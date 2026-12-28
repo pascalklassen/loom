@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { openCacheDatabase } from "./cache-database.ts";
 import { openDatabase, ReadOnlyDatabaseError, type Migration } from "./database.ts";
 import { loomMigrations, openStores } from "./stores.ts";
+import { pageInTrash } from "../trash/trash-table.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -232,6 +233,38 @@ test("Projects from when each had a repository keep it, and one may have none", 
     );
   }
   expect(db.all("SELECT id FROM projects WHERE path IS NULL")).toHaveLength(2);
+  db.close();
+});
+
+test("Pages whose Project was removed before there was a Trash are in it, with a Project to restore", () => {
+  const path = join(dir, "loom.db");
+  const all = loomMigrations();
+  const before = all.findIndex(({ name }) => name === "trash");
+  openDatabase({ path, migrations: all.slice(0, before) }).close();
+  const raw = new DatabaseSync(path);
+  raw.exec("INSERT INTO projects (id, name, added_at) VALUES ('garden', 'Garden', 1)");
+  for (const [page, project, at] of [
+    ["beds", "garden", 2],
+    ["roof", "shed", 3],
+    ["walls", "shed", 4],
+  ] as const) {
+    raw.exec(`INSERT INTO pages (id, project_id, title, doc, format, version, created_at, updated_at)
+              VALUES ('${page}', '${project}', '${page}', '{}', 1, 0, ${at}, ${at})`);
+  }
+  raw.close();
+
+  const db = openDatabase({ path, migrations: all });
+  expect(db.all("SELECT * FROM trash")).toEqual([
+    { id: "shed", kind: "project", at: 4, author: "person", author_id: null },
+  ]);
+  expect(db.all("SELECT id, name, path FROM projects ORDER BY id")).toEqual([
+    { id: "garden", name: "Garden", path: null },
+    { id: "shed", name: "shed", path: null },
+  ]);
+  expect(db.all(`SELECT id FROM pages WHERE ${pageInTrash} ORDER BY id`)).toEqual([
+    { id: "roof" },
+    { id: "walls" },
+  ]);
   db.close();
 });
 

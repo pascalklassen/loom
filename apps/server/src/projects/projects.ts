@@ -1,7 +1,8 @@
 // Projects: what the person works on, each with at most one git repository,
 // given as the Project is made or later. Taking a repository asks git for its
 // top level and its base branch; the list is live, so every client sees an add
-// or a remove at once.
+// or a remove at once. A removed one is in the Trash (`src/trash`): its row
+// stays, and nothing here but its restore finds it.
 
 import { access, constants, stat } from "node:fs/promises";
 import { basename, isAbsolute, resolve } from "node:path";
@@ -17,6 +18,7 @@ import { originRef } from "../git/branches.ts";
 import { CommandError, runGit } from "../git/git-runner.ts";
 import { LiveList } from "../live-list.ts";
 import { pathKey } from "../paths.ts";
+import { projectInTrash, putInTrash, takeFromTrash, type Deletion } from "../trash/trash-table.ts";
 import { revParse } from "../worktrees/branch-removal.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
@@ -41,6 +43,8 @@ interface ProjectRow {
   check_command: string | null;
 }
 
+const inTrash = projectInTrash("projects.id");
+
 const fromRow = (row: ProjectRow): Project => ({
   id: row.id,
   name: row.name,
@@ -62,12 +66,23 @@ export class Projects {
 
   /** Oldest first; clients order them by the `projectOrder` setting. */
   list(): Project[] {
-    return this.#db.all<ProjectRow>("SELECT * FROM projects ORDER BY added_at, id").map(fromRow);
+    return this.#db
+      .all<ProjectRow>(`SELECT * FROM projects WHERE NOT ${inTrash} ORDER BY added_at, id`)
+      .map(fromRow);
+  }
+
+  /** Those in the Trash. */
+  removed(): Project[] {
+    return this.#db.all<ProjectRow>(`SELECT * FROM projects WHERE ${inTrash}`).map(fromRow);
   }
 
   get(id: string): Project | undefined {
-    const row = this.#db.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", id);
+    const row = this.#row(id);
     return row && fromRow(row);
+  }
+
+  #row(id: string): ProjectRow | undefined {
+    return this.#db.get<ProjectRow>(`SELECT * FROM projects WHERE id = ? AND NOT ${inTrash}`, id);
   }
 
   /** A Project for what needs its repository. Refuses one that isn't there or has none. */
@@ -91,14 +106,12 @@ export class Projects {
     const project = this.#db.write((tx): Project => {
       if (repository) refuseTaken(tx, repository.path);
       const taken = idsIn(tx, "SELECT id FROM projects");
-      // Its folder names a repository, so adding it again finds its chats. A
-      // name alone says nothing of the kind: it leaves a removed Project's be.
-      const id =
-        input.id !== undefined && !taken.has(input.id)
-          ? input.id
-          : repository
-            ? uniqueId(slug(basename(repository.path)), taken)
-            : uniqueId(slug(name), new Set([...taken, ...idsIn(tx, idsWithWork)]));
+      // Chats of a Project removed before there was a Trash are still kept. Its
+      // folder names a repository, so adding it again finds them. A name alone
+      // says nothing of the kind: it leaves them be.
+      const id = repository
+        ? uniqueId(slug(basename(repository.path)), taken)
+        : uniqueId(slug(name), new Set([...taken, ...idsIn(tx, idsWithWork)]));
       tx.run(
         "INSERT INTO projects (id, name, path, path_key, base_branch, added_at) VALUES (?, ?, ?, ?, ?, ?)",
         id,
@@ -159,7 +172,7 @@ export class Projects {
   /** Changes the fields given; a field left out keeps its value. */
   update(input: ProjectUpdateInput): Project {
     const project = this.#db.write((tx) => {
-      const row = tx.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", input.id);
+      const row = this.#row(input.id);
       if (!row) throw new ProjectError("not-found", `There's no Project ${input.id}`);
       const next: ProjectRow = {
         ...row,
@@ -182,34 +195,51 @@ export class Projects {
     return project;
   }
 
-  remove(id: string): void {
-    const removed = this.#db.write((tx) => {
-      if (!tx.get("SELECT 1 FROM projects WHERE id = ?", id)) return false;
-      tx.run("DELETE FROM projects WHERE id = ?", id);
-      return true;
+  /** Puts it into the Trash, with all that is its own. */
+  remove(id: string, deletion: Deletion): void {
+    this.#db.write((tx) => {
+      if (!this.#row(id)) throw new ProjectError("not-found", `There's no Project ${id}`);
+      putInTrash(tx, { kind: "project", id }, deletion);
     });
-    if (!removed) throw new ProjectError("not-found", `There's no Project ${id}`);
     this.live.removed(id);
+  }
+
+  /** Takes it out of the Trash, as it was. */
+  restore(id: string): Project {
+    this.#db.write((tx) => takeFromTrash(tx, id));
+    const project = this.get(id)!;
+    this.live.upserted(project);
+    return project;
+  }
+
+  /** Deletes the row of one in the Trash for good. */
+  forget(tx: WriteTransaction, id: string): void {
+    takeFromTrash(tx, id);
+    tx.run("DELETE FROM projects WHERE id = ?", id);
   }
 }
 
-/** The ids chats, Workspaces and Pages name, those of removed Projects among them. */
+/** The ids chats and Workspaces name, whether or not there still is such a Project. */
 const idsWithWork =
-  "SELECT project_id AS id FROM sessions UNION SELECT project_id AS id FROM workspaces UNION SELECT project_id AS id FROM pages";
+  "SELECT project_id AS id FROM sessions UNION SELECT project_id AS id FROM workspaces";
 
 function idsIn(tx: WriteTransaction, sql: string): Set<string> {
   return new Set(tx.all<{ id: string }>(sql).map(({ id }) => id));
 }
 
-/** Refuses a repository another Project has. */
+/** Refuses a repository another Project has, in the Trash or not. */
 function refuseTaken(tx: WriteTransaction, path: string): void {
-  const holder = tx.get<{ name: string }>(
-    "SELECT name FROM projects WHERE path_key = ?",
+  const holder = tx.get<{ name: string; removed: number }>(
+    `SELECT name, ${inTrash} AS removed FROM projects WHERE path_key = ?`,
     pathKey(path),
   );
-  if (holder) {
-    throw new ProjectError("conflict", `${path} is already in Loom, as the Project ${holder.name}`);
-  }
+  if (!holder) return;
+  throw new ProjectError(
+    "conflict",
+    holder.removed
+      ? `${path} is in the Trash, as the Project ${holder.name}. Restore it there`
+      : `${path} is already in Loom, as the Project ${holder.name}`,
+  );
 }
 
 /** The repository that contains the folder the person named, or a ProjectError saying why there is none. */

@@ -38,7 +38,7 @@ import {
   workspaceTitle,
 } from "@loom/contract";
 import { AgentCallError, type AgentAdapter, type NamedImage } from "../agents/agent.ts";
-import type { Database } from "../db/database.ts";
+import type { Database, WriteTransaction } from "../db/database.ts";
 import { CommandError } from "../git/git-runner.ts";
 import {
   watchCheckout,
@@ -1038,15 +1038,17 @@ export class Workspaces {
 
   /**
    * In a sentence, why the server can't stop now without leaving a repository
-   * half way: a Workspace is being made, landed or closed. Null when it can.
+   * half way: a Workspace is being made, landed or closed, of one Project when
+   * it is named. Null when it can.
    */
-  cannotStop(): string | null {
+  cannotStop(ofProject?: string): string | null {
     const words: Partial<Record<WorkspaceState, string>> = {
       creating: "being made",
       landing: "landing",
       closing: "closing",
     };
-    for (const { state, title } of this.list()) {
+    for (const { state, title, projectId } of this.list()) {
+      if (ofProject !== undefined && projectId !== ofProject) continue;
       if (words[state]) return `The Workspace “${title}” is ${words[state]}.`;
     }
     return null;
@@ -1061,6 +1063,53 @@ export class Workspaces {
         await Promise.all([runtime.step, runtime.check]);
       }),
     );
+  }
+
+  /**
+   * Ends all that runs in a Project's Workspaces, their agents too, before
+   * `forgetProject`. Refuses while one is being made, landed or closed.
+   */
+  async stopIn(projectId: string): Promise<void> {
+    const busy = this.cannotStop(projectId);
+    if (busy) throw new WorkspaceError("conflict", `${busy} Try again once that is done.`);
+    const runtimes = this.list()
+      .filter((workspace) => workspace.projectId === projectId)
+      .flatMap(({ id }) => this.#runtimes.get(id) ?? []);
+    await Promise.all(
+      runtimes.map(async (runtime) => {
+        runtime.setupAbort?.abort();
+        runtime.checkAbort?.abort();
+        await Promise.all([runtime.step, runtime.check]);
+      }),
+    );
+    await this.#sessions.releaseIn(projectId);
+  }
+
+  /**
+   * Deletes a Project's Workspaces for good, with their chats, once `stopIn` has
+   * ended what ran in them. Their Worktrees stay as they are, folder and branch,
+   * and Loom still knows the paths. Call what this returns once the transaction
+   * has worked.
+   */
+  forgetProject(tx: WriteTransaction, projectId: string): () => void {
+    const ids = tx
+      .all<{ id: string }>("SELECT id FROM workspaces WHERE project_id = ?", projectId)
+      .map(({ id }) => id);
+    const chatsForgotten = this.#sessions.forgetProject(tx, projectId);
+    this.#worktrees.forgetRuns(tx, projectId);
+    tx.run("DELETE FROM workspaces WHERE project_id = ?", projectId);
+    return () => {
+      chatsForgotten();
+      for (const id of ids) {
+        const runtime = this.#runtimes.get(id);
+        if (runtime) {
+          this.#unwatch(runtime);
+          runtime.gitStatus.close();
+        }
+        this.#runtimes.delete(id);
+        this.live.removed(id);
+      }
+    };
   }
 
   /** Stops watching every Worktree, for the server's shutdown. */

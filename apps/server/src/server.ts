@@ -45,6 +45,7 @@ import { claimServerFile } from "./server-file.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { Ticker } from "./ticker.ts";
+import { Trash } from "./trash/trash.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
@@ -337,6 +338,7 @@ async function startLoom(
     workspace: (id) => workspaces.get(id),
     now,
   });
+  const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
@@ -370,6 +372,7 @@ async function startLoom(
     sources,
     layouts,
     pages,
+    trash,
     files,
     uploads,
     doctor,

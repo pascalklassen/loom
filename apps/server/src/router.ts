@@ -22,6 +22,7 @@ import type { SettingsStore } from "./settings/settings.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
+import type { Trash } from "./trash/trash.ts";
 
 /** Who is calling. Set from the credential, never from params. */
 export interface Caller {
@@ -46,6 +47,7 @@ export interface RouterDeps {
   sources: CreateFromSearch;
   layouts: Layouts;
   pages: Pages;
+  trash: Trash;
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
@@ -118,6 +120,7 @@ export function createRouter({
   sources,
   layouts,
   pages,
+  trash,
   files,
   uploads,
   doctor,
@@ -198,8 +201,8 @@ export function createRouter({
         projects.addRepository(input.id, input.path),
       ),
       update: base.project.update.handler(({ input }) => projects.checkedUpdate(input)),
-      remove: base.project.remove.handler(({ input }) => {
-        projects.remove(input.id);
+      remove: base.project.remove.handler(({ input, context }) => {
+        trash.removeProject(input.id, personOf(context).by);
         return { id: input.id };
       }),
     },
@@ -273,6 +276,21 @@ export function createRouter({
       move: base.page.move.handler(({ input, context }) =>
         pages.move(input.pageId, input.to, personOf(context)),
       ),
+      remove: base.page.remove.handler(({ input, context }) => {
+        trash.removePage(input.pageId, personOf(context).by);
+        return { id: input.pageId };
+      }),
+    },
+    trash: {
+      list: base.trash.list.handler(({ lastEventId, signal }) =>
+        trash.live.follow(lastEventId, signal),
+      ),
+      restore: base.trash.restore.handler(({ input, context }) =>
+        trash.restore(input.id, personOf(context)),
+      ),
+      deleteForGood: base.trash.deleteForGood.handler(async ({ input }) => ({
+        ids: await trash.deleteForGood(input.ids),
+      })),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

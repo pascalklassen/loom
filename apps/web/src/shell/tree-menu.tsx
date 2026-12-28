@@ -26,7 +26,7 @@ export interface TreeMenuItem {
   /** The shortcut that does the same. */
   keys?: string | null;
   destructive?: boolean;
-  /** Starts a new section of the menu. */
+  /** Starts a new section of the menu: a line sets it apart from what is over it, if anything is. */
   separated?: boolean;
 }
 
@@ -57,9 +57,9 @@ export function TreeContextMenu({
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent aria-label={label}>
-        {items.map((item) => (
+        {items.map((item, index) => (
           <Fragment key={item.label}>
-            {item.separated && <ContextMenuSeparator />}
+            {item.separated && index > 0 && <ContextMenuSeparator />}
             <ContextMenuItem
               variant={item.destructive ? "destructive" : "default"}
               disabled={Boolean(item.withheld)}
@@ -78,9 +78,9 @@ export function TreeContextMenu({
 export function TreeDropdownItems({ items }: { items: readonly TreeMenuItem[] }) {
   return (
     <DropdownMenuContent align="end">
-      {items.map((item) => (
+      {items.map((item, index) => (
         <Fragment key={item.label}>
-          {item.separated && <DropdownMenuSeparator />}
+          {item.separated && index > 0 && <DropdownMenuSeparator />}
           <DropdownMenuItem
             variant={item.destructive ? "destructive" : "default"}
             disabled={Boolean(item.withheld)}

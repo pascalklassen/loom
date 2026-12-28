@@ -114,6 +114,11 @@ export const ItsMenu = meta.story({
       "Project settings",
       "Remove from Loom",
     ]);
+    // A line sets sections apart, so none stands over the first.
+    await expect(menu.getAllByRole("separator")).toHaveLength(1);
+    await expect(menu.getByRole("menuitem", { name: "Project settings" })).toBe(
+      menu.getByRole("separator").previousElementSibling,
+    );
   },
 });
 

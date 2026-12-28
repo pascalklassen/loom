@@ -34,7 +34,7 @@ import {
   type NamedImage,
 } from "../agents/agent.ts";
 import { checkAnswer } from "../agents/waiting-points.ts";
-import type { Database } from "../db/database.ts";
+import type { Database, WriteTransaction } from "../db/database.ts";
 import { ReadOnlyDatabaseError } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
@@ -436,6 +436,35 @@ export class Sessions {
     await agent.close();
   }
 
+  /** Ends every agent process at work in a Project, and writes down what they said. */
+  async releaseIn(projectId: string): Promise<void> {
+    const sessions = this.list().filter((session) => session.projectId === projectId);
+    await Promise.all(sessions.map(({ id }) => this.release(id)));
+    this.#transcripts.flush();
+  }
+
+  /**
+   * Deletes a Project's Sessions for good, chats and a Workspace's alike, with
+   * their Transcripts, once `releaseIn` has ended their agents. Call what this
+   * returns once the transaction has worked.
+   */
+  forgetProject(tx: WriteTransaction, projectId: string): () => void {
+    const ids = tx
+      .all<{ id: string }>("SELECT id FROM sessions WHERE project_id = ?", projectId)
+      .map(({ id }) => id);
+    for (const id of ids) {
+      tx.run("DELETE FROM transcript_entries WHERE session_id = ?", id);
+      tx.run("DELETE FROM waiting_points WHERE session_id = ?", id);
+      tx.run("DELETE FROM sessions WHERE id = ?", id);
+    }
+    return () => {
+      for (const id of ids) {
+        this.#runtimes.delete(id);
+        this.live.removed(id);
+      }
+    };
+  }
+
   /** Closes every agent process; turns cut off are marked interrupted. */
   async close(): Promise<void> {
     this.#closing = true;
@@ -478,7 +507,7 @@ export class Sessions {
     runtime.starting ??= (async () => {
       const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
       const project = this.#projects.get(row.project_id);
-      if (!project) throw new SessionError("invalid", "This Session's Project was removed.");
+      if (!project) throw new SessionError("invalid", "This chat's Project is in the Trash.");
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(
         {

@@ -2,7 +2,7 @@
 // can be typed in, beside its lines.
 
 import { Button } from "@loom/ui/components/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@loom/ui/components/popover";
+import { Popover, PopoverTrigger } from "@loom/ui/components/popover";
 import {
   NodeViewContent,
   NodeViewWrapper,
@@ -29,21 +29,13 @@ export function CalloutView({ editor, node, updateAttributes }: ReactNodeViewPro
                 </span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent
-              align="start"
-              aria-label="Pick an icon"
-              onCloseAutoFocus={(event) => {
-                event.preventDefault();
-                editor.view.focus();
+            <EmojiPanel
+              onPick={(picked) => {
+                updateAttributes({ icon: picked });
+                setOpen(false);
               }}
-            >
-              <EmojiPanel
-                onPick={(picked) => {
-                  updateAttributes({ icon: picked });
-                  setOpen(false);
-                }}
-              />
-            </PopoverContent>
+              onClosed={() => editor.view.focus()}
+            />
           </Popover>
         ) : (
           <span

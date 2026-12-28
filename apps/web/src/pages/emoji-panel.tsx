@@ -1,109 +1,115 @@
-// Emoji to pick an icon from, with a field that narrows them by name.
+// The panel an icon is picked in: emoji, a field to search them, and the way back
+// to none. The arrows go from the field into the emoji and through them.
 
 import { Button } from "@loom/ui/components/button";
-import { Input } from "@loom/ui/components/input";
-import { useState } from "react";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
+import { PopoverContent } from "@loom/ui/components/popover";
+import { Search } from "lucide-react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { emojiNamed } from "./emoji.ts";
 
-/** Each with the words it is found by; the first ones are its name. */
-const emoji: readonly (readonly [sign: string, words: string])[] = [
-  ["💡", "light bulb, idea, tip"],
-  ["📌", "pin, important"],
-  ["⚠️", "warning, careful"],
-  ["❗", "exclamation mark, important"],
-  ["❓", "question mark"],
-  ["ℹ️", "information, note"],
-  ["✅", "check mark, done"],
-  ["❌", "cross mark, no, wrong"],
-  ["🚫", "prohibited, stop, no"],
-  ["🔥", "fire, hot, urgent"],
-  ["⭐", "star, favourite"],
-  ["❤️", "heart, love"],
-  ["👍", "thumbs up, good, yes"],
-  ["👎", "thumbs down, bad, no"],
-  ["👀", "eyes, look"],
-  ["🙏", "folded hands, thanks, please"],
-  ["🎉", "party popper, celebration"],
-  ["🎯", "target, goal"],
-  ["🏁", "chequered flag, finish"],
-  ["🚩", "red flag, risk"],
-  ["🚧", "construction, in progress"],
-  ["🚀", "rocket, launch, ship"],
-  ["🐛", "bug, error"],
-  ["🔧", "wrench, fix, tool"],
-  ["⚙️", "gear, settings"],
-  ["🔒", "lock, private, secret"],
-  ["🔑", "key"],
-  ["🔗", "link, chain"],
-  ["🔍", "magnifying glass, search"],
-  ["🧪", "test tube, experiment"],
-  ["📝", "memo, note, write"],
-  ["📖", "book, read"],
-  ["📎", "paper clip, attachment"],
-  ["📅", "calendar, date"],
-  ["⏰", "alarm clock, time, reminder"],
-  ["⏳", "hourglass, waiting"],
-  ["📈", "chart going up, growth"],
-  ["📉", "chart going down, loss"],
-  ["💬", "speech bubble, comment, quote"],
-  ["📣", "megaphone, news"],
-  ["📞", "telephone, call"],
-  ["✉️", "envelope, mail"],
-  ["💰", "money bag, cost"],
-  ["🛒", "shopping cart, buy"],
-  ["🏠", "house, home"],
-  ["✈️", "aeroplane, travel, flight"],
-  ["🚗", "car, drive"],
-  ["🍽️", "plate with cutlery, food, eat"],
-  ["☕", "hot drink, coffee, break"],
-  ["🌱", "seedling, plant, garden"],
-  ["☀️", "sun, weather"],
-  ["🌙", "moon, night"],
-  ["🎵", "musical note, song"],
-  ["📷", "camera, photo"],
-  ["💻", "laptop, computer"],
-  ["🧠", "brain, think, remember"],
-];
-
-export function EmojiPanel({ onPick }: { onPick: (emoji: string) => void }) {
+/** In a `Popover`, which it doesn't close itself. */
+export function EmojiPanel({
+  onPick,
+  onRemove,
+  onClosed,
+}: {
+  onPick: (sign: string) => void;
+  /** Left out while there is nothing to remove. */
+  onRemove?: (() => void) | undefined;
+  /** Takes the focus once it closes. Left out, the button that opened it has it again. */
+  onClosed?: () => void;
+}) {
   const [typed, setTyped] = useState("");
-  const asked = typed.trim().toLowerCase();
-  const found = emoji.filter(([, words]) => words.includes(asked));
+  const field = useRef<HTMLInputElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const found = emojiNamed(typed);
   return (
-    <div className="flex w-82 max-w-full flex-col gap-2">
-      <Input
-        autoFocus
-        aria-label="Search icons"
-        placeholder="Search"
-        value={typed}
-        onChange={(event) => setTyped(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || !found[0]) return;
-          event.preventDefault();
-          onPick(found[0][0]);
-        }}
-      />
+    <PopoverContent
+      aria-label="Pick an icon"
+      className="w-82"
+      onCloseAutoFocus={(event) => {
+        if (!onClosed) return;
+        event.preventDefault();
+        onClosed();
+      }}
+    >
+      <div className="flex items-center gap-1.5">
+        <InputGroup>
+          <InputGroupAddon>
+            <Search aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
+            ref={field}
+            aria-label="Search icons"
+            placeholder="Search"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter" && found[0]) {
+                event.preventDefault();
+                onPick(found[0].sign);
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault();
+                grid.current?.querySelector("button")?.focus();
+              }
+            }}
+          />
+        </InputGroup>
+        {onRemove && (
+          <Button variant="ghost" onClick={onRemove}>
+            Remove
+          </Button>
+        )}
+      </div>
       {found.length > 0 ? (
-        <div className="grid max-h-56 grid-cols-8 overflow-y-auto touch:grid-cols-6">
-          {found.map(([sign, words]) => (
+        <div
+          ref={grid}
+          role="group"
+          aria-label="Emoji"
+          className="-m-1 grid max-h-56 grid-cols-8 overflow-y-auto p-1 touch:grid-cols-6"
+          onKeyDown={(event) => moveInGrid(event, () => field.current?.focus())}
+        >
+          {found.map(({ sign, words }, index) => (
             <Button
               key={sign}
               variant="ghost"
-              size="icon"
-              className="w-full"
-              aria-label={words.split(",")[0]}
+              size="emoji"
+              aria-label={words}
+              // One Tab stop; the arrows do the rest.
+              tabIndex={index === 0 ? 0 : -1}
               onClick={() => onPick(sign)}
             >
-              <span aria-hidden className="text-document">
-                {sign}
-              </span>
+              {sign}
             </Button>
           ))}
         </div>
       ) : (
-        <p role="status" className="px-2 py-1 text-row text-muted-foreground">
-          No icon by that name.
-        </p>
+        <p className="px-1 py-3 text-row text-muted-foreground">No icon by that name.</p>
       )}
-    </div>
+      <span role="status" className="sr-only">
+        {typed.trim() !== "" && `${found.length} found`}
+      </span>
+    </PopoverContent>
   );
+}
+
+/** Moves the focus with the arrows, as many places up or down as a row holds. */
+function moveInGrid(event: KeyboardEvent<HTMLElement>, toField: () => void): void {
+  const buttons = [...event.currentTarget.querySelectorAll("button")];
+  const at = buttons.indexOf(event.target as HTMLButtonElement);
+  const top = buttons[0]?.offsetTop;
+  const inARow = buttons.filter(({ offsetTop }) => offsetTop === top).length;
+  const steps: Record<string, number> = {
+    ArrowLeft: -1,
+    ArrowRight: 1,
+    ArrowUp: -inARow,
+    ArrowDown: inARow,
+  };
+  const by = steps[event.key];
+  if (by === undefined || at === -1) return;
+  event.preventDefault();
+  if (at + by < 0 && event.key === "ArrowUp") toField();
+  else buttons[at + by]?.focus();
 }

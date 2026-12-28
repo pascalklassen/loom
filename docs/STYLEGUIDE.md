@@ -84,6 +84,7 @@ The body is 14 px. A Theme can set its size; every step follows in proportion.
 | Step | For |
 |---|---|
 | `text-page-title` | a page's own title (a Project, a Page, the Inbox, Settings), a document's title |
+| `text-page-icon` | a Page's icon over its title |
 | `text-section` | a document's sections, a Page's middle headings |
 | `text-workspace-title` | a Workspace's title over its own page, a Page's small headings |
 | `text-document` | a document's text: a Page, a Markdown file |
@@ -170,6 +171,10 @@ Every action has a quiet way back:
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
   Save, Don't save or Cancel; Cancel is the default.
+- Deleting a Page is immediate and a toast offers Undo; so is removing a Project,
+  which asks first only to say what goes along when it holds Pages. Neither is
+  red: what is deleted is in the Trash. Only what leaves the Trash for good asks
+  and is `destructive`, and it says that backups keep it for up to 12 months.
 - What can be hidden comes back where it went: the button that hides the
   sidebar, or Code's right sidebar, shows it again.
 
@@ -191,7 +196,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - What opens beside a page covers it here, and Back returns to the page at the
   same place.
 - Nothing is dragged on any touch screen, and menus do what drags do: "Move
-  up" and "Move down" for a Project or a Workspace, "Open" for a file, "Add to agent context"
+  up" and "Move down" for a Project, a Workspace or a Page, "Move to…" for a Page, "Open" for a file, "Add to agent context"
   for a file or a tab. The selection's grip adds the selected lines with a tap.
 - What shows under the pointer on a computer, a row's "…", always shows on a
   touch screen, and its menu holds what "+" does.
@@ -220,8 +225,9 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
 - The sidebar holds, from the top: "Loom" and New, Search, Home, the Inbox with
-  its count, Favourites, Projects, and Settings at the bottom. Favourites and
-  Projects scroll; a hairline over Settings says that more is below. Favourites
+  its count, Favourites, Projects, and the Trash and Settings at the bottom.
+  Favourites and Projects scroll; a hairline over the Trash says that more is
+  below. Favourites
   isn't there while nothing is one.
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name (heavier for the current Project), and at its
@@ -316,6 +322,23 @@ status on top. Its further chats are pages of their own, without the bar.
   are dialogs of the page: ask for one from anywhere with `askForDialog`.
 - Once it is over, a note on how it ended takes the message box's place.
 
+## Search
+
+`apps/web/src/palette`: one box and one list (`CommandPalette`), with no
+headings and no filters.
+
+- A line has an icon, the name, and at its end in secondary text the Project,
+  then "Closed" for what a closed Workspace holds. A match in the text adds a
+  second line with the words around it; what matched is marked (`Marked`).
+- What was found comes first, commands below it after a hairline. A command that
+  can't run now stays in the list and says why.
+- What the Trash holds is one quiet last line, "2 more in the Trash", which opens
+  the Trash with only those and the way to the rest.
+- A match in the text opens the page there. It is marked with the `found`
+  highlight (`markPassage`), which goes at the first click or key. It takes no
+  hue, as nothing that is only chosen does.
+- On a phone it fills the screen, and Cancel stands beside the box.
+
 ## A Page
 
 `apps/web/src/pages`: its title and its text, both typed where they stand, with
@@ -347,12 +370,19 @@ no Save button and nothing that says "saved".
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.
+- Its icon stands over the title: a plain sign until the person picks an emoji
+  (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
+  before the name, through `PageIcon`.
+- What belongs to it but isn't its text stands at its very end (`PageEnd`),
+  under a hairline, in quiet lines folded shut: "2 Pages inside".
+- A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
   Version. One opens over the Page, which stays as it was under it, with a bar on
   top that says which it is and holds Restore.
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
+  The icon before stands struck through beside the new one.
 
 ## Keyboard
 
@@ -371,7 +401,8 @@ so its keys show in Settings and in the row's menu.
 
 - A drag shows what a drop will do before the drop: a group's edge lights the
   half it would split into, its centre lights the whole group, and a gap
-  between tabs shows a line, all in ink.
+  between tabs shows a line, all in ink. In the tree a line shows the place
+  between two rows, and an outline the row the Page goes into.
 - Every drag has a menu entry and a keyboard action that does the same.
 - A drop that Loom doesn't accept (bare text, say) does nothing, and says
   nothing.

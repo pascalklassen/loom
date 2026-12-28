@@ -99,6 +99,19 @@ export class PageWindow {
     this.sync.typed();
   }
 
+  /** Deletes the words where they first stand in one stretch of text. */
+  erase(words: string): void {
+    const places: number[] = [];
+    this.state.doc.descendants((node, at) => {
+      const from = node.text?.indexOf(words) ?? -1;
+      if (from !== -1) places.push(at + from);
+    });
+    const [from] = places;
+    if (from === undefined) throw new Error(`The Page doesn't say “${words}”`);
+    this.#state = this.state.apply(this.state.tr.delete(from, from + words.length));
+    this.sync.typed();
+  }
+
   retitle(title: string): void {
     this.title = title;
     this.sync.retitle(title);

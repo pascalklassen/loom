@@ -608,8 +608,8 @@ export const FoundInEveryKind = meta.story({
     await waitFor(() => expect(marks("find")).toEqual(["Beans", "beans", "Beans", "beans"]));
     // Loom's own words on a block aren't the Page's.
     await userEvent.clear(screen.getByRole("textbox", { name: "Find in Page" }));
-    await userEvent.keyboard("const beans = sow");
-    await waitFor(() => expect(marks("find-current")).toEqual(["const beans = sow"]));
+    await userEvent.keyboard("sow(2);");
+    await waitFor(() => expect(marks("find-current")).toEqual(["sow(2);"]));
     await userEvent.clear(screen.getByRole("textbox", { name: "Find in Page" }));
     await userEvent.keyboard("typescript");
     await waitFor(() => expect(screen.getByText("No matches")).toBeVisible());

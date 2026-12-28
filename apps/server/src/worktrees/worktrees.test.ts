@@ -149,9 +149,10 @@ test("a removed Worktree's path is never handed out again", async () => {
   expect(second.path).not.toBe(first.path);
   expect(second.path).toBe(join(root, projectId, "fix-login-2"));
 
-  // Not even after the Project is forgotten and added again.
+  // Not even after the Project is deleted for good and added again.
   await worktrees.remove(second.id);
-  projects.remove(projectId);
+  projects.remove(projectId, { by: { kind: "person" }, at: 1000 });
+  stores.db.write((tx) => projects.forget(tx, projectId));
   const again = await projects.add({ path: repo });
   const third = await worktrees.create({ projectId: again.id, title: "Fix login" });
   expect([first.path, second.path]).not.toContain(third.path);

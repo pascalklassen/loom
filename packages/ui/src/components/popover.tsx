@@ -1,7 +1,7 @@
-// A small panel beside the button that opens it, on Radix's Popover: it takes the
-// focus, and Esc or a press beside it closes it. For what isn't a list to pick from
-// with the arrows alone, which is a menu (dropdown-menu.tsx); a callout's icons, say
-// (apps/web/src/pages/callout-view.tsx).
+// A small panel opened from a button, on Radix's Popover: what is in it can take
+// the focus and be typed in, which a menu's items can't. Esc and a press beside it
+// close it, and the focus goes back to the button. Loom uses it for the icon of a
+// Page and of a callout (apps/web/src/pages/emoji-panel.tsx).
 
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";
@@ -15,20 +15,22 @@ function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimiti
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
-/** Give it a name (`aria-label`): it is a dialog to a screen reader. */
 function PopoverContent({
   className,
-  sideOffset = 4,
+  align = "start",
+  sideOffset = 6,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         data-slot="popover-content"
+        align={align}
         sideOffset={sideOffset}
+        // Clear of the window's edges, on a phone too.
         collisionPadding={8}
         className={cn(
-          "z-50 max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) rounded-xl bg-popover p-2 text-popover-foreground shadow-float outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 flex max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) flex-col gap-2 overflow-hidden rounded-xl bg-popover p-2.5 text-popover-foreground shadow-float outline-none duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
         {...props}
@@ -37,4 +39,4 @@ function PopoverContent({
   );
 }
 
-export { Popover, PopoverTrigger, PopoverContent };
+export { Popover, PopoverContent, PopoverTrigger };

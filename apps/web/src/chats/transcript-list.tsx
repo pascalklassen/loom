@@ -4,10 +4,14 @@
 // follows new text down, but not what they fold open: that stays under the
 // pointer.
 
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { passageIn, plainText } from "@loom/contract";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { LoaderCircle } from "lucide-react";
-import { use, useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
+import { use, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import type { TextToFind } from "../find/finding.ts";
+import { markPassage } from "../palette/found-marks.ts";
+import { passageShown, usePassageAsked } from "../palette/passage-to-show.ts";
+import { step } from "../shell/trail.ts";
 import { ChatColumn } from "./chat-column.tsx";
 import { chatToFind } from "./chat-find.ts";
 import { FoldsContext, type Folds } from "./folds.ts";
@@ -17,6 +21,7 @@ import {
   useChatSession,
   useTranscriptOrder,
   useTranscriptRow,
+  type TranscriptStore,
 } from "./transcript-store.ts";
 
 export interface TranscriptListHandle {
@@ -57,12 +62,20 @@ export function TranscriptList({
     [],
   );
 
+  const [markedRow, setMarkedRow] = useState<string | null>(null);
   const virtualizer = useVirtualizer({
     count: order.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 48,
     getItemKey: (index) => order[index] ?? index,
     overscan: 6,
+    rangeExtractor: (range) => {
+      const marked = markedRow === null ? -1 : order.indexOf(markedRow);
+      const drawn = defaultRangeExtractor(range);
+      return marked === -1 || drawn.includes(marked)
+        ? drawn
+        : [...drawn, marked].toSorted((a, b) => a - b);
+    },
     initialRect: { width: 800, height: 600 },
   });
 
@@ -109,6 +122,30 @@ export function TranscriptList({
     scroller.scrollTop = scroller.scrollHeight;
   }, [lastRowId]);
 
+  // A match opened from Search. Its row stays drawn, so its marks last as the person scrolls.
+  const asked = usePassageAsked(step.chat(sessionId));
+  const unmark = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!asked || order.length === 0) return;
+    const rowId = order[passageIn(textsOf(sessionId, order, store), asked)?.text ?? -1];
+    if (rowId === undefined) {
+      passageShown();
+      return;
+    }
+    atBottom.current = false;
+    setMarkedRow(rowId);
+    virtualizer.scrollToIndex(order.indexOf(rowId), { align: "center" });
+    // Once the rows around it are measured and it has its place.
+    return afterFrames(3, () => {
+      const row = scrollRef.current?.querySelector(`[data-row="${CSS.escape(rowId)}"]`);
+      unmark.current?.();
+      unmark.current = row ? markPassage(row, asked) : null;
+      passageShown();
+    });
+    // The virtualizer is the same object for good.
+  }, [asked, order, sessionId, store, virtualizer]);
+  useEffect(() => () => unmark.current?.(), []);
+
   return (
     <div
       ref={scrollRef}
@@ -127,6 +164,7 @@ export function TranscriptList({
                 key={item.key}
                 ref={virtualizer.measureElement}
                 data-index={item.index}
+                data-row={order[item.index]}
                 className="absolute top-0 left-0 flex w-full flex-col"
                 style={{ transform: `translateY(${item.start}px)` }}
               >
@@ -139,6 +177,24 @@ export function TranscriptList({
       </FoldsContext>
     </div>
   );
+}
+
+/** What each row says, as Search knows it: the person's words and Claude's, nothing of the others. */
+function textsOf(sessionId: string, order: readonly string[], store: TranscriptStore): string[] {
+  return order.map((rowId) => {
+    const row = store.row(sessionId, rowId);
+    if (row?.kind === "user") return row.text;
+    return row?.kind === "text" && !row.thinking ? plainText(row.text) : "";
+  });
+}
+
+/** Runs something some frames from now, unless it is called off. */
+function afterFrames(count: number, run: () => void): () => void {
+  let frame = requestAnimationFrame(function next() {
+    if ((count -= 1) <= 0) run();
+    else frame = requestAnimationFrame(next);
+  });
+  return () => cancelAnimationFrame(frame);
 }
 
 /** Says that Claude works while nothing above it does: before its first words, and between steps. */

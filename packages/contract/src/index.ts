@@ -8,9 +8,11 @@ import { pageContract } from "./page.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
+import { searchContract } from "./search.ts";
 import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
 import { themeContract } from "./theme.ts";
+import { trashContract } from "./trash.ts";
 import { workspaceContract } from "./workspace.ts";
 import { system } from "./system.ts";
 
@@ -28,9 +30,11 @@ export const contract = defineContract({
   page: pageContract,
   presence: presenceContract,
   project: projectContract,
+  search: searchContract,
   session: sessionContract,
   settings: settingsContract,
   theme: themeContract,
+  trash: trashContract,
   workspace: workspaceContract,
 });
 export type Contract = typeof contract;
@@ -49,15 +53,21 @@ export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./matching.ts";
 export * from "./page.ts";
+export * from "./page-tree.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";
 export * from "./prompt-image.ts";
+export * from "./search.ts";
+export * from "./search-match.ts";
+export * from "./search-order.ts";
+export * from "./search-things.ts";
 export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";
 export * from "./theme.ts";
 export * from "./title.ts";
+export * from "./trash.ts";
 export * from "./workspace.ts";
 export * from "./workspace-lifecycle.ts";
 export * from "./host.ts";

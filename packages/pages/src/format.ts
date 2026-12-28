@@ -34,6 +34,11 @@ export const pageSchema: Schema = getSchema(pageBlocks);
 /** The document of a new Page: one empty line. */
 export const emptyPage = (): PageDoc => ({ type: "doc", content: [{ type: "paragraph" }] });
 
+/** What a Page says, a line for each block with text. */
+export function pageText(doc: Node): string {
+  return doc.textBetween(0, doc.content.size, "\n");
+}
+
 /** Brings a document from `format` up to the last of `migrations`, or to the format `to`. */
 export function migratePage(
   doc: PageDoc,

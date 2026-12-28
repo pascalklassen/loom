@@ -1,5 +1,6 @@
-// When a story has finished drawing, for what checks it after its play
-// function: screenshot.ts compares it, touch-targets.ts measures it.
+// When a story has finished drawing. After its play function screenshot.ts
+// compares it and touch-targets.ts measures it; a play function waits for it
+// before a click whose result depends on where things have come to rest.
 
 /**
  * Resolves once the fonts are in, nothing on the page is busy, and the page

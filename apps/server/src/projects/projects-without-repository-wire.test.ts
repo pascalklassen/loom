@@ -144,9 +144,8 @@ test("a removed Project can be put back at its address", async () => {
   const made = await client.project.add({ name: "Recipes" });
   await client.project.update({ id: made.id, name: "Cooking" });
   await client.project.remove({ id: made.id });
-  expect(await client.project.add({ id: made.id, name: "Cooking" })).toMatchObject({
-    id: "recipes",
-    name: "Cooking",
+  expect(await client.trash.restore({ id: made.id })).toMatchObject({
+    project: { id: "recipes", name: "Cooking" },
   });
 });
 

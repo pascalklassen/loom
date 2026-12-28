@@ -46,8 +46,15 @@ export function workspaceStateLabel(
   }
 }
 
-/** `session` is the Session the Workspace shows (`workspaceSession`). */
-export function workspaceStatus(workspace: Workspace, session?: Session): WorkspaceStatus {
+/**
+ * `session` is the Session the Workspace shows (`workspaceSession`). With
+ * `unchanged`, it is known to have changed nothing, so there is nothing to land.
+ */
+export function workspaceStatus(
+  workspace: Workspace,
+  session?: Session,
+  { unchanged = false }: { unchanged?: boolean } = {},
+): WorkspaceStatus {
   switch (workspace.state) {
     case "creating":
     case "setting-up":
@@ -65,6 +72,7 @@ export function workspaceStatus(workspace: Workspace, session?: Session): Worksp
         return { kind: "status", status: session.state };
       }
       if (
+        !unchanged &&
         workspace.check?.state === "passed" &&
         workspaceActions(workspace, session).land.allowed
       ) {

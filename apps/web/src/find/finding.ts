@@ -3,7 +3,7 @@
 // highlights (`::highlight` in the ui package's find.css), so the page's elements,
 // which an editor or React keeps, stay as they are.
 
-import { matchesIn, placesOf, foldText, typedWords, type FoldedText } from "@loom/contract";
+import { marksIn, matchesIn, wordsToFind, type FoldedText } from "@loom/contract";
 import { rangeOf, type DrawnText } from "./drawn-text.ts";
 
 /** A text to find in: its passages in order, whether they are drawn or not. */
@@ -31,7 +31,7 @@ export interface Found {
 
 interface Match {
   passage: number;
-  from: number;
+  start: number;
   /** Which of its passage's matches it is. */
   nth: number;
 }
@@ -71,7 +71,7 @@ export class Finding {
 
   /** Looks for other words, from where the person is on. */
   type(typed: string): void {
-    this.#here ??= { passage: this.#text.firstInSight(), from: 0, nth: 0 };
+    this.#here ??= { passage: this.#text.firstInSight(), start: 0, nth: 0 };
     this.#found = { ...this.#found, typed };
     this.#look();
     this.#go(this.#found.at);
@@ -95,15 +95,15 @@ export class Finding {
 
   #look(): void {
     const { typed } = this.#found;
-    const words = typedWords(typed);
+    const words = wordsToFind(typed);
     const places = words ? matchesIn(this.#text.passages(), words) : [];
     this.#matches = places.flatMap((inIt, passage) =>
-      inIt.map(({ from }, nth) => ({ passage, from, nth })),
+      inIt.map(({ start }, nth) => ({ passage, start, nth })),
     );
     const here = this.#here;
     const next = this.#matches.findIndex(
-      ({ passage, from }) =>
-        !here || passage > here.passage || (passage === here.passage && from >= here.from),
+      ({ passage, start }) =>
+        !here || passage > here.passage || (passage === here.passage && start >= here.start),
     );
     // With none from here on, the nearest is the last one before.
     this.#say(words && this.#matches.length, next < 0 ? this.#matches.length - 1 : next);
@@ -115,7 +115,7 @@ export class Finding {
       for (const [passage, inIt] of places.entries()) {
         const drawn = inIt.length > 0 && this.#text.drawn(passage);
         if (!drawn) continue;
-        const ranges = placesOf(foldText(drawn.text), words).map((place) => rangeOf(drawn, place));
+        const ranges = marksIn(drawn.text, words).map((mark) => rangeOf(drawn, mark));
         if (passage === at?.passage) current = ranges[at.nth] ?? ranges.at(-1) ?? null;
         marks.push(...ranges);
       }

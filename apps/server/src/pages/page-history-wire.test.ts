@@ -2,7 +2,7 @@
 // long they stay, and going back to one while others type.
 
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
-import type { Page, PageVersion } from "@loom/contract";
+import { insideOf, type Page, type PageVersion } from "@loom/contract";
 import { readPage } from "@loom/pages";
 import { PageWindow } from "../testing/page-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
@@ -36,7 +36,7 @@ async function open(connected: WsClient, pageId: string): Promise<PageWindow> {
 
 async function newPage({ client }: WsClient): Promise<Page> {
   const { id: projectId } = await client.project.add({ name: "Garden" });
-  return client.page.create({ projectId, workspaceId: null });
+  return client.page.create({ projectId, workspaceId: null, parentId: null });
 }
 
 /** The words of a text, a line for each block. */
@@ -162,6 +162,80 @@ test("going back to what the Page says already changes nothing", async () => {
     restored: false,
   });
   expect(await here.client.page.versions({ pageId: page.id })).toHaveLength(1);
+});
+
+test("a Version has the Page's icon too, and going back brings it back or takes it away", async () => {
+  const here = await connect();
+  await server.setClock(new Date(2026, 9, 3, 9));
+  const page = await newPage(here);
+  await type(here, await open(here, page.id), page, "Bread");
+  const plain = await versionSaying(here, page.id, "Bread");
+  await server.setClock(new Date(2026, 9, 3, 12));
+  await here.client.page.setIcon({ pageId: page.id, icon: "🥖" });
+  const [withIcon] = await here.client.page.versions({ pageId: page.id });
+  expect(
+    await here.client.page.version({ pageId: page.id, versionId: withIcon!.id }),
+  ).toMatchObject({ content: { icon: "🥖" }, before: { icon: null } });
+
+  const iconAfter = async (versionId: number) => {
+    expect(await here.client.page.restore({ pageId: page.id, versionId })).toEqual({
+      restored: true,
+    });
+    const [newest] = await here.client.page.versions({ pageId: page.id });
+    expect(newest!.reason).toMatchObject({ type: "restored" });
+    const now = await here.client.page.version({ pageId: page.id, versionId: newest!.id });
+    return now.content.icon;
+  };
+  expect(await iconAfter(plain.id)).toBeNull();
+  expect(await iconAfter(withIcon!.id)).toBe("🥖");
+});
+
+test("a Page inside another keeps its Versions through a move and the Trash, and goes back in its place", async () => {
+  const here = await connect();
+  await server.setClock(new Date(2026, 9, 4, 9));
+  const [garden, shed] = [await newPage(here), await newPage(here)];
+  const beds = await here.client.page.create(insideOf(garden));
+  const beans = await here.client.page.create(insideOf(beds));
+  const window = await open(here, beds.id);
+  await type(here, window, beds, "Beans");
+  const old = await versionSaying(here, beds.id, "Beans");
+  await server.setClock(new Date(2026, 9, 4, 12));
+  await type(here, window, beds, ", peas");
+  const versions = await here.client.page.versions({ pageId: beds.id });
+  expect(versions).toHaveLength(2);
+
+  // A Version is what the Page says, not where it is: a move is none, however late.
+  await server.setClock(new Date(2026, 9, 4, 18));
+  await here.client.page.move({ pageId: beds.id, to: { in: insideOf(shed) } });
+  await here.client.page.remove({ pageId: garden.id });
+  await here.client.page.remove({ pageId: shed.id });
+  expect(await here.client.page.versions({ pageId: beds.id })).toEqual(versions);
+  await expect(
+    here.client.page.restore({ pageId: beds.id, versionId: old.id }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+
+  await here.client.trash.restore({ id: shed.id });
+  expect(await here.client.page.versions({ pageId: beds.id })).toEqual(versions);
+  await here.client.page.restore({ pageId: beds.id, versionId: old.id });
+  expect(await history(here, beds.id)).toEqual([
+    "10/4 18:00 | Beans | restored",
+    "10/4 12:00 | Beans, peas",
+    "10/4 9:00 | Beans",
+  ]);
+  const list = await here.client.page.list();
+  for await (const event of list) {
+    if (event.type !== "snapshot") continue;
+    const parentOf = (id: string) => event.data.find((each) => each.id === id)?.parentId;
+    expect([parentOf(beds.id), parentOf(beans.id)]).toEqual([shed.id, beds.id]);
+    break;
+  }
+
+  // Deleted for good, its history goes with it.
+  await here.client.page.remove({ pageId: beds.id });
+  await here.client.trash.deleteForGood({ ids: [beds.id] });
+  await expect(here.client.page.versions({ pageId: beds.id })).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
 });
 
 test("a Version of another Page, or one that is gone, can't be opened or restored", async () => {

@@ -10,6 +10,7 @@ export const textSteps = [
   "workspace-title",
   "section",
   "page-title",
+  "page-icon",
   "code",
 ] as const;
 

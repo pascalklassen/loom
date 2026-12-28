@@ -1,6 +1,6 @@
-// Mod+K reaches every place, the checkout's files and the workbench's
-// commands; shortcut chips are spelled for the platform; Relay's keys move
-// tabs and groups.
+// Search (Mod+K) reaches every place, what Pages and chats say, the checkout's
+// files and the workbench's commands; shortcut chips are spelled for the
+// platform; Relay's keys move tabs and groups.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,13 +24,13 @@ const place = (page: Page) =>
 /** A page's heading, by its name. */
 const heading = (page: Page, name: string) =>
   page.getByRole("main").getByRole("heading", { level: 1, name, exact: true });
-const palette = (page: Page) => page.getByRole("dialog", { name: "Search places and actions" });
-/** The palette's entries under one heading. */
-const section = (page: Page, name: string) =>
+const palette = (page: Page) => page.getByRole("dialog", { name: "Search", exact: true });
+/** A line of the palette, by what it is called. */
+const line = (page: Page, title: string) =>
   palette(page)
-    .locator("[cmdk-group]")
-    .filter({ has: page.locator("[cmdk-group-heading]", { hasText: new RegExp(`^${name}$`) }) })
-    .getByRole("option");
+    .getByRole("option")
+    .filter({ hasText: new RegExp(`^${title}`) })
+    .first();
 /** A group of the workbench, named by its shown tab. */
 const group = (page: Page, name: string) =>
   page.getByRole("main").getByRole("region", { name, exact: true });
@@ -53,13 +53,7 @@ test("every place in the palette opens that place, and survives a reload", async
   await ready(window);
   await addProject(window, await repo("sample-repo"));
   await startChat(window, "sample-repo", "Say hello");
-  await openPalette(window);
-  // Each place's title is the last step of the way in its top bar.
-  const titles: string[] = [];
-  for (const option of await section(window, "Places").all()) {
-    titles.push(await option.locator("span").first().innerText());
-  }
-  expect(titles.toSorted()).toEqual([
+  for (const title of [
     "Code",
     "Home",
     "Inbox",
@@ -67,18 +61,13 @@ test("every place in the palette opens that place, and survives a reload", async
     "Say hello",
     "Settings",
     "sample-repo",
-  ]);
-  await window.keyboard.press("Escape");
-
-  for (const title of titles) {
+  ]) {
     await openPalette(window);
-    await section(window, "Places")
-      .filter({ has: window.getByText(title, { exact: true }) })
-      .first()
-      .click();
+    await window.keyboard.type(title);
+    await line(window, title).click();
     await expect(palette(window)).toBeHidden();
     await expect(place(window)).toHaveText(title);
-    // Every place has a URL that survives a reload.
+    // Its title is the last step of the way in its top bar, and it has a URL that survives a reload.
     await window.reload();
     await expect(place(window)).toHaveText(title);
     await expect.poll(() => window.evaluate("document.hasFocus()")).toBe(true);
@@ -95,12 +84,14 @@ test("chips are spelled for the platform, and shortcuts work anywhere", async ({
   await selectProject(window, "sample-repo");
   await openCode(window, "Files");
   await openPalette(window);
-  const settings = palette(window)
-    .getByRole("option")
-    .filter({ hasText: /^Settings/ });
-  await expect(settings).toContainText(process.platform === "darwin" ? "⌘," : "Ctrl+,");
-  const files = palette(window).getByRole("option").filter({ hasText: "Show the files" });
-  await expect(files).toContainText(process.platform === "darwin" ? "⌥E" : "Alt+E");
+  await window.keyboard.type("settings");
+  await expect(line(window, "Settings")).toContainText(
+    process.platform === "darwin" ? "⌘," : "Ctrl+,",
+  );
+  await palette(window).getByRole("combobox").fill("show the files");
+  await expect(line(window, "Show the files")).toContainText(
+    process.platform === "darwin" ? "⌥E" : "Alt+E",
+  );
 
   // The palette's input is a text field; a Mod chord still reaches the router.
   await window.keyboard.press(`${mod}+K`);
@@ -127,21 +118,16 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
   await selectProject(window, "sample-repo");
   await openCode(window, "Files");
 
-  // The code's own commands, tabs, groups and what makes something new are listed.
   await openPalette(window);
-  for (const name of ["Places", "Code", "Groups", "New", "Appearance"]) {
-    await expect(section(window, name).first()).toBeVisible();
-  }
-  // Files show once the person types.
   await window.keyboard.type("todo");
-  await section(window, "Files").filter({ hasText: "todo.txt" }).click();
+  await line(window, "todo.txt").click();
   await expect(window.getByRole("tab", { name: "todo.txt" })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await openPalette(window);
   await window.keyboard.type("notes");
-  await section(window, "Files").filter({ hasText: "notes.md" }).click();
+  await line(window, "notes.md").click();
   await expect(window.getByRole("tab", { name: "notes.md" })).toHaveAttribute(
     "aria-selected",
     "true",

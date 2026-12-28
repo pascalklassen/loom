@@ -316,7 +316,7 @@ export const TheListOnAPhone = meta.story({
 
 const rows = writingOn(
   page,
-  docOf(...Array.from({ length: 12 }, (_, index) => line(`Row ${index + 1}`))),
+  docOf(...Array.from({ length: 12 }, (_, index) => line(`Row ${"ABCDEFGHIJKL"[index]}`))),
 );
 
 /** With the phone's keyboard up there is little room: the list takes what there is, and scrolls. */
@@ -347,9 +347,9 @@ export const TheListWithLittleRoom = meta.story({
       await takenShows();
       return shown.top - (await words(canvas, `${start} /`)).getBoundingClientRect().top;
     };
-    await expect(await fits("Row 2")).toBeGreaterThan(0);
+    await expect(await fits("Row A")).toBeGreaterThan(0);
     await userEvent.keyboard("{Escape}");
-    await expect(await fits("Row 9")).toBeLessThan(0);
+    await expect(await fits("Row I")).toBeLessThan(0);
   },
 });
 

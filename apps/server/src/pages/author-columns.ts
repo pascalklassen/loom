@@ -1,4 +1,4 @@
-// Who made a change or a Version, as its row keeps it.
+// Who made a change or a Version, or deleted something, as its row keeps it.
 
 import type { PageAuthor } from "@loom/contract";
 

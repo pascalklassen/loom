@@ -1,7 +1,7 @@
 // The words of what is on the page, and where each letter of them is, so that a
 // match can be marked and brought into sight without changing what is drawn.
 
-import type { Place } from "@loom/contract";
+import type { Mark } from "@loom/contract";
 
 /** What stands within a line of text. Any other element starts a line of its own. */
 export const inlineTags: ReadonlySet<string> = new Set(
@@ -79,11 +79,11 @@ function blockOf(node: Text): Element | null {
 }
 
 /** Where a match is on the page. */
-export function rangeOf({ nodes }: DrawnText, { from, to }: Place): Range {
-  const first = nodes.findLast(({ at }) => at <= from)!;
-  const last = nodes.findLast(({ at }) => at < to)!;
+export function rangeOf({ nodes }: DrawnText, { start, end }: Mark): Range {
+  const first = nodes.findLast(({ at }) => at <= start)!;
+  const last = nodes.findLast(({ at }) => at < end)!;
   const range = document.createRange();
-  range.setStart(first.node, from - first.at);
-  range.setEnd(last.node, to - last.at);
+  range.setStart(first.node, start - first.at);
+  range.setEnd(last.node, end - last.at);
   return range;
 }

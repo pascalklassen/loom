@@ -45,8 +45,6 @@ export const projectAddInput = z
     /** Without one, the repository folder's name. */
     name: projectName.optional(),
     path: repositoryPath.optional(),
-    /** The id of a removed Project that is put back, so its chats find it again. */
-    id: projectId.optional(),
   })
   .refine(({ name, path }) => name !== undefined || path !== undefined, {
     error: "Give the Project a name or a folder",
@@ -75,7 +73,7 @@ export type ProjectUpdateInput = z.infer<typeof projectUpdateInput>;
 export const projectRemoveInput = z.object({ id: projectId });
 
 export const projectContract = defineContract({
-  /** Every Project, kept live. */
+  /** Every Project but those in the Trash, kept live. */
   list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
     liveListOutput(project),
   ),
@@ -91,7 +89,10 @@ export const projectContract = defineContract({
   update: procedure({ permission: "admin", callers: ["person"] })
     .input(projectUpdateInput)
     .output(project),
-  /** Forgets a Project. Its files stay where they are. */
+  /**
+   * Puts a Project into the Trash, with its Pages and chats (`trash.restore`
+   * takes it out). Its files stay where they are.
+   */
   remove: procedure({ permission: "admin", callers: ["person"] })
     .input(projectRemoveInput)
     .output(z.object({ id: projectId })),

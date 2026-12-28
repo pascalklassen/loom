@@ -184,15 +184,15 @@ export const WhileThePageChanges = meta.story({
   },
 });
 
-/** Several words all have to be there, in any order; those beside each other are one match. */
+/** Several words all have to be there, in any order; each is a match. */
 export const SeveralWords = meta.story({
   ...onThePage,
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
     await find(userEvent);
     await userEvent.keyboard("packed box 17");
-    await says("1 of 2");
-    await expect(marks("find")).toEqual(["Box 17", "packed"]);
+    await says("1 of 3");
+    await expect(marks("find")).toEqual(["Box", "17", "packed"]);
     await isInSight(canvas.getByRole("main"));
   },
 });
@@ -262,12 +262,12 @@ export const WhileClaudeWrites = meta.story({
     await transcriptIn(canvas);
     await find(userEvent);
     await userEvent.keyboard("three times");
-    await says("1 of 1");
+    await says("1 of 2");
     for (const text of ["It is tried **thr", "ee** times now."]) {
       tell(streaming, { type: "text-delta", blockId: "more", kind: "text", text });
     }
-    await says("1 of 2");
-    await waitFor(() => expect(marks("find")).toEqual(["three times", "three times"]));
+    await says("1 of 4");
+    await waitFor(() => expect(marks("find")).toEqual(["three", "times", "three", "times"]));
   },
 });
 
@@ -380,8 +380,8 @@ export const InAQuestion = meta.story({
     await waitFor(() => expect(marks("find-current")).toEqual(["Lucide"]));
     await userEvent.clear(bar().getByRole("textbox"));
     await userEvent.keyboard("which icon set");
-    await says("1 of 1");
-    await waitFor(() => expect(marks("find-current")).toEqual(["Which icon set"]));
+    await says("1 of 3");
+    await waitFor(() => expect(marks("find")).toEqual(["Which", "icon", "set"]));
     await expect(card).toContainElement(current().startContainer.parentElement);
   },
 });
@@ -402,8 +402,8 @@ export const InAPlan = meta.story({
     await expect(cards.scrollHeight).toBeGreaterThan(cards.clientHeight);
     await find(userEvent);
     await userEvent.keyboard("caller changes");
-    await says("1 of 1");
-    await waitFor(() => expect(marks("find-current")).toEqual(["caller changes"]));
+    await says("1 of 2");
+    await waitFor(() => expect(marks("find-current")).toEqual(["caller"]));
     await isInSight(cards);
     await step("Answered, its line opens to show the match", async () => {
       tell(planning, {
@@ -413,9 +413,9 @@ export const InAPlan = meta.story({
         by: "desktop",
       });
       await waitFor(() => expect(plan).not.toBeInTheDocument());
-      await says("1 of 1");
+      await says("1 of 2");
       await userEvent.keyboard("{Enter}");
-      await waitFor(() => expect(marks("find-current")).toEqual(["caller changes"]));
+      await waitFor(() => expect(marks("find-current")).toEqual(["changes"]));
       await isInSight(await transcriptIn(canvas));
     });
   },

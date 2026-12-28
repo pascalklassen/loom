@@ -575,11 +575,32 @@ export const sampleEndlessChat = sampleChat(
   ]).flat(),
 );
 
+/** A long chat: forty questions and answers, more than is drawn at once. */
+export const sampleLongChat = sampleChat(
+  "1c3e5a7b-9d1f-4a3c-8e5a-7c9e1b3d5f88",
+  "Plan the kitchen garden",
+  Array.from({ length: 40 }, (_, index): TranscriptEvent[] => [
+    { type: "user-message", text: `What is left to do in week ${index + 1}?` },
+    { type: "turn-started" },
+    {
+      type: "text",
+      blockId: `l${index}:0`,
+      kind: "text",
+      text:
+        index === 11
+          ? "Set the posts first. The **pergola** needs four of them, and concrete that has had two days.\n\n[How concrete sets](https://example.com/concrete)"
+          : "Water in the morning, pick what is ripe, and turn the compost once.\n\nEverything else can wait.",
+    },
+    { type: "turn-ended", verdict: "success" },
+  ]).flat(),
+);
+
 const moreChats = [
   ...Object.values(chatsInStates),
   sampleDoneChat,
   sampleStoppedChat,
   sampleEndlessChat,
+  sampleLongChat,
 ];
 
 const entriesBySession = new Map<string, () => TranscriptEntry[]>([

@@ -13,12 +13,19 @@ import { activeFile, saveDraft } from "../files/save-file.ts";
 import { lastChatLink } from "../chats/last-chat.ts";
 import type { createAppRouter } from "../router.ts";
 import { useForward } from "../shell/forward.ts";
-import { checkoutHere, pagePlaceHere, projectHere, workspaceIdHere } from "../shell/here.ts";
+import {
+  checkoutHere,
+  pageIdHere,
+  pagePlaceHere,
+  projectHere,
+  workspaceIdHere,
+} from "../shell/here.ts";
 import { newChatLink, settingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
 import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
 import { focusedRowOrder } from "../shell/tree-store.ts";
 import { findHere } from "../find/find-here.ts";
+import { askWhereTo } from "../pages/move-page-store.ts";
 import { newPage } from "../pages/pages-query.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
@@ -254,7 +261,7 @@ function resize(
 export const actions: readonly Action[] = [
   {
     id: "palette.toggle",
-    title: "Search places and actions",
+    title: "Search",
     group: null,
     shortcuts: everywhere("Mod+K"),
     run: () => usePaletteStore.getState().toggle(),
@@ -344,6 +351,23 @@ export const actions: readonly Action[] = [
     shortcuts: everywhere("Alt+ArrowDown"),
     available: () => focusedRowOrder() !== null,
     run: () => focusedRowOrder()?.down?.(),
+  },
+
+  {
+    id: "page.move",
+    title: "Move the Page to…",
+    group: "Go",
+    keywords: ["another Project", "Workspace", "inside", "order"],
+    shortcuts: everywhere("Alt+Shift+M"),
+    // The sidebar's row that has the focus, else the Page that shows.
+    available: ({ router }) =>
+      focusedRowOrder()?.to !== undefined || (!focusedRowOrder() && pageIdHere(router) !== null),
+    run: ({ router }) => {
+      const row = focusedRowOrder();
+      const page = pageIdHere(router);
+      if (row) row.to?.();
+      else if (page) askWhereTo(page);
+    },
   },
 
   // Code and the chat of the checkout the person is at: Relay's Alt E, G and A.

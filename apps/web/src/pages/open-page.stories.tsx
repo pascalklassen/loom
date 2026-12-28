@@ -4,6 +4,7 @@ import { pageTitle } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt } from "../../.storybook/app-at.ts";
 import {
+  type Canvas,
   caretIn,
   kept,
   serverOf,
@@ -31,6 +32,17 @@ const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 
 const plan = samplePage(pageIds.plan, "The first version of Pages", 50);
 const untitled = samplePage(pageIds.untitled, "", 0);
+
+/** Resolves once the Page is called this wherever it shows: over its text, in the tree and in the top bar. */
+async function called(canvas: Canvas, title: string) {
+  await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(title));
+  const way = within(canvas.getByRole("navigation", { name: "Breadcrumb" }));
+  await waitFor(() => expect(way.getByText(title)).toHaveAttribute("aria-current", "page"));
+  const nav = within(canvas.getByRole("list", { name: "Projects" }));
+  await waitFor(() =>
+    expect(nav.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page"),
+  );
+}
 
 /** A new one: empty, the caret in its title. Enter goes on into the text, and no letter is lost. */
 export const New = meta.story({
@@ -87,6 +99,7 @@ export const FromTheTitleIntoTheText = meta.story({
     await expect(title).toHaveFocus();
     await userEvent.keyboard(" 2027");
     await waitFor(() => expect(serverOf(loaded, untitled.id).title).toBe("Beds 2027"));
+    await called(canvas, "Beds 2027");
   },
 });
 
@@ -292,6 +305,7 @@ export const ATitleArrives = meta.story({
     await waitFor(() => expect(title).toHaveValue("The Plan for May"));
     await userEvent.keyboard("s");
     await expect(title).toHaveValue("The Plans for May");
+    await called(canvas, "The Plans for May");
   },
 });
 
@@ -330,7 +344,7 @@ export const LeftWhileTyping = meta.story({
     within(canvas.getByRole("list", { name: "Projects" }))
       .getByRole("link", { name: "Reading list" })
       .click();
-    await waitFor(async () => expect(await titleOf(canvas)).not.toHaveValue(plan.title));
+    await called(canvas, "Reading list");
     await kept(loaded, plan.id, "Bread, eggs");
   },
 });

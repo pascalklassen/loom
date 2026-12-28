@@ -140,7 +140,7 @@ export const PickingAnIcon = meta.story({
     await expect(await screen.findByText("No icon by that name.")).toBeVisible();
     await userEvent.clear(screen.getByRole("textbox", { name: "Search icons" }));
     await userEvent.keyboard("garden");
-    await userEvent.click(await screen.findByRole("button", { name: "seedling" }));
+    await userEvent.click(await screen.findByRole("button", { name: "seedling garden plant" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await userEvent.keyboard(" on");
     await becomes(

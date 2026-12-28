@@ -42,6 +42,8 @@ export const Open = meta.story({
     const drawer = await within(document.body).findByRole("dialog", { name: "Places" });
     await expect(within(drawer).getByRole("link", { name: "Inbox" })).toBeVisible();
     await expect(drawer.getBoundingClientRect().left).toBe(0);
+    // Tab goes on to the first place; until then nothing in it has a ring.
+    await expect(drawer).toHaveFocus();
   },
 });
 

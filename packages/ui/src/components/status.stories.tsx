@@ -3,8 +3,8 @@ import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { StatusMark, StatusTag } from "./status.tsx";
 
 // The three statuses, each with a colour of its own: in words as a tag, and as
-// the mark at the end of a Workspace's row (the sidebar's own stories
-// show the marks in place).
+// the mark at the end of a Workspace's row, where Loom's own work and its
+// failures have one too (the sidebar's own stories show the marks in place).
 
 const meta = preview.meta({
   component: StatusTag,
@@ -39,10 +39,16 @@ export const Marks = meta.story({
       <li className="flex items-center gap-2">
         <StatusMark status="ready" /> A check
       </li>
+      <li className="flex items-center gap-2">
+        <StatusMark status="busy" label="Running setup" /> A spinner
+      </li>
+      <li className="flex items-center gap-2">
+        <StatusMark status="failed" label="Setup failed" /> A triangle
+      </li>
     </ul>
   ),
   play: async ({ canvas }) => {
-    for (const name of ["Needs you", "Working", "Ready to land"]) {
+    for (const name of ["Needs you", "Working", "Ready to land", "Running setup", "Setup failed"]) {
       await expect(canvas.getByRole("img", { name })).toBeVisible();
     }
   },

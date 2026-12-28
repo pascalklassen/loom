@@ -1,5 +1,6 @@
 // The sidebar: what is always one press away (New, Search, the Inbox), the
-// tree of Projects, and Settings, which stays at the bottom. Beside the page in
+// tree of Projects, and Settings, which stays at the bottom, under a hairline
+// while more of the tree is below it. Beside the page in
 // a wide window, in a drawer in a narrow one (`shell.tsx`).
 
 import { Button } from "@loom/ui/components/button";
@@ -7,7 +8,7 @@ import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, type NavigateOptions } from "@tanstack/react-router";
 import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Inbox, Search, Settings } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
@@ -22,6 +23,9 @@ import { Tree, type TreeNode } from "./tree.tsx";
 
 export function Sidebar() {
   const nodes = useTreeNodes();
+  const tree = useRef<HTMLDivElement>(null);
+  const treeEnd = useRef<HTMLSpanElement>(null);
+  const more = useOutOfView(treeEnd, tree);
   const count = useNeedsYouCount();
   const setSearching = usePaletteStore((state) => state.setOpen);
   const searchChip = shortcutLabel("palette.toggle", useSettings()?.keybindings);
@@ -63,7 +67,7 @@ export function Sidebar() {
           )}
         </SidebarLink>
       </div>
-      <div className="min-h-0 flex-1 scroll-py-8 overflow-y-auto px-2 pt-4 pb-4">
+      <div ref={tree} className="min-h-0 flex-1 scroll-py-8 overflow-y-auto px-2 pt-4 pb-4">
         <ProjectsHead nodes={nodes ?? []} />
         {nodes === undefined ? (
           <p aria-busy="true" className="px-2 text-row text-muted-foreground">
@@ -74,14 +78,32 @@ export function Sidebar() {
         ) : (
           <Tree nodes={nodes} />
         )}
+        <span ref={treeEnd} aria-hidden className="block h-px" />
       </div>
-      <div className="shrink-0 px-2 pt-1 pb-2">
+      <div
+        data-more={more || undefined}
+        className="shrink-0 border-t border-transparent px-2 pt-1 pb-2 data-more:border-border"
+      >
         <SidebarLink link={settingsLink} step={step.settings} icon={<Settings aria-hidden />}>
           Settings
         </SidebarLink>
       </div>
     </nav>
   );
+}
+
+/** Whether `end`, the last thing in what scrolls, is scrolled out of `view`. */
+function useOutOfView(end: RefObject<Element | null>, view: RefObject<Element | null>): boolean {
+  const [out, setOut] = useState(false);
+  useEffect(() => {
+    if (!end.current) return;
+    const observer = new IntersectionObserver(([entry]) => entry && setOut(!entry.isIntersecting), {
+      root: view.current,
+    });
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, [end, view]);
+  return out;
 }
 
 const rowClasses =

@@ -14,6 +14,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@loom/ui/components/dropdown-menu";
+import { Kbd } from "@loom/ui/components/kbd";
+import { Withheld } from "@loom/ui/components/withheld";
 import { Fragment, type ReactNode } from "react";
 
 export interface TreeMenuItem {
@@ -21,19 +23,23 @@ export interface TreeMenuItem {
   run: () => void;
   /** Why it can't run now; the item shows disabled with these words. */
   withheld?: string | null;
+  /** The shortcut that does the same. */
+  keys?: string | null;
   destructive?: boolean;
   /** Starts a new section of the menu. */
   separated?: boolean;
 }
 
 function Label({ item }: { item: TreeMenuItem }) {
-  return item.withheld ? (
-    <span className="flex flex-col">
-      {item.label}
-      <span className="text-2xs text-muted-foreground">{item.withheld}</span>
-    </span>
-  ) : (
-    item.label
+  return (
+    <>
+      {item.withheld ? <Withheld why={item.withheld}>{item.label}</Withheld> : item.label}
+      {item.keys && (
+        <span className="ml-auto flex pl-4 touch:hidden">
+          <Kbd>{item.keys}</Kbd>
+        </span>
+      )}
+    </>
   );
 }
 

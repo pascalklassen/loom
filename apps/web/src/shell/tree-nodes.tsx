@@ -13,14 +13,7 @@ import {
 import { StatusMark } from "@loom/ui/components/status";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
-import {
-  GitPullRequestArrow,
-  LoaderCircle,
-  MessageCircle,
-  MessagesSquare,
-  SquareTerminal,
-  TriangleAlert,
-} from "lucide-react";
+import { GitPullRequestArrow, MessageCircle, MessagesSquare, SquareTerminal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
@@ -156,7 +149,7 @@ function workspaceNode(
     title: workspace.title,
     icon: <GitPullRequestArrow />,
     link: workspaceLink(workspace),
-    mark: <WorkspaceMark workspace={workspace} session={session} />,
+    mark: workspaceMark(workspace, session),
     add: {
       label: `New chat in ${workspace.title}`,
       items: [
@@ -177,33 +170,15 @@ function workspaceNode(
 }
 
 /** A Workspace's status at the end of its row, each with a shape of its own; quiet when idle. */
-function WorkspaceMark({
-  workspace,
-  session,
-}: {
-  workspace: Workspace;
-  session: Session | undefined;
-}): ReactNode {
+function workspaceMark(workspace: Workspace, session: Session | undefined): ReactNode {
   const status = workspaceStatus(workspace, session);
   switch (status.kind) {
     case "status":
       return <StatusMark status={status.status} />;
     case "failure":
-      return (
-        <TriangleAlert
-          role="img"
-          aria-label={status.text}
-          className="size-3.5 shrink-0 text-destructive"
-        />
-      );
+      return <StatusMark status="failed" label={status.text} />;
     case "spinner":
-      return (
-        <LoaderCircle
-          role="img"
-          aria-label={status.label}
-          className="size-3.5 shrink-0 animate-spin text-muted-foreground"
-        />
-      );
+      return <StatusMark status="busy" label={status.label} />;
     case "age":
       return null;
   }

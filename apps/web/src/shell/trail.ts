@@ -30,6 +30,8 @@ import {
 export const step = {
   inbox: "inbox",
   settings: "settings",
+  /** An address that names no place. */
+  nowhere: "nowhere",
   project: (id: string) => `project:${id}`,
   workspace: (id: string) => `workspace:${id}`,
   chat: (id: string) => `chat:${id}`,
@@ -94,8 +96,9 @@ const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) |
 
 function trailOf(matches: readonly Pick<AnyRouteMatch, "routeId" | "fullPath" | "params">[]) {
   const last = matches.at(-1);
+  if (!last) return [];
   // Only the root matches an address that names nothing.
-  if (!last || last.routeId === "__root__") return [];
+  if (last.routeId === "__root__") return [step.nowhere];
   const path = last.fullPath.replace(/(.)\/$/, "$1");
   return trails[path as keyof typeof trails]?.(last.params as Params) ?? [];
 }
@@ -110,8 +113,12 @@ export function useTrail(): readonly string[] {
 export interface Step {
   key: string;
   title: string;
-  link: NavigateOptions;
+  /** The way back up to it; the place itself has none. */
+  link?: NavigateOptions;
 }
+
+/** What a page that names nothing, or something that has gone, is called. */
+export const nothingHere = "Nothing here";
 
 interface Known {
   projects: readonly Project[];
@@ -120,7 +127,7 @@ interface Known {
 }
 
 /** A step's name and address; undefined while it isn't known, or is gone. */
-function stepOf(key: string, known: Known): Omit<Step, "key"> | undefined {
+function stepOf(key: string, known: Known): Required<Omit<Step, "key">> | undefined {
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
   if (key === step.settings) return { title: "Settings", link: settingsLink };
   const kind = key.slice(0, key.indexOf(":"));
@@ -147,16 +154,40 @@ function stepOf(key: string, known: Known): Omit<Step, "key"> | undefined {
   return undefined;
 }
 
-/** The trail with each step's name and address, as far as they are known. */
+/** What the place itself is called while its own name isn't known. */
+const placeWords: Record<string, string> = {
+  project: "Project",
+  workspace: "Workspace",
+  chat: "Chat",
+  "new-chat": "New chat",
+  code: "Code",
+};
+
+/**
+ * The trail with each step's name and address. A step above the place that
+ * isn't known, or is gone, is left out; the last one is always the place
+ * itself, so it is the page's own "Nothing here" where the page says that.
+ */
 export function useSteps(): Step[] {
   const trail = useTrail();
+  const gone = useMatches({
+    select: (matches) =>
+      // The router marks an address no route matches with `_notFound` alone.
+      // oxlint-disable-next-line no-underscore-dangle
+      matches.some((match) => match.status === "notFound" || match._notFound),
+  });
   const known: Known = {
     projects: useQuery(projectsQuery).data ?? [],
     workspaces: useQuery(workspacesQuery).data ?? [],
     sessions: useQuery(sessionsQuery).data ?? [],
   };
-  return trail.flatMap((key) => {
-    const found = stepOf(key, known);
-    return found ? [{ key, ...found }] : [];
+  return trail.flatMap((key, index): Step[] => {
+    if (index < trail.length - 1) {
+      const found = stepOf(key, known);
+      return found ? [{ key, ...found }] : [];
+    }
+    if (gone) return [{ key, title: nothingHere }];
+    const kind = key.slice(0, key.indexOf(":"));
+    return [{ key, title: stepOf(key, known)?.title ?? placeWords[kind] ?? nothingHere }];
   });
 }

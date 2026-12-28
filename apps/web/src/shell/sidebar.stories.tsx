@@ -2,8 +2,11 @@ import type { Project } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { sampleProjects } from "../../.storybook/story-data.ts";
+import { formatChord } from "../keyboard/chords.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { chats, ids, seedFifteen, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -15,8 +18,20 @@ const at = (id: string) => `/projects/loom/workspaces/${id}`;
 
 const meta = preview.meta({
   parameters: { layout: "fullscreen" },
+  decorators: [withKeyboardShortcuts],
   beforeEach: seeded(seedSidebar),
 });
+
+/**
+ * Radix hides the page behind an open right-click menu from screen readers and
+ * keeps the focus in the menu, so what is left in that page can't be reached.
+ */
+const underAMenu = {
+  a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } },
+};
+
+/** An idle Workspace with several chats, whose title doesn't fit. */
+const chattyWorkspace = "Make the checkout faster when the repository holds thousands of files";
 
 type Canvas = ReturnType<typeof within>;
 const sidebar = async (canvas: Canvas) =>
@@ -55,6 +70,10 @@ export const TwoProjects = meta.story({
       "Code",
     ]);
     await expect(names(under(nav, "loom-docs"))).toEqual(["Read the sidebar code", "Code"]);
+    // The current Project is the heavier one.
+    const weight = (name: string) =>
+      getComputedStyle(within(nav.getByRole("link", { name })).getByText(name)).fontWeight;
+    await expect([weight("loom-reimagined"), weight("loom-docs")]).toEqual(["500", "400"]);
     // The place itself is the page; its row is marked.
     await expect(nav.getByRole("link", { name: "loom-reimagined" })).toHaveAttribute(
       "aria-current",
@@ -74,6 +93,23 @@ export const FifteenProjects = meta.story({
     await userEvent.click(nav.getByRole("button", { name: "Unfold tide" }));
     await expect(names(under(nav, "tide"))).toHaveLength(7);
     await expect(nav.getByRole("link", { name: "tide" })).toBeVisible();
+  },
+});
+
+/** More than fits: a line over Settings says that the tree goes on below it. */
+export const MoreThanFits = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: seeded(seedFifteen),
+  play: async ({ canvas }) => {
+    const nav = await sidebar(canvas);
+    const settings = nav.getByRole("link", { name: "Settings" }).parentElement!;
+    await waitFor(() => expect(settings).toHaveAttribute("data-more"));
+    const last = nav.getAllByRole("link", { name: "Code" }).at(-1)!;
+    last.scrollIntoView({ block: "end" });
+    nav.getByRole("list", { name: "Projects" }).parentElement!.scrollTop += 100;
+    await waitFor(() => expect(settings).not.toHaveAttribute("data-more"));
+    nav.getByRole("list", { name: "Projects" }).parentElement!.scrollTop = 0;
+    await waitFor(() => expect(settings).toHaveAttribute("data-more"));
   },
 });
 
@@ -99,14 +135,14 @@ export const AWorkspaceUnfolded = meta.story({
   ...appAt(at(ids.chats)),
   play: async ({ canvas, userEvent }) => {
     const nav = await sidebar(canvas);
-    const title = "Make the checkout faster when the repository holds thousands of files";
+    const title = chattyWorkspace;
     await expect(nav.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page");
     await userEvent.click(nav.getByRole("button", { name: `Unfold ${title}` }));
     await expect(names(under(nav, title))).toEqual(["A chat", "A chat", "Code"]);
   },
 });
 
-/** A row shows "…" and "+" under the pointer, and when it has the focus. */
+/** A row shows "…" and "+" under the pointer, and when it has the focus; Tab goes on to them. */
 export const ARowsButtons = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
@@ -115,12 +151,28 @@ export const ARowsButtons = meta.story({
     await expect(more).not.toBeVisible();
     nav.getByRole("link", { name: "Rewrite the README" }).focus();
     await expect(more).toBeVisible();
-    // Tab goes on to them.
     await userEvent.tab();
     await expect(more).toHaveFocus();
     await userEvent.tab();
     await expect(nav.getByRole("button", { name: "New chat in Rewrite the README" })).toHaveFocus();
-    await userEvent.keyboard("{Enter}");
+    // "…" is at the same place in a row that ends in a mark and in one that doesn't.
+    const place = (title: string) => {
+      nav.getByRole("link", { name: title }).focus();
+      return nav.getByRole("button", { name: `${title} actions` }).getBoundingClientRect().left;
+    };
+    await expect(place("Explain the live stream")).toBe(place("Tidy the README"));
+    await expect(place(chattyWorkspace)).toBe(place("Rename the Chat page"));
+    nav.getByRole("button", { name: "New chat in Rewrite the README" }).focus();
+  },
+});
+
+/** A Workspace's "+" starts a chat in it at once. */
+export const ANewChatFromARow = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    nav.getByRole("link", { name: "Rewrite the README" }).focus();
+    await userEvent.click(nav.getByRole("button", { name: "New chat in Rewrite the README" }));
     await expect(await canvas.findByRole("heading", { name: "New chat" })).toBeVisible();
     // A new chat has no row yet: its Workspace is the nearest one.
     await expect(nav.getByRole("link", { name: "Rewrite the README" })).toHaveAttribute(
@@ -222,19 +274,47 @@ export const DraggingAWorkspace = meta.story({
   },
 });
 
+/** While a row is dragged, a line shows where it would drop. */
+export const DraggingOverARow = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    const nav = await sidebar(canvas);
+    const rows = under(nav, "loom-reimagined").getAllByRole("link");
+    const dataTransfer = new DataTransfer();
+    fireEvent.dragStart(rows[0]!.parentElement!, { dataTransfer });
+    const target = rows[2]!.closest("li")!;
+    fireEvent.dragOver(target, {
+      dataTransfer,
+      clientY: target.getBoundingClientRect().bottom - 2,
+    });
+    // Its first child is the line, over the row's lower edge.
+    await waitFor(() =>
+      expect(
+        Math.abs(
+          target.firstElementChild!.getBoundingClientRect().bottom -
+            target.getBoundingClientRect().bottom,
+        ),
+      ).toBeLessThan(4),
+    );
+  },
+});
+
 /** A row's right-click menu is its "…": what it can't do now is listed, with why. */
 export const AWorkspacesMenu = meta.story({
   ...appAt("/projects/loom"),
-  play: async ({ canvas, userEvent }) => {
+  parameters: { ...appAt("/projects/loom").parameters, ...underAMenu },
+  play: async ({ canvas }) => {
     const nav = await sidebar(canvas);
-    fireEvent.contextMenu(nav.getByRole("link", { name: "Rewrite the README" }));
+    const row = nav.getByRole("link", { name: "Rewrite the README" });
+    const { left, bottom } = row.getBoundingClientRect();
+    fireEvent.contextMenu(row, { clientX: left + 24, clientY: bottom - 8 });
     const menu = within(
       await within(document.body).findByRole("menu", { name: "Rewrite the README actions" }),
     );
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "New chat",
-      "Move up",
-      "Move down",
+      `Move up${formatChord("Alt+ArrowUp", detectPlatform())}`,
+      `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
       "Copy link",
       "Copy branch name",
       "Copy Worktree path",
@@ -245,11 +325,14 @@ export const AWorkspacesMenu = meta.story({
       "aria-disabled",
       "true",
     );
-    await userEvent.keyboard("{Escape}");
+    // Only its own words fade: why stays readable.
+    await expect(getComputedStyle(menu.getByRole("menuitem", { name: /^Land…/ })).opacity).toBe(
+      "1",
+    );
   },
 });
 
-/** A Project's "+" makes a chat or a Workspace in it; "…" holds the rest, removal last. */
+/** A Project's "+" makes a chat or a Workspace in it; "…" holds that and the rest, removal last. */
 export const AProjectsMenus = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
@@ -260,20 +343,32 @@ export const AProjectsMenus = meta.story({
         .getAllByRole("menuitem")
         .map((item) => item.textContent);
     nav.getByRole("link", { name: "loom-reimagined" }).focus();
+    await userEvent.click(nav.getByRole("button", { name: "New in loom-reimagined" }));
+    await expect(await items()).toEqual(["New chat", "New Workspace"]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     await userEvent.click(nav.getByRole("button", { name: "loom-reimagined actions" }));
     await expect(await items()).toEqual([
       "New chat",
       "New Workspace",
-      "Move upIt's at the top.",
-      "Move down",
+      `Move upIt's at the top.${formatChord("Alt+ArrowUp", detectPlatform())}`,
+      `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
       "Copy link",
       "Project settings",
       "Remove Project",
     ]);
-    await userEvent.keyboard("{Escape}");
+  },
+});
+
+/** "New Workspace" in a Project's "+" opens the dialog for that Project. */
+export const ANewWorkspaceFromARow = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    const body = within(document.body);
+    nav.getByRole("link", { name: "loom-reimagined" }).focus();
     await userEvent.click(nav.getByRole("button", { name: "New in loom-reimagined" }));
-    await expect(await items()).toEqual(["New chat", "New Workspace"]);
-    await userEvent.click(body.getByRole("menuitem", { name: "New Workspace" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "New Workspace" }));
     await expect(await body.findByRole("dialog", { name: "New Workspace" })).toBeVisible();
   },
 });

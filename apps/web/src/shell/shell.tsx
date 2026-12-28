@@ -5,7 +5,7 @@
 
 import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
 import { Toaster } from "@loom/ui/components/sonner";
-import { useLocation } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
@@ -59,13 +59,19 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-/** The drawer shuts once what was pressed in it shows: a page, the palette, a dialog. */
+/**
+ * The drawer shuts once what was pressed in it shows: a page, also the one that
+ * shows already, the palette, a dialog.
+ */
 function useDrawerMakesWay(): void {
-  const href = useLocation({ select: (location) => location.href });
+  const router = useRouter();
   const searching = usePaletteStore((state) => state.open);
   const making = useNew((state) => state.addingProject || state.workspaceIn !== null);
   const covered = searching || making;
-  useEffect(() => useSidebar.getState().setDrawer(false), [href]);
+  useEffect(
+    () => router.subscribe("onBeforeNavigate", () => useSidebar.getState().setDrawer(false)),
+    [router],
+  );
   useEffect(() => {
     if (covered) useSidebar.getState().setDrawer(false);
   }, [covered]);

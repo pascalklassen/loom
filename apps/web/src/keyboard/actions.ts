@@ -12,10 +12,12 @@ import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
 import { lastChatLink } from "../chats/last-chat.ts";
 import type { createAppRouter } from "../router.ts";
+import { useForward } from "../shell/forward.ts";
 import { checkoutHere, projectHere, workspaceIdHere } from "../shell/here.ts";
 import { newChatLink, settingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
 import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
+import { focusedRowOrder } from "../shell/tree-store.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
@@ -308,7 +310,26 @@ export const actions: readonly Action[] = [
     group: "Go",
     keywords: ["history", "next place"],
     shortcuts: everywhere(),
+    available: () => useForward.getState().ahead,
     run: ({ router }) => router.history.forward(),
+  },
+  // The sidebar's row that has the focus: what dragging it does. Search takes the
+  // focus from the row, so it never lists them; the row's menu does.
+  {
+    id: "tree.moveUp",
+    title: "Move the sidebar's focused row up",
+    group: null,
+    shortcuts: everywhere("Alt+ArrowUp"),
+    available: () => focusedRowOrder() !== null,
+    run: () => focusedRowOrder()?.up?.(),
+  },
+  {
+    id: "tree.moveDown",
+    title: "Move the sidebar's focused row down",
+    group: null,
+    shortcuts: everywhere("Alt+ArrowDown"),
+    available: () => focusedRowOrder() !== null,
+    run: () => focusedRowOrder()?.down?.(),
   },
 
   // Code and the chat of the checkout the person is at: Relay's Alt E, G and A.

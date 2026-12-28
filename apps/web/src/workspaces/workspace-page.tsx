@@ -5,7 +5,7 @@
 // over, its chat stays to read.
 
 import type { Session, Workspace } from "@loom/contract";
-import { workspaceStateFacts } from "@loom/contract";
+import { workspaceActions, workspaceStateFacts } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useRouter } from "@tanstack/react-router";
@@ -16,6 +16,7 @@ import { NewWorkspaceChatComposer } from "../chats/composer.tsx";
 import { rememberChat } from "../chats/last-chat.ts";
 import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { ThreadView } from "../chats/thread-view.tsx";
+import { useWholeChange } from "../git/git-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import type { Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
@@ -34,6 +35,9 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
   const snapshot = useWorkspaceStream(workspaceId);
   // The working chat, if any, else the current one: what the Workspace's state is about.
   const session = useWorkspaceSession(snapshot?.workspace);
+  const readable =
+    snapshot !== undefined && workspaceActions(snapshot.workspace, session).changes.allowed;
+  const change = useWholeChange(workspaceId, readable);
   useEffect(() => rememberChat({ projectId, workspaceId }, null), [projectId, workspaceId]);
   if (!snapshot) return <Note busy>Loading the Workspace…</Note>;
   const { workspace, output } = snapshot;
@@ -55,7 +59,11 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
             {workspace.title}
           </h1>
           <span data-testid="workspace-state" className="flex shrink-0">
-            <WorkspaceStateTag workspace={workspace} session={session} />
+            <WorkspaceStateTag
+              workspace={workspace}
+              session={session}
+              unchanged={change.data?.files.length === 0}
+            />
           </span>
         </header>
       </ChatColumn>

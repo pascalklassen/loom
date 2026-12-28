@@ -144,5 +144,6 @@ export const RemovedMeanwhile = meta.story({
       await canvas.findByRole("heading", { name: "Nothing here", level: 1 }),
     ).toBeVisible();
     await expect(canvas.getByText("This Project is no longer in Loom.")).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Favourite" })).toBeNull();
   },
 });

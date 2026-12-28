@@ -48,11 +48,14 @@ export default definePreview({
   // A fresh, seeded cache, transcript store and server of Pages per story, so no story talks to
   // Loom's server.
   loaders: [
-    async () => ({
-      queryClient: storyQueryClient(),
-      transcripts: sampleTranscripts(),
-      pageServers: new SamplePageServers(),
-    }),
+    async () => {
+      const queryClient = storyQueryClient();
+      return {
+        queryClient,
+        transcripts: sampleTranscripts(),
+        pageServers: new SamplePageServers(queryClient),
+      };
+    },
   ],
   beforeEach: [
     startClock,

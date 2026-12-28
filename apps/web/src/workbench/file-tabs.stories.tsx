@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
+import { settled } from "../../.storybook/settled.ts";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
 import { monacoReady, peekMonaco } from "../code/monaco.ts";
@@ -246,6 +247,9 @@ export const TabsThatDontFit = meta.story({
       if (!found) throw new Error("No overflow list yet");
       return found;
     }, slow);
+    // The button takes room from the tabs, and one more goes into the list, which
+    // keeps what it held when it opened.
+    await settled();
     // The list opens at the pointer.
     const { left, bottom } = overflow.getBoundingClientRect();
     await userEvent.pointer({
@@ -253,11 +257,12 @@ export const TabsThatDontFit = meta.story({
       target: overflow,
       coords: { clientX: left, clientY: bottom },
     });
-    await waitFor(() =>
-      expect(
-        canvasElement.ownerDocument.querySelector(".dv-tabs-overflow-container"),
-      ).toBeVisible(),
-    );
+    const list = await waitFor(() => {
+      const found = canvasElement.ownerDocument.querySelector(".dv-tabs-overflow-container");
+      expect(found).toBeVisible();
+      return found!;
+    });
+    await expect(list.querySelectorAll(".dv-tab")).toHaveLength(Number(overflow.textContent));
   },
 });
 

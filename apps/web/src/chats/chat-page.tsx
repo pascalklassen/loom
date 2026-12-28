@@ -1,5 +1,5 @@
 // A chat as a page: its Session's transcript and composer, under its title and
-// state, in a reading column. A chat of a Project works in the Project's own
+// state, in one reading column. A chat of a Project works in the Project's own
 // folder, a chat of a Workspace in its Worktree; a Workspace's current chat is
 // on the Workspace's own page instead (`workspace-page.tsx`).
 
@@ -11,9 +11,10 @@ import type { Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
+import { ChatColumn } from "./chat-column.tsx";
 import { NewChatComposer, NewWorkspaceChatComposer } from "./composer.tsx";
 import { rememberChat } from "./last-chat.ts";
-import { SessionStateIcon, stateLabel } from "./session-state.tsx";
+import { SessionStateTag } from "./session-state.tsx";
 import { useSessions } from "./sessions-query.ts";
 import { ThreadView } from "./thread-view.tsx";
 import { useTranscriptStatus } from "./transcript-store.ts";
@@ -51,13 +52,11 @@ function OpenChat({ session }: { session: Session }) {
   const { id, projectId, workspaceId } = session;
   useEffect(() => rememberChat({ projectId, workspaceId }, id), [id, projectId, workspaceId]);
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col">
-      <ThreadView
-        sessionId={session.id}
-        checkout={folder}
-        header={<ChatHeader session={session} />}
-      />
-    </div>
+    <ThreadView
+      sessionId={session.id}
+      checkout={folder}
+      header={<ChatHeader session={session} />}
+    />
   );
 }
 
@@ -65,16 +64,18 @@ function OpenChat({ session }: { session: Session }) {
 function ChatHeader({ session }: { session: Session }) {
   const status = useTranscriptStatus(session.id);
   return (
-    <header className="flex min-h-11 shrink-0 items-center gap-2 border-b px-4 py-1.5">
-      <SessionStateIcon session={session} />
-      <h1 className="min-w-0 flex-1 truncate text-workspace-title text-strong">{session.title}</h1>
-      <span
-        data-testid="chat-state"
-        className="shrink-0 text-2xs whitespace-nowrap text-muted-foreground"
-      >
-        {status === "reconnecting" ? "Reconnecting…" : stateLabel(session)}
-      </span>
-    </header>
+    <ChatColumn>
+      <header className="flex min-h-11 items-center gap-2.5 py-1.5">
+        <h1 className="min-w-0 truncate text-workspace-title text-strong">{session.title}</h1>
+        <span data-testid="chat-state" className="flex shrink-0">
+          {status === "reconnecting" ? (
+            <span className="text-2xs text-muted-foreground">Reconnecting…</span>
+          ) : (
+            <SessionStateTag session={session} />
+          )}
+        </span>
+      </header>
+    </ChatColumn>
   );
 }
 
@@ -84,24 +85,27 @@ export function NewChatPage({ checkout }: { checkout: Checkout }) {
   const project = useProjects()?.find((candidate) => candidate.id === projectId);
   const workspace = useWorkspace(workspaceId ?? "");
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col justify-end">
+    <div className="flex h-full min-h-0 flex-col justify-end">
       <TopBarEnd>
         <CodeButton checkout={checkout} />
       </TopBarEnd>
-      <div className="flex flex-col gap-1 px-4 pb-2">
+      <ChatColumn className="flex flex-col gap-1 pb-3">
         <h1 className="text-workspace-title text-strong">New chat</h1>
         <p className="text-row text-muted-foreground">
-          {workspaceId
-            ? `In ${workspace?.title ?? "this Workspace"}, on its Worktree.`
-            : `In ${project?.name ?? "this Project"}'s own folder.`}
+          Say what you want to know, or what should change.{" "}
+          <span>
+            {workspaceId
+              ? `In ${workspace?.title ?? "this Workspace"}, on its Worktree.`
+              : `In ${project?.name ?? "this Project"}'s own folder.`}
+          </span>
         </p>
-      </div>
+      </ChatColumn>
       {workspaceId ? (
         <NewWorkspaceChatComposer workspaceId={workspaceId} autoFocus />
       ) : (
-        <div className="px-3 pt-2 pb-3">
+        <ChatColumn className="pb-4">
           <NewChatComposer projectId={projectId} autoFocus />
-        </div>
+        </ChatColumn>
       )}
     </div>
   );

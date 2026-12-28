@@ -6,7 +6,8 @@
 //   write <file> <text>   a Write of <text> to <file> that asks for approval,
 //               then "Wrote <file>."
 //   edit …      an Edit that asks for approval, then "Edited."
-//   shell <command>   a Bash of <command> that asks for approval, then "Ran it."
+//   shell <command>   a Bash of <command> that asks for approval, then "Ran it.";
+//               for one with a `$(…)`, Claude Code suggests no permission rule
 //   mcp …       a tool of an MCP server that asks for approval, then "Noted."
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
@@ -31,6 +32,8 @@ export type FakeStep =
       output: string;
       /** Asks for approval unless the Session has full access. */
       needsApproval: boolean;
+      /** A call Claude Code suggests no permission rule for. */
+      suggestsNoRule?: boolean;
     }
   | { kind: "question"; question: string; header: string; options: string[] }
   /** Says "You chose <answer>." for the last question's answer. */
@@ -91,17 +94,20 @@ export function fakeTurn(message: string): FakeStep[] {
         },
         { kind: "say", text: "Edited." },
       ];
-    case "shell":
+    case "shell": {
+      const command = message.trim().slice(word.length).trim();
       return [
         {
           kind: "tool",
           name: "Bash",
-          input: { command: message.trim().slice(word.length).trim() },
+          input: { command },
           output: "ok",
           needsApproval: true,
+          ...(command.includes("$(") ? { suggestsNoRule: true } : {}),
         },
         { kind: "say", text: "Ran it." },
       ];
+    }
     case "mcp":
       return [
         {
@@ -132,6 +138,36 @@ export function fakeTurn(message: string): FakeStep[] {
     default:
       return [{ kind: "say", text: `You said: ${message}` }];
   }
+}
+
+/** A change of one stretch of a file, with up to three lines around it, as an edit's result reports it. */
+export interface FakeHunk {
+  oldStart: number;
+  newStart: number;
+  oldLines: string[];
+  newLines: string[];
+}
+
+/** What replacing the first `before` in `text` with `after` changes; null when it isn't there. */
+export function fakeHunk(text: string, before: string, after: string): FakeHunk | null {
+  const at = text.indexOf(before);
+  if (at === -1) return null;
+  const lines = text.replace(/\n$/, "").split("\n");
+  const first = text.slice(0, at).split("\n").length - 1;
+  const last = first + before.replace(/\n$/, "").split("\n").length - 1;
+  const start = Math.max(0, first - 3);
+  const changed = lines
+    .slice(first, last + 1)
+    .join("\n")
+    .replace(before, after);
+  const above = lines.slice(start, first);
+  const below = lines.slice(last + 1, last + 4);
+  return {
+    oldStart: start + 1,
+    newStart: start + 1,
+    oldLines: [...above, ...lines.slice(first, last + 1), ...below],
+    newLines: [...above, ...changed.split("\n"), ...below],
+  };
 }
 
 /** The message after its leading `@` mention lines and the blank lines among them. */

@@ -213,6 +213,30 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - Tabs, groups and drags are for Code alone.
 
+## A chat
+
+`apps/web/src/chats`: one column of 43rem (`ChatColumn`), from the title to the
+message box, in `text-chat` (15 px at 1.6).
+
+- What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
+  it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
+  edit", "Editing", "Edited", "Couldn't edit". A line folds open under itself
+  to its diff, its command and output, or its plan.
+- A turn's end puts one summary (`ChangedFiles`) in place of its edits: three
+  files, then "Show N more". An edit that failed or was cut off keeps its line.
+- A diff is the same in a line, in the summary and on a card (`EditDiff`): line
+  numbers, a 3 px edge, a soft fill. "Open file" leads to the file in Code.
+- What waits on the person is an amber card above the message box, and shows the
+  whole of what it asks about: the diff, the command, the plan. Once answered it
+  moves up into the Transcript without its colour, and the focus passes to the
+  message box, except on a touch screen, where that would open the keyboard.
+- The message box (`MessageBox`) holds its files at the top, the words, and a
+  bar: what goes with the message at its start, Send at its end. Send and Stop
+  are round (`size="send"`) and share one place; Stop moves beside Send once
+  there are words to send.
+- Following a chat down stops when the person scrolls up or folds something
+  open, and starts again at the bottom, or when they send a message.
+
 ## Keyboard
 
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with

@@ -39,15 +39,16 @@ import {
   type StartSpec,
 } from "../agent.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
-import { approvalOptions, checkAnswer } from "../waiting-points.ts";
+import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
 import {
   cleanEnvironment,
   type ProcessTree,
   type TreeProcess,
 } from "../../processes/process-tree.ts";
 import { checkClaudeVersion } from "./claude-cli.ts";
+import { resultEdits } from "./claude-edits.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
-import { SessionRules } from "./session-rules.ts";
+import { allowsOnlyTheCommand, SessionRules } from "./session-rules.ts";
 
 export const claudeAgentDefinition: AgentDefinition = {
   id: "claude",
@@ -425,6 +426,7 @@ class ClaudeSession implements AgentSession {
       case "user": {
         const content = message.message.content;
         if (!Array.isArray(content)) return;
+        const edits = resultEdits(message.tool_use_result);
         for (const block of content) {
           if (block.type !== "tool_result") continue;
           this.#emit({
@@ -432,6 +434,7 @@ class ClaudeSession implements AgentSession {
             toolCallId: block.tool_use_id,
             isError: block.is_error === true,
             output: resultText(block.content),
+            ...(edits ? { edits } : {}),
           });
         }
         return;
@@ -462,6 +465,9 @@ class ClaudeSession implements AgentSession {
     if (this.#rules.denies(toolName)) {
       return Promise.resolve({ behavior: "deny", message: declinedWithoutWords });
     }
+    if (this.#rules.allows(toolName, input)) {
+      return Promise.resolve({ behavior: "allow", updatedInput: input });
+    }
     const interactive =
       interactiveTools.has(toolName) ||
       (options as { requiresUserInteraction?: boolean }).requiresUserInteraction === true;
@@ -487,7 +493,9 @@ class ClaudeSession implements AgentSession {
           toolName,
           title: options.title ?? approvalTitle(options.displayName ?? toolName, input),
           input,
-          options: approvalOptions,
+          options: allowsOnlyTheCommand(input, options.suggestions)
+            ? commandApprovalOptions
+            : approvalOptions,
         };
 
     return new Promise<PermissionResult>((resolve) => {
@@ -528,7 +536,11 @@ class ClaudeSession implements AgentSession {
         return {
           behavior: "allow",
           updatedInput: pending.input,
-          updatedPermissions: this.#rules.allow(pending.toolName, pending.suggestions),
+          updatedPermissions: this.#rules.allow(
+            pending.toolName,
+            pending.input,
+            pending.suggestions,
+          ),
         };
       case "reject_always":
         this.#rules.deny(pending.toolName);

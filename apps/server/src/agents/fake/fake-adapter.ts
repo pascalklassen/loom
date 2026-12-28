@@ -6,7 +6,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { AgentEvent, PermissionMode, WaitingAnswer, WaitingPoint } from "@loom/contract";
+import type {
+  AgentEvent,
+  PermissionMode,
+  ToolEdit,
+  WaitingAnswer,
+  WaitingPoint,
+} from "@loom/contract";
 import {
   AgentCallError,
   declinedWithoutWords,
@@ -21,8 +27,8 @@ import {
 } from "../agent.ts";
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
-import { approvalOptions, checkAnswer } from "../waiting-points.ts";
-import { chunks, fakeTurn, heard, type FakeStep } from "./scenarios.ts";
+import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
+import { chunks, fakeHunk, fakeTurn, heard, type FakeStep } from "./scenarios.ts";
 
 export const fakeAgentDefinition: AgentDefinition = {
   id: "fake",
@@ -65,7 +71,7 @@ export function fakeAdapter({ chunkDelayMs = 5 }: FakeAdapterOptions = {}): Agen
   };
 }
 
-/** Tools allowed or denied for the rest of a Session. */
+/** Tools allowed or denied for the rest of a Session, and commands allowed alone. */
 type Rulings = Map<string, "allow" | "deny">;
 
 /** Why a turn was aborted. */
@@ -222,7 +228,11 @@ class FakeSession implements AgentSession {
       ...(edits ? { edits } : {}),
     });
 
-    let ruling = this.#ruled.get(step.name) ?? null;
+    const options = step.suggestsNoRule ? commandApprovalOptions : approvalOptions;
+    const allowing = step.suggestsNoRule
+      ? `${step.name}: ${String(step.input.command)}`
+      : step.name;
+    let ruling = this.#ruled.get(step.name) ?? this.#ruled.get(allowing) ?? null;
     let feedback: string | undefined;
     if (ruling === null && (!step.needsApproval || this.#mode === "full-access")) ruling = "allow";
     if (ruling === null) {
@@ -234,26 +244,32 @@ class FakeSession implements AgentSession {
           toolName: step.name,
           title: approvalTitle(step.name, step.input),
           input: step.input,
-          options: approvalOptions,
+          options,
         },
         signal,
       );
-      const option = approvalOptions.find(
+      const option = options.find(
         (candidate) => answer.kind === "option" && candidate.id === answer.optionId,
       );
       const allowed = option?.intent === "allow_once" || option?.intent === "allow_always";
       ruling = allowed ? "allow" : "deny";
-      if (option?.intent === "allow_always") this.#ruled.set(step.name, "allow");
+      if (option?.intent === "allow_always") this.#ruled.set(allowing, "allow");
       if (option?.intent === "reject_always") this.#ruled.set(step.name, "deny");
       if (answer.kind === "option") feedback = answer.feedback;
     }
 
-    const failure = ruling === "allow" ? await this.#apply(step) : null;
+    const applied = ruling === "allow" ? await this.#apply(step) : {};
     this.#emit(
       ruling === "allow"
-        ? failure
-          ? { type: "tool-result", toolCallId, isError: true, output: failure }
-          : { type: "tool-result", toolCallId, isError: false, output: step.output }
+        ? applied.failure
+          ? { type: "tool-result", toolCallId, isError: true, output: applied.failure }
+          : {
+              type: "tool-result",
+              toolCallId,
+              isError: false,
+              output: step.output,
+              ...(applied.edits ? { edits: applied.edits } : {}),
+            }
         : {
             type: "tool-result",
             toolCallId,
@@ -263,23 +279,38 @@ class FakeSession implements AgentSession {
     );
   }
 
-  /** Makes an allowed Write or Edit real in the working folder. Returns why it failed. */
-  async #apply(step: Extract<FakeStep, { kind: "tool" }>): Promise<string | null> {
+  /** Makes an allowed Write or Edit real in the working folder. Returns what it changed, or why it failed. */
+  async #apply(
+    step: Extract<FakeStep, { kind: "tool" }>,
+  ): Promise<{ edits?: ToolEdit[]; failure?: string }> {
     const { file_path: file, content, old_string: before, new_string: after } = step.input;
-    if (typeof file !== "string") return null;
+    if (typeof file !== "string") return {};
     const path = resolvePath(this.#cwd, file);
     try {
       if (step.name === "Write" && typeof content === "string") {
         await mkdir(dirname(path), { recursive: true });
         await writeFileAtomic(path, content);
+        const startLine = { old: 0, new: 1 };
+        return { edits: [{ path: file, oldText: "", newText: content, startLine }] };
       } else if (step.name === "Edit" && typeof before === "string" && typeof after === "string") {
         const text = await readFile(path, "utf8");
-        if (!text.includes(before)) return `${file} doesn't contain the text to replace.`;
+        const hunk = fakeHunk(text, before, after);
+        if (!hunk) return { failure: `${file} doesn't contain the text to replace.` };
         await writeFileAtomic(path, text.replace(before, after));
+        return {
+          edits: [
+            {
+              path: file,
+              oldText: `${hunk.oldLines.join("\n")}\n`,
+              newText: `${hunk.newLines.join("\n")}\n`,
+              startLine: { old: hunk.oldStart, new: hunk.newStart },
+            },
+          ],
+        };
       }
-      return null;
+      return {};
     } catch (error) {
-      return `${file}: ${(error as Error).message}`;
+      return { failure: `${file}: ${(error as Error).message}` };
     }
   }
 

@@ -84,7 +84,9 @@ export function createTranscriptStore(open: OpenSession): TranscriptStore {
             return;
           }
           const effect = applyEntry(state, delta.entry);
-          if (effect.rowId) notify(entry, `row:${effect.rowId}`);
+          for (const rowId of [effect.rowId, ...(effect.others ?? [])]) {
+            if (rowId) notify(entry, `row:${rowId}`);
+          }
           if (effect.added) notify(entry, "order");
         },
         status: (status) => {

@@ -297,7 +297,7 @@ export function createRouter({
           text: input.text,
           images: await files.promptImages({ workspaceId: input.workspaceId }, input.images ?? []),
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
-          ...(input.model ? { model: input.model } : {}),
+          ...(input.model === undefined ? {} : { model: input.model }),
         }),
       ),
       changes: base.workspace.changes.handler(({ input }) => workspaces.changes(input.workspaceId)),

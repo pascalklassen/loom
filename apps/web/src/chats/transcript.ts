@@ -1,7 +1,9 @@
 // A Transcript as the Chat screen shows it: rows, folded from the entries the
 // server sends. A row is one thing on screen: the person's message, a block of
-// text, a tool call with its result, a Waiting point, how a turn ended, or a
-// notice. Entries that only move state (a turn starting) make no row.
+// text, a tool call with its result, a Waiting point, what a turn changed, how it
+// ended, or a notice. Entries that only move state (a turn starting) make no
+// row. While a turn runs each of its edits is a row; when it ends, one summary
+// of the files takes their place.
 
 import type {
   AnsweringClient,
@@ -12,6 +14,12 @@ import type {
   WaitingAnswer,
   WaitingPoint,
 } from "@loom/contract";
+
+/** A file a turn changed, with every edit of it, in order. */
+export interface ChangedFile {
+  path: string;
+  edits: ToolEdit[];
+}
 
 export type TranscriptRow =
   /** The person's message, with the names of the images sent with it. */
@@ -27,7 +35,12 @@ export type TranscriptRow =
       parentId?: string;
       /** Undefined while the tool runs. */
       result?: { isError: boolean; output: string };
+      /** It waits for the person to allow it. */
+      asks?: true;
+      /** Its turn ended before it did. */
+      cutOff?: true;
     }
+  | { kind: "changes"; id: string; files: ChangedFile[] }
   | {
       kind: "waiting";
       id: string;
@@ -42,19 +55,23 @@ export type TranscriptRow =
 
 export interface TranscriptState {
   session: Session;
-  /** Row ids in display order. A new array whenever a row is added. */
+  /** Row ids in display order. A new array whenever a row is added or goes. */
   order: readonly string[];
   rows: Map<string, TranscriptRow>;
+  /** The tool calls of the turn that runs, or of the last one. */
+  turnCalls: string[];
 }
 
-/** What one entry changed: the row it touched, and whether that row is new. */
+/** What one entry changed: the row it touched, and whether the order changed for it. */
 export interface EntryEffect {
   rowId: string | null;
   added: boolean;
+  /** Rows that changed besides: the tool calls it stopped, or one it is about. */
+  others?: string[];
 }
 
 export function emptyTranscript(session: Session): TranscriptState {
-  return { session, order: [], rows: new Map() };
+  return { session, order: [], rows: new Map(), turnCalls: [] };
 }
 
 /** Folds one entry into `state`, in place. Rows are replaced, never mutated. */
@@ -97,6 +114,7 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
       });
     case "tool-call": {
       const existing = state.rows.get(event.toolCallId);
+      if (!existing) state.turnCalls.push(event.toolCallId);
       return put({
         kind: "tool",
         id: event.toolCallId,
@@ -105,39 +123,58 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
         ...(event.edits ? { edits: event.edits } : {}),
         ...(event.parentToolCallId ? { parentId: event.parentToolCallId } : {}),
         ...(existing?.kind === "tool" && existing.result ? { result: existing.result } : {}),
+        ...(existing?.kind === "tool" && existing.asks ? { asks: true } : {}),
       });
     }
     case "tool-result": {
       const row = state.rows.get(event.toolCallId);
       if (row?.kind !== "tool") return none;
-      return put({ ...row, result: { isError: event.isError, output: event.output } });
+      return put({
+        ...row,
+        ...(event.edits ? { edits: event.edits } : {}),
+        result: { isError: event.isError, output: event.output },
+      });
     }
     case "waiting":
-      return put({
-        kind: "waiting",
-        id: `waiting:${event.waitingPoint.id}`,
-        point: event.waitingPoint,
-        withdrawn: null,
-        answered: null,
-      });
+      return {
+        ...put({
+          kind: "waiting",
+          id: `waiting:${event.waitingPoint.id}`,
+          point: event.waitingPoint,
+          withdrawn: null,
+          answered: null,
+        }),
+        ...askFirst(state, event.waitingPoint, true),
+      };
     case "waiting-answered": {
       const row = state.rows.get(`waiting:${event.waitingId}`);
       if (row?.kind !== "waiting") return none;
-      return put({ ...row, answered: { answer: event.answer, by: event.by } });
+      return {
+        ...put({ ...row, answered: { answer: event.answer, by: event.by } }),
+        ...askFirst(state, row.point, false),
+      };
     }
     case "waiting-withdrawn": {
       const row = state.rows.get(`waiting:${event.waitingId}`);
       if (row?.kind !== "waiting") return none;
-      return put({ ...row, withdrawn: event.reason });
+      return {
+        ...put({ ...row, withdrawn: event.reason }),
+        ...askFirst(state, row.point, false),
+      };
     }
-    case "turn-ended":
-      if (event.verdict === "success") return none;
-      return put({
-        kind: "turn-end",
-        id: `turn:${entry.seq}`,
-        verdict: event.verdict,
-        ...(event.error ? { error: event.error } : {}),
-      });
+    case "turn-ended": {
+      const { summary, cutOff } = closeTurn(state, `changes:${entry.seq}`);
+      const effect =
+        event.verdict === "success"
+          ? { rowId: summary, added: summary !== null }
+          : put({
+              kind: "turn-end",
+              id: `turn:${entry.seq}`,
+              verdict: event.verdict,
+              ...(event.error ? { error: event.error } : {}),
+            });
+      return cutOff.length > 0 ? { ...effect, others: cutOff } : effect;
+    }
     case "notice":
       return put({
         kind: "notice",
@@ -151,8 +188,57 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
       if (!event.error) return none;
       return put({ kind: "notice", id: `notice:${entry.seq}`, level: "error", text: event.error });
     case "turn-started":
+      state.turnCalls = [];
       return none;
   }
+}
+
+/** Marks the tool call an approval is about as waiting for the person, or as no longer. */
+function askFirst(
+  state: TranscriptState,
+  point: WaitingPoint,
+  asks: boolean,
+): Pick<EntryEffect, "others"> {
+  const row = point.kind === "approval" && state.rows.get(point.toolCallId ?? "");
+  if (!row || row.kind !== "tool") return {};
+  const { asks: _asked, ...rest } = row;
+  state.rows.set(row.id, asks ? { ...rest, asks } : rest);
+  return { others: [row.id] };
+}
+
+/**
+ * Puts one summary of the files the turn changed in place of the edits that
+ * made it: its row id, or null when the turn changed nothing. An edit that
+ * failed stays a row of its own, and so does a call that never finished.
+ */
+function closeTurn(
+  state: TranscriptState,
+  id: string,
+): { summary: string | null; cutOff: string[] } {
+  const files = new Map<string, ChangedFile>();
+  const summed = new Set<string>();
+  const cutOff: string[] = [];
+  for (const callId of state.turnCalls) {
+    const row = state.rows.get(callId);
+    if (row?.kind !== "tool") continue;
+    if (!row.result) {
+      state.rows.set(callId, { ...row, cutOff: true });
+      cutOff.push(callId);
+    } else if (!row.result.isError && row.edits?.length) {
+      summed.add(callId);
+      for (const edit of row.edits) {
+        const file = files.get(edit.path) ?? { path: edit.path, edits: [] };
+        file.edits.push(edit);
+        files.set(edit.path, file);
+      }
+    }
+  }
+  state.turnCalls = [];
+  if (files.size === 0) return { summary: null, cutOff };
+  state.rows.set(id, { kind: "changes", id, files: [...files.values()] });
+  state.order = [...state.order.filter((rowId) => !summed.has(rowId)), id];
+  for (const callId of summed) state.rows.delete(callId);
+  return { summary: id, cutOff };
 }
 
 /** The rows of a whole Transcript, as a snapshot gives it. */

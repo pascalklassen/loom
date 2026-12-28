@@ -24,6 +24,7 @@ import {
   type AgentAdapter,
   type AgentSession,
 } from "../agent.ts";
+import { writeFileAtomic } from "../../atomic-file.ts";
 import { fakeFailure } from "../fake/scenarios.ts";
 
 type EventOf<T extends AgentEventType> = Extract<AgentEvent, { type: T }>;
@@ -401,6 +402,65 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
 
         expect(await plays(await open(), message)).toBe("asks");
       });
+    });
+
+    test("a shell command no rule covers is allowed for this Session alone, no other with it", async () => {
+      const command = "shell echo $(date) > now.txt";
+      const first = await open();
+      await answerApproval(first, command, "allow_always");
+      expect(await plays(first, command)).toBe("runs");
+      expect(await plays(first, "shell echo $(whoami) > now.txt")).toBe("asks");
+      expect(await plays(first, "shell node build.mjs")).toBe("asks");
+      await first.session.close();
+
+      const resumed = await open("ask", first.session.handle);
+      expect(await plays(resumed, command)).toBe("runs");
+      expect(await plays(resumed, "shell echo $(whoami) > now.txt")).toBe("asks");
+
+      expect(await plays(await open(), command)).toBe("asks");
+      expect(existsSync(join(cwd, ".claude"))).toBe(false);
+    });
+
+    test.each([
+      ["shell echo $(date) > now.txt", "Allow this command for this Session"],
+      ["shell node build.mjs", "Allow for this Session"],
+    ])("what an answer for the Session allows is in its words: %s", async (message, words) => {
+      const { session, log } = await open();
+      await session.send(message);
+      const { waitingPoint } = await log.until("waiting");
+      expect(waitingPoint).toMatchObject({
+        options: expect.arrayContaining([
+          expect.objectContaining({ intent: "allow_always", label: words }),
+        ]),
+      });
+    });
+
+    test("an edit's result says what changed, and at which lines of the file", async () => {
+      await writeFileAtomic(join(cwd, "README.md"), "One\nTwo\nThree\nFour\nHello\nSix\n");
+      const { session, log } = await open();
+      await answerApproval({ session, log }, "edit the readme", "allow_once");
+      expect((await log.until("tool-result")).edits).toEqual([
+        {
+          path: "README.md",
+          oldText: "Two\nThree\nFour\nHello\nSix\n",
+          newText: "Two\nThree\nFour\nHello, Loom\nSix\n",
+          startLine: { old: 2, new: 2 },
+        },
+      ]);
+    });
+
+    test("a new file's result says that it starts at line 1", async () => {
+      const { session, log } = await open();
+      await answerApproval({ session, log }, "write new.txt one two", "allow_once");
+      expect((await log.until("tool-result")).edits).toEqual([
+        { path: "new.txt", oldText: "", newText: "one two\n", startLine: { old: 0, new: 1 } },
+      ]);
+    });
+
+    test("a declined edit's result names no change", async () => {
+      const { session, log } = await open();
+      await answerApproval({ session, log }, "write new.txt one two", "reject_once");
+      expect(await log.until("tool-result")).not.toHaveProperty("edits");
     });
 
     test("a one-shot call answers its prompt's text", async () => {

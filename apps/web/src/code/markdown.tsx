@@ -1,7 +1,7 @@
 // Markdown through react-markdown and remark-gfm; fenced code goes to
-// CodeBlock, so it shares Monaco's highlighter and colours. A message keeps
-// the Transcript's plain look; a document (a markdown tab) also sets its
-// headings, lists, quotes and tables.
+// CodeBlock, so it shares Monaco's highlighter and colours. A message and a
+// document (a markdown tab) set lists, quotes and tables alike; a message's
+// headings are small, all of one kind.
 
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { cn } from "@loom/ui/lib/class-names";
@@ -10,7 +10,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./code-block.tsx";
 
-const components: Components = {
+const shared: Components = {
   pre: ({ children }) => {
     const code = Children.only(children);
     if (!isValidElement<{ className?: string; children?: ReactNode }>(code))
@@ -26,20 +26,6 @@ const components: Components = {
       {children}
     </a>
   ),
-};
-
-const documentComponents: Components = {
-  ...components,
-  h1: ({ children }) => (
-    <h1 className="mt-2 border-b pb-2 text-page-title text-strong first:mt-0">{children}</h1>
-  ),
-  h2: ({ children }) => (
-    <h2 className="mt-3 border-b pb-1.5 text-section text-strong first:mt-0">{children}</h2>
-  ),
-  h3: ({ children }) => <h3 className="mt-2 font-semibold text-strong first:mt-0">{children}</h3>,
-  h4: ({ children }) => <h4 className="font-semibold text-strong">{children}</h4>,
-  h5: ({ children }) => <h5 className="font-semibold text-strong">{children}</h5>,
-  h6: ({ children }) => <h6 className="font-semibold text-muted-foreground">{children}</h6>,
   ul: ({ children, className }) => (
     <ul
       className={
@@ -89,6 +75,35 @@ const documentComponents: Components = {
   ),
 };
 
+// However deep a message starts, its headings come right under the chat's title.
+const messageHeading: Components["h2"] = ({ children }) => (
+  <h2 className="mt-2 font-semibold text-strong first:mt-0">{children}</h2>
+);
+
+const messageComponents: Components = {
+  ...shared,
+  h1: messageHeading,
+  h2: messageHeading,
+  h3: messageHeading,
+  h4: messageHeading,
+  h5: messageHeading,
+  h6: messageHeading,
+};
+
+const documentComponents: Components = {
+  ...shared,
+  h1: ({ children }) => (
+    <h1 className="mt-2 border-b pb-2 text-page-title text-strong first:mt-0">{children}</h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-3 border-b pb-1.5 text-section text-strong first:mt-0">{children}</h2>
+  ),
+  h3: ({ children }) => <h3 className="mt-2 font-semibold text-strong first:mt-0">{children}</h3>,
+  h4: ({ children }) => <h4 className="font-semibold text-strong">{children}</h4>,
+  h5: ({ children }) => <h5 className="font-semibold text-strong">{children}</h5>,
+  h6: ({ children }) => <h6 className="font-semibold text-muted-foreground">{children}</h6>,
+};
+
 export function Markdown({
   text,
   variant = "message",
@@ -100,7 +115,7 @@ export function Markdown({
   /** Elements drawn differently here, such as a document's links and images. */
   components?: Components;
 }) {
-  const base = variant === "document" ? documentComponents : components;
+  const base = variant === "document" ? documentComponents : messageComponents;
   return (
     <div
       className={cn("flex flex-col gap-3", variant === "document" ? "text-document" : "text-chat")}

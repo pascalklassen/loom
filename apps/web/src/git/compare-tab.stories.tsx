@@ -48,7 +48,7 @@ const meta = preview.meta({
 
 const slow = { timeout: 5000 };
 
-/** The Workspace, its files, its git and its comparison in the cache, with the default layout. */
+/** The Workspace, its files, its git and its comparison in the cache, with no stored layout. */
 const withWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [open]);
   queryClient.setQueryData(layoutQueryKey({ workspaceId: open.id }), null);
@@ -72,7 +72,7 @@ export const AgainstTheBase = meta.story({
     await expect(
       await canvas.findByRole("tab", { name: "Compare with base", selected: true }, slow),
     ).toBeVisible();
-    const files = canvas.getByRole("list", { name: "Files changed against main" });
+    const files = await canvas.findByRole("list", { name: "Files changed against main" }, slow);
     await expect(files.querySelectorAll("li")).toHaveLength(3);
     await expect(canvas.getByRole("button", { name: /^README\.md modified/ })).toHaveAttribute(
       "aria-current",

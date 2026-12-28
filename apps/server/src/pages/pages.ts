@@ -7,6 +7,9 @@
 // A deleted Page keeps its row, in the Trash (`src/trash`): it is in no list
 // and can't be changed, but for what a window that had it open still sends, so
 // that no typing is lost.
+//
+// What a window sends has a number of its own, so that it is made once, however
+// often it is sent (`page_copies`).
 
 import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
@@ -101,6 +104,8 @@ const fromRow = (row: ListedRow): Page => ({
 /** Who hands a change in, and from which open copy. */
 export interface ChangedBy extends MadeBy {
   client: string | null;
+  /** The how manieth change of that copy it is, when it may be sent again. */
+  nth?: number | undefined;
 }
 
 /** What to change: the text by steps on its newest version, or what is beside it. */
@@ -122,6 +127,14 @@ interface Saved {
   relinked: boolean;
   /** Other Pages whose place it changed. */
   along: readonly Page[];
+}
+
+/** What was taken from an open copy, as its row keeps it (`page_copies`). */
+interface CopyRow {
+  page_id: string;
+  taken: number;
+  change_id: number | null;
+  ended: number;
 }
 
 /** Makes one change inside the transaction of `#change`. */
@@ -273,7 +286,9 @@ export class Pages {
     by: ChangedBy,
   ): { accepted: boolean } {
     return this.#change((change) => {
-      if (this.#row(pageId).version !== version) return { accepted: false };
+      const { version: newest } = this.#row(pageId);
+      if (this.#takenBefore(by)) return { accepted: true };
+      if (newest !== version) return { accepted: false };
       let read: Step[];
       try {
         read = steps.map((step) => Step.fromJSON(pageSchema, step));
@@ -286,13 +301,50 @@ export class Pages {
   }
 
   retitle(pageId: string, title: string, by: ChangedBy): { changeId: number } {
-    return this.#change((change) => ({
-      changeId: change(pageId, { type: "title", title }, by).change.id,
-    }));
+    return this.#change((change) => {
+      this.#row(pageId);
+      const before = this.#takenBefore(by);
+      return {
+        changeId: before?.change_id ?? change(pageId, { type: "title", title }, by).change.id,
+      };
+    });
   }
 
   setIcon(pageId: string, icon: string | null, by: ChangedBy): Page {
-    return this.#change((change) => change(pageId, { type: "icon", icon }, by).page);
+    return this.#change((change) => {
+      const row = this.#row(pageId);
+      return this.#takenBefore(by) ? fromRow(row) : change(pageId, { type: "icon", icon }, by).page;
+    });
+  }
+
+  /**
+   * Ends an open copy: nothing more is taken from it. Answers how many of its
+   * changes were.
+   */
+  endCopy(pageId: string, client: string): { taken: number } {
+    this.#row(pageId);
+    return this.#db.write((tx) => {
+      tx.run(
+        `INSERT INTO page_copies (client, page_id, taken, ended) VALUES (?, ?, 0, 1)
+         ON CONFLICT (client) DO UPDATE SET ended = 1`,
+        client,
+        pageId,
+      );
+      return { taken: this.#copy(client)!.taken };
+    });
+  }
+
+  #copy(client: string): CopyRow | undefined {
+    return this.#db.get<CopyRow>("SELECT * FROM page_copies WHERE client = ?", client);
+  }
+
+  /** What was taken from this copy when this change of it is among that; throws once it has ended. */
+  #takenBefore({ client, nth }: ChangedBy): CopyRow | undefined {
+    const copy = client === null ? undefined : this.#copy(client);
+    if (copy?.ended) {
+      throw new PageError("conflict", "What this window had was carried on by another one.");
+    }
+    return copy && nth !== undefined && nth <= copy.taken ? copy : undefined;
   }
 
   /** Moves a Page, with everything inside it. */
@@ -473,10 +525,9 @@ export class Pages {
 
   #save(tx: WriteTransaction, pageId: string, edit: Edit, by: ChangedBy): Saved {
     const row = this.#row(pageId);
-    // A window that had it open may still send what was typed there.
-    if (by.by.kind !== "person" || (edit.type !== "steps" && edit.type !== "title")) {
-      this.#refuseInTrash(row);
-    }
+    // A window that had it open may still send what was typed or picked there.
+    const stillTaken = edit.type !== "moved" && (edit.type !== "icon" || by.client !== null);
+    if (by.by.kind !== "person" || !stillTaken) this.#refuseInTrash(row);
     if (edit.type === "moved") return this.#saveMove(tx, row, edit.to, by);
     let doc = this.#docOf(row);
     let { version, title, icon } = row;
@@ -556,7 +607,7 @@ export class Pages {
     page: Page,
     doc: Node,
     edit: PageEdit,
-    { by, client, turn, reason }: ChangedBy,
+    { by, client, nth, turn, reason }: ChangedBy,
     at: number,
   ): Pick<Saved, "change" | "startsVersion"> {
     const change = { at, by, client, edit };
@@ -570,7 +621,18 @@ export class Pages {
         ...(turn === undefined ? {} : { turn }),
         ...(reason === undefined ? {} : { reason }),
       });
-    return { change: { id: this.#history.newestChange(page.id), ...change }, startsVersion };
+    const id = this.#history.newestChange(page.id);
+    if (client !== null && nth !== undefined) {
+      tx.run(
+        `INSERT INTO page_copies (client, page_id, taken, change_id) VALUES (?, ?, ?, ?)
+         ON CONFLICT (client) DO UPDATE SET taken = excluded.taken, change_id = excluded.change_id`,
+        client,
+        page.id,
+        nth,
+        id,
+      );
+    }
+    return { change: { id, ...change }, startsVersion };
   }
 
   #tellLists(page: Page): void {

@@ -12,6 +12,8 @@ import {
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { ids } from "../../.storybook/sidebar-data.ts";
+import { orpc } from "../rpc/client.ts";
+import { useConnection } from "../rpc/connection.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import { seedHistory } from "./history-samples.ts";
 import {
@@ -67,7 +69,8 @@ function writing(
   }: {
     pages?: Page[];
     here?: Page;
-    more?: (queryClient: QueryClient, loaded: Loaded) => void;
+    /** What it returns undoes it. */
+    more?: (queryClient: QueryClient, loaded: Loaded) => (() => void) | void;
   } = {},
 ) {
   const story = writingOn(here, doc);
@@ -78,8 +81,11 @@ function writing(
       const queryClient = loaded.queryClient as QueryClient;
       queryClient.setQueryData(pagesQuery.queryKey, [here, ...pages]);
       queryClient.setQueryData(trashQuery.queryKey, [beansGone]);
-      more?.(queryClient, loaded);
-      return undo;
+      const undoMore = more?.(queryClient, loaded);
+      return () => {
+        undoMore?.();
+        undo?.();
+      };
     },
   };
 }
@@ -411,6 +417,42 @@ export const LinkingANewPage = meta.story({
     const made = pages.find(({ title }) => title === "Winter jobs")!;
     await expect(made.parentId).toBe(page.id);
     await expect(link).toHaveAttribute("href", `/pages/${made.id}`);
+  },
+});
+
+/**
+ * Without a connection none can be made: the person is told at once, and what they
+ * typed for it stays as words, which are sent with the rest.
+ */
+export const NewPageWithoutAConnection = meta.story({
+  ...writing(docOf(line("Look at ")), {
+    more: (queryClient, loaded) => {
+      queryClient.setMutationDefaults(orpc.page.create.mutationKey(), {
+        mutationFn: () => Promise.reject(new TypeError("Failed to fetch")),
+      });
+      serverOf(loaded, page.id).reachable = false;
+      useConnection.setState({ open: false });
+      return () => {
+        serverOf(loaded, page.id).reachable = true;
+        window.dispatchEvent(new Event("online"));
+      };
+    },
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "Look at ");
+    // The browser knows it too.
+    window.dispatchEvent(new Event("offline"));
+    await userEvent.keyboard("@Winter jobs{Enter} first");
+    const told = await within(document.body).findByText(/^Couldn't make the Page/);
+    await waitFor(() => expect(told).toBeVisible());
+    const text = await textOf(canvas);
+    await expect(text).toHaveTextContent("Look at @Winter jobs first");
+    await expect(await canvas.findByText("Not sent yet, kept on this device")).toBeVisible();
+
+    serverOf(loaded, page.id).reachable = true;
+    useConnection.setState({ open: true });
+    await becomes(loaded, "Look at @Winter jobs first");
+    await expect(text).toHaveTextContent("Look at @Winter jobs first");
   },
 });
 

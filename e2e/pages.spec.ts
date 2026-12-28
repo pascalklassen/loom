@@ -85,6 +85,61 @@ test("a Page dragged onto another is inside it, also after a reload", async ({ w
   await expect(topBar(window)).toContainText("Garden/Beds/Beans");
 });
 
+test("what is typed without a connection outlives its tab, and gets into the Page once", async ({
+  app,
+  window,
+}) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  await treeRow(nav, "Garden").focus();
+  await nav.getByRole("button", { name: "New in Garden" }).click();
+  await expect(titleOf(window)).toBeFocused();
+  await window.keyboard.type("Beds\nBeans");
+  await expect(treeRow(nav, "Beds")).toBeVisible();
+
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    const address = new URL(new URL(window.url()).pathname, tab.url()).href;
+    const context = tab.context();
+    // Two tabs at the Page, each with words of its own, and a third elsewhere.
+    const [first, second] = [await context.newPage(), await context.newPage()];
+    for (const page of [first, second]) {
+      await page.goto(address);
+      await expect(textOf(page)).toHaveText("Beans");
+    }
+    await context.setOffline(true);
+    await first.bringToFront();
+    await textOf(first).focus();
+    await first.keyboard.press("End");
+    await first.keyboard.type(" by the fence");
+    await expect(first.getByText("Not sent yet, kept on this device")).toBeVisible();
+    await second.bringToFront();
+    await textOf(second).focus();
+    await second.keyboard.press("Home");
+    await second.keyboard.type("Two rows: ");
+    await textOf(window).focus();
+    await window.keyboard.press("End");
+    await window.keyboard.type("\nPeas");
+
+    // One tab is closed before Loom can be reached: another sends what it had.
+    await first.close();
+    await context.setOffline(false);
+    const all = ["Two rows: Beans by the fence", "Peas"];
+    for (const page of [window, second]) {
+      await expect(textOf(page).getByRole("paragraph")).toHaveText(all, { timeout: 15_000 });
+    }
+    // Nothing is left to send again.
+    const kept = `Object.keys(localStorage).filter((key) => key.startsWith("loom.unsent."))`;
+    await expect.poll(() => tab.evaluate<string[]>(kept)).toEqual([]);
+    await second.reload();
+    await expect(textOf(second).getByRole("paragraph")).toHaveText(all);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a deleted Page waits in the Trash, comes back as it was, and goes for good", async ({
   app,
   window,

@@ -14,9 +14,9 @@ import {
 } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { pageLink } from "../shell/links.ts";
-import { trashQuery } from "../trash/trash-query.ts";
+import { trashQuery, useTrash } from "../trash/trash-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { makePage, pagesQuery } from "./pages-query.ts";
+import { makePage, pagesQuery, usePages } from "./pages-query.ts";
 
 /** What a link leads to: a Page, one in the Trash, or one that was deleted for good. */
 export interface LinkedPage {
@@ -38,6 +38,16 @@ export function linkedPageOf(
 
 /** What a link shows; the name of one deleted for good is gone with it. */
 export const linkName = ({ page }: LinkedPage): string => (page ? pageTitle(page) : "Deleted Page");
+
+/** What links show now, for words that are drawn without the editor. */
+export function useLinkNames(): (id: string) => string {
+  const pages = usePages();
+  const trash = useTrash();
+  return (id) => {
+    const linked = linkedPageOf(id, pages, trash);
+    return linked.page || linked.deleted ? linkName(linked) : "…";
+  };
+}
 
 /** A Page's address for other programs: this window's, which leads to the same Loom. */
 export const pageAddress = (page: Pick<Page, "id">): string =>

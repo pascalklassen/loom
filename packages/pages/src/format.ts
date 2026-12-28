@@ -35,7 +35,7 @@ export const pageSchema: Schema = getSchema(pageBlocks);
 /** The document of a new Page: one empty line. */
 export const emptyPage = (): PageDoc => ({ type: "doc", content: [{ type: "paragraph" }] });
 
-/** What a Page says, a line for each block with text; `nameOf` says what a link to a Page shows. */
+/** What a Page, or a block of it, says, a line for each block with text; `nameOf` says what a link to a Page shows. */
 export function pageText(doc: Node, nameOf: (pageId: string) => string): string {
   return doc.textBetween(0, doc.content.size, "\n", (node) => {
     const id = linkedPage(node);

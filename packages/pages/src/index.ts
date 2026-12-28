@@ -8,4 +8,5 @@ export * from "./page-link.ts";
 export * from "./schema-kept.ts";
 export * from "./steps-between.ts";
 export * from "./sync.ts";
+export { wordsToCopy, type Unsent } from "./unsent.ts";
 export * from "./web-address.ts";

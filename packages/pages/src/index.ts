@@ -7,3 +7,4 @@ export * from "./marked-changes.ts";
 export * from "./schema-kept.ts";
 export * from "./steps-between.ts";
 export * from "./sync.ts";
+export * from "./taken-back.ts";

@@ -5,7 +5,7 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
-import { peekMonaco } from "../code/monaco.ts";
+import { monacoReady, peekMonaco } from "../code/monaco.ts";
 import { applyFileChanges } from "../files/file-events.ts";
 import { sampleFilePaths, seedCheckoutFiles } from "../files/file-samples.ts";
 import { conflictedStatus, seedGit } from "../git/git-samples.ts";
@@ -45,6 +45,8 @@ const busy: Workspace = {
 const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
+  // A file tab first suspends while Monaco loads, in the play function's click otherwise.
+  loaders: [async () => void (await monacoReady())],
   beforeEach: () => {
     // Drafts persist in the browser: each story starts without any and leaves none.
     useDrafts.setState({ drafts: {} });
@@ -410,15 +412,27 @@ export const EditingAPreview = meta.story({
   },
 });
 
-/**
- * The file changed on disk under the draft: the bar offers Keep mine, Take
- * theirs and Compare. Compare opens a draft tab, the file on disk beside the
- * draft; Take theirs there drops the draft, and the file's tab shows the
- * file on disk again.
- */
+/** The file changed on disk under the draft: the bar offers Keep mine, Take theirs and Compare. */
 export const ChangedOnDisk = meta.story({
   ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   // The draft started from another file than the one on disk now.
+  beforeEach: withDraftOfApp("f".repeat(64)),
+  play: async ({ canvas, canvasElement }) => {
+    const bar = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
+    for (const name of ["Keep mine", "Take theirs", "Compare"]) {
+      await expect(within(bar).getByRole("button", { name })).toBeEnabled();
+    }
+    await editorText(canvasElement, "loom, edited");
+  },
+});
+
+/**
+ * Compare opens a draft tab, the file on disk beside the draft. Take theirs
+ * drops the draft: the file's tab shows the file on disk again, with the
+ * keyboard in its editor.
+ */
+export const ComparingThenTakingTheirs = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   beforeEach: withDraftOfApp("f".repeat(64)),
   play: async ({ canvas, canvasElement }) => {
     const bar = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
@@ -453,6 +467,11 @@ export const ChangedOnDisk = meta.story({
       expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull(),
     );
     await editorText(canvasElement, 'export const app = "loom";');
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-code-surface="file-view"]')).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
     await expect(canvas.getByRole("tab", { name: "app.ts" })).not.toHaveAccessibleDescription(
       "Unsaved changes",
     );

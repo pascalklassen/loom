@@ -206,7 +206,8 @@ export const SizingTheRightSidebar = meta.story({
 
 /**
  * Between a phone and a desk, both sidebars open: the way down to the code is
- * still readable in the top bar, which spans the right sidebar.
+ * still readable in the top bar, which spans the right sidebar, and the status
+ * line keeps the branch, the changes and the cursor's place apart.
  */
 export const BothSidebarsOnATablet = meta.story({
   ...appAt(`/projects/loom/workspaces/${checkout.id}/code?tab=file:src/app.ts`),
@@ -222,6 +223,14 @@ export const BothSidebarsOnATablet = meta.story({
     for (const step of within(crumbs).getAllByRole("link")) {
       await expect(step.scrollWidth).toBeLessThanOrEqual(step.parentElement!.clientWidth);
     }
+    const line = within(canvas.getByRole("contentinfo", { name: "Status" }));
+    const editor = await line.findByTestId("editor-status", {}, slow);
+    await expect(editor).toHaveTextContent("Ln 1, Col 1");
+    await expect(line.getByTestId("branch").getBoundingClientRect().width).toBeGreaterThan(40);
+    const changes = await line.findByTestId("changes", {}, slow);
+    await expect(changes.getBoundingClientRect().right).toBeLessThan(
+      editor.getBoundingClientRect().left,
+    );
   },
 });
 

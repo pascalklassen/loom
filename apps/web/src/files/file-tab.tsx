@@ -10,12 +10,15 @@
 
 import { workspaceActions, type CheckoutRef, type FileContent } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { FileWarning, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FileView } from "../code/file-view.tsx";
 import { MarkdownDocument } from "./markdown-document.tsx";
+import { isUnfocused } from "../unfocused.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
+import { focusInside } from "../workbench/docking.ts";
 import { panelId, type FileKind } from "../workbench/panel-kinds.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
@@ -209,6 +212,14 @@ export function ChangedOnDisk({
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const deleted = file.unshown === "deleted";
+  const api = useDockApi((state) => state.api);
+  // The bar goes once the choice is made, and the focus with it: it passes to the
+  // editor, unless that would bring up a touch screen's keyboard.
+  const passFocus = () =>
+    requestAnimationFrame(() => {
+      const group = api?.activeGroup;
+      if (group && !touchSized() && isUnfocused()) focusInside(group);
+    });
   return (
     <Bar
       label="Changed on disk"
@@ -223,7 +234,10 @@ export function ChangedOnDisk({
               setSaving(true);
               // Saving over the file as it is now: the draft wins.
               void saveDraft(queryClient, workspaceId, path, { overOnDisk: file.hash }).finally(
-                () => setSaving(false),
+                () => {
+                  setSaving(false);
+                  passFocus();
+                },
               );
             }}
           >
@@ -233,7 +247,10 @@ export function ChangedOnDisk({
             size="xs"
             variant="outline"
             disabled={saving}
-            onClick={() => useDrafts.getState().drop(draftKey(workspaceId, path))}
+            onClick={() => {
+              useDrafts.getState().drop(draftKey(workspaceId, path));
+              passFocus();
+            }}
           >
             Take theirs
           </Button>

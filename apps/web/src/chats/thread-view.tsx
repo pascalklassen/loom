@@ -9,6 +9,7 @@ import { workspaceStateFacts } from "@loom/contract";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useRef, type ReactNode, type RefObject } from "react";
 import { useShowingSession } from "../presence/showing.ts";
+import { isUnfocused } from "../unfocused.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { ChatColumn } from "./chat-column.tsx";
@@ -101,10 +102,4 @@ function OpenWaitingPoint({
   const row = useTranscriptRow(sessionId, rowId);
   if (row?.kind !== "waiting" || row.answered || row.withdrawn) return null;
   return <WaitingCard sessionId={sessionId} row={row} onAnswered={onAnswered} />;
-}
-
-/** Whether nothing holds the focus that could use it: what held it was withheld or taken away. */
-function isUnfocused(): boolean {
-  const { activeElement, body } = document;
-  return !activeElement || activeElement === body || activeElement.matches(":disabled");
 }

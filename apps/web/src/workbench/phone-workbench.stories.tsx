@@ -5,6 +5,7 @@ import preview from "../../.storybook/preview.tsx";
 import { sampleSessions, sampleWorkspaceChats, sampleWorkspaceId } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { monacoReady } from "../code/monaco.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { mixedStatus, seedGit } from "../git/git-samples.ts";
@@ -47,6 +48,8 @@ const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
   globals: { viewport: { value: "phone" } },
+  // A file first suspends while Monaco loads, in the play function's tap otherwise.
+  loaders: [async () => void (await monacoReady())],
   beforeEach: () => {
     useDrafts.setState({ drafts: {} });
     resetComposers();
@@ -232,7 +235,7 @@ export const ToTheAgentsContext = meta.story({
   },
 });
 
-/** A Draft: Save is in the top bar, and Close in the file's menu asks before the list shows. */
+/** A Draft: Save is in the top bar. */
 export const ADraft = meta.story({
   ...at("?tab=file:src/app.ts"),
   beforeEach: (context) => {
@@ -242,9 +245,21 @@ export const ADraft = meta.story({
       .edit(draftKey(workspace.id, "src/app.ts"), "export const app = 1;\n", "0".repeat(64));
   },
   play: async ({ canvas, canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body);
     await reading(canvasElement, "app.ts");
     await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
+    await waitFor(
+      () => expect(canvasElement.querySelector(".view-lines")).toHaveTextContent("app = 1"),
+      slow,
+    );
+    await fits(canvasElement);
+  },
+});
+
+/** Close in its file's menu asks before the list shows. */
+export const ClosingADraft = ADraft.extend({
+  play: async ({ canvas, canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await reading(canvasElement, "app.ts");
     await userEvent.click(canvas.getByRole("button", { name: "File menu" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Close" }));
     const asking = await body.findByRole("dialog", { name: "Save your changes to app.ts?" });

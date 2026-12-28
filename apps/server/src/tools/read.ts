@@ -2,12 +2,12 @@
 
 import { pageAddressOf, pageTitle } from "@loom/contract";
 import { pageMarkdown } from "@loom/pages/markdown";
+import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { asContent, titleIn } from "./content.ts";
-import type { Places } from "./place.ts";
-import type { Sight } from "./sight.ts";
+import type { SessionTools } from "./session-tools.ts";
 
 /**
  * The most characters of a Page in one answer. Claude Code puts an answer of more
@@ -16,14 +16,20 @@ import type { Sight } from "./sight.ts";
  */
 const partLength = 20_000;
 
-export function readTool(sight: Sight, pages: Pages, places: () => Places): AgentTool {
+export function readTool({
+  sight,
+  pages,
+  places,
+  known,
+}: Pick<SessionTools, "sight" | "pages" | "places" | "known">): AgentTool {
   return loomTool("read", {
     description:
       "Reads one Page: its title, where it is, and its text as Markdown. A long Page comes in parts; the answer says how many there are.",
     readOnly: true,
     run: ({ page: address, part = 1 }) => {
       const page = sight.page(address);
-      const parts = inParts(textOf(pages, page.id));
+      const doc = textOf(pages, page.id);
+      const parts = inParts(pageMarkdown(doc));
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(
@@ -32,10 +38,12 @@ export function readTool(sight: Sight, pages: Pages, places: () => Places): Agen
             : `This Page has only ${parts.length} parts.`,
         );
       }
+      known.set(page.id, { title: page.title, text: doc });
       const seen = sight.pages();
       const inside = seen.filter(({ parentId }) => parentId === page.id).length;
       const head = [
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
+        ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
           ? [`${inside === 1 ? "1 Page is" : `${inside} Pages are`} inside it: find lists them.`]
@@ -52,9 +60,9 @@ export function readTool(sight: Sight, pages: Pages, places: () => Places): Agen
   });
 }
 
-function textOf(pages: Pages, id: string): string {
+function textOf(pages: Pages, id: string): Node {
   try {
-    return pageMarkdown(pages.read(id));
+    return pages.read(id);
   } catch (error) {
     if (error instanceof PageError) throw new ToolRefusal(error.message);
     throw error;

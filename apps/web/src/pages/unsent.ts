@@ -86,11 +86,14 @@ function keeperOf(entry: string, done: () => void): UnsentKeeper {
       const isKept = write(entry, unsent);
       wasThere = isKept;
       useUnsent.setState(({ waiting, trouble }) => {
-        const full = isKept ? null : ({ why: "full", unsent } as const);
-        const thrown = cleared ? ({ why: "cleared", unsent } as const) : null;
+        const why = isKept ? (cleared ? "cleared" : null) : "full";
         return {
           waiting: waiting.has(entry) ? waiting : new Set([...waiting, entry]),
-          trouble: full ?? thrown ?? (trouble?.why === "full" ? null : trouble),
+          trouble: why
+            ? { why, words: (nameOf) => wordsToCopy(unsent, nameOf) }
+            : trouble?.why === "full"
+              ? null
+              : trouble,
         };
       });
     },

@@ -9,10 +9,21 @@ export function NothingHere() {
   return <Gone note="This address doesn't name a place in Loom." />;
 }
 
-/** The page of something that isn't there, or no longer: `note` says what, `children` what is left of it. */
-export function Gone({ note, children }: { note: string; children?: ReactNode }) {
+/**
+ * The page of something that isn't there, or no longer: `note` says what, `title` what
+ * it was called where that is known, `children` what is left of it.
+ */
+export function Gone({
+  title = nothingHere,
+  note,
+  children,
+}: {
+  title?: string;
+  note: string;
+  children?: ReactNode;
+}) {
   return (
-    <Page title={nothingHere} note={note}>
+    <Page title={title} note={note}>
       {children}
       <Link
         {...homeLink}

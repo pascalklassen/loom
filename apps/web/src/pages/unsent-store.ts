@@ -19,7 +19,11 @@ interface UnsentState {
    * What is wrong with keeping them: this device has no room, or the browser threw
    * away what was there, which is kept again now.
    */
-  trouble: { why: "full" | "cleared"; unsent: Unsent } | null;
+  trouble: {
+    why: "full" | "cleared";
+    /** What wasn't sent, to copy; `nameOf` says what a link to a Page shows. */
+    words: (nameOf: (pageId: string) => string) => string;
+  } | null;
   /** By their entry. */
   undelivered: Readonly<Record<string, Undelivered>>;
 }

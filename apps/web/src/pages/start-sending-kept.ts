@@ -7,9 +7,16 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { pageLink } from "../shell/links.ts";
 import { loomServer } from "./page-server.ts";
 import { startSendingKept } from "./unsent.ts";
+import type { Undelivered } from "./unsent-store.ts";
 
 export function sendWhatIsKept(router: AnyRouter): void {
-  startSendingKept(loomServer, ({ pageId, called }) => {
+  startSendingKept(loomServer, sayNotSent(router));
+}
+
+/** The line for words the server won't take. */
+export const sayNotSent =
+  (router: AnyRouter) =>
+  ({ pageId, called }: Undelivered): void => {
     const link = pageLink({ id: pageId });
     // Its own page shows them already.
     if (router.state.location.pathname === router.buildLocation(link).pathname) return;
@@ -19,5 +26,4 @@ export function sendWhatIsKept(router: AnyRouter): void {
       duration: Infinity,
       action: { label: "Show it", onClick: () => void router.navigate(link) },
     });
-  });
-}
+  };

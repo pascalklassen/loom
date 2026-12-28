@@ -1,4 +1,6 @@
-import { expect, spyOn, waitFor, within } from "storybook/test";
+import type { QueryClient } from "@tanstack/react-query";
+import type { AnyRouter } from "@tanstack/react-router";
+import { expect, screen, spyOn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import {
   type Canvas,
@@ -12,17 +14,20 @@ import {
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { keyboardUp } from "../../.storybook/touch.ts";
 import { useConnection } from "../rpc/connection.ts";
+import { seedHistory } from "./history-samples.ts";
 import {
   docOf,
   line,
   lineWith,
   linkTo,
   samplePage,
-  type SamplePageServer,
+  SamplePageServer,
   type SamplePageServers,
 } from "./page-samples.ts";
 import { pagesQuery } from "./pages-query.ts";
+import { sayNotSent } from "./start-sending-kept.ts";
 import { sendKept } from "./unsent.ts";
 import { useUnsent } from "./unsent-store.ts";
 
@@ -39,12 +44,16 @@ const goneId = "9a000000-0000-4000-8000-000000000072";
 const phone = { viewport: { value: "phone" } };
 const notSent = "Not sent yet, kept on this device";
 
-/** What an earlier run left would be sent here. */
+/** What an earlier run left would be sent here. What the last story still sends goes by itself. */
 function nothingKept(pageId: string): void {
+  const { waiting } = useUnsent.getState();
   for (const key of Object.keys(localStorage))
-    if (key.includes(pageId)) localStorage.removeItem(key);
+    if (key.includes(pageId) && !waiting.has(key)) localStorage.removeItem(key);
   useUnsent.setState({ waiting: new Set(), trouble: null, undelivered: {} });
 }
+
+/** The framework puts it on the story's context. */
+const routerOf = (context: object) => (context as { tanstackRouter: AnyRouter }).tanstackRouter;
 
 const onThePage = writingOn(page, doc);
 const written = {
@@ -143,12 +152,90 @@ export const Sent = meta.story({
     await waitFor(() => expect(server.title).toBe("What to plant in March and April"));
     await waitFor(() => expect(canvas.queryByText(notSent)).toBeNull());
     // Nothing of it is left on the device.
-    await expect(Object.keys(localStorage).filter((key) => key.includes(page.id))).toEqual([]);
+    await waitFor(() => expect(keptHere()).toEqual([]));
   },
 });
 
-/** The device has no room: Loom takes no more until it is reached again, and says so. */
-export const NoRoomToKeepIt = meta.story({
+/** What the notice may not lie on, nor what lies on it. */
+async function expectApart(...elements: HTMLElement[]): Promise<void> {
+  const [a, b] = elements.map((element) => element.getBoundingClientRect()) as [DOMRect, DOMRect];
+  await expect(
+    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+  ).toBe(true);
+}
+
+/** At a width of its own. */
+const windowOf = (width: number) => ({
+  parameters: {
+    ...written.parameters,
+    viewport: {
+      options: {
+        "small-window": {
+          name: `${width} wide`,
+          styles: { width: `${width}px`, height: "700px" },
+          type: "desktop" as const,
+        },
+      },
+    },
+  },
+  globals: { viewport: { value: "small-window" } },
+});
+
+/** With the history open the notice is in the bar, and not on its Close. */
+export const NotSentYetWithTheHistory = meta.story({
+  ...written,
+  ...windowOf(1100),
+  beforeEach: [
+    ...written.beforeEach,
+    ({ loaded }: { loaded: Loaded }) =>
+      seedHistory(loaded.queryClient as QueryClient, page, serverOf(loaded, page.id), [
+        { at: new Date(2026, 11, 14, 9, 5), content: { title: page.title, doc } },
+      ]),
+  ],
+  play: async ({ canvas, loaded, userEvent }) => {
+    await textOf(canvas);
+    drop(loaded);
+    await typeAtTheEnd(canvas, userEvent.keyboard);
+    await canvas.findByText(notSent);
+    await userEvent.click(
+      within(canvas.getAllByRole("banner")[0]!).getByRole("button", { name: /^More for/ }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "History" }));
+    const close = await canvas.findByRole("button", { name: "Close the history" });
+    await expectApart(canvas.getByText(notSent), close);
+    await expectApart(canvas.getByText(notSent), canvas.getByRole("heading", { name: "History" }));
+  },
+});
+
+/** On a phone the history starts below the notice. */
+export const NotSentYetWithTheHistoryOnAPhone = NotSentYetWithTheHistory.extend({
+  globals: phone,
+});
+
+/** Beside Find in Page the notice is in the bar. */
+export const NotSentYetWhileFinding = meta.story({
+  ...written,
+  ...windowOf(1000),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await textOf(canvas);
+    drop(loaded);
+    await typeAtTheEnd(canvas, userEvent.keyboard);
+    await canvas.findByText(notSent);
+    await userEvent.click(
+      within(canvas.getAllByRole("banner")[0]!).getByRole("button", { name: /^More for/ }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: /^Find in Page/ }));
+    const find = await canvas.findByRole("search", { name: "Find in Page" });
+    await expectApart(canvas.getByText(notSent), find);
+  },
+});
+
+/** On a phone Find in Page is below the notice. */
+export const NotSentYetWhileFindingOnAPhone = NotSentYetWhileFinding.extend({
+  globals: phone,
+});
+
+const noRoom = {
   ...written,
   beforeEach: [
     ...written.beforeEach,
@@ -165,12 +252,17 @@ export const NoRoomToKeepIt = meta.story({
       return () => full.mockRestore();
     },
   ],
+};
+
+/** The device has no room: Loom takes no more until it is reached again, and says so. */
+export const NoRoomToKeepIt = meta.story({
+  ...noRoom,
   play: async ({ canvas, loaded, userEvent }) => {
     const text = await textOf(canvas);
     drop(loaded);
     await typeAtTheEnd(canvas, userEvent.keyboard);
     await expect(await canvas.findByText(/no room left to keep what you type/)).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Copy the text" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Copy what wasn't sent" })).toBeVisible();
     await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
     await expect(await titleOf(canvas)).toHaveAttribute("readonly");
     await expect(await canvas.findByText("Not sent yet")).toBeVisible();
@@ -192,6 +284,68 @@ export const NoRoomUntilItIsSent = NoRoomToKeepIt.extend({
   },
 });
 
+/** A Page longer than the phone with its keyboard up shows. */
+const longer = docOf(
+  ...Array.from({ length: 12 }, (_, index) => line(`Row ${index + 1} is sown once it is warm.`)),
+  line("Peas go in first, along the fence."),
+  ...Array.from({ length: 6 }, (_, index) => line(`Row ${index + 14} waits.`)),
+);
+const onALongerPage = ({ loaded }: { loaded: Loaded }) => {
+  const servers = loaded.pageServers as SamplePageServers;
+  servers.put(page.id, new SamplePageServer(page.title, longer));
+};
+
+/** Types where a phone's keyboard leaves the caret, low on the screen, and waits for the note there. */
+async function noteWhileTyping(
+  canvas: Canvas,
+  keyboard: (keys: string) => Promise<void>,
+  words: RegExp,
+  between: () => Promise<void> = async () => {},
+) {
+  const main = canvas.getByRole("main");
+  await typeAtTheEnd(canvas, keyboard);
+  const typed = within(await textOf(canvas)).getByText(/Beans after them/);
+  main.scrollTop += typed.getBoundingClientRect().bottom + 64 - main.getBoundingClientRect().bottom;
+  const { top } = typed.getBoundingClientRect();
+  await between();
+  const note = await canvas.findByRole("alert");
+  await expect(note).toHaveTextContent(words);
+  // The line stays where it was, in sight.
+  await expect(Math.abs(typed.getBoundingClientRect().top - top)).toBeLessThan(1);
+  const seen = main.getBoundingClientRect();
+  await expect(typed.getBoundingClientRect().top).toBeGreaterThanOrEqual(seen.top);
+  await expect(typed.getBoundingClientRect().bottom).toBeLessThanOrEqual(seen.bottom);
+  // So does the note, wherever the person scrolls.
+  const place = note.getBoundingClientRect().top;
+  const { scrollTop } = main;
+  for (const at of [0, main.scrollHeight, scrollTop]) {
+    main.scrollTop = at;
+    await expect(note.getBoundingClientRect().top).toBe(place);
+  }
+  await expect(within(note).getByRole("button", { name: "Copy what wasn't sent" })).toBeVisible();
+}
+
+/** On a phone too the note stays in sight, and what the person sees around the caret where it was. */
+export const NoRoomToKeepItOnAPhone = meta.story({
+  ...noRoom,
+  beforeEach: [...noRoom.beforeEach, onALongerPage],
+  parameters: { ...written.parameters, viewport: keyboardUp },
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    drop(loaded);
+    await noteWhileTyping(canvas, userEvent.keyboard, /no room left to keep what you type/);
+    await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
+  },
+});
+
+const keptHere = () => Object.keys(localStorage).filter((key) => key.includes(page.id));
+/** What the browser may do to what was kept, once it is. */
+async function throwAway(): Promise<void> {
+  await waitFor(() => expect(keptHere()).not.toEqual([]));
+  for (const key of keptHere()) localStorage.removeItem(key);
+}
+
 /** The browser threw away what was kept: it is kept again, and the person hears of it. */
 export const ThrownAwayByTheBrowser = meta.story({
   ...written,
@@ -199,21 +353,59 @@ export const ThrownAwayByTheBrowser = meta.story({
     await textOf(canvas);
     drop(loaded);
     await typeAtTheEnd(canvas, userEvent.keyboard);
-    const entry = await waitFor(() => {
-      const found = Object.keys(localStorage).find((key) => key.includes(page.id));
-      expect(found).toBeDefined();
-      return found!;
-    });
-    localStorage.removeItem(entry);
+    await throwAway();
     await expect(await canvas.findByText(/threw away what Loom had kept/)).toBeVisible();
-    await expect(localStorage.getItem(entry)).toContain("Beans after them.");
+    await expect(
+      keptHere()
+        .map((key) => localStorage.getItem(key))
+        .join(),
+    ).toContain("Beans after them.");
     await expect(await textOf(canvas)).toHaveAttribute("contenteditable", "true");
   },
 });
 
-/** The Page was deleted for good before what was typed got there: its words are here to copy. */
-export const GoneForGood = meta.story({
-  ...appAt(`/pages/${goneId}`),
+/** On a phone, while the person types on: the note stays in sight, and their line where it was. */
+export const ThrownAwayByTheBrowserOnAPhone = meta.story({
+  ...written,
+  beforeEach: [...written.beforeEach, onALongerPage],
+  parameters: { ...written.parameters, viewport: keyboardUp },
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    await textOf(canvas);
+    drop(loaded);
+    await noteWhileTyping(canvas, userEvent.keyboard, /threw away what Loom had kept/, async () => {
+      await throwAway();
+      await userEvent.keyboard(" So.");
+    });
+    await userEvent.keyboard(" On and on.");
+    await expect(await textOf(canvas)).toHaveTextContent("Beans after them. So. On and on.");
+  },
+});
+
+/** The Page is deleted for good while it is open: first what wasn't sent, to copy, then the way on. */
+export const GoneForGoodWhileOpen = meta.story({
+  ...written,
+  play: async ({ canvas, loaded, userEvent }) => {
+    await textOf(canvas);
+    const server = drop(loaded);
+    await typeAtTheEnd(canvas, userEvent.keyboard);
+    await canvas.findByText(notSent);
+    server.isGone = true;
+    server.reachable = true;
+    useConnection.setState({ open: true });
+    const note = await canvas.findByRole("alert");
+    await expect(note).toHaveTextContent("This Page was deleted for good");
+    const main = within(canvas.getByRole("main"));
+    await expect(
+      main.getByRole("region", { name: "What you typed here that wasn't sent" }),
+    ).toHaveTextContent("Peas go in first, along the fence. Beans after them.");
+    const names = main.getAllByRole("button").map((each) => each.textContent);
+    await expect(names.slice(0, 3)).toEqual(["Copy", "Remove from this device", "Reload"]);
+  },
+});
+
+/** What an earlier window left of a Page that was deleted for good, its two lines. */
+const leftOfAGonePage = {
   beforeEach: [
     seeded((queryClient) => {
       const undo = seedSidebar(queryClient);
@@ -221,7 +413,7 @@ export const GoneForGood = meta.story({
       return undo;
     }),
     () => nothingKept(goneId),
-    ({ loaded }: { loaded: Loaded }) => {
+    ({ loaded, ...context }: { loaded: Loaded }) => {
       const text = docOf(
         lineWith("Peas go in first, see ", linkTo(page.id), "."),
         line("Squash needs a bed of its own."),
@@ -242,12 +434,32 @@ export const GoneForGood = meta.story({
       localStorage.setItem(entry, JSON.stringify(left));
       const servers = loaded.pageServers as SamplePageServers;
       servers.of(goneId).isGone = true;
-      sendKept(servers.of, () => {});
+      sendKept(servers.of, sayNotSent(routerOf(context)));
       return () => localStorage.removeItem(entry);
     },
   ],
+};
+
+/** As Loom starts, a line says so wherever the person is, and leads to the words. */
+export const NotSentAtTheStart = meta.story({
+  ...appAt("/settings"),
+  ...leftOfAGonePage,
+  play: async ({ canvas }) => {
+    const body = within(document.body);
+    const told = await body.findByText("What you typed in “Beds” wasn't sent");
+    await waitFor(() => expect(told).toBeVisible());
+    await expect(await canvas.findByRole("heading", { level: 1 })).toBeVisible();
+    await expect(body.getByRole("button", { name: "Show it" })).toBeVisible();
+  },
+});
+
+/** The Page was deleted for good before what was typed got there: its words are here to copy. */
+export const GoneForGood = meta.story({
+  ...appAt(`/pages/${goneId}`),
+  ...leftOfAGonePage,
   play: async ({ canvas, userEvent }) => {
-    await expect(await canvas.findByText("This Page is no longer in Loom.")).toBeVisible();
+    await expect(await canvas.findByRole("heading", { level: 1, name: "Beds" })).toBeVisible();
+    await expect(canvas.getByText("This Page was deleted for good.")).toBeVisible();
     const words = await canvas.findByText(/Squash needs a bed of its own/);
     await expect(words.textContent).toBe(
       "Beds for next year\nPeas go in first, see What to plant in March.\nSquash needs a bed of its own.",
@@ -256,6 +468,7 @@ export const GoneForGood = meta.story({
     // Taken off the device, with a way back.
     await userEvent.click(canvas.getByRole("button", { name: "Remove from this device" }));
     await waitFor(() => expect(canvas.queryByText(/Squash needs/)).toBeNull());
+    await expect(canvas.getByText("This Page is no longer in Loom.")).toBeVisible();
     const toast = within(document.body);
     await userEvent.click(await toast.findByRole("button", { name: "Undo" }));
     await expect(await canvas.findByText(/Squash needs/)).toBeVisible();

@@ -82,26 +82,34 @@ const lostAfterMs = 3000;
 
 /**
  * Says that the connection is lost, once it has been for three seconds, until
- * it is back; and when something typed waits for it here, until that is sent. It sits in the bar where that has the room, else it hangs below
- * it, so nothing moves.
+ * it is back; and when something typed waits for it here, until that is sent. It sits
+ * in the bar where that has the room, else it hangs below it, so nothing moves. What
+ * opens over a page there starts below it (`below-notice`).
  */
 function LostConnection() {
   const open = useConnection((state) => state.open);
   const unsent = useUnsent(({ waiting }) => waiting.size > 0);
-  const isKept = useUnsent(({ trouble }) => trouble?.why !== "full");
+  const trouble = useUnsent((state) => state.trouble);
   const lost = useAfter(!open, lostAfterMs);
   // Also when the connection holds, as far as is known, and Loom doesn't answer.
   const waits = useAfter(unsent, lostAfterMs) || (lost && unsent);
   return (
     <div
       role="status"
-      className="pointer-events-none absolute top-full right-3 z-10 @4xl/bar:static"
+      className="pointer-events-none absolute top-full right-3 z-10 @2xl/bar:static"
     >
       {(lost || waits) && (
-        <span className="flex items-center gap-1.5 rounded-full bg-popover px-3 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-float @4xl/bar:bg-transparent @4xl/bar:shadow-none">
+        <span
+          data-notice={trouble ? undefined : ""}
+          className={cn(
+            "flex items-center gap-1.5 rounded-full bg-popover px-3 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-float @2xl/bar:bg-transparent @2xl/bar:shadow-none",
+            // The note of the trouble says it there already (keeping-trouble.tsx).
+            trouble && "@max-2xl/bar:hidden",
+          )}
+        >
           <CloudOff aria-hidden className="size-3.5 shrink-0" />
           {waits
-            ? `Not sent yet${isKept ? ", kept on this device" : ""}`
+            ? `Not sent yet${trouble?.why === "full" ? "" : ", kept on this device"}`
             : "Connection lost, trying again…"}
         </span>
       )}

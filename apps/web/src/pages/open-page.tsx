@@ -2,7 +2,7 @@
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
 // what changes elsewhere shows as it happens. Its history opens beside it.
 
-import type { Page, PageSnapshot } from "@loom/contract";
+import { pageTitle, type Page, type PageSnapshot } from "@loom/contract";
 import type { PageSync, StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,7 +30,7 @@ import { movePageTo, showIcon, usePages, wasJustNamed } from "./pages-query.ts";
 import { ReloadNote } from "./reload-note.tsx";
 import { openCopy } from "./unsent.ts";
 import { useUnsent } from "./unsent-store.ts";
-import { KeepingTrouble, UnsentWords } from "./unsent-words.tsx";
+import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
 export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
@@ -47,13 +47,22 @@ export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
     if (entry) return <InTheTrash entry={entry} pageId={pageId} wasOpen={wasOpen} />;
   }
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
-    return (
-      <Gone note="This Page is no longer in Loom.">
-        <UnsentWords pageId={pageId} />
-      </Gone>
-    );
+    return <GonePage pageId={pageId} />;
   }
   return <WithHistory page={page} history={history} />;
+}
+
+/** A Page that isn't in Loom any more. What was typed in it and not sent still knows its name. */
+function GonePage({ pageId }: { pageId: string }) {
+  const called = useUnsent(
+    ({ undelivered }) => Object.values(undelivered).find((kept) => kept.pageId === pageId)?.called,
+  );
+  if (called === undefined) return <Gone note="This Page is no longer in Loom." />;
+  return (
+    <Gone title={pageTitle({ title: called })} note="This Page was deleted for good.">
+      <UnsentWords pageId={pageId} />
+    </Gone>
+  );
 }
 
 /** The Page, and once its history is open that beside it, or an old Version over it. */
@@ -145,9 +154,8 @@ function Writing({ page }: { page: Page }) {
       aria-busy={copy === null && stopped === null}
       className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10"
     >
-      {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
-      <KeepingTrouble />
       <UnsentWords pageId={page.id} />
+      {stopped && <ReloadNote>{whyStopped[stopped]}</ReloadNote>}
       <InAClosedWorkspace page={page} />
       <PageHeadIcon
         icon={picked ? picked.icon : page.icon}

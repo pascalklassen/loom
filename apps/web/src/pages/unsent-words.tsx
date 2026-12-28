@@ -1,5 +1,5 @@
 // What was typed on this device and couldn't be sent: the words to copy, where the
-// server won't take them any more, and what is wrong with keeping them here.
+// server won't take them any more.
 
 import { wordsToCopy } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
@@ -41,28 +41,3 @@ function remove(entry: string): void {
   const putBack = removeUndelivered(entry);
   toast("Removed from this device", { action: { label: "Undo", onClick: putBack } });
 }
-
-/** Says when what is typed can't be kept on this device, or wasn't. */
-export function KeepingTrouble() {
-  const trouble = useUnsent((state) => state.trouble);
-  const nameOf = useLinkNames();
-  if (!trouble) return null;
-  const { why, unsent } = trouble;
-  const words = wordsToCopy(unsent, nameOf);
-  return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg bg-card p-3">
-      <p className="min-w-0 flex-1 basis-56 text-row">{troubleWords[why]}</p>
-      {words && (
-        <Button variant="outline" onClick={() => copyText(words, "Text")}>
-          Copy the text
-        </Button>
-      )}
-    </div>
-  );
-}
-
-const troubleWords = {
-  full: "This device has no room left to keep what you type. You can go on as soon as Loom is reached again. Copy your last words to be safe.",
-  cleared:
-    "Your browser threw away what Loom had kept on this device. It's kept again now, but copy your last words to be safe.",
-};

@@ -168,6 +168,11 @@ export class Pages {
     return this.#rows(`NOT ${pageInTrash}`).map(fromRow);
   }
 
+  /** What a Page says now. */
+  read(pageId: string): Node {
+    return this.#docOf(this.#row(pageId));
+  }
+
   /** Those in the Trash too: they keep their place among the others. */
   #all(): Page[] {
     return this.#rows("true").map(fromRow);

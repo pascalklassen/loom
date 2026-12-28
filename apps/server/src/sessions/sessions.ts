@@ -33,6 +33,7 @@ import {
   type AgentSession,
   type NamedImage,
 } from "../agents/agent.ts";
+import type { AgentTools } from "../agents/agent-tool.ts";
 import { checkAnswer } from "../agents/waiting-points.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { ReadOnlyDatabaseError } from "../db/database.ts";
@@ -61,6 +62,8 @@ export interface SessionsOptions {
   db: Database;
   projects: Projects;
   adapter: AgentAdapter;
+  /** Loom's own tools for a Session's agent, asked for each time one starts. Default: none. */
+  tools?: (sessionId: string) => AgentTools;
   /** How long an idle Session keeps its agent process. Default 10 minutes. */
   idleCloseMs?: number;
   /** How soon buffered Transcript entries are written. Default 100 ms. */
@@ -138,6 +141,7 @@ export class Sessions {
   readonly #db: Database;
   readonly #projects: Projects;
   readonly #adapter: AgentAdapter;
+  readonly #tools: SessionsOptions["tools"];
   readonly #transcripts: TranscriptStore;
   readonly #idleCloseMs: number;
   readonly #now: () => number;
@@ -150,6 +154,7 @@ export class Sessions {
     this.#db = options.db;
     this.#projects = options.projects;
     this.#adapter = options.adapter;
+    this.#tools = options.tools;
     this.#transcripts = new TranscriptStore(options.db, { flushMs: options.flushMs ?? 100 });
     this.#idleCloseMs = options.idleCloseMs ?? 10 * 60_000;
     this.#now = options.now ?? Date.now;
@@ -515,6 +520,7 @@ export class Sessions {
           permissionMode: row.permission_mode,
           ...(row.model ? { model: row.model } : {}),
           ...(resume ? { resume } : {}),
+          ...(this.#tools ? { tools: this.#tools(id) } : {}),
         },
         (event) => this.#onAgentEvent(id, event),
       );

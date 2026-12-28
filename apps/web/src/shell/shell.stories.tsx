@@ -10,6 +10,7 @@ import { sessionsQuery } from "../chats/sessions-query.ts";
 import { host } from "../host.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
+import { useConnection } from "../rpc/connection.ts";
 import { routeTree } from "../routeTree.gen.ts";
 import { lastPlaceKey } from "./last-place.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -182,6 +183,57 @@ export const InABrowser = meta.story({
   play: async ({ canvas }) => {
     await heading(canvas, "loom-reimagined");
     await expect(canvas.queryByRole("button", { name: "Application menu" })).toBeNull();
+  },
+});
+
+/** The live connection drops. The bar says so after three seconds, and nothing under it moves. */
+async function dropped(canvas: Canvas): Promise<HTMLElement> {
+  const title = await heading(canvas, "loom-reimagined");
+  const code = within(canvas.getByRole("banner")).getByRole("link", { name: "Code" });
+  const before = [title, code].map((each) => each.getBoundingClientRect().toJSON());
+  useConnection.setState({ open: false });
+  const droppedAt = performance.now();
+  const notice = await canvas.findByText(lostWords);
+  await expect(performance.now() - droppedAt).toBeGreaterThan(2_900);
+  await expect(notice.closest("[role=status]")).toBeVisible();
+  await expect([title, code].map((each) => each.getBoundingClientRect().toJSON())).toEqual(before);
+  return notice;
+}
+const lostWords = "Connection lost, trying again…";
+
+/** In a wide window the notice is in the bar, before the page's own buttons. */
+export const TheConnectionLost = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    const notice = await dropped(canvas);
+    const bar = canvas.getByRole("banner").getBoundingClientRect();
+    await expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(bar.bottom);
+  },
+});
+
+/** On a phone the bar has no room: the notice hangs below it. */
+export const TheConnectionLostOnAPhone = meta.story({
+  ...appAt("/projects/loom"),
+  ...onAPhone,
+  play: async ({ canvas }) => {
+    const notice = await dropped(canvas);
+    const bar = canvas.getByRole("banner").getBoundingClientRect();
+    await expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(bar.bottom);
+  },
+});
+
+/** The connection is back: the notice goes. One that is back sooner says nothing. */
+export const TheConnectionBack = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    await dropped(canvas);
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(canvas.queryByText(lostWords)).toBeNull());
+    useConnection.setState({ open: false });
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    useConnection.setState({ open: true });
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    await expect(canvas.queryByText(lostWords)).toBeNull();
   },
 });
 

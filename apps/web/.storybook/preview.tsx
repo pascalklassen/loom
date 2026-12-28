@@ -16,6 +16,7 @@ import { storyImageSource } from "../src/files/image-samples.ts";
 import { seedLive } from "../src/live/live-store.ts";
 import { liveUpdatesSource } from "../src/live/ticks.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
+import { useConnection } from "../src/rpc/connection.ts";
 import { lastPlaceKey } from "../src/shell/last-place.ts";
 import { useNew } from "../src/shell/new-store.ts";
 import { useSidebar } from "../src/shell/sidebar-store.ts";
@@ -46,6 +47,10 @@ export default definePreview({
     // every story file shares, so one left over would show in the next.
     () => {
       useDrafts.setState({ drafts: {} });
+    },
+    // Nor without its connection.
+    () => {
+      useConnection.setState({ open: true });
     },
     // Nor in a sidebar another left hidden, folded or open, nor under its palette or
     // dialog, nor where it was last.

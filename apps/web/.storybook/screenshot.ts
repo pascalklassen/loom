@@ -25,9 +25,9 @@ afterEach(async (context) => {
 
   // The browser draws only what its window shows, so a longer page gets a window
   // as long as it is. (The next story's window is set before it renders.)
-  const { scrollHeight } = document.documentElement;
-  if (scrollHeight > window.innerHeight) {
-    await page.viewport(window.innerWidth, scrollHeight);
+  const { height } = document.body.getBoundingClientRect();
+  if (height > window.innerHeight) {
+    await page.viewport(window.innerWidth, Math.ceil(height));
     await settled();
   }
 
@@ -37,12 +37,13 @@ afterEach(async (context) => {
   await expect
     .element(page.elementLocator(document.body))
     .toMatchScreenshot(`${LOOM_STORY_THEME}/${storyId}`, {
-      screenshotOptions: { style: steadyMonaco },
+      screenshotOptions: { style: steady },
     });
 });
 
 /**
- * Applied to the shot only, for what Monaco draws by chance:
+ * Applied to the shot only, for what is drawn by chance. By dockview, the tab
+ * strip's scrollbar, shown while it scrolls and faded out. By Monaco:
  * - a scrollbar's thumb, shown after layout and faded out on a timer;
  * - the overview ruler beside the scrollbar, a canvas painted a frame after
  *   layout (its border and the cursor's mark), which a shot may come before;
@@ -52,7 +53,8 @@ afterEach(async (context) => {
  *   tokenizer it sometimes never repaints them. The lines, their backgrounds
  *   and change marks are still compared; their token colours aren't.
  */
-const steadyMonaco = `
+const steady = `
+  .dv-scrollable > .dv-scrollbar { visibility: hidden !important; }
   .monaco-scrollable-element > .scrollbar > .slider { visibility: hidden !important; }
   .monaco-editor canvas.decorationsOverviewRuler { visibility: hidden !important; }
   .monaco-editor .cursors-layer > .cursor { visibility: hidden !important; }

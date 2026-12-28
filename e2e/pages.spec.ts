@@ -1,0 +1,51 @@
+// Writing a Page: from New to words that are kept, in two windows at once.
+
+import type { Page } from "@playwright/test";
+import { expect, newProject, openBrowserTab, sidebar, test, topBar, treeRow } from "./fixtures.ts";
+
+const titleOf = (page: Page) => page.getByRole("textbox", { name: "Page title" });
+const textOf = (page: Page) => page.getByRole("textbox", { name: "Text" });
+
+test("a new Page is written in two windows at once, and is there after a reload", async ({
+  app,
+  window,
+}) => {
+  // A Project needs no repository to hold Pages.
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  await expect(dialog).toBeHidden();
+
+  const nav = await sidebar(window);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Page" }).click();
+  await expect(titleOf(window)).toBeFocused();
+  await expect(treeRow(nav, "Untitled")).toBeVisible();
+  // Without a pause: no letter after Enter is lost.
+  await window.keyboard.type("Beds\nBeans by the fence");
+  await expect(textOf(window)).toHaveText("Beans by the fence");
+  await expect(treeRow(nav, "Beds")).toBeVisible();
+
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+    await expect(textOf(tab)).toHaveText("Beans by the fence");
+    // Both in the one line, each at its own end of it.
+    await textOf(tab).focus();
+    await tab.keyboard.press("Home");
+    await Promise.all([
+      tab.keyboard.type("This year: ", { delay: 30 }),
+      window.keyboard.type(", and peas behind", { delay: 30 }),
+    ]);
+    const both = "This year: Beans by the fence, and peas behind";
+    await expect(textOf(window)).toHaveText(both);
+    await expect(textOf(tab)).toHaveText(both);
+
+    await window.reload();
+    await expect(titleOf(window)).toHaveValue("Beds");
+    await expect(textOf(window)).toHaveText(both);
+    await expect(topBar(window)).toContainText("Beds");
+  } finally {
+    await browser.close();
+  }
+});

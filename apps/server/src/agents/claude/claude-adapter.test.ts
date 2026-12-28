@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { ProviderHandle } from "@loom/contract";
-import { AgentStartError, type AgentAdapter, type AgentSession } from "../agent.ts";
+import { AgentStartError, type AgentAdapter, type AgentSession, type OffLimits } from "../agent.ts";
 import { agentSeamSuite, EventLog } from "../testing/seam-suite.ts";
 import { systemProcessTree } from "../../processes/system-process-tree.ts";
 import { claudeAdapter } from "./claude-adapter.ts";
@@ -119,6 +119,61 @@ describe("what Claude Code suggests, allowed for this Session", () => {
 
     const resumed = await open(first.session.handle);
     expect(await resumed.asks("write c.txt three")).toBe(true);
+  });
+});
+
+describe("Loom's own files, which no agent may open", () => {
+  let root: string;
+  let offLimits: OffLimits[];
+  let session: AgentSession | undefined;
+  beforeEach(() => {
+    // Signs a permission rule and a .gitignore pattern read as their own.
+    root = join(mkdtempSync(join(tmpdir(), "loom-own-")), "Loom(x86)[1]{a}");
+    offLimits = [{ folder: root, files: ["loom.db*", "backups/**"] }];
+  });
+  afterEach(async () => {
+    await session?.close();
+    rmSync(dirname(root), { recursive: true, force: true });
+  });
+
+  /** Opens a Session with full access; each message answers whether its tool was refused. */
+  const open = async () => {
+    const adapter = claudeAdapter({
+      executable: fakeClaude,
+      tree: systemProcessTree(),
+      graceMs: 500,
+      offLimits: () => offLimits,
+    });
+    const log = new EventLog();
+    const spec = { cwd: tmpdir(), permissionMode: "full-access" } as const;
+    const opened = await adapter.start(spec, log.emit);
+    session = opened;
+    return async (message: string) => {
+      const mark = log.events.length;
+      await opened.send(message);
+      const result = await log.until("tool-result", () => true, mark);
+      await log.until("turn-ended", () => true, mark);
+      return result.isError;
+    };
+  };
+
+  test("its file tools and the commands it recognises are refused them, whatever the mode", async () => {
+    const refused = await open();
+    expect(await refused(`write ${join(root, "loom.db")} x`)).toBe(true);
+    expect(await refused(`write ${join(root, "loom.db-wal")} x`)).toBe(true);
+    expect(await refused(`shell cat ${join(root, "backups", "loom-1.db")}`)).toBe(true);
+    expect(await refused(`write ${join(root, "notes.txt")} x`)).toBe(false);
+    expect(await refused(`shell cat ${join(root, "notes.txt")}`)).toBe(false);
+  });
+
+  test("a folder picked while the Session runs is closed to it from the next message on", async () => {
+    const refused = await open();
+    const copy = join(root, "picked", "loom-1.db");
+    expect(await refused(`shell cat ${copy}`)).toBe(false);
+    offLimits = [...offLimits, { folder: dirname(copy), files: ["loom-*.db"] }];
+    expect(await refused(`shell cat ${copy}`)).toBe(true);
+    expect(await refused(`write ${join(root, "loom.db")} x`)).toBe(true);
+    expect(await refused(`write ${join(root, "picked", "other.db")} x`)).toBe(false);
   });
 });
 

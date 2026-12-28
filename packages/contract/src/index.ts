@@ -1,8 +1,10 @@
+import { backupContract } from "./backup.ts";
 import { deviceContract } from "./device.ts";
 import { doctorContract } from "./doctor.ts";
 import { filesContract } from "./files.ts";
 import { gitContract } from "./git.ts";
 import { layoutContract } from "./layout.ts";
+import { pageContract } from "./page.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
@@ -16,11 +18,13 @@ export const contractVersion = 0;
 /** Every procedure the server offers. */
 export const contract = defineContract({
   system,
+  backup: backupContract,
   doctor: doctorContract,
   device: deviceContract,
   files: filesContract,
   git: gitContract,
   layout: layoutContract,
+  page: pageContract,
   presence: presenceContract,
   project: projectContract,
   session: sessionContract,
@@ -30,6 +34,7 @@ export const contract = defineContract({
 export type Contract = typeof contract;
 
 export * from "./agent.ts";
+export * from "./backup.ts";
 export * from "./branch-name.ts";
 export * from "./device.ts";
 export * from "./doctor.ts";
@@ -40,6 +45,7 @@ export * from "./git-status.ts";
 export * from "./layout.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
+export * from "./page.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";

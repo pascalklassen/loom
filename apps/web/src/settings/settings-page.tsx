@@ -1,5 +1,6 @@
 // Settings, a page in sections. A Project's own settings are on its page.
 
+import { BackupsSection } from "../backups/backups-section.tsx";
 import { DoctorSection } from "../doctor/doctor-section.tsx";
 import { Page } from "../shell/page.tsx";
 import { AppearanceSection } from "./appearance-section.tsx";
@@ -21,6 +22,7 @@ export function SettingsPage() {
           <AppearanceSection />
           <KeyboardSection />
           <WorktreesSection />
+          <BackupsSection />
           <DevicesSection />
           <RemoteAccessSection />
           <DoctorSection />

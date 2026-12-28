@@ -7,7 +7,7 @@ import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
 import { Toaster } from "@loom/ui/components/sonner";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { useInboxCount } from "../backups/backups-query.ts";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { CommandPalette } from "../palette/command-palette.tsx";
 import { usePaletteStore } from "../palette/palette-store.ts";
@@ -73,7 +73,9 @@ export function Shell({ children }: { children: ReactNode }) {
 function useDrawerMakesWay(): void {
   const router = useRouter();
   const searching = usePaletteStore((state) => state.open);
-  const making = useNew((state) => state.addingProject || state.workspaceIn !== null);
+  const making = useNew(
+    (state) => state.addingProject || state.workspaceIn !== null || state.repositoryFor !== null,
+  );
   const covered = searching || making;
   useEffect(
     () => router.subscribe("onBeforeNavigate", () => useSidebar.getState().setDrawer(false)),
@@ -84,9 +86,9 @@ function useDrawerMakesWay(): void {
   }, [covered]);
 }
 
-/** Says a change of how many Sessions wait to a screen reader, not the count it starts with. */
+/** Says a change of how much waits in the Inbox to a screen reader, not the count it starts with. */
 function WaitingAnnouncement() {
-  const count = useNeedsYouCount();
+  const count = useInboxCount();
   const [heard, setHeard] = useState(count);
   const [announcement, setAnnouncement] = useState("");
   if (count !== heard) {

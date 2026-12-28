@@ -1,0 +1,347 @@
+// Loom's backups: once a day when something changed, before an update that
+// changes the database, before going back to one, and when the person asks.
+// Each goes beside the database and into the folder the person picked.
+// Settings and the Inbox follow `live`. Decided in docs/adr/0008-pages-live-in-looms-database.md.
+
+import { stat } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+import type { BackupFile, BackupStatus, KeptBackup } from "@loom/contract";
+import type { Clock } from "../clock.ts";
+import { copyDatabase, needsMigration, type Database } from "../db/database.ts";
+import { databaseFile, loomMigrations } from "../db/stores.ts";
+import { LiveStream } from "../live-stream.ts";
+import { isInsideOrSame } from "../paths.ts";
+import { BackupError, inWords, isDamage } from "./backup-error.ts";
+import { madeAtOf, readBackupSizes } from "./backup-files.ts";
+import { BackupStore, noFolder } from "./backup-store.ts";
+import {
+  putInPlace,
+  removeStaged,
+  stageBackup,
+  type Present,
+  type StagedRestore,
+} from "./restore.ts";
+import { dayOf, daysBetween } from "./retention.ts";
+
+/** The database is older than this Loom, and couldn't be backed up before changing it. */
+export class UpdateStoppedError extends Error {
+  override name = "UpdateStoppedError";
+}
+
+/** How often to look whether a backup or its copy is due. */
+const lookEveryMs = 5 * 60_000;
+/** From so many days on without a second copy, the Inbox says so. */
+const lateAfterDays = 7;
+/** A copy to a drive that hangs doesn't keep Loom from closing. */
+const closingMs = 5_000;
+
+/**
+ * Backs the database in `dataDir` up when this Loom is about to migrate it.
+ * Throws `UpdateStoppedError` when that fails; the database is as it was then.
+ */
+export async function backUpBeforeUpdate(dataDir: string, clock: Clock): Promise<void> {
+  const path = join(dataDir, databaseFile);
+  if (!needsMigration({ path, migrations: loomMigrations() })) return;
+  try {
+    const store = await BackupStore.open(dataDir);
+    await store.add(clock.now(), (to) => copyDatabase(path, to));
+  } catch (error) {
+    throw new UpdateStoppedError(
+      `This version of Loom has to change its database, and couldn't back it up first. ${inWords(error)} ` +
+        "Nothing was changed. Loom tries again when you start it.",
+      { cause: error },
+    );
+  }
+}
+
+/** What a client may ask about backups, with a database that opens or without (recovery.ts). */
+export interface BackupDesk {
+  readonly live: LiveStream<BackupStatus, BackupStatus>;
+  make(): Promise<BackupStatus>;
+  pickFolder(folder: string): Promise<BackupStatus>;
+  list(): Promise<{ backups: KeptBackup[]; problem: string | null }>;
+  restore(wanted: { name: string; folder?: string | undefined }): Promise<BackupStatus>;
+  dismissRestored(): Promise<BackupStatus>;
+  startEmpty(): Promise<BackupStatus>;
+}
+
+/**
+ * Ends all that uses the database, runs `step`, and starts Loom again, within
+ * the same process. Returns at once. When `step` fails, Loom starts as it was
+ * and says why.
+ */
+export type Restart = (step: () => Promise<void>) => void;
+
+export interface BackupsOptions {
+  db: Database;
+  dataDir: string;
+  clock: Clock;
+  /** What a restore leaves as it is today. */
+  present: Omit<Present, "signIns">;
+  /** In a sentence, why Loom can't be stopped right now, or null. */
+  cannotStop: () => string | null;
+  restart: Restart;
+  /** Why the restore Loom was just stopped for didn't happen. */
+  restoreFailure: string | null;
+}
+
+export class Backups implements BackupDesk {
+  readonly live: LiveStream<BackupStatus, BackupStatus>;
+  readonly #db: Database;
+  readonly #dataDir: string;
+  readonly #clock: Clock;
+  readonly #store: BackupStore;
+  readonly #options: BackupsOptions;
+  #doing: BackupStatus["doing"] = null;
+  #failure: string | null = null;
+  #copyProblem: string | null = null;
+  /** `Database.writes` when the last backup was made or found unnecessary. */
+  #writesSeen = -1;
+  /** What runs now, then what waits for it. */
+  #queue: Promise<void> = Promise.resolve();
+  #stopLooking: (() => void) | null = null;
+  /** From the moment a restore is asked for, so that no second one is. */
+  #restoring = false;
+
+  private constructor(options: BackupsOptions, store: BackupStore) {
+    this.#options = options;
+    this.#db = options.db;
+    this.#dataDir = options.dataDir;
+    this.#clock = options.clock;
+    this.#store = store;
+    this.live = new LiveStream({ snapshot: () => this.status() });
+  }
+
+  static async open(options: BackupsOptions): Promise<Backups> {
+    return new Backups(options, await BackupStore.open(options.dataDir));
+  }
+
+  /** Looks now whether something is due, and every few minutes from then on. */
+  start(): void {
+    const look = () => this.#inTurn(() => this.#look());
+    this.#stopLooking = this.#clock.every(lookEveryMs, look);
+    void look();
+  }
+
+  status(): BackupStatus {
+    const { folder, copiedAt } = this.#store.state;
+    return {
+      doing: this.#doing,
+      madeAt: this.#store.backups[0]?.madeAt ?? null,
+      failure: this.#failure,
+      secondCopy: folder
+        ? { folder, copiedAt, problem: this.#copyProblem, lateDays: this.#lateDays() }
+        : null,
+      trouble: null,
+      restoredAt: this.#store.state.restoredAt,
+      restored: this.#store.state.restored,
+      restoreFailure: this.#options.restoreFailure,
+    };
+  }
+
+  /** The folder the person picked for the second copy. */
+  get folder(): string | null {
+    return this.#store.state.folder;
+  }
+
+  /** Makes a backup and its second copy. The status says whether that worked. */
+  async make(): Promise<BackupStatus> {
+    await this.#inTurn(async () => {
+      await this.#make();
+      await this.#copy();
+    });
+    return this.status();
+  }
+
+  async pickFolder(input: string): Promise<BackupStatus> {
+    const folder = await folderAt(input);
+    if (isInsideOrSame(this.#dataDir, folder)) {
+      throw new BackupError("invalid", "That is Loom's own folder. Pick one on another disk.");
+    }
+    await this.#inTurn(async () => {
+      await this.#store.pickFolder(folder, this.#clock.now());
+      this.#copyProblem = null;
+      if (this.#store.backups.length === 0) await this.#make();
+      await this.#copy();
+    });
+    return this.status();
+  }
+
+  list(): Promise<{ backups: KeptBackup[]; problem: string | null }> {
+    return this.#store.list();
+  }
+
+  /** Backs up the present, then goes back to a backup; Loom restarts for it. */
+  async restore(wanted: { name: string; folder?: string | undefined }): Promise<BackupStatus> {
+    if (this.#restoring)
+      throw new BackupError("conflict", "Loom is already going back to a backup.");
+    this.#restoring = true;
+    try {
+      this.#requireStoppable();
+      const paths = await pathsWanted(this.#store, wanted);
+      let staged: StagedRestore | null = null;
+      let damaged = false;
+      await this.#inTurn(async () => {
+        const present = { ...this.#options.present, signIns: this.#db };
+        // First: the new backup may cost an old one, and that could be this one.
+        staged = await stageBackup(this.#dataDir, paths, present, this.#clock.now());
+        const error = await this.#make({ onlyIfChanged: true });
+        damaged = isDamage(error);
+        if (error && !damaged) {
+          throw new BackupError(
+            "conflict",
+            `Loom couldn't back up the present first, so it changed nothing. ${inWords(error)}`,
+          );
+        }
+      });
+      this.#requireStoppable();
+      this.#stopLooking?.();
+      this.#now("restoring");
+      this.#options.restart(() =>
+        finishRestore(this.#dataDir, this.#clock, staged!, { name: wanted.name, keepOld: damaged }),
+      );
+    } catch (error) {
+      this.#restoring = false;
+      await removeStaged(this.#dataDir);
+      throw error;
+    }
+    return this.status();
+  }
+
+  async dismissRestored(): Promise<BackupStatus> {
+    await this.#store.forgetRestored();
+    this.live.publish(this.status());
+    return this.status();
+  }
+
+  startEmpty(): Promise<BackupStatus> {
+    return Promise.reject(new BackupError("conflict", "Loom's database is fine."));
+  }
+
+  #requireStoppable(): void {
+    const why = this.#options.cannotStop();
+    if (why) throw new BackupError("conflict", `${why} Restore the backup once that is done.`);
+  }
+
+  /** Stops looking, and lets what runs come to its end. */
+  async close(): Promise<void> {
+    this.#stopLooking?.();
+    let timer: NodeJS.Timeout | undefined;
+    const enough = new Promise<void>((done) => (timer = setTimeout(done, closingMs)));
+    await Promise.race([this.#queue, enough]);
+    clearTimeout(timer);
+    this.#store.close();
+  }
+
+  async #look(): Promise<void> {
+    const today = dayOf(this.#clock.now());
+    const madeToday = this.#store.backups.some(({ madeAt }) => dayOf(madeAt) === today);
+    if (!madeToday && this.#db.writes !== this.#writesSeen) {
+      await this.#make({ onlyIfChanged: true });
+    }
+    await this.#copy();
+  }
+
+  /** Makes one, and returns why that failed, or null. */
+  async #make(options: { onlyIfChanged?: boolean } = {}): Promise<unknown> {
+    const writes = this.#db.writes;
+    let failed: unknown = null;
+    this.#now("making");
+    try {
+      await this.#store.add(this.#clock.now(), (path) => this.#db.copyTo(path), options);
+      this.#writesSeen = writes;
+      this.#failure = null;
+    } catch (error) {
+      console.error("[backups] A backup failed:", error);
+      this.#failure = inWords(error);
+      failed = error;
+    }
+    this.#now(null);
+    return failed;
+  }
+
+  /** Sees to it that the picked folder has the newest backup. */
+  async #copy(): Promise<void> {
+    if (!this.folder) return;
+    const now = this.#clock.now();
+    try {
+      if (await this.#store.copyIsDue()) {
+        this.#now("copying");
+        await this.#store.copyNewest(now);
+      }
+      // Without a new backup, the folder goes without one too.
+      if (!this.#failure) await this.#store.copyIsGood(now);
+      this.#copyProblem = this.#failure && `Loom couldn't make a new backup. ${this.#failure}`;
+    } catch (error) {
+      console.error(`[backups] No copy in ${this.folder}:`, error);
+      this.#copyProblem = noFolder(error);
+    }
+    this.#now(null);
+  }
+
+  #lateDays(): number | null {
+    if (!this.#copyProblem) return null;
+    const days = daysBetween(this.#store.state.goodAt, this.#clock.now());
+    return days >= lateAfterDays ? days : null;
+  }
+
+  #now(doing: BackupStatus["doing"]): void {
+    if (this.#doing === "restoring") return;
+    this.#doing = doing;
+    this.live.publish(this.status());
+  }
+
+  /** Runs `task` after what was asked for before it. */
+  #inTurn(task: () => Promise<void>): Promise<void> {
+    const run = this.#queue.then(task);
+    this.#queue = run.catch((error: unknown) => console.error("[backups]", error));
+    return run;
+  }
+}
+
+/** The folder at a path the person gave. Refuses one that isn't there. */
+async function folderAt(input: string): Promise<string> {
+  if (!isAbsolute(input)) {
+    throw new BackupError("invalid", `Give the full path to the folder, not ${input}`);
+  }
+  const folder = resolve(input);
+  const info = await stat(folder).catch(() => null);
+  if (!info?.isDirectory()) throw new BackupError("invalid", `There's no folder at ${folder}`);
+  return folder;
+}
+
+/** The backups in any folder, newest first. */
+export async function lookForBackups(
+  input: string,
+): Promise<{ folder: string; backups: BackupFile[] }> {
+  const folder = await folderAt(input);
+  try {
+    return { folder, backups: await readBackupSizes(folder) };
+  } catch (error) {
+    throw new BackupError("invalid", `Loom can't look into ${folder}. ${inWords(error)}`);
+  }
+}
+
+/** Where the backup the person wants may lie; the first that opens is taken. */
+export async function pathsWanted(
+  store: BackupStore,
+  { name, folder }: { name: string; folder?: string | undefined },
+): Promise<string[]> {
+  const { backups } = folder === undefined ? await store.list() : await lookForBackups(folder);
+  // Only what a list named: a name is no path.
+  if (!backups.some((backup) => backup.name === name)) return [];
+  return folder === undefined ? store.pathsOf(name) : [join(resolve(folder), name)];
+}
+
+/** The last of a restore, with nothing open: the database changes places, and what came of it is noted. */
+export async function finishRestore(
+  dataDir: string,
+  clock: Clock,
+  staged: StagedRestore,
+  { name, keepOld }: { name: string; keepOld: boolean },
+): Promise<void> {
+  const now = clock.now();
+  const damagedFile = await putInPlace(dataDir, keepOld ? new Date(now) : null);
+  const store = await BackupStore.open(dataDir);
+  await store.noteRestored({ madeAt: madeAtOf(name) ?? now, ...staged, damagedFile }, now);
+}

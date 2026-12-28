@@ -6,7 +6,13 @@
 // Ctrl+Enter creates from anywhere in it; what is filled in stays per Project
 // until a Create succeeds.
 
-import { branchNameFor, freeBranchName, workspaceTitle, type Workspace } from "@loom/contract";
+import {
+  branchNameFor,
+  freeBranchName,
+  hasRepository,
+  workspaceTitle,
+  type Workspace,
+} from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import {
@@ -80,7 +86,7 @@ export function NewWorkspaceDialog({
   projectId: string | null;
   onProjectChange: (projectId: string) => void;
   onClose: () => void;
-  /** Opens Add a Project. */
+  /** Opens New Project. */
   onAddProject: () => void;
 }) {
   return (
@@ -274,7 +280,8 @@ function NewWorkspaceForm({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                {projects.map((each) => (
+                {/* A Workspace is a change in a repository. */}
+                {projects.filter(hasRepository).map((each) => (
                   <DropdownMenuItem key={each.id} onSelect={() => onProjectChange(each.id)}>
                     <ProjectMark project={each} />
                     {each.name}
@@ -283,7 +290,7 @@ function NewWorkspaceForm({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onAddProject}>
                   <FolderPlus />
-                  Add a Project…
+                  New Project…
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -291,8 +298,8 @@ function NewWorkspaceForm({
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label="Add a Project"
-              title="Add a Project"
+              aria-label="New Project"
+              title="New Project"
               onClick={onAddProject}
             >
               <FolderPlus />

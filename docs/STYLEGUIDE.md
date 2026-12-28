@@ -25,8 +25,8 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, and nothing else |
-| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card |
-| Working | `working` | a Session at work |
+| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late |
+| Working | `working` | a Session at work; for two seconds, a block of a Page that was just changed elsewhere |
 | Ready | `ready` | a Workspace whose Check passed and that can Land |
 | Healthy | `ok` | a check that passed; never git status |
 | Destructive | `destructive` | actions that can't be undone, and errors; git status `!`, removed lines' count |
@@ -76,10 +76,10 @@ body is 14 px.
 
 | Step | For |
 |---|---|
-| `text-page-title` | a page's own title (a Project, the Inbox, Settings), a document's title |
-| `text-section` | a document's sections |
-| `text-workspace-title` | a Workspace's title over its own page |
-| `text-document` | a document's text: a Markdown file |
+| `text-page-title` | a page's own title (a Project, a Page, the Inbox, Settings), a document's title |
+| `text-section` | a document's sections, a Page's middle headings |
+| `text-workspace-title` | a Workspace's title over its own page, a Page's small headings |
+| `text-document` | a document's text: a Page, a Markdown file |
 | `text-chat` | a chat's text, the person's messages and the composer |
 | `text-row` | body: rows in the sidebar and in Changes, the way in the top bar, menus, dialogs, buttons |
 | `text-xs` | a list's title on Home or a Project's page (`PageSection`), tab labels, a file's or a diff's header and its buttons |
@@ -216,12 +216,16 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - What Loom can't work without, such as Claude Code, shows over the page Loom
   opens on, with its fix, only while it is missing. The rest of what Doctor
   checks is in Settings.
+- Only a Loom without a database, or going back to a backup, has no frame: one
+  page fills the window and says what is wrong or what happens
+  (`backups/restore-pages.tsx`).
 - A page starts with one `h1`, its name. `Page` (`apps/web/src/shell/page.tsx`)
   gives it the column and the title, and a Project's mark over it. Home alone
   greets the person instead.
 - What a page lists stands in a `PageSection` as `PageRows`: one line each with
   an icon, the name, how it is doing and its age, the whole row a link. A
-  section with nothing in it isn't shown. Cards are for Home's recent things.
+  section with nothing in it isn't shown, but for a Project's Pages, where the
+  way to a first one is. Cards are for Home's recent things.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - Tabs, groups and drags are for Code alone. A tab is a soft pill, filled while
@@ -271,8 +275,9 @@ status on top. Its further chats are pages of their own, without the bar.
 
 - What it changed so far is a bar on its message box (`ChangeBar`), in the
   sidebar's tone: the files with their counts, the Check, and Land. It opens
-  upwards, to the files or to what the Check printed, and isn't there while
-  nothing has changed. A Check that failed opens it by itself, once.
+  upwards, to the files or to what the Check printed. A Check that failed opens
+  it by itself, once. While nothing has changed, the bar is there only for a
+  Check that runs, failed or was stopped, and has no Land.
 - Land is outlined, and filled once the Workspace is ready to land. While it
   waits, the bar says in words for what.
 - What keeps the Workspace from its work is a card at the top of the chat
@@ -280,6 +285,23 @@ status on top. Its further chats are pages of their own, without the bar.
 - Closing is in "…" at the top bar's end, and asks first. Landing and closing
   are dialogs of the page: ask for one from anywhere with `askForDialog`.
 - Once it is over, a note on how it ended takes the message box's place.
+
+## A Page
+
+`apps/web/src/pages`: its title and its text, both typed where they stand, with
+no Save button and nothing that says "saved".
+
+- The text is 16 px at 1.6 in a column of 43rem, with 3.5rem beside it for what
+  appears next to a block; a phone keeps 1rem.
+- The editor draws the blocks, so their look is in one sheet,
+  `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
+  look there.
+- A title or a text without words says so in secondary text: "Untitled", "Write
+  something". Everywhere else a Page without a title is "Untitled" (`pageTitle`).
+- The caret says where the person is; the title and the text take no focus ring.
+- A block changed elsewhere is tinted at once and fades after about two seconds.
+  The caret and what the person sees around it stay where they are.
+- When a copy can't go on, a note over the title says why and offers Reload.
 
 ## Keyboard
 

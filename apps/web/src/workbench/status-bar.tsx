@@ -95,5 +95,5 @@ function useBranch(place: WorkbenchPlace): string | undefined {
   const workspace = useWorkspace(place.workspaceId ?? "");
   const project = useProjects()?.find((candidate) => candidate.id === place.projectId);
   if (place.workspaceId) return workspace?.worktree?.branch;
-  return project?.baseBranch;
+  return project?.baseBranch ?? undefined;
 }

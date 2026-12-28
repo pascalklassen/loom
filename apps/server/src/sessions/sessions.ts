@@ -255,6 +255,8 @@ export class Sessions {
     if (!this.#projects.get(input.projectId)) {
       throw new SessionError("not-found", `There's no Project ${input.projectId}`);
     }
+    // Its agent works in the repository's folder, or in a Worktree of it.
+    this.#projects.withRepository(input.projectId);
     const now = this.#now();
     const id = randomUUID();
     this.#db.write((tx) =>
@@ -480,7 +482,7 @@ export class Sessions {
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(
         {
-          cwd: row.cwd ?? project.path,
+          cwd: row.cwd ?? this.#projects.withRepository(project.id).path,
           permissionMode: row.permission_mode,
           ...(row.model ? { model: row.model } : {}),
           ...(resume ? { resume } : {}),

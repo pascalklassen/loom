@@ -62,7 +62,11 @@ export async function projects({ client }: Connection, out: Output): Promise<voi
   out.write(
     table([
       ["ID", "BASE", "PATH"],
-      ...list.map((project) => [project.id, project.baseBranch, project.path]),
+      ...list.map((project) => [
+        project.id,
+        project.baseBranch ?? "-",
+        project.path ?? "no repository",
+      ]),
     ]),
   );
 }

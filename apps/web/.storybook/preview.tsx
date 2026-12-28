@@ -18,6 +18,8 @@ import { useCodeSearches } from "../src/files/code-search-store.ts";
 import { useDrafts } from "../src/files/drafts.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
+import { PageServerContext } from "../src/pages/page-server.ts";
+import { SamplePageServers } from "../src/pages/page-samples.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { useConnection } from "../src/rpc/connection.ts";
 import { useNew } from "../src/shell/new-store.ts";
@@ -42,8 +44,15 @@ const startingTheme = typeof LOOM_STORY_THEME === "undefined" ? "light" : LOOM_S
 
 export default definePreview({
   addons: [addonA11y(), addonDocs(), addonThemes()],
-  // A fresh, seeded cache and transcript store per story, so no story talks to a server.
-  loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
+  // A fresh, seeded cache, transcript store and server of Pages per story, so no story talks to
+  // Loom's server.
+  loaders: [
+    async () => ({
+      queryClient: storyQueryClient(),
+      transcripts: sampleTranscripts(),
+      pageServers: new SamplePageServers(),
+    }),
+  ],
   beforeEach: [
     startClock,
     drawAsItsScreen,
@@ -67,7 +76,7 @@ export default definePreview({
       useSidebar.setState({ hidden: false, unfolded: {}, drawer: false });
       useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
       usePaletteStore.setState({ open: false });
-      useNew.setState({ addingProject: false, workspaceIn: null });
+      useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });
@@ -79,7 +88,9 @@ export default definePreview({
         <TranscriptStoreContext value={loaded.transcripts}>
           {/* Images come from bundled samples, never from the server's image route. */}
           <ImageSourceContext value={storyImageSource}>
-            <Story />
+            <PageServerContext value={loaded.pageServers.of}>
+              <Story />
+            </PageServerContext>
           </ImageSourceContext>
         </TranscriptStoreContext>
       </QueryClientProvider>

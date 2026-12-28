@@ -4,6 +4,7 @@
 
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";
+import { keepFocusTaken } from "@loom/ui/lib/focus";
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 
@@ -44,6 +45,7 @@ function ContextMenuRadioGroup({
 
 function ContextMenuContent({
   className,
+  onCloseAutoFocus = keepFocusTaken,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
@@ -52,6 +54,7 @@ function ContextMenuContent({
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
+        onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
           "z-50 max-h-(--radix-context-menu-content-available-height) min-w-36 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,

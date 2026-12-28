@@ -35,7 +35,7 @@ beforeEach(async () => {
   projects = new Projects(stores.db);
   const repo = await makeRepo("shop");
   repoDir = dirname(repo);
-  projectId = (await projects.add(repo)).id;
+  projectId = (await projects.add({ path: repo })).id;
   sessions = new Sessions({
     db: stores.db,
     projects,

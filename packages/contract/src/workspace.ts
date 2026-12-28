@@ -110,6 +110,8 @@ export const workspace = z.object({
    * thread starts, then the newest. Null until the first starts.
    */
   sessionId: sessionId.nullable(),
+  /** Set while it has a first message that no Session has got yet: one starts on it once setup is done. */
+  firstMessageWaits: z.literal(true).optional(),
   /** What a chat started in it may do without asking, and its model, unless it picks its own. */
   permissionMode: permissionMode.optional(),
   model: z.string().min(1).optional(),

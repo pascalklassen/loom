@@ -73,7 +73,7 @@ export const ClosedWorkspaces = meta.story({
   },
 });
 
-/** A new one: the message box, and the way to a first Workspace. */
+/** A new one: the message box, and the ways to a first Workspace and a first Page. */
 export const New = meta.story({
   ...appAt("/projects/dotfiles"),
   // What New Workspace asks the server for as it opens.
@@ -91,9 +91,10 @@ export const New = meta.story({
   }),
   play: async ({ canvas, userEvent }) => {
     const main = within(await canvas.findByRole("main"));
-    await expect(await main.findByText(/^Nothing here yet/)).toBeVisible();
+    await expect(await main.findByText(/^No chats yet/)).toBeVisible();
     await expect(main.queryByRole("list")).toBeNull();
     await expect(main.getByRole("form", { name: "Start a Chat" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "New Page" })).toBeVisible();
     const start = main.getByRole("button", { name: "New Workspace" });
     await userEvent.click(start);
     const dialog = await within(document.body).findByRole("dialog", { name: "New Workspace" });
@@ -114,6 +115,11 @@ export const ItsMenu = meta.story({
       "Project settings",
       "Remove from Loom",
     ]);
+    // A line sets sections apart, so none stands over the first.
+    await expect(menu.getAllByRole("separator")).toHaveLength(1);
+    await expect(menu.getByRole("menuitem", { name: "Project settings" })).toBe(
+      menu.getByRole("separator").previousElementSibling,
+    );
   },
 });
 

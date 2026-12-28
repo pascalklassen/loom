@@ -22,7 +22,7 @@ import {
 import type { NamedImage } from "../agents/agent.ts";
 import { writeFileAtomic } from "../atomic-file.ts";
 import { runGitIn } from "../git/git-runner.ts";
-import { ProjectError, type Projects } from "../projects/projects.ts";
+import type { Projects } from "../projects/projects.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
 import { insideCheckout, newFileIn } from "./checkout-path.ts";
@@ -34,7 +34,7 @@ const git = (cwd: string, args: string[]) => runGitIn(cwd, args);
 const sniffBytes = 8000;
 
 export interface CheckoutFilesOptions {
-  projects: Pick<Projects, "get">;
+  projects: Pick<Projects, "withRepository">;
   workspaces: Pick<Workspaces, "worktreePath" | "savablePath">;
 }
 
@@ -154,9 +154,7 @@ export class CheckoutFiles {
   /** The checkout's folder; a Workspace's only while the lifecycle lets its files be read. */
   #root(checkout: CheckoutRef): string {
     if ("workspaceId" in checkout) return this.#workspaces.worktreePath(checkout.workspaceId);
-    const project = this.#projects.get(checkout.projectId);
-    if (!project) throw new ProjectError("not-found", `There's no project ${checkout.projectId}`);
-    return project.path;
+    return this.#projects.withRepository(checkout.projectId).path;
   }
 }
 

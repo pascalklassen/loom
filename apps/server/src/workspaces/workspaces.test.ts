@@ -38,7 +38,7 @@ beforeEach(async () => {
   projects = new Projects(stores.db);
   repo = await makeRepo("shop");
   repoDir = dirname(repo);
-  projectId = (await projects.add(repo)).id;
+  projectId = (await projects.add({ path: repo })).id;
   sessions = new Sessions({
     db: stores.db,
     projects,
@@ -249,10 +249,16 @@ test("a failed setup holds the Workspace until the person retries or starts anyw
   const failed = await until(created.id, "setup-failed");
   expect(failed).toMatchObject({ lastError: "Setup failed with exit code 4.", sessionId: null });
   expect(failed.setup).toMatchObject({ state: "failed", exitCode: 4 });
+  // Its first message waits until setup is done; one made without a message has none.
+  expect(failed.firstMessageWaits).toBe(true);
+  const byHand = workspaces.create({ projectId, name: "By hand" });
+  expect((await until(byHand.id, "setup-failed")).firstMessageWaits).toBeUndefined();
 
   projects.update({ id: projectId, setupCommand: "echo fixed" });
   workspaces.retrySetup(created.id);
-  expect((await until(created.id, "open")).setup).toMatchObject({ state: "passed" });
+  const started = await until(created.id, "open");
+  expect(started.setup).toMatchObject({ state: "passed" });
+  expect(started.firstMessageWaits).toBeUndefined();
 
   projects.update({ id: projectId, setupCommand: "exit 1" });
   const second = workspaces.create({ projectId, text: "another" });

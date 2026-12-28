@@ -39,7 +39,7 @@ function Landed({
 }) {
   return (
     <p>
-      Landed on {base} as{" "}
+      Landed on <span className="font-mono text-code">{base}</span> as{" "}
       <span className="font-mono text-code text-foreground">{landing.commit.slice(0, 7)}</span>
       {landing.prUrl && (
         <>

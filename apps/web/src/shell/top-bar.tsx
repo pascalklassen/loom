@@ -12,7 +12,7 @@ import { Link, useCanGoBack, useRouter, useSearch } from "@tanstack/react-router
 import { ArrowLeft, ArrowRight, CloudOff, Menu, PanelLeft, Star } from "lucide-react";
 import { createContext, Fragment, use, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { useInboxCount } from "../backups/backups-query.ts";
 import { host } from "../host.ts";
 import { useConnection } from "../rpc/connection.ts";
 import type { CodeSearch } from "../search.ts";
@@ -121,7 +121,7 @@ function FavouriteStar() {
 
 /** While the sidebar is away, a dot says that the Inbox, which is in it, holds something. */
 function SidebarToggle({ shown, toggle }: { shown: boolean; toggle: () => void }) {
-  const waiting = useNeedsYouCount() ?? 0;
+  const waiting = useInboxCount() ?? 0;
   const tells = !shown && waiting > 0;
   return (
     <span className="relative flex">

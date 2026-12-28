@@ -222,8 +222,14 @@ export const WhileClaudeWorks = meta.story({
     await expect(chat.getByRole("heading", { level: 2 })).toHaveTextContent(workingChat.title);
     await expect(await chat.findByRole("log", { name: "Transcript" })).toBeVisible();
     await expect(chat.getByRole("button", { name: "Stop" })).toBeEnabled();
-    // The file is on the message box, so a message can go out after the turn.
+    // The file on the message box is no message yet: Send comes with the words.
+    await expect(chat.getByRole("list", { name: "Context" })).toHaveTextContent("app.ts");
+    await expect(chat.queryByRole("button", { name: "Send" })).toBeNull();
+    const words = chat.getByRole("textbox", { name: "Message" });
+    await userEvent.type(words, "Shorten it");
     await expect(chat.getByRole("button", { name: "Send" })).toBeEnabled();
+    await userEvent.clear(words);
+    await expect(chat.queryByRole("button", { name: "Send" })).toBeNull();
   },
 });
 

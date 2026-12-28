@@ -19,6 +19,11 @@ export interface SpawnedServer {
   dataDir: string;
   /** Asks the server for a login code, as Electron main does. */
   loginCode(): Promise<string>;
+  /**
+   * Moves the clock of a server started with `clock` (see clock.ts). Resolves
+   * once what fell due by then is done, such as the daily backup.
+   */
+  setClock(at: Date): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -26,16 +31,20 @@ const entry = fileURLToPath(new URL("../main.ts", import.meta.url));
 
 /**
  * Starts the server with a new, empty data folder unless `dataDir` names one.
- * `stop()` deletes a folder it made.
+ * `stop()` deletes a folder it made. With `clock`, the server's time starts
+ * there and what it does on a schedule waits for `setClock`. `env` adds to the
+ * test's own environment.
  */
 export async function spawnServer(
   args: string[] = [],
-  options: { dataDir?: string } = {},
+  options: { dataDir?: string; clock?: Date; env?: Record<string, string> } = {},
 ): Promise<SpawnedServer> {
   const ownsDataDir = options.dataDir === undefined;
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "loom-server-"));
-  const child = fork(entry, ["--port", "0", "--data-dir", dataDir, ...args], {
+  const clock = options.clock ? ["--clock", options.clock.toISOString()] : [];
+  const child = fork(entry, ["--port", "0", "--data-dir", dataDir, ...clock, ...args], {
     stdio: ["ignore", "pipe", "pipe", "ipc"],
+    env: { ...process.env, ...options.env },
   });
   let stderr = "";
   child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
@@ -89,6 +98,14 @@ ${stderr.slice(-4_000)}`);
         if (!next.done && next.value.type === "login-code" && next.value.requestId === requestId) {
           return next.value.code;
         }
+      }
+    },
+    async setClock(at) {
+      const requestId = String((requests += 1));
+      child.send({ type: "clock", requestId, at: at.getTime() });
+      for (;;) {
+        const next = await messages.next();
+        if (!next.done && next.value.type === "clock" && next.value.requestId === requestId) return;
       }
     },
     async stop() {

@@ -10,9 +10,9 @@
 //   that meets a newer file keeps writing rows to it while it knows the
 //   floor, and opens it read-only once it doesn't.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import { backup, DatabaseSync, type SQLInputValue } from "node:sqlite";
 
 export interface Migration {
   /** 1, 2, 3, … with no gaps. It becomes `user_version`. */
@@ -71,6 +71,7 @@ export class Database {
   /** The schema version in the file, which may be above this build's. */
   readonly fileVersion: number;
   readonly #db: DatabaseSync;
+  #writes = 0;
 
   constructor(path: string, db: DatabaseSync, mode: DatabaseMode, fileVersion: number) {
     this.path = path;
@@ -81,6 +82,19 @@ export class Database {
 
   get readOnly(): boolean {
     return this.mode === "newer-read-only";
+  }
+
+  /** How often this process wrote, so a copy can tell whether it is still current. */
+  get writes(): number {
+    return this.#writes;
+  }
+
+  /**
+   * Copies the whole database, `-wal` file included, into a new file at `path`,
+   * with SQLite's own backup. Reads and writes go on meanwhile.
+   */
+  async copyTo(path: string): Promise<void> {
+    await backup(this.#db, path);
   }
 
   all<T>(sql: string, ...params: SQLInputValue[]): T[] {
@@ -97,6 +111,7 @@ export class Database {
    */
   write<T>(fn: (tx: WriteTransaction) => T): T {
     if (this.readOnly) throw new ReadOnlyDatabaseError(this.path);
+    this.#writes += 1;
     return transaction(this.#db, () =>
       fn({
         run: (sql, ...params) => {
@@ -163,6 +178,31 @@ export function openDatabase({ path, migrations }: OpenDatabaseOptions): Databas
   } catch (error) {
     db.close();
     throw error;
+  }
+}
+
+/**
+ * Whether opening `path` would migrate it: it is there, and older than
+ * `migrations`. Changes nothing.
+ */
+export function needsMigration({ path, migrations }: OpenDatabaseOptions): boolean {
+  if (!existsSync(path)) return false;
+  const db = new DatabaseSync(path);
+  try {
+    const version = readUserVersion(db);
+    return version > 0 && version < migrations.length;
+  } finally {
+    db.close();
+  }
+}
+
+/** Copies the database at `path`, which nothing has open, as `Database.copyTo` does. */
+export async function copyDatabase(path: string, to: string): Promise<void> {
+  const db = new DatabaseSync(path);
+  try {
+    await backup(db, to);
+  } finally {
+    db.close();
   }
 }
 

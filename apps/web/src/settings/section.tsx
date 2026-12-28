@@ -1,6 +1,10 @@
-import type { ReactNode } from "react";
+import { useLocation } from "@tanstack/react-router";
+import { useEffect, type ReactNode } from "react";
 
-/** One of Settings' sections: its title, a line about it, then its settings. */
+/**
+ * One of Settings' sections: its title, a line about it, then its settings. The
+ * page opens at it when the address asks for it.
+ */
 export function Section({
   id,
   title,
@@ -17,6 +21,11 @@ export function Section({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const asked = useLocation({ select: ({ hash }) => hash === id });
+  // The router scrolls to it only when it is there already, and it waits for the settings.
+  useEffect(() => {
+    if (asked) document.getElementById(id)?.scrollIntoView();
+  }, [asked, id]);
   return (
     <section id={id} aria-labelledby={`${id}-label`} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">

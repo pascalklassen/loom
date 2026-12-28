@@ -1,8 +1,8 @@
 // Home, where Loom opens: a message box for any Project, what waits for the
 // person, what they had open, and the latest chats of every Project. A section
-// with nothing in it isn't shown. Without a Project, it offers to add one.
+// with nothing in it isn't shown. Without a Project, it asks for the first.
 
-import type { Project } from "@loom/contract";
+import { hasRepository, type Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -11,15 +11,16 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronDown, FolderPlus } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { RestoreFromFolder } from "../backups/restore-from-folder.tsx";
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { homeComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import { NewChatComposer } from "../chats/composer.tsx";
 import { usePlaceOfChat, useSessions, waitingNewestFirst } from "../chats/sessions-query.ts";
+import { NewProjectForm } from "../projects/new-project-form.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
-import { useNew } from "../shell/new-store.ts";
 import { Note } from "../shell/note.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
 import { useRecent } from "../shell/recent-things.ts";
@@ -34,14 +35,23 @@ export function HomePage() {
 
 function FirstProject() {
   return (
-    <Page
-      title="Welcome to Loom"
-      note="No Projects yet. Add a git repository to chat about it and to start a Workspace in it."
-    >
-      <Button className="self-start" onClick={() => useNew.getState().setAddingProject(true)}>
-        <FolderPlus />
-        Add a Project
-      </Button>
+    <Page>
+      <NewProjectForm
+        large
+        heading={(nameId) => (
+          <h1 className="text-page-title text-strong">
+            <label htmlFor={nameId}>What is your first Project called?</label>
+          </h1>
+        )}
+      />
+      <p className="flex flex-wrap items-center text-row text-muted-foreground">
+        Used Loom before?
+        <RestoreFromFolder present="nothing">
+          <Button variant="link" className="-ml-1.5 touch:-ml-2.5">
+            Restore a backup
+          </Button>
+        </RestoreFromFolder>
+      </p>
     </Page>
   );
 }
@@ -54,10 +64,20 @@ function Home({ projects }: { projects: Project[] }) {
   const recent = useRecent((state) => state.keys).flatMap((key) => thingAt(key) ?? []);
   const waiting = waitingNewestFirst(sessions);
   const placeOf = usePlaceOfChat();
+  // A chat works on a Project's repository.
+  const toAsk = projects.filter(hasRepository);
+  const first = recent.find(({ projectId }) => toAsk.some(({ id }) => id === projectId));
   return (
-    <Page title={greeting(new Date(useNow()))}>
+    <Page
+      title={greeting(new Date(useNow()))}
+      {...(toAsk.length === 0
+        ? { note: "Claude can help once one of your Projects has a repository." }
+        : {})}
+    >
       {/* It starts on the Project the person was in last. */}
-      <HomeComposer projects={projects} first={recent[0]?.projectId ?? projects[0]!.id} />
+      {toAsk.length > 0 && (
+        <HomeComposer projects={toAsk} first={first?.projectId ?? toAsk[0]!.id} />
+      )}
       {waiting.length > 0 && (
         <PageSection title="Waiting for you">
           <ChatRows chats={waiting} label="Waiting for you" where={placeOf} />

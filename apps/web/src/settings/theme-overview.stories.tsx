@@ -157,8 +157,8 @@ const wearing = (id: string) => ({
   },
 });
 
-/** Greys, code too, in a mono font and compact rows; only states and diffs have a colour. */
-export const Mono = meta.story(wearing("mono"));
+export const Notion = meta.story(wearing("notion"));
 
-/** Neutral greys and roomy rows, with a serif for Pages. */
-export const Paper = meta.story(wearing("paper"));
+export const GitHub = meta.story(wearing("github"));
+
+export const AtomOne = meta.story(wearing("atom-one"));

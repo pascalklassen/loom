@@ -6,9 +6,10 @@
 // for that one; theme.test.ts beside it holds the two equal.
 
 import { readTheme, type NewTheme, type ThemeFile, type ThemeSide } from "@loom/contract";
+import atomOne from "../themes/atom-one.json";
+import github from "../themes/github.json";
 import loom from "../themes/loom.json";
-import mono from "../themes/mono.json";
-import paper from "../themes/paper.json";
+import notion from "../themes/notion.json";
 import { atStrength, mix, translucent } from "./colour.ts";
 
 export type Side = "light" | "dark";
@@ -312,8 +313,9 @@ export const loomTheme = resolveTheme(readTheme(loom).theme);
 /** The themes Loom ships, by the id the `theme` setting keeps, in the order Settings lists them. */
 export const shippedThemes: Record<string, Theme> = {
   loom: loomTheme,
-  mono: resolveTheme(readTheme(mono).theme),
-  paper: resolveTheme(readTheme(paper).theme),
+  notion: resolveTheme(readTheme(notion).theme),
+  github: resolveTheme(readTheme(github).theme),
+  "atom-one": resolveTheme(readTheme(atomOne).theme),
 };
 
 /**

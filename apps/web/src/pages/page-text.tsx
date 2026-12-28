@@ -10,6 +10,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import { AddList } from "./add-list.tsx";
 import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
+import { addBelow } from "./blocks.ts";
 import { editorExtensions } from "./editor-extensions.ts";
 
 export interface PageTextHandle {
@@ -58,6 +59,7 @@ export function PageText({
         onLeave();
         return true;
       },
+      handleClick: (view, _pos, event) => goOnBelow(view, event.clientY),
     },
   });
   useImperativeHandle(ref, () => ({ enter: () => enterText(editor) }), [editor]);
@@ -88,6 +90,21 @@ export function PageText({
       )}
     </div>
   );
+}
+
+/**
+ * A click below the last block starts a line there, when that block is one the
+ * caret would stay in: a table, code, a callout.
+ */
+function goOnBelow(view: EditorView, y: number): boolean {
+  const { doc, tr } = view.state;
+  const last = doc.lastChild!;
+  const goesOn = (last.isTextblock && !last.type.spec.code) || last.type.isInGroup("list");
+  if (!view.editable || goesOn) return false;
+  if (y <= view.dom.lastElementChild!.getBoundingClientRect().bottom) return false;
+  addBelow(tr, doc.content.size - last.nodeSize);
+  view.dispatch(tr.scrollIntoView());
+  return true;
 }
 
 /** Whether the caret is in the first line of the text. */

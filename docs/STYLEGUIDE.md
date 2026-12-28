@@ -314,6 +314,12 @@ no Save button and nothing that says "saved".
   the block, arrows go on, `Alt` with an arrow moves it.
 - Marked blocks have the chosen fill, and what is marked is what an action is
   about. A drag shows where it lands as a line in ink, as far in as the list.
+- A callout is its icon, a button for another, beside its lines, on the soft
+  fill. Code has the code editor's colours, with its language and Copy at the top
+  right. Code and a table that are too wide scroll by themselves.
+- What is pasted keeps its shape and takes the Page's look. A Page never shows
+  what lies on another website: a picture in what is pasted is a link to it
+  (`pasted-html.ts`).
 - A menu gives the caret back where it was.
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.

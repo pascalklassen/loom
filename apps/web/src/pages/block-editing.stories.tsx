@@ -178,6 +178,9 @@ export const TheList = meta.story({
       "Numbers",
       "Checklist",
       "Quote",
+      "Callout",
+      "Code",
+      "Table",
       "Divider",
     ]);
     const box = await list();
@@ -273,7 +276,7 @@ export const AddedWithPlus = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     await gripOf(canvas, "Peas, the early ones");
     await userEvent.click(canvas.getByRole("button", { name: "Add a block below" }));
-    await expect(await offered()).toHaveLength(9);
+    await expect(await offered()).toHaveLength(12);
     await expect(await textOf(canvas)).toHaveFocus();
     await userEvent.keyboard("{Escape}Mint");
     await gripOf(canvas, /^The row nearest/);
@@ -305,7 +308,7 @@ export const TheListOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "What grows by the fence: ");
     await userEvent.keyboard("/");
-    await expect(await offered()).toHaveLength(9);
+    await expect(await offered()).toHaveLength(12);
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
   },
@@ -326,7 +329,7 @@ export const TheListWithLittleRoom = meta.story({
     const fits = async (start: string) => {
       await caretAfter(canvas, start);
       await userEvent.keyboard(" /");
-      await expect(await offered()).toHaveLength(9);
+      await expect(await offered()).toHaveLength(12);
       const box = (await list()).parentElement!;
       const [shown, room] = [box.getBoundingClientRect(), main.getBoundingClientRect()];
       await expect(shown.top).toBeGreaterThanOrEqual(room.top);
@@ -375,7 +378,7 @@ export const TurnInto = meta.story({
     await userEvent.keyboard("{ArrowDown}{ArrowRight}");
     const kinds = await screen.findByRole("menu", { name: "Turn into" });
     await expect(menu).toBeVisible();
-    await expect(within(kinds).getAllByRole("menuitem")).toHaveLength(8);
+    await expect(within(kinds).getAllByRole("menuitem")).toHaveLength(10);
     await expect(within(kinds).getByRole("menuitem", { name: "Bullets Now" })).toBeVisible();
     await expect(outline(serverOf(loaded, page.id).doc)).toContain("- Peas, the early ones");
   },

@@ -29,6 +29,10 @@ const isList = (node: Node): boolean => node.type.isInGroup("list");
 /** A block without words that the caret can't stand in, such as a divider. */
 export const isSolid = (node: Node): boolean => node.isAtom && !node.isText;
 
+/** Whether a block is made of lines, so that it can be turned into another kind. A table isn't. */
+export const hasLines = (node: Node): boolean =>
+  !isSolid(node) && node.type.spec["tableRole"] === undefined;
+
 // ---------------------------------------------------------------- finding blocks
 
 /** Where the block at `pos` starts. */
@@ -358,9 +362,9 @@ export function remove(tr: Transaction, blocks: Held): void {
   }
 }
 
-/** Whether nothing is written in the block yet. */
+/** Whether nothing is written in the block yet, and any kind can still come of it. */
 const isBare = (block: Node): boolean =>
-  !isSolid(block) && block.textContent === "" && block.childCount <= 1;
+  hasLines(block) && !block.type.spec.code && block.textContent === "" && block.childCount <= 1;
 
 /** Puts the caret in a new line below the block at `at`; one without words is used as it is. */
 export function addBelow(tr: Transaction, at: number): void {
@@ -389,8 +393,14 @@ export type Make = (lines: readonly Line[], schema: Schema) => Node[];
 
 /** The lines a block falls into, and the blocks in it that have none, as they are. */
 function linesOf(block: Node): (Line | Node)[] {
+  if (block.type.spec.code) {
+    const { schema } = block.type;
+    return block.textContent
+      .split("\n")
+      .map((words) => ({ words: Fragment.from(words ? schema.text(words) : null), inside: [] }));
+  }
   if (block.isTextblock) return [{ words: block.content, inside: [] }];
-  if (block.isLeaf) return [block];
+  if (!hasLines(block)) return [block];
   const children = [...block.children];
   if (isList(block)) {
     return children.map((item) => ({
@@ -501,31 +511,38 @@ function replaceChildren(
   tr.replaceWith(from, to, children.slice(same, children.length - sameEnd));
 }
 
-/** Where each line of text starts. */
-function textStarts(doc: Node): number[] {
-  const found: number[] = [];
+/** Where each line of text starts and ends; code has several in one block. */
+function textLines(doc: Node): Held[] {
+  const found: Held[] = [];
   doc.descendants((node, pos) => {
-    if (node.isTextblock) found.push(pos + 1);
-    return !node.isTextblock;
+    if (!node.isTextblock) return true;
+    let from = pos + 1;
+    const lengths = node.type.spec.code
+      ? node.textContent.split("\n").map(({ length }) => length)
+      : [node.content.size];
+    for (const length of lengths) {
+      found.push({ from, to: from + length });
+      from += length + 1;
+    }
+    return false;
   });
   return found;
 }
 
 /** Puts the selection on the words it was on: blocks change around them, but their lines keep their order. */
 function followWords(tr: Transaction, before: Node, selection: Selection, blocks: Held): void {
-  const [old, now] = [textStarts(before), textStarts(tr.doc)];
+  const [old, now] = [textLines(before), textLines(tr.doc)];
   const placed = (pos: number) => {
-    const line = old.findLastIndex((start) => start <= pos);
-    const start = now[Math.min(Math.max(line, 0), now.length - 1)]!;
-    const offset = line < 0 ? 0 : pos - old[line]!;
-    return start + Math.min(offset, tr.doc.resolve(start).parent.content.size);
+    const line = old.findLastIndex(({ from }) => from <= pos);
+    const { from, to } = now[Math.min(Math.max(line, 0), now.length - 1)]!;
+    return Math.min(from + (line < 0 ? 0 : pos - old[line]!.from), to);
   };
   if (selection instanceof TextSelection) {
     tr.setSelection(TextSelection.create(tr.doc, placed(selection.anchor), placed(selection.head)));
   } else if (selection instanceof MarkedBlocks && selection.from === blocks.from) {
-    const lines = old.filter((start) => start > blocks.from && start < blocks.to);
+    const lines = old.filter(({ from }) => from > blocks.from && from < blocks.to);
     if (lines.length === 0) return;
-    const [top, end] = [lines[0]!, lines.at(-1)!].map((pos) => blockAt(tr.doc, placed(pos))!);
+    const [top, end] = [lines[0]!, lines.at(-1)!].map(({ from }) => blockAt(tr.doc, placed(from))!);
     const up = selection.last < selection.first;
     const caret = selection.caret === null ? null : placed(selection.caret);
     tr.setSelection(
@@ -556,20 +573,24 @@ export function turnInto(tr: Transaction, blocks: Held, make: Make): void {
   replaceBlocks(tr, blocks, made);
 }
 
-/** Puts a block of its own in: in place of one without words, else below it. The caret goes on under it. */
+/**
+ * Puts a block of its own in: in place of one without words, else below it. The
+ * caret goes into it, or on under one that has no text.
+ */
 export function put(tr: Transaction, blocks: Held, block: Node): void {
   const { doc } = tr;
   const there = doc.slice(blocks.from, blocks.to).content;
   const bare = there.childCount === 1 && isBare(there.firstChild!);
   replaceBlocks(tr, bare ? blocks : { from: blocks.to, to: blocks.to }, [block]);
-  let end = 0;
+  let start = 0;
   tr.doc.forEach((node, offset) => {
-    if (node === block) end = offset + node.nodeSize;
+    if (node === block) start = offset;
   });
+  const end = start + block.nodeSize;
   if (!tr.doc.resolve(end).nodeAfter?.isTextblock) {
     tr.insert(end, doc.type.schema.nodes["paragraph"]!.create());
   }
-  tr.setSelection(TextSelection.create(tr.doc, end + 1));
+  tr.setSelection(Selection.near(tr.doc.resolve((isSolid(block) ? end : start) + 1)));
 }
 
 /** The kinds of the blocks, each with the list it is in. */

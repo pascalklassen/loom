@@ -3,11 +3,23 @@
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
 import { pageBlocks, pageCollab } from "@loom/pages";
-import { Extension, type AnyExtension, type Extensions, type Node } from "@tiptap/core";
+import {
+  Extension,
+  type AnyExtension,
+  type Extensions,
+  type Node,
+  type NodeViewRenderer,
+} from "@tiptap/core";
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import { arrivedTint } from "./arrived-tint.ts";
 import { BlockEditing } from "./block-editing.ts";
+import { CalloutView } from "./callout-view.tsx";
+import { Clipboard } from "./clipboard.ts";
+import { CodeEditing } from "./code-editing.ts";
+import { CodeView } from "./code-view.tsx";
+import { TableEditing, tableView } from "./table-editing.ts";
 
 /**
  * A checklist's item as Tiptap draws it, but for two things.
@@ -16,8 +28,8 @@ import { BlockEditing } from "./block-editing.ts";
  * the browser, changes an attribute there, the item isn't read and drawn anew,
  * which would lose its mark.
  *
- * And it has no hidden copy of its text beside the box. Tiptap rewrites that copy on every letter, which a phone's keyboard takes for
- * text of its own, and then puts a suggestion that many letters too far
+ * And it has no hidden copy of its text beside the box. Tiptap rewrites that
+ * copy on every letter, which a phone's keyboard takes for text of its own, and then puts a suggestion that many letters too far
  * (issue 25). The box still has its `aria-label`.
  */
 const checklistItem = (item: AnyExtension): AnyExtension =>
@@ -35,9 +47,18 @@ const checklistItem = (item: AnyExtension): AnyExtension =>
     },
   });
 
+/** Draws a block with a view of its own. */
+const viewed =
+  (view: NodeViewRenderer) =>
+  (block: AnyExtension): AnyExtension =>
+    (block as Node).extend({ addNodeView: () => view });
+
 /** By the name of the block. */
 const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   taskItem: checklistItem,
+  callout: viewed(ReactNodeViewRenderer(CalloutView, { className: "callout" })),
+  codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
+  table: viewed(tableView),
 };
 
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
@@ -52,6 +73,9 @@ export function editorExtensions(version: number, client: string): Extensions {
     UndoRedo,
     ListKeymap,
     BlockEditing,
+    Clipboard,
+    CodeEditing,
+    TableEditing,
     Placeholder.configure({
       placeholder: ({ editor }) => (editor.isEmpty ? "Write something, or type / for more" : ""),
     }),

@@ -86,8 +86,9 @@ function ComposerBox({
   /** Sits on the box, joined to it. */
   bar?: ReactNode;
   /**
-   * Claude works: Stop stands in Send's place, and beside it once there is a
-   * message, which then waits for the turn.
+   * Claude works: Stop stands in Send's place, and beside it once there are
+   * words to send, which then wait for the turn. Files alone aren't sent then:
+   * Ask Claude attaches one by itself.
    */
   stop?: { pending: boolean; onStop: () => void };
   /** Called with the message and what made it, to put back if sending fails. */
@@ -109,8 +110,9 @@ function ComposerBox({
   const blocked = otherWorks || waits !== null;
   const waitsId = useId();
   const message = contextMessage(chips, text);
+  const sendable = message.text !== "" && (!stop || text.trim() !== "");
   const send = () => {
-    if (message.text && !sending && !blocked) onSend(message, { words: text, chips });
+    if (sendable && !sending && !blocked) onSend(message, { words: text, chips });
   };
   const drop = useContextDrop(composerKey);
 
@@ -169,7 +171,7 @@ function ComposerBox({
               <Button
                 type="button"
                 size="send"
-                variant={message.text ? "secondary" : "default"}
+                variant={sendable ? "secondary" : "default"}
                 aria-label="Stop"
                 title="Stop"
                 disabled={stop.pending}
@@ -178,13 +180,13 @@ function ComposerBox({
                 <Square className="size-3 fill-current" />
               </Button>
             )}
-            {(!stop || message.text) && (
+            {(!stop || sendable) && (
               <Button
                 type="submit"
                 size="send"
                 aria-label="Send"
                 title="Send"
-                disabled={sending || blocked || !message.text}
+                disabled={sending || blocked || !sendable}
                 aria-describedby={waits ? waitsId : undefined}
               >
                 {spinner ? <LoaderCircle className="animate-spin" /> : <ArrowUp />}
@@ -334,7 +336,10 @@ export function ChatComposer({
   autoFocus?: boolean;
 }) {
   const session = useChatSession(sessionId);
-  const waits = whyNotNow(useWorkspace(session?.workspaceId ?? ""));
+  const workspace = useWorkspace(session?.workspaceId ?? "");
+  const waits = whyNotNow(workspace);
+  // While it lands, the Workspace's bar already says for what everything waits.
+  const barSays = bar !== undefined && workspace?.state === "landing";
   // A Workspace's chat waits while another works in its Worktree.
   const otherWorking = useWorkingChat(session?.workspaceId, sessionId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
@@ -395,8 +400,8 @@ export function ChatComposer({
         label="Send a message"
         placeholder={running ? "Send a message; it waits for the turn" : "Send a message"}
         sending={send.isPending}
-        blocked={otherWorking !== undefined}
-        waits={waits}
+        blocked={otherWorking !== undefined || barSays}
+        waits={barSays ? null : waits}
         bar={bar}
         {...(running
           ? { stop: { pending: stop.isPending, onStop: () => stop.mutate({ sessionId }) } }

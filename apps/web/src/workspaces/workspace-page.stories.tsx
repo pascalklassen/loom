@@ -4,7 +4,10 @@ import type { UserEventObject } from "storybook/test";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
+import { sampleStoppedChat } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
+import { wholeChangeKey } from "../git/git-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { TopBarEndContext } from "../shell/top-bar.tsx";
 import { useWorkspaceCommands } from "./workspace-commands.ts";
@@ -144,6 +147,62 @@ export const NothingChangedYet = meta.story({
     seedChange(queryClient, sampleWorkspace.id, []);
     return undo;
   }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("textbox", { name: "Message" })).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
+  },
+});
+
+/** The Workspace as `more` has it, with nothing changed: its one chat only answered a question. */
+const unchanged = (more: () => Partial<Workspace>) =>
+  seeded((queryClient) => {
+    const undo = seedSampleWorkspace(queryClient, {
+      title: olderChat.title,
+      sessionId: olderChat.id,
+      ...more(),
+    });
+    queryClient.setQueryData(sessionsQuery.queryKey, [olderChat]);
+    seedChange(queryClient, sampleWorkspace.id, []);
+    return undo;
+  });
+
+/** Nothing changed, but a Check runs: the bar shows for it, without Land. */
+export const CheckRunningWithoutChanges = meta.story({
+  beforeEach: unchanged(() => ({ check: sampleRun("check", "running") })),
+  play: async ({ canvas }) => {
+    const bar = await findBar(canvas);
+    await expect(bar.getByText("No changes")).toBeVisible();
+    await expect(bar.getByTestId("check-state")).toHaveTextContent("Checking…");
+    await expect(bar.getByRole("button", { name: "Stop the check" })).toBeEnabled();
+    await expect(bar.queryByRole("button", { name: "Land" })).toBeNull();
+  },
+});
+
+/** Nothing changed, and the Check failed: what it printed is open, as with changes. */
+export const CheckFailedWithoutChanges = meta.story({
+  beforeEach: unchanged(() => ({ check: sampleRun("check", "failed", lintError) })),
+  play: async ({ canvas }) => {
+    const bar = await findBar(canvas);
+    await expect(bar.getByText("No changes")).toBeVisible();
+    await expect(bar.getByRole("region", { name: "Check output" })).toHaveTextContent(
+      /'pause' is not defined/,
+    );
+    await expect(bar.getByRole("button", { name: "Run again" })).toBeEnabled();
+  },
+});
+
+/** Nothing changed, and the Check was stopped. */
+export const CheckStoppedWithoutChanges = meta.story({
+  beforeEach: unchanged(() => ({ check: sampleRun("check", "stopped") })),
+  play: async ({ canvas }) => {
+    const bar = await findBar(canvas);
+    await expect(bar.getByRole("button", { name: "Check stopped" })).toBeVisible();
+  },
+});
+
+/** Nothing changed, and the Check passed: there is nothing to say, so no bar. */
+export const CheckGreenWithoutChanges = meta.story({
+  beforeEach: unchanged(() => ({ check: sampleRun("check", "passed") })),
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("textbox", { name: "Message" })).toBeVisible();
     await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
@@ -314,6 +373,7 @@ export const LandDialogWithAGreenCheck = meta.story({
     const here = dialog.getByRole("radio", { name: "Merge here" });
     const pr = dialog.getByRole("radio", { name: "Through a pull request" });
     await expect(here).toBeChecked();
+    for (const name of dialog.getAllByText("main")) await expect(name).toHaveClass("font-mono");
     await expect(here).toHaveAccessibleDescription(
       "Commits to main on this machine. Nothing is pushed.",
     );
@@ -370,6 +430,22 @@ export const Landing = meta.story({
     await expect(land).toBeDisabled();
     await expect(land).toHaveAccessibleDescription("Landing on main…");
     await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
+    // Said once, on the bar.
+    await expect(canvas.queryByText(/^Sending waits/)).toBeNull();
+  },
+});
+
+/** Opened while it lands, when its change can't be read: the bar still says for what all waits. */
+export const LandingWithoutItsChange = meta.story({
+  beforeEach: seeded((queryClient) => {
+    const { title, sessionId } = doneWorkspace;
+    const undo = seedSampleWorkspace(queryClient, { title, sessionId, state: "landing" });
+    queryClient.removeQueries({ queryKey: wholeChangeKey(sampleWorkspace.id) });
+    return undo;
+  }),
+  play: async ({ canvas }) => {
+    await expect((await findBar(canvas)).getByText("Landing on main…")).toBeVisible();
+    await expect(canvas.queryByText(/^Sending waits/)).toBeNull();
   },
 });
 
@@ -391,6 +467,7 @@ export const SettingUp = meta.story({
     () => ({
       state: "setting-up",
       sessionId: null,
+      firstMessageWaits: true,
       setup: sampleRun("setup", "running"),
       worktree: { ...worktree, notes: ["Copied .env into the Worktree."] },
     }),
@@ -400,7 +477,19 @@ export const SettingUp = meta.story({
     await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Running setup");
     const card = within(canvas.getByRole("region", { name: "Workspace" }));
     await expect(card.getByText("Setup is running")).toBeVisible();
+    await expect(
+      card.getByText("Claude starts on your first message once it is done."),
+    ).toBeVisible();
     await expect(card.getByLabelText("Setup output")).toHaveTextContent(/Installing/);
+  },
+});
+
+/** Setup of a Workspace made without a first message: no agent starts after it. */
+export const SettingUpWithoutAFirstMessage = meta.story({
+  beforeEach: holds(() => ({ state: "setting-up", sessionId: null })),
+  play: async ({ canvas }) => {
+    const card = within(await canvas.findByRole("region", { name: "Workspace" }));
+    await expect(card.getByText(/^No agent starts by itself/)).toBeVisible();
   },
 });
 
@@ -458,9 +547,10 @@ export const Landed = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Landed");
     await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
-    await expect(canvas.getByText(/^Landed on main as/)).toHaveTextContent(
+    await expect(canvas.getByText(/^Landed on/)).toHaveTextContent(
       "Landed on main as 4d0af7b through https://github.com/example/shop/pull/12.",
     );
+    await expect(canvas.getByText("main")).toHaveClass("font-mono");
     await expect(canvas.queryByRole("textbox", { name: "Message" })).toBeNull();
     await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
   },
@@ -468,10 +558,19 @@ export const Landed = meta.story({
 
 /** Closed without landing: its chat can still be read, and its branch is kept. */
 export const Closed = meta.story({
-  beforeEach: holds(() => ({ state: "closed", worktree: { ...worktree, branchKept: true } })),
+  beforeEach: holds(() => ({
+    state: "closed",
+    sessionId: sampleStoppedChat.session.id,
+    worktree: { ...worktree, branchKept: true },
+  })),
   play: async ({ canvas }) => {
     await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Closed");
-    await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    // Closing stopped Claude: nothing runs any more.
+    await expect(
+      await within(transcript).findByRole("button", { name: /Was running pnpm exec vitest/ }),
+    ).toBeVisible();
+    await expect(within(transcript).queryByRole("button", { name: /^Running/ })).toBeNull();
     await expect(canvas.getByText("Closed without landing.")).toBeVisible();
     await expect(canvas.getByText(/^The branch/)).toHaveTextContent(/is kept\.$/);
     await expect(canvas.queryByRole("textbox", { name: "Message" })).toBeNull();
@@ -479,7 +578,7 @@ export const Closed = meta.story({
   },
 });
 
-/** The Worktree couldn't be made: the card says why, and nothing is left to do. */
+/** The Worktree couldn't be made: the Workspace couldn't start, the card says why, and nothing is left to do. */
 export const CouldNotBeMade = meta.story({
   beforeEach: holds(() => ({
     state: "failed",
@@ -488,7 +587,8 @@ export const CouldNotBeMade = meta.story({
     lastError: "Loom couldn't create the Worktree: the base branch `main` doesn't exist.",
   })),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("The Workspace couldn't be made")).toBeVisible();
+    await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Couldn't start");
+    await expect(canvas.getByText("The Workspace couldn't start")).toBeVisible();
     await expect(canvas.getByText(/^Loom couldn't create/)).toHaveTextContent(
       "the base branch main doesn't exist.",
     );

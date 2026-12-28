@@ -38,6 +38,7 @@ export const WouldLoseChanges = meta.story({
     await expect(dialog.getByRole("alert")).toHaveTextContent(
       "2 files aren't committed, and would be lost: apps/server/src/fetch.test.ts, apps/server/src/fetch.ts.",
     );
+    await expect(dialog.getByText("apps/server/src/fetch.ts")).toHaveClass("font-mono");
     await expect(dialog.getByRole("button", { name: "Discard and close" })).toBeEnabled();
     // Nothing is lost by the key that comes first.
     await waitFor(() => expect(dialog.getByRole("button", { name: "Keep it" })).toHaveFocus());
@@ -77,7 +78,9 @@ export const WhileClaudeWorks = meta.story({
   ),
   play: async ({ canvas, userEvent }) => {
     const dialog = await askToClose(canvas, userEvent);
-    await expect(dialog.getByText(/^Claude is stopped\./)).toBeVisible();
+    await expect(
+      dialog.getByText(/^Claude will be stopped\. The Worktree of .* will be/),
+    ).toBeVisible();
   },
 });
 

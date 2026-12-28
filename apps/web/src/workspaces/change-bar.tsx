@@ -1,7 +1,8 @@
 // A Workspace's whole change, on top of its message box: how many files it
 // changed, its Check, and Land. It opens upwards, to the files (each folds its
-// diff open in place) or to what the Check printed, and Esc closes it. It isn't
-// there while nothing has changed.
+// diff open in place) or to what the Check printed, and Esc closes it. While
+// nothing has changed it is there only for a Check that runs, failed or was
+// stopped, without Land, and while the Workspace lands.
 
 import { workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -73,7 +74,14 @@ export function ChangeBar({
   const whyId = useId();
   const files = change.data?.files ?? [];
   const leaving = workspace.state === "closing" || workspace.state === "close-failed";
-  const shows = !leaving && (files.length > 0 || change.isError);
+  const landing = workspace.state === "landing";
+  // Without a change there is nothing to land, but what the Check says still counts.
+  const landable = files.length > 0 || change.isError || landing;
+  const checkSays =
+    Boolean(project?.checkCommand) &&
+    workspace.check !== null &&
+    workspace.check.state !== "passed";
+  const shows = !leaving && (landable || checkSays);
 
   const close = () => {
     if (!panel) return;
@@ -87,7 +95,7 @@ export function ChangeBar({
   const base = workspace.worktree?.baseBranch ?? "the base branch";
   const why = can.land.allowed
     ? null
-    : workspace.state === "landing"
+    : landing
       ? `Landing on ${base}…`
       : withheldWords("Landing", can.land.reason);
   const ready = workspaceStatus(workspace, session);
@@ -118,6 +126,9 @@ export function ChangeBar({
             <p role="alert" className="min-w-0 flex-1 px-2 text-destructive">
               The changes couldn't be read. {change.error.message}
             </p>
+          ) : files.length === 0 ? (
+            // Until the change is known, or where it can't be read, nothing is said of it.
+            change.data && <p className="min-w-0 flex-1 px-2 text-muted-foreground">No changes</p>
           ) : (
             <BarToggle
               ref={toggles.files}
@@ -149,18 +160,22 @@ export function ChangeBar({
                 describedBy={why ? whyId : undefined}
               />
             )}
-            <Button
-              size="sm"
-              variant={ready.kind === "status" && ready.status === "ready" ? "default" : "outline"}
-              disabled={!can.land.allowed}
-              aria-describedby={why ? whyId : undefined}
-              onClick={() => askForDialog("landing", workspace.id)}
-            >
-              Land
-            </Button>
+            {landable && (
+              <Button
+                size="sm"
+                variant={
+                  ready.kind === "status" && ready.status === "ready" ? "default" : "outline"
+                }
+                disabled={!can.land.allowed}
+                aria-describedby={why ? whyId : undefined}
+                onClick={() => askForDialog("landing", workspace.id)}
+              >
+                Land
+              </Button>
+            )}
           </div>
         </div>
-        {why && (
+        {landable && why && (
           <p id={whyId} className="px-3 pb-1.5 text-2xs text-muted-foreground">
             {why}
           </p>

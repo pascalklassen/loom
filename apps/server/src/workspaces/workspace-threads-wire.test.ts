@@ -20,10 +20,14 @@ import { connectClient } from "../testing/ws-client.ts";
 let server: SpawnedServer;
 let repo: string;
 let worktrees: string;
+let projectId: string;
 beforeAll(async () => {
   repo = await makeRepo("threads");
   worktrees = mkdtempSync(join(tmpdir(), "loom-wire-worktrees-"));
   server = await spawnServer(["--agent", "fake", "--worktree-root", worktrees]);
+  const { client, close } = await connectClient(server);
+  projectId = (await client.project.add({ path: repo })).id;
+  close();
 });
 afterAll(async () => {
   await server?.stop();
@@ -51,8 +55,7 @@ class Threads {
 
 test("a Workspace holds two Sessions, and only one of them works at a time", async () => {
   const { client, close } = await connectClient(server);
-  const project = await client.project.add({ path: repo });
-  const created = await client.workspace.create({ projectId: project.id, text: "hang first" });
+  const created = await client.workspace.create({ projectId, text: "hang first" });
 
   const threads = new Threads();
   const events = (await client.workspace.subscribe({ workspaceId: created.id }))[
@@ -108,5 +111,39 @@ test("a Workspace holds two Sessions, and only one of them works at a time", asy
 
   await client.session.stop({ sessionId: second.id });
   await events.return?.();
+  close();
+});
+
+test("a new chat takes the Workspace's model and permissions, or its own", async () => {
+  const { client, close } = await connectClient(server);
+  const created = await client.workspace.create({
+    projectId,
+    name: "Two ways",
+    model: "opus",
+    permissionMode: "accept-edits",
+  });
+  // The person sees them before the first chat.
+  expect(created).toMatchObject({ model: "opus", permissionMode: "accept-edits" });
+  for await (const event of await client.workspace.subscribe({ workspaceId: created.id })) {
+    const { data } = event;
+    if ("workspace" in data && data.workspace.state === "open") break;
+  }
+
+  const start = async (way: object) => {
+    const session = await client.workspace.startSession({
+      workspaceId: created.id,
+      text: "hello",
+      ...way,
+    });
+    await client.session.stop({ sessionId: session.id });
+    return session;
+  };
+  expect(await start({})).toMatchObject({ model: "opus", permissionMode: "accept-edits" });
+  expect(await start({ model: "haiku", permissionMode: "ask" })).toMatchObject({
+    model: "haiku",
+    permissionMode: "ask",
+  });
+  // Null is the agent's own default, not the Workspace's model.
+  expect(await start({ model: null })).not.toHaveProperty("model");
   close();
 });

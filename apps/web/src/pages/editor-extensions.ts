@@ -16,6 +16,7 @@ import { ReactNodeViewRenderer } from "@tiptap/react";
 import { arrivedTint } from "./arrived-tint.ts";
 import { BlockEditing } from "./block-editing.ts";
 import { CalloutView } from "./callout-view.tsx";
+import { Clipboard } from "./clipboard.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
@@ -61,6 +62,7 @@ export function editorExtensions(version: number, client: string): Extensions {
     UndoRedo,
     ListKeymap,
     BlockEditing,
+    Clipboard,
     CodeEditing,
     TableEditing,
     Placeholder.configure({

@@ -134,12 +134,12 @@ export class Notifier {
       title: shorten(`${project}: ${session.title}`, titleLimit),
       body: shorten(body, bodyLimit),
       tag: `waiting:${point.id}`,
-      // The workbench at the Session's place, showing its thread.
+      // The Session's own page.
       path: `${
         session.workspaceId
           ? `/projects/${session.projectId}/workspaces/${session.workspaceId}`
           : `/projects/${session.projectId}`
-      }?thread=${session.id}`,
+      }/chats/${session.id}`,
       open: this.#openTags(),
     };
   }

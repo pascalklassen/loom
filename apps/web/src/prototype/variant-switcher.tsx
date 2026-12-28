@@ -77,7 +77,7 @@ export function VariantSwitcher({
     <div
       role="toolbar"
       aria-label="Design variants"
-      className="fixed bottom-6 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
+      className="fixed bottom-6 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 rounded-xl bg-popover p-1 text-popover-foreground shadow-float"
     >
       <Button
         variant="ghost"

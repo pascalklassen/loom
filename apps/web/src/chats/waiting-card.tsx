@@ -56,8 +56,8 @@ export function WaitingCard({
     <section
       aria-label={of ? `${kind} for ${of}` : kind}
       className={cn(
-        "flex flex-col gap-3 rounded-lg border p-3 text-row",
-        open ? "border-ring" : "text-muted-foreground",
+        "flex flex-col gap-3 rounded-xl p-3 text-row",
+        open ? "bg-needs-you" : "border text-muted-foreground",
       )}
     >
       <header className="flex items-center gap-2 font-medium text-foreground">

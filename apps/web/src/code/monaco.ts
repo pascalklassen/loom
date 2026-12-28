@@ -48,14 +48,17 @@ for (const defaults of [
 loader.config({ monaco });
 
 /**
- * The editor font: the mono family code blocks use too, half a pixel above the
- * 13 px body so code stays readable at the workbench's density.
+ * The editor font: the family of every other code surface, read from its token,
+ * since Monaco measures glyphs and needs it by name. Half a pixel under the
+ * 14 px body, as JetBrains Mono's letters are larger than Inter's.
  */
-export const editorFont = {
-  fontFamily: "'JetBrains Mono Variable', ui-monospace, monospace",
-  fontSize: 13.5,
-  lineHeight: 22,
-};
+export function editorFont() {
+  return {
+    fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--code-font").trim(),
+    fontSize: 13.5,
+    lineHeight: 22,
+  };
+}
 
 async function setUp(): Promise<typeof monaco> {
   const highlighter = await loadHighlighter();
@@ -63,7 +66,8 @@ async function setUp(): Promise<typeof monaco> {
   // @shikijs/monaco is typed against monaco-editor-core, the same API.
   shikiToMonaco(highlighter, monaco as never);
   // Monaco measures glyphs once; measure after the font is in.
-  await document.fonts.load(`${editorFont.fontSize}px ${editorFont.fontFamily}`);
+  const { fontSize, fontFamily } = editorFont();
+  await document.fonts.load(`${fontSize}px ${fontFamily}`);
   monaco.editor.remeasureFonts();
   return monaco;
 }

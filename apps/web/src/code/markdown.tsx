@@ -4,6 +4,7 @@
 // headings, lists, quotes and tables.
 
 import { Checkbox } from "@loom/ui/components/checkbox";
+import { cn } from "@loom/ui/lib/class-names";
 import { Children, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -18,7 +19,7 @@ const components: Components = {
     return <CodeBlock code={String(code.props.children ?? "").replace(/\n$/, "")} lang={lang} />;
   },
   code: ({ children }) => (
-    <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{children}</code>
+    <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-code">{children}</code>
   ),
   a: ({ children, href }) => (
     <a href={href} className="text-link underline-offset-4 hover:underline">
@@ -30,12 +31,10 @@ const components: Components = {
 const documentComponents: Components = {
   ...components,
   h1: ({ children }) => (
-    <h1 className="mt-2 border-b pb-2 text-xl font-semibold text-strong first:mt-0">{children}</h1>
+    <h1 className="mt-2 border-b pb-2 text-page-title text-strong first:mt-0">{children}</h1>
   ),
   h2: ({ children }) => (
-    <h2 className="mt-3 border-b pb-1.5 text-base font-semibold text-strong first:mt-0">
-      {children}
-    </h2>
+    <h2 className="mt-3 border-b pb-1.5 text-section text-strong first:mt-0">{children}</h2>
   ),
   h3: ({ children }) => <h3 className="mt-2 font-semibold text-strong first:mt-0">{children}</h3>,
   h4: ({ children }) => <h4 className="font-semibold text-strong">{children}</h4>,
@@ -103,7 +102,9 @@ export function Markdown({
 }) {
   const base = variant === "document" ? documentComponents : components;
   return (
-    <div className="flex flex-col gap-3 text-row leading-6">
+    <div
+      className={cn("flex flex-col gap-3", variant === "document" ? "text-document" : "text-chat")}
+    >
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={own ? { ...base, ...own } : base}>
         {text}
       </ReactMarkdown>

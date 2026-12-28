@@ -104,7 +104,7 @@ function ReadyReviewDiff({
         language={language ?? languageOf(path)}
         theme={loomThemeNames[theme]}
         options={{
-          ...editorFont,
+          ...editorFont(),
           readOnly: true,
           originalEditable: false,
           renderSideBySide: sideBySide,

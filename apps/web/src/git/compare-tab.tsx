@@ -66,8 +66,8 @@ function WorkspaceCompare({ workspace }: { workspace: Workspace }) {
                   type="button"
                   aria-current={file === shown || undefined}
                   className={cn(
-                    "flex h-7 w-full items-center gap-2 px-3 text-left text-row outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset",
-                    file === shown && "bg-sidebar-accent",
+                    "flex h-row w-full items-center gap-2 px-3 text-left text-row outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    file === shown ? "chosen-row" : "hover:bg-accent",
                   )}
                   onClick={() => setChosen(file.path)}
                 >

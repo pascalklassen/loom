@@ -55,7 +55,7 @@ export function WorkspaceAgent({
         <h1
           className={
             page
-              ? "min-w-0 flex-1 truncate text-xl font-semibold text-strong"
+              ? "min-w-0 flex-1 truncate text-workspace-title text-strong"
               : "min-w-0 flex-1 truncate text-row font-medium"
           }
         >

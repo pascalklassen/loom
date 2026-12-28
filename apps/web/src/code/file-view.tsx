@@ -64,7 +64,7 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
         theme={loomThemeNames[theme]}
         onChange={onChange && ((value) => onChange(value ?? ""))}
         options={{
-          ...editorFont,
+          ...editorFont(),
           readOnly,
           domReadOnly: readOnly,
           // Loom opens a dropped file instead.

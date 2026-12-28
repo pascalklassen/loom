@@ -320,15 +320,15 @@ function DropLine({ edge }: { edge: "before" | "after" | null }) {
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-ring",
-        edge === "before" ? "-top-[3px]" : "-bottom-[3px]",
+        "pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-strong",
+        edge === "before" ? "-top-0.75" : "-bottom-0.75",
       )}
     />
   );
 }
 
 /** The guide line sits under the centre of the Project's mark. */
-const guide = "pointer-events-none absolute top-0 bottom-3 left-[15.5px] w-px bg-sidebar-border";
+const guide = "pointer-events-none absolute top-0 bottom-3 left-4 w-px bg-border";
 
 function ProjectNode({
   project,
@@ -402,7 +402,7 @@ function ProjectNode({
             data-tree-kind="project"
             aria-expanded={hasList ? !folded : undefined}
             aria-controls={hasList ? listId : undefined}
-            className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-row font-semibold text-strong outline-none pointer-coarse:h-11 hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring data-[status=active]:bg-sidebar-accent"
+            className="flex h-row min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-row font-semibold text-strong outline-none pointer-coarse:h-11 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[status=active]:chosen-row"
           >
             <ProjectMark project={project} />
             <span className="truncate">{project.name}</span>
@@ -485,7 +485,7 @@ function ProjectNode({
                 data-tree-project={project.id}
                 data-tree-kind="closed-group"
                 onClick={() => toggleClosed(project.id)}
-                className="flex h-6 items-center gap-1 rounded-md px-2 text-2xs text-muted-foreground outline-none pointer-coarse:h-11 hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                className="flex h-6 items-center gap-1 rounded-lg px-2 text-2xs text-muted-foreground outline-none pointer-coarse:h-11 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {closedOpen ? (
                   <ChevronDown aria-hidden className="size-3" />

@@ -1,13 +1,29 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-/** Loom's extra text steps, declared in `styles/globals.css` (layer 3). */
-export const textSteps = ["2xs", "row"] as const;
+/** The text steps Tailwind has no name for, declared in `styles/globals.css` (layer 3). */
+export const textSteps = [
+  "2xs",
+  "row",
+  "chat",
+  "document",
+  "workspace-title",
+  "section",
+  "page-title",
+  "code",
+] as const;
 
 // Unregistered, tailwind-merge doesn't know `text-row` is a font size, so
-// `cn("text-sm", "text-row")` keeps both and CSS order picks the winner.
+// `cn("text-xs", "text-row")` keeps both and CSS order picks the winner. The
+// same goes for Loom's shadows and row heights.
 const twMerge = extendTailwindMerge({
-  extend: { theme: { text: [...textSteps] } },
+  extend: {
+    theme: {
+      text: [...textSteps],
+      shadow: ["card", "float", "mark-above", "mark-below"],
+      spacing: ["row", "list-row"],
+    },
+  },
 });
 
 /** Joins class names, letting later Tailwind classes win over earlier ones. */

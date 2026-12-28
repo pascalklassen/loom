@@ -13,8 +13,8 @@ import { Toaster as Sonner, type ToasterProps } from "sonner";
 const tokenStyle = {
   "--normal-bg": "var(--popover)",
   "--normal-text": "var(--popover-foreground)",
-  "--normal-border": "var(--border)",
-  "--border-radius": "var(--radius)",
+  "--normal-border": "transparent",
+  "--border-radius": "var(--card-radius)",
 } as CSSProperties;
 
 /** One per app. Follows the theme class on <html>, not a separate setting. */
@@ -23,7 +23,9 @@ function Toaster(props: ToasterProps) {
   return (
     <Sonner
       theme={theme}
-      className="toaster group"
+      // Sonner brings a font and a shadow of its own.
+      className="toaster group font-sans!"
+      toastOptions={{ classNames: { toast: "shadow-float!" } }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

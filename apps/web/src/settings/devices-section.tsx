@@ -53,7 +53,10 @@ export function DevicesSection() {
           No browsers yet. The desktop window doesn't count as one.
         </p>
       ) : (
-        <ul aria-labelledby="devices-label" className="flex flex-col divide-y rounded-lg border">
+        <ul
+          aria-labelledby="devices-label"
+          className="flex flex-col divide-y rounded-xl shadow-card"
+        >
           {devices.map((device) => (
             <DeviceRow key={device.id} device={device} isSelf={device.id === selfId} />
           ))}

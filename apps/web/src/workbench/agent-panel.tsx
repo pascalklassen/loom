@@ -114,7 +114,7 @@ function WorkspaceThreads({
           {threads.map((thread) => (
             <li
               key={thread.id}
-              className="relative flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
+              className="relative flex items-center gap-2 min-h-list-row rounded-lg px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
             >
               <SessionStateIcon session={thread} />
               <Link
@@ -122,7 +122,7 @@ function WorkspaceThreads({
                 aria-current={thread.id === shown ? "true" : undefined}
                 onClick={() => setView(null)}
                 // The whole row opens the thread.
-                className="min-w-0 flex-1 truncate text-row outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring aria-[current]:font-medium aria-[current]:text-strong"
+                className="min-w-0 flex-1 truncate text-row outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring aria-[current]:font-medium aria-[current]:text-strong"
               >
                 {thread.title}
               </Link>
@@ -277,9 +277,7 @@ export function ThreadList({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
         <div className="flex flex-col gap-2">
           <h1
-            className={
-              page ? "text-xl font-semibold text-strong" : "text-row font-semibold text-strong"
-            }
+            className={page ? "text-page-title text-strong" : "text-row font-semibold text-strong"}
           >
             {project.name}
           </h1>
@@ -315,13 +313,13 @@ export function ThreadList({
               {chats.map((chat) => (
                 <li
                   key={chat.id}
-                  className="relative flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
+                  className="relative flex items-center gap-2 min-h-list-row rounded-lg px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
                 >
                   <SessionStateIcon session={chat} />
                   <Link
                     {...threadLink(chat)}
                     // The whole row opens the thread.
-                    className="min-w-0 flex-1 truncate text-row outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    className="min-w-0 flex-1 truncate text-row outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
                   >
                     {chat.title}
                   </Link>

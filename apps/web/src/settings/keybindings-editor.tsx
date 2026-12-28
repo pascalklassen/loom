@@ -56,7 +56,7 @@ export function KeybindingsEditor({
   };
 
   return (
-    <ul aria-label="Keyboard shortcuts" className="flex flex-col divide-y rounded-lg border">
+    <ul aria-label="Keyboard shortcuts" className="flex flex-col divide-y rounded-xl shadow-card">
       {actions.map((action) => {
         const chords = chordsFor(action, platform, overrides);
         const isRecording = recording === action.id;

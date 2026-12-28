@@ -137,12 +137,12 @@ function RailButton({
           aria-hidden
           className={
             side === "left"
-              ? "absolute top-1 left-0 h-5 w-0.5 rounded-full bg-ring"
-              : "absolute top-1 right-0 h-5 w-0.5 rounded-full bg-ring"
+              ? "absolute top-1 left-0 h-5 w-0.5 rounded-full bg-strong"
+              : "absolute top-1 right-0 h-5 w-0.5 rounded-full bg-strong"
           }
         />
       )}
-      <div className={on ? "rounded-lg bg-accent" : undefined}>
+      <div className={on ? "rounded-lg bg-chosen" : undefined}>
         <Button
           variant="ghost"
           size="icon-thumb"

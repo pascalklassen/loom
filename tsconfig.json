@@ -2,6 +2,7 @@
   "files": [],
   "references": [
     { "path": "packages/contract" },
+    { "path": "packages/formula" },
     { "path": "packages/pages" },
     { "path": "packages/ui" },
     { "path": "packages/ui/tsconfig.test.json" },

@@ -1,53 +1,43 @@
-// Opening a tab is a navigation: the URL names the active tab, and the
-// workbench opens what it names. A dockable panel a link asks for
-// (`?panel=inbox`) is named the same way. The tab is then what the person looks
-// at: a phone's column shows it in place of the panel `?panel=` named, so
-// opening one drops `?panel=`.
+// Opening a tab is a navigation: the address of Code names it, and the
+// workbench opens what it names. So is showing Files or Changes from elsewhere;
+// a wide workbench then takes them into its right sidebar.
 
 import type { AnyRouter } from "@tanstack/react-router";
-import type { DockablePanel } from "../search.ts";
-import { showPanel } from "./dock.ts";
+import { checkoutHere } from "../shell/here.ts";
+import { codeLink } from "../shell/links.ts";
+import type { CodeSearch } from "../search.ts";
+import { chatIsBeside, leaveChat } from "./ask-claude.ts";
 import { useDockApi } from "./dock-api.ts";
-
-/** The Workspace the router's place is in, or null at a Project or nowhere. */
-export function workspaceIdIn(router: AnyRouter): string | null {
-  for (const match of router.state.matches) {
-    const { workspaceId } = match.params as { workspaceId?: string };
-    if (workspaceId) return workspaceId;
-  }
-  return null;
-}
-
-/** The route that renders the workbench; every place inside it shares one dockview. */
-export const workbenchRouteId = "/_workbench";
+import { focusRightSidebar, useRightSidebar, type SideSection } from "./right-sidebar-store.ts";
 
 /**
- * Opens a tab (`settings`, `file:src/app.ts`) where the person is, and shows
- * it on a phone. Outside the workbench, on one of the older pages, it opens
- * the workbench with nothing chosen.
+ * Opens a tab (`file:src/app.ts`) in the Code of the checkout the person is at. A
+ * chat beside the code stays there; on a phone it makes way for the file.
  */
 export function openTab(router: AnyRouter, tab: string): void {
-  const inWorkbench = router.state.matches.some((match) => match.routeId === workbenchRouteId);
-  void router.navigate(
-    inWorkbench
-      ? { to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, tab, panel: undefined }) }
-      : { to: "/", search: { tab } },
-  );
+  const checkout = checkoutHere(router);
+  const { chat }: CodeSearch = useDockApi.getState().api ? router.state.location.search : {};
+  if (checkout) void router.navigate(codeLink(checkout, { tab, chat }));
 }
 
 /**
- * Shows a dockable panel (`inbox`) where the person is, and names it in the
- * URL (`?panel=`) so a reload or a link keeps it. A wide workbench shows it at
- * once, even when the URL named it already and the person had closed it.
- * Outside the workbench it opens the workbench with nothing chosen.
+ * Shows Files or Changes in the Code of the checkout the person is at: in the
+ * right sidebar with the keyboard on it when a wide workbench shows, else at
+ * the address that names them. A chat in the sidebar's place closes.
  */
-export function openPanelHere(router: AnyRouter, panel: DockablePanel): void {
-  const api = useDockApi.getState().api;
-  if (api) showPanel(api, panel);
-  const inWorkbench = router.state.matches.some((match) => match.routeId === workbenchRouteId);
-  void router.navigate(
-    inWorkbench
-      ? { to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, panel }) }
-      : { to: "/", search: { panel } },
-  );
+export function openSectionHere(router: AnyRouter, section: SideSection): void {
+  if (useDockApi.getState().api) {
+    useRightSidebar.getState().show(section);
+    void leaveChat(router).then(focusRightSidebar);
+    return;
+  }
+  const checkout = checkoutHere(router);
+  if (checkout) void router.navigate(codeLink(checkout, { panel: section }));
+}
+
+/** Hides the right sidebar, or brings it back: from under a chat in its place, too. */
+export function toggleRightSidebar(router: AnyRouter): void {
+  const { hidden, setHidden } = useRightSidebar.getState();
+  setHidden(!hidden && !chatIsBeside(router));
+  void leaveChat(router);
 }

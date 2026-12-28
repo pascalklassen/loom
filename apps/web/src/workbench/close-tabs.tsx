@@ -15,7 +15,7 @@ import {
 } from "@loom/ui/components/dialog";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { IDockviewPanel } from "dockview-react";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { create } from "zustand";
 import { draftKey, useDrafts } from "../files/drafts.ts";
 import { saveDraft } from "../files/save-file.ts";
@@ -107,10 +107,12 @@ export function useCloseTabOf(): (path: string | null) => Promise<boolean> {
   return useCallback((path) => letGo(path, workspaceId, queryClient), [workspaceId, queryClient]);
 }
 
-/** The question, while a tab with a draft is closing. Each workbench, wide or phone, mounts it once. */
+/** The question, while a tab with a draft is closing. The workbench mounts it once. */
 export function ClosePrompt() {
   const asking = usePrompt((state) => state.asking);
   const cancel = useRef<HTMLButtonElement>(null);
+  // Leaving Code while asked (Back, say) cancels: nothing closes, and no question waits for the next visit.
+  useEffect(() => () => usePrompt.getState().asking?.answer("cancel"), []);
   const name = asking ? asking.path.slice(asking.path.lastIndexOf("/") + 1) : "";
   return (
     <Dialog open={asking !== null} onOpenChange={(open) => !open && asking?.answer("cancel")}>

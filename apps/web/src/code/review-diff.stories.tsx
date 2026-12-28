@@ -27,9 +27,24 @@ const meta = preview.meta({
 
 export const SideBySide = meta.story();
 
-export const OneColumn = meta.story({ args: { sideBySide: false } });
-
 const slow = { timeout: 5000 };
+
+/** One column: an added line is green all the way across, the old line numbers' column too. */
+export const OneColumn = meta.story({
+  args: { sideBySide: false },
+  play: async ({ canvasElement }) => {
+    const fill = (selector: string) => {
+      const found = canvasElement.querySelector(selector);
+      return found && getComputedStyle(found).backgroundColor;
+    };
+    await waitFor(async () => {
+      const added = fill(".editor.modified .gutter-insert");
+      await expect(added).toBeTruthy();
+      await expect(fill(".editor.original .margin-view-zones .gutter-delete")).toBe(added);
+      await expect(fill(".editor.original .margin-view-overlays .gutter-delete")).not.toBe(added);
+    }, slow);
+  },
+});
 
 /**
  * A button on each hunk, here Stage hunk, on a band above its lines: it names

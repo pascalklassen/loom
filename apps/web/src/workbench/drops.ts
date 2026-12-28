@@ -11,14 +11,13 @@ import type {
   DockviewWillShowOverlayLocationEvent,
   IDockviewPanel,
 } from "dockview-react";
-import type { PanelParams } from "@loom/contract";
 import { addLoomPanel } from "./dock.ts";
-import { fileTabOf, panelParamsOf, panelId } from "./panel-kinds.ts";
+import { fileTabOf, panelParamsOf, panelId, type CodeParams } from "./panel-kinds.ts";
 import { keepTab } from "./tabs.ts";
 
 /** A tab being dragged: its id, as the URL names it (`file:src/app.ts`). */
 export const loomTabType = "application/x-loom-tab";
-/** A file being dragged from the Files panel: its path in the checkout. */
+/** A file being dragged from Files: its path in the checkout. */
 export const loomPathType = "application/x-loom-path";
 /** Lines of a file dragged from its editor: `{path, start, end}` as JSON. */
 export const loomSelectionType = "application/x-loom-selection";
@@ -38,7 +37,7 @@ export function markGroupDrag(event: DragEvent | PointerEvent, group: DockviewGr
   event.dataTransfer.setData(loomGroupType, group.id);
 }
 
-/** Marks a drag of a file from the Files panel with Loom's type: its path in the checkout. */
+/** Marks a drag of a file from Files with Loom's type: its path in the checkout. */
 export function markPathDrag(event: DragEvent, path: string): void {
   if (!event.dataTransfer) return;
   event.dataTransfer.setData(loomPathType, path);
@@ -68,7 +67,7 @@ const directions = {
 } as const;
 
 /** Opens a tab where a drop landed; one open already moves there. */
-function openDropped(api: DockviewApi, params: PanelParams, drop: DockviewDidDropEvent): void {
+function openDropped(api: DockviewApi, params: CodeParams, drop: DockviewDidDropEvent): void {
   const group = drop.group;
   const existing = api.getPanel(panelId(params));
   if (existing) {
@@ -93,7 +92,7 @@ export const ownDropAttribute = "data-own-drop";
 
 /**
  * dockview is about to light a drop zone: not over an element that takes the
- * drop itself, such as the composer inside the Agent panel. dockview listens
+ * drop itself, such as a composer. dockview listens
  * on its groups in the capture phase, so the composer can't stop it alone.
  */
 export function keepOffOwnDrops(event: DockviewWillShowOverlayLocationEvent): void {

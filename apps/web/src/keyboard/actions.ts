@@ -6,18 +6,22 @@
 
 import type { ThemePreference } from "@loom/ui/lib/document-theme";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
-import type { Project } from "@loom/contract";
 import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
+import { lastChatLink } from "../chats/last-chat.ts";
 import type { createAppRouter } from "../router.ts";
+import { useForward } from "../shell/forward.ts";
+import { checkoutHere, projectHere, workspaceIdHere } from "../shell/here.ts";
+import { newChatLink, settingsLink } from "../shell/links.ts";
+import { useNew } from "../shell/new-store.ts";
+import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
+import { focusedRowOrder } from "../shell/tree-store.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
-import { projectsQuery } from "../projects/projects-query.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
 import { closeTabs } from "../workbench/close-tabs.tsx";
-import { openPanel, openThreadDraft } from "../workbench/dock.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
 import {
   canMoveTabToGroup,
@@ -42,8 +46,8 @@ import {
   toggleFocus,
   type Side,
 } from "../workbench/docking.ts";
-import { type ToggledArea, useLayoutCommands } from "../workbench/layout-commands.ts";
-import { openPanelHere, openTab, workspaceIdIn } from "../workbench/open-tab.ts";
+import { askClaude } from "../workbench/ask-claude.ts";
+import { openSectionHere, toggleRightSidebar } from "../workbench/open-tab.ts";
 import { fileTabOf, panelParamsOf } from "../workbench/panel-kinds.ts";
 import {
   isPinned,
@@ -53,7 +57,6 @@ import {
   tabsToTheRight,
   unpinTab,
 } from "../workbench/tabs.ts";
-import { useTreeStore } from "../workbench/tree-store.ts";
 import type { Chord } from "./chords.ts";
 import type { Platform } from "./platform.ts";
 import { workspaceCommands } from "./workspace-commands.ts";
@@ -64,13 +67,13 @@ export interface ActionContext {
 
 /** The palette's headings, in its order. */
 export const actionGroups = [
-  "Panels",
+  "Go",
+  "Code",
   "Tabs",
   "Groups",
-  "Layout",
+  "New",
   "Workspaces",
-  "Go",
-  "Theme",
+  "Appearance",
 ] as const;
 export type ActionGroup = (typeof actionGroups)[number];
 
@@ -103,6 +106,10 @@ export interface Action {
  */
 export const reservedChords: readonly Chord[] = ["Alt+N", "Alt+P"];
 
+const inCode = ({ router }: ActionContext) =>
+  router.state.matches.at(-1)?.routeId.endsWith("/code") ?? false;
+const atCheckout = ({ router }: ActionContext) => checkoutHere(router) !== null;
+
 /** The same chords on every platform; `Mod` already adapts. */
 function everywhere(...chords: Chord[]): Record<Platform, Chord[]> {
   return { mac: chords, windows: chords, linux: chords };
@@ -117,7 +124,7 @@ const theme =
 const dock = (): DockviewApi | null => useDockApi.getState().api;
 const docked = () => dock() !== null;
 
-/** The group the keyboard is in, and its shown tab: not the workspace tree, which has no tabs. */
+/** The group the keyboard is in, and its shown tab. */
 function activeTab(): {
   api: DockviewApi;
   group: DockviewGroupPanel;
@@ -126,7 +133,7 @@ function activeTab(): {
   const api = dock();
   const group = api?.activeGroup;
   const panel = group?.activePanel;
-  if (!api || !group || !panel || group.header.hidden) return null;
+  if (!api || !group || !panel) return null;
   return { api, group, panel };
 }
 
@@ -180,7 +187,7 @@ function onGroup(
 
 /** Closes tabs as the tab menu does: a draft asks first. */
 const close = (router: ActionContext["router"], panels: readonly IDockviewPanel[]) =>
-  void closeTabs(panels, workspaceIdIn(router), router.options.context.queryClient);
+  void closeTabs(panels, workspaceIdHere(router), router.options.context.queryClient);
 
 /** The drags onto a neighbouring group, one action per side. */
 function bySide(side: Side): Action[] {
@@ -242,18 +249,6 @@ function resize(
   };
 }
 
-function areaToggle(area: ToggledArea, title: string): Action {
-  return {
-    id: `layout.toggle.${area}`,
-    title,
-    group: "Layout",
-    keywords: ["area", "hide", "show", "panel", area],
-    shortcuts: everywhere(),
-    available: () => useLayoutCommands.getState().commands !== null,
-    run: () => useLayoutCommands.getState().commands?.toggleArea(area),
-  };
-}
-
 export const actions: readonly Action[] = [
   {
     id: "palette.toggle",
@@ -268,7 +263,7 @@ export const actions: readonly Action[] = [
     // Listed as a place; this entry gives the place its shortcut.
     group: null,
     shortcuts: everywhere("Mod+Comma"),
-    run: ({ router }) => openTab(router, "settings"),
+    run: ({ router }) => void router.navigate(settingsLink),
   },
   {
     id: "file.save",
@@ -285,66 +280,109 @@ export const actions: readonly Action[] = [
     },
   },
 
-  // Panels: Relay's Alt E, G and A. Alt N and Alt P are reserved for Note and Preview.
+  // The frame: the sidebar, the page before and after, the Inbox.
   {
-    id: "view.workspaces",
-    title: "Show the workspace tree",
-    group: "Panels",
-    keywords: ["projects", "workspaces", "tree", "sidebar"],
+    id: "sidebar.toggle",
+    title: "Show or hide the sidebar",
+    group: "Go",
+    keywords: ["tree", "navigation", "collapse"],
     shortcuts: everywhere(),
-    available: docked,
-    run: () => {
-      const api = dock();
-      if (api) openPanel(api, { kind: "workspaces" });
-    },
+    run: toggleSidebar,
   },
   {
+    id: "view.workspaces",
+    title: "Go to the sidebar",
+    group: "Go",
+    keywords: ["projects", "workspaces", "tree", "focus"],
+    shortcuts: everywhere(),
+    run: focusSidebar,
+  },
+  {
+    id: "go.back",
+    title: "Go back",
+    group: "Go",
+    keywords: ["history", "previous place"],
+    shortcuts: everywhere(),
+    available: ({ router }) => router.history.canGoBack(),
+    run: ({ router }) => router.history.back(),
+  },
+  {
+    id: "go.forward",
+    title: "Go forward",
+    group: "Go",
+    keywords: ["history", "next place"],
+    shortcuts: everywhere(),
+    available: () => useForward.getState().ahead,
+    run: ({ router }) => router.history.forward(),
+  },
+  // The sidebar's row that has the focus: what dragging it does. Search takes the
+  // focus from the row, so it never lists them; the row's menu does.
+  {
+    id: "tree.moveUp",
+    title: "Move the sidebar's focused row up",
+    group: null,
+    shortcuts: everywhere("Alt+ArrowUp"),
+    available: () => focusedRowOrder() !== null,
+    run: () => focusedRowOrder()?.up?.(),
+  },
+  {
+    id: "tree.moveDown",
+    title: "Move the sidebar's focused row down",
+    group: null,
+    shortcuts: everywhere("Alt+ArrowDown"),
+    available: () => focusedRowOrder() !== null,
+    run: () => focusedRowOrder()?.down?.(),
+  },
+
+  // Code and the chat of the checkout the person is at: Relay's Alt E, G and A.
+  // Alt N and Alt P are reserved for Note and Preview.
+  {
     id: "view.files",
-    title: "Show the Files panel",
-    group: "Panels",
-    keywords: ["explorer", "tree", "files", "folders"],
+    title: "Show the files",
+    group: "Code",
+    keywords: ["explorer", "tree", "folders", "code"],
     shortcuts: everywhere("Alt+E"),
-    available: docked,
-    run: () => {
-      const api = dock();
-      if (api) openPanel(api, { kind: "files" });
-    },
+    available: atCheckout,
+    run: ({ router }) => openSectionHere(router, "files"),
   },
   {
     id: "view.changes",
-    title: "Show the Changes panel",
-    group: "Panels",
-    keywords: ["git", "staged", "unstaged", "diff", "commit", "status"],
+    title: "Show the changes",
+    group: "Code",
+    keywords: ["git", "staged", "unstaged", "diff", "commit", "status", "code"],
     shortcuts: everywhere("Alt+G"),
+    // A Project's own code has no Changes.
+    available: ({ router }) => workspaceIdHere(router) !== null,
+    run: ({ router }) => openSectionHere(router, "changes"),
+  },
+  {
+    id: "code.sidebar",
+    title: "Show or hide the right sidebar",
+    group: "Code",
+    keywords: ["files", "changes", "panel", "collapse"],
+    shortcuts: everywhere(),
     available: docked,
-    run: () => {
-      const api = dock();
-      if (api) openPanel(api, { kind: "changes" });
-    },
+    run: ({ router }) => toggleRightSidebar(router),
+  },
+  {
+    id: "code.askClaude",
+    title: "Ask Claude about the code",
+    group: "Code",
+    keywords: ["chat", "agent", "question", "beside", "selection"],
+    shortcuts: everywhere(),
+    available: inCode,
+    run: ({ router }) => askClaude(router),
   },
   {
     id: "view.threads",
-    title: "Show the Threads panel",
-    group: "Panels",
-    keywords: ["agent", "claude", "thread", "chat", "transcript", "sessions"],
+    title: "Show the chat",
+    group: "Code",
+    keywords: ["agent", "claude", "transcript", "session"],
     shortcuts: everywhere("Alt+A"),
-    // Only the wide workbench docks panels; a phone shows the Agent panel by place.
-    available: docked,
-    run: () => {
-      const api = dock();
-      if (api) openPanel(api, { kind: "threads" });
-    },
-  },
-  {
-    id: "thread.new",
-    title: "Start a new thread",
-    group: "Panels",
-    keywords: ["agent", "claude", "chat", "new", "tab"],
-    shortcuts: everywhere(),
-    available: docked,
-    run: () => {
-      const api = dock();
-      if (api) openThreadDraft(api);
+    available: atCheckout,
+    run: ({ router }) => {
+      const checkout = checkoutHere(router);
+      if (checkout) void router.navigate(lastChatLink(router, checkout));
     },
   },
 
@@ -497,11 +535,11 @@ export const actions: readonly Action[] = [
       ({ panel }) => panelParamsOf(panel.params)?.preview === true,
     ),
   },
-  // The focused tree file: what dragging it out of the Files panel does.
+  // The focused tree file: what dragging it out of Files does.
   {
     id: "files.openToTheSide",
     title: "Open the focused file to the side",
-    group: "Panels",
+    group: "Code",
     keywords: ["tree", "split", "beside"],
     shortcuts: everywhere("Mod+Enter"),
     available: () => docked() && focusedTreeFile() !== null,
@@ -514,7 +552,7 @@ export const actions: readonly Action[] = [
   {
     id: "files.addToAgent",
     title: "Add the focused file to the agent context",
-    group: "Panels",
+    group: "Code",
     keywords: ["tree", "context", "chip", "attach", "mention", "composer"],
     shortcuts: everywhere("Alt+Shift+A"),
     available: () => focusedTreeFile() !== null,
@@ -613,99 +651,65 @@ export const actions: readonly Action[] = [
     ...onTab(({ group }, { router }) => close(router, [...group.panels])),
   },
 
-  // Layout: the top bar's area toggles and layout menu.
-  areaToggle("left", "Show or hide the left area"),
-  areaToggle("bottom", "Show or hide the bottom area"),
-  areaToggle("right", "Show or hide the right area"),
+  // New: what the sidebar's New menu makes, in the Project the person is at, or
+  // else their first.
   {
-    id: "layout.save",
-    title: "Save the layout…",
-    group: "Layout",
-    keywords: ["named layout", "arrangement"],
+    id: "thread.new",
+    title: "New chat",
+    group: "New",
+    keywords: ["agent", "claude", "start", "thread"],
     shortcuts: everywhere(),
-    available: () => useLayoutCommands.getState().commands !== null,
-    run: () => useLayoutCommands.getState().setSaving(true),
+    available: ({ router }) => projectHere(router) !== null,
+    run: ({ router }) => {
+      const projectId = projectHere(router);
+      // In the Workspace the person is at, on its Worktree.
+      const checkout = checkoutHere(router) ?? (projectId ? { projectId } : null);
+      if (checkout) void router.navigate(newChatLink(checkout));
+    },
   },
-  {
-    id: "layout.default",
-    title: "Use the default layout",
-    group: "Layout",
-    keywords: ["reset", "restore", "arrangement"],
-    shortcuts: everywhere(),
-    available: () => useLayoutCommands.getState().commands !== null,
-    run: () => useLayoutCommands.getState().commands?.restore(null),
-  },
-
-  // Workspaces: what the workspace tree starts, and what a Workspace's Changes panel offers.
   {
     id: "workspace.new",
     title: "New Workspace",
-    group: "Workspaces",
+    group: "New",
     keywords: ["start", "create", "worktree", "branch", "issue", "pull request"],
     // Not Mod+N, which a browser keeps for a new window, nor Alt+N, kept for Note.
     shortcuts: everywhere("Alt+Shift+N"),
-    // In the Project the person is at, or else their first.
-    available: ({ router }) => newWorkspaceProject(router) !== null,
-    run: ({ router }) => {
-      const projectId = newWorkspaceProject(router);
-      if (!projectId) return;
-      openPanelHere(router, "workspaces");
-      useTreeStore.getState().setStartingIn(projectId);
-    },
+    available: ({ router }) => projectHere(router) !== null,
+    run: ({ router }) => useNew.getState().setWorkspaceIn(projectHere(router)),
   },
-  ...workspaceCommands,
   {
     id: "project.add",
     title: "Add a Project",
-    group: "Workspaces",
+    group: "New",
     keywords: ["repository", "repo", "folder", "new project"],
     shortcuts: everywhere(),
-    run: ({ router }) => {
-      openPanelHere(router, "workspaces");
-      useTreeStore.getState().setAdding(true);
-    },
+    run: () => useNew.getState().setAddingProject(true),
   },
 
-  // Go: the top bar's Back and Forward.
-  {
-    id: "go.back",
-    title: "Go back",
-    group: "Go",
-    keywords: ["history", "previous place"],
-    shortcuts: everywhere(),
-    available: ({ router }) => router.history.canGoBack(),
-    run: ({ router }) => router.history.back(),
-  },
-  {
-    id: "go.forward",
-    title: "Go forward",
-    group: "Go",
-    keywords: ["history", "next place"],
-    shortcuts: everywhere(),
-    run: ({ router }) => router.history.forward(),
-  },
+  // What a Workspace's own page offers.
+  ...workspaceCommands,
 
   {
     id: "theme.dark",
-    title: "Use the soft dark theme",
-    group: "Theme",
-    keywords: ["appearance", "colour", "color", "night"],
+    title: "Use the dark appearance",
+    group: "Appearance",
+    keywords: ["theme", "colour", "color", "night"],
     shortcuts: everywhere(),
     run: theme("dark"),
   },
   {
     id: "theme.light",
-    title: "Use the light theme",
-    group: "Theme",
-    keywords: ["appearance", "colour", "color", "day"],
+    title: "Use the light appearance",
+    group: "Appearance",
+    keywords: ["theme", "colour", "color", "day"],
     shortcuts: everywhere(),
     run: theme("light"),
   },
   {
     id: "theme.system",
-    title: "Follow the system theme",
-    group: "Theme",
-    keywords: ["appearance", "colour", "color", "auto"],
+    title: "Follow the system's appearance",
+    group: "Appearance",
+    keywords: ["theme", "colour", "color", "auto"],
     shortcuts: everywhere(),
     run: theme("system"),
   },
@@ -720,24 +724,5 @@ function tabChip(panel: IDockviewPanel, router: ActionContext["router"]) {
   const params = panelParamsOf(panel.params);
   if (!params) return null;
   const queryClient = router.options.context.queryClient;
-  return tabChipOf(params, queryClient, workspaceIdIn(router));
-}
-
-/** Where New Workspace opens: the Project the person is at, or else their first. */
-export function newWorkspaceProject(router: ActionContext["router"]): string | null {
-  const here = projectIdIn(router);
-  if (here) return here;
-  const projects = router.options.context.queryClient.getQueryData<Project[]>(
-    projectsQuery.queryKey,
-  );
-  return projects?.[0]?.id ?? null;
-}
-
-/** The Project the router's place is in, or null nowhere. */
-function projectIdIn(router: ActionContext["router"]): string | null {
-  for (const match of router.state.matches) {
-    const { projectId } = match.params as { projectId?: string };
-    if (projectId) return projectId;
-  }
-  return null;
+  return tabChipOf(params, queryClient, workspaceIdHere(router));
 }

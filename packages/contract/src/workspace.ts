@@ -110,6 +110,9 @@ export const workspace = z.object({
    * thread starts, then the newest. Null until the first starts.
    */
   sessionId: sessionId.nullable(),
+  /** What a chat started in it may do without asking, and its model, unless it picks its own. */
+  permissionMode: permissionMode.optional(),
+  model: z.string().min(1).optional(),
   /** The latest setup run, once it has ended. */
   setup: commandRun.nullable(),
   /** The latest check run, running or ended. */
@@ -278,8 +281,8 @@ export const workspaceStartSessionInput = z.object({
   images: promptImages.optional(),
   /** The workspace's own when absent. */
   permissionMode: permissionMode.optional(),
-  /** The workspace's own when absent. */
-  model: z.string().min(1).optional(),
+  /** The workspace's own when absent; null for the agent's default. */
+  model: z.string().min(1).nullable().optional(),
 });
 
 export const workspaceLandInput = z.object({
@@ -328,22 +331,7 @@ export const fileDiff = z.object({
 });
 export type FileDiff = z.infer<typeof fileDiff>;
 
-/** A person's note on lines of the changed file, for the agent. */
-export const reviewNote = z.object({
-  path: z.string().min(1),
-  /** Lines of the file as it is now, from 1. */
-  startLine: z.int().positive(),
-  endLine: z.int().positive(),
-  comment: z.string().trim().min(1).max(10_000),
-});
-export type ReviewNote = z.infer<typeof reviewNote>;
-
 export const workspaceFileInput = z.object({ workspaceId, path: z.string().min(1) });
-
-export const workspaceNotesInput = z.object({
-  workspaceId,
-  notes: z.array(reviewNote).min(1).max(200),
-});
 
 export const workspaceContract = defineContract({
   /** Every workspace, kept live, newest first. */
@@ -407,13 +395,6 @@ export const workspaceContract = defineContract({
   fileDiff: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(workspaceFileInput)
     .output(fileDiff),
-  /**
-   * Sends review notes to the workspace's Session as one message of `File:`,
-   * `Lines:` and `User comment:` blocks.
-   */
-  sendNotes: procedure({ permission: "operate", callers: ["person"] })
-    .input(workspaceNotesInput)
-    .output(session),
   /**
    * Runs the Project's check command in the Worktree. Returns once it has
    * started; its output streams on the workspace. CONFLICT while one runs, or when

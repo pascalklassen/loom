@@ -9,11 +9,14 @@ export const projectId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 export const project = z.object({
   /** Stable, readable, unique: the URL names a Project by it. */
   id: projectId,
-  /** The repository folder's name. */
+  /** What the person calls it; the repository folder's name until they change it. */
   name: z.string().min(1),
   /** The repository's top-level folder, as the server's OS writes it. */
   path: z.string().min(1),
-  /** The branch work lands on: origin's default, else the branch checked out when added. */
+  /**
+   * The branch new Workspaces start from and land back onto: until the person
+   * picks another, origin's default, else the branch checked out when added.
+   */
   baseBranch: z.string().min(1),
   /** Milliseconds since the epoch. */
   addedAt: z.int().nonnegative(),
@@ -38,6 +41,9 @@ const projectCommand = z
 
 export const projectUpdateInput = z.object({
   id: projectId,
+  name: z.string().trim().min(1).max(200).optional(),
+  /** A branch the repository has, here or on origin; Workspaces already open keep theirs. */
+  baseBranch: z.string().trim().min(1).optional(),
   setupCommand: projectCommand.optional(),
   checkCommand: projectCommand.optional(),
 });
@@ -54,7 +60,7 @@ export const projectContract = defineContract({
   add: procedure({ permission: "admin", callers: ["person"] })
     .input(projectAddInput)
     .output(project),
-  /** Changes a Project's setup or check command. */
+  /** Changes a Project's settings: the fields given, the rest stay. */
   update: procedure({ permission: "admin", callers: ["person"] })
     .input(projectUpdateInput)
     .output(project),

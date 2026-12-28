@@ -4,7 +4,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { Slot } from "radix-ui";
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-row font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-row font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 touch:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -18,51 +18,40 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/15 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-link underline-offset-4 hover:underline",
-        // The workbench's top bar (apps/web/src/workbench/top-bar.tsx): the palette
-        // button, drawn as a search field.
-        search:
-          "justify-start border-input bg-background font-normal text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-        // The workbench's toggles, pressed while what they show shows: the top
-        // bar's area toggles (apps/web/src/workbench/top-bar.tsx) and the Agent
-        // panel's Threads (apps/web/src/workbench/agent-panel.tsx).
+        // Pressed while what it stands for is on: a diff's "Side by side", a
+        // Markdown file's "Source" (apps/web/src/files, apps/web/src/git).
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
+        // A few choices side by side, the picked one pressed: Settings' Appearance
+        // and branch prefix (apps/web/src/settings). Alone, Ask Claude while its chat
+        // shows (apps/web/src/workbench/code-actions.tsx).
+        choice:
+          "hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
         // with role="tab": the selected one is marked by a line underneath.
         tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-mark-below",
-        // The phone's panel switcher (apps/web/src/workbench/phone-workbench.tsx):
-        // icon over label; the panel showing is marked by a line on top.
-        switcher:
-          "flex-col text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-[current=true]:text-strong aria-[current=true]:shadow-mark-above",
+        // Files and Changes over Code's right sidebar
+        // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled.
+        section:
+          "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
+        // The branch in Code's status line (apps/web/src/workbench/status-bar.tsx).
+        status: "text-2xs font-normal hover:bg-accent hover:text-accent-foreground",
       },
+      // Dense under a mouse. On a touch screen each is a thumb's 44 px, with the
+      // room, the icon and (but for `xs`) the type that fit it.
       size: {
         default:
-          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
-        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        // The Waiting card's answers (apps/web/src/chats/waiting-card.tsx): `sm`
-        // under a mouse, a thumb's size on a touch screen.
-        answer:
-          "h-7 gap-1 px-2.5 text-xs pointer-coarse:h-11 pointer-coarse:px-4 pointer-coarse:text-row [&_svg:not([class*='size-'])]:size-3.5",
-        // The composer's Send (apps/web/src/chats/composer.tsx): round, as the
-        // message box above it is.
-        send: "h-7 gap-1 rounded-full px-3 text-xs [&_svg:not([class*='size-'])]:size-3.5",
-        // The phone's panel switcher: a thumb's height under a mouse too.
-        switcher:
-          "h-14 min-w-0 gap-1 rounded-none px-0.5 text-2xs font-normal [&_svg:not([class*='size-'])]:size-5",
-        icon: "size-8",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-7",
-        "icon-lg": "size-9",
-        // The top bar's icon buttons and the phone's Tab menu
-        // (apps/web/src/workbench/top-bar.tsx, phone-workbench.tsx): `icon-sm`
-        // under a mouse, a thumb's size on a touch screen.
-        "icon-thumb": "size-7 pointer-coarse:size-11",
-        // The workspace tree's row buttons (apps/web/src/workbench/workspace-tree.tsx):
-        // `icon-xs` under a mouse, a thumb's size on a touch screen.
-        "icon-xs-thumb":
-          "size-6 pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-3 pointer-coarse:[&_svg:not([class*='size-'])]:size-4",
+          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
+        xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-2.5 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
+        sm: "h-7 gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-3.5 touch:text-row [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
+        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
+        // The message box's Send and Stop (apps/web/src/chats/composer.tsx): round.
+        send: "size-8 rounded-full touch:size-11",
+        icon: "size-8 touch:min-w-11",
+        "icon-xs":
+          "size-6 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
+        "icon-sm": "size-7 touch:min-w-11",
+        "icon-lg": "size-9 touch:min-w-11",
       },
     },
     defaultVariants: {

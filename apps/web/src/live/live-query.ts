@@ -103,6 +103,20 @@ export function liveQueryOptions<S, D>(source: LiveQuerySource<S, D>) {
   });
 }
 
+/**
+ * Adds what a call just made to a live list, which the server's delta may not have
+ * reached yet. One that is there already is newer than the call's answer, and stays.
+ */
+export function addMade<T extends { id: string }>(
+  client: QueryClient,
+  { queryKey }: { queryKey: QueryKey },
+  made: T,
+): void {
+  client.setQueryData<T[]>(queryKey, (list) =>
+    list && !list.some(({ id }) => id === made.id) ? [...list, made] : list,
+  );
+}
+
 /** An oRPC subscription call as the iterable `open` returns. */
 export async function* streamOf<T>(events: Promise<AsyncIterable<T>>): AsyncGenerator<T> {
   yield* await events;

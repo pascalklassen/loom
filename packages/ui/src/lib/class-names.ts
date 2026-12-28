@@ -20,7 +20,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       text: [...textSteps],
-      shadow: ["card", "float", "mark-above", "mark-below"],
+      shadow: ["card", "float", "mark-below"],
       spacing: ["row", "list-row"],
     },
   },

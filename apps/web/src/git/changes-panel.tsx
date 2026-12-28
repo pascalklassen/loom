@@ -1,40 +1,37 @@
-// The Changes panel (Alt G): what the next commit takes and what it doesn't
+// Changes, in Code's right sidebar (Alt G): what the next commit takes and what it doesn't
 // yet. Conflicted files are listed first, on their own; then the staged files
 // and the unstaged ones, each with its added and removed lines. A row's button
 // opens the file's diff in a preview tab (a double-click keeps it); its plus or
 // minus stages or unstages the whole file, and each list moves everything at
 // once.
 //
-// The Workspace's actions sit on top (Land, Close, the Check), Compare with
-// base beside the branch, the branch's recent commits under the lists, and the
-// commit box at the foot.
+// The branch's recent commits sit under the lists, and the commit box at the
+// foot.
 
 import type { DiffSide, GitFile, GitStatus, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { GitCompareArrows, Minus, Plus } from "lucide-react";
+import { Minus, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import { useWorkspaceSession } from "../chats/sessions-query.ts";
+import { FolderPath } from "../files/folder-path.tsx";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
-import { WorkspaceActions } from "../workspaces/workspace-actions.tsx";
-import { useWorkspace, useWorkspaceStream } from "../workspaces/workspaces-query.ts";
+import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { CommitBox } from "./commit-box.tsx";
 import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { GitStatusBadge, LineCounts } from "./git-badge.tsx";
 import { gitBadgeOf, useGitStatus, useStaging, type StageRequest } from "./git-query.ts";
 import { RecentCommits } from "./recent-commits.tsx";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function ChangesPanel() {
   const { workspaceId } = useWorkbenchPlace();
   const workspace = useWorkspace(workspaceId ?? "");
   return (
-    // No landmark of its own: dockview's group region already carries the panel's title.
-    <div className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground">
+    <div className="flex h-full min-h-0 flex-col">
       {!workspaceId ? (
         <Note>Changes are a Workspace's. Choose a Workspace to see what it changed.</Note>
       ) : !workspace ? (
@@ -46,43 +43,28 @@ export function ChangesPanel() {
   );
 }
 
-/** The Workspace's branch, its actions, and its changes once its Worktree is ready. */
+/** The Workspace's branch, and its changes once its Worktree is ready. */
 function WorkspaceGit({ workspace }: { workspace: Workspace }) {
-  // The running Check's output comes with the Workspace's stream.
-  const snapshot = useWorkspaceStream(workspace.id);
-  const session = useWorkspaceSession(workspace);
-  const openTab = useTabOpener();
   // Its changes can be read once its Worktree is ready, as the lifecycle says.
   const ready = workspaceActions(workspace).changes.allowed;
-  const base = workspace.worktree?.baseBranch ?? "the base branch";
   return (
     <>
-      <div className="flex h-8 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
+      <div className="flex min-h-8 shrink-0 items-center px-4">
+        <h2 className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
           {workspace.worktree?.branch ?? workspace.title}
         </h2>
-        {ready && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Compare with ${base}`}
-            title={`Compare with ${base}`}
-            onClick={() => openTab({ kind: "compare" })}
-          >
-            <GitCompareArrows />
-          </Button>
-        )}
       </div>
-      <WorkspaceActions
-        workspace={workspace}
-        session={session}
-        checkOutput={snapshot?.output.check ?? ""}
-      />
       {ready ? (
         <WorkspaceChanges workspace={workspace} />
-      ) : workspace.state !== "closed" && workspace.state !== "failed" ? (
-        <Note>Changes show once the Workspace's Worktree is ready.</Note>
-      ) : null}
+      ) : (
+        <Note>
+          {workspace.state === "closed"
+            ? "The Workspace is closed, and its Worktree is gone."
+            : workspace.state === "failed"
+              ? "The Workspace couldn't start, so it has no changes."
+              : "Changes show once the Workspace's Worktree is ready."}
+        </Note>
+      )}
     </>
   );
 }
@@ -205,14 +187,11 @@ function Section({
   if (files.length === 0) return null;
   const id = `changes-${title.toLowerCase()}`;
   return (
-    // Not a landmark: the group's region is already called Changes.
+    // Not a landmark: the right sidebar's region holds it.
     <div className="pt-1">
-      <div className="flex h-7 items-center gap-2 pr-2 pl-4">
-        <h3
-          id={id}
-          className="flex-1 text-2xs font-semibold tracking-wide text-muted-foreground uppercase"
-        >
-          {title} <span className="font-normal">{files.length}</span>
+      <div className="flex min-h-7 items-center gap-2 pr-2 pl-4">
+        <h3 id={id} className="flex-1 text-2xs font-medium text-muted-foreground">
+          {title} <span className="font-normal tabular-nums">{files.length}</span>
         </h3>
         {all && (
           <Button
@@ -280,29 +259,27 @@ function ChangeRow({
   return (
     <li
       className={cn(
-        "group flex h-row items-center gap-1 pr-2",
+        "group mx-2 flex h-row items-center gap-1 rounded-lg pr-1",
         current ? "chosen-row" : "hover:bg-accent",
       )}
     >
       <button
         type="button"
         aria-current={current || undefined}
-        className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left text-row outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-row outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onClick={() => open(true)}
         onDoubleClick={() => open(false)}
       >
         {/* The name reads first (and finds the row); the letter shows first. */}
         <span className={cn("truncate", file.status === "deleted" && "line-through")}>{name}</span>
-        {folder && (
-          <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">{folder}</span>
-        )}
+        {folder && <FolderPath path={folder} className="min-w-0 flex-1 text-2xs" />}
         <span className="sr-only">{statusWords(file)}</span>
         {badge && (
           <span aria-hidden className="order-first flex w-3 justify-center">
             <GitStatusBadge badge={badge} />
           </span>
         )}
-        <span className="flex-1" />
+        {!folder && <span className="flex-1" />}
         {file.binary ? (
           <span className="shrink-0 text-2xs text-muted-foreground">binary</span>
         ) : file.status !== "conflicted" ? (

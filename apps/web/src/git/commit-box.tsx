@@ -1,4 +1,4 @@
-// The commit box at the foot of the Changes panel: a message, Draft message
+// The commit box at the foot of Changes: a message, Draft message
 // (one model call on the staged diff), and Commit staged, which commits what is
 // staged onto the Workspace branch. Ctrl Enter commits too. When committing is
 // withheld, the box says why.

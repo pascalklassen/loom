@@ -1,6 +1,6 @@
 // A file tab: one file of the place's checkout in Monaco. A Workspace's file is
 // edited into a draft and saved into its Worktree (Ctrl S); a Project's main
-// checkout is read-only, and says so. A binary or very large file says why it
+// checkout is read-only, as the top bar says. A binary or very large file says why it
 // isn't shown. A Workspace's tab follows its file on disk: without a draft, new
 // content shows as it lands; with one, a "Changed on disk" bar lets the person
 // keep theirs, take the file on disk, or compare the two. A deleted file's tab
@@ -10,12 +10,15 @@
 
 import { workspaceActions, type CheckoutRef, type FileContent } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { FileWarning, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FileView } from "../code/file-view.tsx";
 import { MarkdownDocument } from "./markdown-document.tsx";
+import { isUnfocused } from "../unfocused.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
+import { focusInside } from "../workbench/docking.ts";
 import { panelId, type FileKind } from "../workbench/panel-kinds.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
@@ -25,7 +28,7 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { draftKey, useDraft, useDrafts } from "./drafts.ts";
 import { checkoutKey, checkoutOf, fileModelPath, useFile } from "./files-query.ts";
 import { saveDraft } from "./save-file.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 /** What a tab of a checkout file shows until its file is read: the wait, or what failed. */
 export function FileNotRead({ file, path }: { file: UseQueryResult<FileContent>; path: string }) {
@@ -108,20 +111,12 @@ function OpenFile({
     return <MarkdownDocument checkout={checkout} path={path} text={file.data.content ?? ""} />;
   }
   return (
-    <Framed
-      bar={
-        <Bar icon={<Lock aria-hidden className="size-3.5" />}>
-          Read-only: this is the Project's main checkout. Edit files in a Workspace.
-        </Bar>
-      }
-    >
-      {/* The checkout in the model's path keeps two checkouts' copies of a file apart. */}
-      <FileView
-        path={fileModelPath(checkout, path)}
-        code={file.data.content ?? ""}
-        contextPath={path}
-      />
-    </Framed>
+    // The checkout in the model's path keeps two checkouts' copies of a file apart.
+    <FileView
+      path={fileModelPath(checkout, path)}
+      code={file.data.content ?? ""}
+      contextPath={path}
+    />
   );
 }
 
@@ -217,6 +212,14 @@ export function ChangedOnDisk({
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const deleted = file.unshown === "deleted";
+  const api = useDockApi((state) => state.api);
+  // The bar goes once the choice is made, and the focus with it: it passes to the
+  // editor, unless that would bring up a touch screen's keyboard.
+  const passFocus = () =>
+    requestAnimationFrame(() => {
+      const group = api?.activeGroup;
+      if (group && !touchSized() && isUnfocused()) focusInside(group);
+    });
   return (
     <Bar
       label="Changed on disk"
@@ -231,7 +234,10 @@ export function ChangedOnDisk({
               setSaving(true);
               // Saving over the file as it is now: the draft wins.
               void saveDraft(queryClient, workspaceId, path, { overOnDisk: file.hash }).finally(
-                () => setSaving(false),
+                () => {
+                  setSaving(false);
+                  passFocus();
+                },
               );
             }}
           >
@@ -241,7 +247,10 @@ export function ChangedOnDisk({
             size="xs"
             variant="outline"
             disabled={saving}
-            onClick={() => useDrafts.getState().drop(draftKey(workspaceId, path))}
+            onClick={() => {
+              useDrafts.getState().drop(draftKey(workspaceId, path));
+              passFocus();
+            }}
           >
             Take theirs
           </Button>

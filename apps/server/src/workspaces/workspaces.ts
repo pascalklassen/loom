@@ -16,7 +16,6 @@ import type {
   GitFileDiff,
   GitStatus,
   PermissionMode,
-  ReviewNote,
   Session,
   WorkspaceChanges,
   WorkspaceCommand,
@@ -63,7 +62,7 @@ import { checkoutRelative } from "../files/checkout-path.ts";
 import { GitStatusFeed } from "./git-status-feed.ts";
 import { pullRequestBranches } from "./create-from-search.ts";
 import { WorkspaceError, refused } from "./workspace-error.ts";
-import { changedFiles, fileDiff, forkPoint, notesMessage } from "./workspace-changes.ts";
+import { changedFiles, fileDiff, forkPoint } from "./workspace-changes.ts";
 import {
   commitStaged,
   draftPrompt,
@@ -307,14 +306,15 @@ export class Workspaces {
       text: string;
       images?: readonly NamedImage[];
       permissionMode?: PermissionMode;
-      model?: string;
+      /** Null for the agent's own default. */
+      model?: string | null;
     },
   ): Promise<Session> {
     const row = this.#allow(id, "startSession");
     const worktree = this.#liveWorktree(id);
     // Before the Session is added, so a refused one leaves nothing behind.
     this.#sessions.refuseWhileAnotherWorks(id);
-    const model = input.model ?? row.model;
+    const model = input.model === undefined ? row.model : input.model;
     const session = this.#sessions.add({
       projectId: row.project_id,
       title: titleFrom(input.text),
@@ -555,17 +555,6 @@ export class Workspaces {
     if (!(await hasStaged(root))) {
       throw refused("nothing-staged", "Nothing is staged. Stage what the commit should take.");
     }
-  }
-
-  /** Sends review notes to the workspace's Session as one message. */
-  async sendNotes(id: string, notes: readonly ReviewNote[]): Promise<Session> {
-    const row = this.#allow(id, "sendNotes");
-    for (const note of notes) {
-      if (note.endLine < note.startLine) {
-        throw new WorkspaceError("invalid", `A note on ${note.path} ends before it starts`);
-      }
-    }
-    return this.#sessions.send(row.session_id!, notesMessage(notes));
   }
 
   /**
@@ -1071,6 +1060,8 @@ export class Workspaces {
           }
         : null,
       sessionId: row.session_id,
+      permissionMode: row.permission_mode,
+      ...(row.model ? { model: row.model } : {}),
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,
       check: check ? contractRun(check) : null,
       landing: row.landing ? (JSON.parse(row.landing) as WorkspaceLanding) : null,

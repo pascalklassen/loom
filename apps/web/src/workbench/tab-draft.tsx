@@ -3,12 +3,11 @@
 // set in `tab.tsx`). dockview closes a focused tab on Delete itself; with a
 // draft, the close asks first (`close-tabs.tsx`).
 
-import type { PanelParams } from "@loom/contract";
 import type { IDockviewPanel } from "dockview-react";
 import { useEffect, useRef, type RefObject } from "react";
 import { useDraft } from "../files/drafts.ts";
 import { useCloseTabs } from "./close-tabs.tsx";
-import { editsFile } from "./panel-kinds.ts";
+import { editsFile, type CodeParams } from "./panel-kinds.ts";
 import { useWorkbenchPlace } from "./place.ts";
 
 /**
@@ -18,7 +17,7 @@ import { useWorkbenchPlace } from "./place.ts";
 export function useTabDraft(
   face: RefObject<HTMLElement | null>,
   panel: () => IDockviewPanel | undefined,
-  params: PanelParams | undefined,
+  params: CodeParams | undefined,
 ): boolean {
   const { workspaceId } = useWorkbenchPlace();
   const path = params && editsFile(params.kind) ? params.path : undefined;
@@ -55,5 +54,7 @@ export function useTabDraft(
 
 /** The mark of a draft, where the close mark is until the pointer is over it. */
 export function DraftDot() {
-  return <span aria-hidden data-draft-dot className="size-2 shrink-0 rounded-full bg-strong" />;
+  return (
+    <span aria-hidden data-draft-dot className="block size-2 shrink-0 rounded-full bg-strong" />
+  );
 }

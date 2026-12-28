@@ -1,25 +1,21 @@
 // Search params, typed and validated.
 
-import { panelKind } from "@loom/contract";
 import { z } from "zod";
-import { isTab, tabParams } from "./workbench/panel-kinds.ts";
+import { tabParams } from "./workbench/panel-kinds.ts";
+import { sideSections } from "./workbench/right-sidebar-store.ts";
 
-/** A tab's id (`settings`, `file:src/app.ts`); see `panelId` in the workbench. */
-export const tabId = z.string().refine((id) => tabParams(id) !== undefined);
-
-/** A dockable panel's kind (`inbox`), as opposed to a tab's. */
-export const dockablePanel = panelKind.refine((kind) => !isTab(kind));
-export type DockablePanel = z.infer<typeof dockablePanel>;
+/** A tab's id (`file:src/app.ts`); see `panelId` in the workbench. */
+const tabId = z.string().refine((id) => tabParams(id) !== undefined);
 
 /**
- * The workbench's search params: `tab` is the active tab, the one thing about
- * the layout the URL holds; `thread` is the Session whose thread shows;
- * `panel` is a panel a link asked to show, such as the Needs-you inbox. A
+ * What Code's address says beyond the checkout: `tab` is the active tab, the
+ * one thing about the layout it holds; `panel` is Files or Changes, when a link
+ * asked for them; `chat` is the chat beside the code, a Session's id or `new`. A
  * malformed value is dropped.
  */
-export const workbenchSearch = z.object({
+export const codeSearch = z.object({
   tab: tabId.optional().catch(undefined),
-  thread: z.string().min(1).optional().catch(undefined),
-  panel: dockablePanel.optional().catch(undefined),
+  panel: z.enum(sideSections).optional().catch(undefined),
+  chat: z.string().min(1).optional().catch(undefined),
 });
-export type WorkbenchSearch = z.infer<typeof workbenchSearch>;
+export type CodeSearch = z.infer<typeof codeSearch>;

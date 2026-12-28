@@ -1,0 +1,662 @@
+import type { Session } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { seeded } from "../../.storybook/app-at.ts";
+import preview from "../../.storybook/preview.tsx";
+import { loadHighlighter } from "../code/highlighter.ts";
+import { client, orpc } from "../rpc/client.ts";
+import { loomPathType, loomSelectionType, loomTabType } from "../workbench/drops.ts";
+import {
+  olderChat,
+  sampleWorkspace,
+  seedSampleWorkspace,
+  workingChat,
+} from "../workspaces/workspace-samples.ts";
+import { ChatPage, NewChat, NewChatPage } from "./chat-page.tsx";
+import { chatsInStates, sampleSessions, sampleWaitingChat, tell } from "./chat-samples.ts";
+import { newChatComposerKey, useComposerStore } from "./composer-store.ts";
+import { sessionsQuery } from "./sessions-query.ts";
+
+const [needsYou, idle] = sampleSessions as [Session, Session];
+const inTheWorkspace = { projectId: "loom", workspaceId: sampleWorkspace.id };
+
+function resetComposers() {
+  useComposerStore.setState({ words: {}, chips: {}, ways: {}, waiting: [], agentComposer: null });
+}
+
+const meta = preview.meta({
+  component: ChatPage,
+  parameters: { layout: "fullscreen" },
+  loaders: [async () => void (await loadHighlighter())],
+  decorators: [
+    (Story) => (
+      <main className="h-svh">
+        <Story />
+      </main>
+    ),
+  ],
+  args: { chatId: idle.id, checkout: { projectId: "loom" } },
+  beforeEach: [
+    seeded((queryClient) => {
+      const undo = seedSampleWorkspace(queryClient);
+      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions = []) => [
+        ...sessions,
+        ...Object.values(chatsInStates).map((chat) => chat.session),
+      ]);
+      return undo;
+    }),
+    () => {
+      resetComposers();
+      return resetComposers;
+    },
+  ],
+});
+
+/** A chat of a Project: its title and state, its Transcript, and its composer. */
+export const Idle = meta.story({
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("heading", { name: idle.title, level: 1 })).toBeVisible();
+    await expect(canvas.getByTestId("chat-state")).toHaveTextContent("Idle");
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+    await expect(canvas.getByRole("form", { name: "Send a message" })).toBeVisible();
+  },
+});
+
+/**
+ * A Chat waits on the person: its open Waiting point is answered from a card
+ * pinned above the composer, outside the scrolling Transcript.
+ */
+export const WaitingPoint = meta.story({
+  args: { chatId: needsYou.id },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: needsYou.title, level: 1 }),
+    ).toBeVisible();
+    await expect(canvas.getByTestId("chat-state")).toHaveTextContent("Needs you");
+    const approval = await canvas.findByRole("region", { name: "Approval" });
+    await expect(approval).toBeVisible();
+    await expect(canvas.getByRole("log", { name: "Transcript" })).not.toContainElement(approval);
+    const composer = canvas.getByRole("form", { name: "Send a message" });
+    await expect(approval.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      composer.getBoundingClientRect().top,
+    );
+    await expect(canvas.getAllByRole("button", { name: "Allow" })[0]).toBeEnabled();
+  },
+});
+
+/**
+ * An older chat of a Workspace reads as it was left. Its composer holds
+ * sending while the current chat works in the Worktree, and offers to stop
+ * that one.
+ */
+export const AnotherChatWorking = meta.story({
+  args: { chatId: olderChat.id, checkout: inTheWorkspace },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: olderChat.title, level: 1 }),
+    ).toBeVisible();
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toHaveTextContent(
+      /Three routes render a/,
+    );
+    const refusal = canvas.getByRole("status", { name: "Another chat is working" });
+    await expect(refusal).toHaveTextContent(
+      `Another chat is working in this Worktree: ${workingChat.title}`,
+    );
+    await expect(within(refusal).getByRole("link", { name: workingChat.title })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Stop it" })).toBeEnabled();
+    // The message can be written, but waits to be sent.
+    await userEvent.type(canvas.getByRole("textbox", { name: "Message" }), "Now the phone");
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
+  },
+});
+
+/** The address names a chat the Project doesn't have. */
+export const AnUnknownChat = meta.story({
+  args: { chatId: "00000000-0000-4000-8000-000000000000" },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: "Nothing here", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("That chat isn't in this Project. It may have been removed."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Go to Home" })).toBeVisible();
+  },
+});
+
+/** A chat before its first message: the composer that starts it, with the focus. */
+export const ANewChat = meta.story({
+  render: () => <NewChatPage checkout={{ projectId: "loom" }} />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("heading", { name: "New chat", level: 1 })).toBeVisible();
+    await expect(canvas.getByRole("form", { name: "Start a Chat" })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveFocus());
+  },
+});
+
+/** The model and the permissions a new chat starts with are picked in its message box, by keyboard too. */
+export const PickingHowAChatWorks = meta.story({
+  render: () => <NewChatPage checkout={{ projectId: "loom" }} />,
+  play: async ({ canvas, userEvent }) => {
+    const form = await canvas.findByRole("form", { name: "Start a Chat" });
+    const first = within(form).getByRole("button", { name: "Model: Default model" });
+    await expect(within(first).getByText("Default model")).toBeVisible();
+    first.focus();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Opus" }));
+    const model = await within(form).findByRole("button", { name: "Model: Opus" });
+    await waitFor(() => expect(model).toHaveFocus());
+    await userEvent.tab();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Accept edits" }));
+    await expect(
+      await within(form).findByRole("button", { name: "Permissions: Accept edits" }),
+    ).toBeVisible();
+    // What the chat then starts with.
+    await expect(useComposerStore.getState().ways[newChatComposerKey("loom")]).toEqual({
+      model: "opus",
+      permissionMode: "accept-edits",
+    });
+  },
+});
+
+/** Another in a Workspace, while its current one works: it can't start yet. */
+export const ANewChatInAWorkspace = meta.story({
+  render: () => <NewChatPage checkout={inTheWorkspace} />,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("form", { name: "Start a chat" })).toBeVisible();
+    await expect(canvas.getByRole("status", { name: "Another chat is working" })).toBeVisible();
+  },
+});
+
+const startedId = "5e000000-0000-4000-8000-0000000000fd";
+
+/** The live list may be ahead of the answer that made the chat: it says what the chat does. */
+export const AWorkspacesChatThatEndedAtOnce = meta.story({
+  // It stays here once the chat has started, where what it does would show.
+  render: () => <NewChat checkout={inTheWorkspace} title="New chat" onStarted={() => {}} />,
+  beforeEach: seeded((queryClient) => {
+    const started = { ...workingChat, id: startedId };
+    const others = sampleSessions.filter((session) => !session.workspaceId);
+    queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, others);
+    queryClient.setMutationDefaults(orpc.workspace.startSession.mutationKey(), {
+      mutationFn: async () => {
+        const ended: Session = { ...started, state: "idle" };
+        queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, [...others, ended]);
+        return started;
+      },
+    });
+  }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await canvas.findByRole("form", { name: "Start a chat" });
+    const message = canvas.getByRole("textbox", { name: "Message" });
+    await userEvent.type(message, "Say hello{Enter}");
+    await waitFor(() => expect(message).toHaveValue(""));
+    const queryClient = loaded.queryClient as QueryClient;
+    await expect(queryClient.getQueryData(sessionsQuery.queryKey)).toContainEqual(
+      expect.objectContaining({ id: startedId, state: "idle" }),
+    );
+    await expect(canvas.queryByRole("status", { name: "Another chat is working" })).toBeNull();
+  },
+});
+
+/** The chips on the composer, by their labels. */
+function chipsOn(form: HTMLElement): (string | null)[] {
+  return within(form)
+    .queryAllByRole("listitem")
+    .map((chip) => chip.textContent);
+}
+
+/**
+ * Context chips on the composer, one of each kind: files, lines, a staged
+ * change, images and a file from the computer. Each can be removed before
+ * sending; "Add to agent context" in Code adds them (context-drops.stories.tsx).
+ */
+export const ContextChips = meta.story({
+  beforeEach: () =>
+    useComposerStore.setState({
+      chips: {
+        [idle.id]: [
+          { kind: "file", path: "apps/web/src/chats/composer.tsx" },
+          { kind: "lines", path: "apps/web/src/chats/thread-view.tsx", start: 12, end: 30 },
+          { kind: "diff", path: "README.md", side: "staged" },
+          { kind: "image", path: "docs/screenshots/phone.png" },
+          { kind: "attached", name: "spec.pdf", path: "C:\\Users\\me\\Desktop\\spec.pdf" },
+        ],
+      },
+    }),
+  play: async ({ canvas, userEvent }) => {
+    const form = await canvas.findByRole("form", { name: "Send a message" });
+    await expect(chipsOn(form)).toEqual([
+      "composer.tsx",
+      "thread-view.tsx:12–30",
+      "README.md · staged changes",
+      "phone.png",
+      "spec.pdf",
+    ]);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Remove README.md · staged changes" }),
+    );
+    await expect(chipsOn(form)).not.toContain("README.md · staged changes");
+    // Files from the computer can be picked as well as dropped.
+    await expect(canvas.getByRole("button", { name: "Attach files" })).toBeVisible();
+  },
+});
+
+/** Drops data on an element as a browser does, over it first. */
+function drop(target: Element, data: Record<string, string>) {
+  const dataTransfer = new DataTransfer();
+  for (const [type, value] of Object.entries(data)) dataTransfer.setData(type, value);
+  for (const type of ["dragenter", "dragover", "drop"]) {
+    target.dispatchEvent(
+      new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer }),
+    );
+  }
+}
+
+/**
+ * What Loom's own drags carry becomes chips on the composer: a tab, a tree
+ * file, an image, lines of an editor. Dropped twice, a file is one chip.
+ */
+export const DroppingContext = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const form = await canvas.findByRole("form", { name: "Send a message" });
+    const message = within(form).getByRole("textbox", { name: "Message" });
+    drop(message, { [loomTabType]: "file:README.md" });
+    await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
+    drop(message, { [loomPathType]: "logo.png" });
+    drop(message, {
+      [loomSelectionType]: JSON.stringify({ path: "src/app.ts", start: 1, end: 3 }),
+    });
+    drop(message, { [loomPathType]: "README.md" });
+    await waitFor(() => expect(chipsOn(form)).toEqual(["README.md", "logo.png", "app.ts:1–3"]));
+    // They go into the message as mentions, so Send is ready without words.
+    await expect(within(form).getByRole("button", { name: "Send" })).toBeEnabled();
+    for (const name of ["README.md", "logo.png", "app.ts:1–3"]) {
+      await userEvent.click(within(form).getByRole("button", { name: `Remove ${name}` }));
+    }
+    await expect(within(form).getByRole("button", { name: "Send" })).toBeDisabled();
+  },
+});
+
+/** Bare text dropped on the composer does nothing: no chip, no pasted words. */
+export const StrayTextDropDoesNothing = meta.story({
+  play: async ({ canvas }) => {
+    const form = await canvas.findByRole("form", { name: "Send a message" });
+    const message = within(form).getByRole("textbox", { name: "Message" });
+    drop(message, { "text/plain": "src/app.ts" });
+    await expect(chipsOn(form)).toEqual([]);
+    await expect(message).toHaveValue("");
+    await expect(form).not.toHaveAttribute("data-dropping");
+  },
+});
+
+/** On a phone. */
+export const OnAPhone = meta.story({
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+  },
+});
+
+/** A chat in one of its states, on its Project's page. */
+const states = chatsInStates;
+
+/** The group a turn's end leaves in place of its edits. */
+const summaryName = "Changed in this turn";
+
+/** A part of a changed line in an open diff, inside @pierre/diffs' shadow root. */
+function changedPart(diff: HTMLElement, kind: "addition" | "deletion", part = "data-line") {
+  const line = diff
+    .querySelector("diffs-container")
+    ?.shadowRoot?.querySelector<HTMLElement>(`[${part}][data-line-type=change-${kind}]`);
+  if (!line) throw new Error("The diff isn't drawn yet");
+  return line;
+}
+
+/**
+ * Claude works: one quiet line for each edit, and Stop where Send stands. When
+ * the turn ends, a summary of the files takes the lines' place.
+ */
+export const EditingFiles = meta.story({
+  args: { chatId: states.editing.session.id },
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    const edited = await within(transcript).findByRole("button", { name: /Edited fetch\.ts/ });
+    await expect(edited).toHaveAccessibleName("Edited fetch.ts +5 −1");
+    const editing = within(transcript).getByRole("button", { name: /Editing fetch\.test\.ts/ });
+    await expect(editing).toHaveAccessibleName("Editing fetch.test.ts +5 −0");
+    await expect(canvas.queryByRole("group", { name: summaryName })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Stop" })).toBeEnabled();
+    await expect(canvas.queryByRole("button", { name: "Send" })).toBeNull();
+  },
+});
+
+/** The same turn, ended while the person looks on. */
+export const TheTurnEnds = meta.story({
+  args: { chatId: states.editing.session.id },
+  play: async ({ canvas }) => {
+    const { session } = states.editing;
+    await canvas.findByRole("button", { name: /Editing fetch\.test\.ts/ });
+    tell(
+      session,
+      { type: "tool-result", toolCallId: "s-e2", isError: false, output: "Updated." },
+      { type: "text", blockId: "s9", kind: "text", text: "Both files are changed." },
+      { type: "turn-ended", verdict: "success" },
+      { session: { ...session, state: "idle", lastTurn: { verdict: "success", at: 1 } } },
+    );
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(within(summary).getAllByRole("listitem")).toHaveLength(2);
+    await expect(canvas.queryByRole("button", { name: /Edit(ed|ing) fetch/ })).toBeNull();
+    await expect(await canvas.findByRole("button", { name: "Send" })).toBeDisabled();
+    await expect(canvas.queryByRole("button", { name: "Stop" })).toBeNull();
+  },
+});
+
+/** What a turn changed, small: two files with their counts. */
+export const ChangedTwoFiles = meta.story({
+  args: { chatId: states.twoFiles.session.id },
+  play: async ({ canvas }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(summary).toHaveTextContent("2 changed files+10−1");
+    await expect(within(summary).getAllByRole("listitem")).toHaveLength(2);
+    await expect(within(summary).queryByRole("button", { name: /^Show/ })).toBeNull();
+    // A command stays, with its output behind it.
+    await expect(canvas.getByRole("button", { name: /^Ran pnpm exec vitest/ })).toBeVisible();
+  },
+});
+
+/** Seven files: three show, and the rest on demand. The keyboard goes on at the first it brought. */
+export const ChangedSevenFiles = meta.story({
+  args: { chatId: states.sevenFiles.session.id },
+  play: async ({ canvas, userEvent, step }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await expect(within(summary).getAllByRole("listitem")).toHaveLength(3);
+    const more = within(summary).getByRole("button", { name: "Show 4 more" });
+    await step("Show the rest", async () => {
+      more.focus();
+      await userEvent.keyboard("{Enter}");
+      const files = within(summary).getAllByRole("listitem");
+      await expect(files).toHaveLength(7);
+      await expect(within(files[3]!).getByRole("button")).toHaveFocus();
+    });
+  },
+});
+
+/** The same seven files as the turn leaves them: three, and "Show 4 more". */
+export const ManyChangedFiles = meta.story({
+  args: { chatId: states.sevenFiles.session.id },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Show 4 more" })).toBeVisible();
+  },
+});
+
+/**
+ * A changed file folds open under its own line: numbered lines in the code's
+ * colours, a changed one with an edge of 3 px and a soft fill, the ones Monaco
+ * draws in Code.
+ */
+export const ADiffFoldedOpen = meta.story({
+  args: { chatId: states.twoFiles.session.id },
+  play: async ({ canvas, userEvent, step }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    const file = within(summary).getByRole("button", { name: /^fetch\.ts/ });
+    await expect(file).toHaveAttribute("aria-expanded", "false");
+    file.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(file).toHaveAttribute("aria-expanded", "true");
+    const diff = await within(summary).findByRole("region", { name: /^Changes in .*fetch\.ts$/ });
+    await step("Draws a changed line as issue 15 does", async () => {
+      const dark = document.documentElement.classList.contains("dark");
+      const fill = (kind: "addition" | "deletion") =>
+        getComputedStyle(changedPart(diff, kind)).backgroundColor;
+      // The code's colours come a moment after its words, on lines drawn anew.
+      await waitFor(() => {
+        expect(fill("addition")).toBe(dark ? "rgb(29, 41, 32)" : "rgb(237, 246, 239)");
+        expect(fill("deletion")).toBe(dark ? "rgb(46, 33, 32)" : "rgb(252, 240, 238)");
+      });
+      const edge = getComputedStyle(
+        changedPart(diff, "addition", "data-column-number"),
+        "::before",
+      );
+      await expect(edge.width).toBe("3px");
+      await expect(edge.backgroundColor).not.toBe(fill("addition"));
+    });
+    await step("Numbers the lines as the file does", async () => {
+      await expect(changedPart(diff, "deletion", "data-column-number")).toHaveTextContent("41");
+      await expect(changedPart(diff, "addition", "data-column-number")).toHaveTextContent("41");
+    });
+    await expect(within(summary).getByRole("button", { name: "Open file" })).toBeVisible();
+  },
+});
+
+/** Pressed again, the file folds closed, and its line keeps the focus. */
+export const ADiffFoldedClosed = meta.story({
+  args: { chatId: states.twoFiles.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    const file = within(summary).getByRole("button", { name: /^fetch\.ts/ });
+    await userEvent.click(file);
+    await within(summary).findByRole("region", { name: /^Changes in/ });
+    await userEvent.click(file);
+    await expect(within(summary).queryByRole("region", { name: /^Changes in/ })).toBeNull();
+    await expect(file).toHaveFocus();
+  },
+});
+
+/** A command's line folds open to the whole command and what it printed. */
+export const ACommandFoldedOpen = meta.story({
+  args: { chatId: states.failed.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const line = await canvas.findByRole("button", { name: /^Failed: pnpm exec vitest/ });
+    await userEvent.click(line);
+    await expect(canvas.getByRole("region", { name: "Command" })).toHaveTextContent(
+      "pnpm exec vitest run flaky",
+    );
+    await expect(canvas.getByRole("region", { name: "Error" })).toHaveTextContent(
+      "Error: expected 3, got 2",
+    );
+  },
+});
+
+/** The server takes an answer, as every client of the chat then hears. */
+const takesAnswers = (session: Session) =>
+  seeded((queryClient) =>
+    queryClient.setMutationDefaults(orpc.session.answer.mutationKey(), {
+      mutationFn: async (input: Parameters<typeof client.session.answer>[0]) => {
+        tell(
+          session,
+          {
+            type: "waiting-answered",
+            waitingId: input.waitingId,
+            answer: input.answer,
+            by: input.client,
+          },
+          { session: { ...session, state: "working" } },
+        );
+      },
+    }),
+  );
+
+/**
+ * A question, answered with the keyboard alone from the amber card above the
+ * message box. The card goes once it is answered, and the focus passes on to the
+ * message box.
+ */
+export const AQuestion = meta.story({
+  args: { chatId: sampleWaitingChat.id, checkout: inTheWorkspace },
+  beforeEach: [
+    seeded((queryClient) =>
+      queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions = []) => [
+        sampleWaitingChat,
+        ...sessions.filter((session) => !session.workspaceId),
+      ]),
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Question" });
+    await expect(card).toHaveTextContent("Which icon set should the switcher use?");
+    await expect(within(card).getByRole("button", { name: "Answer" })).toBeDisabled();
+  },
+});
+
+export const AnsweringAQuestion = AQuestion.extend({
+  beforeEach: [takesAnswers(sampleWaitingChat)],
+  play: async ({ canvas, userEvent }) => {
+    const card = await canvas.findByRole("region", { name: "Question" });
+    within(card).getByRole("button", { name: "Lucide outlines" }).focus();
+    await userEvent.keyboard(" ");
+    within(card).getByRole("button", { name: "Answer" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const transcript = canvas.getByRole("log", { name: "Transcript" });
+    await within(transcript).findByText(/Lucide outlines\. Answered in a browser\./);
+    const composer = canvas.getByRole("form", { name: "Send a message" });
+    await waitFor(() =>
+      expect(within(composer).getByRole("textbox", { name: "Message" })).toHaveFocus(),
+    );
+  },
+});
+
+/**
+ * Claude asks to run a command no rule covers: the card shows it whole, and
+ * what "for this Session" would allow is this command alone.
+ */
+export const APermission = meta.story({
+  args: { chatId: states.command.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent("Run this command?");
+    // Nothing runs before it may.
+    await expect(
+      canvas.getByRole("button", { name: /^Waits for you Wants to run echo/ }),
+    ).toBeVisible();
+    await expect(within(card).getByRole("region", { name: "Command" })).toHaveTextContent(
+      "echo $(date) > build-time.txt",
+    );
+    await expect(
+      within(card).getByRole("button", { name: "Allow this command for this Session" }),
+    ).toBeEnabled();
+  },
+});
+
+/** A plan to go ahead with, whole, as Claude wrote it. */
+export const APlan = meta.story({
+  args: { chatId: states.plan.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent("Go ahead with this plan?");
+    await expect(within(card).getByRole("region", { name: "Plan" })).toHaveTextContent(
+      "Only a server's error (500 and up) is tried again",
+    );
+  },
+});
+
+/** Answered on another client first: the card goes, and the Transcript says which answer and where. */
+export const AnsweredElsewhere = meta.story({
+  args: { chatId: states.command.session.id },
+  play: async ({ canvas }) => {
+    const { session } = states.command;
+    await canvas.findByRole("region", { name: "Approval" });
+    tell(session, {
+      type: "waiting-answered",
+      waitingId: "p-w1",
+      answer: { kind: "option", optionId: "allow" },
+      by: "desktop",
+    });
+    const transcript = canvas.getByRole("log", { name: "Transcript" });
+    await within(transcript).findByText("Allow. Answered on the desktop.");
+    await expect(canvas.queryByRole("button", { name: "Allow" })).toBeNull();
+  },
+});
+
+/** A turn that failed says why, and how to go on; the edits it made stay in view. */
+export const AFailedTurn = meta.story({
+  args: { chatId: states.failed.session.id },
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    await within(transcript).findByText("The turn failed: Claude Code ended the turn early.");
+    await expect(transcript).toHaveTextContent("Send a message to go on from here.");
+    await expect(within(transcript).getByRole("group", { name: summaryName })).toBeVisible();
+    await expect(canvas.getByTestId("chat-state")).toHaveTextContent("Failed");
+  },
+});
+
+/** A turn cut off by a restart: what it was doing shows as cut off, and Resume goes on. */
+export const AnInterruptedTurn = meta.story({
+  args: { chatId: states.interrupted.session.id },
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    await within(transcript).findByText("Cut off when Loom stopped.");
+    await expect(
+      within(transcript).getByRole("button", {
+        name: "Cut off Was running node migrate.mjs --copy",
+      }),
+    ).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Resume" })).toBeEnabled();
+  },
+});
+
+/** A long message and a long answer: a column of 43rem, 15 px at 1.6. */
+export const ALongMessage = meta.story({
+  args: { chatId: states.long.session.id },
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    const words = await within(transcript).findByText(/^The live stream has three parts/);
+    const { fontSize, lineHeight } = getComputedStyle(words);
+    await expect([fontSize, lineHeight]).toEqual(["15px", "24px"]);
+    await expect(words.getBoundingClientRect().width).toBeLessThanOrEqual(43 * 16);
+    await expect(transcript.scrollWidth).toBeLessThanOrEqual(transcript.clientWidth);
+  },
+});
+
+/** Words typed while Claude works bring Send back, beside Stop: they wait for the turn. */
+export const WritingWhileClaudeWorks = meta.story({
+  args: { chatId: states.editing.session.id },
+  play: async ({ canvas, userEvent }) => {
+    const form = await canvas.findByRole("form", { name: "Send a message" });
+    await userEvent.type(within(form).getByRole("textbox", { name: "Message" }), "And the docs");
+    await expect(within(form).getByRole("button", { name: "Send" })).toBeEnabled();
+    await expect(within(form).getByRole("button", { name: "Stop" })).toBeEnabled();
+  },
+});
+
+const onAPhone = { globals: { viewport: { value: "phone" } } } as const;
+
+/** Nothing of a page is wider than the phone. */
+async function fitsThePhone(canvasElement: HTMLElement) {
+  const page = canvasElement.ownerDocument.documentElement;
+  await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+}
+
+/** A diff on a phone: long lines wrap instead of scrolling the page sideways. */
+export const ADiffOnAPhone = meta.story({
+  ...onAPhone,
+  args: { chatId: states.twoFiles.session.id },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const summary = await canvas.findByRole("group", { name: summaryName });
+    await userEvent.click(within(summary).getByRole("button", { name: /^fetch\.ts/ }));
+    const diff = await within(summary).findByRole("region", { name: /^Changes in/ });
+    await waitFor(() => expect(changedPart(diff, "addition")).toBeVisible());
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** A permission on a phone: its answers one under the other. */
+export const APermissionOnAPhone = meta.story({
+  ...onAPhone,
+  args: { chatId: states.command.session.id },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole("region", { name: "Approval" })).toBeVisible();
+    await fitsThePhone(canvasElement);
+  },
+});
+
+/** A new chat on a phone. */
+export const ANewChatOnAPhone = meta.story({
+  ...onAPhone,
+  render: () => <NewChatPage checkout={{ projectId: "loom" }} />,
+  play: async ({ canvas, canvasElement }) => {
+    await expect(await canvas.findByRole("form", { name: "Start a Chat" })).toBeVisible();
+    await fitsThePhone(canvasElement);
+  },
+});

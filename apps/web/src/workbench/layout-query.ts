@@ -1,35 +1,33 @@
-// A Workspace's layout, kept by the server: read through Query, written
-// debounced. A save also lands in the cache at once, so coming back to the
-// Workspace before the server answers restores what the person left; a refused
-// save rolls it back. Named layouts are read and written through Query too.
+// The layout of a checkout's code, kept by the server: read through Query,
+// written debounced. A save also lands in the cache at once, so coming back to
+// the checkout before the server answers restores what the person left; a
+// refused save rolls it back.
 
-import { workbenchLayout, type NamedLayout, type WorkbenchLayout } from "@loom/contract";
+import { workbenchLayout, type CheckoutRef, type WorkbenchLayout } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { checkoutKey } from "../files/files-query.ts";
 import { orpc } from "../rpc/client.ts";
 
 /** How long the layout must hold still before it is saved. */
 export const layoutSaveDelayMs = 500;
 
-export function layoutQueryKey(workspaceId: string) {
-  return orpc.layout.get.queryKey({ input: { workspaceId } });
+export function layoutQueryKey(checkout: CheckoutRef) {
+  return orpc.layout.get.queryKey({ input: { checkout } });
 }
 
 /**
- * The stored layout of the Workspace, null when it has none, or undefined
- * while it loads. A Project or no place has no stored layout: null at once. A
- * layout that can't be read counts as none, so the default layout opens.
+ * The checkout's stored layout, null when it has none, or undefined while it
+ * loads. A layout that can't be read counts as none.
  */
-export function useStoredLayout(workspaceId: string | null): WorkbenchLayout | null | undefined {
+export function useStoredLayout(checkout: CheckoutRef): WorkbenchLayout | null | undefined {
   const query = useQuery({
-    ...orpc.layout.get.queryOptions({ input: { workspaceId: workspaceId ?? "" } }),
-    enabled: workspaceId !== null,
+    ...orpc.layout.get.queryOptions({ input: { checkout } }),
     // A layout changes only through this window; another window's arrives on the next visit.
     refetchOnWindowFocus: false,
   });
-  if (workspaceId === null || query.isError) return null;
-  return query.data;
+  return query.isError ? null : query.data;
 }
 
 /** The layout as the server stores it, or undefined when dockview's JSON isn't one. */
@@ -39,12 +37,12 @@ export function storedLayoutOf(dockview: unknown): WorkbenchLayout | undefined {
 }
 
 /**
- * `save(workspaceId, layout)` saves after the layout has held still for a
- * moment; a save for another Workspace, or leaving the workbench, sends the
+ * `save(checkout, layout)` saves after the layout has held still for a
+ * moment; a save for another checkout, or leaving the workbench, sends the
  * pending one first. A save the server refuses rolls the cache back and says
  * so.
  */
-export function useSaveLayout(): (workspaceId: string, layout: WorkbenchLayout) => void {
+export function useSaveLayout(): (checkout: CheckoutRef, layout: WorkbenchLayout) => void {
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation(orpc.layout.save.mutationOptions());
   const send = useRef(mutateAsync);
@@ -74,13 +72,13 @@ export function useSaveLayout(): (workspaceId: string, layout: WorkbenchLayout) 
 
 export interface LayoutSaver {
   /** Puts the layout in the cache now, and sends it once it has held still. */
-  save: (workspaceId: string, layout: WorkbenchLayout) => void;
+  save: (checkout: CheckoutRef, layout: WorkbenchLayout) => void;
   /** Sends the pending save now, if there is one. */
   flush: () => void;
 }
 
 interface PendingSave {
-  workspaceId: string;
+  checkout: CheckoutRef;
   layout: WorkbenchLayout;
   /** The layout as the cache holds it (Query may share parts of the one before). */
   cached: unknown;
@@ -94,7 +92,7 @@ interface PendingSave {
  */
 export function layoutSaver(
   queryClient: QueryClient,
-  send: (input: { workspaceId: string; layout: WorkbenchLayout }) => Promise<unknown>,
+  send: (input: { checkout: CheckoutRef; layout: WorkbenchLayout }) => Promise<unknown>,
   failed: () => void,
 ): LayoutSaver {
   let pending: PendingSave | null = null;
@@ -105,26 +103,26 @@ export function layoutSaver(
     const next = pending;
     pending = null;
     if (!next) return;
-    const { workspaceId, layout, cached, before } = next;
-    send({ workspaceId, layout }).catch(() => {
-      const key = layoutQueryKey(workspaceId);
+    const { checkout, layout, cached, before } = next;
+    send({ checkout, layout }).catch(() => {
+      const key = layoutQueryKey(checkout);
       // A later layout already in the cache stays; it rolls back to the same place.
       if (queryClient.getQueryData(key) === cached) {
         if (before === undefined) void queryClient.invalidateQueries({ queryKey: key });
         else queryClient.setQueryData(key, before);
-      } else if (pending?.workspaceId === workspaceId && pending.before === cached) {
+      } else if (pending && sameCheckout(pending.checkout, checkout) && pending.before === cached) {
         pending.before = before;
       }
       failed();
     });
   };
 
-  const save = (workspaceId: string, layout: WorkbenchLayout) => {
-    if (pending && pending.workspaceId !== workspaceId) flush();
-    const key = layoutQueryKey(workspaceId);
+  const save = (checkout: CheckoutRef, layout: WorkbenchLayout) => {
+    if (pending && !sameCheckout(pending.checkout, checkout)) flush();
+    const key = layoutQueryKey(checkout);
     const before = pending ? pending.before : queryClient.getQueryData<WorkbenchLayout | null>(key);
     const cached = queryClient.setQueryData(key, layout);
-    pending = { workspaceId, layout, cached, before };
+    pending = { checkout, layout, cached, before };
     clearTimeout(timer);
     timer = setTimeout(flush, layoutSaveDelayMs);
   };
@@ -132,25 +130,6 @@ export function layoutSaver(
   return { save, flush };
 }
 
-/** The named layouts' cache key. */
-export function namedLayoutsKey() {
-  return orpc.layout.listNamed.queryKey();
-}
-
-/** The named layouts, by name; undefined while they load. */
-export function useNamedLayouts(): NamedLayout[] | undefined {
-  return useQuery(orpc.layout.listNamed.queryOptions()).data;
-}
-
-/** Saves or deletes a named layout; the list follows once the server has it. */
-export function useNamedLayoutChanges() {
-  const queryClient = useQueryClient();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: namedLayoutsKey() });
-  const save = useMutation({ ...orpc.layout.saveNamed.mutationOptions(), onSuccess: refresh });
-  const remove = useMutation({
-    ...orpc.layout.deleteNamed.mutationOptions(),
-    onSuccess: refresh,
-    onError: (_error, { name }) => toast.error(`Couldn't delete the layout ${name}`),
-  });
-  return { save, remove };
+function sameCheckout(a: CheckoutRef, b: CheckoutRef): boolean {
+  return checkoutKey(a) === checkoutKey(b);
 }

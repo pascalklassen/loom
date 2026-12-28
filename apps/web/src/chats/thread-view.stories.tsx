@@ -1,4 +1,4 @@
-import { expect } from "storybook/test";
+import { expect, within } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { sampleSessions } from "./chat-samples.ts";
@@ -22,7 +22,7 @@ const meta = preview.meta({
 /**
  * A thread that waits on an approval, with every kind of Transcript row. The
  * open approval's card waits above the composer, out of the scrolling
- * Transcript, which names it in its place.
+ * Transcript, where the call's own line says what it wants.
  */
 export const WaitingOnApproval = meta.story({
   args: { sessionId: sampleSessions[0]!.id },
@@ -30,17 +30,23 @@ export const WaitingOnApproval = meta.story({
     const approval = await canvas.findByRole("region", { name: "Approval" });
     const transcript = canvas.getByRole("log", { name: "Transcript" });
     await expect(transcript).not.toContainElement(approval);
-    await expect(approval).toHaveTextContent("Edit: README.md");
+    await expect(approval).toHaveTextContent("Make this edit?README.md+1−1");
     await expect(approval).toHaveTextContent("“For this Session” holds until Loom restarts.");
-    await expect(transcript).toHaveTextContent("Edit: README.md waits for your answer below.");
+    await expect(
+      within(transcript).getByRole("button", { name: /Wants to edit README\.md/ }),
+    ).toBeVisible();
+    await expect(transcript).not.toHaveTextContent("waits for your answer");
     // An answered one stays in the Transcript, as its record.
     await expect(transcript).toContainElement(canvas.getByRole("region", { name: "Question" }));
     const note = await canvas.findByRole("textbox", { name: "Note to the agent" });
     await userEvent.type(note, "Use the existing helper");
     await expect(note).toHaveValue("Use the existing helper");
-    // The edited file links to its tab and to its diff.
-    await expect(canvas.getAllByRole("button", { name: "README.md" })[0]).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Open the diff of README.md" })).toBeVisible();
+    // The card shows the change it asks for; the file it names leads to Code.
+    await expect(
+      within(approval).getByRole("region", { name: "Changes in README.md" }),
+    ).toBeVisible();
+    await userEvent.click(within(transcript).getByRole("button", { name: /^Read README\.md/ }));
+    await expect(within(transcript).getByRole("button", { name: "Open file" })).toBeVisible();
   },
 });
 
@@ -65,11 +71,11 @@ export const Working = meta.story({
   },
 });
 
-/** No checkout to open files from: a tool call's file is plain text. */
+/** No checkout to open files from: a tool call's file leads nowhere. */
 export const WithoutACheckout = meta.story({
   args: { sessionId: sampleSessions[0]!.id, checkout: null },
-  play: async ({ canvas }) => {
-    await canvas.findByRole("textbox", { name: "Note to the agent" });
-    await expect(canvas.queryByRole("button", { name: "README.md" })).toBeNull();
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Read README\.md/ }));
+    await expect(canvas.queryByRole("button", { name: "Open file" })).toBeNull();
   },
 });

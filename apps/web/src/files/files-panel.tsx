@@ -1,13 +1,15 @@
-// The Files panel: the checkout's files in `@pierre/trees`. A click opens a
+// Files, in Code's right sidebar: the checkout's files in `@pierre/trees`. A click opens a
 // file in a preview tab, a double-click keeps it; Enter opens the focused file,
 // and typing searches by name. Its header collapses the tree and reveals the
 // active file. Moves inside the tree are refused until files can be changed
 // from it. A Workspace's files carry their git status: the tree draws M, U and
-// A itself, and Loom adds ! for a conflict, which it doesn't know. A file drags
-// into the layout or onto the agent composer, and its menu does the same.
+// A itself, and Loom adds ! for a conflict and a dot for a Draft, which it
+// doesn't know. A file drags into the layout or onto the agent composer, and its
+// menu does the same.
 
 import { workspaceActions, type CheckoutRef, type GitStatus } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { thumb, touchSized } from "@loom/ui/lib/touch";
 import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
 import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
 import { ChevronsDownUp, LocateFixed, Search } from "lucide-react";
@@ -30,15 +32,15 @@ import { markPathDrag } from "../workbench/drops.ts";
 import { fileTabOf, showsFile, tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
+import { useDraftPaths } from "./drafts.ts";
 import { checkoutKey, checkoutOf, useFileTree } from "./files-query.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function FilesPanel() {
   const place = useWorkbenchPlace();
   const checkout = checkoutOf(place);
   return (
-    // No landmark of its own: dockview's group region already carries the panel's title.
-    <div className="flex h-full min-h-0 flex-col bg-sidebar">
+    <div className="flex h-full min-h-0 flex-col">
       {checkout ? (
         <CheckoutFiles key={checkoutKey(checkout)} checkout={checkout} />
       ) : (
@@ -75,7 +77,7 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
       name={name ?? "Files"}
       paths={tree.data.paths}
       status={status.data}
-      changes={"workspaceId" in checkout}
+      workspaceId={"workspaceId" in checkout ? checkout.workspaceId : null}
     />
   );
 }
@@ -84,13 +86,13 @@ function Tree({
   name,
   paths,
   status,
-  changes,
+  workspaceId,
 }: {
   name: string;
   paths: readonly string[];
   status: GitStatus | undefined;
-  /** The checkout is a Workspace's, whose files have diffs. */
-  changes: boolean;
+  /** The Workspace the files are of, which have diffs and Drafts; null for a Project's own. */
+  workspaceId: string | null;
 }) {
   const openTab = useTabOpener();
   const activeTab = useActiveTab();
@@ -104,21 +106,26 @@ function Tree({
     opener.current = openTab;
   });
 
-  // The tree asks for a row's decoration as it draws it: the latest conflicts answer.
-  const conflicted = useRef(new Set<string>());
+  // The tree asks for a row's decoration as it draws it: the latest marks answer.
+  const drafts = useDraftPaths(workspaceId);
+  const marks = useRef(new Map<string, string>());
 
   const { model } = useTreeModel({
     paths,
     search: true,
     flattenEmptyDirectories: true,
     initialExpansion: "closed",
+    // Its rows and its search field, as `h-row`: a thumb's size under touch.
+    itemHeight: touchSized() ? thumb : 28,
     labels: { searchPlaceholder: "Find a file by name" },
     // Moves inside the tree wait for file changes from the tree (a later step).
     dragAndDrop: { canDrop: () => false },
-    // The letter itself comes from `statusLetters`, as the tree's own do.
-    renderRowDecoration: ({ item }) =>
-      conflicted.current.has(item.path) ? { text: "", title: conflictTitle } : null,
-    unsafeCSS: statusLetters,
+    // The letter itself comes from `rowMarks`, as the tree's own do.
+    renderRowDecoration: ({ item }) => {
+      const title = marks.current.get(item.path);
+      return title ? { text: "", title } : null;
+    },
+    unsafeCSS: rowMarks,
     // Enter on a search match selects it: that opens it, as a click does.
     onSelectionChange: (selected) => {
       const [path] = selected;
@@ -136,11 +143,19 @@ function Tree({
     model.resetPaths(paths);
   }, [model, paths]);
 
-  // The status's letters, redrawn as it changes.
+  // The rows' marks, redrawn as the status or the Drafts change.
   useEffect(() => {
-    conflicted.current = new Set(status?.conflicted.map((file) => file.path));
+    const conflicted = new Set(status?.conflicted.map((file) => file.path));
+    marks.current = new Map(
+      [...new Set([...conflicted, ...drafts])].map((path) => [
+        path,
+        [conflicted.has(path) && conflictTitle, drafts.includes(path) && draftTitle]
+          .filter(Boolean)
+          .join(" · "),
+      ]),
+    );
     model.setGitStatus(treeStatusOf(status));
-  }, [model, status]);
+  }, [model, status, drafts]);
 
   // A click (or Enter, which clicks the focused row) previews a file; a double-click keeps it.
   useEffect(() => {
@@ -191,8 +206,8 @@ function Tree({
 
   return (
     <>
-      <div className="flex h-8 shrink-0 items-center gap-0.5 pr-2 pl-4">
-        <h2 className="min-w-0 flex-1 truncate text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <div className="flex min-h-8 shrink-0 items-center gap-0.5 pr-2 pl-4">
+        <h2 className="min-w-0 flex-1 truncate text-2xs font-medium text-muted-foreground">
           {name}
         </h2>
         <Button
@@ -236,7 +251,7 @@ function Tree({
           {menuPath && (
             <FileMenuItems
               path={menuPath}
-              changed={changes && gitBadgeOf(status, menuPath) !== null}
+              changed={workspaceId !== null && gitBadgeOf(status, menuPath) !== null}
             />
           )}
         </ContextMenuContent>
@@ -248,7 +263,7 @@ function Tree({
 /**
  * A tree file's menu: what dragging it does, by menu. Open keeps the tab; Open
  * to the side puts it in a new group beside the editor; View diff opens its
- * change; Add to agent context makes it a chip on the Agent panel's composer.
+ * change; Add to agent context opens the checkout's chat with it as a chip on the composer.
  */
 function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
   const openTab = useTabOpener();
@@ -277,30 +292,39 @@ function nameOf(path: string): string {
 }
 
 const conflictTitle = "Git status: conflicted";
+const draftTitle = "Unsaved changes";
 
 /**
  * The tree writes a status letter as text inside a row whose name is its
  * file alone, which axe's label-content-name-mismatch refuses: what shows
  * must be part of the name. Drawn by CSS instead, a letter isn't text: the
- * tree's own (by the row's `data-item-git-status`) and the conflict mark Loom
- * adds as an empty decoration. Colours are the tokens file-tree.css maps.
+ * tree's own (by the row's `data-item-git-status`), and the conflict mark and
+ * the Draft's dot, which Loom adds as an empty decoration. Colours are the tokens file-tree.css maps.
  */
-const statusLetters = `
+const rowMarks = `
   [data-item-section="git"] > span { visibility: hidden; font-size: 0; }
   [data-item-section="git"] > span::after { visibility: visible; font-size: var(--trees-font-size); }
   [data-item-git-status="modified"] [data-item-section="git"] > span::after { content: "M"; }
   [data-item-git-status="added"] [data-item-section="git"] > span::after { content: "A"; }
   [data-item-git-status="untracked"] [data-item-section="git"] > span::after { content: "U"; }
-  [data-item-section="decoration"] > span[title="${conflictTitle}"]::after {
+  [data-item-section="decoration"] > span[title^="${conflictTitle}"]::after {
     content: "!";
     color: var(--destructive);
     font-weight: 600;
   }
+  [data-item-section="decoration"] > span[title$="${draftTitle}"]::before {
+    content: "";
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-inline: 0.25rem;
+    border-radius: 999px;
+    background: var(--strong);
+  }
 `;
 
 /**
- * The tree's own statuses, read from the letter a tab and the Changes panel
- * show (`gitBadgeOf`), so the three never disagree. A conflict is Loom's
+ * The tree's own statuses, read from the letter a tab and Changes show (`gitBadgeOf`), so the three never disagree. A conflict is Loom's
  * decoration, not a status of the tree's.
  */
 function treeStatusOf(status: GitStatus | undefined): GitStatusEntry[] {

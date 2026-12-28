@@ -1,4 +1,4 @@
-import type { NamedLayout, PanelParams, Session, WorkbenchLayout, Workspace } from "@loom/contract";
+import type { Session, WorkbenchLayout, Workspace } from "@loom/contract";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
@@ -8,12 +8,12 @@ import { draftKey, useDrafts } from "../files/drafts.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { loomTabType } from "./drops.ts";
-import { layoutQueryKey, namedLayoutsKey } from "./layout-query.ts";
-import { panelId, panelTitle } from "./panel-kinds.ts";
+import { layoutQueryKey } from "./layout-query.ts";
+import { panelId, panelTitle, type CodeParams } from "./panel-kinds.ts";
 
 // Arranging the workbench: tabs dragged onto a group's edge, its centre or
 // between tabs; a group dragged by its grip; a divider double-clicked; focus
-// mode; the menus that do what drags do; named layouts. The drags are native
+// mode; the menus and keys that do what drags do. The drags are native
 // drag events with a real DataTransfer, as a browser sends them.
 
 const idle = sampleSessions[1] as Session;
@@ -40,69 +40,58 @@ const busy: Workspace = {
   updatedAt: 1,
 };
 
-/** A group of the main area: its id, its files' tabs, and its width. */
+/** A group: its id, its files' tabs, and its width. */
 interface Group {
   id: string;
   files: string[];
   size: number;
 }
 
+/** One group of a stored layout. */
+const leaf = (id: string, views: string[], size: number, hideHeader = false) => ({
+  type: "leaf",
+  size,
+  data: { id, views, activeView: views[0], ...(hideHeader ? { hideHeader } : {}) },
+});
+
 /**
- * A stored layout: the left area (the workspace tree, with Files, Changes and
- * Threads behind it) and the main area's groups side by side. The first group
- * is the named main group. With `bottom`, an empty bottom area lies below the
- * main area, as in the default layout. With `older`, it is as a build before
- * the rails kept it: the tree alone on the left, and the Agent panel right.
+ * A stored layout: groups side by side. With `older`, it is as a Loom kept it
+ * whose sidebar, Files and Changes were panels: those at the left, the Agent
+ * panel right, and an empty area below.
  */
-function layoutOf(groups: Group[], { bottom = false, older = false } = {}): WorkbenchLayout {
+function layoutOf(groups: Group[], { older = false } = {}): WorkbenchLayout {
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
-  const add = (params: PanelParams) => {
+  const add = (params: CodeParams) => {
     const id = panelId(params);
     panels[id] = { id, contentComponent: params.kind, title: panelTitle(params), params };
     return id;
   };
-  const left = [add({ kind: "workspaces" })];
-  if (older) add({ kind: "agent" });
-  else for (const kind of ["files", "changes", "threads"] as const) left.push(add({ kind }));
-  const leaves = groups.map(({ id, files, size }) => {
-    const views = files.map((path) => add({ kind: "file", path }));
-    return { type: "leaf", size, data: { id, views, activeView: views[0] } };
-  });
+  /** A kind the workbench has no more. */
+  const addGone = (kind: "workspaces" | "files" | "changes" | "agent") => {
+    panels[kind] = { id: kind, contentComponent: kind, title: kind, params: { kind } };
+    return kind;
+  };
+  const leaves = groups.map(({ id, files, size }) =>
+    leaf(
+      id,
+      files.map((path) => add({ kind: "file", path })),
+      size,
+    ),
+  );
+  const areas = [
+    leaf("tree", (["files", "changes", "workspaces"] as const).map(addGone), 240, true),
+    {
+      type: "branch",
+      size: groups.reduce((sum, group) => sum + group.size, 0),
+      data: [{ type: "branch", size: 500, data: leaves }, leaf("bottom", [], 200)],
+    },
+    leaf("right", [addGone("agent")], 320),
+  ];
+  if (!older) for (const kind of ["files", "changes", "workspaces", "agent"]) delete panels[kind];
   return {
     dockview: {
       grid: {
-        root: {
-          type: "branch",
-          size: 700,
-          data: [
-            {
-              type: "leaf",
-              size: 240,
-              data: { id: "tree", views: left, activeView: "workspaces", hideHeader: true },
-            },
-            ...(bottom
-              ? [
-                  {
-                    type: "branch",
-                    size: groups.reduce((sum, group) => sum + group.size, 0),
-                    data: [
-                      { type: "branch", size: 500, data: leaves },
-                      { type: "leaf", size: 200, data: { id: "bottom", views: [] } },
-                    ],
-                  },
-                ]
-              : leaves),
-            ...(older
-              ? [
-                  {
-                    type: "leaf",
-                    size: 320,
-                    data: { id: "right", views: ["agent"], activeView: "agent" },
-                  },
-                ]
-              : []),
-          ],
-        },
+        root: { type: "branch", size: 700, data: older ? areas : leaves },
         width: 1200,
         height: 700,
         orientation: "HORIZONTAL",
@@ -113,16 +102,11 @@ function layoutOf(groups: Group[], { bottom = false, older = false } = {}): Work
   };
 }
 
-/** The Workspace with this layout stored, its sample files, and these named layouts. */
-function arranged(
-  groups: Group[],
-  named: NamedLayout[] = [],
-  options: { bottom?: boolean; older?: boolean } = {},
-) {
+/** The Workspace with this layout stored, and its sample files. */
+function arranged(groups: Group[], options: { older?: boolean } = {}) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), layoutOf(groups, options));
-    queryClient.setQueryData(namedLayoutsKey(), named);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), layoutOf(groups, options));
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
   });
 }
@@ -146,7 +130,7 @@ const meta = preview.meta({
   },
 });
 
-const at = `/projects/loom/workspaces/${busy.id}`;
+const at = `/projects/loom/workspaces/${busy.id}/code`;
 const slow = { timeout: 5000 };
 
 /** The group whose active tab is `name`: dockview names a group's region after it. */
@@ -222,6 +206,48 @@ function editorFills(group: HTMLElement): boolean {
   if (!surface || !editor) return false;
   return Math.abs(editor.getBoundingClientRect().width - surface.getBoundingClientRect().width) < 2;
 }
+
+const twoGroups: Group[] = [
+  { id: "main", files: ["README.md"], size: 420 },
+  { id: "side", files: ["docs/decisions/ui-and-editor.md", ".gitignore"], size: 420 },
+];
+
+/** Two groups, each with its tabs, its grip and its menu; the group in use fills its tab more. */
+export const TwoGroups = meta.story({
+  ...appAt(at),
+  beforeEach: arranged(twoGroups),
+  play: async ({ canvasElement }) => {
+    const main = await groupOf(canvasElement, "README.md");
+    const side = await groupOf(canvasElement, "ui-and-editor.md");
+    await editorReady(main);
+    await editorReady(side);
+    for (const group of [main, side]) {
+      await expect(group.querySelector("[data-group-grip]")).not.toBeNull();
+      await expect(within(group).getByRole("button", { name: "Focus group" })).toBeVisible();
+    }
+  },
+});
+
+/** A tab held over its group's right edge: the half it would take is lit until it is let go. */
+export const ADragOverAnEdge = meta.story({
+  ...appAt(at),
+  beforeEach: arranged([
+    { id: "main", files: ["README.md", "docs/decisions/ui-and-editor.md"], size: 640 },
+  ]),
+  play: async ({ canvasElement }) => {
+    const main = await groupOf(canvasElement, "README.md");
+    await editorReady(main);
+    const dataTransfer = new DataTransfer();
+    const tab = within(main).getByRole("tab", { name: "ui-and-editor.md" });
+    tab.dispatchEvent(dragEvent("dragstart", dataTransfer));
+    const content = contentOf(main);
+    const box = content.getBoundingClientRect();
+    const point = { x: box.right - box.width * 0.05, y: box.top + box.height / 2 };
+    content.dispatchEvent(dragEvent("dragenter", dataTransfer, point));
+    content.dispatchEvent(dragEvent("dragover", dataTransfer, point));
+    await waitFor(() => expect(dropZoneShown(content)).toBe(true));
+  },
+});
 
 /**
  * A tab dropped on the right edge of its group splits it: the tab gets a new
@@ -340,31 +366,28 @@ const shown = (element: Element) => element.getBoundingClientRect().width > 0;
 
 /**
  * Focus fills the workbench with one group; Esc leaves it. Alt F does both
- * from the keyboard.
+ * from the keyboard. A group alone has nothing to fill, and no button for it.
  */
 export const FocusMode = meta.story({
   ...appAt(at),
-  beforeEach: arranged([
-    { id: "main", files: ["README.md", "docs/decisions/ui-and-editor.md"], size: 640 },
-  ]),
-  play: async ({ canvas, canvasElement }) => {
+  beforeEach: arranged(twoGroups),
+  play: async ({ canvasElement }) => {
     const main = await groupOf(canvasElement, "README.md");
-    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
-    const focus = within(main).getByRole("button", { name: "Focus group" });
-    await userEvent.click(focus);
-    await waitFor(() => expect(shown(tree)).toBe(false));
+    const side = await groupOf(canvasElement, "ui-and-editor.md");
+    await userEvent.click(within(main).getByRole("button", { name: "Focus group" }));
+    await waitFor(() => expect(shown(side)).toBe(false));
     await expect(within(main).getByRole("button", { name: "Focus group" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(shown(tree)).toBe(true));
+    await waitFor(() => expect(shown(side)).toBe(true));
 
     within(main).getByRole("tab", { name: "README.md" }).focus();
     await userEvent.keyboard("{Alt>}f{/Alt}");
-    await waitFor(() => expect(shown(tree)).toBe(false));
+    await waitFor(() => expect(shown(side)).toBe(false));
     await userEvent.keyboard("{Alt>}f{/Alt}");
-    await waitFor(() => expect(shown(tree)).toBe(true));
+    await waitFor(() => expect(shown(side)).toBe(true));
   },
 });
 
@@ -434,122 +457,7 @@ export const MenusDoWhatDragsDo = meta.story({
   },
 });
 
-/** A layout the person saved: Settings beside the tree, nothing else. */
-const review: NamedLayout = {
-  name: "Review",
-  savedAt: 1,
-  layout: {
-    dockview: {
-      grid: {
-        root: {
-          type: "branch",
-          size: 700,
-          data: [
-            {
-              type: "leaf",
-              size: 240,
-              data: {
-                id: "tree",
-                views: ["workspaces"],
-                activeView: "workspaces",
-                hideHeader: true,
-              },
-            },
-            {
-              type: "leaf",
-              size: 960,
-              data: { id: "main", views: ["settings"], activeView: "settings" },
-            },
-          ],
-        },
-        width: 1200,
-        height: 700,
-        orientation: "HORIZONTAL",
-      },
-      panels: {
-        workspaces: {
-          id: "workspaces",
-          contentComponent: "workspaces",
-          title: "Workspaces",
-          params: { kind: "workspaces" },
-        },
-        settings: {
-          id: "settings",
-          contentComponent: "settings",
-          title: "Settings",
-          params: { kind: "settings" },
-        },
-      },
-      activeGroup: "main",
-    },
-  },
-};
-
 const draftText = 'export const app = "loom, edited";\n';
-
-/** Picks `item` in the layout menu, inside `submenu` when it is given. */
-async function fromLayoutMenu(canvasElement: HTMLElement, item: string, submenu?: string) {
-  const body = within(canvasElement.ownerDocument.body);
-  await userEvent.click(within(canvasElement).getByRole("button", { name: "Layout menu" }));
-  if (submenu) await userEvent.click(await body.findByRole("menuitem", { name: submenu }));
-  await userEvent.click(await body.findByRole("menuitem", { name: item }));
-}
-
-/**
- * Restoring a named layout, then the default one, rearranges the workbench
- * but keeps the tab with unsaved changes open, and the draft as it was.
- */
-export const RestoringKeepsDrafts = meta.story({
-  ...appAt(`${at}?tab=file:src/app.ts`),
-  beforeEach: (context) => {
-    arranged([{ id: "main", files: ["README.md", "src/app.ts"], size: 640 }], [review])(context);
-    useDrafts.getState().edit(draftKey(busy.id, "src/app.ts"), draftText, "0".repeat(64));
-  },
-  play: async ({ canvas, canvasElement }) => {
-    await canvas.findByRole("tab", { name: "app.ts" }, slow);
-    await fromLayoutMenu(canvasElement, "Review", "Restore layout");
-    await expect(await canvas.findByRole("tab", { name: "Settings" }, slow)).toBeVisible();
-    await expect(canvas.queryByRole("tab", { name: "README.md" })).toBeNull();
-    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
-    await expect(canvas.getByRole("tab", { name: "app.ts" })).toHaveAccessibleDescription(
-      "Unsaved changes",
-    );
-
-    await fromLayoutMenu(canvasElement, "Default layout");
-    await waitFor(() => expect(canvas.queryByRole("tab", { name: "Settings" })).toBeNull());
-    await expect(
-      within(canvas.getByRole("navigation", { name: "Left rail" })).getByRole("button", {
-        name: "Workspaces",
-      }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.getByRole("tab", { name: "app.ts" })).toBeVisible();
-    await expect(useDrafts.getState().drafts[draftKey(busy.id, "src/app.ts")]?.content).toBe(
-      draftText,
-    );
-  },
-});
-
-/**
- * Save layout asks for a name; Save waits for one, and a name in use says
- * it replaces that layout.
- */
-export const SavingALayout = meta.story({
-  ...appAt(at),
-  beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }], [review]),
-  play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body);
-    await groupOf(canvasElement, "README.md");
-    await fromLayoutMenu(canvasElement, "Save layout…");
-    const dialog = await body.findByRole("dialog", { name: "Save the layout" });
-    const save = within(dialog).getByRole("button", { name: "Save" });
-    await expect(save).toBeDisabled();
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Name" }), "Review");
-    await expect(save).toBeEnabled();
-    await expect(dialog).toHaveTextContent("This replaces the layout named Review.");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
-  },
-});
 
 /** Presses a chord with Alt (and Shift) held; `key` names the key by position, e.g. `[BracketRight]`. */
 async function alt(key: string, shift = false) {
@@ -649,65 +557,6 @@ export const SplittingFromTheKeyboard = meta.story({
   },
 });
 
-/**
- * Above an empty bottom area, as in the default layout, Shift Alt , still
- * moves a split-off tab back into the group it came from: an empty group
- * holds no tab to join.
- */
-export const JoiningAboveTheBottomArea = meta.story({
-  ...appAt(at),
-  beforeEach: arranged(
-    [{ id: "main", files: ["README.md", "docs/decisions/ui-and-editor.md"], size: 640 }],
-    [],
-    { bottom: true },
-  ),
-  play: async ({ canvasElement }) => {
-    const main = await groupOf(canvasElement, "README.md");
-    await editorReady(main);
-    await groupOf(canvasElement, "Bottom area");
-    within(main).getByRole("tab", { name: "README.md" }).focus();
-
-    await alt("[Backslash]");
-    await waitFor(async () =>
-      expect(tabsIn(await groupOf(canvasElement, "README.md"))).toEqual(["README.md"]),
-    );
-    await alt("[Comma]", true);
-    await waitFor(async () =>
-      expect(tabsIn(await groupOf(canvasElement, "README.md"))).toEqual([
-        "ui-and-editor.md",
-        "README.md",
-      ]),
-    );
-  },
-});
-
-/** Alt E and Alt G bring the Files and Changes panels back; Alt N and Alt P do nothing yet. */
-export const PanelsFromTheKeyboard = meta.story({
-  ...appAt(at),
-  beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }]),
-  play: async ({ canvas, canvasElement }) => {
-    await groupOf(canvasElement, "README.md");
-    // The left rail marks the left area's panel that shows.
-    const rail = within(canvas.getByRole("navigation", { name: "Left rail" }));
-    await expect(rail.getByRole("button", { name: "Files" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    await alt("e");
-    await waitFor(() =>
-      expect(rail.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "true"),
-    );
-    await alt("g");
-    await waitFor(() =>
-      expect(rail.getByRole("button", { name: "Changes" })).toHaveAttribute("aria-pressed", "true"),
-    );
-    await alt("n");
-    await alt("p");
-    await expect(canvas.queryByRole("tab", { name: "Note" })).toBeNull();
-    await expect(canvas.queryByRole("tab", { name: "Preview" })).toBeNull();
-  },
-});
-
 /** Alt W on a tab with unsaved changes asks first, as its close mark does. */
 export const ClosingADraftFromTheKeyboard = meta.story({
   ...appAt(`${at}?tab=file:src/app.ts`),
@@ -728,22 +577,20 @@ export const ClosingADraftFromTheKeyboard = meta.story({
 });
 
 /**
- * A layout an older build kept, with the Agent panel on the right and the tree
- * alone on the left: it opens without the Agent panel, whose threads are tabs
- * now, and the left rail switches its area.
+ * A layout an older Loom kept, with Files and Changes as panels at the left,
+ * the Agent panel at the right and an empty area below: its files open in the
+ * group they were in, and nothing else is left of it.
  */
 export const AnOlderLayout = meta.story({
   ...appAt(at),
-  beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }], [], { older: true }),
+  beforeEach: arranged([{ id: "main", files: ["README.md"], size: 640 }], { older: true }),
   play: async ({ canvas, canvasElement }) => {
-    await groupOf(canvasElement, "README.md");
-    await expect(canvas.queryByRole("tab", { name: "Agent" })).toBeNull();
-    const rail = within(canvas.getByRole("navigation", { name: "Left rail" }));
-    await userEvent.click(rail.getByRole("button", { name: "Threads" }));
-    await expect(rail.getByRole("button", { name: "Threads" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    const main = await groupOf(canvasElement, "README.md");
+    await expect(canvas.getAllByRole("tab")).toHaveLength(1);
+    await expect(canvasElement.querySelectorAll(".dv-groupview")).toHaveLength(1);
+    const code = canvasElement.querySelector(".dockview-theme-loom")!;
+    await waitFor(() =>
+      expect(main.getBoundingClientRect().width).toBe(code.getBoundingClientRect().width),
     );
-    await expect(await canvas.findByRole("button", { name: "New thread" }, slow)).toBeVisible();
   },
 });

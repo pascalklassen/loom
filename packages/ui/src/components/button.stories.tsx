@@ -1,13 +1,4 @@
-import {
-  Files,
-  FolderTree,
-  GitBranch,
-  MessageSquare,
-  PanelLeft,
-  Plus,
-  Search as SearchIcon,
-  Trash2,
-} from "lucide-react";
+import { Columns2, Files, GitBranch, Plus, Search as SearchIcon, Trash2 } from "lucide-react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
@@ -39,41 +30,47 @@ export const Link = meta.story({
   args: { variant: "link", children: "Open in browser" },
 });
 
-/** The workbench's palette button, drawn as a search field. */
-export const Search = meta.story({
-  args: {
-    variant: "search",
-    size: "sm",
-    className: "w-80",
-    children: (
-      <>
-        <SearchIcon />
-        Search or run a command
-      </>
-    ),
-  },
-});
-
-/** The workbench's area toggles: pressed while the area shows. */
+/** Code's area toggles: pressed while the area shows. */
 export const Toggle = meta.story({
   args: {
     variant: "toggle",
     size: "icon-sm",
-    "aria-label": "Left area",
+    "aria-label": "Side by side",
     "aria-pressed": true,
-    children: <PanelLeft />,
+    children: <Columns2 />,
   },
   play: async ({ args, canvas, userEvent }) => {
-    const toggle = canvas.getByRole("button", { name: "Left area" });
+    const toggle = canvas.getByRole("button", { name: "Side by side" });
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(toggle);
     await expect(args.onClick).toHaveBeenCalledOnce();
   },
 });
 
+/** A few choices side by side, the picked one on the chosen fill, as Settings' Appearance. */
+export const Choice = meta.story({
+  args: { variant: "choice", size: "sm" },
+  render: (args) => (
+    <div role="group" aria-label="Appearance" className="flex gap-1">
+      {["System", "Light", "Dark"].map((label) => (
+        <Button key={label} {...args} aria-pressed={label === "Dark"}>
+          {label}
+        </Button>
+      ))}
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    const picked = canvas.getByRole("button", { name: "Dark", pressed: true });
+    const other = canvas.getByRole("button", { name: "Light", pressed: false });
+    await expect(getComputedStyle(picked).backgroundColor).not.toBe(
+      getComputedStyle(other).backgroundColor,
+    );
+  },
+});
+
 /** New Workspace's Create From tabs: icons, the selected one marked by a line underneath. */
 export const Tab = meta.story({
-  args: { variant: "tab", size: "icon-thumb" },
+  args: { variant: "tab", size: "icon-sm" },
   render: (args) => (
     <div role="tablist" aria-label="Create from" className="flex gap-0.5">
       {[
@@ -92,36 +89,43 @@ export const Tab = meta.story({
   },
 });
 
-/** The phone's panel switcher: icon over label, the panel showing marked by a line on top. */
-export const Switcher = meta.story({
-  args: { variant: "switcher", size: "switcher" },
+/** Files and Changes over Code's right sidebar: the one that shows is filled. */
+export const Section = meta.story({
+  args: { variant: "section", size: "sm" },
   render: (args) => (
-    <nav aria-label="Panels" className="flex w-90 border-t bg-chrome">
+    <div role="group" aria-label="Show" className="flex w-68 gap-0.5 bg-sidebar p-2">
       {[
-        { label: "Workspaces", icon: <FolderTree />, current: false },
-        { label: "Files", icon: <Files />, current: true },
-        { label: "Changes", icon: <GitBranch />, current: false },
-        { label: "Agent", icon: <MessageSquare />, current: false },
-      ].map(({ label, icon, current }) => (
-        <Button
-          key={label}
-          {...args}
-          className="flex-1"
-          aria-current={current ? "true" : undefined}
-        >
+        { label: "Files", icon: <Files />, shown: true },
+        { label: "Changes", icon: <GitBranch />, shown: false },
+      ].map(({ label, icon, shown }) => (
+        <Button key={label} {...args} aria-pressed={shown}>
           {icon}
-          <span className="max-w-full truncate">{label}</span>
+          {label}
         </Button>
       ))}
-    </nav>
+    </div>
   ),
   play: async ({ args, canvas, userEvent }) => {
-    const files = canvas.getByRole("button", { name: "Files" });
-    await expect(files).toHaveAttribute("aria-current", "true");
-    // A thumb's height: 44 px or more.
-    await expect(files.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    await userEvent.click(canvas.getByRole("button", { name: "Agent" }));
+    await expect(canvas.getByRole("button", { name: "Files" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Changes" }));
     await expect(args.onClick).toHaveBeenCalledOnce();
+  },
+});
+
+/** The branch in Code's status line, which leads to Changes. */
+export const Status = meta.story({
+  args: {
+    variant: "status",
+    size: "xs",
+    children: (
+      <>
+        <GitBranch />
+        loom/crossfade
+      </>
+    ),
   },
 });
 
@@ -156,7 +160,7 @@ export const Disabled = meta.story({
 export const Sizes = meta.story({
   render: () => (
     <div className="flex flex-col gap-3">
-      {(["xs", "sm", "answer", "send", "default", "lg"] as const).map((size) => (
+      {(["xs", "sm", "default", "lg"] as const).map((size) => (
         <div key={size} className="flex items-center gap-2">
           <span className="w-24 text-2xs text-muted-foreground">{size}</span>
           <Button size={size} variant="outline">
@@ -168,38 +172,14 @@ export const Sizes = meta.story({
       ))}
       <div className="flex items-center gap-2">
         <span className="w-24 text-2xs text-muted-foreground">icon</span>
-        {(["icon-xs", "icon-sm", "icon", "icon-lg", "icon-xs-thumb", "icon-thumb"] as const).map(
-          (size) => (
-            <Button key={size} size={size} variant="ghost" aria-label="Delete">
-              <Trash2 />
-            </Button>
-          ),
-        )}
+        {(["icon-xs", "icon-sm", "icon", "icon-lg"] as const).map((size) => (
+          <Button key={size} size={size} variant="ghost" aria-label="Delete">
+            <Trash2 />
+          </Button>
+        ))}
       </div>
     </div>
   ),
-});
-
-/**
- * The thumb sizes: dense under a mouse, as here, and at least 44 px on a
- * touch screen (their `pointer-coarse:` classes).
- */
-export const ThumbSizes = meta.story({
-  render: () => (
-    <div className="flex items-center gap-2">
-      <Button size="icon-xs-thumb" variant="ghost" aria-label="Add a Project">
-        <Plus />
-      </Button>
-      <Button size="icon-thumb" variant="ghost" aria-label="Search or run a command">
-        <SearchIcon />
-      </Button>
-    </div>
-  ),
-  play: async ({ canvas }) => {
-    const thumb = (name: string) => canvas.getByRole("button", { name }).className;
-    await expect(thumb("Add a Project")).toContain("pointer-coarse:size-11");
-    await expect(thumb("Search or run a command")).toContain("pointer-coarse:size-11");
-  },
 });
 
 export const CssCheck = meta.story({

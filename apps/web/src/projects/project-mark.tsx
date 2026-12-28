@@ -21,11 +21,19 @@ export function projectSwatch(id: string): (typeof swatches)[number] {
   return swatches[hash % swatches.length]!;
 }
 
+const sizes = {
+  row: "size-4 rounded-sm text-2xs",
+  /** Over the title of the Project's page. */
+  page: "size-10 rounded-lg text-section",
+};
+
 export function ProjectMark({
   project,
+  size = "row",
   className,
 }: {
   project: Pick<Project, "id" | "name">;
+  size?: keyof typeof sizes;
   className?: string;
 }) {
   return (
@@ -34,7 +42,8 @@ export function ProjectMark({
       aria-hidden
       data-initial={[...project.name][0]}
       className={cn(
-        "flex size-4 shrink-0 items-center justify-center rounded-sm text-2xs leading-none font-semibold text-strong uppercase before:content-[attr(data-initial)]",
+        "flex shrink-0 items-center justify-center leading-none font-semibold text-strong uppercase before:content-[attr(data-initial)]",
+        sizes[size],
         projectSwatch(project.id),
         className,
       )}

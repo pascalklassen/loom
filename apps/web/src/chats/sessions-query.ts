@@ -12,7 +12,9 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { liveQueryOptions, streamOf } from "../live/live-query.ts";
+import { useProjects } from "../projects/projects-query.ts";
 import { client } from "../rpc/client.ts";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 
 export const sessionsQuery = liveQueryOptions<Session[], ListDelta<Session>>({
   queryKey: ["session", "list"],
@@ -21,9 +23,32 @@ export const sessionsQuery = liveQueryOptions<Session[], ListDelta<Session>>({
   apply: applyListDelta,
 });
 
+/** The live list adds a new Session at its end, so what reads it puts it in order. */
+const newestFirst = (sessions: Session[]) => sessions.toSorted((a, b) => b.createdAt - a.createdAt);
+
 /** Every Session, newest first, or undefined until the first snapshot. */
 export function useSessions(): Session[] | undefined {
-  return useQuery(sessionsQuery).data;
+  return useQuery({ ...sessionsQuery, select: newestFirst }).data;
+}
+
+/** The Sessions that wait on the person, the one that began to last first. */
+export function waitingNewestFirst(sessions: readonly Session[]): Session[] {
+  return sessions
+    .filter((session) => session.state === "needs-you")
+    .toSorted((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** What a chat is in, in words: "loom › Make it fit a phone". */
+export function usePlaceOfChat(): (chat: Session) => string {
+  const projects = useProjects() ?? [];
+  const workspaces = useQuery(workspacesQuery).data ?? [];
+  return ({ projectId, workspaceId }) =>
+    [
+      projects.find(({ id }) => id === projectId)?.name,
+      workspaces.find(({ id }) => id === workspaceId)?.title,
+    ]
+      .filter(Boolean)
+      .join(" › ");
 }
 
 /** A Project's own Chats, newest first; workspace Sessions are listed under their workspace. */
@@ -32,17 +57,9 @@ export function useProjectChats(projectId: string): Session[] {
     useQuery({
       ...sessionsQuery,
       select: (sessions) =>
-        sessions.filter((session) => session.projectId === projectId && !session.workspaceId),
-    }).data ?? []
-  );
-}
-
-/** A workspace's Sessions, its threads, newest first. */
-export function useWorkspaceThreads(workspaceId: string): Session[] {
-  return (
-    useQuery({
-      ...sessionsQuery,
-      select: (sessions) => sessions.filter((session) => session.workspaceId === workspaceId),
+        newestFirst(
+          sessions.filter((session) => session.projectId === projectId && !session.workspaceId),
+        ),
     }).data ?? []
   );
 }
@@ -61,10 +78,10 @@ export function useWorkspaceSession(
 }
 
 /**
- * The thread working in a workspace's Worktree other than `exceptId`, if any:
- * while it works, no other thread there may start a turn.
+ * The chat working in a Workspace's Worktree other than `exceptId`, if any:
+ * while it works, no other chat there may start a turn.
  */
-export function useWorkingThread(
+export function useWorkingChat(
   workspaceId: string | undefined,
   exceptId?: string,
 ): Session | undefined {

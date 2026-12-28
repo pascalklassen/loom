@@ -4,43 +4,38 @@
 import type { Page } from "@playwright/test";
 import {
   addProject,
+  appearance,
   desktopWindow,
   expect,
   launchApp,
   openBrowserTab,
-  rightRail,
+  openSettings,
+  pickInRow,
+  sidebar,
   test,
-  workspaceTree,
 } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 const settingsHeading = (page: Page) =>
   page.getByRole("main").getByRole("heading", { level: 1, name: "Settings", exact: true });
-const themeButton = (page: Page, name: string) =>
-  page.getByRole("group", { name: "Theme" }).getByRole("button", { name });
 const html = (page: Page) => page.locator("html");
-/** The Projects in the workspace tree, in its order. */
+/** The Projects in the sidebar, in its order. */
 const treeProjects = async (page: Page) =>
-  (await workspaceTree(page)).getByRole("link", { name: /^(older|newer)\b/ });
+  (await sidebar(page)).getByRole("link", { name: /^(older|newer)$/ });
 
-async function openSettings(page: Page) {
-  await rightRail(page).getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(settingsHeading(page)).toBeVisible();
-}
-
-test("changing the theme in one client changes it in the other", async ({ app, window }) => {
+test("changing the appearance in one client changes it in the other", async ({ app, window }) => {
   const { browser, tab } = await openBrowserTab(app);
   try {
     await openSettings(window);
-    await themeButton(window, "Soft dark").click();
+    await appearance(window, "Dark").click();
     await expect(html(tab)).toHaveClass(/\bdark\b/);
     await expect(html(window)).toHaveClass(/\bdark\b/);
 
     await openSettings(tab);
-    await expect(themeButton(tab, "Soft dark")).toHaveAttribute("aria-pressed", "true");
-    await themeButton(tab, "Light").click();
+    await expect(appearance(tab, "Dark")).toHaveAttribute("aria-pressed", "true");
+    await appearance(tab, "Light").click();
     await expect(html(window)).toHaveClass(/\blight\b/);
-    await expect(themeButton(window, "Light")).toHaveAttribute("aria-pressed", "true");
+    await expect(appearance(window, "Light")).toHaveAttribute("aria-pressed", "true");
   } finally {
     await browser.close();
   }
@@ -52,10 +47,10 @@ test("a reload shows the chosen side from the first paint, before the app has lo
   await openSettings(ui);
   // Each side once, so one of them is not the system's.
   for (const [name, side, page] of [
-    ["Soft dark", "dark", "rgb(25, 25, 25)"],
+    ["Dark", "dark", "rgb(25, 25, 25)"],
     ["Light", "light", "rgb(255, 255, 255)"],
   ] as const) {
-    await themeButton(ui, name).click();
+    await appearance(ui, name).click();
     await expect(html(ui)).toHaveClass(new RegExp(`\\b${side}\\b`));
     // Without the app's code, what shows is what the page painted first.
     await ui.route("**/assets/*.js", (route) => route.abort());
@@ -69,7 +64,7 @@ test("a reload shows the chosen side from the first paint, before the app has lo
   }
 });
 
-test("the theme, a shortcut and the Project order survive a restart", async ({
+test("the appearance, a shortcut and the Project order survive a restart", async ({
   userData,
   repo,
 }) => {
@@ -77,17 +72,12 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
   const window = await desktopWindow(first);
   await addProject(window, await repo("older"));
   await addProject(window, await repo("newer"));
-  // The order is set in Settings, as it is by dragging in the tree.
-  await openSettings(window);
-  await window.getByRole("button", { name: "Move newer up" }).click();
-  await expect(window.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText([
-    /^newer/,
-    /^older/,
-  ]);
+  // The row's menu does what a drag does.
+  await pickInRow(window, "newer", "Move up");
   await expect(await treeProjects(window)).toHaveText([/^newer/, /^older/]);
 
   await openSettings(window);
-  await themeButton(window, "Soft dark").click();
+  await appearance(window, "Dark").click();
   await window.getByRole("button", { name: "Change the shortcut for Go to Settings" }).click();
   await window.keyboard.press(`${mod}+Shift+S`);
   await expect(window.getByTestId("shortcut-go.settings")).toHaveText(

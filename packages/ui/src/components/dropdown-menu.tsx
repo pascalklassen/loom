@@ -1,7 +1,7 @@
 // A menu opened from a button, on Radix's DropdownMenu: Enter, Space or the
 // down arrow open it from the keyboard, arrows move between items, Enter
-// picks one, Esc closes it. Loom uses it for the workbench's layout menu and
-// a group's menu (apps/web/src/workbench).
+// picks one, Esc closes it. Loom uses it for a tab group's menu, say
+// (apps/web/src/workbench/group-header.tsx).
 
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";
@@ -61,7 +61,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-row outline-hidden select-none focus:bg-chosen focus:text-chosen-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:*:[svg]:text-chosen-foreground data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/dropdown-menu-item relative flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-row outline-hidden select-none focus:bg-chosen focus:text-chosen-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-disabled:pointer-events-none data-disabled:not-has-data-[slot=withheld]:opacity-50 touch:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:*:[svg]:text-chosen-foreground data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}
@@ -82,7 +82,7 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-row outline-hidden select-none focus:bg-chosen focus:text-chosen-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 data-open:bg-chosen data-open:text-chosen-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-row outline-hidden select-none focus:bg-chosen focus:text-chosen-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 data-open:bg-chosen data-open:text-chosen-foreground touch:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}

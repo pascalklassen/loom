@@ -1,6 +1,6 @@
 // The golden journey: one change from a prompt to the base branch, in the
 // workbench, with the fake agent. Add a Project, start a Workspace from the
-// workspace tree, the agent writes a file, open it from the Files panel, edit
+// sidebar, the agent writes a file, open it from the Files panel, edit
 // it and save it, stage its hunk in its diff and commit it, the check passes,
 // land: the base branch gains exactly one squash commit. The release workflow
 // runs it against the installed build, and a red run stops the release. CI also
@@ -12,10 +12,11 @@ import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
+  backToWorkspace,
   expect,
-  leftRail,
+  openCode,
   openWaiting,
-  selectProject,
+  saveCommand,
   startWorkspace,
   test,
 } from "./fixtures.ts";
@@ -39,23 +40,20 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   // Add the Project, with a check that passes only once the person has reviewed the notes.
   const path = await repo("golden");
   await addProject(window, path);
-  await selectProject(window, "golden");
-  const commands = window.getByRole("form", { name: "Commands" });
-  await commands
-    .getByRole("textbox", { name: "Check command" })
-    .fill(
-      "node -e \"process.exit(require('fs').readFileSync('notes.txt','utf8').includes('reviewed')?0:1)\"",
-    );
-  await commands.getByRole("button", { name: "Save commands" }).click();
-  await expect(window.getByText("Commands saved")).toBeVisible();
+  await saveCommand(
+    window,
+    "golden",
+    "Check command",
+    "node -e \"process.exit(require('fs').readFileSync('notes.txt','utf8').includes('reviewed')?0:1)\"",
+  );
 
-  // A new Workspace from the workspace tree: the agent writes a file in its own Worktree.
+  // A new Workspace from the sidebar: the agent writes a file in its own Worktree.
   await startWorkspace(window, "golden", "write notes.txt a first draft");
   await allowWrite(window, "notes.txt");
 
   // The Files panel shows the new file as it lands (the Worktree is watched);
   // a click opens it in a tab, editable since this is a Workspace.
-  await leftRail(window).getByRole("button", { name: "Files", exact: true }).click();
+  await openCode(window, "Files");
   const treeFile = window.getByRole("treeitem", { name: "notes.txt", exact: true });
   await expect(treeFile).toBeVisible();
   await treeFile.click();
@@ -74,7 +72,7 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   await expect(fileTab).not.toHaveAttribute("aria-description", /Unsaved changes/);
 
   // Changes lists the new file, and its row opens its diff, with the saved edit in it.
-  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
+  await openCode(window, "Changes");
   await window.getByRole("button", { name: /^notes\.txt untracked/ }).click();
   const diff = window.locator('[data-code-surface="review-diff"]');
   await expect(diff).toHaveAttribute("aria-busy", "false");
@@ -82,7 +80,7 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   await expect(changedSide).toContainText("a first draft");
   await expect(changedSide).toContainText("reviewed by hand");
 
-  // Stage it by its hunk, in the diff: the Changes panel lists it as staged.
+  // Stage it by its hunk, in the diff: Changes lists it as staged.
   await window.getByRole("button", { name: /^Stage hunk, / }).click();
   await expect(
     window.getByRole("list", { name: /Staged/ }).getByRole("button", { name: /^notes\.txt added/ }),
@@ -95,8 +93,9 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
     window.getByRole("list", { name: "Recent commits" }).getByText("Write the reviewed notes"),
   ).toBeVisible();
 
-  // The Project's check passes on these files.
-  const check = window.getByRole("region", { name: "Check" });
+  // The Project's check, in the bar on the message box, passes on these files.
+  await backToWorkspace(window);
+  const check = window.getByRole("region", { name: "Changes so far" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check passed", { timeout: 30_000 });
 
@@ -111,8 +110,7 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   // written there (the agent's, the saved edit, the check's run) stay held by
   // the file system for a while after Loom has let go of them, and the
   // removal retries for up to about 4 s (worktrees/remove-tree.ts); the same
-  // landing takes about 0.6 s on a desktop. The Workspace's page says so.
-  await window.getByRole("tab", { name: "Overview", exact: true }).click();
+  // landing takes about 0.6 s on a desktop.
   await expect(workspaceState(window)).toHaveText("Landed", { timeout: 15_000 });
   expect(readFileSync(join(path, "notes.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "a first draft\nreviewed by hand\n",

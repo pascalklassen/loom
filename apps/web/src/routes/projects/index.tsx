@@ -1,10 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// The Projects page gave way to the workspace tree, which adds them, and the
-// Settings tab, which lists, reorders and removes them. The old home, and links
-// to it, open Settings.
+// The Projects' own page, once Loom's home, is gone: they are in the sidebar.
 export const Route = createFileRoute("/projects/")({
   beforeLoad: () => {
-    throw redirect({ to: "/", search: { tab: "settings" }, replace: true });
+    throw redirect({ to: "/", replace: true });
   },
 });

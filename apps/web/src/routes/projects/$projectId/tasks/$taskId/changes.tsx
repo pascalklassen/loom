@@ -1,16 +1,17 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { panelId } from "../../../../../workbench/panel-kinds.ts";
+import { codeLink } from "../../../../../shell/links.ts";
 
-// Tasks are now Workspaces: an old link to a Task's changes opens its Workspace
-// (the Changes page is gone).
+// Tasks are now Workspaces: an old link to a Task's changes opens its
+// Workspace's Code.
 export const Route = createFileRoute("/projects/$projectId/tasks/$taskId/changes")({
   validateSearch: z.object({ file: z.string().min(1).optional().catch(undefined) }),
-  beforeLoad: ({ params, search }) => {
+  beforeLoad: ({ params: { projectId, taskId }, search: { file } }) => {
     throw redirect({
-      to: "/projects/$projectId/workspaces/$workspaceId",
-      params: { projectId: params.projectId, workspaceId: params.taskId },
-      search: search.file ? { tab: panelId({ kind: "diff", path: search.file }) } : {},
+      ...codeLink(
+        { projectId, workspaceId: taskId },
+        file ? { tab: `diff:${file}` } : { panel: "changes" },
+      ),
       replace: true,
     });
   },

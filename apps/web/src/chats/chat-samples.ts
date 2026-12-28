@@ -1,7 +1,13 @@
 // Sample Chats for stories and tests: Sessions, and a Transcript that shows every kind
 // of row, served by a transcript store that needs no server.
 
-import type { Session, SessionSnapshot, TranscriptEntry, TranscriptEvent } from "@loom/contract";
+import type {
+  Session,
+  SessionDelta,
+  SessionSnapshot,
+  TranscriptEntry,
+  TranscriptEvent,
+} from "@loom/contract";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
 const base = {
@@ -51,19 +57,19 @@ export const sampleSessions: Session[] = [
   },
 ];
 
-/** The Workspace the sample threads work in. */
+/** The Workspace the sample chats work in. */
 export const sampleWorkspaceId = "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f";
 
 /**
- * A Workspace's threads, newest first: one at work, and an older one, done.
+ * A Workspace's chats, newest first: one at work, and an older one, done.
  * The Session list holds them beside the Project's Chats.
  */
-export const sampleThreads: Session[] = [
+export const sampleWorkspaceChats: Session[] = [
   {
     ...base,
     id: "4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22",
     workspaceId: sampleWorkspaceId,
-    title: "Make the thread view fit a phone",
+    title: "Make the chat view fit a phone",
     state: "working",
     lastTurn: { verdict: "success", at: 0 },
     createdAt: 2,
@@ -72,15 +78,15 @@ export const sampleThreads: Session[] = [
     ...base,
     id: "1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33",
     workspaceId: sampleWorkspaceId,
-    title: "Count the routes that render a thread",
+    title: "Count the routes that render a chat",
     state: "idle",
     lastTurn: { verdict: "success", at: 0 },
     createdAt: 1,
   },
 ];
 
-/** A Workspace's thread waiting on the person with a question: the Needs-you inbox lists it. */
-export const sampleWaitingThread: Session = {
+/** A Workspace's chat waiting on the person with a question: the Inbox lists it. */
+export const sampleWaitingChat: Session = {
   ...base,
   id: "8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44",
   workspaceId: sampleWorkspaceId,
@@ -177,20 +183,20 @@ const interruptedEntries: TranscriptEntry[] = [
   { type: "turn-ended", verdict: "interrupted" },
 ].map((event, index) => ({ seq: index + 1, at: 0, event: event as TranscriptEvent }));
 
-/** What the working sample thread holds: a turn under way, an edit done and a tool still running. */
+/** What the working sample chat holds: a turn under way, an edit done and a tool still running. */
 const workingEntries: TranscriptEntry[] = (
   [
     {
       type: "user-message",
-      text: "Make the thread view fit a phone.",
-      images: ["phone-thread.png"],
+      text: "Make the chat view fit a phone.",
+      images: ["phone-chat.png"],
     },
     { type: "turn-started" },
     {
       type: "text",
       blockId: "w1:0",
       kind: "text",
-      text: "Counting the routes that render a thread first.",
+      text: "Counting the routes that render a chat first.",
     },
     {
       type: "tool-call",
@@ -217,23 +223,23 @@ const workingEntries: TranscriptEntry[] = (
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
-/** What the older sample thread holds: a turn that ended. */
-const olderThreadEntries: TranscriptEntry[] = (
+/** What the older sample chat holds: a turn that ended. */
+const olderChatEntries: TranscriptEntry[] = (
   [
-    { type: "user-message", text: "Count the routes that render a thread." },
+    { type: "user-message", text: "Count the routes that render a chat." },
     { type: "turn-started" },
     {
       type: "text",
       blockId: "c1:0",
       kind: "text",
-      text: "Three routes render a thread: a Project's, a Workspace's and the old Chat page.",
+      text: "Three routes render a chat: a Project's, a Workspace's and the old Chat page.",
     },
     { type: "turn-ended", verdict: "success" },
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
-/** What the waiting sample thread holds: a question still open. */
-const waitingThreadEntries: TranscriptEntry[] = (
+/** What the waiting sample chat holds: a question still open. */
+const waitingChatEntries: TranscriptEntry[] = (
   [
     { type: "user-message", text: "Give the phone's panel switcher icons." },
     { type: "turn-started" },
@@ -255,28 +261,344 @@ const waitingThreadEntries: TranscriptEntry[] = (
   ] satisfies TranscriptEvent[]
 ).map((event, index) => ({ seq: index + 1, at: 0, event }));
 
-const entriesBySession = new Map([
+const entriesOf = (happened: TranscriptEvent[]): TranscriptEntry[] =>
+  happened.map((event, index) => ({ seq: index + 1, at: 0, event }));
+
+const checkout = "D:\\loom-reimagined\\";
+
+/** An edit done: its call, and its result with the change's place in the file. */
+function edited(
+  id: string,
+  path: string,
+  line: number,
+  oldText: string,
+  newText: string,
+): TranscriptEvent[] {
+  const file_path = checkout + path.replaceAll("/", "\\");
+  const edit = { path: file_path, oldText, newText };
+  return [
+    { type: "tool-call", toolCallId: id, name: "Edit", input: { file_path }, edits: [edit] },
+    {
+      type: "tool-result",
+      toolCallId: id,
+      isError: false,
+      output: `The file ${file_path} has been updated.`,
+      edits: [{ ...edit, startLine: { old: line, new: line } }],
+    },
+  ];
+}
+
+const retryEdits = [
+  ...edited(
+    "s-e1",
+    "apps/server/src/fetch.ts",
+    41,
+    `export async function load(url: URL) {
+  const response = await fetch(url);
+  if (!response.ok) throw new HttpError(response.status);
+  return response.json();
+}
+`,
+    `export async function load(url: URL, { tries = 3 } = {}) {
+  const response = await fetch(url);
+  if (response.status >= 500 && tries > 1) {
+    await pause(500);
+    return load(url, { tries: tries - 1 });
+  }
+  if (!response.ok) throw new HttpError(response.status);
+  return response.json();
+}
+`,
+  ),
+  ...edited(
+    "s-e2",
+    "apps/server/src/fetch.test.ts",
+    12,
+    `test("a failed request throws", async () => {
+`,
+    `test("a server error is tried three times", async () => {
+  await expect(load(broken)).rejects.toThrow(HttpError);
+  expect(broken.requests).toBe(3);
+});
+
+test("a failed request throws", async () => {
+`,
+  ),
+];
+
+const smallEdits = [
+  "apps/web/src/chats/composer.tsx",
+  "apps/web/src/chats/thread-view.tsx",
+  "apps/web/src/shell/top-bar.tsx",
+  "packages/contract/src/session.ts",
+  "docs/STYLEGUIDE.md",
+].flatMap((path, index) =>
+  edited(`s-m${index}`, path, 8 + index * 20, "  tries: 1,\n", "  tries: 3,\n  pause: 500,\n"),
+);
+
+const asked = (text: string): TranscriptEvent[] => [
+  { type: "user-message", text },
+  { type: "turn-started" },
+];
+const said = (blockId: string, text: string): TranscriptEvent => ({
+  type: "text",
+  blockId,
+  kind: "text",
+  text,
+});
+const ran = (id: string, command: string, output: string, isError = false): TranscriptEvent[] => [
+  { type: "tool-call", toolCallId: id, name: "Bash", input: { command } },
+  { type: "tool-result", toolCallId: id, isError, output },
+];
+
+const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
+  {
+    type: "tool-call",
+    toolCallId: "p-t1",
+    name: "Bash",
+    input: { command, description: "Note when the build ran" },
+  },
+  {
+    type: "waiting",
+    waitingPoint: {
+      kind: "approval",
+      id: "p-w1",
+      toolCallId: "p-t1",
+      toolName: "Bash",
+      title: `Bash: ${command}`,
+      input: { command, description: "Note when the build ran" },
+      options: [
+        { id: "allow", label: "Allow", intent: "allow_once" },
+        { id: "allow-always", label: allowing, intent: "allow_always" },
+        { id: "deny", label: "Deny", intent: "reject_once" },
+        { id: "deny-always", label: "Deny for this Session", intent: "reject_always" },
+      ],
+    },
+  },
+];
+
+const plan = `## Try a failed request again
+
+1. \`load\` takes how often it tries, three times unless told.
+2. Only a server's error (500 and up) is tried again, after half a second.
+3. A test counts the requests.
+
+Nothing else calls \`fetch\` by itself, so no caller changes.`;
+
+const longAnswer = `The live stream has three parts, and each can be read on its own.
+
+### What the server sends
+
+- A **snapshot** first: the Session and its whole Transcript.
+- Then each change as a delta, numbered, so a client that lost its connection asks for what it missed.
+
+### What the page keeps
+
+1. The rows, by their key.
+2. Their order, which is a new array only when a row is added.
+
+> A streamed word wakes the row it is in, and nothing else.
+
+| Reads | Wakes for |
+|---|---|
+| \`order\` | a new row |
+| \`row:<id>\` | a change of that row |
+
+\`\`\`ts
+const effect = applyEntry(state, delta.entry);
+if (effect.rowId) notify(entry, \`row:\${effect.rowId}\`);
+\`\`\`
+`;
+
+/** A chat that only a story shows: it is in no list, and \`tell\` has more happen in it. */
+function sampleChat(
+  id: string,
+  title: string,
+  happened: TranscriptEvent[],
+  record: Partial<Session> = {},
+) {
+  const session: Session = {
+    ...base,
+    id,
+    title,
+    state: "idle",
+    lastTurn: { verdict: "success", at: 0 },
+    ...record,
+  };
+  return { session, entries: entriesOf(happened) };
+}
+
+const working = { state: "working", lastTurn: null } as const;
+const needsYou = { state: "needs-you", lastTurn: null } as const;
+
+/** Chats in every state a ticket's story shows, by what they show. */
+export const chatsInStates = {
+  editing: sampleChat(
+    "c0000000-0000-4000-8000-000000000001",
+    "Try a failed request again",
+    [
+      ...asked("Try a request again when the server fails, at most three times."),
+      said("s1", "I'll add it to `load`, with a test that counts the requests."),
+      { type: "tool-call", toolCallId: "s-r1", name: "Read", input: { file_path: "a/fetch.ts" } },
+      { type: "tool-result", toolCallId: "s-r1", isError: false, output: "export async …" },
+      ...retryEdits.slice(0, 2),
+      ...retryEdits.slice(2, 3),
+    ],
+    working,
+  ),
+  twoFiles: sampleChat("c0000000-0000-4000-8000-000000000002", "Try a failed request again", [
+    ...asked("Try a request again when the server fails, at most three times."),
+    ...retryEdits,
+    ...ran(
+      "s-b1",
+      "pnpm exec vitest run fetch",
+      "✓ fetch.test.ts (2 tests)\n\nTests  2 passed (2)",
+    ),
+    said("s2", "A server's error is now tried three times, half a second apart. Both tests pass."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  sevenFiles: sampleChat("c0000000-0000-4000-8000-000000000003", "Try everywhere", [
+    ...asked("Do the same wherever a request is made."),
+    ...retryEdits,
+    ...smallEdits,
+    said("s3", "Every request goes through `load` now, so all of them are tried again."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  command: sampleChat(
+    "c0000000-0000-4000-8000-000000000004",
+    "Note the build's time",
+    [
+      ...asked("Write down when the build ran."),
+      ...askToRun("echo $(date) > build-time.txt", "Allow this command for this Session"),
+    ],
+    needsYou,
+  ),
+  plan: sampleChat(
+    "c0000000-0000-4000-8000-000000000005",
+    "Plan the retries",
+    [
+      ...asked("Plan how to try a failed request again."),
+      { type: "tool-call", toolCallId: "p-t2", name: "ExitPlanMode", input: { plan } },
+      {
+        type: "waiting",
+        waitingPoint: {
+          kind: "approval",
+          id: "p-w2",
+          toolCallId: "p-t2",
+          toolName: "ExitPlanMode",
+          title: "ExitPlanMode",
+          input: { plan },
+          options: [
+            { id: "allow", label: "Allow", intent: "allow_once" },
+            { id: "deny", label: "Deny", intent: "reject_once" },
+          ],
+        },
+      },
+    ],
+    needsYou,
+  ),
+  failed: sampleChat(
+    "c0000000-0000-4000-8000-000000000006",
+    "Run the flaky test",
+    [
+      ...asked("Run the flaky test until it fails."),
+      ...ran("f-b1", "pnpm exec vitest run flaky", "Error: expected 3, got 2", true),
+      ...retryEdits.slice(0, 2),
+      { type: "turn-ended", verdict: "failure", error: "Claude Code ended the turn early." },
+    ],
+    { lastTurn: { verdict: "failure", error: "Claude Code ended the turn early.", at: 0 } },
+  ),
+  interrupted: sampleChat(
+    "c0000000-0000-4000-8000-000000000007",
+    "Run the migration",
+    [
+      ...asked("Run the migration on a copy of the database."),
+      said("i1", "Copying the database first."),
+      {
+        type: "tool-call",
+        toolCallId: "i-b1",
+        name: "Bash",
+        input: { command: "node migrate.mjs --copy" },
+      },
+      { type: "turn-ended", verdict: "interrupted" },
+    ],
+    { state: "interrupted", lastTurn: { verdict: "interrupted", at: 0 } },
+  ),
+  long: sampleChat("c0000000-0000-4000-8000-000000000008", "Explain the live stream", [
+    ...asked(
+      `How does the live stream work? I read the server's side, but not how the page keeps up with it.
+
+What I want to know:
+- what is sent first, and what after it
+- what happens when the connection is lost for a while, such as on the train, and comes back
+- why the message box doesn't lag while a long answer streams in
+
+The file I started from is apps/server/src/a-very-long-folder-name/and-another-one-below-it/live-stream-with-a-long-name.ts.`,
+    ),
+    said("l1", longAnswer),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+};
+
+/** A Workspace's chat that has changed two files and is done: what is left is to land. */
+export const sampleDoneChat = sampleChat(
+  "9f1b3d5e-7a9c-4b1d-8e3f-5a7c9e1b3d55",
+  "Try a failed request again",
+  chatsInStates.twoFiles.entries.map((entry) => entry.event),
+  { workspaceId: sampleWorkspaceId },
+);
+
+const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
   ["2e4f6a8c-0b1d-4e3f-a5b7-c9d1e3f5a799", () => workingEntries],
   ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
-  ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderThreadEntries],
-  ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingThreadEntries],
+  ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderChatEntries],
+  ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingChatEntries],
+  ...[...Object.values(chatsInStates), sampleDoneChat].map(
+    ({ session, entries }) => [session.id, () => entries] as const,
+  ),
 ]);
 
-/** A transcript store that serves the sample Sessions and threads, with their Transcripts. */
+/** What a story has happen in the sample chats that are open, by Session. */
+const more = new Map<string, (delta: SessionDelta) => void>();
+
+/** More happens in an open sample chat: entries of its Transcript, or a change of its record. */
+export function tell(session: Session, ...happened: (TranscriptEvent | { session: Session })[]) {
+  for (const event of happened) {
+    more.get(session.id)?.(
+      "session" in event
+        ? { type: "session", session: event.session }
+        : { type: "entry", entry: { seq: 0, at: 0, event } },
+    );
+  }
+}
+
+/** A transcript store that serves the sample Sessions and chats, with their Transcripts. */
 export function sampleTranscripts(): TranscriptStore {
   return createTranscriptStore(async function* (sessionId) {
-    const session = [...sampleSessions, ...sampleThreads, sampleWaitingThread].find(
-      (candidate) => candidate.id === sessionId,
-    );
+    const session = [
+      ...sampleSessions,
+      ...sampleWorkspaceChats,
+      sampleWaitingChat,
+      ...[...Object.values(chatsInStates), sampleDoneChat].map((chat) => chat.session),
+    ].find((candidate) => candidate.id === sessionId);
     if (!session) return;
     const data: SessionSnapshot = {
       session,
       entries: entriesBySession.get(session.id)?.() ?? [],
     };
     yield { type: "snapshot", stream: "sample", seq: 0, data };
-    // Live, with nothing more to say.
-    await new Promise(() => {});
+    // Live, with nothing more to say but what a story tells it.
+    const queue: SessionDelta[] = [];
+    let wake: (() => void) | undefined;
+    more.set(sessionId, (delta) => {
+      queue.push(delta);
+      wake?.();
+    });
+    for (let seq = 1; ; seq += 1) {
+      while (queue.length === 0) await new Promise<void>((resolve) => (wake = resolve));
+      yield { type: "delta", stream: "sample", seq, data: queue.shift()! };
+    }
   });
 }

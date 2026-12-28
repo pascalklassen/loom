@@ -1,10 +1,10 @@
-// What the status bar says about an open file's editor, as Relay's does: the
-// cursor's line and column, the indentation, the encoding and the language.
+// What the status line says about an open file's editor: the cursor's line and
+// column, the indentation and the language.
 // The cursor moves with every key, so this is a keyed store read through
 // useSyncExternalStore: a write to one editor's key wakes only that key's
 // readers. The key is the editor's model path.
 
-import type { editor } from "monaco-editor";
+import type { editor, Selection } from "monaco-editor";
 import { useEffect, useSyncExternalStore } from "react";
 import { peekMonaco } from "./monaco.ts";
 
@@ -14,10 +14,10 @@ export interface EditorStatus {
   column: number;
   /** How many characters are selected; 0 for none. */
   selected: number;
+  /** The lines the selection covers; null when nothing is selected. */
+  lines: { start: number; end: number } | null;
   /** "Spaces: 2" or "Tab size: 4". */
   indentation: string;
-  /** Loom reads and saves every file as UTF-8. */
-  encoding: "UTF-8";
   /** The language's name, as Monaco knows it ("TypeScript"). */
   language: string;
 }
@@ -61,6 +61,15 @@ export function useEditorStatus(key: string | null): EditorStatus | undefined {
   );
 }
 
+/** The lines a selection covers; null when nothing is selected. */
+export function selectedLines(selection: Selection | null): EditorStatus["lines"] {
+  if (!selection || selection.isEmpty()) return null;
+  const { startLineNumber: start, endLineNumber, endColumn } = selection;
+  // A selection that ends at a line's start doesn't take that line.
+  const end = endColumn === 1 && endLineNumber > start ? endLineNumber - 1 : endLineNumber;
+  return { start, end };
+}
+
 /** Keeps the editor's status in the store under its model path while it is mounted. */
 export function useReportEditorStatus(
   shown: editor.IStandaloneCodeEditor | null,
@@ -78,10 +87,10 @@ export function useReportEditorStatus(
         line: position.lineNumber,
         column: position.column,
         selected: selection ? model.getValueLengthInRange(selection) : 0,
+        lines: selectedLines(selection),
         indentation: options.insertSpaces
           ? `Spaces: ${options.indentSize}`
           : `Tab size: ${options.tabSize}`,
-        encoding: "UTF-8",
         language: languageName(model.getLanguageId()),
       });
     };

@@ -1,8 +1,9 @@
-// Doctor journey, in the workbench: the first run points at the Doctor tab,
-// which starts with "Before you start" and shows each check passing or failing
-// with a fix.
+// Doctor journeys: its checks are in Settings, each passing or failing with a
+// fix, and what Loom can't work without shows on the page it opens on.
 
-import { expect, rightRail, test } from "./fixtures.ts";
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { desktopWindow, expect, launchApp, openSettings, test } from "./fixtures.ts";
 
 const checkIds = [
   "claude",
@@ -16,41 +17,44 @@ const checkIds = [
   "remote-access",
 ];
 
-test("the first run opens the Doctor's checks, until the person is done with them", async ({
-  window,
-}) => {
-  // The empty workspace tree points at the checks.
-  const tree = window.getByRole("navigation", { name: "Workspaces" });
-  const beforeYouStart = tree.getByRole("button", { name: "Before you start: check this machine" });
-  await beforeYouStart.click();
-  const main = window.getByRole("main");
-  await expect(main.getByRole("heading", { level: 1, name: "Doctor" })).toBeVisible();
-  const firstRun = main.getByRole("region", { name: "Before you start" });
-  await expect(firstRun).toBeVisible();
-
-  const rows = main.getByRole("list", { name: "Checks" }).getByRole("listitem");
+test("Settings shows Doctor's checks, each failure with what to do", async ({ window }) => {
+  await openSettings(window);
+  const doctor = window.getByRole("region", { name: "Doctor" });
+  const rows = doctor.getByRole("list", { name: "Checks" }).getByRole("listitem");
   await expect(rows).toHaveCount(checkIds.length, { timeout: 30_000 });
   for (const [index, id] of checkIds.entries()) {
     await expect(rows.nth(index)).toHaveAttribute("data-check", id);
     await expect(rows.nth(index)).toHaveAttribute("data-status", /^(pass|fail|skip)$/);
   }
   // Each failure says what to do.
-  for (const row of await main.locator('[data-status="fail"]').all()) {
+  for (const row of await doctor.locator('[data-status="fail"]').all()) {
     await expect(row.locator("span").nth(2)).not.toBeEmpty();
   }
   // Git is new enough on every machine that runs these tests.
-  await expect(window.locator('[data-check="git"]')).toHaveAttribute("data-status", "pass");
+  await expect(doctor.locator('[data-check="git"]')).toHaveAttribute("data-status", "pass");
+});
 
-  // Done: the first run's note and the tree's pointer go, and stay gone.
-  await firstRun.getByRole("button", { name: "Done" }).click();
-  await expect(firstRun).toBeHidden();
-  await expect(beforeYouStart).toBeHidden();
-  await window.reload();
-  await expect(main.getByRole("heading", { level: 1, name: "Doctor" })).toBeVisible();
-  await expect(firstRun).toBeHidden();
-  await expect(beforeYouStart).toBeHidden();
+test("a new Loom says what it lacks where it opens, with the fix, until it is there", async ({
+  userData,
+}) => {
+  // No folder can be made under a file: Loom has nowhere for its Worktrees.
+  const inTheWay = join(userData, "in-the-way");
+  writeFileSync(inTheWay, "");
+  const app = await launchApp(userData, {
+    env: { LOOM_WORKTREE_ROOT: join(inTheWay, "worktrees") },
+  });
+  try {
+    const window = await desktopWindow(app);
+    await expect(window.getByRole("heading", { level: 1, name: "Welcome to Loom" })).toBeVisible();
+    // The machine that runs this may lack Claude Code as well.
+    const missing = window.getByRole("region", { name: "Something Loom needs is missing" });
+    const root = missing.getByRole("listitem").filter({ hasText: "Worktree root" });
+    await expect(root).toContainText("Choose a different root in Settings.", { timeout: 30_000 });
 
-  // The top bar opens the Doctor too.
-  await rightRail(window).getByRole("button", { name: "Doctor", exact: true }).click();
-  await expect(main.getByRole("heading", { level: 1, name: "Doctor" })).toBeVisible();
+    rmSync(inTheWay);
+    await missing.getByRole("button", { name: "Check again" }).click();
+    await expect(root).toBeHidden({ timeout: 30_000 });
+  } finally {
+    await app.close();
+  }
 });

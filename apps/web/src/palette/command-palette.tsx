@@ -1,5 +1,5 @@
 // Mod+K (Relay's palette): every place, the files and changes of the checkout
-// the person is in, the panels, and every workbench command, searchable.
+// the person is in, and every command, searchable.
 
 import { itemReference } from "@loom/contract";
 import { Kbd } from "@loom/ui/components/kbd";
@@ -16,13 +16,7 @@ import {
 import { useParams, useRouter } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import {
-  type Action,
-  actionById,
-  actionGroups,
-  actions,
-  newWorkspaceProject,
-} from "../keyboard/actions.ts";
+import { type Action, actionById, actionGroups, actions } from "../keyboard/actions.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { Keybindings } from "../keyboard/keyboard-router.ts";
 import { useSessions } from "../chats/sessions-query.ts";
@@ -30,11 +24,10 @@ import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { sidePaths, useCheckoutReadable, useReadableGitStatus } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { projectHere } from "../shell/here.ts";
 import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { useLayoutCommands } from "../workbench/layout-commands.ts";
-import { useNamedLayouts } from "../workbench/layout-query.ts";
-import { openPanelHere, openTab } from "../workbench/open-tab.ts";
+import { openTab } from "../workbench/open-tab.ts";
 import { fileTabOf, panelId, panelTitle } from "../workbench/panel-kinds.ts";
 import type { WorkbenchPlace } from "../workbench/place.ts";
 import { usePaletteStore } from "./palette-store.ts";
@@ -55,7 +48,6 @@ export function CommandPalette() {
   const here: WorkbenchPlace = {
     projectId: params.projectId ?? null,
     workspaceId: params.workspaceId ?? null,
-    threadId: null,
   };
   const [search, setSearch] = useState("");
   // What the person chose, run once the palette has closed and focus is back,
@@ -101,15 +93,7 @@ export function CommandPalette() {
                 key={place.id}
                 value={place.id}
                 keywords={[place.title, place.detail ?? "", ...(place.keywords ?? [])]}
-                onSelect={() =>
-                  choose(() =>
-                    "tab" in place.link
-                      ? openTab(router, place.link.tab)
-                      : "panel" in place.link
-                        ? openPanelHere(router, place.link.panel)
-                        : void router.navigate(place.link),
-                  )
-                }
+                onSelect={() => choose(() => void router.navigate(place.link))}
               >
                 <span>{place.title}</span>
                 {place.detail && (
@@ -122,7 +106,7 @@ export function CommandPalette() {
             ))}
           </CommandGroup>
           {/* `#123` or an issue's or PR's URL: a Workspace can be made from it. */}
-          {open && namesAnItem(search.trim()) && newWorkspaceProject(router) && (
+          {open && namesAnItem(search.trim()) && projectHere(router) && (
             <CommandGroup heading="Workspaces">
               <CommandItem
                 value={`New Workspace from ${search.trim()}`}
@@ -130,7 +114,7 @@ export function CommandPalette() {
                 onSelect={() =>
                   choose(() => {
                     // The draft of the Project New Workspace opens in, then New Workspace itself.
-                    const projectId = newWorkspaceProject(router)!;
+                    const projectId = projectHere(router)!;
                     useNewWorkspaceStore
                       .getState()
                       .update(projectId, { tab: "anything", query: search.trim(), picked: null });
@@ -173,7 +157,6 @@ export function CommandPalette() {
                     </CommandItem>
                   );
                 })}
-                {group === "Layout" && <NamedLayouts onRestore={(restore) => choose(restore)} />}
               </CommandGroup>
             );
           })}
@@ -255,23 +238,6 @@ function CheckoutEntries({
       )}
     </>
   );
-}
-
-/** "Restore the layout <name>" for each named layout, while a wide workbench shows. */
-function NamedLayouts({ onRestore }: { onRestore: (restore: () => void) => void }) {
-  const commands = useLayoutCommands((state) => state.commands);
-  const named = useNamedLayouts() ?? [];
-  if (!commands) return null;
-  return named.map(({ name, layout }) => (
-    <CommandItem
-      key={name}
-      value={`layout.restore:${name}`}
-      keywords={[`Restore the layout ${name}`, "named layout", "arrangement"]}
-      onSelect={() => onRestore(() => commands.restore(layout))}
-    >
-      <span>Restore the layout {name}</span>
-    </CommandItem>
-  ));
 }
 
 /** Whether a path holds the search's letters in order, ignoring case and spaces. */

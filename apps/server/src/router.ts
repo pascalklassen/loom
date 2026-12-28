@@ -156,7 +156,7 @@ export function createRouter({
         projects.live.follow(lastEventId, signal),
       ),
       add: base.project.add.handler(({ input }) => projects.add(input.path)),
-      update: base.project.update.handler(({ input }) => projects.update(input)),
+      update: base.project.update.handler(({ input }) => projects.checkedUpdate(input)),
       remove: base.project.remove.handler(({ input }) => {
         projects.remove(input.id);
         return { id: input.id };
@@ -201,21 +201,10 @@ export function createRouter({
       stop: base.session.stop.handler(({ input }) => sessions.stop(input.sessionId)),
     },
     layout: {
-      get: base.layout.get.handler(({ input }) => layouts.get(input.workspaceId)),
+      get: base.layout.get.handler(({ input }) => layouts.get(input.checkout)),
       save: base.layout.save.handler(({ input }) => {
-        layouts.save(input.workspaceId, input.layout);
-        return { workspaceId: input.workspaceId };
-      }),
-      listNamed: base.layout.listNamed.handler(() => layouts.listNamed()),
-      saveNamed: base.layout.saveNamed.handler(({ input }) => {
-        layouts.saveNamed(input.name, input.layout);
-        return { name: input.name };
-      }),
-      deleteNamed: base.layout.deleteNamed.handler(({ input }) => {
-        if (!layouts.deleteNamed(input.name)) {
-          throw new ORPCError("NOT_FOUND", { message: `There's no layout named ${input.name}` });
-        }
-        return { name: input.name };
+        layouts.save(input.checkout, input.layout);
+        return { checkout: input.checkout };
       }),
     },
     files: {
@@ -297,15 +286,12 @@ export function createRouter({
           text: input.text,
           images: await files.promptImages({ workspaceId: input.workspaceId }, input.images ?? []),
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
-          ...(input.model ? { model: input.model } : {}),
+          ...(input.model === undefined ? {} : { model: input.model }),
         }),
       ),
       changes: base.workspace.changes.handler(({ input }) => workspaces.changes(input.workspaceId)),
       fileDiff: base.workspace.fileDiff.handler(({ input }) =>
         workspaces.fileDiff(input.workspaceId, input.path),
-      ),
-      sendNotes: base.workspace.sendNotes.handler(({ input }) =>
-        workspaces.sendNotes(input.workspaceId, input.notes),
       ),
       runCheck: base.workspace.runCheck.handler(({ input }) =>
         workspaces.runCheck(input.workspaceId),

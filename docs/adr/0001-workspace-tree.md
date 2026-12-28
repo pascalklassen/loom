@@ -4,6 +4,8 @@ The sidebar holds one tree. It lists the Projects and, under each, its open Work
 
 Three things stay out of it, so it can be read with fifteen Projects and a hundred Pages: a Database's rows, all but a Project's three newest Chats, and closed Workspaces. The Database's Views show the first, and the Project's page lists the other two.
 
+Over the tree stand the Favourites: the Projects, Workspaces, Chats and Code the person marked with the star, as a flat list, in the order they were marked. They are kept on the server too, stay in their place in the tree, and one that is gone from Loom isn't listed.
+
 ## Considered options
 
 - **Sort by attention, busiest agent first.** Rejected. The mark on the row and the Inbox already point at urgent work, and an automatic sort needs an anti-jitter delay to stay usable.

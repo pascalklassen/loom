@@ -1,8 +1,7 @@
-// A group's header around its tabs (Relay): a dotted grip at the front, which
-// drags the whole group; "+" right after the last tab, for a new tab of a
-// kind it offers (a thread, for now); and at the end Focus and the group's
-// menu. The menu does by click what a drag does: split, move the group, join a
-// neighbour, focus, equalize the split and close.
+// A group's header around its tabs: at the front a dotted grip, which drags the
+// whole group; at the end Focus and the group's menu. Grip and Focus show only
+// where there is another group. The menu does by click what a drag does: split,
+// move the group, join a neighbour, focus, equalize the split and close.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -22,19 +21,11 @@ import {
   type DockviewGroupPanel,
   type IDockviewHeaderActionsProps,
 } from "dockview-react";
-import {
-  Ellipsis,
-  GripVertical,
-  Maximize2,
-  MessageSquarePlus,
-  Minimize2,
-  Plus,
-} from "lucide-react";
+import { Ellipsis, GripVertical, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useCloseTabs } from "./close-tabs.tsx";
 import {
   canSplit,
-  capitalized,
   equalizeAround,
   groupOnSide,
   isFocused,
@@ -46,24 +37,38 @@ import {
   toggleFocus,
   type Side,
 } from "./docking.ts";
-import { areaOf, openThreadDraft } from "./dock.ts";
+import { capitalized } from "../words.ts";
 import { markGroupDrag } from "./drops.ts";
 
-/** Whether the group is focused, kept current as focus comes and goes. */
-function useFocused(containerApi: DockviewApi, group: DockviewGroupPanel): boolean {
+/** Whether the group is the only one, and whether it is focused, kept current. */
+function useStanding(containerApi: DockviewApi, group: DockviewGroupPanel) {
+  const [alone, setAlone] = useState(() => containerApi.groups.length < 2);
   const [focused, setFocused] = useState(() => isFocused(group));
   useEffect(() => {
-    const subscription = containerApi.onDidMaximizedGroupChange(() => setFocused(isFocused(group)));
-    return () => subscription.dispose();
+    const read = () => {
+      setAlone(containerApi.groups.length < 2);
+      setFocused(isFocused(group));
+    };
+    read();
+    const subscriptions = [
+      containerApi.onDidLayoutChange(read),
+      containerApi.onDidMaximizedGroupChange(read),
+    ];
+    return () => subscriptions.forEach((subscription) => subscription.dispose());
   }, [containerApi, group]);
-  return focused;
+  return { alone, focused };
 }
 
 /**
  * The grip: dragging it drags the whole group, as dragging the strip's empty
  * end does. It hands dockview the same transfer its own strip does.
  */
-export function GroupGrip({ containerApi, group, panels }: IDockviewHeaderActionsProps) {
+export function GroupGrip(props: IDockviewHeaderActionsProps) {
+  const { alone } = useStanding(props.containerApi, props.group);
+  return alone ? null : <Grip {...props} />;
+}
+
+function Grip({ containerApi, group }: IDockviewHeaderActionsProps) {
   const grip = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const element = grip.current;
@@ -87,7 +92,6 @@ export function GroupGrip({ containerApi, group, panels }: IDockviewHeaderAction
       element.removeEventListener("dragend", end);
     };
   }, [containerApi, group]);
-  if (panels.length === 0) return null;
   return (
     // Not focusable: the group's menu moves it from the keyboard.
     <span
@@ -103,56 +107,23 @@ export function GroupGrip({ containerApi, group, panels }: IDockviewHeaderAction
   );
 }
 
-/**
- * "+" right after an editor group's last tab: a menu of the tabs it can
- * start, opened in this group. A thread is the one kind for now; terminals
- * join it when Loom has them.
- */
-export function NewTabButton({ containerApi, group }: IDockviewHeaderActionsProps) {
-  if (areaOf(group) !== "main") return null;
-  return (
-    <div className="flex h-full items-center px-1">
-      {/* Not modal: the tabs and the thread beside it stay readable while it is open. */}
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="New tab">
-            <Plus />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={() => openThreadDraft(containerApi, group)}>
-            <MessageSquarePlus />
-            New thread
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  );
-}
-
 /** Focus and the group's menu, at the end of its header. */
-export function GroupActions({
-  containerApi,
-  group,
-  panels,
-  activePanel,
-}: IDockviewHeaderActionsProps) {
-  const focused = useFocused(containerApi, group);
+export function GroupActions({ containerApi, group, activePanel }: IDockviewHeaderActionsProps) {
+  const { alone, focused } = useStanding(containerApi, group);
   const closeTabs = useCloseTabs();
-  if (panels.length === 0) return null;
-  const alone = containerApi.groups.length < 2;
   return (
-    <div className="flex h-full items-center gap-0.5 px-1">
-      <Button
-        variant="toggle"
-        size="icon-sm"
-        aria-label="Focus group"
-        aria-pressed={focused}
-        disabled={alone && !focused}
-        onClick={() => toggleFocus(containerApi, group)}
-      >
-        {focused ? <Minimize2 /> : <Maximize2 />}
-      </Button>
+    <div className="flex h-full items-center gap-0.5 pr-2 pl-1">
+      {(!alone || focused) && (
+        <Button
+          variant="toggle"
+          size="icon-sm"
+          aria-label="Focus group"
+          aria-pressed={focused}
+          onClick={() => toggleFocus(containerApi, group)}
+        >
+          {focused ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-sm" aria-label="Group menu">

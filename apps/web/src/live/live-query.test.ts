@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, expect, test } from "vitest";
 import { applyListDelta, type ListDelta, type LiveEvent } from "@loom/contract";
-import { liveQueryOptions, type LiveQuerySource } from "./live-query.ts";
+import { addMade, liveQueryOptions, type LiveQuerySource } from "./live-query.ts";
 
 interface Item {
   id: string;
@@ -97,6 +97,29 @@ test("the stream stops when Query drops the query, and restarts on the next use"
   stream.snapshot([{ id: "z", n: 1 }]);
   expect(await client.fetchQuery(liveQueryOptions(stream.source))).toEqual([{ id: "z", n: 1 }]);
   expect(stream.opens).toHaveLength(2);
+});
+
+test("what a call made is added once, and never over a newer one the server already sent", async () => {
+  client = new QueryClient();
+  const stream = fakeStream();
+  addMade(client, stream.source, { id: "a", n: 1 });
+  expect(client.getQueryData(["items"])).toBeUndefined();
+
+  stream.snapshot([{ id: "a", n: 1 }]);
+  await client.fetchQuery(liveQueryOptions(stream.source));
+  addMade(client, stream.source, { id: "b", n: 1 });
+  expect(client.getQueryData(["items"])).toEqual([
+    { id: "a", n: 1 },
+    { id: "b", n: 1 },
+  ]);
+
+  stream.delta({ type: "upsert", item: { id: "b", n: 2 } });
+  await settle();
+  addMade(client, stream.source, { id: "b", n: 1 });
+  expect(client.getQueryData(["items"])).toEqual([
+    { id: "a", n: 1 },
+    { id: "b", n: 2 },
+  ]);
 });
 
 test("a delta that can't be applied refetches a fresh snapshot", async () => {

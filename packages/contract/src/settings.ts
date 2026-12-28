@@ -80,14 +80,19 @@ export const settings = z.object({
    */
   workspaceOrder: z.record(projectId, z.array(z.uuid())),
   /**
+   * What the person keeps on top of the sidebar, in the order they added it:
+   * `project:<id>`, `workspace:<id>`, `chat:<id>`, or `code:<id>` of a
+   * Workspace or a Project. A client leaves out what it doesn't know or what
+   * is gone, so something that comes back is a favourite again.
+   */
+  favourites: z.array(z.string().min(1)),
+  /**
    * Where new Worktrees go, as an absolute path on the server. Null is the
    * default, `<home>/loom/worktrees`.
    */
   worktreeRoot: z.string().min(1).nullable(),
   /** What goes before the slug of a branch Loom makes. */
   branchPrefix: branchPrefixSetting,
-  /** The person has been through the first run's checklist. */
-  firstRunDone: z.boolean(),
   /** The Worktree root Loom excluded from Windows Defender, as it can't always read the list back. */
   defenderExcludedRoot: z.string().nullable(),
   /**
@@ -107,9 +112,9 @@ export const defaultSettings: Settings = {
   keybindings: {},
   projectOrder: [],
   workspaceOrder: {},
+  favourites: [],
   worktreeRoot: null,
   branchPrefix: { kind: "git-username" },
-  firstRunDone: false,
   defenderExcludedRoot: null,
   publicOrigins: [],
 };

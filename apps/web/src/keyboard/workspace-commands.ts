@@ -1,6 +1,5 @@
 // The Workspace actions in the palette and the keyboard (spec #9, story 69):
-// what the Changes panel's Workspace actions and the Workspace page's setup bar
-// offer, for the Workspace the person is at. One the lifecycle withholds is
+// what the Workspace's page offers, for the Workspace the person is at. One the lifecycle withholds is
 // still listed, with its reason in the web app's words, as the buttons say.
 
 import {
@@ -14,11 +13,13 @@ import {
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type MutationOptions } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { wholeChangeKey } from "../git/git-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { openPanelHere, workspaceIdIn } from "../workbench/open-tab.ts";
+import { workspaceIdHere } from "../shell/here.ts";
+import { workspaceLink } from "../shell/links.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
-import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
+import { askForDialog } from "../workspaces/workspace-commands.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import type { Action, ActionContext } from "./actions.ts";
 
@@ -28,7 +29,7 @@ const noShortcut = { mac: [], windows: [], linux: [] };
 
 /** The Workspace the person is at, as the cache has it. */
 function workspaceHere(router: Router): Workspace | undefined {
-  const id = workspaceIdIn(router);
+  const id = workspaceIdHere(router);
   if (!id) return undefined;
   const workspaces = router.options.context.queryClient.getQueryData<Workspace[]>(
     workspacesQuery.queryKey,
@@ -60,6 +61,12 @@ function noCheckCommand(router: Router, workspace: Workspace): string | null {
   return project && !project.checkCommand
     ? "The Project has no check command: set one in Settings."
     : null;
+}
+
+/** The Check is in the bar of what changed, which isn't there while nothing has. */
+function nothingChanged(router: Router, workspace: Workspace): string | null {
+  const change = router.options.context.queryClient.getQueryData(wholeChangeKey(workspace.id));
+  return change?.files.length === 0 ? "Nothing has changed yet." : null;
 }
 
 /** Why setup can't run: the Workspace's Project has no setup command. */
@@ -109,9 +116,10 @@ const commands: WorkspaceCommand[] = [
     keywords: ["check", "test", "verify", "ci"],
     action: "runCheck",
     doing: "Running the check",
-    also: noCheckCommand,
+    also: (router, workspace) =>
+      noCheckCommand(router, workspace) ?? nothingChanged(router, workspace),
     run: (router, workspace) => {
-      openPanelHere(router, "changes");
+      void router.navigate(workspaceLink(workspace));
       call(
         router,
         orpc.workspace.runCheck.mutationOptions(),
@@ -137,7 +145,7 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.sendCheck",
-    title: "Send the failed check to the agent",
+    title: "Send the failed check to Claude",
     keywords: ["check", "fix", "output"],
     action: "sendCheck",
     doing: "Sending the check",
@@ -147,7 +155,7 @@ const commands: WorkspaceCommand[] = [
         orpc.workspace.sendCheck.mutationOptions(),
         { workspaceId: workspace.id },
         "Couldn't send the check output",
-        "Check output sent to the agent",
+        "The check's output went to Claude",
       ),
   },
   {
@@ -157,19 +165,19 @@ const commands: WorkspaceCommand[] = [
     action: "land",
     doing: "Landing",
     run: (router, workspace) => {
-      openPanelHere(router, "changes");
-      useWorkspaceCommands.getState().setLanding(workspace.id);
+      void router.navigate(workspaceLink(workspace));
+      askForDialog("landing", workspace.id);
     },
   },
   {
     id: "workspace.close",
-    title: "Close the Workspace",
+    title: "Close the Workspace…",
     keywords: ["remove", "discard", "worktree"],
     action: "close",
     doing: "Closing",
     run: (router, workspace) => {
-      openPanelHere(router, "changes");
-      useWorkspaceCommands.getState().setClosing(workspace.id);
+      void router.navigate(workspaceLink(workspace));
+      askForDialog("closing", workspace.id);
     },
   },
   {
@@ -204,7 +212,7 @@ const commands: WorkspaceCommand[] = [
   },
   {
     id: "workspace.startAnyway",
-    title: "Start the agent without the setup",
+    title: "Start without the setup",
     keywords: ["setup", "skip", "start anyway"],
     action: "startAnyway",
     doing: "Starting without the setup",
@@ -213,7 +221,7 @@ const commands: WorkspaceCommand[] = [
         router,
         orpc.workspace.startAnyway.mutationOptions(),
         { workspaceId: workspace.id },
-        "Couldn't start the agent",
+        "Couldn't start the Workspace",
       ),
   },
 ];

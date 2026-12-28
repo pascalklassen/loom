@@ -8,14 +8,15 @@ import { Suspense, use, useEffect, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
 import { HunkBars, useHunks, type HunkAction } from "./hunk-bars.tsx";
 import { loomThemeNames } from "./loom-themes.ts";
-import { editorFont, languageOf, monacoReady, restoreSharedHovers } from "./monaco.ts";
+import { editorLook, languageOf, monacoReady, restoreSharedHovers } from "./monaco.ts";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
 
 export interface ReviewDiffProps {
   /** The file's path, which names both sides. */
   path: string;
   /**
    * A prefix for the editor models' paths, so two views of one file's
-   * changes keep apart models (such as `against-base`); none by default.
+   * changes keep apart models (such as a draft's); none by default.
    */
   scope?: string;
   original: string;
@@ -49,6 +50,7 @@ function ReadyReviewDiff({
   // Suspends only while Monaco is first being set up.
   use(monacoReady());
   const theme = useDocumentTheme();
+  const wide = useWideScreen();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
   useEditorLayout(diffEditor);
@@ -104,22 +106,20 @@ function ReadyReviewDiff({
         language={language ?? languageOf(path)}
         theme={loomThemeNames[theme]}
         options={{
-          ...editorFont(),
+          ...editorLook(wide),
+          diffWordWrap: wide ? "off" : "on",
+          renderOverviewRuler: false,
           readOnly: true,
           originalEditable: false,
-          renderSideBySide: sideBySide,
-          // Side by side means side by side, even in a narrow group.
+          renderSideBySide: sideBySide && wide,
+          // Side by side means side by side, even in a narrow group; a phone has one column.
           useInlineViewWhenSpaceIsLimited: false,
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          renderLineHighlight: "none",
           // A hunk acted on must hold every change of its lines, whitespace too.
           ignoreTrimWhitespace: hunkAction === undefined,
-          automaticLayout: true,
         }}
       />
       {diffEditor && hunkAction && (
-        <HunkBars diffEditor={diffEditor} hunks={hunks} action={hunkAction} />
+        <HunkBars diffEditor={diffEditor} hunks={hunks} action={hunkAction} wide={wide} />
       )}
     </div>
   );

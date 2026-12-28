@@ -1,0 +1,540 @@
+import type { Project, Workspace } from "@loom/contract";
+import { useMemo, useState, type ReactNode } from "react";
+import type { UserEventObject } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { seeded } from "../../.storybook/app-at.ts";
+import preview from "../../.storybook/preview.tsx";
+import { loadHighlighter } from "../code/highlighter.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
+import { TopBarEndContext } from "../shell/top-bar.tsx";
+import { useWorkspaceCommands } from "./workspace-commands.ts";
+import { WorkspacePage } from "./workspace-page.tsx";
+import {
+  doneWorkspace,
+  olderChat,
+  sampleRun,
+  sampleWorkspace,
+  seedChange,
+  seedSampleWorkspace,
+  workingChat,
+} from "./workspace-samples.ts";
+
+const worktree = sampleWorkspace.worktree!;
+const phone = { viewport: { value: "phone" } };
+const lintError = `> pnpm run lint
+apps/server/src/fetch.ts:6:11  error  'pause' is not defined  no-undef
+
+✖ 1 problem (1 error, 0 warnings)
+ ELIFECYCLE  Command failed with exit code 1.
+`;
+const landed: NonNullable<Workspace["landing"]> = {
+  route: "pr",
+  commit: "4d0af7b1c2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7",
+  prUrl: "https://github.com/example/shop/pull/12",
+  checkOverride: null,
+  at: 1,
+  note: null,
+};
+
+/** The Workspace as the story needs it; without `sessionId`, its chat is at work. */
+const holds = (
+  change: () => Partial<Workspace>,
+  printed: { setup?: string; check?: string } = {},
+) => seeded((queryClient) => seedSampleWorkspace(queryClient, change(), printed));
+
+/** The Workspace whose chat is done, with two files changed. */
+const done = (more: () => Partial<Workspace> = () => ({}), printed?: { check?: string }) =>
+  holds(
+    () => ({ title: doneWorkspace.title, sessionId: doneWorkspace.sessionId, ...more() }),
+    printed,
+  );
+
+/** The page under a top bar's end, which holds its "…". */
+function Page({ children }: { children: ReactNode }) {
+  const [end, setEnd] = useState<HTMLElement | null>(null);
+  const [corner, setCorner] = useState<HTMLElement | null>(null);
+  const ends = useMemo(() => ({ end, corner }), [end, corner]);
+  return (
+    <TopBarEndContext value={ends}>
+      <div className="flex h-svh flex-col">
+        <header className="flex min-h-11.5 items-center justify-end gap-1 px-2">
+          <div ref={setEnd} className="flex items-center gap-1" />
+          <div ref={setCorner} className="flex items-center gap-1" />
+        </header>
+        <main className="min-h-0 flex-1">{children}</main>
+      </div>
+    </TopBarEndContext>
+  );
+}
+
+const meta = preview.meta({
+  component: WorkspacePage,
+  parameters: { layout: "fullscreen" },
+  loaders: [async () => void (await loadHighlighter())],
+  decorators: [
+    (Story) => (
+      <Page>
+        <Story />
+      </Page>
+    ),
+  ],
+  args: { projectId: "loom", workspaceId: sampleWorkspace.id },
+  beforeEach: [
+    holds(() => ({})),
+    () => useWorkspaceCommands.setState({ landing: null, closing: null }),
+  ],
+});
+
+type Canvas = ReturnType<typeof within>;
+const findBar = async (canvas: Canvas) =>
+  within(await canvas.findByRole("region", { name: "Changes so far" }));
+
+/** A file's diff, drawn in the shadow root of @pierre/diffs. */
+const diffShows = (bar: Canvas, code: string) =>
+  waitFor(() =>
+    expect(
+      bar.getByRole("region", { name: /^Changes in/ }).querySelector("diffs-container")?.shadowRoot
+        ?.textContent,
+    ).toContain(code),
+  );
+
+/** The dialog, once it has faded in, so the accessibility check reads its colours whole. */
+async function findDialog(name: string) {
+  const dialog = await screen.findByRole("dialog", { name });
+  await waitFor(() => expect(dialog.getAnimations().length).toBe(0));
+  return within(dialog);
+}
+
+async function openLand(canvas: Canvas, userEvent: UserEventObject) {
+  await userEvent.click((await findBar(canvas)).getByRole("button", { name: "Land" }));
+  return findDialog("Land on main");
+}
+
+/**
+ * Claude at work: its Transcript streams under the Workspace's title, the bar
+ * counts what it changed so far, and Land waits until it is done.
+ */
+export const Working = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      await canvas.findByRole("heading", { name: sampleWorkspace.title, level: 1 }),
+    ).toBeVisible();
+    await expect(canvas.getByTestId("workspace-state")).toHaveTextContent("Working");
+    await expect(canvas.queryByRole("status", { name: "Another chat is working" })).toBeNull();
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    await expect(transcript).toHaveTextContent("Counting the routes");
+    await expect(canvas.getByRole("button", { name: "Stop" })).toBeEnabled();
+    const land = (await findBar(canvas)).getByRole("button", { name: "Land" });
+    await expect(land).toBeDisabled();
+    await expect(land).toHaveAccessibleDescription("Landing waits until Claude is done.");
+    await expect(canvas.getByText("Landing waits until Claude is done.")).toBeVisible();
+    // The edit's file is named relative to the Worktree, and opens in Code.
+    await userEvent.click(canvas.getByRole("button", { name: /^Edited composer\.tsx/ }));
+    await expect(await canvas.findByRole("button", { name: "Open file" })).toHaveAttribute(
+      "title",
+      "Open apps/web/src/chats/composer.tsx in Code",
+    );
+  },
+});
+
+/** Nothing changed yet: the message box has no bar. */
+export const NothingChangedYet = meta.story({
+  beforeEach: seeded((queryClient) => {
+    const undo = seedSampleWorkspace(queryClient);
+    seedChange(queryClient, sampleWorkspace.id, []);
+    return undo;
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("textbox", { name: "Message" })).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
+  },
+});
+
+/** Claude is done and changed two files: they can be read, checked and landed. */
+export const TwoFilesChanged = meta.story({
+  beforeEach: done(),
+  play: async ({ canvas }) => {
+    const bar = await findBar(canvas);
+    const files = bar.getByRole("button", { name: /2 files changed/ });
+    await expect(files).toHaveAttribute("aria-expanded", "false");
+    await expect(files).toHaveTextContent("+10");
+    await expect(files).toHaveTextContent("−1");
+    await expect(bar.getByRole("button", { name: "Run check" })).toBeEnabled();
+    await expect(bar.getByRole("button", { name: "Land" })).toBeEnabled();
+  },
+});
+
+/** The bar opens upwards to its files, each folding its diff open. Esc closes it. */
+export const TheBarOpen = meta.story({
+  beforeEach: done(),
+  play: async ({ canvas, userEvent }) => {
+    const bar = await findBar(canvas);
+    const toggle = bar.getByRole("button", { name: /2 files changed/ });
+    await userEvent.click(toggle);
+    const list = bar.getByRole("list", { name: "Changed files" });
+    await expect(list.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      toggle.getBoundingClientRect().top,
+    );
+    await userEvent.keyboard("{Escape}");
+    await expect(bar.queryByRole("list", { name: "Changed files" })).toBeNull();
+    await expect(toggle).toHaveFocus();
+    // Also when the focus is inside.
+    await userEvent.click(toggle);
+    await userEvent.click(bar.getByRole("button", { name: /fetch\.ts/ }));
+    await diffShows(bar, "tries - 1");
+    await userEvent.keyboard("{Escape}");
+    await expect(toggle).toHaveFocus();
+    await userEvent.click(toggle);
+    await userEvent.click(bar.getByRole("button", { name: /fetch\.ts/ }));
+    await diffShows(bar, "tries - 1");
+    await expect(bar.getByRole("button", { name: "Open file" })).toBeVisible();
+  },
+});
+
+/** The Project has no check command: the bar shows no Check. */
+export const WithoutACheckCommand = meta.story({
+  beforeEach: seeded((queryClient) => {
+    const undo = seedSampleWorkspace(queryClient, doneWorkspace);
+    queryClient.setQueryData<Project[]>(projectsQuery.queryKey, (projects) =>
+      projects?.map((project) => ({ ...project, checkCommand: null })),
+    );
+    return undo;
+  }),
+  play: async ({ canvas }) => {
+    const bar = await findBar(canvas);
+    await expect(bar.getByRole("button", { name: "Land" })).toBeEnabled();
+    await expect(bar.queryByRole("button", { name: /check/i })).toBeNull();
+  },
+});
+
+/** The Check runs: it can be stopped, what it prints can be read, and Land waits for it. */
+export const CheckRunning = meta.story({
+  beforeEach: done(() => ({ check: sampleRun("check", "running") }), {
+    check: "> pnpm run lint\n",
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const bar = await findBar(canvas);
+    await expect(bar.getByTestId("check-state")).toHaveTextContent("Checking…");
+    await expect(bar.getByRole("button", { name: "Stop the check" })).toBeEnabled();
+    await expect(bar.getByRole("button", { name: "Land" })).toHaveAccessibleDescription(
+      "Landing waits until the check finishes.",
+    );
+    await userEvent.click(bar.getByRole("button", { name: "Checking…" }));
+    await expect(bar.getByRole("region", { name: "Check output" })).toHaveTextContent(
+      "pnpm run lint",
+    );
+  },
+});
+
+/** The Check is green: the Workspace is ready to land. */
+export const CheckGreen = meta.story({
+  beforeEach: done(() => ({
+    check: sampleRun("check", "passed", "> pnpm run lint\nAll files pass.\n"),
+  })),
+  play: async ({ canvas, userEvent }) => {
+    const bar = await findBar(canvas);
+    await expect(canvas.getByTestId("workspace-state")).toHaveTextContent("Ready to land");
+    await expect(bar.getByTestId("check-state")).toHaveTextContent("Check passed");
+    await expect(bar.getByRole("button", { name: "Land" })).toBeEnabled();
+    // How it went, and running it again, are behind its words.
+    await expect(bar.queryByRole("button", { name: "Run again" })).toBeNull();
+    await userEvent.click(bar.getByRole("button", { name: "Check passed" }));
+    await expect(bar.getByRole("button", { name: "Run again" })).toBeEnabled();
+    await expect(bar.queryByRole("button", { name: "Send to Claude" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await expect(bar.queryByRole("button", { name: "Run again" })).toBeNull();
+  },
+});
+
+/** The Check failed: its output is folded open, to send to Claude or to run it again. */
+export const CheckFailed = meta.story({
+  beforeEach: done(() => ({ check: sampleRun("check", "failed", lintError) })),
+  play: async ({ canvas }) => {
+    const bar = await findBar(canvas);
+    await expect(bar.getByTestId("check-state")).toHaveTextContent("Check failed");
+    await expect(bar.getByText("failed with exit code 1")).toBeVisible();
+    await expect(bar.getByRole("region", { name: "Check output" })).toHaveTextContent(
+      /'pause' is not defined/,
+    );
+    await expect(bar.getByRole("button", { name: "Send to Claude" })).toBeEnabled();
+    await expect(bar.getByRole("button", { name: "Run again" })).toBeEnabled();
+    // It still lands, with a reason.
+    await expect(bar.getByRole("button", { name: "Land" })).toBeEnabled();
+  },
+});
+
+/** Once folded away, a failed Check's output stays away, and its words open it again. */
+export const CheckFailedFoldedAway = meta.story({
+  beforeEach: done(() => ({ check: sampleRun("check", "failed", lintError) })),
+  play: async ({ canvas, userEvent }) => {
+    const bar = await findBar(canvas);
+    const words = bar.getByRole("button", { name: "Check failed" });
+    await expect(words).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{Escape}");
+    await expect(words).toHaveAttribute("aria-expanded", "false");
+    await expect(bar.queryByRole("region", { name: "Check output" })).toBeNull();
+  },
+});
+
+/** A further chat works after the Check failed: sending the output waits for it, and says so. */
+export const CheckFailedWhileAnotherChatWorks = meta.story({
+  beforeEach: holds(() => ({
+    sessionId: olderChat.id,
+    check: sampleRun("check", "failed", lintError),
+  })),
+  play: async ({ canvas }) => {
+    const send = (await findBar(canvas)).getByRole("button", { name: "Send to Claude" });
+    await expect(send).toBeDisabled();
+    await expect(send).toHaveAccessibleDescription(
+      "Sending waits until the other chat's turn ends.",
+    );
+  },
+});
+
+/** A stopped Check says so, and doesn't open by itself. */
+export const CheckStopped = meta.story({
+  beforeEach: done(() => ({ check: sampleRun("check", "stopped", "> pnpm run lint\n") })),
+  play: async ({ canvas, userEvent }) => {
+    const bar = await findBar(canvas);
+    await expect(bar.queryByRole("region", { name: "Check output" })).toBeNull();
+    await userEvent.click(bar.getByRole("button", { name: "Check stopped" }));
+    await expect(bar.getByRole("button", { name: "Run again" })).toBeEnabled();
+  },
+});
+
+/** Landing with a green Check asks for the title and the way: here, or through a PR. */
+export const LandDialogWithAGreenCheck = meta.story({
+  beforeEach: done(() => ({ check: sampleRun("check", "passed") })),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await openLand(canvas, userEvent);
+    await expect(dialog.getByRole("textbox", { name: "Commit title" })).toHaveValue(
+      doneWorkspace.title,
+    );
+    await expect(dialog.queryByRole("textbox", { name: /without a green check/ })).toBeNull();
+    const here = dialog.getByRole("radio", { name: "Merge here" });
+    const pr = dialog.getByRole("radio", { name: "Through a pull request" });
+    await expect(here).toBeChecked();
+    await expect(here).toHaveAccessibleDescription(
+      "Commits to main on this machine. Nothing is pushed.",
+    );
+    // The kit's radios, not the browser's.
+    await expect(pr).toHaveAttribute("data-slot", "radio-group-item");
+    await userEvent.click(dialog.getByText("Through a pull request"));
+    await expect(pr).toBeChecked();
+    await expect(dialog.getByRole("button", { name: "Open and merge the PR" })).toBeEnabled();
+    await userEvent.click(dialog.getByText("Merge here"));
+    await expect(dialog.getByRole("button", { name: "Land on main" })).toBeEnabled();
+  },
+});
+
+/** Without a green Check it still lands, once the person says why. */
+export const LandDialogWithoutAGreenCheck = meta.story({
+  beforeEach: done(),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await openLand(canvas, userEvent);
+    const land = dialog.getByRole("button", { name: "Land on main" });
+    await expect(land).toBeDisabled();
+    await userEvent.type(
+      dialog.getByRole("textbox", { name: "Why land without a green check" }),
+      "Only the docs changed.",
+    );
+    await expect(land).toBeEnabled();
+  },
+});
+
+/** A PR's Workspace lands only by merging its PR: there is no way to choose. */
+export const LandDialogForAPullRequest = meta.story({
+  beforeEach: done(() => ({
+    check: sampleRun("check", "passed"),
+    source: {
+      kind: "pr",
+      number: 14,
+      title: "Fix the login redirect",
+      url: "https://github.com/pascalklassen/loom-reimagined/pull/14",
+    },
+  })),
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await openLand(canvas, userEvent);
+    await expect(dialog.getByText(/Squash-merges PR #14 on GitHub/)).toBeVisible();
+    await expect(dialog.queryByRole("radio")).toBeNull();
+    await expect(dialog.getByRole("button", { name: "Merge PR #14" })).toBeEnabled();
+  },
+});
+
+/** It is landing: everything waits, and the bar says for what. */
+export const Landing = meta.story({
+  beforeEach: done(() => ({ state: "landing", check: sampleRun("check", "passed") })),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Landing");
+    const land = (await findBar(canvas)).getByRole("button", { name: "Land" });
+    await expect(land).toBeDisabled();
+    await expect(land).toHaveAccessibleDescription("Landing on main…");
+    await expect(canvas.getByRole("button", { name: "Send" })).toBeDisabled();
+  },
+});
+
+/** The Worktree is being made: nothing can be done yet, and the menu says why. */
+export const Creating = meta.story({
+  beforeEach: holds(() => ({ state: "creating", worktree: null, sessionId: null })),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/^Making the Worktree from/)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Workspace actions" }));
+    await expect(await screen.findByRole("menuitem", { name: /^Close…/ })).toHaveTextContent(
+      "Closing waits while the Workspace is busy.",
+    );
+  },
+});
+
+/** Before its first chat starts: the setup command's output, as it comes. */
+export const SettingUp = meta.story({
+  beforeEach: holds(
+    () => ({
+      state: "setting-up",
+      sessionId: null,
+      setup: sampleRun("setup", "running"),
+      worktree: { ...worktree, notes: ["Copied .env into the Worktree."] },
+    }),
+    { setup: "Installing dependencies…\n" },
+  ),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Running setup");
+    const card = within(canvas.getByRole("region", { name: "Workspace" }));
+    await expect(card.getByText("Setup is running")).toBeVisible();
+    await expect(card.getByLabelText("Setup output")).toHaveTextContent(/Installing/);
+  },
+});
+
+/** Setup failed: run it again, or start anyway. */
+export const SetupFailed = meta.story({
+  beforeEach: holds(() => ({
+    state: "setup-failed",
+    sessionId: null,
+    setup: sampleRun("setup", "failed", "ERR_PNPM_FETCH_404 Not Found\n"),
+    lastError: "Setup failed with exit code 1.",
+  })),
+  play: async ({ canvas }) => {
+    const card = within(await canvas.findByRole("region", { name: "Workspace" }));
+    await expect(card.getByRole("alert")).toHaveTextContent("Setup failed with exit code 1.");
+    await expect(card.getByLabelText("Setup output")).toHaveTextContent(/ERR_PNPM_FETCH_404/);
+    await expect(card.getByRole("button", { name: "Try again" })).toBeEnabled();
+    await expect(card.getByRole("button", { name: "Start anyway" })).toBeEnabled();
+  },
+});
+
+/** Made without a first message: no agent works in it yet, and the message box has the focus. */
+export const NoAgentYet = meta.story({
+  beforeEach: seeded((queryClient) => {
+    const undo = seedSampleWorkspace(queryClient, { sessionId: null });
+    seedChange(queryClient, sampleWorkspace.id, []);
+    return undo;
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/No agent works here yet/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Message" })).toHaveFocus();
+  },
+});
+
+/** The Worktree's removal failed: the card says why and closes it again. */
+export const CloseFailed = meta.story({
+  beforeEach: done(() => ({
+    state: "close-failed",
+    lastError: `Loom couldn't remove ${worktree.path}: it is in use.`,
+  })),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/couldn't remove/)).toBeVisible();
+    await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Close again…" }));
+    await findDialog("Close without landing?");
+  },
+});
+
+/** Landed: its chat stays, to read only. */
+export const Landed = meta.story({
+  beforeEach: done(() => ({
+    state: "closed",
+    worktree: { ...worktree, branchKept: false },
+    landing: landed,
+  })),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Landed");
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+    await expect(canvas.getByText(/^Landed on main as/)).toHaveTextContent(
+      "Landed on main as 4d0af7b through https://github.com/example/shop/pull/12.",
+    );
+    await expect(canvas.queryByRole("textbox", { name: "Message" })).toBeNull();
+    await expect(canvas.queryByRole("region", { name: "Changes so far" })).toBeNull();
+  },
+});
+
+/** Closed without landing: its chat can still be read, and its branch is kept. */
+export const Closed = meta.story({
+  beforeEach: holds(() => ({ state: "closed", worktree: { ...worktree, branchKept: true } })),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByTestId("workspace-state")).toHaveTextContent("Closed");
+    await expect(await canvas.findByRole("log", { name: "Transcript" })).toBeVisible();
+    await expect(canvas.getByText("Closed without landing.")).toBeVisible();
+    await expect(canvas.getByText(/^The branch/)).toHaveTextContent(/is kept\.$/);
+    await expect(canvas.queryByRole("textbox", { name: "Message" })).toBeNull();
+    await expect(canvas.queryByRole("heading", { name: workingChat.title, level: 1 })).toBeNull();
+  },
+});
+
+/** The Worktree couldn't be made: the card says why, and nothing is left to do. */
+export const CouldNotBeMade = meta.story({
+  beforeEach: holds(() => ({
+    state: "failed",
+    worktree: null,
+    sessionId: null,
+    lastError: "Loom couldn't create the Worktree: the base branch `main` doesn't exist.",
+  })),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("The Workspace couldn't be made")).toBeVisible();
+    await expect(canvas.getByText(/^Loom couldn't create/)).toHaveTextContent(
+      "the base branch main doesn't exist.",
+    );
+    await expect(canvas.queryByRole("textbox", { name: "Message" })).toBeNull();
+  },
+});
+
+/** On a phone, with a green Check. */
+export const OnAPhone = meta.story({
+  globals: phone,
+  beforeEach: done(() => ({ check: sampleRun("check", "passed") })),
+  play: async ({ canvas }) => {
+    await expect((await findBar(canvas)).getByRole("button", { name: "Land" })).toBeVisible();
+  },
+});
+
+/** On a phone, the bar opened to a file's diff. */
+export const TheBarOpenOnAPhone = meta.story({
+  globals: phone,
+  beforeEach: done(),
+  play: async ({ canvas, userEvent }) => {
+    const bar = await findBar(canvas);
+    await userEvent.click(bar.getByRole("button", { name: /2 files changed/ }));
+    await userEvent.click(bar.getByRole("button", { name: /fetch\.ts/ }));
+    await diffShows(bar, "tries - 1");
+  },
+});
+
+/** On a phone, a Check that failed. */
+export const CheckFailedOnAPhone = meta.story({
+  globals: phone,
+  beforeEach: done(() => ({ check: sampleRun("check", "failed", lintError) })),
+  play: async ({ canvas }) => {
+    await expect(
+      (await findBar(canvas)).getByRole("button", { name: "Send to Claude" }),
+    ).toBeVisible();
+  },
+});
+
+/** On a phone, the Check runs while Claude is done. */
+export const CheckRunningOnAPhone = meta.story({
+  globals: phone,
+  beforeEach: done(() => ({ check: sampleRun("check", "running") })),
+  play: async ({ canvas }) => {
+    await expect(
+      (await findBar(canvas)).getByRole("button", { name: "Stop the check" }),
+    ).toBeVisible();
+  },
+});

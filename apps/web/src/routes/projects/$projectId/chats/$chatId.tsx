@@ -1,14 +1,10 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { ChatPage } from "../../../../chats/chat-page.tsx";
 
-// A Chat is a thread of its Project in the workbench now. Links sent before,
-// such as a push notification on a phone, still open it.
+/** One of a Project's Chats. */
 export const Route = createFileRoute("/projects/$projectId/chats/$chatId")({
-  beforeLoad: ({ params }) => {
-    throw redirect({
-      to: "/projects/$projectId",
-      params: { projectId: params.projectId },
-      search: { thread: params.chatId },
-      replace: true,
-    });
+  component: function ChatRoute() {
+    const { projectId, chatId } = Route.useParams();
+    return <ChatPage chatId={chatId} checkout={{ projectId }} />;
   },
 });

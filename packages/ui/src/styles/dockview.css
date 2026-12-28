@@ -1,31 +1,31 @@
 /*
- * The workbench's docking chrome: dockview's `--dv-*` variables, mapped to
+ * The workbench's docking: dockview's `--dv-*` variables, mapped to
  * Loom's tokens in this one place, so nothing in the workbench brings colours
  * of its own. The web app passes the class to dockview as its theme and imports
  * dockview's own stylesheet, which reads these variables. A component never
  * sets a `--dv-*` itself.
  */
 .dockview-theme-loom {
-  /* Surfaces: a group's page, its tab strip, the lines between groups. */
+  /* Surfaces: a group and its row of tabs are the page itself; a line parts groups. */
   --dv-group-view-background-color: var(--background);
-  --dv-tabs-and-actions-container-background-color: var(--tab-strip);
+  --dv-tabs-and-actions-container-background-color: var(--background);
   --dv-separator-border: var(--border);
   --dv-paneview-header-border-color: var(--border);
   --dv-tab-divider-color: transparent;
 
-  /* Tabs: the active one takes the page's colour and the strong text. */
-  --dv-activegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--tab-strip);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--tab-strip);
-  --dv-activegroup-visiblepanel-tab-color: var(--strong);
+  /* Tabs: soft pills. The one shown is filled, in the group in use more strongly. */
+  --dv-activegroup-visiblepanel-tab-background-color: var(--chosen);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--accent);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--chosen-foreground);
   --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
   --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
   --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
 
-  /* Type and size: tab labels are chrome (docs/STYLEGUIDE.md, Type). */
+  /* Type and size: a row of 38 px around pills of 30. */
   --dv-tabs-and-actions-container-font-size: 0.8125rem;
-  --dv-tabs-and-actions-container-height: 2.375rem;
+  --dv-tabs-and-actions-container-height: max(2.375rem, var(--thumb));
   --dv-tab-font-size: inherit;
   --dv-tab-close-icon-size: inherit;
   --dv-tab-margin: 0;
@@ -65,7 +65,7 @@
   --dv-floating-group-border: none;
   --dv-floating-group-dragging-opacity: 0.5;
   --dv-floating-titlebar-height: 22px;
-  --dv-floating-titlebar-background-color: var(--tab-strip);
+  --dv-floating-titlebar-background-color: var(--background);
   --dv-floating-titlebar-border-bottom: 1px solid var(--border);
 
   /* Tab groups (dockview's chips): unused by Loom, but kept on the tokens. */
@@ -85,10 +85,35 @@
   --dv-tab-group-line-opacity: 0.6;
 }
 
-/* The active tab of the active group carries an ink line along its top. */
-.dockview-theme-loom
-  .dv-groupview.dv-active-group
-  > .dv-tabs-and-actions-container
-  .dv-tab.dv-active-tab {
-  box-shadow: inset 0 2px 0 var(--strong);
+/* A tab is a pill inside its row, with the focus ring on its own edge. */
+.dockview-theme-loom .dv-tabs-container {
+  align-items: center;
+  gap: 0.125rem;
+  padding-inline: 0.5rem;
+}
+.dockview-theme-loom .dv-tabs-container .dv-tab {
+  height: max(1.875rem, var(--thumb));
+  border-radius: var(--radius);
+  font-weight: 500;
+}
+.dockview-theme-loom .dv-tab.dv-inactive-tab:hover {
+  background-color: var(--accent);
+}
+.dockview-theme-loom .dv-tab:focus-visible::after {
+  border-radius: inherit;
+  outline: 2px solid var(--ring) !important;
+  outline-offset: -2px !important;
+}
+
+/* The tabs that don't fit, in a list that floats as a menu does. */
+.dockview-theme-loom .dv-tabs-overflow-container {
+  padding: 0.25rem;
+  border: none;
+  border-radius: var(--card-radius);
+  background-color: var(--popover);
+  box-shadow: var(--shadow-of-float);
+}
+.dockview-theme-loom .dv-tabs-overflow-container .dv-tab {
+  border: none;
+  border-radius: var(--radius);
 }

@@ -1,6 +1,7 @@
 // Settings → Devices: the browsers signed in to this Loom, with Rename and
 // Revoke, and a sign-in link for another device. Each can get notifications:
-// turned on in that browser, sent a test, or turned off from anywhere.
+// turned on in that browser, sent a test, or turned off from anywhere. In the
+// desktop app, also whether this computer starts Loom.
 
 import { Button } from "@loom/ui/components/button";
 import {
@@ -28,22 +29,19 @@ import {
 } from "../install/push.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { useDevices, useSelfDeviceId } from "./devices-query.ts";
+import { Section } from "./section.tsx";
+import { StartAtSignIn } from "./start-at-sign-in.tsx";
 
 export function DevicesSection() {
   const devices = useDevices();
   const selfId = useSelfDeviceId();
   return (
-    <section aria-labelledby="devices-label" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-4">
-        <h2 id="devices-label" className="text-row font-medium">
-          Devices
-        </h2>
-        <SignInLinkButton />
-      </div>
-      <p className="text-2xs text-muted-foreground">
-        Browsers signed in to this Loom. Each stays signed in until you revoke it, or until it goes
-        unused for 30 days.
-      </p>
+    <Section
+      id="devices"
+      title="Devices"
+      note="Browsers signed in to this Loom. Each stays signed in until you revoke it, or until it goes unused for 30 days."
+      action={<SignInLinkButton />}
+    >
       {devices === undefined ? (
         <p aria-busy="true" className="text-row text-muted-foreground">
           Loading devices…
@@ -62,7 +60,8 @@ export function DevicesSection() {
           ))}
         </ul>
       )}
-    </section>
+      <StartAtSignIn />
+    </Section>
   );
 }
 

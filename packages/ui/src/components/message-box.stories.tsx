@@ -1,0 +1,51 @@
+import { ArrowUp, Paperclip } from "lucide-react";
+import { expect } from "storybook/test";
+import preview from "../../../../apps/web/.storybook/preview.tsx";
+import { Button } from "./button.tsx";
+import { MessageBox, MessageBoxBar, MessageBoxField } from "./message-box.tsx";
+
+const meta = preview.meta({
+  component: MessageBox,
+  decorators: [
+    (Story) => (
+      <div className="w-96 p-4">
+        <Story />
+      </div>
+    ),
+  ],
+});
+
+function Box({ text, dropping }: { text?: string; dropping?: boolean }) {
+  return (
+    <MessageBox data-dropping={dropping || undefined}>
+      <MessageBoxField aria-label="Message" placeholder="What should change?" defaultValue={text} />
+      <MessageBoxBar>
+        <Button variant="ghost" size="icon-sm" aria-label="Attach files">
+          <Paperclip />
+        </Button>
+        <span className="flex-1" />
+        <Button size="send" aria-label="Send" disabled={!text}>
+          <ArrowUp />
+        </Button>
+      </MessageBoxBar>
+    </MessageBox>
+  );
+}
+
+/** Empty: one line high, with nothing to send. */
+export const Empty = meta.story({ render: () => <Box /> });
+
+/** The box takes the field's focus ring, and grows with its words. */
+export const Written = meta.story({
+  render: () => <Box text={"Make the checkout faster.\nIt waits for the address twice."} />,
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Message" });
+    const { height } = field.getBoundingClientRect();
+    await userEvent.type(field, "{Shift>}{Enter}{Enter}{/Shift}Then measure it.");
+    await expect(field).toHaveFocus();
+    await expect(field.getBoundingClientRect().height).toBeGreaterThan(height);
+  },
+});
+
+/** Something it takes is held over it. */
+export const Dropping = meta.story({ render: () => <Box dropping /> });

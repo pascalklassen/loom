@@ -6,14 +6,7 @@
 // Ctrl+Enter creates from anywhere in it; what is filled in stays per Project
 // until a Create succeeds.
 
-import {
-  applyListDelta,
-  branchNameFor,
-  freeBranchName,
-  workspaceTitle,
-  type PermissionMode,
-  type Workspace,
-} from "@loom/contract";
+import { branchNameFor, freeBranchName, workspaceTitle, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import {
@@ -49,6 +42,7 @@ import {
   X,
 } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
+import { AgentChoice } from "../chats/agent-choice.tsx";
 import { AttachFiles, ChipList } from "../chats/composer.tsx";
 import { newWorkspaceComposerKey, useComposerStore } from "../chats/composer-store.ts";
 import { contextMessage, type ContextChip } from "../chats/context-chips.ts";
@@ -57,6 +51,7 @@ import { ariaShortcut, formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
+import { addMade } from "../live/live-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { CreateFrom, useBaseBranches } from "./create-from.tsx";
@@ -74,22 +69,6 @@ import {
 import { workspacesQuery } from "./workspaces-query.ts";
 
 const noChips: ContextChip[] = [];
-
-/** The models offered for the first Session, by the agent's own aliases; null is the agent's default. */
-const models: readonly { value: string | null; label: string }[] = [
-  { value: null, label: "Default model" },
-  { value: "opus", label: "Opus" },
-  { value: "sonnet", label: "Sonnet" },
-  { value: "haiku", label: "Haiku" },
-];
-
-const permissionModes: readonly { value: PermissionMode; label: string }[] = [
-  { value: "ask", label: "Ask first" },
-  { value: "accept-edits", label: "Accept edits" },
-  { value: "auto", label: "Auto" },
-  { value: "full-access", label: "Full access" },
-  { value: "own", label: "Agent's settings" },
-];
 
 export function NewWorkspaceDialog({
   projectId,
@@ -184,10 +163,8 @@ function NewWorkspaceForm({
   const create = useMutation({
     ...orpc.workspace.create.mutationOptions(),
     onSuccess: (workspace) => {
-      // The workspace's page checks the list, which the server's delta may not have reached yet.
-      queryClient.setQueryData<Workspace[]>(workspacesQuery.queryKey, (list) =>
-        list ? applyListDelta(list, { type: "upsert", item: workspace }) : list,
-      );
+      // The Workspace's page finds it in the list.
+      addMade(queryClient, workspacesQuery, workspace);
       watch(workspace.id);
       clearComposer(composerKey);
       created(projectId, more);
@@ -313,7 +290,7 @@ function NewWorkspaceForm({
             <Button
               type="button"
               variant="ghost"
-              size="icon-thumb"
+              size="icon-sm"
               aria-label="Add a Project"
               title="Add a Project"
               onClick={onAddProject}
@@ -344,18 +321,7 @@ function NewWorkspaceForm({
             />
             <div className="flex items-center gap-1">
               <AttachFiles composerKey={composerKey} />
-              <Choice
-                label="Model"
-                options={models}
-                value={draft.model}
-                onChange={(model) => update({ model })}
-              />
-              <Choice
-                label="Permissions"
-                options={permissionModes}
-                value={draft.permissionMode}
-                onChange={(permissionMode) => update({ permissionMode })}
-              />
+              <AgentChoice choice={draft} onChange={update} />
             </div>
           </div>
 
@@ -375,10 +341,9 @@ function NewWorkspaceForm({
       {/* On a phone it stays in view while the panes scroll under it. */}
       {/* "Create more" at the start and Create at the end, at every width, so an error between them moves neither. */}
       <DialogFooter className="flex-row items-center justify-between sm:justify-between max-md:sticky max-md:bottom-0">
-        <label className="flex items-center gap-2 text-muted-foreground">
-          <Switch checked={more} onCheckedChange={setMore} />
-          Create more
-        </label>
+        <Switch checked={more} onCheckedChange={setMore}>
+          <span className="text-muted-foreground">Create more</span>
+        </Switch>
         {create.isError && (
           <p role="alert" className="min-w-0 flex-1 text-destructive">
             Couldn't create the Workspace: <CodeSpans text={asSentence(create.error.message)} />
@@ -397,7 +362,7 @@ function NewWorkspaceForm({
             )}
           </span>
           {/* No keys to press it with on a touch screen or a phone; the button says its shortcut itself. */}
-          <Kbd aria-hidden className="max-md:hidden pointer-coarse:hidden">
+          <Kbd aria-hidden className="max-md:hidden touch:hidden">
             {createChord}
           </Kbd>
         </Button>
@@ -412,38 +377,6 @@ function asSentence(text: string): string {
   return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-/** One of a few choices, as a quiet menu under the first message. */
-function Choice<T extends string | null>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  const current = options.find((option) => option.value === value) ?? options[0]!;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" aria-label={`${label}: ${current.label}`}>
-          {current.label}
-          <ChevronDown />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {options.map((option) => (
-          <DropdownMenuItem key={option.label} onSelect={() => onChange(option.value)}>
-            {option.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 /** What the Workspace is made from: an issue, a PR or a branch, removable. */
 function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => void }) {
   if (!picked) return null;
@@ -455,13 +388,13 @@ function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => 
     <div className="flex flex-col gap-1">
       <span className="text-muted-foreground">From</span>
       {/* A chip, on the fill the composer's context chips have too. */}
-      <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-muted pl-2 text-foreground">
+      <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-chip pl-2 text-foreground">
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className={cn("truncate", picked.kind === "branch" && "font-mono")}>{label}</span>
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs-thumb"
+          size="icon-xs"
           aria-label={`Remove ${label}`}
           onClick={onClear}
         >
@@ -530,7 +463,7 @@ function Fields({
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs-thumb"
+            size="icon-xs"
             aria-label="Name the branch"
             title="Name the branch"
             onClick={() => update({ branchName: branch ?? "" })}
@@ -552,7 +485,7 @@ function Fields({
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs-thumb"
+            size="icon-xs"
             aria-label="Name the branch automatically"
             title="Name the branch automatically"
             onClick={() => update({ branchName: null })}

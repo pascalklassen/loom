@@ -21,6 +21,20 @@
   transition: none !important;
 }
 
+/*
+ * A touch screen, on which the kit's controls grow to a thumb's 44 px
+ * (docs/STYLEGUIDE.md, Small screens): any screen that can be touched, so a
+ * touch laptop too, whose main pointer is its trackpad.
+ */
+@custom-variant touch (@media (any-pointer: coarse));
+:root {
+  /* The least a row is tall: nothing under a mouse. */
+  --thumb: 0px;
+  @variant touch {
+    --thumb: 2.75rem;
+  }
+}
+
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {
   --font-sans: var(--interface-font);
@@ -42,6 +56,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-chosen: var(--chosen);
   --color-chosen-foreground: var(--chosen-foreground);
+  --color-chip: var(--chip);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -49,10 +64,6 @@
   --color-link: var(--link);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-chrome: var(--chrome);
-  --color-chrome-foreground: var(--chrome-foreground);
-  --color-tab-strip: var(--tab-strip);
-  --color-tab-strip-foreground: var(--tab-strip-foreground);
   --color-strong: var(--strong);
   --color-needs-you: var(--needs-you);
   --color-needs-you-foreground: var(--needs-you-foreground);
@@ -89,12 +100,11 @@
   --shadow-card: var(--shadow-of-card);
   --shadow-float: var(--shadow-of-float);
   /* The line that marks what shows among its neighbours, inside its edge. */
-  --shadow-mark-above: inset 0 2px 0 var(--strong);
   --shadow-mark-below: inset 0 -2px 0 var(--strong);
 
-  /* Density: `h-row` in a side area, `h-list-row` in a list on a page. */
-  --spacing-row: var(--row-height);
-  --spacing-list-row: var(--list-row-height);
+  /* Density: `h-row` in a side area, `h-list-row` in a list on a page; a thumb's height under touch. */
+  --spacing-row: max(var(--row-height), var(--thumb));
+  --spacing-list-row: max(var(--list-row-height), var(--thumb));
 }
 
 /*
@@ -178,30 +188,27 @@
 }
 
 /*
- * The top bar as the desktop window's title bar (apps/desktop/src/main/title-bar.ts).
- * It moves the window, except where it holds a control. The window's own
- * buttons sit over its right end, where env() names the room they take; this
- * padding stands in for px-2's right side, which it equals in a browser.
+ * The top bar as the desktop window's title bar (apps/desktop/src/main/title-bar.ts),
+ * and the sidebar's head beside it. They move the window, except where they
+ * hold a control. The window's own buttons sit over the bar's right end, where
+ * env() names the room they take; this padding stands in for px-2's right
+ * side, which it equals in a browser. The room has a name of its own, so a
+ * story can set what only the window can.
  */
-[data-title-bar] {
-  -webkit-app-region: drag;
-  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.5rem);
+:root {
+  --window-buttons: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
 }
-[data-title-bar] :is(a, button, input, [role="button"]) {
+[data-title-bar],
+[data-window-drag] {
+  -webkit-app-region: drag;
+}
+[data-title-bar] {
+  padding-right: calc(var(--window-buttons) + 0.5rem);
+}
+:is([data-title-bar], [data-window-drag]) :is(a, button, input, [role="button"]) {
   -webkit-app-region: no-drag;
 }
-/*
- * A bar that centres its middle on the window (the wide workbench's) keeps the
- * buttons' room at the end of its last column instead, so its columns stay
- * the same width either side.
- */
-[data-title-bar][data-centred] {
-  padding-right: 0.5rem;
-}
-[data-window-buttons-room] {
-  flex-shrink: 0;
-  width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
-}
+
 /*
  * The window takes drags by area, not by what is on top: what floats over the
  * bar opts out, a dialog's backdrop too, so a click on it still closes the dialog.
@@ -256,4 +263,11 @@
 /* In one column a removed line shows in both editors' gutters; one edge is enough. */
 .monaco-diff-editor:not(.side-by-side) .editor.original .gutter-delete {
   box-shadow: none;
+}
+/*
+ * There Monaco also fills the old line numbers' column beside added lines as
+ * removed. Nothing was removed on those lines: they are added all the way across.
+ */
+.monaco-diff-editor:not(.side-by-side) .editor.original .margin-view-zones .gutter-delete {
+  background-color: var(--added-line);
 }

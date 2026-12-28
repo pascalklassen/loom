@@ -1,19 +1,24 @@
-// Tracer-bullet journeys: the window shows live ticks (the Doctor tab's live updates),
-// survives a server crash, and "Open in browser" signs a browser in to the same page.
+// Tracer-bullet journeys: the window is served by its own server and holds no
+// secret, survives that server's crash, says when the connection is lost, and
+// "Open in browser" signs a browser in to the same Loom.
 
-import { chromium } from "@playwright/test";
-import { expect, openTicks, serverPid, test, tickCount } from "./fixtures.ts";
+import { chromium, type Page, type WebSocketRoute } from "@playwright/test";
+import {
+  appearance,
+  expect,
+  openBrowserTab,
+  openSettings,
+  serverPid,
+  sidebar,
+  signedIn,
+  test,
+} from "./fixtures.ts";
 
-test("the window shows the server's health and ticks that advance", async ({ window }) => {
-  await expect(window.getByTestId("health")).toHaveText(/ok/);
-  await openTicks(window);
-  const first = await tickCount(window);
-  await expect.poll(() => tickCount(window), { timeout: 5000 }).toBeGreaterThan(first);
-  expect(new URL(window.url()).hostname).toBe("127.0.0.1");
-});
+const html = (page: Page) => page.locator("html");
+const lostWords = "Connection lost, trying again…";
 
 test("the window holds no Node and no secret", async ({ window }) => {
-  await expect(window.getByTestId("health")).toHaveText(/ok/);
+  await sidebar(window);
   const exposed = await window.evaluate(() => {
     const page = globalThis as { loomHost?: object; require?: unknown; process?: unknown };
     return {
@@ -42,22 +47,59 @@ test("the window holds no Node and no secret", async ({ window }) => {
   });
 });
 
-test("a crashed server comes back and the window reconnects", async ({ app, window }) => {
-  await openTicks(window);
-  await expect.poll(() => tickCount(window)).toBeGreaterThan(0);
+test("a crashed server comes back, and the window follows it again", async ({ app, window }) => {
+  await openSettings(window);
+  expect(new URL(window.url()).hostname).toBe("127.0.0.1");
+  // Settled on one side, so the change below shows.
+  await appearance(window, "Light").click();
+  await expect(html(window)).toHaveClass(/\blight\b/);
   // SIGKILL: a crash. On POSIX the default SIGTERM is a clean stop.
-  process.kill(await serverPid(app), "SIGKILL");
-  await expect(window.getByTestId("live-status")).toHaveText("reconnecting…");
-  await expect(window.getByTestId("live-status")).toHaveText("live", { timeout: 15_000 });
-  const resumed = await tickCount(window);
-  await expect.poll(() => tickCount(window), { timeout: 5000 }).toBeGreaterThan(resumed);
+  const crashed = await serverPid(app);
+  process.kill(crashed, "SIGKILL");
+  await expect
+    .poll(() => serverPid(app).catch(() => crashed), { timeout: 15_000 })
+    .not.toBe(crashed);
+
+  // What another client changes now reaches the window, which was never reloaded.
+  const { browser, tab } = await openBrowserTab(app);
+  try {
+    await openSettings(tab);
+    await appearance(tab, "Dark").click();
+    await expect(html(window)).toHaveClass(/\bdark\b/, { timeout: 15_000 });
+    await expect(window.getByText(lostWords)).toBeHidden();
+  } finally {
+    await browser.close();
+  }
 });
 
-test("Open in browser signs a browser in to the same ticking page, once", async ({
-  app,
+test("a lost connection shows after three seconds, and goes when it is back", async ({
   window,
 }) => {
-  await expect(window.getByTestId("health")).toHaveText(/ok/);
+  await sidebar(window);
+  let reachable = true;
+  const open: WebSocketRoute[] = [];
+  await window.routeWebSocket(/\/ws$/, async (socket) => {
+    if (!reachable) return socket.close();
+    open.push(socket);
+    socket.connectToServer();
+  });
+  // Only a socket opened from now on goes through the route.
+  await window.reload();
+  await sidebar(window);
+  await expect.poll(() => open.length).toBeGreaterThan(0);
+
+  const lost = window.getByText(lostWords);
+  reachable = false;
+  const lostAt = Date.now();
+  for (const socket of open) await socket.close();
+  await expect(lost).toBeVisible();
+  expect(Date.now() - lostAt).toBeGreaterThan(2_500);
+  reachable = true;
+  await expect(lost).toBeHidden({ timeout: 10_000 });
+});
+
+test("Open in browser signs a browser in to the same Loom, once", async ({ app, window }) => {
+  await sidebar(window);
   // Stand in for the default browser: record the URL main hands to the OS.
   await app.evaluate(({ shell }) => {
     const opened: string[] = [];
@@ -77,11 +119,16 @@ test("Open in browser signs a browser in to the same ticking page, once", async 
   try {
     const tab = await (await browser.newContext()).newPage();
     await tab.goto(url);
-    await tab.waitForURL((u) => u.pathname === "/");
-    await expect(tab.getByTestId("health")).toHaveText(/ok/);
-    await openTicks(tab);
-    const first = await tickCount(tab);
-    await expect.poll(() => tickCount(tab), { timeout: 5000 }).toBeGreaterThan(first);
+    await signedIn(tab);
+    // It is live there too: what the window changes shows.
+    await openSettings(window);
+    for (const [name, side] of [
+      ["Dark", /\bdark\b/],
+      ["Light", /\blight\b/],
+    ] as const) {
+      await appearance(window, name).click();
+      await expect(html(tab)).toHaveClass(side);
+    }
 
     const again = await (await browser.newContext()).newPage();
     await again.goto(url);

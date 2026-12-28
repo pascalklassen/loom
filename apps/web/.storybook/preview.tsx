@@ -1,7 +1,11 @@
-// First: configures zod before any imported module builds a schema (as in main.tsx).
+// First: sample data is made as its modules load, by the stories' clock.
+import { startClock } from "./clock.ts";
+// Before any imported module builds a schema: configures zod (as in main.tsx).
 import "../src/zod-config.ts";
+import { connectToNothing } from "./no-server.ts";
 import "@loom/ui/styles.css";
 import { definePreview } from "@storybook/tanstack-react";
+import { toast } from "@loom/ui/components/sonner";
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
@@ -13,15 +17,23 @@ import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { useDrafts } from "../src/files/drafts.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
-import { seedLive } from "../src/live/live-store.ts";
-import { liveUpdatesSource } from "../src/live/ticks.ts";
+import { usePaletteStore } from "../src/palette/palette-store.ts";
+import { useConnection } from "../src/rpc/connection.ts";
+import { useNew } from "../src/shell/new-store.ts";
+import { useRecent } from "../src/shell/recent-things.ts";
+import { useSidebar } from "../src/shell/sidebar-store.ts";
+import { useTreeStore } from "../src/shell/tree-store.ts";
+import { sideWidth, useRightSidebar } from "../src/workbench/right-sidebar-store.ts";
 import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
+import { drawAsItsScreen } from "./touch.ts";
 
 // Every findBy and waitFor waits up to 5 s, not testing-library's 1 s: Monaco
 // sets itself up, tokenizes and computes diffs in workers, which on a busy CI
 // runner took past a second (CI runs 49013059966, 49015499613).
 configure({ asyncUtilTimeout: 5000 });
+
+connectToNothing();
 
 /** Set by the Vitest projects, which run every story in each theme; unset in the UI. */
 declare const LOOM_STORY_THEME: "light" | "dark" | undefined;
@@ -32,13 +44,31 @@ export default definePreview({
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
   beforeEach: [
+    startClock,
+    drawAsItsScreen,
     followLinks,
-    // The Doctor tab's live updates, at a count, so the tab never connects.
-    () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),
     // No story starts on another's Drafts: they are kept in localStorage, which
     // every story file shares, so one left over would show in the next.
     () => {
       useDrafts.setState({ drafts: {} });
+    },
+    // Nor without its connection.
+    () => {
+      useConnection.setState({ open: true });
+    },
+    // Nor under its toasts, which a new page would show again.
+    () => {
+      toast.dismiss();
+    },
+    // Nor in a sidebar another left hidden, folded or open, nor under its palette or
+    // dialog, nor with what another had open.
+    () => {
+      useSidebar.setState({ hidden: false, unfolded: {}, drawer: false });
+      useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
+      usePaletteStore.setState({ open: false });
+      useNew.setState({ addingProject: false, workspaceIn: null });
+      useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
+      useRecent.setState({ keys: [] });
     },
   ],
   decorators: [
@@ -67,6 +97,12 @@ export default definePreview({
     viewport: {
       options: {
         ...MINIMAL_VIEWPORTS,
+        // The smallest window with both sidebars and the code (apps/web/src/workbench).
+        "small-window": {
+          name: "Small window",
+          styles: { width: "1024px", height: "768px" },
+          type: "desktop",
+        },
         // The phone Loom is made to fit (docs/STYLEGUIDE.md, Small screens), as e2e/phone.spec.ts sizes it.
         phone: { name: "Phone", styles: { width: "360px", height: "780px" }, type: "mobile" },
       },

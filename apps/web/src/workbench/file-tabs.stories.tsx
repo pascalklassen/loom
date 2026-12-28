@@ -1,17 +1,17 @@
-import type { PanelParams, Session, WorkbenchLayout, Workspace } from "@loom/contract";
+import type { Session, WorkbenchLayout, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
-import { peekMonaco } from "../code/monaco.ts";
+import { monacoReady, peekMonaco } from "../code/monaco.ts";
 import { applyFileChanges } from "../files/file-events.ts";
 import { sampleFilePaths, seedCheckoutFiles } from "../files/file-samples.ts";
 import { conflictedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
-import { panelId, panelTitle } from "./panel-kinds.ts";
+import { panelId, panelTitle, type CodeParams } from "./panel-kinds.ts";
 
 // File tabs in the whole workbench, at an address (`appAt`): preview, kept and
 // pinned tabs, the tab menu, deep links and tabs that don't fit; drafts, the
@@ -45,6 +45,8 @@ const busy: Workspace = {
 const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
+  // A file tab first suspends while Monaco loads, in the play function's click otherwise.
+  loaders: [async () => void (await monacoReady())],
   beforeEach: () => {
     // Drafts persist in the browser: each story starts without any and leaves none.
     useDrafts.setState({ drafts: {} });
@@ -62,7 +64,7 @@ const meta = preview.meta({
 
 const slow = { timeout: 5000 };
 
-/** The Files panel's tree, inside its shadow root, once it has drawn its rows. */
+/** Files' tree, inside its shadow root, once it has drawn its rows. */
 async function filesTree(canvasElement: HTMLElement) {
   const host = await waitFor(() => {
     const found = canvasElement.querySelector("file-tree-container");
@@ -101,7 +103,7 @@ async function fromTabMenu(canvasElement: HTMLElement, name: string, item: strin
 
 /** A single click previews a file in an italic tab; the next preview takes its place. */
 export const PreviewTabs = meta.story({
-  ...appAt("/projects/loom?panel=files"),
+  ...appAt("/projects/loom/code?panel=files"),
   play: async ({ canvasElement }) => {
     const tree = await filesTree(canvasElement);
     await userEvent.click(tree.getByRole("treeitem", { name: "README.md" }));
@@ -114,7 +116,7 @@ export const PreviewTabs = meta.story({
 
 /** Double-clicking a preview tab keeps it: the next preview opens beside it. */
 export const KeepingATab = meta.story({
-  ...appAt("/projects/loom?panel=files"),
+  ...appAt("/projects/loom/code?panel=files"),
   play: async ({ canvasElement }) => {
     const tree = await filesTree(canvasElement);
     await userEvent.click(tree.getByRole("treeitem", { name: "README.md" }));
@@ -128,7 +130,7 @@ export const KeepingATab = meta.story({
 
 /** Pinning from the tab menu moves the tab to the front; the menu then offers to unpin it. */
 export const PinningATab = meta.story({
-  ...appAt("/projects/loom?tab=file:README.md&panel=files"),
+  ...appAt("/projects/loom/code?tab=file:README.md&panel=files"),
   play: async ({ canvasElement }) => {
     const tree = await filesTree(canvasElement);
     await userEvent.dblClick(tree.getByRole("treeitem", { name: "package.json" }));
@@ -147,7 +149,7 @@ export const PinningATab = meta.story({
 
 /** The tab menu closes the tabs to the right, or every other tab but the pinned ones. */
 export const ClosingFromTheTabMenu = meta.story({
-  ...appAt("/projects/loom?tab=file:README.md&panel=files"),
+  ...appAt("/projects/loom/code?tab=file:README.md&panel=files"),
   play: async ({ canvasElement }) => {
     const tree = await filesTree(canvasElement);
     await userEvent.dblClick(tree.getByRole("treeitem", { name: "package.json" }));
@@ -166,9 +168,9 @@ export const ClosingFromTheTabMenu = meta.story({
   },
 });
 
-/** A link naming a file that isn't in the layout opens it in the main group, read-only. */
+/** A link naming a file that isn't in the layout opens it, read-only. */
 export const ADeepLinkToAFile = meta.story({
-  ...appAt("/projects/loom?tab=file:src/count-lines.ts&panel=files"),
+  ...appAt("/projects/loom/code?tab=file:src/count-lines.ts&panel=files"),
   play: async ({ canvas, canvasElement }) => {
     await expect(
       await canvas.findByRole("tab", { name: "count-lines.ts", selected: true }, slow),
@@ -183,7 +185,7 @@ export const ADeepLinkToAFile = meta.story({
 
 /** A binary file's tab says why it shows nothing. */
 export const ABinaryFile = meta.story({
-  ...appAt("/projects/loom?tab=file:logo.png&panel=files"),
+  ...appAt("/projects/loom/code?tab=file:logo.png&panel=files"),
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(/logo.png is a binary file/, undefined, slow),
@@ -193,13 +195,9 @@ export const ABinaryFile = meta.story({
 
 /** A Workspace whose stored layout has more tabs than its group can show. */
 function crowdedLayout(): WorkbenchLayout {
-  const tabs: PanelParams[] = sampleFilePaths.map((path) => ({ kind: "file", path }));
+  const tabs: CodeParams[] = sampleFilePaths.map((path) => ({ kind: "file", path }));
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
-  for (const params of [
-    { kind: "workspaces" } as PanelParams,
-    ...tabs,
-    { kind: "agent" } as PanelParams,
-  ]) {
+  for (const params of tabs) {
     const id = panelId(params);
     panels[id] = { id, contentComponent: params.kind, title: panelTitle(params), params };
   }
@@ -212,19 +210,13 @@ function crowdedLayout(): WorkbenchLayout {
           data: [
             {
               type: "leaf",
-              size: 260,
-              data: { id: "1", views: ["workspaces"], activeView: "workspaces", hideHeader: true },
-            },
-            {
-              type: "leaf",
-              size: 540,
+              size: 800,
               data: {
                 id: "main",
                 views: tabs.map(panelId),
                 activeView: panelId(tabs[0]!),
               },
             },
-            { type: "leaf", size: 400, data: { id: "3", views: ["agent"], activeView: "agent" } },
           ],
         },
         width: 1200,
@@ -239,13 +231,13 @@ function crowdedLayout(): WorkbenchLayout {
 
 const withCrowdedWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-  queryClient.setQueryData(layoutQueryKey(busy.id), crowdedLayout());
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), crowdedLayout());
   seedCheckoutFiles(queryClient, { workspaceId: busy.id });
 });
 
 /** Tabs that don't fit go into the group's overflow list, which still reaches each of them. */
 export const TabsThatDontFit = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?panel=files`),
   beforeEach: withCrowdedWorkspace,
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByRole("tab", { name: ".gitignore" }, slow);
@@ -254,7 +246,13 @@ export const TabsThatDontFit = meta.story({
       if (!found) throw new Error("No overflow list yet");
       return found;
     }, slow);
-    await userEvent.click(overflow);
+    // The list opens at the pointer.
+    const { left, bottom } = overflow.getBoundingClientRect();
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: overflow,
+      coords: { clientX: left, clientY: bottom },
+    });
     await waitFor(() =>
       expect(
         canvasElement.ownerDocument.querySelector(".dv-tabs-overflow-container"),
@@ -263,11 +261,11 @@ export const TabsThatDontFit = meta.story({
   },
 });
 
-/** The Workspace with the default layout and the sample files, some of them already deleted on disk. */
+/** The Workspace with no stored layout and the sample files, some of them already deleted on disk. */
 function withWorkspaceFiles(deleted: string[]) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
     const changes = deleted.map((path) => ({ kind: "deleted" as const, path }));
     if (changes.length > 0) applyFileChanges(queryClient, { workspaceId: busy.id }, changes);
@@ -276,7 +274,7 @@ function withWorkspaceFiles(deleted: string[]) {
 
 /** A tab whose file isn't on disk stays open and says so, with a way to close it. */
 export const ADeletedFile = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   beforeEach: withWorkspaceFiles(["src/app.ts"]),
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/was deleted/, undefined, slow)).toHaveTextContent(
@@ -292,7 +290,7 @@ export const ADeletedFile = meta.story({
  * so, the tree drops the file, and Close the tab closes it.
  */
 export const DeletedWhileOpen = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   beforeEach: withWorkspaceFiles([]),
   play: async ({ canvas, canvasElement, loaded }) => {
     await waitFor(() => {
@@ -326,7 +324,7 @@ const draftText = 'export const app = "loom, edited";\n';
 function withDraftOfApp(base: string) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
     useDrafts.getState().edit(draftKey(busy.id, "src/app.ts"), draftText, base);
   });
@@ -367,22 +365,30 @@ function editorOf(suffix: string) {
   }, slow);
 }
 
-/** A file with a draft: its tab has a dot and says "Unsaved changes"; the editor shows the draft. */
+/**
+ * A file with a draft: its tab and its row under Files have a dot, the editor
+ * shows the draft, and the top bar has Save.
+ */
 export const ADraft = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   beforeEach: withDraftOfApp(sampleHash),
   play: async ({ canvas, canvasElement }) => {
     const tab = await canvas.findByRole("tab", { name: "app.ts", selected: true }, slow);
     await expect(tab).toHaveAccessibleDescription("Unsaved changes");
-    await expect(tab.querySelector("[data-draft-dot]")).toBeVisible();
+    await expect(tab.querySelector("[data-draft-dot]")!.getBoundingClientRect().width).toBe(8);
     await editorText(canvasElement, "loom, edited");
     await expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
+    const tree = await filesTree(canvasElement);
+    await userEvent.click(tree.getByRole("treeitem", { name: "src" }));
+    const row = await tree.findByRole("treeitem", { name: "app.ts" });
+    await expect(row.querySelector('[title="Unsaved changes"]')).not.toBeNull();
   },
 });
 
 /** Typing into a preview tab's file starts a draft and keeps the tab open. */
 export const EditingAPreview = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?panel=files`),
   beforeEach: withWorkspaceFiles([]),
   play: async ({ canvas, canvasElement }) => {
     const tree = await filesTree(canvasElement);
@@ -406,15 +412,27 @@ export const EditingAPreview = meta.story({
   },
 });
 
-/**
- * The file changed on disk under the draft: the bar offers Keep mine, Take
- * theirs and Compare. Compare opens a draft tab, the file on disk beside the
- * draft; Take theirs there drops the draft, and the file's tab shows the
- * file on disk again.
- */
+/** The file changed on disk under the draft: the bar offers Keep mine, Take theirs and Compare. */
 export const ChangedOnDisk = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   // The draft started from another file than the one on disk now.
+  beforeEach: withDraftOfApp("f".repeat(64)),
+  play: async ({ canvas, canvasElement }) => {
+    const bar = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
+    for (const name of ["Keep mine", "Take theirs", "Compare"]) {
+      await expect(within(bar).getByRole("button", { name })).toBeEnabled();
+    }
+    await editorText(canvasElement, "loom, edited");
+  },
+});
+
+/**
+ * Compare opens a draft tab, the file on disk beside the draft. Take theirs
+ * drops the draft: the file's tab shows the file on disk again, with the
+ * keyboard in its editor.
+ */
+export const ComparingThenTakingTheirs = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   beforeEach: withDraftOfApp("f".repeat(64)),
   play: async ({ canvas, canvasElement }) => {
     const bar = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
@@ -441,29 +459,50 @@ export const ChangedOnDisk = meta.story({
     await expect(within(compared).queryByRole("button", { name: "Compare" })).toBeNull();
 
     await userEvent.click(canvas.getByRole("tab", { name: "app.ts" }));
+    // The draft tab's bar goes out of view first: the file's own is the one meant.
+    await waitFor(() => expect(compared).not.toBeVisible(), slow);
     const own = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
     await userEvent.click(within(own).getByRole("button", { name: "Take theirs" }));
     await waitFor(() =>
       expect(canvas.queryByRole("group", { name: "Changed on disk" })).toBeNull(),
     );
     await editorText(canvasElement, 'export const app = "loom";');
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-code-surface="file-view"]')).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
     await expect(canvas.getByRole("tab", { name: "app.ts" })).not.toHaveAccessibleDescription(
       "Unsaved changes",
     );
   },
 });
 
-/** A file of a Project's main checkout is read-only, and the tab says why. */
-export const AMainCheckoutFile = meta.story({
-  ...appAt("/projects/loom?tab=file:README.md&panel=files"),
+/** A file of a Project's own code is read-only: the top bar says so, and nothing types into it. */
+export const ReadOnly = meta.story({
+  ...appAt("/projects/loom/code?tab=file:README.md&panel=files"),
   play: async ({ canvas, canvasElement }) => {
-    await expect(
-      await canvas.findByText(/Read-only: this is the Project's main checkout/, undefined, slow),
-    ).toBeVisible();
+    await expect(await canvas.findByText("Read only", undefined, slow)).toBeVisible();
     await editorText(canvasElement);
     await expect(
       canvasElement.querySelector('[data-code-surface="file-view"][data-editable]'),
     ).toBeNull();
+  },
+});
+
+/** The question on closing a Draft, as it stands. */
+export const TheQuestionOnClosing = meta.story({
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
+  beforeEach: withDraftOfApp(sampleHash),
+  play: async ({ canvas, canvasElement }) => {
+    const tab = await canvas.findByRole("tab", { name: "app.ts" }, slow);
+    await editorText(canvasElement, "loom, edited");
+    await userEvent.pointer({ keys: "[MouseMiddle]", target: within(tab).getByText("app.ts") });
+    await expect(
+      await within(canvasElement.ownerDocument.body).findByRole("dialog", {
+        name: "Save your changes to app.ts?",
+      }),
+    ).toBeVisible();
   },
 });
 
@@ -472,7 +511,7 @@ export const AMainCheckoutFile = meta.story({
  * focused. Cancel keeps the tab; Don't save closes it and drops the draft.
  */
 export const ClosingADraft = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:src/app.ts&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:src/app.ts&panel=files`),
   beforeEach: withDraftOfApp(sampleHash),
   play: async ({ canvas, canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
@@ -502,10 +541,10 @@ const drawnAfter = (element: Element | null) =>
  * "Modified"; the tree marks modified files M and a conflicted one !.
  */
 export const GitStatusOnTabsAndTree = meta.story({
-  ...appAt(`/projects/loom/workspaces/${busy.id}?tab=file:README.md&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${busy.id}/code?tab=file:README.md&panel=files`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [busy]);
-    queryClient.setQueryData(layoutQueryKey(busy.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: busy.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: busy.id });
     seedGit(queryClient, busy.id, conflictedStatus);
   }),

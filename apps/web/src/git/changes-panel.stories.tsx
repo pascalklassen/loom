@@ -14,9 +14,9 @@ import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-q
 import { ChangesPanel } from "./changes-panel.tsx";
 import { cleanStatus, conflictedStatus, mixedStatus, seedGit } from "./git-samples.ts";
 
-// The Changes panel in the left area's width: a Workspace's actions, its
-// staged, unstaged and conflicted files, each with its line counts and its
-// Stage or Unstage button, its recent commits, and the commit box.
+// Changes at the right sidebar's width: a Workspace's staged, unstaged and
+// conflicted files, each with its line counts and its Stage or Unstage button,
+// its recent commits, and the commit box.
 
 /** What the panel asks the workbench to open. */
 const openTab = fn();
@@ -46,7 +46,6 @@ const open: Workspace = {
 const at = (workspace: Workspace): WorkbenchPlace => ({
   projectId: workspace.projectId,
   workspaceId: workspace.id,
-  threadId: null,
 });
 
 interface Where {
@@ -72,7 +71,7 @@ function where({ place, workspace, status, activeTab }: Where) {
           <WorkbenchPlaceContext value={place}>
             <ActiveTabContext value={activeTab}>
               <TabOpenerContext value={openTab}>
-                <div className="h-[560px] w-[280px]">
+                <div className="h-140 w-68 bg-sidebar text-sidebar-foreground">
                   <Story />
                 </div>
               </TabOpenerContext>
@@ -182,7 +181,7 @@ export const StagingWithheld = meta.story({
 
 /** A Project's main checkout has no changes of its own here. */
 export const AtAProject = meta.story({
-  ...where({ place: { projectId: "loom", workspaceId: null, threadId: null } }),
+  ...where({ place: { projectId: "loom", workspaceId: null } }),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/Choose a Workspace to see what it changed/)).toBeVisible();
   },
@@ -245,45 +244,29 @@ export const RecentCommits = meta.story({
   },
 });
 
-/** Compare with main opens the branch's whole change in a tab. */
-export const CompareWithBase = meta.story({
-  ...where({ place: at(open), workspace: open, status: cleanStatus }),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Compare with main" }));
-    await expect(openTab).toHaveBeenCalledWith({ kind: "compare" });
-  },
-});
-
 const working = sampleSessions[3] as Session;
 
-/** The Workspace's actions sit on top; one that is withheld says why. */
-export const WithheldActions = meta.story({
+/** While the agent works, the person commits as before. */
+export const WhileTheAgentWorks = meta.story({
   ...where({
     place: at(open),
     workspace: { ...open, sessionId: working.id },
     status: staged,
   }),
   play: async ({ canvas }) => {
-    const land = canvas.getByRole("button", { name: "Land" });
-    await expect(land).toBeDisabled();
-    await expect(land).toHaveAccessibleDescription("Landing waits until the agent's turn ends.");
-    await expect(canvas.getByRole("button", { name: "Close" })).toBeEnabled();
-    // Committing doesn't wait for the agent.
+    await expect(canvas.getByRole("button", { name: "Unstage all" })).toBeEnabled();
     await expect(canvas.getByRole("textbox", { name: "Commit message" })).toBeEnabled();
   },
 });
 
-/** A closed Workspace says how it ended; there's nothing to change or commit. */
+/** A closed Workspace has nothing to change or commit. */
 export const Closed = meta.story({
   ...where({
     place: at(open),
     workspace: { ...open, state: "closed", worktree: { ...open.worktree!, branchKept: false } },
   }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("status")).toHaveTextContent(
-      /Its Worktree and branch are removed/,
-    );
+    await expect(canvas.getByText(/The Workspace is closed/)).toBeVisible();
     await expect(canvas.queryByRole("textbox", { name: "Commit message" })).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Land" })).toBeNull();
   },
 });

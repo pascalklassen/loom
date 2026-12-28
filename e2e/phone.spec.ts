@@ -1,7 +1,7 @@
-// On a phone's screen the workbench shows one panel at a time, with a switcher
-// at the bottom. The Needs-you inbox lists what waits on the person across
-// Projects, a Waiting point is answered there with a thumb, and menus do what
-// drags do on a wide screen.
+// On a phone the sidebar is a drawer over one page at a time, and Code shows
+// its files as a list, then one file, and back. The Inbox lists what waits on
+// the person across Projects, a Waiting point is answered there with a thumb,
+// and menus do what drags do on a wide screen.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,10 +10,11 @@ import {
   addProject,
   expect,
   openBrowserTab,
-  projectLink,
-  selectProject,
+  sidebar,
   startChat,
   test,
+  topBar,
+  treeRow,
 } from "./fixtures.ts";
 
 const phone = {
@@ -25,13 +26,13 @@ const phone = {
     "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
 };
 
-/** A thread is open: the workbench's URL names its Session. */
-const openThread = (url: URL) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("thread") ?? "");
+/** A chat is open: the URL names its Session. */
+const openChat = (url: URL) => /\/chats\/[0-9a-f-]{36}$/.test(url.pathname);
 
 /** Nothing on the page is wider than the screen. */
 const pageWidth = (page: Page) => page.evaluate<number>("document.documentElement.scrollWidth");
 
-test("a phone answers a Waiting point from Needs you, and works one panel at a time", async ({
+test("a phone answers a Waiting point from the Inbox, and goes around by the drawer", async ({
   app,
   window,
   repo,
@@ -45,21 +46,26 @@ test("a phone answers a Waiting point from Needs you, and works one panel at a t
 
   const { browser, tab } = await openBrowserTab(app, phone);
   try {
-    // No docked areas: one panel shows, the workspace tree while nothing is
-    // chosen, and the switcher below offers the others at a thumb's height.
-    const switcher = tab.getByRole("navigation", { name: "Panels" });
-    const panel = (name: string) => switcher.getByRole("button", { name, exact: true });
-    await expect(tab.getByRole("group", { name: "Areas" })).toHaveCount(0);
-    await expect(panel("Workspaces")).toHaveAttribute("aria-current", "true");
-    await expect(tab.getByRole("navigation", { name: "Workspaces" })).toBeVisible();
-    for (const name of ["Workspaces", "Files", "Changes", "Agent"]) {
-      expect((await panel(name).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    // The sidebar is away; the bar's button opens it as a drawer, which a place shuts again.
+    const files = tab.getByRole("group", { name: "Show" }).getByRole("button", { name: "Files" });
+    const drawer = tab.getByRole("dialog", { name: "Sidebar" });
+    const openDrawer = async () => {
+      await topBar(tab)
+        .getByRole("button", { name: /^Show the sidebar/ })
+        .tap();
+      await expect(drawer).toBeVisible();
+    };
+    await openDrawer();
+    for (const row of [
+      drawer.getByRole("link", { name: "Inbox (1 waiting)" }),
+      treeRow(drawer, "blog"),
+    ]) {
+      expect((await row.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     }
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
-
-    // The top bar opens the Needs-you inbox.
-    await tab.getByRole("button", { name: "Needs you (1 waiting)" }).tap();
-    await expect(tab).toHaveURL(/[?&]panel=inbox/);
+    await drawer.getByRole("link", { name: "Inbox (1 waiting)" }).tap();
+    await expect(drawer).toBeHidden();
+    await expect(tab).toHaveURL(/\/inbox$/);
 
     // Only what waits is listed: the working Chat isn't.
     const waiting = tab.getByRole("list", { name: "Waiting for you" });
@@ -78,58 +84,58 @@ test("a phone answers a Waiting point from Needs you, and works one panel at a t
     // The card stays a moment, with its outcome, while the Session finishes.
     await expect(shop.getByRole("status")).toHaveText("Allow. Answered in a browser.");
 
-    // Its thread shows in the Agent panel in place of the inbox, and fits the screen too.
+    // Its chat opens in the Inbox's place, and fits the screen too.
     await shop.getByRole("link").tap();
-    await expect(tab).toHaveURL(openThread);
-    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
+    await expect(tab).toHaveURL(openChat);
     await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
     const answered = new URL(tab.url());
 
     // The desktop shows the same answer.
-    await selectProject(window, "shop");
-    await window
-      .getByRole("list", { name: "Threads" })
-      .getByRole("link", { name: "approve the write" })
-      .click();
+    await treeRow(await sidebar(window), "approve the write").click();
     await expect(
       window.getByRole("log", { name: "Transcript" }).getByRole("region", { name: "Approval" }),
     ).toContainText("Answered in a browser");
-    await expect(tab.getByRole("button", { name: /^Needs you/ })).toHaveAccessibleName("Needs you");
 
-    // The workspace tree, from the switcher: a Project shows its threads in the Agent panel.
-    await panel("Workspaces").tap();
-    await projectLink(tab.getByRole("navigation", { name: "Workspaces" }), "blog").tap();
-    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
-    await tab.getByRole("list", { name: "Threads" }).getByRole("link", { name: "hang on" }).tap();
-    await expect(tab).toHaveURL(openThread);
+    // From the drawer to the other Project's Chat, and on to its code.
+    await openDrawer();
+    await expect(drawer.getByRole("link", { name: "Inbox", exact: true })).toBeVisible();
+    await treeRow(drawer, "hang on").tap();
+    await expect(tab).toHaveURL(openChat);
     await expect(tab.getByTestId("chat-state")).toHaveText("Working");
-
-    // Files: tapping a file shows it as the tab, which the switcher then offers.
-    await panel("Files").tap();
+    await topBar(tab).getByRole("link", { name: "Code" }).tap();
+    // A Project's own code has files and no changes; tapping a file gives it the page.
+    await expect(files).toHaveAttribute("aria-pressed", "true");
+    expect((await files.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await expect(tab.getByRole("button", { name: /^Changes/ })).toHaveCount(0);
     await tab.getByRole("treeitem", { name: "notes.txt" }).tap();
-    await expect(panel("notes.txt")).toHaveAttribute("aria-current", "true");
+    await expect(topBar(tab).getByRole("navigation", { name: "Breadcrumb" })).toContainText(
+      "notes.txt",
+    );
+    await expect(files).toHaveCount(0);
     await expect(tab).toHaveURL((url) => url.searchParams.get("tab") === "file:notes.txt");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
-    // Nothing is dragged: the tab's menu adds it to the agent's context, and
-    // the Agent panel shows with the file on its composer.
-    await tab.getByRole("button", { name: "Tab menu" }).tap();
+    // Nothing is dragged: the file's menu opens the chat over the file, with the file on its composer.
+    const chatOver = tab.getByRole("complementary", { name: "Chat" });
+    await tab.getByRole("button", { name: "File menu" }).tap();
     await tab.getByRole("menuitem", { name: "Add to agent context" }).tap();
-    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
     await expect(tab.getByRole("list", { name: "Context" })).toContainText("notes.txt");
+    await expect(chatOver.getByRole("heading", { name: "hang on" })).toBeVisible();
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
-    // Changes are a Workspace's: at a Project the panel says so, and fits.
-    await panel("Changes").tap();
-    await expect(tab.getByText(/^Changes are a Workspace's/)).toBeVisible();
+    // Back from the chat is the file, and back from the file the list.
+    await topBar(tab).getByRole("button", { name: "Back" }).tap();
+    await expect(chatOver).toHaveCount(0);
+    await expect(tab).toHaveURL((url) => url.searchParams.get("tab") === "file:notes.txt");
+    await topBar(tab).getByRole("button", { name: "Back" }).tap();
+    await expect(files).toHaveAttribute("aria-pressed", "true");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
-    // A push notification's link names the thread alone: it lands there.
-    const pushed = new URL(answered.pathname, answered);
-    pushed.searchParams.set("thread", answered.searchParams.get("thread") ?? "");
-    await tab.goto(pushed.href);
-    await expect(panel("Agent")).toHaveAttribute("aria-current", "true");
+    // An older push notification's link names the chat beside its Project: it lands there.
+    const [project, chat] = answered.pathname.split("/chats/") as [string, string];
+    await tab.goto(new URL(`${project}?thread=${chat}`, answered).href);
+    await expect(tab).toHaveURL(answered.href);
     await expect(tab.getByRole("log", { name: "Transcript" })).toContainText("Done.");
   } finally {
     await browser.close();
@@ -141,7 +147,7 @@ test("Chrome finds Loom installable, and its service worker caches nothing", asy
   window,
 }) => {
   // "Open in browser" works once the server answers.
-  await window.getByTestId("health").filter({ hasText: "Server ok" }).waitFor();
+  await sidebar(window);
   const { browser, tab } = await openBrowserTab(app, phone);
   try {
     const scope = await tab.evaluate<string>("navigator.serviceWorker.ready.then((r) => r.scope)");
@@ -160,7 +166,7 @@ test("Chrome finds Loom installable, and its service worker caches nothing", asy
 
     // Nothing is cached, even after a reload under the worker's control.
     await tab.reload();
-    await tab.getByRole("navigation", { name: "Workspaces" }).waitFor();
+    await topBar(tab).waitFor();
     expect(await tab.evaluate("navigator.serviceWorker.controller !== null")).toBe(true);
     expect(await tab.evaluate("caches.keys()")).toEqual([]);
   } finally {
@@ -172,7 +178,7 @@ test("a page opened from outside the site, as the installed app's icon does, ope
   app,
   window,
 }) => {
-  await window.getByTestId("health").filter({ hasText: "Server ok" }).waitFor();
+  await sidebar(window);
   const { browser, tab } = await openBrowserTab(app, phone);
   try {
     // A link on a page of no site: following it is a cross-site navigation,
@@ -181,9 +187,9 @@ test("a page opened from outside the site, as the installed app's icon does, ope
     await tab.goto("about:blank");
     await tab.setContent(`<a href="${target}">Loom</a>`);
     await tab.getByRole("link", { name: "Loom" }).tap();
-    // The old Needs-you address opens the inbox in the workbench.
-    await expect(tab.getByRole("heading", { name: "Needs you", level: 1 })).toBeVisible();
-    await expect(tab).toHaveURL(/\/\?panel=inbox$/);
+    // The old Needs-you address opens the Inbox.
+    await expect(tab.getByRole("heading", { name: "Inbox", level: 1 })).toBeVisible();
+    await expect(tab).toHaveURL(/\/inbox$/);
 
     // A browser that isn't signed in still hears so.
     const stranger = await (await browser.newContext(phone)).newPage();

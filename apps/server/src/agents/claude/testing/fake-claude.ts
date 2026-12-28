@@ -19,7 +19,7 @@ import { dirname, resolve as resolvePath, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { writeFileAtomic } from "../../../atomic-file.ts";
-import { chunks, fakeTurn, heard, type FakeStep } from "../../fake/scenarios.ts";
+import { chunks, fakeHunk, fakeTurn, heard, type FakeStep } from "../../fake/scenarios.ts";
 
 type Frame = Record<string, unknown>;
 type PermissionReply = {
@@ -306,7 +306,41 @@ function toolUse(name: string, input: Record<string, unknown>): string {
   return toolUseId;
 }
 
-function toolResult(toolUseId: string, content: string, isError: boolean): void {
+/** What Claude Code reports beside a file tool's words: the change, as a patch of the file. */
+function fileResult(step: Extract<FakeStep, { kind: "tool" }>): Frame | undefined {
+  const { file_path: filePath, content, old_string: before, new_string: after } = step.input;
+  if (typeof filePath !== "string") return undefined;
+  if (typeof content === "string") {
+    return { type: "create", filePath, content, structuredPatch: [], originalFile: null };
+  }
+  let text: string;
+  try {
+    text = readFileSync(filePath, "utf8");
+  } catch {
+    return undefined;
+  }
+  const hunk = fakeHunk(text, String(before), String(after));
+  if (!hunk) return undefined;
+  const { oldStart, newStart, oldLines, newLines } = hunk;
+  const changed = oldLines.flatMap((line, at) =>
+    line === newLines[at] ? [` ${line}`] : [`-${line}`, `+${newLines[at]}`],
+  );
+  const patch = {
+    oldStart,
+    newStart,
+    oldLines: oldLines.length,
+    newLines: newLines.length,
+    lines: changed,
+  };
+  return { filePath, oldString: before, newString: after, structuredPatch: [patch] };
+}
+
+function toolResult(
+  toolUseId: string,
+  content: string,
+  isError: boolean,
+  toolUseResult?: Frame,
+): void {
   write({
     type: "user",
     message: {
@@ -321,6 +355,7 @@ function toolResult(toolUseId: string, content: string, isError: boolean): void 
       ],
     },
     parent_tool_use_id: null,
+    ...(toolUseResult ? { tool_use_result: toolUseResult } : {}),
     ...stamp(),
   });
 }
@@ -397,10 +432,12 @@ function isAllowed(step: Extract<FakeStep, { kind: "tool" }>): boolean {
   if (mode === "bypassPermissions" || rules.has(step.name)) return true;
   const folder = folderOf(step);
   if (folder !== null) return mode === "acceptEdits" && inReach(folder);
+  if (step.suggestsNoRule) return false;
   return rulesFor(step).every((rule) => rules.has(ruleText(rule)));
 }
 
 function suggestionsFor(step: Extract<FakeStep, { kind: "tool" }>): Frame[] {
+  if (step.suggestsNoRule) return [];
   const folder = folderOf(step);
   if (folder === null) {
     const destination = "localSettings";
@@ -418,7 +455,9 @@ function suggestionsFor(step: Extract<FakeStep, { kind: "tool" }>): Frame[] {
 
 async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSignal): Promise<void> {
   const toolUseId = toolUse(step.name, step.input);
-  if (!step.needsApproval || isAllowed(step)) return toolResult(toolUseId, step.output, false);
+  if (!step.needsApproval || isAllowed(step)) {
+    return toolResult(toolUseId, step.output, false, fileResult(step));
+  }
 
   const answer = await askHost(
     {
@@ -431,7 +470,7 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
     signal,
   );
   await applyPermissionUpdates(answer.updatedPermissions);
-  if (answer.behavior === "allow") toolResult(toolUseId, step.output, false);
+  if (answer.behavior === "allow") toolResult(toolUseId, step.output, false, fileResult(step));
   else toolResult(toolUseId, answer.message ?? "Denied.", true);
 }
 

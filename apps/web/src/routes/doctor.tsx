@@ -1,8 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { doctorLink } from "../shell/links.ts";
 
-// Doctor is a tab in the workbench now; old links open it there.
+// Doctor was a page of its own; its checks are a section of Settings.
 export const Route = createFileRoute("/doctor")({
   beforeLoad: () => {
-    throw redirect({ to: "/", search: { tab: "doctor" }, replace: true });
+    throw redirect({ ...doctorLink, replace: true });
   },
 });

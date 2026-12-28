@@ -19,6 +19,14 @@ export const approvalOptions: ApprovalWaitingPoint["options"] = [
   { id: approvalOptionIds.denyAlways, label: "Deny for this Session", intent: "reject_always" },
 ];
 
+/** What an approval offers when only the very command it shows can be allowed for the Session. */
+export const commandApprovalOptions: ApprovalWaitingPoint["options"] = approvalOptions.map(
+  (option) =>
+    option.intent === "allow_always"
+      ? { ...option, label: "Allow this command for this Session" }
+      : option,
+);
+
 /**
  * The chosen option of an approval, or the answers to a question. Throws
  * `AgentAnswerError` when the answer doesn't fit: an option the point doesn't

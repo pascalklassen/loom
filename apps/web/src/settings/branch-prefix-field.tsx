@@ -62,9 +62,9 @@ export function BranchPrefixField({
 
   return (
     <section aria-labelledby={labelId} className="flex flex-col gap-2">
-      <h2 id={labelId} className="text-row font-medium">
+      <h3 id={labelId} className="text-row font-medium">
         Branch prefix
-      </h2>
+      </h3>
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
@@ -78,7 +78,7 @@ export function BranchPrefixField({
               key={each.value}
               type="button"
               size="sm"
-              variant={kind === each.value ? "secondary" : "ghost"}
+              variant="choice"
               aria-pressed={kind === each.value}
               onClick={() => setKind(each.value)}
             >

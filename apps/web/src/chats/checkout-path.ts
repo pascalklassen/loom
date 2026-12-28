@@ -43,3 +43,13 @@ export function useCheckoutPath(path: string | null): string | undefined {
   const root = use(CheckoutContext);
   return root && path ? checkoutRelative(root, path) : undefined;
 }
+
+/** A path's last part. */
+export function fileName(path: string): string {
+  return slashed(path).split("/").at(-1) || path;
+}
+
+/** The folder a path is in; empty for one at the top. */
+export function folderOf(path: string): string {
+  return slashed(path).split("/").slice(0, -1).join("/");
+}

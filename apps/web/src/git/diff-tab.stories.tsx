@@ -53,8 +53,8 @@ const meta = preview.meta({
 });
 
 /**
- * The Workspace, its files and its git status in the cache, with the default
- * layout; `more` seeds what a story adds.
+ * The Workspace, its files and its git status in the cache, with no
+ * stored layout; `more` seeds what a story adds.
  */
 function withGit(
   status: GitStatus,
@@ -63,7 +63,7 @@ function withGit(
 ) {
   return seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
-    queryClient.setQueryData(layoutQueryKey(open.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: open.id }), null);
     seedCheckoutFiles(queryClient, { workspaceId: open.id });
     seedGit(queryClient, open.id, status);
     more?.(queryClient);
@@ -79,7 +79,7 @@ const withUnstaged = (path: string): GitStatus => ({
   ],
 });
 
-const at = (path: string) => appAt(`/projects/loom/workspaces/${open.id}?tab=diff:${path}`);
+const at = (path: string) => appAt(`/projects/loom/workspaces/${open.id}/code?tab=diff:${path}`);
 
 const slow = { timeout: 5000 };
 
@@ -170,7 +170,12 @@ export const NextFile = meta.story({
   beforeEach: withGit(mixedStatus),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await diffEditor(canvasElement);
-    await expect(canvas.getByRole("button", { name: /4 files unstaged/ })).toBeVisible();
+    // How many there are, which leads to Changes.
+    await userEvent.click(canvas.getByRole("button", { name: /4 files unstaged/ }));
+    await expect(await canvas.findByRole("button", { name: /^Changes/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await userEvent.click(canvas.getByRole("button", { name: "Next file" }));
     await expect(
       await canvas.findByRole("tab", { name: "old.txt · Diff", selected: true }, slow),
@@ -192,16 +197,15 @@ export const AConflict = meta.story({
 });
 
 /**
- * From the Changes panel: a row opens its file's diff in an italic preview
+ * From Changes: a row opens its file's diff in an italic preview
  * tab, on the side of its list.
  */
 export const FromChanges = meta.story({
-  ...appAt(`/projects/loom/workspaces/${open.id}`),
+  ...appAt(`/projects/loom/workspaces/${open.id}/code`),
   beforeEach: withGit(mixedStatus),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // The left rail's Changes shows the Changes panel in the left area.
-    const rail = await canvas.findByRole("navigation", { name: "Left rail" }, slow);
-    await userEvent.click(within(rail).getByRole("button", { name: "Changes" }));
+    const side = await canvas.findByRole("region", { name: "Right sidebar" }, slow);
+    await userEvent.click(await within(side).findByRole("button", { name: /^Changes/ }, slow));
     const staged = await canvas.findByRole("list", { name: /Staged/ }, slow);
     await userEvent.click(within(staged).getByRole("button", { name: /^count-lines\.ts/ }));
     const tab = await canvas.findByRole("tab", { name: "count-lines.ts · Diff" }, slow);

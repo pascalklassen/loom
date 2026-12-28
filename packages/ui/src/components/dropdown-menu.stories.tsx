@@ -1,5 +1,5 @@
 import { Ellipsis } from "lucide-react";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
 import {
@@ -12,6 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./dropdown-menu.tsx";
+import { Withheld } from "./withheld.tsx";
 
 const splitRight = fn();
 const restored = fn();
@@ -28,6 +29,9 @@ function GroupMenu() {
       <DropdownMenuContent aria-label="Group menu" align="end">
         <DropdownMenuItem onSelect={splitRight}>Split right</DropdownMenuItem>
         <DropdownMenuItem disabled>Split down</DropdownMenuItem>
+        <DropdownMenuItem disabled>
+          <Withheld why="It's the only group.">Move to the next group</Withheld>
+        </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Restore layout</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
@@ -56,6 +60,27 @@ export const Closed = meta.story({
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("button", { name: "Group menu" })).toBeVisible();
     await expect(within(canvasElement.ownerDocument.body).queryByRole("menu")).toBeNull();
+  },
+});
+
+/** Open: the first item has the focus, two are withheld, one of them with why, one leads to a submenu. */
+export const Open = meta.story({
+  parameters: {
+    // Radix hides the page behind an open menu from screen readers and keeps
+    // the focus in the menu, so the trigger left in that page can't be reached.
+    a11y: { config: { rules: [{ id: "aria-hidden-focus", enabled: false }] } },
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    canvas.getByRole("button", { name: "Group menu" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const body = within(canvasElement.ownerDocument.body);
+    const menu = await body.findByRole("menu", { name: "Group menu" });
+    await waitFor(() => expect(menu).toBeVisible());
+    await expect(within(menu).getByRole("menuitem", { name: "Split right" })).toHaveFocus();
+    await expect(within(menu).getByRole("menuitem", { name: "Close group" })).toBeVisible();
+    // Why one is withheld stays readable: only its own words fade.
+    const why = within(menu).getByText("It's the only group.");
+    await expect(getComputedStyle(why.closest("[role=menuitem]")!).opacity).toBe("1");
   },
 });
 

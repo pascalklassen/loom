@@ -6,7 +6,7 @@ import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
-import { addProject, expect, leftRail, startWorkspace, test } from "./fixtures.ts";
+import { addProject, expect, openCode, sidebar, startWorkspace, test } from "./fixtures.ts";
 
 // The stories' sample (apps/web/src/code/code-samples.ts), which e2e's
 // project can't import: a file at the base, its change, and the change in a
@@ -96,7 +96,7 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
   window.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
-  await expect(window.getByRole("navigation", { name: "Workspaces" })).toBeVisible();
+  await sidebar(window);
   await expect.poll(() => window.evaluate("document.hasFocus()")).toBe(true);
   // Before Monaco first loads, which opening the first file tab does.
   await window.evaluate(`
@@ -125,21 +125,21 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
   writeFileSync(changed, sampleModified);
 
   // Each surface in its own tab: the file and the markdown kept, the diff from Changes.
-  await leftRail(window).getByRole("button", { name: "Files", exact: true }).click();
+  await openCode(window, "Files");
   const treeFile = (name: string) => window.getByRole("treeitem", { name, exact: true });
   await treeFile("README.md").dblclick();
   await treeFile("count-lines.ts").dblclick();
   await expect(window.locator('[data-code-surface="file-view"] .view-lines')).toContainText(
     "10_000",
   );
-  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
+  await openCode(window, "Changes");
   await window.getByRole("button", { name: /^count-lines\.ts modified/ }).click();
   await expect(window.locator('[data-code-surface="review-diff"]')).toHaveAttribute(
     "aria-busy",
     "false",
   );
 
-  for (const theme of ["Use the light theme", "Use the soft dark theme"]) {
+  for (const theme of ["Use the light appearance", "Use the dark appearance"]) {
     await runFromPalette(window, theme);
     // Polled: Monaco repaints a moment after the theme changes.
     await expect.poll(async () => sameColours(await coloursBySurface(window))).toBe("same");

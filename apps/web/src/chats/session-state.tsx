@@ -1,8 +1,8 @@
-// A Session's state in words and as an icon, wherever a thread is listed or
-// shown: the Agent panel, the workspace tree, the Needs-you inbox.
+// A Session's state in words and as an icon, wherever a chat is listed or
+// shown: its page, a Project's page, the Inbox.
 
 import type { Session } from "@loom/contract";
-import { StatusMark } from "@loom/ui/components/status";
+import { StatusMark, StatusTag } from "@loom/ui/components/status";
 import { cn } from "@loom/ui/lib/class-names";
 import { CircleDot, PauseCircle } from "lucide-react";
 
@@ -18,6 +18,15 @@ export function stateLabel(session: Pick<Session, "state" | "lastTurn">): string
     case "idle":
       return session.lastTurn?.verdict === "failure" ? "Failed" : "Idle";
   }
+}
+
+/** A Session's state beside its title. */
+export function SessionStateTag({ session }: { session: Pick<Session, "state" | "lastTurn"> }) {
+  if (session.state === "working" || session.state === "needs-you") {
+    return <StatusTag status={session.state} />;
+  }
+  const failed = session.state === "idle" && session.lastTurn?.verdict === "failure";
+  return <StatusTag status={failed ? "failed" : "quiet"}>{stateLabel(session)}</StatusTag>;
 }
 
 export function SessionStateIcon({

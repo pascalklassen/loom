@@ -1,40 +1,35 @@
-// Workbench layouts: the server keeps each Workspace's layout, so it follows
-// the person between the window and a browser. A layout is dockview's JSON,
-// whose panels carry Loom's panel params and never file contents. Named layouts
-// are kept beside them, and restore on any Workspace.
+// Workbench layouts: the server keeps one for each checkout's code, a
+// Workspace's or a Project's own, so it follows the person between the window
+// and a browser. A layout is dockview's JSON, whose panels carry Loom's panel
+// params and never file contents.
 
 import { z } from "zod";
+import { checkoutRef } from "./files.ts";
 import { defineContract, procedure } from "./procedure.ts";
-import { workspaceId, workspaceRef } from "./workspace.ts";
 
 /**
- * What a panel shows. Tabs open in editor groups; dockable panels are tools
- * that sit in an area of their own. A new kind is added here first, then given
- * a component in the web app's panel registry.
+ * What a tab of Code shows. A new kind is added here first, then given a
+ * component in the web app's panel registry.
  */
 export const panelKind = z.enum([
-  // Tabs.
   "file",
   "diff",
   "image",
   "markdown",
-  "settings",
-  "doctor",
-  /** A Workspace's whole change against where it forked from its base branch. */
-  "compare",
   /** A file's draft against the file on disk, when the disk changed under it. */
   "draft",
-  /** A thread: its Session's id is the path, or `new` for one not started yet. */
-  "thread",
-  /** The place itself: a Workspace's or a Project's own page. */
-  "overview",
-  // Dockable panels.
-  "workspaces",
+  // Pages of their own now, in Code's right sidebar, or gone
+  // (docs/adr/0004-one-page-at-a-time.md). A layout stored before still names
+  // them; the web app drops them from it.
+  "compare",
   "files",
   "changes",
-  /** The place's threads, in the left area. */
+  "settings",
+  "doctor",
+  "thread",
+  "overview",
+  "workspaces",
   "threads",
-  /** The phone's threads; the wide workbench opens threads as tabs and drops it from a layout. */
   "agent",
   "inbox",
 ]);
@@ -43,7 +38,7 @@ export type PanelKind = z.infer<typeof panelKind>;
 /** A panel's params: what it shows, never what that holds. */
 export const panelParams = z.object({
   kind: panelKind,
-  /** The file a tab shows, relative to the checkout; absent for places and tools. */
+  /** The file a tab shows, relative to the checkout; absent for a kind that is gone. */
   path: z.string().min(1).optional(),
   /** A preview tab, which the next preview replaces. */
   preview: z.boolean().optional(),
@@ -85,41 +80,15 @@ const keptLayout = workbenchLayout.refine(
   { error: "The layout is too large to keep." },
 );
 
-export const layoutSaveInput = z.object({ workspaceId, layout: keptLayout });
-
-/** What the person calls a named layout: its key, so saving under a name in use replaces it. */
-export const layoutName = z
-  .string()
-  .trim()
-  .min(1, { error: "A layout needs a name." })
-  .max(80, { error: "A layout's name is at most 80 characters." });
-
-/** A layout saved under a name, which restores on any Workspace. */
-export const namedLayout = z.object({
-  name: z.string(),
-  layout: workbenchLayout,
-  /** When it was last saved, in ms since the epoch. */
-  savedAt: z.number(),
-});
-export type NamedLayout = z.infer<typeof namedLayout>;
+export const layoutSaveInput = z.object({ checkout: checkoutRef, layout: keptLayout });
 
 export const layoutContract = defineContract({
-  /** A Workspace's stored layout, or null before one is saved. NOT_FOUND for an unknown Workspace. */
+  /** A checkout's stored layout, or null before one is saved. NOT_FOUND for an unknown checkout. */
   get: procedure({ permission: "read", callers: ["person"] })
-    .input(workspaceRef)
+    .input(z.object({ checkout: checkoutRef }))
     .output(workbenchLayout.nullable()),
-  /** Replaces a Workspace's layout whole. The workbench saves it debounced. */
+  /** Replaces a checkout's layout whole. The workbench saves it debounced. */
   save: procedure({ permission: "operate", callers: ["person"] })
     .input(layoutSaveInput)
-    .output(z.object({ workspaceId })),
-  /** Every named layout, by name. */
-  listNamed: procedure({ permission: "read", callers: ["person"] }).output(z.array(namedLayout)),
-  /** Saves a layout under a name; a layout of that name is replaced. */
-  saveNamed: procedure({ permission: "operate", callers: ["person"] })
-    .input(z.object({ name: layoutName, layout: keptLayout }))
-    .output(z.object({ name: z.string() })),
-  /** Deletes a named layout. NOT_FOUND when there is none of that name. */
-  deleteNamed: procedure({ permission: "operate", callers: ["person"] })
-    .input(z.object({ name: layoutName }))
-    .output(z.object({ name: z.string() })),
+    .output(z.object({ checkout: checkoutRef })),
 });

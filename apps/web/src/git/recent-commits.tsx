@@ -1,4 +1,4 @@
-// Recent commits in the Changes panel: what the Workspace branch has recorded,
+// Recent commits in Changes: what the Workspace branch has recorded,
 // the person's commits and the agent's alike, newest first and with their age;
 // then the last few of the base branch before the branch forked, for where it
 // started.
@@ -23,10 +23,7 @@ export function RecentCommits({ workspace }: { workspace: Workspace }) {
   return (
     <div className="pt-1">
       <div className="flex h-7 items-center gap-2 pr-2 pl-4">
-        <h3
-          id={id}
-          className="flex-1 text-2xs font-semibold tracking-wide text-muted-foreground uppercase"
-        >
+        <h3 id={id} className="flex-1 text-2xs font-medium text-muted-foreground">
           Recent commits
         </h3>
       </div>

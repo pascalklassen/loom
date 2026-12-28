@@ -9,26 +9,40 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as WorkbenchRouteImport } from './routes/_workbench'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as DoctorRouteImport } from './routes/doctor'
+import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as WorkbenchIndexRouteImport } from './routes/_workbench/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
-import { Route as WorkbenchProjectsProjectIdIndexRouteImport } from './routes/_workbench/projects/$projectId/index'
+import { Route as ProjectsProjectIdRouteRouteImport } from './routes/projects/$projectId/route'
+import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
+import { Route as ProjectsProjectIdCodeRouteImport } from './routes/projects/$projectId/code'
+import { Route as ProjectsProjectIdSettingsRouteImport } from './routes/projects/$projectId/settings'
 import { Route as ProjectsProjectIdChatsChatIdRouteImport } from './routes/projects/$projectId/chats/$chatId'
+import { Route as ProjectsProjectIdChatsNewRouteImport } from './routes/projects/$projectId/chats/new'
+import { Route as ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/route'
 import { Route as ProjectsProjectIdTasksTaskIdIndexRouteImport } from './routes/projects/$projectId/tasks/$taskId/index'
 import { Route as ProjectsProjectIdTasksTaskIdChangesRouteImport } from './routes/projects/$projectId/tasks/$taskId/changes'
+import { Route as ProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/index'
 import { Route as ProjectsProjectIdWorkspacesWorkspaceIdChangesRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/changes'
-import { Route as WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport } from './routes/_workbench/projects/$projectId/workspaces/$workspaceId/index'
+import { Route as ProjectsProjectIdWorkspacesWorkspaceIdCodeRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/code'
+import { Route as ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/chats/$chatId'
+import { Route as ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/chats/new'
 
-const WorkbenchRoute = WorkbenchRouteImport.update({
-  id: '/_workbench',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DoctorRoute = DoctorRouteImport.update({
   id: '/doctor',
   path: '/doctor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InboxRoute = InboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NeedsYouRoute = NeedsYouRouteImport.update({
@@ -41,156 +55,242 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WorkbenchIndexRoute = WorkbenchIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => WorkbenchRoute,
-} as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WorkbenchProjectsProjectIdIndexRoute =
-  WorkbenchProjectsProjectIdIndexRouteImport.update({
-    id: '/projects/$projectId/',
-    path: '/projects/$projectId/',
-    getParentRoute: () => WorkbenchRoute,
+const ProjectsProjectIdRouteRoute = ProjectsProjectIdRouteRouteImport.update({
+  id: '/projects/$projectId',
+  path: '/projects/$projectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsProjectIdIndexRoute = ProjectsProjectIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProjectsProjectIdRouteRoute,
+} as any)
+const ProjectsProjectIdCodeRoute = ProjectsProjectIdCodeRouteImport.update({
+  id: '/code',
+  path: '/code',
+  getParentRoute: () => ProjectsProjectIdRouteRoute,
+} as any)
+const ProjectsProjectIdSettingsRoute =
+  ProjectsProjectIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
   } as any)
 const ProjectsProjectIdChatsChatIdRoute =
   ProjectsProjectIdChatsChatIdRouteImport.update({
-    id: '/projects/$projectId/chats/$chatId',
-    path: '/projects/$projectId/chats/$chatId',
-    getParentRoute: () => rootRouteImport,
+    id: '/chats/$chatId',
+    path: '/chats/$chatId',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
+const ProjectsProjectIdChatsNewRoute =
+  ProjectsProjectIdChatsNewRouteImport.update({
+    id: '/chats/new',
+    path: '/chats/new',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
+const ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute =
+  ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteImport.update({
+    id: '/workspaces/$workspaceId',
+    path: '/workspaces/$workspaceId',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
   } as any)
 const ProjectsProjectIdTasksTaskIdIndexRoute =
   ProjectsProjectIdTasksTaskIdIndexRouteImport.update({
-    id: '/projects/$projectId/tasks/$taskId/',
-    path: '/projects/$projectId/tasks/$taskId/',
-    getParentRoute: () => rootRouteImport,
+    id: '/tasks/$taskId/',
+    path: '/tasks/$taskId/',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
   } as any)
 const ProjectsProjectIdTasksTaskIdChangesRoute =
   ProjectsProjectIdTasksTaskIdChangesRouteImport.update({
-    id: '/projects/$projectId/tasks/$taskId/changes',
-    path: '/projects/$projectId/tasks/$taskId/changes',
-    getParentRoute: () => rootRouteImport,
+    id: '/tasks/$taskId/changes',
+    path: '/tasks/$taskId/changes',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
+const ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute =
+  ProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute,
   } as any)
 const ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute =
   ProjectsProjectIdWorkspacesWorkspaceIdChangesRouteImport.update({
-    id: '/projects/$projectId/workspaces/$workspaceId/changes',
-    path: '/projects/$projectId/workspaces/$workspaceId/changes',
-    getParentRoute: () => rootRouteImport,
+    id: '/changes',
+    path: '/changes',
+    getParentRoute: () => ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute,
   } as any)
-const WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute =
-  WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport.update({
-    id: '/projects/$projectId/workspaces/$workspaceId/',
-    path: '/projects/$projectId/workspaces/$workspaceId/',
-    getParentRoute: () => WorkbenchRoute,
+const ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute =
+  ProjectsProjectIdWorkspacesWorkspaceIdCodeRouteImport.update({
+    id: '/code',
+    path: '/code',
+    getParentRoute: () => ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute =
+  ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRouteImport.update({
+    id: '/chats/$chatId',
+    path: '/chats/$chatId',
+    getParentRoute: () => ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute,
+  } as any)
+const ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute =
+  ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRouteImport.update({
+    id: '/chats/new',
+    path: '/chats/new',
+    getParentRoute: () => ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof WorkbenchIndexRoute
+  '/': typeof IndexRoute
   '/doctor': typeof DoctorRoute
+  '/inbox': typeof InboxRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
+  '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
+  '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
+  '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId': typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
-  '/projects/$projectId/': typeof WorkbenchProjectsProjectIdIndexRoute
+  '/projects/$projectId/chats/new': typeof ProjectsProjectIdChatsNewRoute
   '/projects/$projectId/tasks/$taskId/changes': typeof ProjectsProjectIdTasksTaskIdChangesRoute
   '/projects/$projectId/workspaces/$workspaceId/changes': typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
+  '/projects/$projectId/workspaces/$workspaceId/code': typeof ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute
   '/projects/$projectId/tasks/$taskId/': typeof ProjectsProjectIdTasksTaskIdIndexRoute
-  '/projects/$projectId/workspaces/$workspaceId/': typeof WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId/': typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId/chats/$chatId': typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute
+  '/projects/$projectId/workspaces/$workspaceId/chats/new': typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/doctor': typeof DoctorRoute
+  '/inbox': typeof InboxRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
-  '/': typeof WorkbenchIndexRoute
   '/projects': typeof ProjectsIndexRoute
+  '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
+  '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
+  '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
-  '/projects/$projectId': typeof WorkbenchProjectsProjectIdIndexRoute
+  '/projects/$projectId/chats/new': typeof ProjectsProjectIdChatsNewRoute
   '/projects/$projectId/tasks/$taskId/changes': typeof ProjectsProjectIdTasksTaskIdChangesRoute
   '/projects/$projectId/workspaces/$workspaceId/changes': typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
+  '/projects/$projectId/workspaces/$workspaceId/code': typeof ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute
   '/projects/$projectId/tasks/$taskId': typeof ProjectsProjectIdTasksTaskIdIndexRoute
-  '/projects/$projectId/workspaces/$workspaceId': typeof WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId': typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId/chats/$chatId': typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute
+  '/projects/$projectId/workspaces/$workspaceId/chats/new': typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/_workbench': typeof WorkbenchRouteWithChildren
+  '/': typeof IndexRoute
   '/doctor': typeof DoctorRoute
+  '/inbox': typeof InboxRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
-  '/_workbench/': typeof WorkbenchIndexRoute
+  '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
+  '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
+  '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
+  '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId': typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
-  '/_workbench/projects/$projectId/': typeof WorkbenchProjectsProjectIdIndexRoute
+  '/projects/$projectId/chats/new': typeof ProjectsProjectIdChatsNewRoute
   '/projects/$projectId/tasks/$taskId/changes': typeof ProjectsProjectIdTasksTaskIdChangesRoute
   '/projects/$projectId/workspaces/$workspaceId/changes': typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
+  '/projects/$projectId/workspaces/$workspaceId/code': typeof ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute
   '/projects/$projectId/tasks/$taskId/': typeof ProjectsProjectIdTasksTaskIdIndexRoute
-  '/_workbench/projects/$projectId/workspaces/$workspaceId/': typeof WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId/': typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+  '/projects/$projectId/workspaces/$workspaceId/chats/$chatId': typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute
+  '/projects/$projectId/workspaces/$workspaceId/chats/new': typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/doctor'
+    | '/inbox'
     | '/needs-you'
     | '/settings'
+    | '/projects/$projectId'
     | '/projects/'
-    | '/projects/$projectId/chats/$chatId'
+    | '/projects/$projectId/code'
+    | '/projects/$projectId/settings'
     | '/projects/$projectId/'
+    | '/projects/$projectId/workspaces/$workspaceId'
+    | '/projects/$projectId/chats/$chatId'
+    | '/projects/$projectId/chats/new'
     | '/projects/$projectId/tasks/$taskId/changes'
     | '/projects/$projectId/workspaces/$workspaceId/changes'
+    | '/projects/$projectId/workspaces/$workspaceId/code'
     | '/projects/$projectId/tasks/$taskId/'
     | '/projects/$projectId/workspaces/$workspaceId/'
+    | '/projects/$projectId/workspaces/$workspaceId/chats/$chatId'
+    | '/projects/$projectId/workspaces/$workspaceId/chats/new'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/doctor'
+    | '/inbox'
     | '/needs-you'
     | '/settings'
-    | '/'
     | '/projects'
-    | '/projects/$projectId/chats/$chatId'
+    | '/projects/$projectId/code'
+    | '/projects/$projectId/settings'
     | '/projects/$projectId'
+    | '/projects/$projectId/chats/$chatId'
+    | '/projects/$projectId/chats/new'
     | '/projects/$projectId/tasks/$taskId/changes'
     | '/projects/$projectId/workspaces/$workspaceId/changes'
+    | '/projects/$projectId/workspaces/$workspaceId/code'
     | '/projects/$projectId/tasks/$taskId'
     | '/projects/$projectId/workspaces/$workspaceId'
+    | '/projects/$projectId/workspaces/$workspaceId/chats/$chatId'
+    | '/projects/$projectId/workspaces/$workspaceId/chats/new'
   id:
     | '__root__'
-    | '/_workbench'
+    | '/'
     | '/doctor'
+    | '/inbox'
     | '/needs-you'
     | '/settings'
-    | '/_workbench/'
+    | '/projects/$projectId'
     | '/projects/'
+    | '/projects/$projectId/code'
+    | '/projects/$projectId/settings'
+    | '/projects/$projectId/'
+    | '/projects/$projectId/workspaces/$workspaceId'
     | '/projects/$projectId/chats/$chatId'
-    | '/_workbench/projects/$projectId/'
+    | '/projects/$projectId/chats/new'
     | '/projects/$projectId/tasks/$taskId/changes'
     | '/projects/$projectId/workspaces/$workspaceId/changes'
+    | '/projects/$projectId/workspaces/$workspaceId/code'
     | '/projects/$projectId/tasks/$taskId/'
-    | '/_workbench/projects/$projectId/workspaces/$workspaceId/'
+    | '/projects/$projectId/workspaces/$workspaceId/'
+    | '/projects/$projectId/workspaces/$workspaceId/chats/$chatId'
+    | '/projects/$projectId/workspaces/$workspaceId/chats/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  WorkbenchRoute: typeof WorkbenchRouteWithChildren
+  IndexRoute: typeof IndexRoute
   DoctorRoute: typeof DoctorRoute
+  InboxRoute: typeof InboxRoute
   NeedsYouRoute: typeof NeedsYouRoute
   SettingsRoute: typeof SettingsRoute
+  ProjectsProjectIdRouteRoute: typeof ProjectsProjectIdRouteRouteWithChildren
   ProjectsIndexRoute: typeof ProjectsIndexRoute
-  ProjectsProjectIdChatsChatIdRoute: typeof ProjectsProjectIdChatsChatIdRoute
-  ProjectsProjectIdTasksTaskIdChangesRoute: typeof ProjectsProjectIdTasksTaskIdChangesRoute
-  ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
-  ProjectsProjectIdTasksTaskIdIndexRoute: typeof ProjectsProjectIdTasksTaskIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/_workbench': {
-      id: '/_workbench'
-      path: ''
+    '/': {
+      id: '/'
+      path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof WorkbenchRouteImport
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/doctor': {
@@ -198,6 +298,13 @@ declare module '@tanstack/react-router' {
       path: '/doctor'
       fullPath: '/doctor'
       preLoaderRoute: typeof DoctorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/inbox': {
+      id: '/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof InboxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/needs-you': {
@@ -214,13 +321,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_workbench/': {
-      id: '/_workbench/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof WorkbenchIndexRouteImport
-      parentRoute: typeof WorkbenchRoute
-    }
     '/projects/': {
       id: '/projects/'
       path: '/projects'
@@ -228,81 +328,173 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_workbench/projects/$projectId/': {
-      id: '/_workbench/projects/$projectId/'
+    '/projects/$projectId': {
+      id: '/projects/$projectId'
       path: '/projects/$projectId'
+      fullPath: '/projects/$projectId'
+      preLoaderRoute: typeof ProjectsProjectIdRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects/$projectId/': {
+      id: '/projects/$projectId/'
+      path: '/'
       fullPath: '/projects/$projectId/'
-      preLoaderRoute: typeof WorkbenchProjectsProjectIdIndexRouteImport
-      parentRoute: typeof WorkbenchRoute
+      preLoaderRoute: typeof ProjectsProjectIdIndexRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/code': {
+      id: '/projects/$projectId/code'
+      path: '/code'
+      fullPath: '/projects/$projectId/code'
+      preLoaderRoute: typeof ProjectsProjectIdCodeRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/settings': {
+      id: '/projects/$projectId/settings'
+      path: '/settings'
+      fullPath: '/projects/$projectId/settings'
+      preLoaderRoute: typeof ProjectsProjectIdSettingsRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
     }
     '/projects/$projectId/chats/$chatId': {
       id: '/projects/$projectId/chats/$chatId'
-      path: '/projects/$projectId/chats/$chatId'
+      path: '/chats/$chatId'
       fullPath: '/projects/$projectId/chats/$chatId'
       preLoaderRoute: typeof ProjectsProjectIdChatsChatIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/chats/new': {
+      id: '/projects/$projectId/chats/new'
+      path: '/chats/new'
+      fullPath: '/projects/$projectId/chats/new'
+      preLoaderRoute: typeof ProjectsProjectIdChatsNewRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/workspaces/$workspaceId': {
+      id: '/projects/$projectId/workspaces/$workspaceId'
+      path: '/workspaces/$workspaceId'
+      fullPath: '/projects/$projectId/workspaces/$workspaceId'
+      preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
     }
     '/projects/$projectId/tasks/$taskId/': {
       id: '/projects/$projectId/tasks/$taskId/'
-      path: '/projects/$projectId/tasks/$taskId'
+      path: '/tasks/$taskId'
       fullPath: '/projects/$projectId/tasks/$taskId/'
       preLoaderRoute: typeof ProjectsProjectIdTasksTaskIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
     }
     '/projects/$projectId/tasks/$taskId/changes': {
       id: '/projects/$projectId/tasks/$taskId/changes'
-      path: '/projects/$projectId/tasks/$taskId/changes'
+      path: '/tasks/$taskId/changes'
       fullPath: '/projects/$projectId/tasks/$taskId/changes'
       preLoaderRoute: typeof ProjectsProjectIdTasksTaskIdChangesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/workspaces/$workspaceId/': {
+      id: '/projects/$projectId/workspaces/$workspaceId/'
+      path: '/'
+      fullPath: '/projects/$projectId/workspaces/$workspaceId/'
+      preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport
+      parentRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute
     }
     '/projects/$projectId/workspaces/$workspaceId/changes': {
       id: '/projects/$projectId/workspaces/$workspaceId/changes'
-      path: '/projects/$projectId/workspaces/$workspaceId/changes'
+      path: '/changes'
       fullPath: '/projects/$projectId/workspaces/$workspaceId/changes'
       preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute
     }
-    '/_workbench/projects/$projectId/workspaces/$workspaceId/': {
-      id: '/_workbench/projects/$projectId/workspaces/$workspaceId/'
-      path: '/projects/$projectId/workspaces/$workspaceId'
-      fullPath: '/projects/$projectId/workspaces/$workspaceId/'
-      preLoaderRoute: typeof WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRouteImport
-      parentRoute: typeof WorkbenchRoute
+    '/projects/$projectId/workspaces/$workspaceId/code': {
+      id: '/projects/$projectId/workspaces/$workspaceId/code'
+      path: '/code'
+      fullPath: '/projects/$projectId/workspaces/$workspaceId/code'
+      preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdCodeRouteImport
+      parentRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute
+    }
+    '/projects/$projectId/workspaces/$workspaceId/chats/$chatId': {
+      id: '/projects/$projectId/workspaces/$workspaceId/chats/$chatId'
+      path: '/chats/$chatId'
+      fullPath: '/projects/$projectId/workspaces/$workspaceId/chats/$chatId'
+      preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRouteImport
+      parentRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute
+    }
+    '/projects/$projectId/workspaces/$workspaceId/chats/new': {
+      id: '/projects/$projectId/workspaces/$workspaceId/chats/new'
+      path: '/chats/new'
+      fullPath: '/projects/$projectId/workspaces/$workspaceId/chats/new'
+      preLoaderRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRouteImport
+      parentRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute
     }
   }
 }
 
-interface WorkbenchRouteChildren {
-  WorkbenchIndexRoute: typeof WorkbenchIndexRoute
-  WorkbenchProjectsProjectIdIndexRoute: typeof WorkbenchProjectsProjectIdIndexRoute
-  WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute: typeof WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+interface ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteChildren {
+  ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute
+  ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute
+  ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute
+  ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute
+  ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute
 }
 
-const WorkbenchRouteChildren: WorkbenchRouteChildren = {
-  WorkbenchIndexRoute: WorkbenchIndexRoute,
-  WorkbenchProjectsProjectIdIndexRoute: WorkbenchProjectsProjectIdIndexRoute,
-  WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute:
-    WorkbenchProjectsProjectIdWorkspacesWorkspaceIdIndexRoute,
+const ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteChildren: ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteChildren =
+  {
+    ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute:
+      ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute,
+    ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute:
+      ProjectsProjectIdWorkspacesWorkspaceIdCodeRoute,
+    ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute:
+      ProjectsProjectIdWorkspacesWorkspaceIdIndexRoute,
+    ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute:
+      ProjectsProjectIdWorkspacesWorkspaceIdChatsChatIdRoute,
+    ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute:
+      ProjectsProjectIdWorkspacesWorkspaceIdChatsNewRoute,
+  }
+
+const ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren =
+  ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute._addFileChildren(
+    ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteChildren,
+  )
+
+interface ProjectsProjectIdRouteRouteChildren {
+  ProjectsProjectIdCodeRoute: typeof ProjectsProjectIdCodeRoute
+  ProjectsProjectIdSettingsRoute: typeof ProjectsProjectIdSettingsRoute
+  ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
+  ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren
+  ProjectsProjectIdChatsChatIdRoute: typeof ProjectsProjectIdChatsChatIdRoute
+  ProjectsProjectIdChatsNewRoute: typeof ProjectsProjectIdChatsNewRoute
+  ProjectsProjectIdTasksTaskIdChangesRoute: typeof ProjectsProjectIdTasksTaskIdChangesRoute
+  ProjectsProjectIdTasksTaskIdIndexRoute: typeof ProjectsProjectIdTasksTaskIdIndexRoute
 }
 
-const WorkbenchRouteWithChildren = WorkbenchRoute._addFileChildren(
-  WorkbenchRouteChildren,
-)
+const ProjectsProjectIdRouteRouteChildren: ProjectsProjectIdRouteRouteChildren =
+  {
+    ProjectsProjectIdCodeRoute: ProjectsProjectIdCodeRoute,
+    ProjectsProjectIdSettingsRoute: ProjectsProjectIdSettingsRoute,
+    ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
+    ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute:
+      ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren,
+    ProjectsProjectIdChatsChatIdRoute: ProjectsProjectIdChatsChatIdRoute,
+    ProjectsProjectIdChatsNewRoute: ProjectsProjectIdChatsNewRoute,
+    ProjectsProjectIdTasksTaskIdChangesRoute:
+      ProjectsProjectIdTasksTaskIdChangesRoute,
+    ProjectsProjectIdTasksTaskIdIndexRoute:
+      ProjectsProjectIdTasksTaskIdIndexRoute,
+  }
+
+const ProjectsProjectIdRouteRouteWithChildren =
+  ProjectsProjectIdRouteRoute._addFileChildren(
+    ProjectsProjectIdRouteRouteChildren,
+  )
 
 const rootRouteChildren: RootRouteChildren = {
-  WorkbenchRoute: WorkbenchRouteWithChildren,
+  IndexRoute: IndexRoute,
   DoctorRoute: DoctorRoute,
+  InboxRoute: InboxRoute,
   NeedsYouRoute: NeedsYouRoute,
   SettingsRoute: SettingsRoute,
+  ProjectsProjectIdRouteRoute: ProjectsProjectIdRouteRouteWithChildren,
   ProjectsIndexRoute: ProjectsIndexRoute,
-  ProjectsProjectIdChatsChatIdRoute: ProjectsProjectIdChatsChatIdRoute,
-  ProjectsProjectIdTasksTaskIdChangesRoute:
-    ProjectsProjectIdTasksTaskIdChangesRoute,
-  ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute:
-    ProjectsProjectIdWorkspacesWorkspaceIdChangesRoute,
-  ProjectsProjectIdTasksTaskIdIndexRoute:
-    ProjectsProjectIdTasksTaskIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

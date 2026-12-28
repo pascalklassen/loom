@@ -1,0 +1,79 @@
+// The address of each kind of thing that opens as a page. Everything that
+// links to one, or goes there, takes it from here; the routes under
+// `src/routes` answer.
+
+import type { Session, Workspace } from "@loom/contract";
+import type { CodeSearch } from "../search.ts";
+
+/** A Project's main checkout, or one of its Workspaces: where chats and Code belong. */
+export interface Checkout {
+  projectId: string;
+  workspaceId?: string | null;
+}
+
+/** Where Loom opens. */
+export const homeLink = { to: "/" } as const;
+export const inboxLink = { to: "/inbox" } as const;
+export const settingsLink = { to: "/settings" } as const;
+/** Doctor's checks: a section of Settings. */
+export const doctorLink = { to: "/settings", hash: "doctor" } as const;
+
+export function projectLink(projectId: string) {
+  return { to: "/projects/$projectId", params: { projectId } } as const;
+}
+
+/** Its name, its base branch and its commands. */
+export function projectSettingsLink(projectId: string) {
+  return { to: "/projects/$projectId/settings", params: { projectId } } as const;
+}
+
+/** A Workspace: its state, and the chat its agent works in. */
+export function workspaceLink({ projectId, id }: Pick<Workspace, "projectId" | "id">) {
+  return {
+    to: "/projects/$projectId/workspaces/$workspaceId",
+    params: { projectId, workspaceId: id },
+  } as const;
+}
+
+/** The page of a Project or a Workspace itself. */
+export function checkoutLink({ projectId, workspaceId }: Checkout) {
+  return workspaceId ? workspaceLink({ projectId, id: workspaceId }) : projectLink(projectId);
+}
+
+/** A chat. The address of a Workspace's current one leads on to the Workspace. */
+export function chatLink({
+  id,
+  projectId,
+  workspaceId,
+}: Pick<Session, "id" | "projectId" | "workspaceId">) {
+  return workspaceId
+    ? ({
+        to: "/projects/$projectId/workspaces/$workspaceId/chats/$chatId",
+        params: { projectId, workspaceId, chatId: id },
+      } as const)
+    : ({
+        to: "/projects/$projectId/chats/$chatId",
+        params: { projectId, chatId: id },
+      } as const);
+}
+
+/** A chat before its first message. */
+export function newChatLink({ projectId, workspaceId }: Checkout) {
+  return workspaceId
+    ? ({
+        to: "/projects/$projectId/workspaces/$workspaceId/chats/new",
+        params: { projectId, workspaceId },
+      } as const)
+    : ({ to: "/projects/$projectId/chats/new", params: { projectId } } as const);
+}
+
+/** The files, changes and editors of a checkout, at a tab, a panel or with a chat when one is named. */
+export function codeLink({ projectId, workspaceId }: Checkout, search: CodeSearch = {}) {
+  return workspaceId
+    ? ({
+        to: "/projects/$projectId/workspaces/$workspaceId/code",
+        params: { projectId, workspaceId },
+        search,
+      } as const)
+    : ({ to: "/projects/$projectId/code", params: { projectId }, search } as const);
+}

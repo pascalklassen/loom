@@ -36,6 +36,12 @@ test("an update is stored, survives reopening, and leaves other settings alone",
   expect(new SettingsStore(stores.db).read()).toEqual(after);
 });
 
+test("favourites keep the order they were added in, and one of a kind this build doesn't know", () => {
+  const favourites = ["project:loom", "chat:5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", "page:later"];
+  expect(new SettingsStore(stores.db).update({ favourites }).favourites).toEqual(favourites);
+  expect(new SettingsStore(stores.db).read().favourites).toEqual(favourites);
+});
+
 test("a stored value this build can't read counts as the default, and unknown keys are ignored", () => {
   stores.db.write((tx) => {
     tx.run("INSERT INTO settings (key, value) VALUES ('theme', '\"sepia\"')");

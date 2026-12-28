@@ -77,7 +77,7 @@ function KeybindingsEditor({
         const chords = chordsFor(action, platform, overrides);
         const isRecording = recording === action.id;
         return (
-          <li key={action.id} className="flex flex-col gap-1 px-4 py-2">
+          <li key={action.id} className="flex flex-col gap-1 px-4 py-2 touch:py-0.5">
             <div className="flex items-center gap-3">
               <span className="flex-1 text-row">{action.title}</span>
               <span className="flex gap-1" data-testid={`shortcut-${action.id}`}>

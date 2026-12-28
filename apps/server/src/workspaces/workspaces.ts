@@ -1059,6 +1059,7 @@ export class Workspaces {
           }
         : null,
       sessionId: row.session_id,
+      ...(row.prompt && !row.session_id ? { firstMessageWaits: true } : {}),
       permissionMode: row.permission_mode,
       ...(row.model ? { model: row.model } : {}),
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,

@@ -9,8 +9,9 @@ import { Suspense, use, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
 import { useReportEditorStatus } from "./editor-status.ts";
 import { useSelectionContext } from "./selection-context.ts";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { loomThemeNames } from "./loom-themes.ts";
-import { editorFont, monacoReady } from "./monaco.ts";
+import { editorLook, monacoReady } from "./monaco.ts";
 
 export interface FileViewProps {
   /** Shown to Monaco as the model's path; its extension picks nothing, `language` does. */
@@ -40,12 +41,13 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
   // Suspends only while Monaco is first being set up.
   use(monacoReady());
   const theme = useDocumentTheme();
+  const wide = useWideScreen();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [editor, setEditor] = useState<Parameters<OnMount>[0] | null>(null);
   const mounted = editor !== null;
   useEditorLayout(editor);
   useSelectionContext(editor, contextPath);
-  // The status bar shows where the cursor is, and how the file is set.
+  // The status line shows where the cursor is, and how the file is set.
   useReportEditorStatus(editor, path);
   return (
     <div
@@ -64,15 +66,11 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
         theme={loomThemeNames[theme]}
         onChange={onChange && ((value) => onChange(value ?? ""))}
         options={{
-          ...editorFont(),
+          ...editorLook(wide),
           readOnly,
           domReadOnly: readOnly,
           // Loom opens a dropped file instead.
           dropIntoEditor: { enabled: false },
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          renderLineHighlight: "none",
-          automaticLayout: true,
         }}
       />
     </div>

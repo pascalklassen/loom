@@ -5,14 +5,14 @@ import preview from "../../.storybook/preview.tsx";
 import { sampleSessions, sampleWorkspaceChats, sampleWorkspaceId } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
-import { useDrafts } from "../files/drafts.ts";
+import { draftKey, useDrafts } from "../files/drafts.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { mixedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
-// Code on a phone (docs/STYLEGUIDE.md, Small screens): no docking, one panel at
-// a time, and the switcher at the bottom. Every story checks that the place
+// Code on a phone (docs/STYLEGUIDE.md, Small screens): Files or Changes as a
+// list, then one file or one diff, and back. Every story checks that the place
 // fits the phone's width.
 
 /** The Workspace's one chat, idle: its composer takes context. */
@@ -66,7 +66,7 @@ const meta = preview.meta({
 /** The Workspace, its chat and its files, from the cache. */
 const withWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
-  queryClient.setQueryData(layoutQueryKey(workspace.id), null);
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: workspace.id }), null);
   queryClient.setQueryData(sessionsQuery.queryKey, [chat, ...sampleSessions]);
   seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
 });
@@ -75,21 +75,25 @@ const at = (search = "") => appAt(`/projects/loom/workspaces/${workspace.id}/cod
 
 const slow = { timeout: 5000 };
 
-/** The switcher's buttons, by what they show. */
-function switcher(canvasElement: HTMLElement) {
-  return within(within(canvasElement).getByRole("navigation", { name: "Panels" }));
-}
-
-/** Waits until `name` is the panel or tab the phone shows. */
-async function showing(canvasElement: HTMLElement, name: string | RegExp) {
+/** Waits until the list shows, at `name`: Files or Changes. */
+async function listing(canvasElement: HTMLElement, name: RegExp) {
   await waitFor(
     () =>
-      expect(switcher(canvasElement).getByRole("button", { name })).toHaveAttribute(
-        "aria-current",
-        "true",
-      ),
+      expect(
+        within(within(canvasElement).getByRole("group", { name: "Show" })).getByRole("button", {
+          name,
+        }),
+      ).toHaveAttribute("aria-pressed", "true"),
     slow,
   );
+}
+
+/** Waits until the file or diff `name` has the page: the top bar names it, and no list shows. */
+async function reading(canvasElement: HTMLElement, name: string) {
+  const page = within(canvasElement);
+  const crumbs = await page.findByRole("navigation", { name: "Breadcrumb" }, slow);
+  await waitFor(() => expect(within(crumbs).getByText(name)).toBeVisible(), slow);
+  await expect(page.queryByRole("group", { name: "Show" })).toBeNull();
 }
 
 /** The file tree inside its shadow root, once it has drawn its rows. */
@@ -108,51 +112,61 @@ async function fits(canvasElement: HTMLElement) {
   await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
 }
 
-/**
- * Code opens on its files: tapping one shows it as the tab, which the switcher
- * then offers by name. Back returns to Files.
- */
+/** Code opens on its files: tapping one shows it, and Back returns to the list. */
 export const TheFiles = meta.story({
   ...at(),
   beforeEach: withWorkspace,
   play: async ({ canvas, canvasElement }) => {
-    await showing(canvasElement, "Files");
-    // The wide workbench's toggles aren't here; the switcher's buttons are a thumb's height.
-    await expect(canvas.queryByRole("group", { name: "Areas" })).toBeNull();
-    for (const button of switcher(canvasElement).getAllByRole("button")) {
-      await expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    }
+    await listing(canvasElement, /^Files/);
+    // Nothing of the wide workbench is here.
+    await expect(canvas.queryByRole("button", { name: /right sidebar/ })).toBeNull();
+    await expect(canvas.queryByRole("tab")).toBeNull();
     const tree = await treeIn(canvasElement);
     await fits(canvasElement);
 
     await userEvent.click(tree.getByRole("treeitem", { name: "README.md" }));
-    await showing(canvasElement, "README.md");
-    await expect(canvas.getByRole("button", { name: "Tab menu" })).toBeVisible();
+    await reading(canvasElement, "README.md");
     await expect(canvasElement.querySelector("file-tree-container")).toBeNull();
     await fits(canvasElement);
 
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
-    await showing(canvasElement, "Files");
+    await listing(canvasElement, /^Files/);
   },
 });
 
-/** Changes, from the URL: a changed file's row shows its diff as the tab. */
+const withChanges = seeded((queryClient) => {
+  queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: workspace.id }), null);
+  queryClient.setQueryData(sessionsQuery.queryKey, [chat, ...sampleSessions]);
+  seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
+  seedGit(queryClient, workspace.id, mixedStatus);
+});
+
+/** Changes, from the address: the same list a wide screen has beside the code. */
 export const TheChanges = meta.story({
   ...at("?panel=changes"),
-  beforeEach: seeded((queryClient) => {
-    queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
-    queryClient.setQueryData(layoutQueryKey(workspace.id), null);
-    queryClient.setQueryData(sessionsQuery.queryKey, [chat, ...sampleSessions]);
-    seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
-    seedGit(queryClient, workspace.id, mixedStatus);
-  }),
+  beforeEach: withChanges,
   play: async ({ canvas, canvasElement }) => {
-    await showing(canvasElement, "Changes");
-    const row = await canvas.findByRole("button", { name: /^README\.md modified/ }, slow);
+    await listing(canvasElement, /^Changes/);
+    await expect(
+      await canvas.findByRole("button", { name: /^README\.md modified/ }, slow),
+    ).toBeVisible();
     await fits(canvasElement);
+  },
+});
 
-    await userEvent.click(row);
-    await showing(canvasElement, "README.md · Diff");
+/**
+ * One diff, from its row: in one column with its lines wrapped, each hunk's
+ * lines named in words beside its button. Back returns to Changes.
+ */
+export const ADiff = meta.story({
+  ...at("?panel=changes"),
+  beforeEach: withChanges,
+  play: async ({ canvas, canvasElement }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: /^README\.md modified/ }, slow),
+    );
+    await reading(canvasElement, "README.md · Diff");
     // Once Monaco has drawn both sides and named them.
     await waitFor(() => {
       const sides = canvasElement.querySelectorAll(".native-edit-context");
@@ -161,23 +175,48 @@ export const TheChanges = meta.story({
     }, slow);
     // The hunk's bar comes once Monaco has computed the diff, after both sides.
     await canvas.findByRole("button", { name: /^Stage hunk/ }, slow);
+    await expect(canvas.queryByRole("button", { name: "Side by side" })).toBeNull();
+    await expect(canvas.queryByText(/^@@/)).toBeNull();
     await fits(canvasElement);
+
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await listing(canvasElement, /^Changes/);
+    // On the diff again, for the picture.
+    await userEvent.click(
+      await canvas.findByRole("button", { name: /^README\.md modified/ }, slow),
+    );
+    await canvas.findByRole("button", { name: /^Stage hunk/ }, slow);
+  },
+});
+
+/** One file, from the address, with its status line; its count of changes leads to Changes. */
+export const AFile = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withChanges,
+  play: async ({ canvas, canvasElement }) => {
+    await reading(canvasElement, "app.ts");
+    const line = within(canvas.getByRole("contentinfo", { name: "Status" }));
+    await expect(await line.findByTestId("editor-status", {}, slow)).toHaveTextContent(
+      "Ln 1, Col 1",
+    );
+    await fits(canvasElement);
+    await userEvent.click(await line.findByRole("button", { name: /5 changes$/ }, slow));
+    await listing(canvasElement, /^Changes/);
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await reading(canvasElement, "app.ts");
   },
 });
 
 /**
- * A tab, from the URL, under a bar with its path and its menu. "Add to agent
- * context" opens the Workspace's chat, with the file as a chip on its composer.
+ * "Add to agent context" in the file's menu does what dragging its tab does:
+ * the Workspace's chat opens, with the file as a chip on its composer.
  */
-export const ATab = meta.story({
+export const ToTheAgentsContext = meta.story({
   ...at("?tab=file:src/app.ts"),
   beforeEach: withWorkspace,
   play: async ({ canvas, canvasElement }) => {
-    await showing(canvasElement, "app.ts");
-    await expect(await canvas.findByText("src/app.ts", {}, slow)).toBeVisible();
-    await fits(canvasElement);
-
-    await userEvent.click(canvas.getByRole("button", { name: "Tab menu" }));
+    await reading(canvasElement, "app.ts");
+    await userEvent.click(canvas.getByRole("button", { name: "File menu" }));
     await userEvent.click(
       await within(canvasElement.ownerDocument.body).findByRole("menuitem", {
         name: "Add to agent context",
@@ -187,23 +226,29 @@ export const ATab = meta.story({
     await expect(context).toHaveTextContent("app.ts");
     await expect(canvas.getByRole("heading", { name: workspace.title, level: 1 })).toBeVisible();
     await fits(canvasElement);
-    // The tab is one step back.
+    // The file is one step back.
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
-    await showing(canvasElement, "app.ts");
+    await reading(canvasElement, "app.ts");
   },
 });
 
-/** Closing the tab from its menu: the switcher no longer offers it, and the files show. */
-export const ClosingATab = meta.story({
+/** A Draft: Save is in the top bar, and Close in the file's menu asks before the list shows. */
+export const ADraft = meta.story({
   ...at("?tab=file:src/app.ts"),
-  beforeEach: withWorkspace,
+  beforeEach: (context) => {
+    withWorkspace(context);
+    useDrafts
+      .getState()
+      .edit(draftKey(workspace.id, "src/app.ts"), "export const app = 1;\n", "0".repeat(64));
+  },
   play: async ({ canvas, canvasElement }) => {
-    await showing(canvasElement, "app.ts");
-    await userEvent.click(canvas.getByRole("button", { name: "Tab menu" }));
-    await userEvent.click(
-      await within(canvasElement.ownerDocument.body).findByRole("menuitem", { name: "Close tab" }),
-    );
-    await showing(canvasElement, "Files");
-    await expect(switcher(canvasElement).queryByRole("button", { name: "app.ts" })).toBeNull();
+    const body = within(canvasElement.ownerDocument.body);
+    await reading(canvasElement, "app.ts");
+    await expect(canvas.getByRole("button", { name: "Save" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "File menu" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Close" }));
+    const asking = await body.findByRole("dialog", { name: "Save your changes to app.ts?" });
+    await userEvent.click(within(asking).getByRole("button", { name: "Don't save" }));
+    await listing(canvasElement, /^Files/);
   },
 });

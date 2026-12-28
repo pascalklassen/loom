@@ -11,6 +11,7 @@ import type { editor } from "monaco-editor";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { hunkHeader, hunksOf, hunkWords } from "./diff-hunks.ts";
+import { capitalized } from "../words.ts";
 
 export interface HunkAction {
   /** The button's words, such as "Stage hunk"; its name adds which lines. */
@@ -58,10 +59,13 @@ export function HunkBars({
   diffEditor,
   hunks,
   action,
+  wide,
 }: {
   diffEditor: editor.IStandaloneDiffEditor;
   hunks: readonly DiffHunk[];
   action: HunkAction;
+  /** Room for git's own header beside the button; else the band names the lines in words. */
+  wide: boolean;
 }) {
   const id = useId();
   const [bars, setBars] = useState<Bar[]>([]);
@@ -91,7 +95,9 @@ export function HunkBars({
           heightInPx: barHeight,
           // Above the removed lines Monaco shows in one column.
           ordinal: 0,
-          domNode: band(hunkHeader(hunk)),
+          domNode: wide
+            ? band(hunkHeader(hunk), "font-mono text-xs")
+            : band(capitalized(hunkWords(hunk)), "font-sans text-2xs"),
           marginDomNode: band(),
           onDomNodeTop: (top) => {
             node.style.top = `${top}px`;
@@ -119,7 +125,7 @@ export function HunkBars({
         owner.changeViewZones((zoneAccessor) => zoneAccessor.removeZone(zone));
       }
     };
-  }, [diffEditor, hunks, id]);
+  }, [diffEditor, hunks, id, wide]);
 
   return bars.map(({ hunk, node }) =>
     createPortal(
@@ -139,13 +145,12 @@ export function HunkBars({
   );
 }
 
-/** A view zone's band across the text or its margin, with the hunk's header when given. */
-function band(header?: string): HTMLElement {
+/** A view zone's band across the text or its margin, with the hunk's lines when given. */
+function band(lines?: string, type?: string): HTMLElement {
   const zone = document.createElement("div");
   const fill = document.createElement("div");
-  fill.className =
-    "flex h-full items-center border-y bg-muted px-3 font-mono text-xs text-muted-foreground";
-  if (header) fill.textContent = header;
+  fill.className = `flex h-full items-center border-y bg-muted px-3 text-muted-foreground ${type ?? ""}`;
+  if (lines) fill.textContent = lines;
   zone.append(fill);
   return zone;
 }

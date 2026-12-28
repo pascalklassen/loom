@@ -1,0 +1,63 @@
+// What Code puts at the top bar's end: for the file that shows, that it can
+// only be read or that it has a Draft to save, and the way to Files and
+// Changes.
+
+import { Button } from "@loom/ui/components/button";
+import { useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { useDraft } from "../files/drafts.ts";
+import { saveDraft } from "../files/save-file.ts";
+import { TopBarEnd } from "../shell/top-bar.tsx";
+import { editsFile, tabParams } from "./panel-kinds.ts";
+import type { WorkbenchPlace } from "./place.ts";
+
+export function CodeActions({
+  place,
+  tab,
+  children,
+}: {
+  place: WorkbenchPlace;
+  /** The tab that shows, if any. */
+  tab: string | undefined;
+  /** What the layout adds after them: a wide one the sidebar's toggle, a phone the file's menu. */
+  children?: ReactNode;
+}) {
+  const params = tab ? tabParams(tab) : undefined;
+  const path = params && editsFile(params.kind) ? params.path : undefined;
+  return (
+    <TopBarEnd>
+      {params?.path && !place.workspaceId && (
+        <span
+          title="Files are edited in a Workspace"
+          className="inline-flex h-5.5 items-center rounded-md bg-muted px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground"
+        >
+          Read only
+        </span>
+      )}
+      {place.workspaceId && path && (
+        <SaveButton key={path} workspaceId={place.workspaceId} path={path} />
+      )}
+      {children}
+    </TopBarEnd>
+  );
+}
+
+/** Save, while the file has a Draft: what the shortcut does. */
+function SaveButton({ workspaceId, path }: { workspaceId: string; path: string }) {
+  const draft = useDraft(workspaceId, path);
+  const queryClient = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  if (!draft) return null;
+  return (
+    <Button
+      size="sm"
+      disabled={saving}
+      onClick={() => {
+        setSaving(true);
+        void saveDraft(queryClient, workspaceId, path).finally(() => setSaving(false));
+      }}
+    >
+      Save
+    </Button>
+  );
+}

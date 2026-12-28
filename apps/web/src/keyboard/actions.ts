@@ -44,9 +44,9 @@ import {
   toggleFocus,
   type Side,
 } from "../workbench/docking.ts";
-import { type ToggledArea, useLayoutCommands } from "../workbench/layout-commands.ts";
-import { openPanelHere } from "../workbench/open-tab.ts";
+import { openSectionHere } from "../workbench/open-tab.ts";
 import { fileTabOf, panelParamsOf } from "../workbench/panel-kinds.ts";
+import { useRightSidebar } from "../workbench/right-sidebar-store.ts";
 import {
   isPinned,
   keepTab,
@@ -64,16 +64,7 @@ export interface ActionContext {
 }
 
 /** The palette's headings, in its order. */
-export const actionGroups = [
-  "Go",
-  "Code",
-  "Tabs",
-  "Groups",
-  "Layout",
-  "New",
-  "Workspaces",
-  "Theme",
-] as const;
+export const actionGroups = ["Go", "Code", "Tabs", "Groups", "New", "Workspaces", "Theme"] as const;
 export type ActionGroup = (typeof actionGroups)[number];
 
 export interface Action {
@@ -121,7 +112,7 @@ const theme =
 const dock = (): DockviewApi | null => useDockApi.getState().api;
 const docked = () => dock() !== null;
 
-/** The group the keyboard is in, and its shown tab: not the left area's, which has no tabs. */
+/** The group the keyboard is in, and its shown tab. */
 function activeTab(): {
   api: DockviewApi;
   group: DockviewGroupPanel;
@@ -130,7 +121,7 @@ function activeTab(): {
   const api = dock();
   const group = api?.activeGroup;
   const panel = group?.activePanel;
-  if (!api || !group || !panel || group.header.hidden) return null;
+  if (!api || !group || !panel) return null;
   return { api, group, panel };
 }
 
@@ -246,18 +237,6 @@ function resize(
   };
 }
 
-function areaToggle(area: ToggledArea, title: string): Action {
-  return {
-    id: `layout.toggle.${area}`,
-    title,
-    group: "Layout",
-    keywords: ["area", "hide", "show", "panel", area],
-    shortcuts: everywhere(),
-    available: () => useLayoutCommands.getState().commands !== null,
-    run: () => useLayoutCommands.getState().commands?.toggleArea(area),
-  };
-}
-
 export const actions: readonly Action[] = [
   {
     id: "palette.toggle",
@@ -330,19 +309,32 @@ export const actions: readonly Action[] = [
     id: "view.files",
     title: "Show the files",
     group: "Code",
-    keywords: ["explorer", "tree", "files panel", "folders", "code"],
+    keywords: ["explorer", "tree", "folders", "code"],
     shortcuts: everywhere("Alt+E"),
     available: atCheckout,
-    run: ({ router }) => openPanelHere(router, "files"),
+    run: ({ router }) => openSectionHere(router, "files"),
   },
   {
     id: "view.changes",
     title: "Show the changes",
     group: "Code",
-    keywords: ["git", "staged", "unstaged", "diff", "commit", "status", "changes panel", "code"],
+    keywords: ["git", "staged", "unstaged", "diff", "commit", "status", "code"],
     shortcuts: everywhere("Alt+G"),
-    available: atCheckout,
-    run: ({ router }) => openPanelHere(router, "changes"),
+    // A Project's own code has no Changes.
+    available: ({ router }) => workspaceIdHere(router) !== null,
+    run: ({ router }) => openSectionHere(router, "changes"),
+  },
+  {
+    id: "code.sidebar",
+    title: "Show or hide the right sidebar",
+    group: "Code",
+    keywords: ["files", "changes", "panel", "collapse"],
+    shortcuts: everywhere(),
+    available: docked,
+    run: () => {
+      const { hidden, setHidden } = useRightSidebar.getState();
+      setHidden(!hidden);
+    },
   },
   {
     id: "view.threads",
@@ -506,7 +498,7 @@ export const actions: readonly Action[] = [
       ({ panel }) => panelParamsOf(panel.params)?.preview === true,
     ),
   },
-  // The focused tree file: what dragging it out of the Files panel does.
+  // The focused tree file: what dragging it out of Files does.
   {
     id: "files.openToTheSide",
     title: "Open the focused file to the side",
@@ -622,28 +614,6 @@ export const actions: readonly Action[] = [
     ...onTab(({ group }, { router }) => close(router, [...group.panels])),
   },
 
-  // Layout: Code's toggles and layout menu in the top bar.
-  areaToggle("left", "Show or hide the left area"),
-  areaToggle("bottom", "Show or hide the bottom area"),
-  {
-    id: "layout.save",
-    title: "Save the layout…",
-    group: "Layout",
-    keywords: ["named layout", "arrangement"],
-    shortcuts: everywhere(),
-    available: () => useLayoutCommands.getState().commands !== null,
-    run: () => useLayoutCommands.getState().setSaving(true),
-  },
-  {
-    id: "layout.default",
-    title: "Use the default layout",
-    group: "Layout",
-    keywords: ["reset", "restore", "arrangement"],
-    shortcuts: everywhere(),
-    available: () => useLayoutCommands.getState().commands !== null,
-    run: () => useLayoutCommands.getState().commands?.restore(null),
-  },
-
   // New: what the sidebar's New menu makes, in the Project the person is at, or
   // else their first.
   {
@@ -679,7 +649,7 @@ export const actions: readonly Action[] = [
     run: () => useNew.getState().setAddingProject(true),
   },
 
-  // What a Workspace's Changes panel offers.
+  // What a Workspace's own page offers.
   ...workspaceCommands,
 
   {

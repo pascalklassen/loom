@@ -71,7 +71,7 @@ const atReadme = {
   ...appAt(`/projects/loom/workspaces/${workspace.id}/code?tab=file:README.md&panel=files`),
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
-    queryClient.setQueryData(layoutQueryKey(workspace.id), null);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: workspace.id }), null);
     queryClient.setQueryData(sessionsQuery.queryKey, [chat]);
     seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
   }),
@@ -141,7 +141,7 @@ function contentOf(group: HTMLElement): HTMLElement {
   return content;
 }
 
-/** A row of the Files panel's tree, inside its shadow root. */
+/** A row of Files' tree, inside its shadow root. */
 async function treeRow(canvasElement: HTMLElement, path: string): Promise<HTMLElement> {
   return waitFor(() => {
     const host = canvasElement.querySelector("file-tree-container");
@@ -174,7 +174,7 @@ async function editorReady(group: HTMLElement) {
 }
 
 /**
- * A file dragged from the Files panel onto the right edge of a group opens
+ * A file dragged from Files onto the right edge of a group opens
  * in a new group there. The drag carries Loom's path type.
  */
 export const TreeFileDroppedOnAnEdge = meta.story({

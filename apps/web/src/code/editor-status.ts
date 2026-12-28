@@ -1,5 +1,5 @@
-// What the status bar says about an open file's editor, as Relay's does: the
-// cursor's line and column, the indentation, the encoding and the language.
+// What the status line says about an open file's editor: the cursor's line and
+// column, the indentation and the language.
 // The cursor moves with every key, so this is a keyed store read through
 // useSyncExternalStore: a write to one editor's key wakes only that key's
 // readers. The key is the editor's model path.
@@ -16,8 +16,6 @@ export interface EditorStatus {
   selected: number;
   /** "Spaces: 2" or "Tab size: 4". */
   indentation: string;
-  /** Loom reads and saves every file as UTF-8. */
-  encoding: "UTF-8";
   /** The language's name, as Monaco knows it ("TypeScript"). */
   language: string;
 }
@@ -81,7 +79,6 @@ export function useReportEditorStatus(
         indentation: options.insertSpaces
           ? `Spaces: ${options.indentSize}`
           : `Tab size: ${options.tabSize}`,
-        encoding: "UTF-8",
         language: languageName(model.getLanguageId()),
       });
     };

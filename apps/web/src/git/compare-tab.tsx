@@ -58,15 +58,15 @@ function WorkspaceCompare({ workspace }: { workspace: Workspace }) {
         <div className="flex min-h-0 flex-1">
           <ul
             aria-label={`Files changed against ${base}`}
-            className="w-56 shrink-0 overflow-auto border-r bg-sidebar py-1 text-sidebar-foreground"
+            className="w-56 shrink-0 overflow-auto border-r bg-sidebar py-1.5 text-sidebar-foreground"
           >
             {files.map((file) => (
-              <li key={file.path}>
+              <li key={file.path} className="px-1.5">
                 <button
                   type="button"
                   aria-current={file === shown || undefined}
                   className={cn(
-                    "flex h-row w-full items-center gap-2 px-3 text-left text-row outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                    "flex h-row w-full items-center gap-2 rounded-lg px-2 text-left text-row outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                     file === shown ? "chosen-row" : "hover:bg-accent",
                   )}
                   onClick={() => setChosen(file.path)}

@@ -17,7 +17,7 @@ import { keepTab } from "./tabs.ts";
 
 /** A tab being dragged: its id, as the URL names it (`file:src/app.ts`). */
 export const loomTabType = "application/x-loom-tab";
-/** A file being dragged from the Files panel: its path in the checkout. */
+/** A file being dragged from Files: its path in the checkout. */
 export const loomPathType = "application/x-loom-path";
 /** Lines of a file dragged from its editor: `{path, start, end}` as JSON. */
 export const loomSelectionType = "application/x-loom-selection";
@@ -37,7 +37,7 @@ export function markGroupDrag(event: DragEvent | PointerEvent, group: DockviewGr
   event.dataTransfer.setData(loomGroupType, group.id);
 }
 
-/** Marks a drag of a file from the Files panel with Loom's type: its path in the checkout. */
+/** Marks a drag of a file from Files with Loom's type: its path in the checkout. */
 export function markPathDrag(event: DragEvent, path: string): void {
   if (!event.dataTransfer) return;
   event.dataTransfer.setData(loomPathType, path);

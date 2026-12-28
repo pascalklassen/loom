@@ -1,6 +1,6 @@
 // A file tab: one file of the place's checkout in Monaco. A Workspace's file is
 // edited into a draft and saved into its Worktree (Ctrl S); a Project's main
-// checkout is read-only, and says so. A binary or very large file says why it
+// checkout is read-only, as the top bar says. A binary or very large file says why it
 // isn't shown. A Workspace's tab follows its file on disk: without a draft, new
 // content shows as it lands; with one, a "Changed on disk" bar lets the person
 // keep theirs, take the file on disk, or compare the two. A deleted file's tab
@@ -108,20 +108,12 @@ function OpenFile({
     return <MarkdownDocument checkout={checkout} path={path} text={file.data.content ?? ""} />;
   }
   return (
-    <Framed
-      bar={
-        <Bar icon={<Lock aria-hidden className="size-3.5" />}>
-          Read-only: this is the Project's main checkout. Edit files in a Workspace.
-        </Bar>
-      }
-    >
-      {/* The checkout in the model's path keeps two checkouts' copies of a file apart. */}
-      <FileView
-        path={fileModelPath(checkout, path)}
-        code={file.data.content ?? ""}
-        contextPath={path}
-      />
-    </Framed>
+    // The checkout in the model's path keeps two checkouts' copies of a file apart.
+    <FileView
+      path={fileModelPath(checkout, path)}
+      code={file.data.content ?? ""}
+      contextPath={path}
+    />
   );
 }
 

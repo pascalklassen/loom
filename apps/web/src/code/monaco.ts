@@ -52,7 +52,30 @@ loader.config({ monaco });
  * since Monaco measures glyphs and needs it by name. Half a pixel under the
  * 14 px body, as JetBrains Mono's letters are larger than Inter's.
  */
-export function editorFont() {
+/**
+ * What every editor of Loom has alike: line numbers, but no minimap, folding or
+ * sticky scroll, and no second set of marks beside the scrollbar. On a phone
+ * lines wrap.
+ */
+export function editorLook(wide: boolean) {
+  return {
+    ...editorFont(),
+    minimap: { enabled: false },
+    folding: false,
+    stickyScroll: { enabled: false },
+    overviewRulerLanes: 0,
+    overviewRulerBorder: false,
+    hideCursorInOverviewRuler: true,
+    scrollBeyondLastLine: false,
+    renderLineHighlight: "none",
+    lineNumbersMinChars: wide ? 4 : 3,
+    wordWrap: wide ? "off" : "on",
+    padding: { top: 8, bottom: 8 },
+    automaticLayout: true,
+  } as const;
+}
+
+function editorFont() {
   return {
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--code-font").trim(),
     fontSize: 13.5,

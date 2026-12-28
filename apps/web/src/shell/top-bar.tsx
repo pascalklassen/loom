@@ -6,12 +6,14 @@
 
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
+import { Link, useCanGoBack, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Menu, PanelLeft } from "lucide-react";
 import { createContext, Fragment, use, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { host } from "../host.ts";
+import type { CodeSearch } from "../search.ts";
+import { panelTitle, tabParams } from "../workbench/panel-kinds.ts";
 import { useSteps } from "./trail.ts";
 import { useTitleBarLook } from "./title-bar.ts";
 
@@ -106,9 +108,15 @@ function BackForward() {
   );
 }
 
-/** The way down to the page, each step a link; a phone names the last one only. */
+/**
+ * The way down to the page, each step a link; a phone names the last one only,
+ * and in Code the open file in its place.
+ */
 function Breadcrumb() {
   const steps = useSteps();
+  const { tab, panel }: CodeSearch = useSearch({ strict: false });
+  const open = tab && !panel ? tabParams(tab) : undefined;
+  const phoneTitle = open && panelTitle(open);
   if (steps.length === 0) return null;
   return (
     <nav aria-label="Breadcrumb" className="min-w-0 pl-1">
@@ -125,7 +133,14 @@ function Breadcrumb() {
               <li className={cn("min-w-0 truncate", !last && "max-md:hidden")}>
                 {last ? (
                   <span aria-current="page" title={title} className="text-strong">
-                    {title}
+                    {phoneTitle ? (
+                      <>
+                        <span className="max-md:hidden">{title}</span>
+                        <span className="md:hidden">{phoneTitle}</span>
+                      </>
+                    ) : (
+                      title
+                    )}
                   </span>
                 ) : (
                   <Link

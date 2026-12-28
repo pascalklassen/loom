@@ -1,5 +1,5 @@
 // The things that open as a page and that the person comes back to: a Project,
-// a Workspace, a chat, some code. Each by its step in the trail, as it shows
+// a Workspace, a chat, a Page, some code. Each by its step in the trail, as it shows
 // in a row or on a card: the tree, the Favourites, Home. A later kind of
 // thing is one more case here.
 
@@ -11,7 +11,7 @@ import {
 } from "@loom/contract";
 import { StatusMark } from "@loom/ui/components/status";
 import type { NavigateOptions } from "@tanstack/react-router";
-import { GitPullRequestArrow, MessageCircle, SquareTerminal } from "lucide-react";
+import { FileText, GitPullRequestArrow, MessageCircle, SquareTerminal } from "lucide-react";
 import type { ReactNode } from "react";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { workspaceStatus } from "../workspaces/workspace-summary.ts";
@@ -75,6 +75,20 @@ export function thingOf(key: string, known: Known): Thing | undefined {
             chat.state === "needs-you" || chat.state === "working" ? (
               <StatusMark status={chat.state} />
             ) : null,
+          projectId: holder.id,
+          within: [holder.name, ...(between ? [between.title] : [])],
+        }
+      );
+    }
+    case "page": {
+      const own = known.pages.find((each) => each.id === id)!;
+      const holder = project(own.projectId);
+      const between = workspace(own.workspaceId ?? undefined);
+      return (
+        holder && {
+          key,
+          ...found,
+          icon: <FileText />,
           projectId: holder.id,
           within: [holder.name, ...(between ? [between.title] : [])],
         }

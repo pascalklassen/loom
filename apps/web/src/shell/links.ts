@@ -2,7 +2,7 @@
 // links to one, or goes there, takes it from here; the routes under
 // `src/routes` answer.
 
-import type { Session, Workspace } from "@loom/contract";
+import type { Page, Session, Workspace } from "@loom/contract";
 import type { CodeSearch } from "../search.ts";
 
 /** A Project's main checkout, or one of its Workspaces: where chats and Code belong. */
@@ -66,6 +66,11 @@ export function newChatLink({ projectId, workspaceId }: Checkout) {
         params: { projectId, workspaceId },
       } as const)
     : ({ to: "/projects/$projectId/chats/new", params: { projectId } } as const);
+}
+
+/** A Page, wherever it is: moving it leaves its address alone. */
+export function pageLink({ id }: Pick<Page, "id">) {
+  return { to: "/pages/$pageId", params: { pageId: id } } as const;
 }
 
 /** The files, changes and editors of a checkout, at a tab, a panel or with a chat when one is named. */

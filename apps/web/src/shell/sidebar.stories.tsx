@@ -173,7 +173,7 @@ export const ARowsButtons = meta.story({
     await userEvent.tab();
     await expect(more).toHaveFocus();
     await userEvent.tab();
-    await expect(nav.getByRole("button", { name: "New chat in Rewrite the README" })).toHaveFocus();
+    await expect(nav.getByRole("button", { name: "New in Rewrite the README" })).toHaveFocus();
     // "…" is at the same place in a row that ends in a mark and in one that doesn't.
     const place = (title: string) => {
       nav.getByRole("link", { name: title }).focus();
@@ -181,17 +181,23 @@ export const ARowsButtons = meta.story({
     };
     await expect(place("Explain the live stream")).toBe(place("Tidy the README"));
     await expect(place(chattyWorkspace)).toBe(place("Rename the Chat page"));
-    nav.getByRole("button", { name: "New chat in Rewrite the README" }).focus();
+    nav.getByRole("button", { name: "New in Rewrite the README" }).focus();
   },
 });
 
-/** A Workspace's "+" starts a chat in it at once. */
+/** A Workspace's "+" makes a Page or a chat in it. */
 export const ANewChatFromARow = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
     const nav = await sidebar(canvas);
     nav.getByRole("link", { name: "Rewrite the README" }).focus();
-    await userEvent.click(nav.getByRole("button", { name: "New chat in Rewrite the README" }));
+    await userEvent.click(nav.getByRole("button", { name: "New in Rewrite the README" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "New Page",
+      "New chat",
+    ]);
+    await userEvent.click(menu.getByRole("menuitem", { name: "New chat" }));
     await expect(await canvas.findByRole("heading", { name: "New chat" })).toBeVisible();
     // A new chat has no row yet: its Workspace is the nearest one.
     await expect(nav.getByRole("link", { name: "Rewrite the README" })).toHaveAttribute(
@@ -331,6 +337,7 @@ export const AWorkspacesMenu = meta.story({
       await within(document.body).findByRole("menu", { name: "Rewrite the README actions" }),
     );
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "New Page",
       "New chat",
       `Move up${formatChord("Alt+ArrowUp", detectPlatform())}`,
       `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
@@ -352,7 +359,7 @@ export const AWorkspacesMenu = meta.story({
   },
 });
 
-/** A Project's "+" makes a chat or a Workspace in it; "…" holds that and the rest, removal last. */
+/** A Project's "+" makes a Page, a chat or a Workspace in it; "…" holds that and the rest, removal last. */
 export const AProjectsMenus = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
@@ -364,11 +371,12 @@ export const AProjectsMenus = meta.story({
         .map((item) => item.textContent);
     nav.getByRole("link", { name: "loom-reimagined" }).focus();
     await userEvent.click(nav.getByRole("button", { name: "New in loom-reimagined" }));
-    await expect(await items()).toEqual(["New chat", "New Workspace"]);
+    await expect(await items()).toEqual(["New Page", "New chat", "New Workspace"]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("menu")).toBeNull());
     await userEvent.click(nav.getByRole("button", { name: "loom-reimagined actions" }));
     await expect(await items()).toEqual([
+      "New Page",
       "New chat",
       "New Workspace",
       `Move upIt's at the top.${formatChord("Alt+ArrowUp", detectPlatform())}`,
@@ -394,7 +402,7 @@ export const ANewWorkspaceFromARow = meta.story({
   },
 });
 
-/** New, at the top: a chat or a Workspace in the Project the person is at, or a Project. */
+/** New, at the top: a Page, a chat or a Workspace in the Project the person is at, or a Project. */
 export const TheNewMenu = meta.story({
   ...appAt("/projects/docs"),
   play: async ({ canvas, userEvent }) => {

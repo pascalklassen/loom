@@ -1,0 +1,223 @@
+// Pages for the stories, and a server for them that lives in the story: it puts
+// changes in order and passes them on as Loom's does, for what is written in the
+// story and for what `elsewhere` changes.
+
+import type { LiveEvent, Page, PageChange, PageEdit, PageSnapshot } from "@loom/contract";
+import { emptyPage, pageFormat, readPage, type PageDoc, type PageServer } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
+import { Step, Transform } from "@tiptap/pm/transform";
+
+const minute = 60_000;
+const now = Date.now();
+
+export const pageIds = {
+  plan: "9a000000-0000-4000-8000-000000000001",
+  untitled: "9a000000-0000-4000-8000-000000000002",
+  long: "9a000000-0000-4000-8000-000000000003",
+  workspace: "9a000000-0000-4000-8000-000000000004",
+};
+
+export function samplePage(id: string, title: string, age: number, more: Partial<Page> = {}): Page {
+  return {
+    id,
+    projectId: "loom",
+    workspaceId: null,
+    title,
+    createdAt: now - age * minute,
+    updatedAt: now - age * minute,
+    ...more,
+  };
+}
+
+type Block = NonNullable<PageDoc["content"]>[number];
+const text = (words: string): Pick<Block, "content"> =>
+  words === "" ? {} : { content: [{ type: "text", text: words }] };
+export const line = (words: string): Block => ({ type: "paragraph", ...text(words) });
+export const heading = (level: 1 | 2 | 3, words: string): Block => ({
+  type: "heading",
+  attrs: { level },
+  ...text(words),
+});
+/** Items by their words, each with the lists in it after them. */
+const list = (type: "bulletList" | "orderedList", ...items: [string, ...Block[]][]): Block => ({
+  type,
+  content: items.map(([words, ...inside]) => ({
+    type: "listItem",
+    content: [line(words), ...inside],
+  })),
+});
+export const checklist = (...items: [string, boolean, ...Block[]][]): Block => ({
+  type: "taskList",
+  content: items.map(([words, checked, ...inside]) => ({
+    type: "taskItem",
+    attrs: { checked },
+    content: [line(words), ...inside],
+  })),
+});
+export const docOf = (...content: Block[]): PageDoc => ({ type: "doc", content });
+
+/** Every kind of block so far. */
+export const everyBlock = docOf(
+  line(
+    "Loom opens one page at a time. This one says what the first version of Pages has, and what waits.",
+  ),
+  heading(1, "What a Page holds"),
+  line("A title, and under it any number of blocks. Each sign at the start of a line makes one."),
+  heading(2, "Lists"),
+  list(
+    "bulletList",
+    ["Bullets, for what has no order", list("bulletList", ["One in another, moved in with Tab"])],
+    [
+      "A second one, long enough to run on to the next line so that its words stay clear of the bullet",
+    ],
+  ),
+  list("orderedList", ["Numbers, for what is done in turn"], ["They count by themselves"]),
+  heading(3, "A checklist"),
+  checklist(
+    ["Try it on the phone", true],
+    ["Write with two windows open", false, checklist(["Both in the same paragraph", false])],
+    ["Pull the plug, and see what is left", false],
+  ),
+  line("Everything is kept as it is typed."),
+);
+
+/** The words of a long Page. */
+export const longText = docOf(
+  ...Array.from({ length: 12 }, (_, index) => [
+    heading(1, `Week ${index + 1}`),
+    line(
+      "The beds along the fence came first. Beans need something to climb, so they stand behind the peas, and the row nearest the path is kept for what gets picked every day.",
+    ),
+    line("What was left of the compost went on the squash."),
+  ]).flat(),
+);
+
+/** Every Page's server in a story, by its id; one that isn't there yet is an empty Page's. */
+export class SamplePageServers {
+  readonly #servers = new Map<string, SamplePageServer>();
+
+  put(pageId: string, server: SamplePageServer): SamplePageServer {
+    this.#servers.set(pageId, server);
+    return server;
+  }
+
+  readonly of = (pageId: string): SamplePageServer =>
+    this.#servers.get(pageId) ?? this.put(pageId, new SamplePageServer(""));
+}
+
+/** A server with one Page's text. */
+export class SamplePageServer implements PageServer {
+  #title: string;
+  #doc: Node;
+  readonly #changes: PageChange[] = [];
+  #version = 0;
+  readonly #watching = new Set<(change: PageChange) => void>();
+  /** The next answers to `write`, before it takes any: an error to throw. */
+  readonly refusals: Error[] = [];
+  readonly #format: number;
+
+  constructor(title: string, doc: PageDoc = emptyPage(), format = pageFormat) {
+    this.#title = title;
+    this.#doc = readPage(doc);
+    this.#format = format;
+  }
+
+  /** The text as the server has it, a line for each block. */
+  get text(): string {
+    return this.#doc.textBetween(0, this.#doc.content.size, "\n");
+  }
+
+  get doc(): Node {
+    return this.#doc;
+  }
+
+  get title(): string {
+    return this.#title;
+  }
+
+  /** Someone else types these words at `at`, on another device say; at the text's end unless told. */
+  typeElsewhere(words: string, at = this.#doc.content.size - 1): void {
+    const { steps } = new Transform(this.#doc).insert(at, this.#doc.type.schema.text(words));
+    this.#add("elsewhere", steps);
+  }
+
+  retitleElsewhere(title: string): void {
+    void this.update({ client: "elsewhere", title });
+  }
+
+  async *follow(
+    _resumeFrom: string | undefined,
+    signal: AbortSignal,
+  ): AsyncGenerator<LiveEvent<PageSnapshot, PageChange>> {
+    const waiting: PageChange[] = [];
+    let wake: (() => void) | undefined;
+    const hear = (change: PageChange) => {
+      waiting.push(change);
+      wake?.();
+    };
+    this.#watching.add(hear);
+    signal.addEventListener("abort", () => wake?.());
+    let seq = 0;
+    try {
+      yield {
+        type: "snapshot",
+        stream: "story",
+        seq,
+        data: {
+          changeId: this.#changes.length,
+          title: this.#title,
+          format: this.#format,
+          doc: this.#doc.toJSON() as PageSnapshot["doc"],
+          version: this.#version,
+        },
+      };
+      while (!signal.aborted) {
+        const change = waiting.shift();
+        if (change) yield { type: "delta", stream: "story", seq: (seq += 1), data: change };
+        else await new Promise<void>((resolve) => (wake = resolve));
+      }
+    } finally {
+      this.#watching.delete(hear);
+    }
+  }
+
+  async write({ client, version, steps }: Parameters<PageServer["write"]>[0]) {
+    const refusal = this.refusals.shift();
+    if (refusal) throw refusal;
+    if (version !== this.#version) return { accepted: false };
+    this.#add(
+      client,
+      steps.map((step) => Step.fromJSON(this.#doc.type.schema, step)),
+    );
+    return { accepted: true };
+  }
+
+  async changesSince(version: number) {
+    return this.#changes.filter(({ edit }) => edit.type === "steps" && edit.version >= version);
+  }
+
+  async update({ client, title }: Parameters<PageServer["update"]>[0]) {
+    const before = this.#title;
+    this.#title = title;
+    return { changeId: this.#keep(client, { type: "title", title, before }) };
+  }
+
+  #add(client: string, steps: readonly Step[]): void {
+    for (const step of steps) this.#doc = step.apply(this.#doc).doc!;
+    const version = this.#version;
+    this.#version += steps.length;
+    this.#keep(client, {
+      type: "steps",
+      version,
+      steps: steps.map((step) => step.toJSON() as { stepType: string }),
+    });
+  }
+
+  #keep(client: string, edit: PageEdit): number {
+    const id = this.#changes.length + 1;
+    const change: PageChange = { id, at: Date.now(), by: { kind: "person" }, client, edit };
+    this.#changes.push(change);
+    for (const hear of this.#watching) hear(change);
+    return id;
+  }
+}

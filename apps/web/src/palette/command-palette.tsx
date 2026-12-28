@@ -26,6 +26,7 @@ import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { projectHere } from "../shell/here.ts";
 import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
+import { usePages } from "../pages/pages-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { openTab } from "../workbench/open-tab.ts";
 import { fileTabOf, panelId, panelTitle } from "../workbench/panel-kinds.ts";
@@ -43,6 +44,7 @@ export function CommandPalette() {
   const projects = useProjects() ?? [];
   const sessions = useSessions() ?? [];
   const workspaces = useQuery(workspacesQuery).data ?? [];
+  const pages = usePages() ?? [];
   const keybindings = useSettings()?.keybindings ?? noOverrides;
   const params = useParams({ strict: false }) as { projectId?: string; workspaceId?: string };
   const projectAt = projects.find(({ id }) => id === params.projectId);
@@ -90,7 +92,7 @@ export function CommandPalette() {
         <CommandList>
           <CommandEmpty>Nothing matches.</CommandEmpty>
           <CommandGroup heading="Places">
-            {allPlaces({ projects, sessions, workspaces }).map((place) => (
+            {allPlaces({ projects, sessions, workspaces, pages }).map((place) => (
               <CommandItem
                 key={place.id}
                 value={place.id}

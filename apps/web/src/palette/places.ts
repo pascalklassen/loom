@@ -5,7 +5,9 @@
 import type { NavigateOptions } from "@tanstack/react-router";
 import {
   hasRepository,
+  pageTitle,
   workspaceStateFacts,
+  type Page,
   type Project,
   type Session,
   type Workspace,
@@ -16,6 +18,7 @@ import {
   codeLink,
   homeLink,
   inboxLink,
+  pageLink,
   projectLink,
   projectSettingsLink,
   settingsLink,
@@ -41,6 +44,7 @@ export interface PlaceData {
   projects: readonly Project[];
   sessions: readonly Session[];
   workspaces: readonly Workspace[];
+  pages: readonly Page[];
 }
 
 const none = () => [];
@@ -108,6 +112,20 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
           detail: project.name,
           keywords: ["workspace", ...(workspace.worktree ? [workspace.worktree.branch] : [])],
           link: workspaceLink(workspace),
+        },
+      ];
+    }),
+  "/pages/$pageId": ({ projects, pages }) =>
+    pages.flatMap((page): Place[] => {
+      const project = projects.find((candidate) => candidate.id === page.projectId);
+      if (!project) return [];
+      return [
+        {
+          id: `page:${page.id}`,
+          title: pageTitle(page),
+          detail: project.name,
+          keywords: ["page"],
+          link: pageLink(page),
         },
       ];
     }),

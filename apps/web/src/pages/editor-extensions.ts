@@ -1,0 +1,50 @@
+// What the editor of a Page adds to the kinds of block it shares with the server
+// (`pageBlocks` in @loom/pages): how it draws some of them, and what helps the
+// person write. A block with a view of its own is replaced in `drawn`, by its name.
+
+import { pageBlocks, pageCollab } from "@loom/pages";
+import { Extension, type AnyExtension, type Extensions, type Node } from "@tiptap/core";
+import { ListKeymap } from "@tiptap/extension-list";
+import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import { arrivedTint } from "./arrived-tint.ts";
+
+/**
+ * A checklist's item without Tiptap's hidden copy of its text beside the box.
+ * Tiptap rewrites that copy on every letter, which a phone's keyboard takes for
+ * text of its own, and then puts a suggestion that many letters too far
+ * (issue 25). The box still has its `aria-label`.
+ */
+const withoutHiddenText = (item: AnyExtension): AnyExtension =>
+  (item as Node).extend({
+    addNodeView() {
+      const create = this.parent?.();
+      if (!create) return null;
+      return (props) => {
+        const view = create(props);
+        (view.dom as HTMLElement).querySelector(":scope > label > span")?.remove();
+        return view;
+      };
+    },
+  });
+
+/** By the name of the block. */
+const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
+  taskItem: withoutHiddenText,
+};
+
+/** For a copy of the Page at `version` that the server knows as `client`. */
+export function editorExtensions(version: number, client: string): Extensions {
+  return [
+    ...pageBlocks.map((block) => drawn[block.name]?.(block) ?? block),
+    // Takes back what was typed here alone: steps from elsewhere aren't its own.
+    UndoRedo,
+    ListKeymap,
+    Placeholder.configure({
+      placeholder: ({ editor }) => (editor.isEmpty ? "Write something" : ""),
+    }),
+    Extension.create({
+      name: "sync",
+      addProseMirrorPlugins: () => [pageCollab(version, client), arrivedTint()],
+    }),
+  ];
+}

@@ -10,6 +10,8 @@
 @import "./dockview.css";
 /* The file tree's variables on the tokens. */
 @import "./file-tree.css";
+/* The blocks of a Page's text, which its editor draws. */
+@import "./page.css";
 
 /* The app scans its own sources; the kit's are outside its root. */
 @source "../";

@@ -13,11 +13,12 @@ import { activeFile, saveDraft } from "../files/save-file.ts";
 import { lastChatLink } from "../chats/last-chat.ts";
 import type { createAppRouter } from "../router.ts";
 import { useForward } from "../shell/forward.ts";
-import { checkoutHere, projectHere, workspaceIdHere } from "../shell/here.ts";
+import { checkoutHere, pagePlaceHere, projectHere, workspaceIdHere } from "../shell/here.ts";
 import { newChatLink, settingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
 import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
 import { focusedRowOrder } from "../shell/tree-store.ts";
+import { newPage } from "../pages/pages-query.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
@@ -652,7 +653,20 @@ export const actions: readonly Action[] = [
   },
 
   // New: what the sidebar's New menu makes, in the Project the person is at, or
-  // else their first with a repository.
+  // else their first with a repository. A Page needs none.
+  {
+    id: "page.new",
+    title: "New Page",
+    group: "New",
+    keywords: ["write", "note", "document", "text"],
+    // Alt+N is kept for Note.
+    shortcuts: everywhere(),
+    available: ({ router }) => pagePlaceHere(router) !== null,
+    run: ({ router }) => {
+      const place = pagePlaceHere(router);
+      if (place) void newPage(router, place);
+    },
+  },
   {
     id: "thread.new",
     title: "New chat",

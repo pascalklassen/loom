@@ -99,6 +99,25 @@ export class PageWindow {
     this.sync.typed();
   }
 
+  /** Links a Page at the caret. */
+  link(pageId: string): void {
+    const link = this.state.schema.nodes["pageLink"]!.create({ id: pageId });
+    this.#state = this.state.apply(this.state.tr.replaceSelectionWith(link));
+    this.sync.typed();
+  }
+
+  /** Deletes the first link to a Page. */
+  unlink(pageId: string): void {
+    const places: number[] = [];
+    this.state.doc.descendants((node, at) => {
+      if (node.type.name === "pageLink" && node.attrs["id"] === pageId) places.push(at);
+    });
+    const [at] = places;
+    if (at === undefined) throw new Error("The Page has no such link");
+    this.#state = this.state.apply(this.state.tr.delete(at, at + 1));
+    this.sync.typed();
+  }
+
   /** Deletes the words where they first stand in one stretch of text. */
   erase(words: string): void {
     const places: number[] = [];

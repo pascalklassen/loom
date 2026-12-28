@@ -14,6 +14,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "@tiptap/pm/model";
 import { pageBlocks } from "./blocks.ts";
+import { linkedPage } from "./page-link.ts";
 
 /** A Page's document as it is kept and sent. */
 export type PageDoc = JSONContent & { type: string };
@@ -34,9 +35,12 @@ export const pageSchema: Schema = getSchema(pageBlocks);
 /** The document of a new Page: one empty line. */
 export const emptyPage = (): PageDoc => ({ type: "doc", content: [{ type: "paragraph" }] });
 
-/** What a Page says, a line for each block with text. */
-export function pageText(doc: Node): string {
-  return doc.textBetween(0, doc.content.size, "\n");
+/** What a Page says, a line for each block with text; `nameOf` says what a link to a Page shows. */
+export function pageText(doc: Node, nameOf: (pageId: string) => string): string {
+  return doc.textBetween(0, doc.content.size, "\n", (node) => {
+    const id = linkedPage(node);
+    return id === null ? "" : nameOf(id);
+  });
 }
 
 /** Brings a document from `format` up to the last of `migrations`, or to the format `to`. */

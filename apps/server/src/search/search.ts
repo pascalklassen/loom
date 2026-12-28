@@ -6,6 +6,7 @@ import {
   entriesFound,
   excerptOf,
   findThings,
+  pageTitle,
   passageIn,
   resultsAtOnce,
   searchWords,
@@ -84,6 +85,12 @@ export class Search {
   #pageTexts(pageId: string): string[] {
     const row = this.#db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", pageId);
     const doc = row && readable(row.doc);
-    return doc ? [pageText(doc)] : [];
+    if (!doc) return [];
+    // One deleted for good has no name any more.
+    const nameOf = (id: string) => {
+      const linked = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", id);
+      return linked ? pageTitle(linked) : "";
+    };
+    return [pageText(doc, nameOf)];
   }
 }

@@ -35,6 +35,7 @@ import {
   migratePage,
   pageMigrations,
   pageSchema,
+  pagesLinkedIn,
   readPage,
   stepsBetween,
   type PageDoc,
@@ -71,14 +72,18 @@ interface PageRow {
   version: number;
   created_at: number;
   updated_at: number;
+  /** The ids of the Pages it links to, as JSON. */
+  links_to: string;
   /** The entry of the Trash it went with; null for one that is there with its Project alone. */
   trashed_with: string | null;
 }
 
 type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 
-const listed =
-  "id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at, trashed_with";
+const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
+  WHERE from_page = pages.id) AS links_to`;
+const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
+  trashed_with, ${linkedIds}`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -88,6 +93,7 @@ const fromRow = (row: ListedRow): Page => ({
   position: row.position,
   title: row.title,
   icon: row.icon,
+  linksTo: JSON.parse(row.links_to) as string[],
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -112,6 +118,8 @@ interface Saved {
   change: PageChange;
   /** Whether the history has one Version more with it. */
   startsVersion: boolean;
+  /** Whether it links to other Pages than before. */
+  relinked: boolean;
   /** Other Pages whose place it changed. */
   along: readonly Page[];
 }
@@ -203,6 +211,7 @@ export class Pages {
       id: randomUUID(),
       title,
       icon: null,
+      linksTo: [],
       createdAt: at,
       updatedAt: at,
     };
@@ -441,14 +450,15 @@ export class Pages {
         return saved;
       }, tx),
     );
-    for (const { page, doc, version, change, startsVersion, along } of made) {
+    for (const { page, doc, version, change, startsVersion, relinked, along } of made) {
       const watched = this.#watched.get(page.id);
       if (watched) {
         if (watched.stream.subscriberCount > 0) watched.doc = { version, node: doc };
         watched.stream.publish(change);
       }
       const told = this.#toldAt.get(page.id) ?? 0;
-      if (startsVersion || change.edit.type !== "steps" || page.updatedAt - told >= listEveryMs) {
+      const isLate = page.updatedAt - told >= listEveryMs;
+      if (startsVersion || relinked || change.edit.type !== "steps" || isLate) {
         this.#tellLists(page);
       }
       for (const each of along) this.#tellLists(each);
@@ -481,7 +491,10 @@ export class Pages {
       kept = { type: "icon", icon: edit.icon, before: icon };
       icon = edit.icon;
     }
-    const page: Page = { ...fromRow(row), title, icon, updatedAt: this.#now() };
+    const before = fromRow(row);
+    const linksTo = edit.type === "steps" ? pagesLinkedIn(doc) : before.linksTo;
+    const relinked = linksTo.join() !== before.linksTo.join();
+    const page: Page = { ...before, title, icon, linksTo, updatedAt: this.#now() };
     tx.run(
       "UPDATE pages SET title = ?, icon = ?, doc = ?, version = ?, updated_at = ? WHERE id = ?",
       title,
@@ -492,7 +505,7 @@ export class Pages {
       pageId,
     );
     const after = this.#afterSave(tx, row, page, doc, kept, by, page.updatedAt);
-    return { page, doc, version, ...after, along: [] };
+    return { page, doc, version, ...after, relinked, along: [] };
   }
 
   /** A Page's new place, and that of all in it. What it says stays, so its `updatedAt` does. */
@@ -502,7 +515,7 @@ export class Pages {
     const doc = this.#docOf(row);
     const kept: PageEdit = { type: "moved", to: spotOf(page), before: spotOf(fromRow(row)) };
     const after = this.#afterSave(tx, row, page, doc, kept, by, this.#now());
-    return { page, doc, version: row.version, ...after, along };
+    return { page, doc, version: row.version, ...after, relinked: false, along };
   }
 
   /**
@@ -571,7 +584,7 @@ export class Pages {
   }
 
   #row(pageId: string): PageRow {
-    const row = this.#db.get<PageRow>("SELECT * FROM pages WHERE id = ?", pageId);
+    const row = this.#db.get<PageRow>(`SELECT *, ${linkedIds} FROM pages WHERE id = ?`, pageId);
     if (!row) throw new PageError("not-found", `There's no Page ${pageId}`);
     return row;
   }

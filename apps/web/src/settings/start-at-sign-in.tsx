@@ -1,4 +1,4 @@
-// Settings → "Start Loom when I sign in": only in the desktop app. The system
+// Settings → Devices → "Start Loom when I sign in": only in the desktop app. The system
 // keeps the switch, and the person can change it there too, so it is read
 // again whenever the window comes to the front.
 
@@ -9,7 +9,7 @@ import { host } from "../host.ts";
 
 const queryKey = ["host", "startAtSignIn"];
 
-export function StartAtSignInSection() {
+export function StartAtSignIn() {
   const queryClient = useQueryClient();
   const starts = useQuery({
     queryKey,
@@ -25,7 +25,7 @@ export function StartAtSignInSection() {
   });
   if (starts === undefined || starts === null) return null;
   return (
-    <section className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       <Switch
         className="self-start"
         checked={change.isPending ? change.variables : starts}
@@ -37,6 +37,6 @@ export function StartAtSignInSection() {
         On this computer, Loom then starts in the tray, without a window. If your system has no
         tray, the window opens.
       </p>
-    </section>
+    </div>
   );
 }

@@ -86,8 +86,6 @@ export const settings = z.object({
   worktreeRoot: z.string().min(1).nullable(),
   /** What goes before the slug of a branch Loom makes. */
   branchPrefix: branchPrefixSetting,
-  /** The person has been through the first run's checklist. */
-  firstRunDone: z.boolean(),
   /** The Worktree root Loom excluded from Windows Defender, as it can't always read the list back. */
   defenderExcludedRoot: z.string().nullable(),
   /**
@@ -109,7 +107,6 @@ export const defaultSettings: Settings = {
   workspaceOrder: {},
   worktreeRoot: null,
   branchPrefix: { kind: "git-username" },
-  firstRunDone: false,
   defenderExcludedRoot: null,
   publicOrigins: [],
 };

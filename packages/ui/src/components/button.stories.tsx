@@ -70,8 +70,9 @@ export const Choice = meta.story({
   play: async ({ canvas }) => {
     const picked = canvas.getByRole("button", { name: "Dark", pressed: true });
     const other = canvas.getByRole("button", { name: "Light", pressed: false });
-    const fill = (element: HTMLElement) => getComputedStyle(element).backgroundColor;
-    await expect(fill(picked)).not.toBe(fill(other));
+    await expect(getComputedStyle(picked).backgroundColor).not.toBe(
+      getComputedStyle(other).backgroundColor,
+    );
   },
 });
 

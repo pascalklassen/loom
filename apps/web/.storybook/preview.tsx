@@ -13,8 +13,6 @@ import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { useDrafts } from "../src/files/drafts.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
-import { seedLive } from "../src/live/live-store.ts";
-import { liveUpdatesSource } from "../src/live/ticks.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { useConnection } from "../src/rpc/connection.ts";
 import { lastPlaceKey } from "../src/shell/last-place.ts";
@@ -41,8 +39,6 @@ export default definePreview({
   beforeEach: [
     drawAsItsScreen,
     followLinks,
-    // The Doctor tab's live updates, at a count, so the tab never connects.
-    () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),
     // No story starts on another's Drafts: they are kept in localStorage, which
     // every story file shares, so one left over would show in the next.
     () => {

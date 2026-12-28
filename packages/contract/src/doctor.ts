@@ -1,6 +1,5 @@
 // The Doctor: checks that what Loom needs on this machine is there and working,
-// each with a fix in plain words. The first run shows the same checks as a
-// checklist.
+// each with a fix in plain words.
 
 import { z } from "zod";
 import { defineContract, procedure } from "./procedure.ts";

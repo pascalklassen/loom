@@ -8,8 +8,7 @@ export const useConnection = create<{ open: boolean }>(() => ({ open: true }));
 
 /** Follows a socket that has yet to open, for as long as it lives. */
 export function followConnection(socket: EventTarget): void {
-  const set = (open: boolean) => () => useConnection.setState({ open });
-  set(false)();
-  socket.addEventListener("open", set(true));
-  socket.addEventListener("close", set(false));
+  useConnection.setState({ open: false });
+  socket.addEventListener("open", () => useConnection.setState({ open: true }));
+  socket.addEventListener("close", () => useConnection.setState({ open: false }));
 }

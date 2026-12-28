@@ -38,7 +38,6 @@ import {
   codeLink,
   newChatLink,
   projectLink,
-  settingsLink,
   workspaceLink,
   type Checkout,
 } from "./links.ts";
@@ -91,7 +90,7 @@ export function useTreeNodes(): TreeNode[] | undefined {
       menu: [
         {
           label: "Project settings",
-          run: () => void router.navigate(settingsLink),
+          run: () => void router.navigate(projectLink(project.id)),
           separated: true,
         },
         {

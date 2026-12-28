@@ -72,7 +72,7 @@ export const actionGroups = [
   "Layout",
   "New",
   "Workspaces",
-  "Theme",
+  "Appearance",
 ] as const;
 export type ActionGroup = (typeof actionGroups)[number];
 
@@ -684,25 +684,25 @@ export const actions: readonly Action[] = [
 
   {
     id: "theme.dark",
-    title: "Use the soft dark theme",
-    group: "Theme",
-    keywords: ["appearance", "colour", "color", "night"],
+    title: "Use the dark appearance",
+    group: "Appearance",
+    keywords: ["theme", "colour", "color", "night"],
     shortcuts: everywhere(),
     run: theme("dark"),
   },
   {
     id: "theme.light",
-    title: "Use the light theme",
-    group: "Theme",
-    keywords: ["appearance", "colour", "color", "day"],
+    title: "Use the light appearance",
+    group: "Appearance",
+    keywords: ["theme", "colour", "color", "day"],
     shortcuts: everywhere(),
     run: theme("light"),
   },
   {
     id: "theme.system",
-    title: "Follow the system theme",
-    group: "Theme",
-    keywords: ["appearance", "colour", "color", "auto"],
+    title: "Follow the system's appearance",
+    group: "Appearance",
+    keywords: ["theme", "colour", "color", "auto"],
     shortcuts: everywhere(),
     run: theme("system"),
   },

@@ -151,7 +151,7 @@ export const EveryCommand = meta.story({
       "Layout",
       "New",
       "Workspaces",
-      "Theme",
+      "Appearance",
     ]);
     const platform = detectPlatform();
     const option = (name: string) =>

@@ -1,13 +1,33 @@
 // Settings → Remote access: the `https:` origin Tailscale Serve reaches this
 // Loom at. The server reads it at start, so a change applies the next time Loom
-// starts. The Doctor's "Remote access" check says whether it works.
+// starts. Doctor's "Remote access" check says whether it works.
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { normalizePublicOrigin, publicOriginProblem } from "@loom/contract";
+import { cn } from "@loom/ui/lib/class-names";
 import { useState } from "react";
+import { Section } from "./section.tsx";
+import { useSaveSettings, useSettings } from "./settings-query.ts";
 
-export function PublicOriginField({
+export function RemoteAccessSection() {
+  const settings = useSettings();
+  const save = useSaveSettings();
+  if (!settings) return null;
+  return (
+    // A label, not only aria-labelledby: axe drops a labelling heading scrolled out of a
+    // small panel's view (label-title-only); a label counts wherever it sits.
+    <Section id="remote-access" title={<label htmlFor="public-origin">Remote access</label>}>
+      <PublicOriginField
+        key={`origins ${settings.publicOrigins.join(" ")}`}
+        origins={settings.publicOrigins}
+        onSave={(publicOrigins) => save({ publicOrigins })}
+      />
+    </Section>
+  );
+}
+
+function PublicOriginField({
   origins,
   onSave,
 }: {
@@ -21,12 +41,7 @@ export function PublicOriginField({
   const problem = next === "" ? null : publicOriginProblem(next);
   const unchanged = next === stored;
   return (
-    <section aria-labelledby="public-origin-label" className="flex flex-col gap-2">
-      {/* A label, not only aria-labelledby: axe drops a labelling heading scrolled out of a
-          small panel's view (label-title-only); a label counts wherever it sits. */}
-      <h2 id="public-origin-label" className="text-row font-medium">
-        <label htmlFor="public-origin">Remote access</label>
-      </h2>
+    <div className="flex flex-col gap-2">
       <form
         className="flex items-center gap-2"
         onSubmit={(event) => {
@@ -53,11 +68,14 @@ export function PublicOriginField({
           Save
         </Button>
       </form>
-      <p id="public-origin-note" className="text-2xs text-muted-foreground">
+      <p
+        id="public-origin-note"
+        className={cn("text-2xs", tried && problem ? "text-destructive" : "text-muted-foreground")}
+      >
         {tried && problem
           ? problem
-          : "The address Tailscale Serve gives this computer, for opening Loom on your phone. It applies the next time Loom starts. The Doctor checks it."}
+          : "The address Tailscale Serve gives this computer, for opening Loom on your phone. It applies the next time Loom starts. Doctor, below, checks it."}
       </p>
-    </section>
+    </div>
   );
 }

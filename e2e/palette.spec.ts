@@ -55,8 +55,8 @@ test("every place in the palette opens that place, and survives a reload", async
   for (const option of await section(window, "Places").all()) {
     titles.push(await option.locator("span").first().innerText());
   }
-  // The Inbox, the Project, its code, its Chat, Settings and Doctor.
-  expect(titles).toHaveLength(6);
+  // The Inbox, the Project, its code, its Chat and Settings.
+  expect(titles).toHaveLength(5);
   await window.keyboard.press("Escape");
 
   for (const title of titles) {
@@ -94,7 +94,7 @@ test("chips are spelled for the platform, and shortcuts work anywhere", async ({
   await expect(heading(window, "Settings")).toBeVisible();
 
   await openPalette(window);
-  await window.keyboard.type("soft dark");
+  await window.keyboard.type("dark appearance");
   await window.keyboard.press("Enter");
   await expect(window.locator("html")).toHaveClass(/\bdark\b/);
 });
@@ -113,7 +113,7 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
 
   // The code's panels, tabs, groups, the layout menu and what makes something new are listed.
   await openPalette(window);
-  for (const name of ["Places", "Code", "Groups", "Layout", "New", "Theme"]) {
+  for (const name of ["Places", "Code", "Groups", "Layout", "New", "Appearance"]) {
     await expect(section(window, name).first()).toBeVisible();
   }
   // Files show once the person types.

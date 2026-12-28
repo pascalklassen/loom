@@ -46,7 +46,7 @@ export const sampleProjects = [
   },
 ];
 
-/** A machine where everything Loom needs is there: what the first run's checklist shows. */
+/** A machine where everything Loom needs is there. */
 export const sampleDoctorReport: DoctorReport = {
   ranAt: 0,
   checks: [
@@ -60,6 +60,16 @@ export const sampleDoctorReport: DoctorReport = {
     check("remote-access", "Remote access", "skip", "Off"),
   ],
 };
+
+/** The same machine, with these checks failing instead. */
+export function doctorReportWith(...failures: DoctorCheck[]): DoctorReport {
+  return {
+    ...sampleDoctorReport,
+    checks: sampleDoctorReport.checks.map(
+      (each) => failures.find(({ id }) => id === each.id) ?? each,
+    ),
+  };
+}
 
 function check(
   id: DoctorCheck["id"],
@@ -118,11 +128,6 @@ export function storyQueryClient(): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
     mutationCache: new StoryMutationCache(),
-  });
-  queryClient.setQueryData(orpc.system.health.queryKey(), {
-    status: "ok",
-    contractVersion: 0,
-    uptimeMs: 0,
   });
   queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);
   queryClient.setQueryData(projectsQuery.queryKey, sampleProjects);

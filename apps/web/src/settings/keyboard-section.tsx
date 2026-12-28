@@ -1,6 +1,6 @@
-// Lists every action with its shortcut, and lets the person record a new one
-// or go back to the default. Saved as the `keybindings` setting, so the change
-// reaches every client.
+// Settings → Keyboard: every action with its shortcut. The person can record a
+// new one or go back to the default. Saved as the `keybindings` setting, so the
+// change reaches every client.
 
 import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
@@ -14,10 +14,26 @@ import {
   type Keybindings,
 } from "../keyboard/keyboard-router.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
+import { Section } from "./section.tsx";
+import { useSaveSettings, useSettings } from "./settings-query.ts";
 
 const platform = detectPlatform();
 
-export function KeybindingsEditor({
+export function KeyboardSection() {
+  const settings = useSettings();
+  const save = useSaveSettings();
+  if (!settings) return null;
+  return (
+    <Section id="keyboard" title="Keyboard">
+      <KeybindingsEditor
+        overrides={settings.keybindings}
+        onChange={(keybindings) => save({ keybindings })}
+      />
+    </Section>
+  );
+}
+
+function KeybindingsEditor({
   overrides,
   onChange,
 }: {

@@ -201,6 +201,12 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - The top bar holds the sidebar's button, Back, Forward and the way to the
   place, whose last step is the place itself. A page's own actions go at its
   end, through `TopBarEnd`. A page has no second bar.
+- A connection lost for three seconds shows in the top bar until it is back:
+  before the page's own actions, or hanging below the bar where that is
+  narrow, so nothing moves. Nothing else says how the server is.
+- What Loom can't work without, such as Claude Code, shows over the page Loom
+  opens on, with its fix, only while it is missing. The rest of what Doctor
+  checks is in Settings.
 - A page starts with one `h1`, its name. `Page` (`apps/web/src/shell/page.tsx`)
   gives it the column and the title.
 - On Windows the top bar is the window's title bar: it drags the window, its
@@ -233,7 +239,7 @@ the row's own "…" and "+".
 - Put a `*.stories.tsx` beside the component, with a story for each state it
   can reach: the stories its ticket lists, and any state you find besides.
 - Run `pnpm exec vitest --project "storybook*" run <file>`: it renders each
-  story in light and soft dark, runs its play function, and fails on any axe
+  story in light and dark, runs its play function, and fails on any axe
   violation, colour contrast included.
 - Run `pnpm stories:shot <component id> --theme both` and look at both PNGs.
   `pnpm stories:shot --list` prints the ids; `--viewport 390x844` is a phone.

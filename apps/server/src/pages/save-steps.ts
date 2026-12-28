@@ -6,6 +6,7 @@
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
 import type { WriteTransaction } from "../db/database.ts";
+import { authorColumns } from "./author-columns.ts";
 
 /** A Page just saved, and the change that made it so. */
 export interface SavedPage {
@@ -21,13 +22,14 @@ export type SaveStep = (tx: WriteTransaction, saved: SavedPage) => void;
 
 /** Keeps the change, with who made it and when. */
 const keepChange: SaveStep = (tx, { page, format, change: { at, by, client, edit } }) => {
+  const { author, author_id } = authorColumns(by);
   tx.run(
     `INSERT INTO page_changes (page_id, at, author, author_id, client, edit, format, version)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     page.id,
     at,
-    by.kind,
-    by.kind === "person" ? (by.deviceId ?? null) : by.kind === "session" ? by.sessionId : null,
+    author,
+    author_id,
     client,
     JSON.stringify(edit),
     format,

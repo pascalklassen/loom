@@ -267,6 +267,13 @@ export function createRouter({
       update: base.page.update.handler(({ input, context }) =>
         pages.retitle(input.pageId, input.title, personOf(context, input.client)),
       ),
+      versions: base.page.versions.handler(({ input }) => pages.versions(input.pageId)),
+      version: base.page.version.handler(({ input }) =>
+        pages.version(input.pageId, input.versionId),
+      ),
+      restore: base.page.restore.handler(({ input, context }) =>
+        pages.restore(input.pageId, input.versionId, personOf(context)),
+      ),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

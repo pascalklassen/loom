@@ -9,12 +9,13 @@ import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
   workspaceStateFacts,
+  type OpenedVersion,
   type Page,
-  type PageAuthor,
   type PageChange,
   type PageEdit,
   type PagePlace,
   type PageSnapshot,
+  type PageVersion,
   type Workspace,
 } from "@loom/contract";
 import {
@@ -24,13 +25,16 @@ import {
   pageMigrations,
   pageSchema,
   readPage,
+  stepsBetween,
   type PageDoc,
   type PageMigration,
 } from "@loom/pages";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import { LiveStream } from "../live-stream.ts";
+import { changeFrom, type ChangeRow } from "./change-row.ts";
 import { PageError } from "./page-error.ts";
+import { PageHistory, type MadeBy } from "./page-history.ts";
 import { saveSteps } from "./save-steps.ts";
 
 export interface PagesOptions {
@@ -54,16 +58,6 @@ interface PageRow {
   updated_at: number;
 }
 
-interface ChangeRow {
-  id: number;
-  at: number;
-  author: PageAuthor["kind"];
-  author_id: string | null;
-  client: string | null;
-  edit: string;
-  version: number | null;
-}
-
 const listed = "id, project_id, workspace_id, title, created_at, updated_at";
 
 const fromRow = (row: Omit<PageRow, "doc" | "format" | "version">): Page => ({
@@ -75,29 +69,23 @@ const fromRow = (row: Omit<PageRow, "doc" | "format" | "version">): Page => ({
   updatedAt: row.updated_at,
 });
 
-const authorOf = ({ author, author_id: id }: ChangeRow): PageAuthor =>
-  author === "person"
-    ? { kind: "person", ...(id === null ? {} : { deviceId: id }) }
-    : author === "session"
-      ? { kind: "session", sessionId: id! }
-      : { kind: "loom" };
-
-const changeFrom = (row: ChangeRow): PageChange => ({
-  id: row.id,
-  at: row.at,
-  by: authorOf(row),
-  client: row.client,
-  edit: JSON.parse(row.edit) as PageEdit,
-});
-
 /** Who hands a change in, and from which open copy. */
-export interface ChangedBy {
-  by: PageAuthor;
+export interface ChangedBy extends MadeBy {
   client: string | null;
 }
 
 /** What to change: the text by steps on its newest version, or what is beside it. */
 type Edit = { type: "steps"; steps: readonly Step[] } | { type: "title"; title: string };
+
+/** A change as it was saved, and what the Page is after it. */
+interface Saved {
+  page: Page;
+  doc: Node;
+  version: number;
+  change: PageChange;
+  /** Whether the history has one Version more with it. */
+  startsVersion: boolean;
+}
 
 /** Makes one change inside the transaction of `#change`. */
 type Changing = (pageId: string, edit: Edit, by: ChangedBy) => PageChange;
@@ -118,6 +106,7 @@ export class Pages {
   readonly #workspace: PagesOptions["workspace"];
   readonly #now: () => number;
   readonly #format: number;
+  readonly #history: PageHistory;
   readonly #watched = new Map<string, Watched>();
   /** When each Page last changed, as the lists were told. */
   readonly #toldAt = new Map<string, number>();
@@ -129,8 +118,11 @@ export class Pages {
     this.#now = options.now;
     const migrations = options.migrations ?? pageMigrations;
     this.#format = formatAfter(migrations);
+    this.#history = new PageHistory(this.#db, migrations);
     this.live = new LiveList(() => this.list());
-    if (!this.#db.readOnly) this.#migrate(migrations);
+    if (this.#db.readOnly) return;
+    this.#migrate(migrations);
+    this.#history.keepFormat();
   }
 
   /** Every Page without its text, the oldest first. */
@@ -159,7 +151,8 @@ export class Pages {
         at,
         at,
       );
-      this.#afterSave(tx, page, readPage(doc), { type: "made" }, by);
+      const made = { type: "made", content: { title: page.title, doc } } as const;
+      this.#afterSave(tx, null, page, readPage(doc), made, by);
     });
     this.#tellLists(page);
     return page;
@@ -213,6 +206,44 @@ export class Pages {
     }));
   }
 
+  /** A Page's Versions, the newest first: that one is the Page as it is now. */
+  versions(pageId: string): PageVersion[] {
+    this.#row(pageId);
+    return this.#history.versions(pageId);
+  }
+
+  /** What a Version says, and the one before it. */
+  version(pageId: string, versionId: number): OpenedVersion {
+    return this.#history.open(this.#readableRow(pageId), versionId);
+  }
+
+  /**
+   * The single changes a Version is made of, on what the Page said before them;
+   * null once they aren't kept any more. Undo starts from here.
+   */
+  changesOf(pageId: string, versionId: number) {
+    return this.#history.changesOf(this.#readableRow(pageId), versionId);
+  }
+
+  /** Makes the Page say what a Version said, as a new Version, by the smallest changes. */
+  restore(pageId: string, versionId: number, by: ChangedBy): { restored: boolean } {
+    return this.#change((change) => {
+      const row = this.#readableRow(pageId);
+      const { at, content } = this.#history.open(row, versionId);
+      const steps = stepsBetween(this.#docOf(row), readPage(content.doc));
+      const made: ChangedBy = { ...by, turn: randomUUID(), reason: { type: "restored", at } };
+      if (steps.length > 0) change(pageId, { type: "steps", steps }, made);
+      const retitled = content.title !== row.title;
+      if (retitled) change(pageId, { type: "title", title: content.title }, made);
+      return { restored: retitled || steps.length > 0 };
+    });
+  }
+
+  /** Lets go of what the history no longer keeps. */
+  thinOutHistory(): void {
+    if (!this.#db.readOnly) this.#history.thinOut(this.#now());
+  }
+
   /** The changes to the text since `version`, or null when they aren't all kept. */
   changesSince(pageId: string, version: number): PageChange[] | null {
     const { version: newest } = this.#row(pageId);
@@ -236,29 +267,29 @@ export class Pages {
    * several, or none. Whoever watches hears of them afterwards.
    */
   #change<T>(work: (change: Changing) => T): T {
-    const made: { page: Page; doc: Node; version: number; change: PageChange }[] = [];
+    const made: Saved[] = [];
     const result = this.#db.write((tx) =>
       work((pageId, edit, by) => {
-        const { change, ...saved } = this.#save(tx, pageId, edit, by);
-        made.push({ change, ...saved });
-        return change;
+        const saved = this.#save(tx, pageId, edit, by);
+        made.push(saved);
+        return saved.change;
       }),
     );
-    for (const { page, doc, version, change } of made) {
+    for (const { page, doc, version, change, startsVersion } of made) {
       const watched = this.#watched.get(page.id);
       if (watched) {
         if (watched.stream.subscriberCount > 0) watched.doc = { version, node: doc };
         watched.stream.publish(change);
       }
       const told = this.#toldAt.get(page.id) ?? 0;
-      if (change.edit.type !== "steps" || page.updatedAt - told >= listEveryMs) {
+      if (startsVersion || change.edit.type !== "steps" || page.updatedAt - told >= listEveryMs) {
         this.#tellLists(page);
       }
     }
     return result;
   }
 
-  #save(tx: WriteTransaction, pageId: string, edit: Edit, by: ChangedBy) {
+  #save(tx: WriteTransaction, pageId: string, edit: Edit, by: ChangedBy): Saved {
     const row = this.#row(pageId);
     let doc = this.#docOf(row);
     let { version, title } = row;
@@ -284,28 +315,30 @@ export class Pages {
       page.updatedAt,
       pageId,
     );
-    return { page, doc, version, change: this.#afterSave(tx, page, doc, kept, by) };
+    return { page, doc, version, ...this.#afterSave(tx, row, page, doc, kept, by) };
   }
 
-  /** What follows from every save, in its transaction. Answers with the change as it is kept. */
+  /**
+   * What follows from every save, in its transaction; `before` is the Page as it
+   * was, or null for a new one. Answers with the change as it is kept.
+   */
   #afterSave(
     tx: WriteTransaction,
+    before: PageRow | null,
     page: Page,
     doc: Node,
     edit: PageEdit,
-    by: ChangedBy,
-  ): PageChange {
-    const change = { at: page.updatedAt, ...by, edit };
+    { by, client, turn, reason }: ChangedBy,
+  ): Pick<Saved, "change" | "startsVersion"> {
+    const change = { at: page.updatedAt, by, client, edit };
     for (const step of saveSteps) step(tx, { page, doc, format: this.#format, change });
-    return { id: this.#newestChange(page.id), ...change };
-  }
-
-  #newestChange(pageId: string): number {
-    const row = this.#db.get<{ id: number | null }>(
-      "SELECT max(id) AS id FROM page_changes WHERE page_id = ?",
-      pageId,
-    );
-    return row?.id ?? 0;
+    const startsVersion = this.#history.took(tx, page.id, before, {
+      by,
+      at: change.at,
+      ...(turn === undefined ? {} : { turn }),
+      ...(reason === undefined ? {} : { reason }),
+    });
+    return { change: { id: this.#history.newestChange(page.id), ...change }, startsVersion };
   }
 
   #tellLists(page: Page): void {
@@ -316,6 +349,13 @@ export class Pages {
   #row(pageId: string): PageRow {
     const row = this.#db.get<PageRow>("SELECT * FROM pages WHERE id = ?", pageId);
     if (!row) throw new PageError("not-found", `There's no Page ${pageId}`);
+    return row;
+  }
+
+  /** The same, once it is sure that this build can read it. */
+  #readableRow(pageId: string): PageRow {
+    const row = this.#row(pageId);
+    if (row.format !== this.#format) throw fromNewerLoom();
     return row;
   }
 
@@ -334,7 +374,7 @@ export class Pages {
   #snapshot(pageId: string): PageSnapshot {
     const { title, format, doc, version } = this.#row(pageId);
     return {
-      changeId: this.#newestChange(pageId),
+      changeId: this.#history.newestChange(pageId),
       title,
       format,
       doc: JSON.parse(doc) as PageDoc,
@@ -360,17 +400,22 @@ export class Pages {
    * Brings Pages kept in an older format up to this build's, before anything
    * reads one. No steps lead from the old document to the new one, so the
    * version moves on by one that is none: a copy opened before is taken anew.
+   * The single changes are carried along, for Undo.
    */
   #migrate(migrations: readonly PageMigration[]): void {
     const older = this.#db.all<PageRow>("SELECT * FROM pages WHERE format < ?", this.#format);
     if (older.length === 0) return;
     this.#db.write((tx) => {
-      for (const { id, doc, format } of older) {
+      for (const row of older) {
+        const doc = migratePage(JSON.parse(row.doc) as PageDoc, row.format, migrations);
+        const version = row.version + 1;
+        this.#history.carryAlong(tx, row, doc, version);
         tx.run(
-          "UPDATE pages SET doc = ?, format = ?, version = version + 1 WHERE id = ?",
-          JSON.stringify(migratePage(JSON.parse(doc) as PageDoc, format, migrations)),
+          "UPDATE pages SET doc = ?, format = ?, version = ? WHERE id = ?",
+          JSON.stringify(doc),
           this.#format,
-          id,
+          version,
+          row.id,
         );
       }
     });

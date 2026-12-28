@@ -186,21 +186,6 @@ export async function signedIn(page: Page): Promise<void> {
   await topBar(page).waitFor();
 }
 
-/** Opens Doctor, whose live updates show a test stream from the server. */
-export async function openTicks(page: Page): Promise<void> {
-  // Wait for the first load, so its own navigation can't follow this one.
-  await sidebar(page);
-  await page.goto(new URL("/doctor", page.url()).href);
-  await page.getByRole("region", { name: "Live updates" }).waitFor();
-}
-
-/** The tick count on the page, once one is shown. */
-export async function tickCount(page: Page): Promise<number> {
-  const output = page.getByTestId("tick-count");
-  await output.filter({ hasText: /^\d+$/ }).waitFor();
-  return Number(await output.textContent());
-}
-
 /** The pid of the server's utilityProcess. */
 export async function serverPid(app: ElectronApplication): Promise<number> {
   const pid = await app.evaluate(
@@ -239,6 +224,18 @@ export const topBar = (page: Page): Locator => page.getByRole("banner");
 export function treeRow(nav: Locator, name: string): Locator {
   return nav.getByRole("list", { name: "Projects" }).getByRole("link", { name, exact: true });
 }
+
+/** Picks one of a tree row's "…" menu: "Move up", "Remove Project". */
+export async function pickInRow(page: Page, name: string, item: string): Promise<void> {
+  const nav = await sidebar(page);
+  await treeRow(nav, name).hover();
+  await nav.getByRole("button", { name: `${name} actions`, exact: true }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+/** The choices of Settings' Appearance: "System", "Light" and "Dark". */
+export const appearance = (page: Page, name: string): Locator =>
+  page.getByRole("group", { name: "Appearance" }).getByRole("button", { name });
 
 /** Opens Settings from the sidebar. */
 export async function openSettings(page: Page): Promise<void> {

@@ -15,7 +15,6 @@ import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {
   chatLink,
   codeLink,
-  doctorLink,
   inboxLink,
   newChatLink,
   projectLink,
@@ -31,7 +30,6 @@ import {
 export const step = {
   inbox: "inbox",
   settings: "settings",
-  doctor: "doctor",
   project: (id: string) => `project:${id}`,
   workspace: (id: string) => `workspace:${id}`,
   chat: (id: string) => `chat:${id}`,
@@ -59,7 +57,6 @@ const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) |
   "/": () => [],
   "/inbox": () => [step.inbox],
   "/settings": () => [step.settings],
-  "/doctor": () => [step.settings, step.doctor],
   "/projects/$projectId": inProject,
   "/projects/$projectId/code": ({ projectId }) => [
     step.project(projectId),
@@ -87,6 +84,7 @@ const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) |
     step.chat(params.chatId),
   ],
   // Addresses from before.
+  "/doctor": null,
   "/needs-you": null,
   "/projects": null,
   "/projects/$projectId/workspaces/$workspaceId/changes": null,
@@ -125,7 +123,6 @@ interface Known {
 function stepOf(key: string, known: Known): Omit<Step, "key"> | undefined {
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
   if (key === step.settings) return { title: "Settings", link: settingsLink };
-  if (key === step.doctor) return { title: "Doctor", link: doctorLink };
   const kind = key.slice(0, key.indexOf(":"));
   const id = key.slice(kind.length + 1);
   const project = known.projects.find((each) => each.id === id);

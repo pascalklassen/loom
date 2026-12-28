@@ -26,7 +26,8 @@ export function currentAddress(place: OldPlace, search: OldSearch): string | nul
   const { tab, thread, panel } = search;
   // These showed over any place.
   if (panel === "inbox") return "/inbox";
-  if (tab === "settings" || tab === "doctor") return `/${tab}`;
+  if (tab === "settings") return "/settings";
+  if (tab === "doctor") return "/settings#doctor";
 
   const here = placeAddress(place);
   if (here === "/") return tab || thread || panel ? "/" : null;

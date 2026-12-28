@@ -8,6 +8,7 @@ import { Toaster } from "@loom/ui/components/sonner";
 import { useLocation } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { CommandPalette } from "../palette/command-palette.tsx";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
@@ -44,6 +45,7 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar sidebarShown={docked} toggleSidebar={toggleSidebar} setEnd={setEnd} />
+        <SomethingMissing />
         <TopBarEndContext value={end}>
           <main className="min-h-0 flex-1 overflow-auto">{children}</main>
         </TopBarEndContext>

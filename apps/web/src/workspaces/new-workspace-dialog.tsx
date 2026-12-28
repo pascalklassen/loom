@@ -454,7 +454,7 @@ function PickedRow({ picked, onClear }: { picked: Picked | null; onClear: () => 
     <div className="flex flex-col gap-1">
       <span className="text-muted-foreground">From</span>
       {/* A chip, on the fill the composer's context chips have too. */}
-      <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-muted pl-2 text-foreground">
+      <span className="inline-flex max-w-full items-center gap-1.5 self-start rounded-md bg-chip pl-2 text-foreground">
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <span className={cn("truncate", picked.kind === "branch" && "font-mono")}>{label}</span>
         <Button

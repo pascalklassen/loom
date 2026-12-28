@@ -98,6 +98,7 @@ function textPairs(theme: Map<string, string>): Pair[] {
   // secondary text would miss AA on its fill.
   const onRows = rowSurfaces.flatMap((surface) => [
     ...surfaceText.map((text) => onRow(text, "accent", surface)),
+    onRow("foreground", "chip", surface),
     ...surfaceText
       .filter((text) => text !== "muted-foreground")
       .map((text) => onRow(text, "chosen", surface)),
@@ -126,6 +127,13 @@ describe.each(Object.entries(values))("%s theme", (name, theme) => {
   test.each(edges)("--%s stands out from --%s", (edge, under) => {
     const ratio = contrastRatio(linearSrgbOf(theme.get(edge)!), linearSrgbOf(theme.get(under)!));
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(2);
+  });
+
+  // As much as `muted` does from the page, where the fills look the same.
+  test.each(rowSurfaces)("a chip stands out from --%s", (surface) => {
+    const under = linearSrgbOf(theme.get(surface)!);
+    const ratio = contrastRatio(over(theme.get("chip")!, under), under);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.12);
   });
 
   test.each(Object.entries(mirroredTokens))("syntax %s mirrors --%s", (key, token) => {

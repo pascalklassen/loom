@@ -1,6 +1,6 @@
-// Lists every action with its shortcut, and lets the person record a new one
-// or go back to the default. Saved as the `keybindings` setting, so the change
-// reaches every client.
+// Settings → Keyboard: every action with its shortcut. The person can record a
+// new one or go back to the default. Saved as the `keybindings` setting, so the
+// change reaches every client.
 
 import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
@@ -14,10 +14,26 @@ import {
   type Keybindings,
 } from "../keyboard/keyboard-router.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
+import { Section } from "./section.tsx";
+import { useSaveSettings, useSettings } from "./settings-query.ts";
 
 const platform = detectPlatform();
 
-export function KeybindingsEditor({
+export function KeyboardSection() {
+  const settings = useSettings();
+  const save = useSaveSettings();
+  if (!settings) return null;
+  return (
+    <Section id="keyboard" title="Keyboard">
+      <KeybindingsEditor
+        overrides={settings.keybindings}
+        onChange={(keybindings) => save({ keybindings })}
+      />
+    </Section>
+  );
+}
+
+function KeybindingsEditor({
   overrides,
   onChange,
 }: {
@@ -61,7 +77,7 @@ export function KeybindingsEditor({
         const chords = chordsFor(action, platform, overrides);
         const isRecording = recording === action.id;
         return (
-          <li key={action.id} className="flex flex-col gap-1 px-4 py-2">
+          <li key={action.id} className="flex flex-col gap-1 px-4 py-2 touch:py-0.5">
             <div className="flex items-center gap-3">
               <span className="flex-1 text-row">{action.title}</span>
               <span className="flex gap-1" data-testid={`shortcut-${action.id}`}>

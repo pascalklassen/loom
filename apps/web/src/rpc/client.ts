@@ -7,6 +7,7 @@ import { RPCLink as WebSocketLink } from "@orpc/client/websocket";
 import { getEventIteratorSchemaDetails, type ContractRouterClient } from "@orpc/contract";
 import { createTanstackQueryUtils } from "@orpc/tanstack-query";
 import { contract, type Contract } from "@loom/contract";
+import { followConnection } from "./connection.ts";
 import { ReconnectingSocket } from "./reconnecting-socket.ts";
 
 const httpLink = new HttpLink({ url: new URL("/rpc", location.href).href });
@@ -20,6 +21,7 @@ function subscriptionLink(): WebSocketLink<object> {
     socketTarget = new ReconnectingSocket(
       `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`,
     );
+    followConnection(socketTarget);
     webSocketLink = new WebSocketLink({ websocket: socketTarget });
   }
   return webSocketLink;

@@ -24,7 +24,6 @@ import { act, Profiler, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 import { projectsQuery } from "../projects/projects-query.ts";
-import { orpc } from "../rpc/client.ts";
 import { settingsQuery } from "../settings/settings-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { sessionsQuery } from "./sessions-query.ts";
@@ -128,11 +127,6 @@ test("streaming deltas re-render the streaming row, not the composer or the side
   queryClient.setQueryData(sessionsQuery.queryKey, [session]);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
   queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);
-  queryClient.setQueryData(orpc.system.health.queryKey(), {
-    status: "ok",
-    contractVersion: 0,
-    uptimeMs: 0,
-  });
 
   const rootRoute = createRootRoute({
     component: () => (

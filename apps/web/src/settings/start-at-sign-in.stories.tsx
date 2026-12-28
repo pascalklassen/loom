@@ -2,7 +2,7 @@ import { Toaster } from "@loom/ui/components/sonner";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "../../.storybook/preview";
 import { host } from "../host.ts";
-import { StartAtSignInSection } from "./start-at-sign-in-section.tsx";
+import { StartAtSignIn } from "./start-at-sign-in.tsx";
 
 /** The page in the desktop window, whose system has the switch at `on`. */
 function inDesktopApp(on: boolean | null, set = async (next: boolean) => next) {
@@ -18,7 +18,7 @@ function inDesktopApp(on: boolean | null, set = async (next: boolean) => next) {
   };
 }
 
-const meta = preview.meta({ component: StartAtSignInSection });
+const meta = preview.meta({ component: StartAtSignIn });
 
 const name = "Start Loom when I sign in";
 
@@ -48,7 +48,7 @@ export const TurnedOn = meta.story({
 export const Refused = meta.story({
   render: () => (
     <>
-      <StartAtSignInSection />
+      <StartAtSignIn />
       <Toaster />
     </>
   ),

@@ -139,7 +139,7 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
     "false",
   );
 
-  for (const theme of ["Use the light theme", "Use the soft dark theme"]) {
+  for (const theme of ["Use the light appearance", "Use the dark appearance"]) {
     await runFromPalette(window, theme);
     // Polled: Monaco repaints a moment after the theme changes.
     await expect.poll(async () => sameColours(await coloursBySurface(window))).toBe("same");

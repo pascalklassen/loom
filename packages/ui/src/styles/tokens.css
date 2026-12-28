@@ -22,7 +22,7 @@
   --strong: #1f1e1c;
   --muted-foreground: #6b6a66;
 
-  /* The fill of what is set on the page: the person's message, chips, callouts. */
+  /* The fill of what is set on the page: the person's message, callouts. */
   --muted: #f1f0ee;
   --card: var(--muted);
   --card-foreground: var(--foreground);
@@ -51,6 +51,9 @@
   --chosen: rgb(55 53 47 / 9%);
   --chosen-foreground: var(--strong);
 
+  /* A chip. Translucent, so it shows on what floats too; on the page it looks as `muted` does. */
+  --chip: rgb(55 53 47 / 7%);
+
   --border: #ecebe8;
   --input: #bdbbb5;
   /* Links and focus, and nothing else. */
@@ -70,7 +73,7 @@
   /* Git's modified and added. */
   --modified: var(--needs-you-foreground);
   --added: var(--ready-foreground);
-  /* Healthy: the server answering, a check that passed. */
+  /* Healthy: a check that passed. */
   --ok: var(--ready-foreground);
 
   /* A changed line in a diff: its fill, and the edge at its start. */
@@ -126,6 +129,8 @@
 
   --accent: rgb(255 255 255 / 5%);
   --chosen: rgb(255 255 255 / 9%);
+
+  --chip: rgb(255 255 255 / 6%);
 
   --border: #2e2e2d;
   --input: #6a6966;

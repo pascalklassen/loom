@@ -1,7 +1,7 @@
 // The status bar (Relay): on the left the checkout's branch, how many files
 // its Workspace changed and how its latest Check went; on the right the open
-// file's editor (where the cursor is, the indentation, the encoding and the
-// language) and the server's health.
+// file's editor: where the cursor is, the indentation, the encoding and the
+// language.
 
 import type { CommandRun } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
@@ -13,7 +13,6 @@ import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { editsFile, tabParams } from "./panel-kinds.ts";
 import { useActiveTab, type WorkbenchPlace } from "./place.ts";
-import { ServerStatus } from "../doctor/server-status.tsx";
 
 export function StatusBar({ place }: { place: WorkbenchPlace }) {
   const branch = useBranch(place);
@@ -30,10 +29,7 @@ export function StatusBar({ place }: { place: WorkbenchPlace }) {
         </span>
       )}
       {place.workspaceId && <WorkspaceStatus workspaceId={place.workspaceId} />}
-      <span className="ml-auto flex items-center gap-4">
-        <EditorStatusItems place={place} />
-        <ServerStatus />
-      </span>
+      <EditorStatusItems place={place} />
     </footer>
   );
 }
@@ -104,7 +100,7 @@ function EditorStatusItems({ place }: { place: WorkbenchPlace }) {
   const status = useEditorStatus(key);
   if (!status) return null;
   return (
-    <span className="flex items-center gap-4" data-testid="editor-status">
+    <span className="ml-auto flex items-center gap-4" data-testid="editor-status">
       <span>
         Ln {status.line}, Col {status.column}
         {status.selected > 0 && ` (${status.selected} selected)`}

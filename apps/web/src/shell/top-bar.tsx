@@ -1,17 +1,19 @@
 // The top bar over the page: the sidebar's toggle, Back and Forward, the way
 // down to where the person is, and at its end what the page itself puts there
-// (`TopBarEnd`). In the desktop window on Windows it is also the title bar: it
+// (`TopBarEnd`). It also says when the connection to the server is lost. In the desktop window on Windows it is also the title bar: it
 // moves the window, opens its menu, and the window's own buttons sit over its
 // right end (data-title-bar in globals.css, and title-bar.ts).
 
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Menu, PanelLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight, CloudOff, Menu, PanelLeft } from "lucide-react";
 import { createContext, Fragment, use, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { host } from "../host.ts";
+import { useConnection } from "../rpc/connection.ts";
+import { useAfter } from "../use-after.ts";
 import { useSteps } from "./trail.ts";
 import { useTitleBarLook } from "./title-bar.ts";
 
@@ -40,14 +42,43 @@ export function TopBar({
     <header
       ref={bar}
       data-title-bar
-      className="flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground"
+      className="@container/bar relative flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground"
     >
       {host.titleBar && <AppMenuButton showAppMenu={host.titleBar.showAppMenu} />}
       <SidebarToggle shown={sidebarShown} toggle={toggleSidebar} />
       <BackForward />
       <Breadcrumb />
-      <div ref={setEnd} className="ml-auto flex shrink-0 items-center gap-1" />
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <LostConnection />
+        <div ref={setEnd} className="flex shrink-0 items-center gap-1" />
+      </div>
     </header>
+  );
+}
+
+/** A shorter gap mends itself before the person could act on it. */
+const lostAfterMs = 3000;
+
+/**
+ * Says that the connection is lost, once it has been for three seconds, until
+ * it is back. It sits in the bar where that has the room, else it hangs below
+ * it, so nothing moves.
+ */
+function LostConnection() {
+  const open = useConnection((state) => state.open);
+  const lost = useAfter(!open, lostAfterMs);
+  return (
+    <div
+      role="status"
+      className="pointer-events-none absolute top-full right-3 z-10 @4xl/bar:static"
+    >
+      {lost && (
+        <span className="flex items-center gap-1.5 rounded-full bg-popover px-3 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-float @4xl/bar:bg-transparent @4xl/bar:shadow-none">
+          <CloudOff aria-hidden className="size-3.5 shrink-0" />
+          Connection lost, trying again…
+        </span>
+      )}
+    </div>
   );
 }
 

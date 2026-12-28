@@ -9,14 +9,13 @@ import {
   expect,
   launchApp,
   openBrowserTab,
-  openSettings,
+  pickInRow,
+  selectProject,
   sidebar,
   test,
   treeRow,
 } from "./fixtures.ts";
 
-/** The Projects in Settings, with their folders, where they are reordered and removed. */
-const projectList = (page: Page) => page.getByRole("main").getByRole("list", { name: "Projects" });
 const addForm = (page: Page) => page.getByRole("form", { name: "Add a Project" });
 const nav = (page: Page) => page.getByRole("navigation", { name: "Sidebar" });
 
@@ -39,13 +38,9 @@ test("a folder outside a repository is refused; a repository is listed", async (
   await addForm(window).getByRole("button", { name: "Add" }).click();
   await expect(window.getByText("Added sample-repo")).toBeVisible();
   await expect(addForm(window)).toBeHidden();
-  // Settings lists it, with its base branch.
-  await openSettings(window);
-  await expect(projectList(window).getByRole("listitem")).toHaveCount(1);
-  await expect(projectList(window)).toContainText("sample-repo");
-  await expect(projectList(window)).toContainText("main");
-  // The sidebar lists it too.
-  await expect(treeRow(await sidebar(window), "sample-repo")).toBeVisible();
+  // The sidebar lists it; its page has its folder and base branch.
+  await selectProject(window, "sample-repo");
+  await expect(window.getByRole("main").getByRole("definition")).toHaveText([path, "main"]);
 });
 
 test("a Project added in either client appears in the other without a reload", async ({
@@ -75,8 +70,7 @@ test("a Project added in either client appears in the other without a reload", a
     await addProject(tab, fromBrowser);
     await expect(treeRow(nav(window), "from-browser")).toBeVisible();
 
-    await openSettings(tab);
-    await projectList(tab).getByRole("button", { name: "Remove from-desktop" }).click();
+    await pickInRow(tab, "from-desktop", "Remove Project");
     await expect(treeRow(nav(window), "from-desktop")).toHaveCount(0);
     await expect(treeRow(nav(window), "from-browser")).toBeVisible();
   } finally {

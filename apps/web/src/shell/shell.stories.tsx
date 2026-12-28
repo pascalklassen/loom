@@ -5,11 +5,14 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { doctorReportWith } from "../../.storybook/story-data.ts";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { host } from "../host.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
+import { orpc } from "../rpc/client.ts";
+import { useConnection } from "../rpc/connection.ts";
 import { routeTree } from "../routeTree.gen.ts";
 import { lastPlaceKey } from "./last-place.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -185,6 +188,57 @@ export const InABrowser = meta.story({
   },
 });
 
+/** The live connection drops. The bar says so after three seconds, and nothing under it moves. */
+async function dropped(canvas: Canvas): Promise<HTMLElement> {
+  const title = await heading(canvas, "loom-reimagined");
+  const code = within(canvas.getByRole("banner")).getByRole("link", { name: "Code" });
+  const before = [title, code].map((each) => each.getBoundingClientRect().toJSON());
+  useConnection.setState({ open: false });
+  const droppedAt = performance.now();
+  const notice = await canvas.findByText(lostWords);
+  await expect(performance.now() - droppedAt).toBeGreaterThan(2_900);
+  await expect(notice.closest("[role=status]")).toBeVisible();
+  await expect([title, code].map((each) => each.getBoundingClientRect().toJSON())).toEqual(before);
+  return notice;
+}
+const lostWords = "Connection lost, trying again…";
+
+/** In a wide window the notice is in the bar, before the page's own buttons. */
+export const TheConnectionLost = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    const notice = await dropped(canvas);
+    const bar = canvas.getByRole("banner").getBoundingClientRect();
+    await expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(bar.bottom);
+  },
+});
+
+/** On a phone the bar has no room: the notice hangs below it. */
+export const TheConnectionLostOnAPhone = meta.story({
+  ...appAt("/projects/loom"),
+  ...onAPhone,
+  play: async ({ canvas }) => {
+    const notice = await dropped(canvas);
+    const bar = canvas.getByRole("banner").getBoundingClientRect();
+    await expect(notice.getBoundingClientRect().top).toBeGreaterThanOrEqual(bar.bottom);
+  },
+});
+
+/** The connection is back: the notice goes. One that is back sooner says nothing. */
+export const TheConnectionBack = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    await dropped(canvas);
+    useConnection.setState({ open: true });
+    await waitFor(() => expect(canvas.queryByText(lostWords)).toBeNull());
+    useConnection.setState({ open: false });
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    useConnection.setState({ open: true });
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    await expect(canvas.queryByText(lostWords)).toBeNull();
+  },
+});
+
 /** Mod+Comma opens Settings, Mod+K the palette. */
 export const FromTheKeyboard = meta.story({
   ...appAt("/projects/loom"),
@@ -231,7 +285,7 @@ export const TheInbox = meta.story({
   },
 });
 
-/** Settings, from the bottom of the sidebar: the Projects are ordered and removed there. */
+/** Settings, from the bottom of the sidebar. Its sections are in settings-page.stories.tsx. */
 export const TheSettingsPage = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
@@ -242,28 +296,11 @@ export const TheSettingsPage = meta.story({
       "aria-current",
       "page",
     );
-    const projects = within(
-      within(canvas.getByRole("main")).getByRole("list", { name: "Projects" }),
-    );
-    await expect(projects.getAllByRole("listitem")).toHaveLength(3);
-    await expect(projects.getByRole("button", { name: "Move loom-reimagined up" })).toBeDisabled();
-    await expect(projects.getByRole("button", { name: "Move dotfiles down" })).toBeDisabled();
-    await expect(projects.getByRole("button", { name: "Remove loom-docs" })).toBeEnabled();
-  },
-});
-
-/** Doctor, one press from Settings, whose row stays marked. */
-export const TheDoctorPage = meta.story({
-  ...appAt("/settings"),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("link", { name: "Open Doctor" }));
-    await expect(await heading(canvas, "Doctor")).toBeVisible();
-    await expect(await crumbs(canvas)).toHaveTextContent("Settings/Doctor");
-    const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
-    await expect(nav.getByRole("link", { name: "Settings" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
+    await expect(
+      within(canvas.getByRole("main"))
+        .getAllByRole("heading", { level: 2 })
+        .map((each) => each.textContent),
+    ).toEqual(["Appearance", "Keyboard", "Worktrees", "Devices", "Remote access", "Doctor"]);
   },
 });
 
@@ -286,28 +323,92 @@ export const ThePlaceHasGone = meta.story({
   },
 });
 
-/**
- * The first run: no Projects, so the page offers to add one and points at
- * Doctor, which starts with "Before you start" and ends with the live updates.
- */
-export const TheFirstRun = meta.story({
+const withoutProjects = (queryClient: QueryClient) =>
+  queryClient.setQueryData(projectsQuery.queryKey, []);
+const missingWords = "Something Loom needs is missing";
+
+/** A new Loom that has everything it needs: it asks for a Project, and says nothing else. */
+export const ANewLoom = meta.story({
   ...appAt("/"),
-  beforeEach: seeded((queryClient) => queryClient.setQueryData(projectsQuery.queryKey, [])),
-  play: async ({ canvas, userEvent }) => {
+  beforeEach: seeded(withoutProjects),
+  play: async ({ canvas }) => {
     await expect(await heading(canvas, "Welcome to Loom")).toBeVisible();
     await expect(
       within(canvas.getByRole("main")).getByRole("button", { name: "Add a Project" }),
     ).toBeVisible();
-    await userEvent.click(
-      canvas.getByRole("link", { name: "Before you start: check this machine" }),
+    await expect(canvas.queryByText(missingWords)).toBeNull();
+  },
+});
+
+const noClaude = doctorReportWith(
+  {
+    id: "claude",
+    title: "Claude Code",
+    status: "fail",
+    detail: "Loom can't find `claude` on the PATH.",
+    fix: "Install Claude Code (https://claude.com/claude-code), then restart Loom.",
+    action: null,
+  },
+  {
+    id: "claude-sign-in",
+    title: "Claude Code sign-in",
+    status: "fail",
+    detail: "Claude Code isn't installed, so it can't be signed in.",
+    fix: "Install Claude Code first.",
+    action: null,
+  },
+  // Loom can work without it, so only Settings says so.
+  {
+    id: "gh",
+    title: "GitHub CLI",
+    status: "fail",
+    detail: "Loom can't find `gh` on the PATH.",
+    fix: "Install the GitHub CLI (https://cli.github.com), then run `gh auth login`.",
+    action: null,
+  },
+);
+const withoutClaude = (queryClient: QueryClient) =>
+  queryClient.setQueryData(orpc.doctor.run.queryKey(), noClaude);
+
+/** A new Loom without Claude Code says so with the fix; every check is one press away. */
+export const SomethingMissing = meta.story({
+  ...appAt("/"),
+  beforeEach: seeded((queryClient) => {
+    withoutProjects(queryClient);
+    withoutClaude(queryClient);
+  }),
+  play: async ({ canvas }) => {
+    await expect(await heading(canvas, "Welcome to Loom")).toBeVisible();
+    const missing = canvas.getByRole("region", { name: missingWords });
+    await expect(within(missing).getAllByRole("listitem")).toHaveLength(1);
+    await expect(missing).toHaveTextContent("Install Claude Code");
+    await expect(within(missing).getByRole("button", { name: "Check again" })).toBeEnabled();
+    await expect(within(missing).getByRole("link", { name: "See every check" })).toBeVisible();
+  },
+});
+
+/** The same on a phone. */
+export const SomethingMissingOnAPhone = meta.story({
+  ...SomethingMissing.input,
+  ...onAPhone,
+});
+
+/** A Loom that opens on another page says so there, until the person goes on from it. */
+export const SomethingMissingWhereLoomOpens = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: seeded(withoutClaude),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+    const missing = canvas.getByRole("region", { name: missingWords });
+    await userEvent.click(within(missing).getByRole("link", { name: "See every check" }));
+    await expect(await heading(canvas, "Settings")).toBeVisible();
+    await expect(canvas.queryByText(missingWords)).toBeNull();
+    await expect(canvas.getByText("3 of 8 need attention.")).toBeVisible();
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("heading", { name: "Doctor" }).getBoundingClientRect().top,
+      ).toBeLessThan(window.innerHeight / 2),
     );
-    await expect(await heading(canvas, "Doctor")).toBeVisible();
-    const firstRun = canvas.getByRole("region", { name: "Before you start" });
-    await expect(within(firstRun).getByRole("button", { name: "Done" })).toBeVisible();
-    await expect(canvas.getByRole("list", { name: "Checks" })).toBeVisible();
-    const live = canvas.getByRole("region", { name: "Live updates" });
-    await expect(within(live).getByTestId("tick-count")).toHaveTextContent("42");
-    await expect(within(live).getByTestId("live-status")).toHaveTextContent("live");
   },
 });
 
@@ -329,8 +430,21 @@ export const AnOldNotification = meta.story(
 /** The Needs-you page's, where the installed app starts. */
 export const TheOldNeedsYouLink = meta.story(oldAddress("/needs-you", "Inbox"));
 
-/** The Projects page's, once Loom's home: Settings, where the Projects are. */
-export const TheOldProjectsPage = meta.story(oldAddress("/projects", "Settings"));
+/** The Projects page's, once Loom's home: where Loom opens now. */
+export const TheOldProjectsPage = meta.story(oldAddress("/projects", "loom-reimagined"));
+
+/** Doctor's, once a page: its section in Settings, scrolled to. */
+export const TheOldDoctorPage = meta.story({
+  ...appAt("/doctor"),
+  play: async ({ canvas }) => {
+    await expect(await heading(canvas, "Settings")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
+    const doctor = canvas.getByRole("heading", { name: "Doctor", level: 2 });
+    await waitFor(() =>
+      expect(doctor.getBoundingClientRect().top).toBeLessThan(window.innerHeight / 2),
+    );
+  },
+});
 
 /** An address that names no place says so, inside the frame. */
 export const NotFound = meta.story({

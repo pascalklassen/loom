@@ -114,22 +114,27 @@ test("Loom opens where the person was last, with the sidebar as they left it", a
   }
 });
 
-test("Settings and Doctor are pages, and their old addresses open them", async ({ window }) => {
+test("Settings is a page with Doctor in it, and their old addresses open them", async ({
+  window,
+}) => {
   await openSettings(window);
   await expect(window).toHaveURL((url) => url.pathname === "/settings");
-  await window.getByRole("link", { name: "Open Doctor" }).click();
-  await expect(heading(window, "Doctor")).toBeVisible();
   await window.reload();
-  await expect(heading(window, "Doctor")).toBeVisible();
-  await expect(window).toHaveURL((url) => url.pathname === "/doctor");
+  await expect(heading(window, "Settings")).toBeVisible();
 
   await window.goto(at(window, "/?tab=settings"));
   await expect(heading(window, "Settings")).toBeVisible();
   await expect(window).toHaveURL((url) => url.pathname + url.search === "/settings");
-  await window.goto(at(window, "/?tab=doctor"));
-  await expect(heading(window, "Doctor")).toBeVisible();
+  // Doctor was a tab, then a page: both lead to its section, scrolled to.
+  const doctor = window.getByRole("heading", { level: 2, name: "Doctor" });
+  for (const old of ["/?tab=doctor", "/doctor"]) {
+    await window.goto(at(window, old));
+    await expect(window).toHaveURL((url) => url.pathname + url.hash === "/settings#doctor");
+    await expect(doctor).toBeInViewport();
+  }
+  // The Projects' page was where Loom opened.
   await window.goto(at(window, "/projects"));
-  await expect(heading(window, "Settings")).toBeVisible();
+  await expect(heading(window, "Welcome to Loom")).toBeVisible();
 });
 
 test("a Workspace's layout is its own, and survives a reload", async ({ window, repo }) => {

@@ -1,4 +1,4 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import {
   ContextMenu,
@@ -41,6 +41,18 @@ export const Closed = meta.story({
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByText("crossfade.ts")).toBeVisible();
     await expect(within(canvasElement.ownerDocument.body).queryByRole("menu")).toBeNull();
+  },
+});
+
+/** Open, with an item under the arrow keys and one withheld. */
+export const Open = meta.story({
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.pointer({ keys: "[MouseRight]", target: canvas.getByText("crossfade.ts") });
+    const body = within(canvasElement.ownerDocument.body);
+    const menu = await body.findByRole("menu", { name: "crossfade.ts menu" });
+    await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(menu).toBeVisible());
+    await expect(within(menu).getByRole("menuitem", { name: "Pin tab" })).toHaveFocus();
   },
 });
 

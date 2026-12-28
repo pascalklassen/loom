@@ -12,8 +12,8 @@ Loom as an app. Nothing is opened to the internet.
 2. **Turn on HTTPS certificates** for your tailnet: in the Tailscale admin
    console, DNS, enable MagicDNS and HTTPS Certificates. Serve can't run
    without them; it prints a link to this page if they are off.
-3. **Find Loom's port.** Open Loom's Doctor: the "Remote access" check names
-   the command with the port in it. A `loom serve` uses 7430 unless you gave
+3. **Find Loom's port.** In Settings, Doctor, the "Remote access" check names the
+   command with the port in it. A `loom serve` uses 7430 unless you gave
    it `--port`.
 4. **Serve that port** in a terminal on this computer:
 
@@ -27,8 +27,8 @@ Loom as an app. Nothing is opened to the internet.
 5. **Tell Loom the address.** In Settings, Remote access, enter that address
    and save. For `loom serve`, pass `--public-origin https://desk.your-tailnet.ts.net`
    or set `LOOM_PUBLIC_ORIGIN` instead.
-6. **Restart Loom.** It reads the address at start. The Doctor's "Remote
-   access" check then passes.
+6. **Restart Loom.** It reads the address at start. Doctor's "Remote access"
+   check, in Settings, then passes.
 
 ## Each new device
 

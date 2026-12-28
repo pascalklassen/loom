@@ -13,7 +13,7 @@ const cases: [string, Parameters<typeof currentAddress>, string][] = [
   ["the inbox panel", [nowhere, { panel: "inbox" }], "/inbox"],
   ["the inbox beside a Workspace", [workspace, { panel: "inbox" }], "/inbox"],
   ["Settings as a tab", [nowhere, { tab: "settings" }], "/settings"],
-  ["Doctor as a tab at a place", [project, { tab: "doctor" }], "/doctor"],
+  ["Doctor as a tab at a place", [project, { tab: "doctor" }], "/settings#doctor"],
   // A notification's address, and a thread's tab.
   ["a Project's thread", [project, { thread: "s1" }], "/projects/loom/chats/s1"],
   [

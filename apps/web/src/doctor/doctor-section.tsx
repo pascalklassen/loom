@@ -1,11 +1,12 @@
-// The Doctor's checks: pass or fail, what Loom found, and a fix in plain words,
-// on the page the first run starts from.
+// Settings → Doctor: what Loom needs on this machine, checked. Each check passes
+// or fails, says what Loom found, and gives a fix in plain words.
 
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import type { DoctorCheck, DoctorReport } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import {
   CircleCheck,
   CircleMinus,
@@ -14,14 +15,39 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { useEffect } from "react";
 import { CodeSpans } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
+import { Section } from "../settings/section.tsx";
+import { doctorLink } from "../shell/links.ts";
 
 export function useDoctorReport() {
   return useQuery({ ...orpc.doctor.run.queryOptions(), staleTime: Infinity, retry: false });
 }
 
-export function DoctorChecks() {
+export function DoctorSection() {
+  const { hash } = doctorLink;
+  const asked = useLocation({ select: (location) => location.hash === hash });
+  // The router scrolls to it only when it is there already, and it waits for the settings.
+  useEffect(() => {
+    if (asked) document.getElementById(hash)?.scrollIntoView();
+  }, [asked, hash]);
+  return (
+    // At least the screen's height until the checks are in, so that they don't
+    // push it away from where the scroll put it.
+    <div className="has-aria-busy:min-h-svh">
+      <Section
+        id={hash}
+        title="Doctor"
+        note="What Loom needs on this machine, checked. Each problem comes with a fix."
+      >
+        <DoctorChecks />
+      </Section>
+    </div>
+  );
+}
+
+function DoctorChecks() {
   const report = useDoctorReport();
   const checks = report.data?.checks;
   const queryClient = useQueryClient();
@@ -117,13 +143,7 @@ function CheckRow({
     >
       <StatusIcon status={check.status} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-row font-medium">{check.title}</span>
-        <span className="text-row break-words text-muted-foreground">{check.detail}</span>
-        {check.fix && (
-          <span className="text-row break-words">
-            <CodeSpans text={check.fix} />
-          </span>
-        )}
+        <CheckWords check={check} />
       </div>
       {check.action === "add-defender-exclusion" && (
         <Button size="sm" disabled={fixing} onClick={onFix}>
@@ -132,6 +152,23 @@ function CheckRow({
         </Button>
       )}
     </li>
+  );
+}
+
+/** A check's name, what Loom found, and the fix when it failed. */
+export function CheckWords({ check }: { check: DoctorCheck }) {
+  return (
+    <>
+      <span className="text-row font-medium">{check.title}</span>
+      <span className="text-row break-words text-muted-foreground">
+        <CodeSpans text={check.detail} />
+      </span>
+      {check.fix && (
+        <span className="text-row break-words">
+          <CodeSpans text={check.fix} />
+        </span>
+      )}
+    </>
   );
 }
 

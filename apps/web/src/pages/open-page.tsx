@@ -9,6 +9,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
+import { FindInPage } from "./page-find.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
@@ -22,7 +23,11 @@ export function OpenPage({ pageId }: { pageId: string }) {
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <Gone note="This Page is no longer in Loom." />;
   }
-  return <Writing page={page} />;
+  return (
+    <FindInPage pageId={pageId}>
+      <Writing page={page} />
+    </FindInPage>
+  );
 }
 
 /** This window's copy: again when it had to be taken anew. */

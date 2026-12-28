@@ -12,7 +12,7 @@ import {
   seedSampleWorkspace,
   workingChat,
 } from "../workspaces/workspace-samples.ts";
-import { ChatPage, NewChatPage } from "./chat-page.tsx";
+import { ChatPage, NewChat, NewChatPage } from "./chat-page.tsx";
 import { chatsInStates, sampleSessions, sampleWaitingChat, tell } from "./chat-samples.ts";
 import { newChatComposerKey, useComposerStore } from "./composer-store.ts";
 import { sessionsQuery } from "./sessions-query.ts";
@@ -173,7 +173,8 @@ const startedId = "5e000000-0000-4000-8000-0000000000fd";
 
 /** The live list may be ahead of the answer that made the chat: it says what the chat does. */
 export const AWorkspacesChatThatEndedAtOnce = meta.story({
-  render: () => <NewChatPage checkout={inTheWorkspace} />,
+  // It stays here once the chat has started, where what it does would show.
+  render: () => <NewChat checkout={inTheWorkspace} title="New chat" onStarted={() => {}} />,
   beforeEach: seeded((queryClient) => {
     const started = { ...workingChat, id: startedId };
     const others = sampleSessions.filter((session) => !session.workspaceId);

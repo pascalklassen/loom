@@ -18,6 +18,7 @@
     ".storybook/clock.ts",
     ".storybook/follow-links.ts",
     ".storybook/keyboard-shortcuts.tsx",
+    ".storybook/no-server.ts",
     ".storybook/screenshot.ts",
     ".storybook/settled.ts",
     ".storybook/touch.ts",

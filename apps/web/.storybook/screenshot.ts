@@ -23,6 +23,14 @@ afterEach(async (context) => {
   // `pnpm stories:shot` does.
   await settled();
 
+  // The browser draws only what its window shows, so a longer page gets a window
+  // as long as it is. (The next story's window is set before it renders.)
+  const { scrollHeight } = document.documentElement;
+  if (scrollHeight > window.innerHeight) {
+    await page.viewport(window.innerWidth, scrollHeight);
+    await settled();
+  }
+
   // Stories render into <body>, and dialogs portal there too. (The linter
   // can't see that a setup file's afterEach runs inside each test.)
   // oxlint-disable-next-line vitest/no-standalone-expect

@@ -2,6 +2,7 @@
 import { startClock } from "./clock.ts";
 // Before any imported module builds a schema: configures zod (as in main.tsx).
 import "../src/zod-config.ts";
+import { connectToNothing } from "./no-server.ts";
 import "@loom/ui/styles.css";
 import { definePreview } from "@storybook/tanstack-react";
 import addonA11y from "@storybook/addon-a11y";
@@ -30,6 +31,8 @@ import { drawAsItsScreen } from "./touch.ts";
 // sets itself up, tokenizes and computes diffs in workers, which on a busy CI
 // runner took past a second (CI runs 49013059966, 49015499613).
 configure({ asyncUtilTimeout: 5000 });
+
+connectToNothing();
 
 /** Set by the Vitest projects, which run every story in each theme; unset in the UI. */
 declare const LOOM_STORY_THEME: "light" | "dark" | undefined;

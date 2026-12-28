@@ -158,6 +158,24 @@ export const BeforeTyping = meta.story({
   },
 });
 
+/** What a closed Workspace holds says so here too, and so does the Workspace. */
+export const OpenedInAClosedWorkspace = meta.story({
+  ...appAt("/"),
+  beforeEach: () => {
+    useRecent.setState({
+      keys: [step.page(colours.id), step.workspace(ids.closed), step.page(plan.id)],
+    });
+  },
+  play: async () => {
+    const box = await openSearch();
+    await expect(await lines(box)).toEqual([
+      "The palette before this oneloom-reimagined· Closed",
+      "Try a new paletteloom-reimagined· Closed",
+      "🌱Garden planloom-reimagined",
+    ]);
+  },
+});
+
 /** Mod+K, Enter goes back to what was open before, and again to the one after. */
 export const BackToTheLast = meta.story({
   ...appAt(`/pages/${plan.id}`),

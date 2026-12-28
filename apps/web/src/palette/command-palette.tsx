@@ -264,12 +264,12 @@ function useRows() {
   const router = useRouter();
   const thingAt = useThings();
   const workspaces = useQuery(workspacesQuery).data ?? [];
-  const lineOf = (thing: Thing, closed: boolean): Row => ({
+  const lineOf = (thing: Thing): Row => ({
     key: thing.key,
     icon: thing.icon,
     title: titleAlone(thing),
     where: thing.within[0] ?? "Project",
-    closed,
+    closed: thing.closed ?? false,
     run: () => void router.navigate(thing.link),
   });
   /** What holds the text a result matched by: a Workspace's is its chat. */
@@ -282,7 +282,7 @@ function useRows() {
       keys
         .flatMap((key) => {
           const thing = thingAt(key);
-          return thing ? [lineOf(thing, false)] : [];
+          return thing ? [lineOf(thing)] : [];
         })
         .slice(0, lastOpened),
     found: (each: Found, text: string): Row | undefined => {
@@ -300,7 +300,7 @@ function useRows() {
       const { result } = each;
       const thing = thingAt(`${result.kind}:${result.id}`);
       if (!thing) return undefined;
-      const line = lineOf(thing, result.closed);
+      const line = lineOf(thing);
       if (result.by !== "text") return line;
       return {
         ...line,

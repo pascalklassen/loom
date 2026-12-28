@@ -1,4 +1,6 @@
-// First: configures zod before any imported module builds a schema (as in main.tsx).
+// First: sample data is made as its modules load, by the stories' clock.
+import { startClock } from "./clock.ts";
+// Before any imported module builds a schema: configures zod (as in main.tsx).
 import "../src/zod-config.ts";
 import "@loom/ui/styles.css";
 import { definePreview } from "@storybook/tanstack-react";
@@ -38,6 +40,7 @@ export default definePreview({
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
   beforeEach: [
+    startClock,
     drawAsItsScreen,
     followLinks,
     // No story starts on another's Drafts: they are kept in localStorage, which

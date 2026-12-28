@@ -3,7 +3,14 @@
 // turns domain errors into the wire's.
 
 import { implement, ORPCError } from "@orpc/server";
-import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
+import {
+  callerAllowed,
+  contract,
+  contractVersion,
+  type CallerKind,
+  type CheckoutRef,
+  type Session,
+} from "@loom/contract";
 import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
@@ -235,14 +242,9 @@ export function createRouter({
         // A Session that isn't there is refused by `send` itself.
         const images =
           session && input.images
-            ? await files.promptImages(
-                session.workspaceId
-                  ? { workspaceId: session.workspaceId }
-                  : { projectId: session.projectId },
-                input.images,
-              )
+            ? await files.promptImages(checkoutOf(session), input.images)
             : [];
-        return sessions.send(input.sessionId, input.text, images);
+        return sessions.send(input.sessionId, input.text, images, input.files);
       }),
       answer: base.session.answer.handler(({ input }) =>
         sessions.answer(input.sessionId, input.waitingId, input.answer, input.client),
@@ -432,6 +434,12 @@ export function createRouter({
       }),
     },
   });
+}
+
+/** Whose files a Session's agent works with; null for one that opens none, whatever its Project has by now. */
+function checkoutOf({ toolSet, workspaceId, projectId }: Session): CheckoutRef | null {
+  if (toolSet !== "everything") return null;
+  return workspaceId ? { workspaceId } : { projectId };
 }
 
 export type LoomRouter = ReturnType<typeof createRouter>;

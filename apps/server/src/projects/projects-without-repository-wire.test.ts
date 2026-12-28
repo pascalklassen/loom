@@ -70,7 +70,6 @@ test("what needs a repository is refused in a Project without one", async () => 
     client.workspace.createFrom({ projectId, query: "", among: "all" }),
   ).rejects.toMatchObject(refusal);
   await expect(client.files.tree({ checkout: { projectId } })).rejects.toMatchObject(refusal);
-  await expect(client.session.create({ projectId, text: "hello" })).rejects.toMatchObject(refusal);
   await expect(client.project.update({ id: projectId, baseBranch: "main" })).rejects.toMatchObject(
     refusal,
   );

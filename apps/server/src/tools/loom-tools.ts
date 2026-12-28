@@ -11,6 +11,7 @@ import { findTool } from "./find.ts";
 import { Places } from "./place.ts";
 import { readTool } from "./read.ts";
 import { Sight } from "./sight.ts";
+import { toolSetWords } from "./tool-set-words.ts";
 
 export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
@@ -34,7 +35,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     pages: () => pages.list(),
   });
   return {
-    instructions,
+    instructions: instructions + toolSetWords[options.session(sessionId)?.toolSet ?? "everything"],
     tools: [findTool(sight, search, places), readTool(sight, pages, places)],
   };
 }

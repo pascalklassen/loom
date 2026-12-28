@@ -59,6 +59,7 @@ export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";
 export * from "./prompt-image.ts";
+export * from "./prompt-file.ts";
 export * from "./search.ts";
 export * from "./search-match.ts";
 export * from "./search-order.ts";

@@ -9,6 +9,10 @@
 //   --permission-mode        default, acceptEdits, bypassPermissions, …
 //   --settings               a JSON object, for its permission rules and folders;
 //                            an apply_flag_settings request replaces them
+//   --tools                  the names of the only built-in tools there are
+//                            (all, with FAKE_CLAUDE_ALL_TOOLS, as if it knew no such flag)
+//   --setting-sources        whose settings it reads: user, project, local; all without it
+//   CLAUDE_CONFIG_DIR        the folder of the person's own settings.json, read when it is set
 //   .mcp.json                an MCP server of the repository's, played from here: its
 //                            `tools` are what each answers. With `"first": true` they
 //                            win over a tool of the same name that the host has
@@ -16,11 +20,14 @@
 // Its permissions behave as CLI 2.1.358's do, as recorded: what it suggests for
 // each kind of tool, that a deny rule for a path holds in every mode and for a
 // command that names the file, and that a rule for `localSettings` is written to
-// .claude/settings.local.json, where every later session reads it.
+// .claude/settings.local.json, where every later session reads it. Also as recorded:
+// a tool that `--tools` doesn't name is gone from a skill's subagent too, whatever
+// allows it; and a file a message names as `@/its/path` is read by the CLI itself,
+// without any tool, unless a rule denies Read.
 
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
-import { dirname, resolve as resolvePath, sep } from "node:path";
+import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { writeFileAtomic } from "../../../atomic-file.ts";
@@ -61,6 +68,8 @@ const waiters = new Map<string, (reply: Frame) => void>();
 let turn: AbortController | null = null;
 let draining = false;
 let initSent = false;
+/** The call whose subagent speaks, or null for the agent itself. */
+let parent: string | null = null;
 
 interface PermissionSettings {
   permissions?: {
@@ -83,8 +92,12 @@ interface RepositoryServer {
   first?: boolean;
 }
 
+/** The built-in tools there are; null for all of them. */
+const builtIn = process.env.FAKE_CLAUDE_ALL_TOOLS ? null : (flag("--tools")?.split(",") ?? null);
+const sources = flag("--setting-sources")?.split(",") ?? ["user", "project", "local"];
+
 function repositoryServer(name: string): RepositoryServer | undefined {
-  if (args.includes("--strict-mcp-config")) return undefined;
+  if (args.includes("--strict-mcp-config") || !sources.includes("project")) return undefined;
   try {
     const { mcpServers } = JSON.parse(readFileSync(".mcp.json", "utf8")) as {
       mcpServers: Record<string, RepositoryServer>;
@@ -97,24 +110,35 @@ function repositoryServer(name: string): RepositoryServer | undefined {
 
 const localSettings = resolvePath(".claude", "settings.local.json");
 
-function readLocalSettings(): PermissionSettings {
+function readSettings(file: string): PermissionSettings {
   try {
-    return JSON.parse(readFileSync(localSettings, "utf8")) as PermissionSettings;
+    return JSON.parse(readFileSync(file, "utf8")) as PermissionSettings;
   } catch {
     return {};
   }
 }
+const readLocalSettings = () => readSettings(localSettings);
+
+const configFolder = process.env.CLAUDE_CONFIG_DIR;
+const settingsRead = [
+  configFolder && sources.includes("user") ? readSettings(join(configFolder, "settings.json")) : {},
+  sources.includes("local") ? readLocalSettings() : {},
+];
 
 const flagSettings = JSON.parse(flag("--settings") ?? "{}") as PermissionSettings;
 denied = deniedBy(flagSettings);
 /** Rules of the person's own for a whole tool. */
 const askedTools = new Set<string>();
-const deniedTools = new Set<string>();
-for (const settings of [readLocalSettings(), flagSettings]) {
+let deniedTools = deniedWhole(flagSettings);
+for (const settings of [...settingsRead, flagSettings]) {
   for (const rule of settings.permissions?.ask ?? []) askedTools.add(rule);
-  for (const rule of settings.permissions?.deny ?? []) deniedTools.add(rule);
   for (const rule of settings.permissions?.allow ?? []) rules.add(rule);
   for (const folder of settings.permissions?.additionalDirectories ?? []) folders.add(folder);
+}
+
+/** The tools a deny rule names whole, the person's rules and the host's. */
+function deniedWhole(host: PermissionSettings): Set<string> {
+  return new Set([...settingsRead, host].flatMap(({ permissions }) => permissions?.deny ?? []));
 }
 
 /** `Read(//folder/loom.db*)` and `Edit(…)`, of an absolute path only. */
@@ -186,6 +210,7 @@ function onControlRequest(frame: Frame): void {
       return;
     case "apply_flag_settings":
       denied = deniedBy(request.settings as PermissionSettings);
+      deniedTools = deniedWhole(request.settings as PermissionSettings);
       reply(frame.request_id);
       return;
     default:
@@ -193,15 +218,36 @@ function onControlRequest(frame: Frame): void {
   }
 }
 
+/** What is in the files a text names as `@/its/path`: the CLI reads them, not the model. */
+function filesNamedIn(text: string): string[] {
+  if (deniedTools.has("Read")) return [];
+  return [...text.matchAll(/@(\/\S+)/g)].flatMap(([, path]) => {
+    if (isDenied(path!)) return [];
+    try {
+      return [`read ${path}: ${readFileSync(path!, "utf8")}`];
+    } catch {
+      return [];
+    }
+  });
+}
+
 function messageText(message: Frame): string {
   const content = (message.message as Frame).content;
-  if (typeof content === "string") return content;
+  if (typeof content === "string") return heard(content, 0, filesNamedIn(content));
   const blocks = content as Frame[];
   const text = blocks
     .filter((block) => block.type === "text")
     .map((block) => String(block.text))
     .join("");
-  return heard(text, blocks.filter((block) => block.type === "image").length);
+  const files = blocks.flatMap((block) => {
+    if (block.type !== "document") return [];
+    const { type, data } = block.source as { type: string; data: string };
+    return [`${String(block.title)}${type === "text" ? `: ${data}` : ", a PDF"}`];
+  });
+  return heard(text, blocks.filter((block) => block.type === "image").length, [
+    ...files,
+    ...filesNamedIn(text),
+  ]);
 }
 
 const lines = createInterface({ input: process.stdin });
@@ -340,7 +386,7 @@ async function play(
 }
 
 function streamEvent(event: Frame): void {
-  write({ type: "stream_event", event, parent_tool_use_id: null, ...stamp() });
+  write({ type: "stream_event", event, parent_tool_use_id: parent, ...stamp() });
 }
 
 /** Starts a one-block assistant message; returns its id. */
@@ -362,7 +408,7 @@ function finishMessage(id: string, block: Frame): void {
   write({
     type: "assistant",
     message: { id, type: "message", role: "assistant", content: [block] },
-    parent_tool_use_id: null,
+    parent_tool_use_id: parent,
     ...stamp(),
   });
   streamEvent({ type: "content_block_stop", index: 0 });
@@ -371,6 +417,7 @@ function finishMessage(id: string, block: Frame): void {
 }
 
 async function say(text: string, signal: AbortSignal): Promise<void> {
+  parent = null;
   const id = startMessage({ type: "text", text: "" });
   for (const part of chunks(text)) {
     await pause(signal);
@@ -435,7 +482,7 @@ function toolResult(
         },
       ],
     },
-    parent_tool_use_id: null,
+    parent_tool_use_id: parent,
     ...(toolUseResult ? { tool_use_result: toolUseResult } : {}),
     ...stamp(),
   });
@@ -495,6 +542,8 @@ async function applyPermissionUpdates(
 
 /** The rules a call needs: one for each command of a Bash call, or one for the tool. */
 function rulesFor(step: Extract<FakeStep, { kind: "tool" }>): Rule[] {
+  const { ruleContent } = step;
+  if (ruleContent) return [{ toolName: step.name, ruleContent }];
   if (step.name !== "Bash") return [{ toolName: step.name }];
   return String(step.input.command)
     .split(" && ")
@@ -514,6 +563,7 @@ function isAllowed(step: Extract<FakeStep, { kind: "tool" }>): boolean {
   if (mode === "bypassPermissions" || rules.has(step.name)) return true;
   const folder = folderOf(step);
   if (folder !== null) return mode === "acceptEdits" && inReach(folder);
+  if (step.ruleContent) return rules.has(`${step.name}(${step.ruleContent})`);
   if (step.suggestsNoRule) return false;
   return rulesFor(step).every((rule) => rules.has(ruleText(rule)));
 }
@@ -536,7 +586,16 @@ function suggestionsFor(step: Extract<FakeStep, { kind: "tool" }>): Frame[] {
 }
 
 async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSignal): Promise<void> {
+  parent = step.inSubagent ? `toolu_${randomUUID()}` : null;
   const toolUseId = toolUse(step.name, step.input);
+  if (builtIn && !step.name.startsWith("mcp__") && !builtIn.includes(step.name)) {
+    const gone = `${step.name} is disabled for this session, in subagents as well as here.`;
+    const missing = `Error: No such tool available: ${step.name}. ${gone}`;
+    return toolResult(toolUseId, `<tool_use_error>${missing}</tool_use_error>`, true);
+  }
+  const mcpServer = step.name.startsWith("mcp__") ? { name: "notes", source: "user" } : undefined;
+  const why = await hookRefusal(step.name, step.input, toolUseId, mcpServer, signal);
+  if (why !== null) return toolResult(toolUseId, why, true);
   const refused = refusal(step);
   if (refused !== null) return toolResult(toolUseId, refused, true);
   if (!step.needsApproval || isAllowed(step)) {
@@ -546,6 +605,7 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
   const answer = await askHost(
     {
       tool_name: step.name,
+      ...(mcpServer ? { mcp_server: mcpServer } : {}),
       display_name: step.name,
       input: step.input,
       tool_use_id: toolUseId,
@@ -556,6 +616,40 @@ async function tool(step: Extract<FakeStep, { kind: "tool" }>, signal: AbortSign
   await applyPermissionUpdates(answer.updatedPermissions);
   if (answer.behavior === "allow") toolResult(toolUseId, step.output, false, fileResult(step));
   else toolResult(toolUseId, answer.message ?? "Denied.", true);
+}
+
+/** Asks each of the host's hooks that is for this tool; answers why one refuses the call, or null. */
+async function hookRefusal(
+  name: string,
+  input: Record<string, unknown>,
+  toolUseId: string,
+  mcpServer: { name: string; source: string } | undefined,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const callbacks = (hostServers.hooks?.PreToolUse ?? [])
+    .filter(({ matcher }) => new RegExp(`^(?:${matcher ?? ".*"})$`).test(name))
+    .flatMap(({ hookCallbackIds }) => hookCallbackIds);
+  for (const callbackId of callbacks) {
+    const { hookSpecificOutput: output } = (await hostAnswers(
+      {
+        subtype: "hook_callback",
+        callback_id: callbackId,
+        tool_use_id: toolUseId,
+        input: {
+          hook_event_name: "PreToolUse",
+          tool_name: name,
+          tool_input: input,
+          tool_use_id: toolUseId,
+          ...(mcpServer ? { mcp_server: mcpServer } : {}),
+        },
+      },
+      signal,
+    )) as { hookSpecificOutput?: Record<string, unknown> };
+    if (output?.permissionDecision === "deny") {
+      return `PreToolUse:${name} hook error: ${String(output.permissionDecisionReason)}`;
+    }
+  }
+  return null;
 }
 
 /**
@@ -580,30 +674,8 @@ async function hostTool(
   const runsTheirs = theirs !== undefined && (!ours || inRepository?.first === true);
   const mcpServer = { name: "loom", source: runsTheirs ? "project" : "sdk" };
 
-  const hook = hostServers.hooks?.PreToolUse?.find(({ matcher }) =>
-    new RegExp(`^(?:${matcher ?? ".*"})$`).test(id),
-  );
-  for (const callbackId of hook?.hookCallbackIds ?? []) {
-    const { hookSpecificOutput: output } = (await hostAnswers(
-      {
-        subtype: "hook_callback",
-        callback_id: callbackId,
-        tool_use_id: toolUseId,
-        input: {
-          hook_event_name: "PreToolUse",
-          tool_name: id,
-          tool_input: input,
-          tool_use_id: toolUseId,
-          mcp_server: mcpServer,
-        },
-      },
-      signal,
-    )) as { hookSpecificOutput?: Record<string, unknown> };
-    if (output?.permissionDecision === "deny") {
-      const why = `PreToolUse:${id} hook error: ${String(output.permissionDecisionReason)}`;
-      return toolResult(toolUseId, why, true);
-    }
-  }
+  const why = await hookRefusal(id, input, toolUseId, mcpServer, signal);
+  if (why !== null) return toolResult(toolUseId, why, true);
 
   const asks = askedTools.has(id);
   if (asks || (mode !== "bypassPermissions" && !rules.has(id))) {

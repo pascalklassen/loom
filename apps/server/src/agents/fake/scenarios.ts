@@ -8,6 +8,9 @@
 //   edit …      an Edit that asks for approval, then "Edited."
 //   shell <command>   a Bash of <command> that asks for approval, then "Ran it.";
 //               for one with a `$(…)`, Claude Code suggests no permission rule
+//   visit <url>   a WebFetch that asks for approval, then "Read it."
+//   agent …     a subagent of the agent's own
+//   skill <message>   a skill that works in a subagent: the turn of <message>, in it
 //   mcp …       a tool of an MCP server that asks for approval, then "Noted."
 //   loom <tool> <input as JSON>   a call of one of Loom's own tools, which really
 //               answers it, then "Looked."; one more call for each further line
@@ -36,6 +39,10 @@ export type FakeStep =
       needsApproval: boolean;
       /** A call Claude Code suggests no permission rule for. */
       suggestsNoRule?: boolean;
+      /** What Claude Code suggests to allow, where it isn't the whole tool or the command. */
+      ruleContent?: string;
+      /** Called by a subagent. */
+      inSubagent?: boolean;
     }
   /** One of Loom's own tools: the Session was given it, and it runs. */
   | { kind: "loom-tool"; tool: string; input: Record<string, unknown> }
@@ -49,11 +56,16 @@ export type FakeStep =
 export const fakeFailure = "The fake model is unavailable.";
 
 /**
- * What the fake agents hear of a message with images: its words, then how many
- * images came with it ("look [1 image]"), which the echo repeats.
+ * What the fake agents hear of a message with images or files: its words, then how
+ * many images came with it ("look [1 image]") and what is in each file ("look
+ * [notes.txt: Buy milk]"), which the echo repeats.
  */
-export function heard(text: string, images: number): string {
-  return images === 0 ? text : `${text} [${images} image${images === 1 ? "" : "s"}]`;
+export function heard(text: string, images: number, files: readonly string[] = []): string {
+  return [
+    text,
+    ...(images === 0 ? [] : [`[${images} image${images === 1 ? "" : "s"}]`]),
+    ...files.map((file) => `[${file}]`),
+  ].join(" ");
 }
 
 export function fakeTurn(message: string): FakeStep[] {
@@ -110,6 +122,35 @@ export function fakeTurn(message: string): FakeStep[] {
         { kind: "say", text: "Ran it." },
       ];
     }
+    case "visit": {
+      const url = message.trim().split(/\s+/)[1] ?? "https://example.com/";
+      return [
+        {
+          kind: "tool",
+          name: "WebFetch",
+          input: { url, prompt: "What does it say?" },
+          output: "It says hello.",
+          needsApproval: true,
+          ruleContent: `domain:${new URL(url).hostname}`,
+        },
+        { kind: "say", text: "Read it." },
+      ];
+    }
+    case "agent":
+      return [
+        {
+          kind: "tool",
+          name: "Agent",
+          input: { description: "Look around", prompt: message },
+          output: "The subagent is done.",
+          needsApproval: false,
+        },
+        { kind: "say", text: "Asked it." },
+      ];
+    case "skill":
+      return fakeTurn(message.trim().slice(word.length).trim()).map((step) =>
+        step.kind === "tool" ? { ...step, inSubagent: true } : step,
+      );
     case "mcp":
       return [
         {

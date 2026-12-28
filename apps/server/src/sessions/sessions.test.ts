@@ -37,6 +37,7 @@ function open(adapter: AgentAdapter = fakeAdapter({ chunkDelayMs: 1 }), idleClos
     db: stores.db,
     projects,
     adapter,
+    emptyFolder: join(dataDir, "no-files"),
     flushMs: 5,
     ...(idleCloseMs === undefined ? {} : { idleCloseMs }),
   });

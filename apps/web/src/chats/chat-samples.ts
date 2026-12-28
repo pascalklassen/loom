@@ -19,6 +19,7 @@ const base = {
   kind: "chat",
   agent: "claude",
   permissionMode: "ask",
+  toolSet: "everything",
   createdAt: 0,
   updatedAt: 0,
 } as const;

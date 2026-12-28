@@ -45,6 +45,7 @@ import { claimServerFile } from "./server-file.ts";
 import { Search } from "./search/search.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
+import { defaultThemesDir, Themes } from "./themes/themes.ts";
 import { Ticker } from "./ticker.ts";
 import { Trash } from "./trash/trash.ts";
 import { CreateFromSearch } from "./workspaces/create-from-search.ts";
@@ -276,6 +277,7 @@ async function startLoom(
   const ticker = new Ticker();
   const projects = new Projects(stores.db);
   const settings = new SettingsStore(stores.db);
+  const themes = new Themes(defaultThemesDir());
   // A change to the setting applies at the next start, like the listener's port.
   let port = 0;
   const publicOrigins = [
@@ -378,6 +380,7 @@ async function startLoom(
     projects,
     sessions,
     settings,
+    themes,
     workspaces,
     sources,
     layouts,
@@ -444,6 +447,7 @@ async function startLoom(
       notifier.close();
       presence.close();
       ticker.close();
+      themes.close();
       await sessions.close();
       if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();

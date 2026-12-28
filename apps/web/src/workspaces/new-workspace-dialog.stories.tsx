@@ -609,5 +609,8 @@ export const OnAPhone = meta.story({
     const create = dialog.getByRole("button", { name: /Create/ });
     await expect(create.getBoundingClientRect().bottom).toBeLessThanOrEqual(view.innerHeight);
     await expect(create.querySelector("kbd")).not.toBeVisible();
+    // The bar reaches the screen's edge: nothing scrolls past below it.
+    const footer = create.closest("[data-slot=dialog-footer]")!;
+    await expect(Math.round(footer.getBoundingClientRect().bottom)).toBe(view.innerHeight);
   },
 });

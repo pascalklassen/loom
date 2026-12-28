@@ -9,6 +9,7 @@
 
 import { workspaceActions, type CheckoutRef, type GitStatus } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { useShownTheme } from "@loom/ui/lib/document-theme";
 import { thumb, touchSized } from "@loom/ui/lib/touch";
 import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
 import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
@@ -60,6 +61,7 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
     !("workspaceId" in checkout) ||
     (workspace !== undefined && workspaceActions(workspace).changes.allowed);
   const tree = useFileTree(readable ? checkout : null);
+  const { treeRow } = useShownTheme();
   const status = useGitStatus(readable && "workspaceId" in checkout ? checkout.workspaceId : null);
   const name = "workspaceId" in checkout ? workspace?.title : project?.name;
 
@@ -74,6 +76,9 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
   }
   return (
     <Tree
+      // The tree takes its rows' height once, when it is made.
+      key={treeRow}
+      treeRow={treeRow}
       name={name ?? "Files"}
       paths={tree.data.paths}
       status={status.data}
@@ -83,11 +88,13 @@ function CheckoutFiles({ checkout }: { checkout: CheckoutRef }) {
 }
 
 function Tree({
+  treeRow,
   name,
   paths,
   status,
   workspaceId,
 }: {
+  treeRow: number;
   name: string;
   paths: readonly string[];
   status: GitStatus | undefined;
@@ -116,7 +123,7 @@ function Tree({
     flattenEmptyDirectories: true,
     initialExpansion: "closed",
     // Its rows and its search field, as `h-row`: a thumb's size under touch.
-    itemHeight: touchSized() ? thumb : 28,
+    itemHeight: touchSized() ? thumb : treeRow,
     labels: { searchPlaceholder: "Find a file by name" },
     // Moves inside the tree wait for file changes from the tree (a later step).
     dragAndDrop: { canDrop: () => false },

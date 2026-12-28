@@ -180,7 +180,7 @@ test("a restore brings back all of Loom as it was, and keeps the present in a ba
   const repo = await repository("kept-safe");
   const project = await client.project.add({ path: repo });
   await client.project.add({ name: "No code yet" });
-  await client.settings.update({ theme: "dark", favourites: [`project:${project.id}`] });
+  await client.settings.update({ appearance: "dark", favourites: [`project:${project.id}`] });
   const chat = await client.session.create({ projectId: project.id, text: "Remember the milk" });
   await idle(client, chat.id);
   await openWorkspace(client, project.id, "Half done");
@@ -195,7 +195,7 @@ test("a restore brings back all of Loom as it was, and keeps the present in a ba
   const wentIn = await everything(client);
 
   await server.setClock(day(12, 3));
-  await client.settings.update({ theme: "light", favourites: [] });
+  await client.settings.update({ appearance: "light", favourites: [] });
   await client.session.send({ sessionId: chat.id, text: "And the bread" });
   await idle(client, chat.id);
   await client.project.update({ id: project.id, name: "Renamed" });
@@ -359,7 +359,7 @@ test("a backup that doesn't fit is refused with why, and nothing changes", async
   await refused({ name, folder: join(root, "nowhere") }, /^There's no folder at /);
 
   // No backup of the present, no restore: here because its notes can't be written.
-  await client.settings.update({ theme: "dark" });
+  await client.settings.update({ appearance: "dark" });
   const changed = await everything(client);
   expect(changed).not.toEqual(before);
   const notes = join(beside(), "backups.json");
@@ -384,7 +384,7 @@ test("a backup is looked up in both places, and in any folder", async () => {
   const second = folder("other-disk");
   await client.backup.pickFolder({ folder: second });
   const shared = newestIn(second);
-  await client.settings.update({ theme: "dark" });
+  await client.settings.update({ appearance: "dark" });
   await server.setClock(day(12, 2));
   rmSync(join(second, newestIn(second)));
   copyFileSync(join(second, shared), join(second, "loom-2025-06-01T08-00-00Z.db"));

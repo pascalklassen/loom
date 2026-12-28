@@ -1,4 +1,4 @@
-// Search's index of texts, in loom.db (migration 0022): what each Page says, in the
+// Search's index of texts, in loom.db (migration 0023): what each Page says, in the
 // transaction that saves it, and what the person and Claude say in a chat, as the
 // Transcript is written. What neither saw, such as everything from before Loom had
 // an index, is found by how far each source got, and indexed as the server starts.

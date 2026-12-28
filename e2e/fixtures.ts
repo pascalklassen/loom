@@ -241,6 +241,10 @@ export async function pickInRow(page: Page, name: string, item: string): Promise
 export const appearance = (page: Page, name: string): Locator =>
   page.getByRole("group", { name: "Appearance" }).getByRole("button", { name });
 
+/** A Theme in Settings, by its name. */
+export const themeChoice = (page: Page, name: string): Locator =>
+  page.getByRole("group", { name: "Theme" }).getByRole("button", { name });
+
 /** Opens Settings from the sidebar. */
 export async function openSettings(page: Page): Promise<void> {
   await (await sidebar(page)).getByRole("link", { name: "Settings", exact: true }).click();

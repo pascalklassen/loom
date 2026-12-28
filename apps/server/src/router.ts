@@ -20,6 +20,7 @@ import type { Projects } from "./projects/projects.ts";
 import type { Search } from "./search/search.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
+import type { Themes } from "./themes/themes.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
 import type { Workspaces } from "./workspaces/workspaces.ts";
 import type { Ticker } from "./ticker.ts";
@@ -43,6 +44,7 @@ export interface RouterDeps {
   projects: Projects;
   sessions: Sessions;
   settings: SettingsStore;
+  themes: Themes;
   workspaces: Workspaces;
   /** What a new Workspace can be made from. */
   sources: CreateFromSearch;
@@ -118,6 +120,7 @@ export function createRouter({
   projects,
   sessions,
   settings,
+  themes,
   workspaces,
   sources,
   layouts,
@@ -417,6 +420,16 @@ export function createRouter({
         settings.live.follow(lastEventId, signal),
       ),
       update: base.settings.update.handler(({ input }) => settings.update(input)),
+    },
+    theme: {
+      list: base.theme.list.handler(({ lastEventId, signal }) =>
+        themes.follow(lastEventId, signal),
+      ),
+      create: base.theme.create.handler(async ({ input }) => {
+        const made = await themes.create(input);
+        settings.update({ theme: made.id });
+        return made;
+      }),
     },
   });
 }

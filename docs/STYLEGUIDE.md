@@ -2,8 +2,10 @@
 
 How Loom's UI looks, reads and behaves. Values live in code, not here:
 colours, fonts, corners, shadows and density in
-`packages/ui/src/styles/tokens.css` (code colours in
-`packages/ui/src/lib/syntax-palette.ts`), type steps in `globals.css`.
+`packages/ui/src/styles/tokens.css`, type steps in `globals.css`. They are
+Loom's own Theme, whose file, code colours included, is
+`packages/ui/src/themes/loom.json`; a value changes in both, and a test holds
+the two equal.
 
 ## Colour roles
 
@@ -46,12 +48,12 @@ shows only where it says something. Areas are set off by tone and hairlines.
 - `accent`, `chosen` and `chip` are translucent, so they show on every surface. Use
   the `chosen-row` utility for a chosen row with captions: secondary text on
   that fill misses AA, so the utility steps it up to body text.
-- Light and dark differ only in the values in `tokens.css`. A component never
-  sets a colour for dark.
-- Code colours come from the syntax palette, never from these roles; each
+- Light and dark differ only in the values in `tokens.css`, and so do Themes. A
+  component never sets a colour for dark, or for a Theme.
+- Code colours come from the Theme's `code`, never from these roles; each
   meets AA on the content, on a code block and on both diff fills. Monaco and
-  the desktop window's buttons take only literal colours, so theirs are copies
-  of the tokens, and a test holds them equal.
+  the desktop window's buttons take only literal colours, so they get them from
+  the Theme that shows (`useShownTheme`).
 - dockview's and the file tree's own variables are mapped to these
   roles in one place in the `ui` package. A component never sets a `--dv-*`
   or tree variable itself.
@@ -60,8 +62,9 @@ shows only where it says something. Areas are set off by tone and hairlines.
 - A tint is `color-mix(in srgb, var(--token) N%, var(--surface))`, mixed
   into the surface it sits on: `--background` on content, `--popover` on a
   floating surface.
-- A new need (a status colour, say) is a new token in both themes; the token
-  test must still pass.
+- A new need (a status colour, say) is a new token on both sides, with a name of
+  its own in a theme's file (`packages/contract/src/theme.ts`); the token test
+  must still pass for every Theme Loom ships.
 - A one-off look is a named variant in the primitive, with a comment naming the
   one place it is for. Call sites pass layout classes only; `pnpm lint`
   enforces it.
@@ -71,8 +74,12 @@ shows only where it says something. Areas are set off by tone and hairlines.
 
 ## Type
 
-Inter for the interface, JetBrains Mono for code and paths, both bundled. The
-body is 14 px.
+Inter for the interface and Pages, JetBrains Mono for code and paths. A Theme's
+file may name either for any of the three (`fonts.interface`, `fonts.page`,
+`fonts.code`), or Literata, a serif that is bundled too and that no Theme Loom
+ships uses. Any other font shows only on a device that has it.
+
+The body is 14 px. A Theme can set its size; every step follows in proportion.
 
 | Step | For |
 |---|---|
@@ -86,13 +93,14 @@ body is 14 px.
 | `text-xs` | a list's title on Home or a Project's page (`PageSection`), tab labels, a file's or a diff's header and its buttons |
 | `text-2xs` | captions, Code's status line, git status letters, line counts, chips, status tags, shortcut keys |
 | `text-base` | a dialog's title; fields on a phone, where iOS zooms in on a smaller one |
+| `font-page` | a Page's title and body: a Theme may give Pages a font of their own |
 | `font-mono` | code, paths, branch names, commit hashes; `text-code` within a sentence |
 
 - A title step brings its weight and spacing. Elsewhere, weight marks what is
   in use (the current Project, the active tab), never a bigger size.
 - A preview tab's label is italic; a pinned tab carries a pin icon. Neither
   changes the size.
-- Monaco sets code in the same mono family at 13.5 px.
+- Monaco sets code in the same mono family at 13.5 px (`theme.codeFont`).
 
 ## Corners, shadows and density
 
@@ -114,6 +122,21 @@ On a touch screen both grow to a thumb's 44 px by themselves (Small screens).
 A theme can change every value here, so a component names the token.
 `pnpm lint` (`loom/theme-tokens`) refuses a corner, shadow, font or spacing
 written as a value, and a `dark:` class.
+
+### Themes
+
+Loom ships four (`packages/ui/src/themes`), in the format a person's own has
+(`docs/adr/0006-a-theme-is-values-not-css.md`): Loom, Notion, GitHub and Atom
+One. A side that sets its page or text has its other neutral colours mixed from
+the two (`packages/ui/src/lib/theme.ts`). Every story is in Loom's own;
+`theme-overview.stories.tsx` has one picture of each of the others, and Pages
+have one in a theme that names Literata for them.
+
+The person's own are files in `<home>/loom/themes`, which the server reads as
+they are saved (`apps/server/src/themes`). Loom shows one as it is written;
+Settings lists what it couldn't take, and each text that misses AA
+(`packages/ui/src/lib/contrast.ts`, which holds the token test's pairs too). So
+a new token that text is set on, or in, belongs in there, with its words.
 
 ## Feedback timing
 

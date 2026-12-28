@@ -116,7 +116,7 @@ test("a backup put in the place of loom.db brings back all that went in", async 
 
   const project = await client.project.add({ path: repo });
   await client.project.add({ name: "No code yet" });
-  await client.settings.update({ theme: "dark", favourites: [`project:${project.id}`] });
+  await client.settings.update({ appearance: "dark", favourites: [`project:${project.id}`] });
   const chat = await client.session.create({ projectId: project.id, text: "Remember the milk" });
   await expect
     .poll(
@@ -125,7 +125,7 @@ test("a backup put in the place of loom.db brings back all that went in", async 
     .toBe("idle");
   const wentIn = await everything(client);
   await client.backup.make();
-  await client.settings.update({ theme: "light" });
+  await client.settings.update({ appearance: "light" });
 
   const restored = join(root, "restored");
   mkdirSync(restored);
@@ -166,7 +166,7 @@ test("one is made each day something changed, also when midnight passes while Lo
   const [server, client] = await start(day(12, 1, 22));
   await expect.poll(() => daysIn(beside())).toEqual(["12-01"]);
 
-  await client.settings.update({ theme: "dark" });
+  await client.settings.update({ appearance: "dark" });
   await server.setClock(day(12, 1, 23));
   expect(daysIn(beside())).toEqual(["12-01"]);
   await server.setClock(day(12, 2, 0));
@@ -179,7 +179,7 @@ test("one is made each day something changed, also when midnight passes while Lo
   await again.setClock(day(12, 4, 10));
   expect(daysIn(beside())).toEqual(["12-01", "12-02"]);
 
-  await client2.settings.update({ theme: "light" });
+  await client2.settings.update({ appearance: "light" });
   await again.setClock(day(12, 4, 11));
   expect(daysIn(beside())).toEqual(["12-01", "12-02", "12-04"]);
   expect(await status(client2)).toMatchObject({ failure: null, secondCopy: null });
@@ -249,7 +249,7 @@ async function eightDays(): Promise<[SpawnedServer, WsClient["client"]]> {
 test("one that can't be written costs no old one, and the next look makes up for it", async () => {
   const [server, client] = await eightDays();
   const before = backupsIn(beside());
-  await client.settings.update({ theme: "dark" });
+  await client.settings.update({ appearance: "dark" });
   const notes = join(beside(), "backups.json");
   rmSync(notes);
   mkdirSync(join(notes, "in the way"), { recursive: true });
@@ -336,16 +336,16 @@ function olderLoom(): number {
   return before.length;
 }
 
-/** The version of a database's tables, its Appearance and its Projects' names. */
-function lookInto(path: string): { version: number; theme: string; projects: unknown[] } {
+/** The version of a database's tables, its Appearance, which was called theme once, and its Projects' names. */
+function lookInto(path: string): { version: number; appearance: string; projects: unknown[] } {
   const db = new DatabaseSync(path, { readOnly: true });
   const { user_version: version } = db.prepare("PRAGMA user_version").get() as {
     user_version: number;
   };
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'theme'").get();
+  const row = db.prepare("SELECT value FROM settings WHERE key IN ('theme', 'appearance')").get();
   const projects = db.prepare("SELECT name FROM projects").all();
   db.close();
-  return { version, theme: String(row?.value), projects: projects.map(({ name }) => name) };
+  return { version, appearance: String(row?.value), projects: projects.map(({ name }) => name) };
 }
 
 test("one is made before an update changes the database", async () => {
@@ -355,12 +355,12 @@ test("one is made before an update changes the database", async () => {
   expect(others).toEqual([]);
   expect(lookInto(join(beside(), name!))).toEqual({
     version: before,
-    theme: '"dark"',
+    appearance: '"dark"',
     projects: ["Shop"],
   });
   expect(lookInto(join(dataDir, "loom.db"))).toEqual({
     version: before + 1,
-    theme: '"dark"',
+    appearance: '"dark"',
     projects: ["Shop"],
   });
   expect(await status(client)).toMatchObject({ madeAt: expect.any(Number), failure: null });
@@ -374,7 +374,7 @@ test("an update that can't be backed up stops, says so, and changes nothing", as
   );
   expect(lookInto(join(dataDir, "loom.db"))).toEqual({
     version: before,
-    theme: '"dark"',
+    appearance: '"dark"',
     projects: ["Shop"],
   });
 

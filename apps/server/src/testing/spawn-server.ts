@@ -31,20 +31,25 @@ const entry = fileURLToPath(new URL("../main.ts", import.meta.url));
 
 /**
  * Starts the server with a new, empty data folder unless `dataDir` names one.
- * `stop()` deletes a folder it made. With `clock`, the server's time starts
- * there and what it does on a schedule waits for `setClock`. `env` adds to the
- * test's own environment.
+ * `stop()` deletes a folder it made. `home` is the server's home folder instead
+ * of the person's. With `clock`, the server's time starts there and what it
+ * does on a schedule waits for `setClock`. `env` adds to the test's own
+ * environment.
  */
 export async function spawnServer(
   args: string[] = [],
-  options: { dataDir?: string; clock?: Date; env?: Record<string, string> } = {},
+  options: { dataDir?: string; home?: string; clock?: Date; env?: Record<string, string> } = {},
 ): Promise<SpawnedServer> {
   const ownsDataDir = options.dataDir === undefined;
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "loom-server-"));
   const clock = options.clock ? ["--clock", options.clock.toISOString()] : [];
   const child = fork(entry, ["--port", "0", "--data-dir", dataDir, ...clock, ...args], {
     stdio: ["ignore", "pipe", "pipe", "ipc"],
-    env: { ...process.env, ...options.env },
+    env: {
+      ...process.env,
+      ...(options.home === undefined ? {} : { HOME: options.home, USERPROFILE: options.home }),
+      ...options.env,
+    },
   });
   let stderr = "";
   child.stderr?.on("data", (chunk) => (stderr += String(chunk)));

@@ -6,13 +6,17 @@
 import { loader } from "@monaco-editor/react";
 import { shikiToMonaco } from "@shikijs/monaco";
 import * as monaco from "monaco-editor";
+import type { HighlighterCore } from "shiki/core";
 // Vite turns `?worker` into a default-exported Worker constructor, which the
 // linter can't see in the source module.
 // oxlint-disable-next-line import/default
 import EditorWorkerConstructor from "./editor.worker.ts?worker";
 // oxlint-disable-next-line import/default
 import TsWorkerConstructor from "monaco-editor/language/typescript/ts.worker?worker";
-import { loadHighlighter } from "./highlighter.ts";
+import { onThemeChange, shownSide, shownTheme } from "@loom/ui/lib/document-theme";
+import type { Side, Theme } from "@loom/ui/lib/theme";
+import { codeThemeNames } from "./code-themes.ts";
+import { loadHighlighter, taughtThemes } from "./highlighter.ts";
 
 self.MonacoEnvironment = {
   getWorker: (_workerId, label) =>
@@ -48,18 +52,13 @@ for (const defaults of [
 loader.config({ monaco });
 
 /**
- * The editor font: the family of every other code surface, read from its token,
- * since Monaco measures glyphs and needs it by name. Half a pixel under the
- * 14 px body, as JetBrains Mono's letters are larger than Inter's.
- */
-/**
- * What every editor of Loom has alike: line numbers, but no minimap, folding or
+ * What every editor of Loom has alike: the theme's font for code, line numbers, but no minimap, folding or
  * sticky scroll, and no second set of marks beside the scrollbar. On a phone
  * lines wrap.
  */
-export function editorLook(wide: boolean) {
+export function editorLook(wide: boolean, theme: Theme) {
   return {
-    ...editorFont(),
+    ...theme.codeFont,
     minimap: { enabled: false },
     folding: false,
     stickyScroll: { enabled: false },
@@ -75,21 +74,33 @@ export function editorLook(wide: boolean) {
   } as const;
 }
 
-function editorFont() {
-  return {
-    fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--code-font").trim(),
-    fontSize: 13.5,
-    lineHeight: 22,
-  };
+/** Monaco's own functions, which `shikiToMonaco` wraps anew for each theme. */
+const { create, setTheme } = monaco.editor;
+
+/**
+ * Teaches Monaco the colours of the theme that shows. `shikiToMonaco` takes the
+ * highlighter's themes as they are when it is called, so it is called again for
+ * another theme, with Monaco as it was before it.
+ */
+function followTheme(highlighter: HighlighterCore): void {
+  const names = taughtThemes(highlighter, shownTheme());
+  Object.assign(monaco.editor, { create, setTheme });
+  const shown = { ...highlighter, getLoadedThemes: () => Object.values(names) };
+  // @shikijs/monaco is typed against monaco-editor-core, the same API.
+  shikiToMonaco(shown, monaco as never);
+  monaco.editor.setTheme(names[shownSide()]);
 }
+
+/** What Monaco calls the code colours of a theme's side. */
+export const editorTheme = (theme: Theme, side: Side) => codeThemeNames(theme)[side];
 
 async function setUp(): Promise<typeof monaco> {
   const highlighter = await loadHighlighter();
   for (const id of highlighter.getLoadedLanguages()) monaco.languages.register({ id });
-  // @shikijs/monaco is typed against monaco-editor-core, the same API.
-  shikiToMonaco(highlighter, monaco as never);
+  followTheme(highlighter);
+  onThemeChange(() => followTheme(highlighter));
   // Monaco measures glyphs once; measure after the font is in.
-  const { fontSize, fontFamily } = editorFont();
+  const { fontSize, fontFamily } = shownTheme().codeFont;
   await document.fonts.load(`${fontSize}px ${fontFamily}`);
   monaco.editor.remeasureFonts();
   return monaco;

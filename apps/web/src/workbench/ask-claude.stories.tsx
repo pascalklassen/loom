@@ -481,6 +481,8 @@ export const OnAPhone = meta.story({
     const button = await askClaude(canvas);
     await canvas.findByTestId("editor-status");
     const editor = await select(longFile.path, 100, 103);
+    // Until it has its width every letter wraps, and line 100 lies far lower.
+    await waitFor(() => expect(editor.getLayoutInfo().width).toBeGreaterThan(300));
     editor.revealLineInCenter(100);
     await waitFor(() => expect(editor.getScrollTop()).toBeGreaterThan(500));
     const place = editor.getScrollTop();

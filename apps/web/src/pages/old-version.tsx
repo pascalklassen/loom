@@ -134,7 +134,7 @@ function AsItStood({ version: { content, before } }: { version: OpenedVersion })
   return (
     <article className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 sm:px-14">
       <Icon was={(before ?? content).icon ?? null} is={content.icon ?? null} />
-      <h1 className="text-page-title wrap-break-word text-strong">
+      <h1 className="font-page text-page-title wrap-break-word text-strong">
         {title.length === 0 && <span className="text-muted-foreground">Untitled</span>}
         {title.map(({ text: words, kind }, at) => {
           const As = kind === "added" ? "ins" : kind === "removed" ? "del" : "span";

@@ -1,0 +1,322 @@
+// From a theme's file to what Loom draws with: its tokens (styles/tokens.css)
+// for both sides, and the colours of code. Mixed here and not by CSS, since
+// Monaco and the desktop window's buttons take only literal colours.
+//
+// tokens.css holds the same values for Loom's own theme, so nothing has to run
+// for that one; theme.test.ts beside it holds the two equal.
+
+import { readTheme, type ThemeFile, type ThemeSide } from "@loom/contract";
+import atomOne from "../themes/atom-one.json";
+import github from "../themes/github.json";
+import loom from "../themes/loom.json";
+import notion from "../themes/notion.json";
+import { atStrength, mix, translucent } from "./colour.ts";
+
+export type Side = "light" | "dark";
+const sides = ["light", "dark"] as const;
+
+/** Code's colours, and those of the page around it, for Shiki and Monaco. */
+export interface SyntaxPalette {
+  // The page's, as its tokens.
+  background: string;
+  mutedForeground: string;
+  strong: string;
+  border: string;
+  /** What is drawn faintly between code: indent guides, spaces, a diff's empty side. */
+  guide: string;
+  popover: string;
+  muted: string;
+  accent: string;
+  chosen: string;
+  link: string;
+  // Text roles.
+  foreground: string;
+  comment: string;
+  keyword: string;
+  string: string;
+  number: string;
+  function: string;
+  type: string;
+  property: string;
+  punctuation: string;
+  regexp: string;
+  tag: string;
+  inserted: string;
+  deleted: string;
+  // A changed line's fill and the edge at its start, as their tokens.
+  insertedLine: string;
+  deletedLine: string;
+  insertedEdge: string;
+  deletedEdge: string;
+  // Translucent fills: a selection, and a changed word over its line's fill.
+  selection: string;
+  insertedText: string;
+  deletedText: string;
+}
+
+export interface Theme {
+  name: string;
+  /** What it was made from. */
+  file: ThemeFile;
+  light: { tokens: Record<string, string>; code: SyntaxPalette };
+  dark: { tokens: Record<string, string>; code: SyntaxPalette };
+  /** Code in Monaco, which measures its letters and takes their size in pixels. */
+  codeFont: { fontFamily: string; fontSize: number; lineHeight: number };
+  /** A row of Code's file tree in pixels, which lays its rows out itself. */
+  treeRow: number;
+}
+
+/** How much text is mixed into the page. Over 100% goes past the text, away from the page. */
+const shares = {
+  strong: { light: 1.12, dark: 1.13 },
+  secondary: { light: 0.75, dark: 0.71 },
+  sidebar: { light: 0.03, dark: 0.04 },
+  floating: { light: 0, dark: 0.06 },
+  fill: { light: 0.08, dark: 0.07 },
+  line: { light: 0.1, dark: 0.11 },
+  outline: { light: 0.35, dark: 0.42 },
+} as const;
+
+/** How much text shows in a tint, which is laid over any surface. */
+const tints = {
+  hover: { light: 0.06, dark: 0.06 },
+  chosen: { light: 0.09, dark: 0.11 },
+  chip: { light: 0.07, dark: 0.07 },
+} as const;
+
+/** The line around what floats and its shade, as Loom has them. */
+const shadows = {
+  light: {
+    card: { edge: "rgb(15 15 15 / 6%)", shade: "rgb(15 15 15 / 5%)" },
+    float: { edge: "rgb(15 15 15 / 6%)", shade: "rgb(15 15 15 / 14%)" },
+  },
+  dark: {
+    card: { edge: "rgb(255 255 255 / 8%)", shade: "rgb(0 0 0 / 25%)" },
+    float: { edge: "rgb(255 255 255 / 9%)", shade: "rgb(0 0 0 / 50%)" },
+  },
+};
+
+/** In pixels: a row in a side area, one in a list on a page, and one of the file tree. */
+const rowHeights = {
+  compact: { row: 26, listRow: 32, treeRow: 24 },
+  normal: { row: 30, listRow: 38, treeRow: 28 },
+  roomy: { row: 36, listRow: 44, treeRow: 34 },
+} as const;
+
+/** The fonts Loom brings, by their plain names. */
+const bundledFonts: Record<string, string> = {
+  Inter: "Inter Variable",
+  "JetBrains Mono": "JetBrains Mono Variable",
+  Literata: "Literata Variable",
+};
+const family = (name: string) =>
+  `"${Object.hasOwn(bundledFonts, name) ? bundledFonts[name] : name}"`;
+const interfaceFont = `${family("Inter")}, ui-sans-serif, system-ui, sans-serif`;
+const codeFont = `${family("JetBrains Mono")}, ui-monospace, monospace`;
+/** A font, and Loom's own for a device without it. */
+const fontOr = (name: string | undefined, own: string) =>
+  name === undefined || own.startsWith(family(name)) ? own : `${family(name)}, ${own}`;
+
+const rem = (pixels: number) => `${pixels / 16}rem`;
+
+/** The default theme's file; what another leaves out comes from here. */
+export const base = readTheme(loom).theme as Required<ThemeFile> &
+  Record<Side, Required<ThemeSide>>;
+
+/** What a theme's file comes to, whatever it leaves out. */
+export function resolveTheme(file: ThemeFile): Theme {
+  const size = file.fonts?.size ?? base.fonts.size!;
+  const scale = size / base.fonts.size!;
+  const rows = rowHeights[file.density ?? base.density];
+  const interfaceStack = fontOr(file.fonts?.interface, interfaceFont);
+  const codeStack = fontOr(file.fonts?.code, codeFont);
+  const alike = {
+    radius: rem(file.roundness ?? base.roundness),
+    "interface-font": interfaceStack,
+    "page-font": file.fonts?.page ? fontOr(file.fonts.page, interfaceFont) : interfaceStack,
+    "code-font": codeStack,
+    "text-scale": String(Number(scale.toFixed(4))),
+    "row-height": rem(rows.row),
+    "list-row-height": rem(rows.listRow),
+  };
+  const on = (side: Side) => {
+    const colours = coloursOf(file[side] ?? {}, side);
+    const line = atStrength(colours.page, colours.line, file.lines ?? base.lines);
+    const tokens = {
+      ...tokensOf(colours, line),
+      ...shadowsOf(file, side, colours, line),
+      ...alike,
+    };
+    return { tokens, code: paletteOf(colours, line, guideOf(colours, side)) };
+  };
+  return {
+    name: file.name ?? "Unnamed",
+    file,
+    light: on("light"),
+    dark: on("dark"),
+    // Half a pixel under the 14 px body, as JetBrains Mono's letters are larger than Inter's.
+    codeFont: {
+      fontFamily: codeStack,
+      fontSize: 13.5 * scale,
+      lineHeight: Math.round(22 * scale),
+    },
+    treeRow: rows.treeRow,
+  };
+}
+
+/** Roles drawn as text on `background`; each of a theme Loom ships must meet AA. */
+export const textRoles = [
+  "foreground",
+  "comment",
+  "keyword",
+  "string",
+  "number",
+  "function",
+  "type",
+  "property",
+  "punctuation",
+  "regexp",
+  "tag",
+  "inserted",
+  "deleted",
+] as const satisfies readonly (keyof SyntaxPalette)[];
+
+/** Every colour of a side: its own, or mixed from its page and text, or Loom's. */
+function coloursOf(own: ThemeSide, side: Side): Required<ThemeSide> {
+  const theirs = base[side];
+  const colours = { ...theirs, ...own, code: { ...theirs.code, ...own.code } };
+  // With neither of the two there is nothing to mix from: Loom's look stands as it was picked.
+  if (own.page === undefined && own.text === undefined) return colours;
+  const { page, text } = colours;
+  for (const name of Object.keys(shares) as (keyof typeof shares)[]) {
+    colours[name] = own[name] ?? mix(page, text, shares[name][side]);
+  }
+  for (const name of Object.keys(tints) as (keyof typeof tints)[]) {
+    colours[name] = own[name] ?? translucent(text, tints[name][side]);
+  }
+  return colours;
+}
+
+/** The colours under the names tokens.css gives them. */
+function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, string> {
+  return {
+    background: colours.page,
+    foreground: colours.text,
+    strong: colours.strong,
+    "muted-foreground": colours.secondary,
+    muted: colours.fill,
+    popover: colours.floating,
+    sidebar: colours.sidebar,
+    accent: colours.hover,
+    chosen: colours.chosen,
+    chip: colours.chip,
+    border: line,
+    input: colours.outline,
+    link: colours.link,
+    "needs-you": colours.needsYou,
+    "needs-you-foreground": colours.needsYouText,
+    working: colours.working,
+    "working-foreground": colours.workingText,
+    ready: colours.ready,
+    "ready-foreground": colours.readyText,
+    destructive: colours.error,
+    "added-line": colours.addedLine,
+    "added-edge": colours.addedEdge,
+    "removed-line": colours.removedLine,
+    "removed-edge": colours.removedEdge,
+    "project-1": colours.project1,
+    "project-2": colours.project2,
+    "project-3": colours.project3,
+    "project-4": colours.project4,
+    "project-5": colours.project5,
+    "project-6": colours.project6,
+  };
+}
+
+/**
+ * A line around the thing, as strong as lines are, and its shade, as strong as
+ * shadows are. Without either, nothing would tell a menu from the page.
+ */
+function shadowsOf(
+  file: ThemeFile,
+  side: Side,
+  colours: Required<ThemeSide>,
+  line: string,
+): Record<string, string> {
+  const isLooms = (["page", "text", "line"] as const).every(
+    (name) => colours[name] === base[side][name],
+  );
+  const lines = file.lines ?? base.lines;
+  const strength = file.shadows ?? base.shadows;
+  const shadow = (of: "card" | "float", offset: string) => {
+    const { edge, shade } = shadows[side][of];
+    const around = isLooms ? translucent(edge, lines) : line;
+    const under = strength === 0 ? "" : `, ${offset} ${translucent(shade, strength)}`;
+    return `0 0 0 1px ${around}${under}`;
+  };
+  return {
+    "shadow-of-card": shadow("card", "0 2px 6px"),
+    "shadow-of-float": shadow("float", "0 8px 28px"),
+  };
+}
+
+/** Loom's own line, or one as soft on this page: a theme's own lines may be black. */
+function guideOf({ page, text }: Required<ThemeSide>, side: Side): string {
+  const isLooms = page === base[side].page && text === base[side].text;
+  return isLooms ? base[side].line : mix(page, text, shares.line[side]);
+}
+
+function paletteOf(colours: Required<ThemeSide>, line: string, guide: string): SyntaxPalette {
+  const code = colours.code as Required<typeof colours.code>;
+  const { text, addedWord, removedWord, ...own } = code;
+  return {
+    ...own,
+    background: colours.page,
+    mutedForeground: colours.secondary,
+    strong: colours.strong,
+    border: line,
+    guide,
+    popover: colours.floating,
+    muted: colours.fill,
+    accent: colours.hover,
+    chosen: colours.chosen,
+    link: colours.link,
+    foreground: text,
+    inserted: colours.readyText,
+    deleted: colours.error,
+    insertedLine: colours.addedLine,
+    deletedLine: colours.removedLine,
+    insertedEdge: colours.addedEdge,
+    deletedEdge: colours.removedEdge,
+    insertedText: addedWord,
+    deletedText: removedWord,
+  };
+}
+
+export const loomTheme = resolveTheme(readTheme(loom).theme);
+
+/** The themes Loom ships, by the id the `theme` setting keeps, in the order Settings lists them. */
+export const shippedThemes: Record<string, Theme> = {
+  loom: loomTheme,
+  notion: resolveTheme(readTheme(notion).theme),
+  github: resolveTheme(readTheme(github).theme),
+  "atom-one": resolveTheme(readTheme(atomOne).theme),
+};
+
+/**
+ * The stylesheet that lays a theme over tokens.css: every token in which it
+ * differs from Loom's own, for both sides. Empty for Loom's own.
+ */
+export function themeCss(theme: Theme): string {
+  const names = Object.keys(loomTheme.light.tokens).filter((name) =>
+    sides.some((side) => theme[side].tokens[name] !== loomTheme[side].tokens[name]),
+  );
+  if (names.length === 0) return "";
+  // `html:root` outweighs tokens.css wherever this stands in the page.
+  return sides
+    .map((side) => {
+      const values = names.map((name) => `--${name}:${theme[side].tokens[name]};`).join("");
+      return `html:root${side === "dark" ? ".dark" : ""}{${values}}`;
+    })
+    .join("");
+}

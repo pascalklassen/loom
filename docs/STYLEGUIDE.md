@@ -13,16 +13,15 @@ shows only where it says something. Areas are set off by tone and hairlines.
 
 | Role | Tokens | For |
 |---|---|---|
-| Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, what a group shows: a file, a diff |
-| Frame | `chrome`, `tab-strip` | Code's own frame: a group's tab strip and header, the status bar. The active tab takes the content's colour, and so does the top bar |
-| Side areas | `sidebar` | the sidebar; Code's left area with Files and Changes; code blocks |
+| Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, a file or a diff with its row of tabs and the status line |
+| Side areas | `sidebar` | the sidebar; Code's right sidebar with Files and Changes; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, chips, callouts, shortcut keys |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
-| Strong text | `strong` | titles, the item in use, the active tab's label, the line that marks what shows |
+| Strong text | `strong` | titles, the item in use, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
 | Main action | `primary` | the one main action of a view: ink, with the page's colour on it |
 | Hover | `accent` | the row or button under the pointer |
-| Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked |
+| Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, and nothing else |
 | Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card |
@@ -49,7 +48,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
   meets AA on the content, on a code block and on both diff fills. Monaco and
   the desktop window's buttons take only literal colours, so theirs are copies
   of the tokens, and a test holds them equal.
-- dockview's chrome and the file tree's own variables are mapped to these
+- dockview's and the file tree's own variables are mapped to these
   roles in one place in the `ui` package. A component never sets a `--dv-*`
   or tree variable itself.
 - Git status is a letter as well as a colour (`M`, `U`, `A`, `!`), so it
@@ -79,8 +78,8 @@ body is 14 px.
 | `text-document` | a document's text: a Markdown file |
 | `text-chat` | a chat's text, the person's messages and the composer |
 | `text-row` | body: rows in the sidebar and in Changes, the way in the top bar, menus, dialogs, buttons |
-| `text-xs` | chrome: tab labels, panel headers, the status bar, buttons in a header |
-| `text-2xs` | captions, git status letters, line counts, chips, status tags, shortcut keys |
+| `text-xs` | tab labels, a file's or a diff's header and its buttons |
+| `text-2xs` | captions, Code's status line, git status letters, line counts, chips, status tags, shortcut keys |
 | `text-base` | a dialog's title; fields on a phone, where iOS zooms in on a smaller one |
 | `font-mono` | code, paths, branch names, commit hashes; `text-code` within a sentence |
 
@@ -101,7 +100,7 @@ body is 14 px.
 | `rounded-full` | the Send button, dots, switches, counts |
 | `shadow-card` | a card on a page |
 | `shadow-float` | what floats: dialogs, menus, the palette, toasts, a dragged tab |
-| `shadow-mark-above`, `shadow-mark-below` | the ink line on the tab or panel that shows |
+| `shadow-mark-below` | the ink line under New Workspace's tab that shows |
 | `h-row` | a row in a side area (30 px) |
 | `min-h-list-row` | a row in a list on a page (38 px) |
 
@@ -140,9 +139,10 @@ Every action has a quiet way back:
 - Esc closes a dialog, a menu or the palette, and leaves focus mode.
 - Back undoes a change of place, or of the tab in Code: every place has an
   address.
-- A tab, a panel and a group have a Close. Closing a tab with a draft asks
+- A tab and a group have a Close. Closing a tab with a draft asks
   Save, Don't save or Cancel; Cancel is the default.
-- The layout menu always offers "Default layout".
+- What can be hidden comes back where it went: the button that hides the
+  sidebar, or Code's right sidebar, shows it again.
 
 The way back is quiet: a `ghost` or `outline` button, no shortcut chip, never
 the destructive style, never the default focus of a destructive choice.
@@ -154,11 +154,11 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - The sidebar is a drawer over the page, opened by the top bar's first button.
   Choosing a place shuts it, and so do Esc, Back and a tap beside it. Forward
   leaves the top bar, and the way in it shortens from its start.
-- Code shows one panel at a time, without docking
-  (`apps/web/src/workbench/phone-workbench.tsx`): Files, Changes, or the active
-  tab, changed by a switcher at the bottom. No splits, groups or focus mode.
-  The layout the server keeps for the Workspace is left untouched, so the wide
-  layout comes back on a wide screen.
+- Code shows Files or Changes as a list, then one file or one diff, and Back
+  (`apps/web/src/workbench/phone-workbench.tsx`). No tabs, splits, groups or
+  focus mode; lines wrap, a diff has one column, and the top bar names the
+  file. The layout the server keeps is left untouched, so the wide layout
+  comes back on a wide screen.
 - Nothing is dragged on any touch screen, and menus do what drags do: "Move
   up" and "Move down" for a Project or a Workspace, "Open" for a file, "Add to agent context"
   for a file or a tab. The selection's grip adds the selected lines with a tap.
@@ -176,7 +176,6 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
   takes `min-h-`, never `h-`, so it grows with them. `touch:` is Loom's own
   variant (`globals.css`); what is sized in code, such as Monaco's bars, asks
   `touchSized()` from `@loom/ui/lib/touch`.
-- The phone switcher's buttons are that tall under a mouse too.
 - Check it at a phone viewport: stories take `globals: { viewport: { value:
   "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone, or
   `"tablet"`. Such a story is drawn as a touch screen draws it, in its test, in
@@ -203,7 +202,11 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   gives it the column and the title.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
-- Tabs, groups and drags are for Code alone.
+- Tabs, groups and drags are for Code alone. A tab is a soft pill, filled while
+  it shows; there is no line under or over it. Code lies on the page's own
+  background, with its status line below.
+- Code's right sidebar starts under the top bar, so the way in the bar keeps
+  its room. It is 272 px wide, between 208 and 480, and can be hidden.
 
 ## Keyboard
 
@@ -211,7 +214,7 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 `shortcutLabel(actionId)`, or `formatChord` for a chord with no action, so it
 matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
 The defaults are Relay's. An action shows in Search and its keys work only
-where it can do something: what moves tabs and panels, in Code alone.
+where it can do something: what moves tabs and groups, in Code alone.
 
 The tree is one Tab stop. ↑ and ↓ move through its rows, → and ← open and
 fold them or go in and out, Home and End go to its ends, and Tab goes on to

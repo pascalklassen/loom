@@ -104,3 +104,16 @@
   outline: 2px solid var(--ring) !important;
   outline-offset: -2px !important;
 }
+
+/* The tabs that don't fit, in a list that floats as a menu does. */
+.dockview-theme-loom .dv-tabs-overflow-container {
+  padding: 0.25rem;
+  border: none;
+  border-radius: var(--card-radius);
+  background-color: var(--popover);
+  box-shadow: var(--shadow-of-float);
+}
+.dockview-theme-loom .dv-tabs-overflow-container .dv-tab {
+  border: none;
+  border-radius: var(--radius);
+}

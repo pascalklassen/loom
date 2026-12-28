@@ -244,7 +244,13 @@ export const TabsThatDontFit = meta.story({
       if (!found) throw new Error("No overflow list yet");
       return found;
     }, slow);
-    await userEvent.click(overflow);
+    // The list opens at the pointer.
+    const { left, bottom } = overflow.getBoundingClientRect();
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: overflow,
+      coords: { clientX: left, clientY: bottom },
+    });
     await waitFor(() =>
       expect(
         canvasElement.ownerDocument.querySelector(".dv-tabs-overflow-container"),

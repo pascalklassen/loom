@@ -1,0 +1,334 @@
+// Adding and changing blocks while writing: the list that "/" and "+" open, marking
+// blocks and moving them from the keyboard, and which block the grip holds. What
+// is drawn for it is in add-list.tsx and block-grip.tsx.
+
+import { arrivedRanges } from "@loom/pages";
+import { Extension } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
+import {
+  NodeSelection,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { kindsFor, type BlockKind } from "./block-kinds.ts";
+import {
+  addBelow,
+  blockAt,
+  held,
+  isSolid,
+  mark,
+  MarkedBlocks,
+  markNext,
+  moveBy,
+  put,
+  remove,
+  turnInto,
+  unmark,
+} from "./blocks.ts";
+
+/** The list of blocks is open. */
+export interface Adding {
+  /** Where what the person typed for it starts, and where the caret is. */
+  from: number;
+  to: number;
+  /** Whether a "/" opened it; "+" leaves nothing in the text. */
+  slash: boolean;
+  /** What it is narrowed to. */
+  words: string;
+  /** The one `Enter` takes. */
+  at: number;
+}
+
+/** The block the grip holds, for its menu or in a drag. */
+export interface Gripped {
+  at: number;
+  by: "menu" | "drag";
+}
+
+interface Editing {
+  adding: Adding | null;
+  gripped: Gripped | null;
+}
+
+/** Where the block at `at` is after a change, or null once it is gone. */
+export function follow(tr: Transaction, at: number): number | null {
+  const { pos, deletedAfter } = tr.mapping.mapResult(at);
+  return deletedAfter ? null : blockAt(tr.doc, pos);
+}
+
+const key = new PluginKey<Editing>("block-editing");
+
+export const addingIn = (state: EditorState): Adding | null => key.getState(state)?.adding ?? null;
+export const grippedIn = (state: EditorState): Gripped | null =>
+  key.getState(state)?.gripped ?? null;
+
+const set = (tr: Transaction, now: Partial<Editing>): Transaction => tr.setMeta(key, now);
+
+/** The ids that tell a screen reader which one the caret's keys would take. */
+export const addListId = "add-a-block";
+export const addOptionId = (kind: BlockKind): string => `add-${kind.id}`;
+
+// ---------------------------------------------------------------- the list
+
+/** Whether this is the person's "/" at the caret, at the start of a word. */
+function slashTyped(tr: Transaction, caret: number): boolean {
+  if (tr.steps.length !== 1 || tr.getMeta("history$") || tr.getMeta("paste")) return false;
+  if (tr.doc.content.size !== tr.before.content.size + 1 || arrivedRanges(tr).length > 0) {
+    return false;
+  }
+  const { parent, parentOffset } = tr.doc.resolve(caret);
+  const before = parent.textBetween(Math.max(0, parentOffset - 2), parentOffset, "", "\ufffc");
+  return /^[\s(\ufffc]?\/$/.test(before);
+}
+
+function nextAdding(tr: Transaction, before: Adding | null): Adding | null {
+  if (!tr.docChanged && !tr.selectionSet) return before;
+  const { selection, doc } = tr;
+  const { $from } = selection;
+  if (!(selection instanceof TextSelection) || !selection.empty || $from.parent.type.spec.code) {
+    return null;
+  }
+  const to = $from.pos;
+  if (!before) {
+    return slashTyped(tr, to) ? { from: to - 1, to, slash: true, words: "", at: 0 } : null;
+  }
+  const from = tr.mapping.map(before.from, -1);
+  if (from < $from.start() || from > to) return null;
+  const typed = doc.textBetween(from, to, "\n", "\ufffc");
+  if (before.slash && !typed.startsWith("/")) return null;
+  const words = before.slash ? typed.slice(1) : typed;
+  // A sentence, and not a name any more.
+  if (/\s/.test(words) && kindsFor(words).length === 0) return null;
+  if (words.startsWith(" ")) return null;
+  return { from, to, slash: before.slash, words, at: words === before.words ? before.at : 0 };
+}
+
+export function closeList(view: EditorView): void {
+  if (addingIn(view.state)) view.dispatch(set(view.state.tr, { adding: null }));
+}
+
+/** Marks the list's entry `at` as the one `Enter` takes. */
+export function pointAt(view: EditorView, at: number): void {
+  const adding = addingIn(view.state);
+  if (adding && adding.at !== at) {
+    view.dispatch(set(view.state.tr, { adding: { ...adding, at } }));
+  }
+}
+
+/** Makes the block of this kind, in place of what was typed to find it. */
+export function pick(view: EditorView, kind: BlockKind): void {
+  const { tr } = view.state;
+  const adding = addingIn(view.state);
+  if (!adding) return;
+  tr.delete(adding.from, adding.to);
+  change(tr, held(tr)!, kind);
+  view.dispatch(set(closeHistory(tr), { adding: null }).scrollIntoView());
+}
+
+function change(tr: Transaction, blocks: { from: number; to: number }, kind: BlockKind): void {
+  if ("make" in kind) turnInto(tr, blocks, kind.make);
+  else put(tr, blocks, kind.put(tr.doc.type.schema));
+}
+
+/** A new line below the block at `at`, with the list open on it. */
+export function addAt(view: EditorView, at: number): void {
+  const { tr } = view.state;
+  addBelow(tr, at);
+  const { from } = tr.selection;
+  const adding: Adding = { from, to: from, slash: false, words: "", at: 0 };
+  view.dispatch(set(closeHistory(tr), { adding, gripped: null }).scrollIntoView());
+  view.focus();
+}
+
+function listKey(view: EditorView, adding: Adding, event: KeyboardEvent): boolean {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
+  if (event.key === "Escape") {
+    closeList(view);
+    return true;
+  }
+  const kinds = kindsFor(adding.words);
+  if (kinds.length === 0) return false;
+  switch (event.key) {
+    case "ArrowDown":
+      pointAt(view, (adding.at + 1) % kinds.length);
+      return true;
+    case "ArrowUp":
+      pointAt(view, (adding.at + kinds.length - 1) % kinds.length);
+      return true;
+    case "Enter":
+    case "Tab":
+      pick(view, kinds[adding.at]!);
+      return true;
+    default:
+      return false;
+  }
+}
+
+// ---------------------------------------------------------------- the grip
+
+/** The grip takes the block at `at`, or lets go of it. */
+export function grip(view: EditorView, gripped: Gripped | null): void {
+  view.dispatch(set(view.state.tr, { gripped, adding: null }));
+}
+
+/** The menu is shut. One block that was marked for it gives the caret back. */
+export function closeMenu(view: EditorView): void {
+  const { tr } = view.state;
+  const { selection } = tr;
+  if (selection instanceof MarkedBlocks && isOne(selection)) unmark(tr);
+  view.dispatch(set(tr, { gripped: null }));
+}
+
+/** Does something to the blocks the grip holds, as a step of its own to take back. */
+export function act(
+  view: EditorView,
+  doIt: (tr: Transaction, blocks: { from: number; to: number }) => unknown,
+): void {
+  const { tr } = view.state;
+  const blocks = held(tr, grippedIn(view.state)?.at);
+  if (!blocks) return;
+  doIt(tr, blocks);
+  if (tr.docChanged) view.dispatch(closeHistory(tr));
+}
+
+// ---------------------------------------------------------------- keys
+
+/** One block with text, which the person can go on writing in. */
+const isOne = ({ from, to, $from }: MarkedBlocks): boolean => {
+  const { nodeAfter } = $from.doc.resolve(from);
+  return nodeAfter!.nodeSize === to - from && !isSolid(nodeAfter!);
+};
+
+const isOnSolid = (state: EditorState): boolean =>
+  state.selection instanceof NodeSelection && isSolid(state.selection.node);
+
+/** Whether typing has nothing to go into. */
+const isHeld = (state: EditorState): boolean =>
+  state.selection instanceof MarkedBlocks || isOnSolid(state);
+
+function move(view: EditorView, by: -1 | 1): void {
+  const { tr } = view.state;
+  const blocks = held(tr);
+  if (blocks && moveBy(tr, blocks, by)) view.dispatch(closeHistory(tr).scrollIntoView());
+}
+
+function blockKey(view: EditorView, event: KeyboardEvent): boolean {
+  const { state } = view;
+  const { tr, selection } = state;
+  const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
+  const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : null;
+  const marked = selection instanceof MarkedBlocks ? selection : null;
+  if (by && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    move(view, by);
+    return true;
+  }
+  if (event.key === "Escape" && plain && !event.shiftKey) {
+    if (!(marked ? unmark(tr) : mark(tr))) return false;
+    view.dispatch(tr);
+    return true;
+  }
+  if (!isHeld(state) || !plain) return false;
+  if (event.key === "Delete" || event.key === "Backspace") {
+    remove(tr, held(tr)!);
+    view.dispatch(closeHistory(tr).scrollIntoView());
+    return true;
+  }
+  if (event.key === "Enter") {
+    const { from, to } = held(tr)!;
+    const only = state.doc.nodeAt(from)!;
+    if (isSolid(only) && only.nodeSize === to - from) {
+      // It has no text to go on in, so the next line starts below it.
+      tr.insert(to, state.schema.nodes["paragraph"]!.create());
+      view.dispatch(tr.setSelection(TextSelection.create(tr.doc, to + 1)).scrollIntoView());
+    } else grip(view, { at: from, by: "menu" });
+    return true;
+  }
+  if (marked && by) {
+    if (markNext(tr, by, event.shiftKey)) view.dispatch(tr.scrollIntoView());
+    return true;
+  }
+  if (marked && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    unmark(tr);
+    view.dispatch(tr);
+    return true;
+  }
+  if (event.key.length > 1 && event.key !== "Dead" && event.key !== "Process") return false;
+  // Letters go on where the caret was. Several blocks, or one without text, are never written over.
+  if (!marked || !isOne(marked)) return true;
+  unmark(tr);
+  view.dispatch(tr);
+  return false;
+}
+
+// ---------------------------------------------------------------- the plugin
+
+/** Draws the blocks that are marked, and the one the grip holds. */
+function marks(state: EditorState): DecorationSet | null {
+  const gripped = grippedIn(state);
+  if (!gripped && !(state.selection instanceof MarkedBlocks)) return null;
+  const blocks = held(state, gripped?.at);
+  if (!blocks) return null;
+  const drawn: Decoration[] = [];
+  state.doc.nodesBetween(blocks.from, blocks.to, (node, pos) => {
+    if (pos < blocks.from) return true;
+    drawn.push(Decoration.node(pos, pos + node.nodeSize, { "data-marked": "" }));
+    return false;
+  });
+  return DecorationSet.create(state.doc, drawn);
+}
+
+export const BlockEditing = Extension.create({
+  name: "blockEditing",
+  // Before the keys of the kinds of block.
+  priority: 1000,
+  addProseMirrorPlugins: () => [
+    new Plugin<Editing>({
+      key,
+      state: {
+        init: () => ({ adding: null, gripped: null }),
+        apply(tr, before) {
+          const told = (tr.getMeta(key) ?? {}) as Partial<Editing>;
+          let { gripped } = before;
+          if (told.gripped !== undefined) ({ gripped } = told);
+          else if (gripped && tr.docChanged) {
+            const at = follow(tr, gripped.at);
+            gripped = at === null ? null : { ...gripped, at };
+          }
+          const adding = told.adding !== undefined ? told.adding : nextAdding(tr, before.adding);
+          return { adding, gripped };
+        },
+      },
+      props: {
+        decorations: marks,
+        attributes(state): Record<string, string> {
+          const adding = addingIn(state);
+          const kind = adding && kindsFor(adding.words)[adding.at];
+          return kind
+            ? { "aria-controls": addListId, "aria-activedescendant": addOptionId(kind) }
+            : {};
+        },
+        handleKeyDown(view, event) {
+          if (event.isComposing) return false;
+          const adding = addingIn(view.state);
+          return (adding !== null && listKey(view, adding, event)) || blockKey(view, event);
+        },
+        handleTextInput: (view) => isHeld(view.state),
+        handleDOMEvents: {
+          beforeinput(view, event) {
+            if (!isHeld(view.state)) return false;
+            event.preventDefault();
+            return true;
+          },
+          blur(view) {
+            closeList(view);
+            return false;
+          },
+        },
+      },
+    }),
+  ],
+});

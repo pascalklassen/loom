@@ -7,6 +7,7 @@ import { Extension, type AnyExtension, type Extensions, type Node } from "@tipta
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import { arrivedTint } from "./arrived-tint.ts";
+import { BlockEditing } from "./block-editing.ts";
 
 /**
  * A checklist's item without Tiptap's hidden copy of its text beside the box.
@@ -39,8 +40,9 @@ export function editorExtensions(version: number, client: string): Extensions {
     // Takes back what was typed here alone: steps from elsewhere aren't its own.
     UndoRedo,
     ListKeymap,
+    BlockEditing,
     Placeholder.configure({
-      placeholder: ({ editor }) => (editor.isEmpty ? "Write something" : ""),
+      placeholder: ({ editor }) => (editor.isEmpty ? "Write something, or type / for more" : ""),
     }),
     Extension.create({
       name: "sync",

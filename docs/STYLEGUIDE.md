@@ -297,7 +297,17 @@ no Save button and nothing that says "saved".
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.
 - A title or a text without words says so in secondary text: "Untitled", "Write
-  something". Everywhere else a Page without a title is "Untitled" (`pageTitle`).
+  something, or type / for more". Everywhere else a Page without a title is
+  "Untitled" (`pageTitle`).
+- `/` and "+" open one list of blocks under the caret, 18rem wide with rows of
+  `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
+  names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
+- "+" and the grip stand in the room beside the block under the pointer, and
+  never under touch. What the grip's menu and drag do, the keys do too: Esc marks
+  the block, arrows go on, `Alt` with an arrow moves it.
+- Marked blocks have the chosen fill, and what is marked is what an action is
+  about. A drag shows where it lands as a line in ink, as far in as the list.
+- A menu gives the caret back where it was.
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.

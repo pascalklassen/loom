@@ -1,4 +1,4 @@
-// Workbench layouts over the wire: the server keeps each Workspace's layout, so
+// Workbench layouts over the wire: the server keeps each checkout's layout, so
 // it comes back after a reload and in another browser.
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,15 +12,19 @@ import { connectClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
 let repo: string;
+let other: string;
 let worktrees: string;
 beforeAll(async () => {
   repo = await makeRepo("arranged");
+  other = await makeRepo("arranged-too");
   worktrees = mkdtempSync(join(tmpdir(), "loom-wire-worktrees-"));
   server = await spawnServer(["--agent", "fake", "--worktree-root", worktrees]);
 });
 afterAll(async () => {
   await server?.stop();
-  if (repo) rmSync(dirname(repo), { recursive: true, force: true });
+  for (const made of [repo, other]) {
+    if (made) rmSync(dirname(made), { recursive: true, force: true });
+  }
   if (worktrees) rmSync(worktrees, { recursive: true, force: true });
 });
 
@@ -69,73 +73,58 @@ test("a Workspace's layout is stored and read back, by another client too", asyn
   const project = await first.client.project.add({ path: repo });
   const workspace = await first.client.workspace.create({ projectId: project.id, text: "hello" });
 
-  expect(await first.client.layout.get({ workspaceId: workspace.id })).toBeNull();
-  await first.client.layout.save({ workspaceId: workspace.id, layout: arranged });
+  expect(await first.client.layout.get({ checkout: { workspaceId: workspace.id } })).toBeNull();
+  await first.client.layout.save({ checkout: { workspaceId: workspace.id }, layout: arranged });
   first.close();
 
   const second = await connectClient(server);
-  expect(await second.client.layout.get({ workspaceId: workspace.id })).toEqual(arranged);
+  expect(await second.client.layout.get({ checkout: { workspaceId: workspace.id } })).toEqual(
+    arranged,
+  );
 
   // A later save replaces it whole.
   const moved = structuredClone(arranged);
   moved.dockview.activeGroup = "1";
-  await second.client.layout.save({ workspaceId: workspace.id, layout: moved });
-  expect(await second.client.layout.get({ workspaceId: workspace.id })).toEqual(moved);
+  await second.client.layout.save({ checkout: { workspaceId: workspace.id }, layout: moved });
+  expect(await second.client.layout.get({ checkout: { workspaceId: workspace.id } })).toEqual(
+    moved,
+  );
   second.close();
 });
 
-test("named layouts are saved, listed by name, replaced and deleted, from any client", async () => {
+test("a Project's own code keeps a layout too, apart from its Workspaces'", async () => {
   const first = await connectClient(server);
-  expect(await first.client.layout.listNamed()).toEqual([]);
+  const project = await first.client.project.add({ path: other });
+  const workspace = await first.client.workspace.create({ projectId: project.id, text: "hello" });
+  const checkout = { projectId: project.id };
 
-  await first.client.layout.saveNamed({ name: "Review", layout: arranged });
-  const wide = structuredClone(arranged);
-  wide.dockview.activeGroup = "1";
-  await first.client.layout.saveNamed({ name: "  Focus on code ", layout: wide });
+  expect(await first.client.layout.get({ checkout })).toBeNull();
+  await first.client.layout.save({ checkout, layout: arranged });
   first.close();
 
   const second = await connectClient(server);
-  const listed = await second.client.layout.listNamed();
-  // Listed by name, the name as the person meant it (no stray spaces).
-  expect(listed.map(({ name }) => name)).toEqual(["Focus on code", "Review"]);
-  expect(listed[1]).toMatchObject({ name: "Review", layout: arranged });
-
-  // Saving under a name that exists replaces that layout.
-  await second.client.layout.saveNamed({ name: "Review", layout: wide });
-  const replaced = await second.client.layout.listNamed();
-  expect(replaced).toHaveLength(2);
-  expect(replaced.find(({ name }) => name === "Review")?.layout).toEqual(wide);
-
-  await second.client.layout.deleteNamed({ name: "Review" });
-  expect((await second.client.layout.listNamed()).map(({ name }) => name)).toEqual([
-    "Focus on code",
-  ]);
-  await second.client.layout.deleteNamed({ name: "Focus on code" });
+  expect(await second.client.layout.get({ checkout })).toEqual(arranged);
+  expect(await second.client.layout.get({ checkout: { workspaceId: workspace.id } })).toBeNull();
   second.close();
 });
 
-test("a named layout without a name, or an unknown one, is refused with a code", async () => {
-  const { client, close } = await connectClient(server);
-  const unnamed = await client.layout
-    .saveNamed({ name: "   ", layout: arranged })
-    .catch((error) => error);
-  expect(unnamed).toMatchObject({ code: "BAD_REQUEST" });
-
-  const unknown = await client.layout.deleteNamed({ name: "Nothing" }).catch((error) => error);
-  expect(unknown).toMatchObject({ code: "NOT_FOUND" });
-  close();
-});
-
-test("an unknown Workspace's layout is refused with a code", async () => {
+test("an unknown Workspace's or Project's layout is refused with a code", async () => {
   const { client, close } = await connectClient(server);
   const unknown = crypto.randomUUID();
 
-  const reading = await client.layout.get({ workspaceId: unknown }).catch((error) => error);
+  const reading = await client.layout
+    .get({ checkout: { workspaceId: unknown } })
+    .catch((error) => error);
   expect(reading).toMatchObject({ code: "NOT_FOUND" });
 
   const saving = await client.layout
-    .save({ workspaceId: unknown, layout: arranged })
+    .save({ checkout: { workspaceId: unknown }, layout: arranged })
     .catch((error) => error);
   expect(saving).toMatchObject({ code: "NOT_FOUND" });
+
+  const project = await client.layout
+    .save({ checkout: { projectId: unknown }, layout: arranged })
+    .catch((error) => error);
+  expect(project).toMatchObject({ code: "NOT_FOUND" });
   close();
 });

@@ -155,7 +155,10 @@ export function createRouter({
       list: base.project.list.handler(({ lastEventId, signal }) =>
         projects.live.follow(lastEventId, signal),
       ),
-      add: base.project.add.handler(({ input }) => projects.add(input.path)),
+      add: base.project.add.handler(({ input }) => projects.add(input)),
+      addRepository: base.project.addRepository.handler(({ input }) =>
+        projects.addRepository(input.id, input.path),
+      ),
       update: base.project.update.handler(({ input }) => projects.checkedUpdate(input)),
       remove: base.project.remove.handler(({ input }) => {
         projects.remove(input.id);

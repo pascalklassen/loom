@@ -17,7 +17,12 @@ import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { slugFrom, type Project, type WorkspaceRefusal } from "@loom/contract";
+import {
+  hasRepository,
+  slugFrom,
+  type ProjectWithRepository,
+  type WorkspaceRefusal,
+} from "@loom/contract";
 import { OutputCollector } from "../commands/output-tail.ts";
 import { runShellCommand } from "../commands/shell-command.ts";
 import type { Database } from "../db/database.ts";
@@ -105,7 +110,7 @@ export interface WorktreesOptions {
    * What goes before the slug of a branch Loom makes, `<prefix>/<slug>`, for
    * the Project; null for the slug alone. None when absent.
    */
-  branchPrefix?: (project: Project) => Promise<string | null>;
+  branchPrefix?: (project: ProjectWithRepository) => Promise<string | null>;
   now?: () => number;
 }
 
@@ -195,7 +200,7 @@ export class Worktrees {
   readonly #db: Database;
   readonly #projects: Projects;
   readonly #root: () => string;
-  readonly #branchPrefix: (project: Project) => Promise<string | null>;
+  readonly #branchPrefix: (project: ProjectWithRepository) => Promise<string | null>;
   readonly #now: () => number;
   readonly #busy = new Set<string>();
   readonly #listeners = new Set<(worktree: Worktree) => void>();
@@ -242,7 +247,7 @@ export class Worktrees {
     branchName?: string;
     existingBranch?: string;
   }): Promise<void> {
-    const project = this.#project(input.projectId);
+    const project = this.#projects.withRepository(input.projectId);
     this.#checkedRoot(project);
     const base = input.baseBranch ?? project.baseBranch;
     const known =
@@ -284,7 +289,7 @@ export class Worktrees {
      */
     existingBranch?: string;
   }): Promise<Worktree> {
-    const project = this.#project(input.projectId);
+    const project = this.#projects.withRepository(input.projectId);
     const root = this.#checkedRoot(project);
     const baseBranch = input.baseBranch ?? project.baseBranch;
     if (input.branchName !== undefined) await this.#requireFreeBranch(project, input.branchName);
@@ -344,7 +349,7 @@ export class Worktrees {
     options: { onOutput?: (text: string) => void; signal?: AbortSignal } = {},
   ): Promise<CommandRun | null> {
     const worktree = this.#ready(worktreeId);
-    const project = this.#project(worktree.projectId);
+    const project = this.#projects.withRepository(worktree.projectId);
     if (!project.setupCommand) return null;
     return this.runCommand(worktree, project, "setup", project.setupCommand, options);
   }
@@ -352,7 +357,7 @@ export class Worktrees {
   /** Runs `command` in the Worktree and stores the run. */
   async runCommand(
     worktree: Worktree,
-    project: Project,
+    project: ProjectWithRepository,
     kind: CommandRunKind,
     command: string,
     options: {
@@ -497,7 +502,7 @@ export class Worktrees {
       try {
         if (worktree.state === "creating") {
           const project = this.#projects.get(worktree.projectId);
-          if (project) await this.#rollBack(worktree, project);
+          if (project && hasRepository(project)) await this.#rollBack(worktree, project);
           this.#update(worktree.id, {
             state: "removed",
             last_error: "Loom stopped while creating it",
@@ -514,7 +519,7 @@ export class Worktrees {
   }
 
   async #finishRemoval(worktree: Worktree, force: boolean, landedTip?: string): Promise<Worktree> {
-    const project = this.#project(worktree.projectId);
+    const project = this.#projects.withRepository(worktree.projectId);
     try {
       if (existsSync(worktree.path)) {
         const args = ["worktree", "remove", ...(force ? ["--force"] : []), worktree.path];
@@ -558,7 +563,7 @@ export class Worktrees {
   }
 
   /** Undoes a create that did no work: the folder, git's record, the new branch. */
-  async #rollBack(worktree: Worktree, project: Project): Promise<void> {
+  async #rollBack(worktree: Worktree, project: ProjectWithRepository): Promise<void> {
     if (existsSync(worktree.path)) await removeTree(worktree.path).catch(() => {});
     await git(project.path, ["worktree", "prune"], "write").catch(() => {});
     if (!worktree.ownsBranch) return;
@@ -574,7 +579,7 @@ export class Worktrees {
    * local branch when origin has none. A fetch that fails leaves a note.
    */
   async #startPoint(
-    project: Project,
+    project: ProjectWithRepository,
     branch: string,
     notes: string[],
   ): Promise<{ baseRef: string; baseCommit: string }> {
@@ -610,7 +615,7 @@ export class Worktrees {
    * in one place only.
    */
   async #existingBranch(
-    project: Project,
+    project: ProjectWithRepository,
     branch: string,
   ): Promise<{ branch: string; tip: string; local: boolean }> {
     const path = (await checkouts(project.path)).get(branch);
@@ -632,7 +637,7 @@ export class Worktrees {
   }
 
   /** Refuses a branch name git won't take, or one taken here or on origin. */
-  async #requireFreeBranch(project: Project, branch: string): Promise<void> {
+  async #requireFreeBranch(project: ProjectWithRepository, branch: string): Promise<void> {
     try {
       await git(project.path, ["check-ref-format", "--branch", branch]);
     } catch {
@@ -645,7 +650,7 @@ export class Worktrees {
 
   /** Finds a free slug and records its path, so no other create can take it. */
   async #reserve(
-    project: Project,
+    project: ProjectWithRepository,
     root: string,
     base: string,
     start: {
@@ -720,7 +725,7 @@ export class Worktrees {
     );
   }
 
-  #checkedRoot(project: Project): string {
+  #checkedRoot(project: ProjectWithRepository): string {
     const root = this.#root();
     if (!isAbsolute(root)) {
       throw new WorktreeError("invalid", `The Worktree root must be a full path, not ${root}`);
@@ -738,12 +743,6 @@ export class Worktrees {
       );
     }
     return resolve(root);
-  }
-
-  #project(id: string): Project {
-    const project = this.#projects.get(id);
-    if (!project) throw new WorktreeError("not-found", `There's no Project ${id}`);
-    return project;
   }
 
   #require(id: string): Worktree {

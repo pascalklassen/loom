@@ -1,4 +1,5 @@
-// Projects: git repositories Loom works in.
+// Projects: what the person works on, each with at most one git repository,
+// which can be added later.
 
 import { z } from "zod";
 import { liveListOutput } from "./live-list.ts";
@@ -9,15 +10,16 @@ export const projectId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
 export const project = z.object({
   /** Stable, readable, unique: the URL names a Project by it. */
   id: projectId,
-  /** What the person calls it; the repository folder's name until they change it. */
+  /** What the person calls it. */
   name: z.string().min(1),
-  /** The repository's top-level folder, as the server's OS writes it. */
-  path: z.string().min(1),
+  /** The repository's top-level folder, as the server's OS writes it; null without one. */
+  path: z.string().min(1).nullable(),
   /**
    * The branch new Workspaces start from and land back onto: until the person
    * picks another, origin's default, else the branch checked out when added.
+   * Null without a repository, and only then.
    */
-  baseBranch: z.string().min(1),
+  baseBranch: z.string().min(1).nullable(),
   /** Milliseconds since the epoch. */
   addedAt: z.int().nonnegative(),
   /** Runs once in each new Worktree, before its first Session. */
@@ -27,10 +29,31 @@ export const project = z.object({
 });
 export type Project = z.infer<typeof project>;
 
-export const projectAddInput = z.object({
-  /** An absolute path to the repository or any folder inside it. */
-  path: z.string().trim().min(1),
-});
+/** A Project with a git repository: it has code, a Main checkout and Workspaces. */
+export type ProjectWithRepository = Project & { path: string; baseBranch: string };
+
+export function hasRepository(candidate: Project): candidate is ProjectWithRepository {
+  return candidate.path !== null;
+}
+
+const projectName = z.string().trim().min(1).max(200);
+/** An absolute path to the repository or any folder inside it. */
+const repositoryPath = z.string().trim().min(1);
+
+export const projectAddInput = z
+  .object({
+    /** Without one, the repository folder's name. */
+    name: projectName.optional(),
+    path: repositoryPath.optional(),
+    /** The id of a removed Project that is put back, so its chats find it again. */
+    id: projectId.optional(),
+  })
+  .refine(({ name, path }) => name !== undefined || path !== undefined, {
+    error: "Give the Project a name or a folder",
+  });
+export type ProjectAddInput = z.infer<typeof projectAddInput>;
+
+export const projectAddRepositoryInput = z.object({ id: projectId, path: repositoryPath });
 
 /** A command as the person typed it; blank means none. */
 const projectCommand = z
@@ -41,7 +64,7 @@ const projectCommand = z
 
 export const projectUpdateInput = z.object({
   id: projectId,
-  name: z.string().trim().min(1).max(200).optional(),
+  name: projectName.optional(),
   /** A branch the repository has, here or on origin; Workspaces already open keep theirs. */
   baseBranch: z.string().trim().min(1).optional(),
   setupCommand: projectCommand.optional(),
@@ -56,9 +79,13 @@ export const projectContract = defineContract({
   list: procedure({ permission: "read", callers: ["person", "agent"] }).output(
     liveListOutput(project),
   ),
-  /** Adds the repository that contains `path`. */
+  /** Makes a Project: with a name alone, or with the repository that contains `path`. */
   add: procedure({ permission: "admin", callers: ["person"] })
     .input(projectAddInput)
+    .output(project),
+  /** Gives a Project that has none the repository that contains `path`. */
+  addRepository: procedure({ permission: "admin", callers: ["person"] })
+    .input(projectAddRepositoryInput)
     .output(project),
   /** Changes a Project's settings: the fields given, the rest stay. */
   update: procedure({ permission: "admin", callers: ["person"] })

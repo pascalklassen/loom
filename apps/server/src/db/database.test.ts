@@ -203,6 +203,38 @@ test("a Workspace whose removal had failed becomes close-failed; one mid-removal
   db.close();
 });
 
+test("Projects from when each had a repository keep it, and one may have none", () => {
+  const path = join(dir, "loom.db");
+  const all = loomMigrations();
+  const before = all.findIndex(({ name }) => name === "projects-without-a-repository");
+  openDatabase({ path, migrations: all.slice(0, before) }).close();
+  const raw = new DatabaseSync(path);
+  raw.exec(`INSERT INTO projects (id, name, path, path_key, base_branch, added_at, check_command)
+            VALUES ('shop', 'Shop', '/code/shop', '/code/shop', 'main', 1, 'pnpm check')`);
+  raw.close();
+
+  const db = openDatabase({ path, migrations: all });
+  expect(db.all("SELECT * FROM projects")).toEqual([
+    {
+      id: "shop",
+      name: "Shop",
+      path: "/code/shop",
+      path_key: "/code/shop",
+      base_branch: "main",
+      added_at: 1,
+      setup_command: null,
+      check_command: "pnpm check",
+    },
+  ]);
+  for (const id of ["garden", "trip"]) {
+    db.write((tx) =>
+      tx.run("INSERT INTO projects (id, name, added_at) VALUES (?, ?, 2)", id, "No code"),
+    );
+  }
+  expect(db.all("SELECT id FROM projects WHERE path IS NULL")).toHaveLength(2);
+  db.close();
+});
+
 /** A migration's SQL without its comments. */
 const sqlOf = (migration: Migration) => migration.sql.replaceAll(/--.*$/gm, "");
 

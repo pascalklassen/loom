@@ -30,7 +30,7 @@ beforeEach(async () => {
   projects = new Projects(stores.db);
   repo = await makeRepo("shop");
   repoDir = dirname(repo);
-  projectId = (await projects.add(repo)).id;
+  projectId = (await projects.add({ path: repo })).id;
   worktrees = new Worktrees({
     db: stores.db,
     projects,
@@ -152,7 +152,7 @@ test("a removed Worktree's path is never handed out again", async () => {
   // Not even after the Project is forgotten and added again.
   await worktrees.remove(second.id);
   projects.remove(projectId);
-  const again = await projects.add(repo);
+  const again = await projects.add({ path: repo });
   const third = await worktrees.create({ projectId: again.id, title: "Fix login" });
   expect([first.path, second.path]).not.toContain(third.path);
 });

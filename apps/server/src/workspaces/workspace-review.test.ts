@@ -41,7 +41,7 @@ beforeEach(async () => {
   }
   await git(repo, "add", ".");
   await git(repo, "commit", "-m", "Files");
-  projectId = (await projects.add(repo)).id;
+  projectId = (await projects.add({ path: repo })).id;
   sessions = new Sessions({
     db: stores.db,
     projects,

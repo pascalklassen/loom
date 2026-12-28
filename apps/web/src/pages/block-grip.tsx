@@ -1,0 +1,328 @@
+// "+" and the grip, beside the block under the pointer. "+" adds a line below it;
+// the grip is dragged to move it, and clicked for its menu, which `Enter` on a
+// marked block opens too. Under touch neither shows: nothing is dragged there.
+
+import { Button } from "@loom/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@loom/ui/components/dropdown-menu";
+import { Selection, type Transaction } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import { useEditorState, type Editor } from "@tiptap/react";
+import { GripVertical, Plus } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { act, addAt, closeMenu, follow, grip, grippedIn } from "./block-editing.ts";
+import { BlockMenuItems } from "./block-menu.tsx";
+import { blocksOf, held, landings, moveTo } from "./blocks.ts";
+
+/** How far a press may stray and still be a click. */
+const click = 5;
+/** How far from a block the pointer can be to mean it, in the room between two. */
+const near = 24;
+/** How close to the page's edges a drag scrolls it. */
+const edge = 64;
+
+const rectAt = (view: EditorView, pos: number): DOMRect | undefined =>
+  (view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect?.();
+
+/** The block at this height: the innermost, or the nearest between two. */
+function blockAtHeight(view: EditorView, y: number): number | null {
+  let found: number | null = null;
+  let distance = near;
+  for (const pos of blocksOf(view.state.doc)) {
+    const rect = rectAt(view, pos);
+    if (!rect) continue;
+    const away = Math.max(rect.top - y, y - rect.bottom, 0);
+    if (away > distance || (away === distance && away > 0)) continue;
+    found = pos;
+    distance = away;
+  }
+  return found;
+}
+
+/** Beside the middle of the block's first line, and as far in as its list. */
+function placeBeside(view: EditorView, pos: number, frame: HTMLElement): React.CSSProperties {
+  const block = view.nodeDOM(pos) as HTMLElement;
+  const line = block.matches("p, h1, h2, h3") ? block : (block.querySelector("p") ?? block);
+  const { top, height } = line.getBoundingClientRect();
+  const lineHeight = Number.parseFloat(getComputedStyle(line).lineHeight) || height;
+  const { depth } = view.state.doc.resolve(pos);
+  return {
+    top: top + Math.min(height, lineHeight) / 2 - frame.getBoundingClientRect().top,
+    // 3.5rem of room beside the text, less a little to keep off it.
+    right: `calc(100% - 3.25rem - ${Math.max(0, (depth - 1) / 2) * 1.5}rem)`,
+  };
+}
+
+/** A place a block can land, and the line that shows it. */
+interface Landing {
+  pos: number;
+  y: number;
+  left: number;
+  right: number;
+}
+
+/** The place nearest to the pointer; of two at one height, the one as far in as `left`. */
+function landingAt(view: EditorView, at: number, y: number, left: number): Landing | null {
+  const { doc } = view.state;
+  const blocks = held(view.state, at);
+  if (!blocks) return null;
+  const all = landings(doc, blocks).flatMap((pos): Landing[] => {
+    const { nodeBefore, nodeAfter } = doc.resolve(pos);
+    const before = nodeBefore && rectAt(view, pos - nodeBefore.nodeSize);
+    const after = nodeAfter && rectAt(view, pos);
+    const beside = after ?? before;
+    if (!beside) return [];
+    let middle = after ? after.top - 2 : before!.bottom + 2;
+    if (before && after) middle = (before.bottom + after.top) / 2;
+    return [{ pos, y: middle, left: beside.left, right: beside.right }];
+  });
+  const closest = Math.min(...all.map((each) => Math.abs(each.y - y)));
+  return (
+    all
+      .filter((each) => Math.abs(each.y - y) < closest + 6)
+      .toSorted((a, b) => Math.abs(a.left - left) - Math.abs(b.left - left))[0] ?? null
+  );
+}
+
+/** The pointer on the grip, from the press on. */
+interface Press {
+  x: number;
+  y: number;
+  at: number;
+  /** Where the block's left edge was. */
+  left: number;
+  pointerX: number;
+  pointerY: number;
+}
+
+export function BlockGrip({
+  editor,
+  frame,
+}: {
+  editor: Editor;
+  /** What it is placed in, where the pointer is followed. */
+  frame: RefObject<HTMLDivElement | null>;
+}) {
+  const { view } = editor;
+  const { doc, gripped } = useEditorState({
+    editor,
+    selector: (now) => ({ doc: now.editor.state.doc, gripped: grippedIn(now.editor.state) }),
+    equalityFn: (a, b) => a.doc === b?.doc && a.gripped === b.gripped,
+  });
+  const [over, setOver] = useState<number | null>(null);
+  const [place, setPlace] = useState<React.CSSProperties>({});
+  const [landing, setLanding] = useState<Landing | null>(null);
+  const buttons = useRef<HTMLDivElement>(null);
+  const press = useRef<Press | null>(null);
+  /** What had the focus before the menu took it. */
+  const focused = useRef<Element | null>(null);
+
+  // Once pressed, the grip stays until it is let go: a drag starts across the room
+  // between two blocks, where the pointer is over neither.
+  const at = gripped?.at ?? over;
+  const isThere = at !== null && at < doc.content.size && doc.nodeAt(at) !== null;
+
+  useEffect(() => {
+    const around = frame.current!;
+    const move = (event: PointerEvent) => {
+      if (event.pointerType === "touch" || press.current) return;
+      if (buttons.current?.contains(event.target as Node)) return;
+      setOver(blockAtHeight(view, event.clientY));
+    };
+    const leave = () => {
+      if (!press.current) setOver(null);
+    };
+    around.addEventListener("pointermove", move);
+    around.addEventListener("pointerleave", leave);
+    return () => {
+      around.removeEventListener("pointermove", move);
+      around.removeEventListener("pointerleave", leave);
+    };
+  }, [view, frame]);
+
+  useEffect(() => {
+    const changed = ({ transaction: tr }: { transaction: Transaction }) => {
+      if (!tr.docChanged) return;
+      setOver((pos) => (pos === null ? null : follow(tr, pos)));
+      const pressed = press.current && follow(tr, press.current.at);
+      if (press.current && pressed !== null) press.current.at = pressed;
+      else press.current = null;
+    };
+    editor.on("transaction", changed);
+    return () => {
+      editor.off("transaction", changed);
+    };
+  }, [editor]);
+
+  useLayoutEffect(() => {
+    if (isThere) setPlace(placeBeside(view, at, frame.current!));
+  }, [view, frame, at, isThere, doc]);
+
+  const letGo = useCallback(() => {
+    press.current = null;
+    setLanding(null);
+    if (grippedIn(view.state)?.by === "drag") grip(view, null);
+  }, [view]);
+
+  const isDragged = gripped?.by === "drag";
+  const showLanding = useCallback(() => {
+    const now = press.current;
+    const block = grippedIn(view.state);
+    if (!now || !block) return;
+    setLanding(landingAt(view, block.at, now.pointerY, now.left + now.pointerX - now.x));
+  }, [view]);
+  useEffect(() => {
+    if (!isDragged) return;
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      letGo();
+    };
+    window.addEventListener("keydown", cancel, { capture: true });
+    // Near the page's edges it goes on scrolling while the pointer rests.
+    const page = frame.current!.closest("main");
+    let next = requestAnimationFrame(function scroll() {
+      next = requestAnimationFrame(scroll);
+      if (!page || !press.current) return;
+      const { top, bottom } = page.getBoundingClientRect();
+      const { pointerY } = press.current;
+      const by = pointerY < top + edge ? -8 : pointerY > bottom - edge ? 8 : 0;
+      const before = page.scrollTop;
+      if (by !== 0) page.scrollTop += by;
+      if (page.scrollTop !== before) showLanding();
+    });
+    return () => {
+      window.removeEventListener("keydown", cancel, { capture: true });
+      cancelAnimationFrame(next);
+    };
+  }, [isDragged, frame, letGo, showLanding]);
+
+  const isMenuOpen = gripped?.by === "menu";
+  const isOpen = useRef(false);
+  useEffect(() => {
+    if (isMenuOpen) isOpen.current = true;
+  }, [isMenuOpen]);
+  const openMenu = (block: number) => {
+    if (focused.current === document.body) {
+      // There is no caret yet, so it goes to this block.
+      const { state } = view;
+      const { to } = held(state, block)!;
+      view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(to), -1)));
+    }
+    grip(view, { at: block, by: "menu" });
+  };
+  const shutMenu = () => {
+    // The focus leaving the menu says so once more.
+    if (!isOpen.current) return;
+    isOpen.current = false;
+    closeMenu(view);
+    const before = focused.current;
+    focused.current = null;
+    // The title, say.
+    if (before instanceof HTMLElement && before !== document.body && before !== view.dom) {
+      before.focus({ preventScroll: true });
+    } else view.focus();
+  };
+
+  if (!isThere) return null;
+  const frameRect = landing && frame.current!.getBoundingClientRect();
+  return (
+    <>
+      <div
+        ref={buttons}
+        className="absolute z-10 flex -translate-y-1/2 text-muted-foreground max-sm:invisible"
+        style={place}
+      >
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          tabIndex={-1}
+          aria-label="Add a block below"
+          title="Add a block below"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => addAt(view, at)}
+        >
+          <Plus />
+        </Button>
+        <DropdownMenu
+          modal={false}
+          open={isMenuOpen}
+          onOpenChange={(open) => {
+            if (!open) shutMenu();
+          }}
+        >
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              tabIndex={-1}
+              className="cursor-grab touch-none active:cursor-grabbing"
+              aria-label="Move or change this block"
+              title="Drag to move, click for more"
+              onPointerDown={(event) => {
+                // It may become a drag, so the menu waits for the release.
+                event.preventDefault();
+                if (event.button !== 0 || gripped) return;
+                focused.current = document.activeElement;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                const { clientX: x, clientY: y } = event;
+                const left = rectAt(view, at)!.left;
+                press.current = { x, y, at, left, pointerX: x, pointerY: y };
+              }}
+              // The focus stays where it is.
+              onMouseDown={(event) => event.preventDefault()}
+              onPointerMove={({ clientX, clientY }) => {
+                const now = press.current;
+                if (!now) return;
+                now.pointerX = clientX;
+                now.pointerY = clientY;
+                if (!isDragged) {
+                  if (Math.hypot(clientX - now.x, clientY - now.y) < click) return;
+                  grip(view, { at: now.at, by: "drag" });
+                }
+                showLanding();
+              }}
+              onPointerUp={() => {
+                const now = press.current;
+                const lands = landing;
+                if (now && !isDragged) openMenu(now.at);
+                else if (now && lands) act(view, (tr, blocks) => moveTo(tr, blocks, lands.pos));
+                letGo();
+              }}
+              onPointerCancel={letGo}
+            >
+              <GripVertical />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="start"
+            className="min-w-52"
+            // The focus is back already, unless the block went away under the menu.
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              shutMenu();
+            }}
+          >
+            <BlockMenuItems editor={editor} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      {landing && frameRect && (
+        <div
+          aria-hidden
+          data-slot="landing"
+          className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-strong"
+          style={{
+            top: landing.y - frameRect.top,
+            left: landing.left - frameRect.left,
+            width: landing.right - landing.left,
+          }}
+        />
+      )}
+    </>
+  );
+}

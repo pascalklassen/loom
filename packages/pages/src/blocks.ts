@@ -1,16 +1,20 @@
 // The kinds of block a Page's text has, for the server and the editor alike:
 // what each may hold, how it is written as HTML, and the signs that make it
-// ("# ", "- "). How the editor draws one is the web app's
+// ("# ", "- "), and the link its words can carry. How the editor draws one is the web app's
 // (apps/web/src/pages/editor-extensions.ts). A new kind is one more entry here.
 // One that changes what documents already kept look like also needs a migration
 // (format.ts).
 
-import { mergeAttributes, type Extensions } from "@tiptap/core";
+import { Mark, mergeAttributes, Node, textblockTypeInputRule, type Extensions } from "@tiptap/core";
+import { Blockquote } from "@tiptap/extension-blockquote";
 import { Document } from "@tiptap/extension-document";
 import { Heading } from "@tiptap/extension-heading";
+import { HorizontalRule } from "@tiptap/extension-horizontal-rule";
 import { BulletList, ListItem, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { Paragraph } from "@tiptap/extension-paragraph";
 import { Text } from "@tiptap/extension-text";
+import { tableBlocks } from "./table-blocks.ts";
+import { webAddress } from "./web-address.ts";
 
 /** Three sizes. The Page's title is the one heading of the first level, so these start under it. */
 const PageHeading = Heading.extend({
@@ -20,11 +24,115 @@ const PageHeading = Heading.extend({
   },
 }).configure({ levels: [1, 2, 3] });
 
+/** It holds lines of text alone, so that it is moved and changed as one block. */
+const Quote = Blockquote.extend({ content: "paragraph+" });
+
+/** The icon a new callout starts with. */
+const calloutIcon = "💡";
+
+/** Lines set apart, with an icon the person picks. As HTML the icon is written out, for other programs. */
+const Callout = Node.create({
+  name: "callout",
+  group: "block",
+  content: "paragraph+",
+  defining: true,
+  addAttributes: () => ({
+    icon: {
+      default: calloutIcon,
+      validate: "string",
+      parseHTML: (element) => element.getAttribute("data-callout") || calloutIcon,
+      rendered: false,
+    },
+  }),
+  parseHTML: () => [
+    {
+      tag: "div[data-callout]",
+      // The lines are in a part of their own, beside the icon.
+      contentElement: (callout: { querySelector: (selector: string) => unknown }) =>
+        callout.querySelector("div") ?? callout,
+    },
+  ],
+  renderHTML: ({ node }) => {
+    const icon = node.attrs["icon"] as string;
+    return ["div", { "data-callout": icon }, ["span", icon], ["div", 0]];
+  },
+});
+
+/** Lines of code: one text with line breaks. "```" and a space make it, or "```ts" with its language. */
+const Code = Node.create({
+  name: "codeBlock",
+  group: "block",
+  content: "text*",
+  marks: "",
+  code: true,
+  defining: true,
+  addAttributes: () => ({
+    /** As the highlighter knows it, or as it was pasted. */
+    language: {
+      default: null,
+      validate: "string|null",
+      parseHTML: (pre) =>
+        /(?:^|\s)lang(?:uage)?-(\S+)/.exec(
+          `${pre.className} ${pre.firstElementChild?.className}`,
+        )?.[1] ?? null,
+      rendered: false,
+    },
+  }),
+  parseHTML: () => [{ tag: "pre", preserveWhitespace: "full" }],
+  renderHTML: ({ node }) => {
+    const language = node.attrs["language"] as string | null;
+    return ["pre", ["code", language ? { class: `language-${language}` } : {}, 0]];
+  },
+  addInputRules() {
+    return [
+      textblockTypeInputRule({
+        find: /^```([\w+#.-]*)\s$/,
+        type: this.type,
+        getAttributes: ([, language]) => ({ language: language || null }),
+      }),
+    ];
+  },
+});
+
+/** Words that lead to a website. An address that isn't one a click may open is refused, here and by the server. */
+const WebLink = Mark.create({
+  name: "link",
+  inclusive: false,
+  addAttributes: () => ({
+    href: {
+      validate: (href: string) => {
+        if (webAddress(href) !== href) throw new RangeError("No link may lead there");
+      },
+      parseHTML: (link) => webAddress(link.getAttribute("href")),
+    },
+  }),
+  parseHTML: () => [
+    {
+      tag: "a[href]",
+      getAttrs: (link) => (webAddress(link.getAttribute("href")) === null ? false : null),
+    },
+  ],
+  renderHTML: ({ mark }) => [
+    "a",
+    {
+      href: webAddress(mark.attrs["href"] as string),
+      target: "_blank",
+      rel: "noopener noreferrer",
+    },
+    0,
+  ],
+});
+
 export const pageBlocks: Extensions = [
   Document,
   Paragraph,
   Text,
   PageHeading,
+  Quote,
+  Callout,
+  Code,
+  ...tableBlocks,
+  HorizontalRule,
   BulletList,
   OrderedList,
   ListItem,
@@ -33,4 +141,5 @@ export const pageBlocks: Extensions = [
     nested: true,
     a11y: { checkboxLabel: (node) => node.firstChild?.textContent || "Empty item" },
   }),
+  WebLink,
 ];

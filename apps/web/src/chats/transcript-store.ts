@@ -33,7 +33,7 @@ const noRows: readonly string[] = [];
 interface Followed {
   state: TranscriptState | null;
   status: LiveStatus;
-  /** Key → listeners: `session`, `order`, `status`, or `row:<id>`. */
+  /** Key → listeners: `session`, `order`, `status`, `row:<id>`, or `rows` for any of them. */
   listeners: Map<string, Set<Listener>>;
   stop: () => void;
 }
@@ -87,6 +87,7 @@ export function createTranscriptStore(open: OpenSession): TranscriptStore {
           for (const rowId of [effect.rowId, ...(effect.others ?? [])]) {
             if (rowId) notify(entry, `row:${rowId}`);
           }
+          notify(entry, "rows");
           if (effect.added) notify(entry, "order");
         },
         status: (status) => {

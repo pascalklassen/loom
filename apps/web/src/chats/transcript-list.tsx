@@ -7,11 +7,13 @@
 import { passageIn, plainText } from "@loom/contract";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { LoaderCircle } from "lucide-react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import type { TextToFind } from "../find/finding.ts";
 import { markPassage } from "../palette/found-marks.ts";
 import { passageShown, usePassageAsked } from "../palette/passage-to-show.ts";
 import { step } from "../shell/trail.ts";
 import { ChatColumn } from "./chat-column.tsx";
+import { chatToFind } from "./chat-find.ts";
 import { FoldsContext, type Folds } from "./folds.ts";
 import { TranscriptRowView } from "./transcript-rows.tsx";
 import {
@@ -22,6 +24,11 @@ import {
   type TranscriptStore,
 } from "./transcript-store.ts";
 
+export interface TranscriptListHandle {
+  /** The whole chat, to find words in, with the cards beside it that wait for the person. */
+  toFind: (cards: HTMLElement) => TextToFind;
+}
+
 /** Closer to the bottom than this counts as at the bottom. */
 const stickDistance = 48;
 
@@ -30,7 +37,13 @@ function isAtBottom(scroller: HTMLElement | null): boolean {
   return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < stickDistance;
 }
 
-export function TranscriptList({ sessionId }: { sessionId: string }) {
+export function TranscriptList({
+  sessionId,
+  ref,
+}: {
+  sessionId: string;
+  ref?: Ref<TranscriptListHandle>;
+}) {
   // The virtualizer is one mutable object whose methods read fresh state; the
   // React Compiler would memoize calls on it.
   "use no memo";
@@ -66,6 +79,26 @@ export function TranscriptList({ sessionId }: { sessionId: string }) {
     initialRect: { width: 800, height: 600 },
   });
 
+  const store = use(TranscriptStoreContext);
+  useImperativeHandle(
+    ref,
+    () => ({
+      toFind: (cards) =>
+        chatToFind({
+          store,
+          sessionId,
+          scroller: scrollRef.current!,
+          cards,
+          drawRow: (index, isDrawn) => {
+            atBottom.current = false;
+            const start = isDrawn ? undefined : virtualizer.getOffsetForIndex(index, "start")?.[0];
+            if (start !== undefined) scrollRef.current!.scrollTop = start;
+          },
+        }),
+    }),
+    [store, sessionId, virtualizer],
+  );
+
   // Follow the text down while the person is at the bottom.
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -91,7 +124,6 @@ export function TranscriptList({ sessionId }: { sessionId: string }) {
 
   // A match opened from Search. Its row stays drawn, so its marks last as the person scrolls.
   const asked = usePassageAsked(step.chat(sessionId));
-  const store = useContext(TranscriptStoreContext);
   const unmark = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!asked || order.length === 0) return;

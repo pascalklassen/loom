@@ -20,6 +20,7 @@
     ".storybook/follow-links.ts",
     ".storybook/keyboard-shortcuts.tsx",
     ".storybook/no-server.ts",
+    ".storybook/page-story.ts",
     ".storybook/screenshot.ts",
     ".storybook/settled.ts",
     ".storybook/touch.ts",

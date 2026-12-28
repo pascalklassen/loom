@@ -1,0 +1,286 @@
+// What is pasted, made ready for a Page: its shape stays, and what a Page has no
+// place for goes. All of it is read in documents that no window shows, where a
+// browser runs and fetches nothing, and no picture, frame or style leaves here, so
+// what is pasted never makes the browser ask another website for anything.
+
+import { webAddress } from "@loom/pages";
+import { isValidElement, type ReactNode } from "react";
+import markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const read = (html: string): HTMLElement => new DOMParser().parseFromString(html, "text/html").body;
+
+/** Pasted HTML as a Page can take it. The kinds of block themselves drop fonts and colours. */
+export function cleaned(html: string): string {
+  const body = read(html);
+  clean(body);
+  return body.innerHTML;
+}
+
+/** The same as lines alone, for a cell, a quote or a callout, which hold nothing else. */
+export function cleanedToLines(html: string): string {
+  const body = read(html);
+  clean(body);
+  body.replaceChildren(...linesIn(body));
+  return body.innerHTML;
+}
+
+/** The words of HTML, a line for each of its lines. */
+export function wordsOf(html: string): string {
+  const body = read(html);
+  for (const each of body.querySelectorAll(nothingToRead)) each.remove();
+  return linesIn(body)
+    .map((line) => line.textContent.trim())
+    .join("\n");
+}
+
+/** Whether this is one table and nothing else. */
+export function isTable(html: string): boolean {
+  const { children } = read(html);
+  return children.length === 1 && children[0]!.localName === "table";
+}
+
+export function codeHtml(code: string, language: string): string {
+  const { ownerDocument: doc } = read("");
+  const block = doc.createElement("pre");
+  block.className = `language-${language}`;
+  block.append(codeOf(doc, code, block.className));
+  return block.outerHTML;
+}
+
+// ---------------------------------------------------------------- Markdown
+
+/** What makes a block or a link in Markdown; a stray star or underscore doesn't count. */
+const markdownSigns = [
+  /^#{1,6} \S/m,
+  /^\s*(?:[-*+]|\d{1,9}[.)]) +\S/m,
+  /^> ?\S/m,
+  /^(?:```|~~~)/m,
+  /^(?:-{3,}|\*{3,}|_{3,})$/m,
+  /^\|?.+\|.*\n\|?(?: *:?-+:? *\|)+/m,
+  /\[[^\]\n]+\]\([^)\s]+\)/,
+  // An address by itself.
+  /^\s*https?:\/\/\S+\s*$/,
+];
+export const isMarkdown = (text: string): boolean =>
+  markdownSigns.some((sign) => sign.test(text.replaceAll("\r\n", "\n")));
+
+export function markdownHtml(text: string): string {
+  const body = read("");
+  body.append(
+    ...drawnIn(body.ownerDocument, markdown({ children: text, remarkPlugins: [remarkGfm] })),
+  );
+  return body.innerHTML;
+}
+
+const attributes = {
+  className: "class",
+  href: "href",
+  src: "src",
+  alt: "alt",
+  type: "type",
+  start: "start",
+};
+
+/** React's elements as those of a document that isn't shown. */
+function drawnIn(doc: Document, node: ReactNode): (Element | string)[] {
+  if (typeof node === "string" || typeof node === "number") return [String(node)];
+  if (Array.isArray(node)) return node.flatMap((each) => drawnIn(doc, each));
+  if (!isValidElement<Record<string, unknown> & { children?: ReactNode }>(node)) return [];
+  const { children, ...props } = node.props;
+  const inside = drawnIn(doc, children);
+  if (typeof node.type !== "string") return inside;
+  const element = doc.createElement(node.type);
+  for (const [prop, name] of Object.entries(attributes)) {
+    if (props[prop] !== undefined) element.setAttribute(name, String(props[prop]));
+  }
+  if (props["checked"]) element.setAttribute("checked", "");
+  element.append(...inside);
+  return [element];
+}
+
+// ---------------------------------------------------------------- cleaning
+
+const nothingToRead =
+  "script, style, noscript, template, link, meta, base, title, iframe, object, embed, audio, video, canvas, svg, math, button, select, textarea, input:not([type=checkbox])";
+const headings = "h1, h2, h3, h4, h5, h6";
+const blockTags = new Set(
+  "address article aside blockquote body caption dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(
+    " ",
+  ),
+);
+const isBlock = (node: Node): boolean => blockTags.has(node.nodeName.toLowerCase());
+const isEmpty = (element: Element): boolean => element.textContent.trim() === "";
+
+function clean(body: HTMLElement): void {
+  const doc = body.ownerDocument;
+  // Copied from a Page: it has its shape already, a cell by itself say.
+  const isOwn = body.querySelector("[data-pm-slice]") !== null;
+  for (const each of body.querySelectorAll(nothingToRead)) each.remove();
+  for (const picture of body.querySelectorAll("img")) toLink(picture);
+  // Google Docs wraps all it copies in a <b> that isn't bold.
+  for (const plain of body.querySelectorAll("b[style*='font-weight:normal']")) {
+    plain.replaceWith(...plain.childNodes);
+  }
+  for (const code of body.querySelectorAll("pre")) toCode(code, isOwn);
+  for (const lineBreak of body.querySelectorAll("br")) splitAt(lineBreak);
+  for (const list of body.querySelectorAll("ul")) toChecklist(list);
+  // A Page has three sizes, and an item starts with a line.
+  for (const heading of body.querySelectorAll("h4, h5, h6")) renamed(heading, "h3");
+  for (const heading of body.querySelectorAll("li > :first-child")) {
+    if (heading.matches(headings)) renamed(heading, "p");
+  }
+  if (!isOwn) {
+    for (const table of body.querySelectorAll("table")) dissolveLayout(table);
+    for (const line of body.querySelectorAll("p")) if (isEmpty(line)) line.remove();
+  }
+  for (const caption of body.querySelectorAll("caption")) {
+    caption.closest("table")!.before(...linesIn(caption));
+    caption.remove();
+  }
+  // Its icon is in the callout's own attribute too.
+  for (const icon of body.querySelectorAll("[data-callout] > span")) icon.remove();
+  for (const lines of body.querySelectorAll("td, th, blockquote, [data-callout] > div")) {
+    lines.replaceChildren(...linesIn(lines));
+  }
+  for (const link of body.querySelectorAll("a")) {
+    const href = webAddress(link.getAttribute("href"));
+    if (href === null) link.replaceWith(...link.childNodes);
+    else link.setAttribute("href", href);
+  }
+  doc.normalize();
+}
+
+function renamed(element: Element, tag: string): void {
+  const other = element.ownerDocument.createElement(tag);
+  other.append(...element.childNodes);
+  element.replaceWith(other);
+}
+
+/** A picture becomes a link to it, beside the link it was in. An emoji drawn as one is that emoji. */
+function toLink(picture: HTMLImageElement): void {
+  const doc = picture.ownerDocument;
+  const words = picture.alt.trim();
+  const around = picture.closest("a");
+  // One that nobody sees only counts who opened a mail.
+  const isSeen = ["width", "height"].every((side) => Number(picture.getAttribute(side) ?? 9) > 1);
+  const href = webAddress(picture.getAttribute("src"));
+  if (/^\p{Extended_Pictographic}/u.test(words) && [...words].length < 9) {
+    picture.replaceWith(words);
+  } else if (!isSeen || href === null) {
+    picture.replaceWith(isSeen ? words : "");
+  } else {
+    const link = doc.createElement("a");
+    link.setAttribute("href", href);
+    link.append(words || "Picture");
+    if (around) {
+      around.before(link, " ");
+      picture.remove();
+    } else picture.replaceWith(" ", link, " ");
+  }
+  if (around && isEmpty(around)) around.remove();
+}
+
+const codeOf = (doc: Document, code: string, language: string): HTMLElement => {
+  const inside = doc.createElement("code");
+  inside.className = language;
+  inside.append(code);
+  return inside;
+};
+
+/** Code keeps its letters and its language, whatever coloured it or numbered its lines. */
+function toCode(block: Element, isOwn: boolean): void {
+  const doc = block.ownerDocument;
+  for (const lineBreak of block.querySelectorAll("br")) lineBreak.replaceWith("\n");
+  for (const line of block.querySelectorAll("div, p, li")) {
+    if (line.nextSibling && !line.textContent.endsWith("\n")) line.append("\n");
+  }
+  const code = isOwn ? block.textContent : block.textContent.replace(/\r?\n$/, "");
+  const language = `${block.className} ${block.firstElementChild?.className ?? ""}`;
+  block.replaceChildren(codeOf(doc, code, language));
+}
+
+/** A line break starts another line: a Page has a block for each. */
+function splitAt(lineBreak: Element): void {
+  const doc = lineBreak.ownerDocument;
+  const line = lineBreak.closest(`p, ${headings}`);
+  let top = lineBreak;
+  while (line ? top !== line : !isBlock(top.parentNode!)) top = top.parentElement!;
+  const rest = doc.createRange();
+  rest.setStartAfter(lineBreak);
+  rest.setEndAfter(top);
+  const next = top === lineBreak ? null : rest.extractContents();
+  // Between words that are in no block of their own, an empty one ends the line.
+  if (!line) top.after(doc.createElement("div"));
+  if (next) (line ?? top.nextElementSibling!).after(next);
+  lineBreak.remove();
+}
+
+/** A list with boxes to tick, as GitHub and others write one. */
+function toChecklist(list: Element): void {
+  const items = [...list.children].filter((each) => each.localName === "li");
+  const boxes = items.map((item) => {
+    const box = item.querySelector("input");
+    return box?.closest("li") === item ? box : null;
+  });
+  if (boxes.every((box) => box === null)) return;
+  list.setAttribute("data-type", "taskList");
+  for (const [index, item] of items.entries()) {
+    item.setAttribute("data-type", "taskItem");
+    item.setAttribute("data-checked", String(boxes[index]?.hasAttribute("checked") ?? false));
+    boxes[index]?.remove();
+    const inside = item.ownerDocument.createElement("div");
+    inside.append(...item.childNodes);
+    item.append(inside);
+  }
+}
+
+/** Mails and old websites use tables to place things: those with others in them, or with one cell. */
+function dissolveLayout(table: Element): void {
+  const cells = [...table.querySelectorAll("td, th")].filter(
+    (cell) => cell.closest("table") === table,
+  );
+  if (cells.length > 1 && !table.querySelector("table")) return;
+  for (const cell of cells) {
+    const part = table.ownerDocument.createElement("div");
+    part.append(...cell.childNodes);
+    table.before(part);
+  }
+  table.remove();
+}
+
+/** All that is in an element as lines, each in a paragraph, with the links in them. */
+function linesIn(element: Element): HTMLElement[] {
+  const doc = element.ownerDocument;
+  const lines: HTMLElement[] = [];
+  let line: HTMLElement | null = null;
+  const write = (text: string, from: Node) => {
+    if (!line && text.trim() === "") return;
+    if (!line) lines.push((line = doc.createElement("p")));
+    let words: Node = doc.createTextNode(text);
+    for (let around = from.parentElement!; around !== element && !isBlock(around);) {
+      const copy = around.cloneNode(false);
+      copy.appendChild(words);
+      words = copy;
+      around = around.parentElement!;
+    }
+    line.append(words);
+  };
+  const look = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.nodeValue!;
+      const isCode = node.parentElement!.closest("pre") !== null;
+      for (const [index, part] of (isCode ? text.split("\n") : [text]).entries()) {
+        if (index > 0) line = null;
+        write(part, node);
+      }
+      return;
+    }
+    const isApart = isBlock(node) || node.nodeName === "BR";
+    if (isApart) line = null;
+    node.childNodes.forEach(look);
+    if (isApart) line = null;
+  };
+  element.childNodes.forEach(look);
+  return lines;
+}

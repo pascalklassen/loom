@@ -54,10 +54,17 @@ export function isLongEnough(word: string): boolean {
 }
 
 /** A folded text, and which character of the original each of its own comes from. */
-function foldedWithPlaces(text: string): { folded: string; at: (index: number) => number } {
+export interface FoldedText {
+  text: string;
+  folded: string;
+  at: (index: number) => number;
+}
+
+/** For a text that is looked in again and again: `marksIn` takes it as it is. */
+export function foldText(text: string): FoldedText {
   const whole = fold(text);
   if (whole.length === text.length && onlyPlain.test(text)) {
-    return { folded: whole, at: (index) => index };
+    return { text, folded: whole, at: (index) => index };
   }
   let folded = "";
   const places: number[] = [];
@@ -68,16 +75,16 @@ function foldedWithPlaces(text: string): { folded: string; at: (index: number) =
     folded += each;
     at += letter.length;
   }
-  return { folded, at: (index) => places[index] ?? text.length };
+  return { text, folded, at: (index) => places[index] ?? text.length };
 }
 
 /** Every place the words are in a text, in order; those that touch or overlap are one. */
 export function marksIn(
-  text: string,
+  text: string | FoldedText,
   words: readonly string[],
   { typos = false }: { typos?: boolean } = {},
 ): Mark[] {
-  const { folded, at } = foldedWithPlaces(text);
+  const { folded, at } = typeof text === "string" ? foldText(text) : text;
   const found: Mark[] = [];
   for (const word of words) {
     let start = folded.indexOf(word);

@@ -108,6 +108,94 @@
   color: var(--muted-foreground);
 }
 
+/* -- a quote, and a divider: the line in the middle of the height a click finds */
+.page-text blockquote {
+  padding-inline-start: 1rem;
+  border-inline-start: 3px solid var(--strong);
+}
+.page-text blockquote > * + * {
+  margin-top: 0.5rem;
+}
+.page-text hr {
+  height: 1.5rem;
+  border: 0;
+  background-image: linear-gradient(var(--input), var(--input));
+  background-position: center;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+/* -- a callout, and code: each drawn by a component (callout-view.tsx, code-view.tsx) */
+.page-text .callout {
+  padding: 0.75rem 1rem 0.75rem 0.5rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--card);
+}
+/* The icon stands beside the middle of the first line. */
+.page-text .callout-icon {
+  --first-line: calc(var(--text-document) * var(--text-document--line-height));
+  display: grid;
+  place-items: center;
+  height: var(--first-line);
+}
+.page-text .callout p + p {
+  margin-top: 0.5rem;
+}
+.page-text .code-block {
+  border-radius: var(--radius-lg);
+  background-color: var(--sidebar);
+}
+/* The editor's own sheet breaks the lines of any other `pre`. */
+.page-text .code-block pre {
+  overflow-x: auto;
+  padding: 0 1rem 0.875rem;
+  font-family: var(--font-mono);
+  font-size: var(--text-row);
+  line-height: 1.6;
+  white-space: pre;
+}
+.page-text pre span {
+  color: var(--shiki-light);
+  font-style: var(--shiki-light-font-style);
+  font-weight: var(--shiki-light-font-weight);
+}
+.dark .page-text pre span {
+  color: var(--shiki-dark);
+  font-style: var(--shiki-dark-font-style);
+  font-weight: var(--shiki-dark-font-weight);
+}
+
+/* -- a table, in a box that scrolls sideways (table-editing.ts) */
+.page-text .table-scroll {
+  overflow-x: auto;
+}
+.page-text table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.page-text :is(th, td) {
+  min-width: 6rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+.page-text th {
+  background-color: var(--sidebar);
+  color: var(--strong);
+  font-weight: 550;
+}
+.page-text .selectedCell {
+  background-color: var(--chosen);
+}
+
+/* -- a link to a website */
+.page-text a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
 /* -- the first line of a Page without text */
 .page-text > .is-editor-empty:first-child::before {
   float: left;
@@ -115,6 +203,17 @@
   color: var(--muted-foreground);
   content: attr(data-placeholder);
   pointer-events: none;
+}
+
+/*
+ * -- what is marked, or held by the grip (block-editing.ts). A block without text
+ * the caret has stopped at looks the same.
+ */
+.page-text :is([data-marked], .ProseMirror-selectednode) {
+  --muted-foreground: var(--foreground);
+  border-radius: var(--radius-sm);
+  background-color: var(--chosen);
+  box-shadow: 0 0 0 0.125rem var(--chosen);
 }
 
 /*
@@ -170,6 +269,18 @@ del.page-change + ins.page-change {
 .page-text [data-change="removed"] {
   --fill: var(--removed-line);
   --edge: var(--removed-edge);
+}
+.page-text [data-change] th {
+  background: none;
+}
+/* What scrolls a table would cut a row's edge off, so it starts before it. */
+.page-text .table-scroll:has(tr[data-change]) {
+  margin-inline-start: calc(-0.5rem - 3px);
+  padding-inline-start: calc(0.5rem + 3px);
+}
+/* Before a column is another one, so its edge is within it. */
+.page-text :is(th, td)[data-change] {
+  box-shadow: inset 3px 0 0 var(--edge);
 }
 .page-text [data-change] .page-change {
   background: none;

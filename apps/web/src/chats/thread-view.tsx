@@ -7,7 +7,9 @@
 
 import { workspaceStateFacts } from "@loom/contract";
 import { touchSized } from "@loom/ui/lib/touch";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { FindBar } from "../find/find-bar.tsx";
+import { useFind } from "../find/use-find.ts";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { useShowingSession } from "../presence/showing.ts";
 import { isUnfocused } from "../unfocused.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
@@ -15,7 +17,7 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { ChatColumn } from "./chat-column.tsx";
 import { CheckoutContext } from "./checkout-path.ts";
 import { ChatComposer } from "./composer.tsx";
-import { TranscriptList } from "./transcript-list.tsx";
+import { TranscriptList, type TranscriptListHandle } from "./transcript-list.tsx";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "./transcript-store.ts";
 import { WaitingCard } from "./waiting-card.tsx";
 
@@ -37,7 +39,10 @@ export function ThreadView({
 }) {
   const session = useChatSession(sessionId);
   const workspace = useWorkspace(session?.workspaceId ?? "");
-  const chat = useRef<HTMLDivElement>(null);
+  const [chat, setChat] = useState<HTMLElement | null>(null);
+  const transcript = useRef<TranscriptListHandle>(null);
+  const cards = useRef<HTMLDivElement>(null);
+  const find = useFind(chat, () => transcript.current?.toFind(cards.current!) ?? null);
   // The person sees this chat's Waiting points: no push for them meanwhile.
   useShowingSession(sessionId);
   if (!session) {
@@ -52,10 +57,11 @@ export function ThreadView({
   }
   return (
     <CheckoutContext value={checkout}>
-      <div ref={chat} className="flex h-full min-h-0 flex-1 flex-col">
+      <div ref={setChat} className="flex h-full min-h-0 flex-1 flex-col" onKeyDown={find.onKeyDown}>
         {header}
-        <TranscriptList sessionId={sessionId} />
-        <OpenWaitingPoints sessionId={sessionId} chat={chat} />
+        <FindBar find={find} />
+        <TranscriptList ref={transcript} sessionId={sessionId} />
+        <OpenWaitingPoints ref={cards} sessionId={sessionId} chat={chat} />
         {workspace && workspaceStateFacts[workspace.state].ended ? (
           <EndedNote workspace={workspace} />
         ) : (
@@ -68,21 +74,26 @@ export function ThreadView({
 
 /** The chat's open Waiting points, each as its card; nothing when none is open. */
 function OpenWaitingPoints({
+  ref,
   sessionId,
   chat,
 }: {
+  ref: Ref<HTMLDivElement>;
   sessionId: string;
-  chat: RefObject<HTMLDivElement | null>;
+  chat: HTMLElement | null;
 }) {
   const rows = useWaitingRows(sessionId);
   // The answered card goes, and the focus with it: it passes to the message box,
   // unless that would bring up a touch screen's keyboard.
   const onAnswered = (card: HTMLElement | null) => {
     if (touchSized() || !(isUnfocused() || card?.contains(document.activeElement))) return;
-    chat.current?.querySelector<HTMLElement>("[data-slot=message-box] textarea")?.focus();
+    chat?.querySelector<HTMLElement>("[data-slot=message-box] textarea")?.focus();
   };
   return (
-    <ChatColumn className="flex max-h-3/5 flex-col gap-2 overflow-y-auto pb-2 empty:hidden">
+    <ChatColumn
+      ref={ref}
+      className="flex max-h-3/5 flex-col gap-2 overflow-y-auto pb-2 empty:hidden"
+    >
       {rows.map((rowId) => (
         <OpenWaitingPoint key={rowId} sessionId={sessionId} rowId={rowId} onAnswered={onAnswered} />
       ))}

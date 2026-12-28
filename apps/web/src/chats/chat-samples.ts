@@ -556,6 +556,32 @@ export const sampleStoppedChat = sampleChat(
   { workspaceId: sampleWorkspaceId, lastTurn: { verdict: "cancelled", at: 0 } },
 );
 
+/** A chat of 300 turns, far longer than what is drawn. The handover ("Übergabe") comes up at its start alone. */
+export const sampleEndlessChat = sampleChat(
+  "7d5b3f1a-9c8e-4a6b-8d4f-2e0c1a3b5d77",
+  "Plan the move",
+  Array.from({ length: 300 }, (_, turn): TranscriptEvent[] => [
+    ...asked(
+      turn === 2 ? "When is the Wohnungsübergabe?" : `What is left to do on day ${turn + 1}?`,
+    ),
+    ...ran(`e-b${turn}`, `grep "day ${turn + 1}" plan.md`, "the handover (Übergabe)"),
+    said(
+      `e${turn}`,
+      turn === 2
+        ? "The **Wohnungs**übergabe is at nine. For the ÜBERGABE you need:\n\n- all keys\n- the meter's reading"
+        : `Day ${turn + 1} has two things left:\n\n1. Pack box ${turn + 1}.\n2. Write on it what is in it.\n\nThe van holds forty boxes, so nothing has to stay behind.`,
+    ),
+    { type: "turn-ended", verdict: "success" },
+  ]).flat(),
+);
+
+const moreChats = [
+  ...Object.values(chatsInStates),
+  sampleDoneChat,
+  sampleStoppedChat,
+  sampleEndlessChat,
+];
+
 const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
@@ -563,9 +589,7 @@ const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
   ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderChatEntries],
   ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingChatEntries],
-  ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat].map(
-    ({ session, entries }) => [session.id, () => entries] as const,
-  ),
+  ...moreChats.map(({ session, entries }) => [session.id, () => entries] as const),
 ]);
 
 /** What a story has happen in the sample chats that are open, by Session. */
@@ -589,9 +613,7 @@ export function sampleTranscripts(): TranscriptStore {
       ...sampleSessions,
       ...sampleWorkspaceChats,
       sampleWaitingChat,
-      ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat].map(
-        (chat) => chat.session,
-      ),
+      ...moreChats.map((chat) => chat.session),
     ].find((candidate) => candidate.id === sessionId);
     if (!session) return;
     const data: SessionSnapshot = {

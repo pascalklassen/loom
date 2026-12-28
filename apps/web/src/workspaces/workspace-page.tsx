@@ -6,21 +6,19 @@
 
 import type { Session, Workspace } from "@loom/contract";
 import { workspaceStateFacts } from "@loom/contract";
-import { Button } from "@loom/ui/components/button";
-import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useRouter } from "@tanstack/react-router";
-import { Ellipsis } from "lucide-react";
 import { useEffect } from "react";
 import { ChatColumn } from "../chats/chat-column.tsx";
 import { NewWorkspaceChatComposer } from "../chats/composer.tsx";
 import { rememberChat } from "../chats/last-chat.ts";
 import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { ThreadView } from "../chats/thread-view.tsx";
+import { useFindItem } from "../find/use-find-item.ts";
 import { CodeButton } from "../shell/code-button.tsx";
+import { CornerMenu } from "../shell/corner-menu.tsx";
 import type { Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
-import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { ChangeBar } from "./change-bar.tsx";
 import { CloseDialog } from "./close-dialog.tsx";
 import { EndedNote } from "./ended-note.tsx";
@@ -46,9 +44,7 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
       <TopBarEnd>
         {worktree && !ended && <CodeButton checkout={{ projectId, workspaceId }} />}
       </TopBarEnd>
-      <TopBarEnd corner>
-        <WorkspaceMenu workspace={workspace} session={session} />
-      </TopBarEnd>
+      <WorkspaceMenu workspace={workspace} session={session} />
       <ChatColumn>
         <header className="flex min-h-11 items-center gap-2.5 py-1.5">
           <h1 title={workspace.title} className="min-w-0 truncate text-workspace-title text-strong">
@@ -98,14 +94,12 @@ function WorkspaceMenu({
   session: Session | undefined;
 }) {
   const router = useRouter();
+  const findItem = useFindItem();
+  const items = workspaceMenu(router, workspace, session);
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Workspace actions">
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
-      <TreeDropdownItems items={workspaceMenu(router, workspace, session)} />
-    </DropdownMenu>
+    <CornerMenu
+      label="Workspace actions"
+      items={workspace.sessionId === null ? items : [findItem, ...items]}
+    />
   );
 }

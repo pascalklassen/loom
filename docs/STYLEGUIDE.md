@@ -140,8 +140,8 @@ need, so nothing shifts when it changes.
 
 Every action has a quiet way back:
 
-- Esc closes a dialog, a menu, the palette or what a Workspace's bar opened,
-  and leaves focus mode. In a chat beside a page it closes the chat.
+- Esc closes a dialog, a menu, the palette, Find in Page or what a Workspace's
+  bar opened, and leaves focus mode. In a chat beside a page it closes the chat.
 - Back undoes a change of place, or of the tab in Code: every place has an
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
@@ -228,6 +228,11 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   way to a first one is. Cards are for Home's recent things.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
+- `Ctrl+F` finds words in the open Page or chat (`FindBar`,
+  `apps/web/src/find`): a floating bar at its top right, which takes a row there
+  rather than cover what is at the top. Every match has a tint of ink, and the
+  one the person is at is ink with the page's colour on it. "Find in Page" is in
+  the page's "…" too (`CornerMenu`), since a phone has no `Ctrl+F`.
 - Tabs, groups and drags are for Code alone. A tab is a soft pill, filled while
   it shows; there is no line under or over it. Code lies on the page's own
   background, with its status line below.

@@ -22,6 +22,7 @@ test("chips go first as mentions, one a line, then the person's words", () => {
       "Why is this slow?",
     ].join("\n"),
     images: [],
+    files: [],
   });
 });
 
@@ -42,7 +43,19 @@ test("images are sent as images, not mentions", () => {
       { name: "logo.png", path: "assets/logo.png" },
       { name: "shot.png", mediaType: "image/png", data: "iVBORw0KGgo=" },
     ],
+    files: [],
   });
+});
+
+test("a file that goes with its content is no mention", () => {
+  const seeds = { kind: "text", name: "seeds.csv", text: "kale,12" } as const;
+  const chips: ContextChip[] = [{ kind: "content", file: seeds }];
+  expect(contextMessage(chips, "What is left?")).toEqual({
+    text: "What is left?",
+    images: [],
+    files: [seeds],
+  });
+  expect(chipLabel(chips[0]!)).toBe("seeds.csv");
 });
 
 test("a chip's label is its file's name, with what of it is meant", () => {

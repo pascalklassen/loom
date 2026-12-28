@@ -11,7 +11,9 @@ import {
   type AgentEvent,
   type LoomToolName,
   type PermissionMode,
+  type PromptFile,
   type ToolEdit,
+  type ToolSet,
   type WaitingAnswer,
   type WaitingPoint,
 } from "@loom/contract";
@@ -92,6 +94,7 @@ class FakeSession implements AgentSession {
   /** Where an allowed Write or Edit lands. */
   readonly #cwd: string;
   readonly #tools: readonly AgentTool[];
+  readonly #toolSet: ToolSet;
   #mode: PermissionMode;
   #queue: string[] = [];
   #draining: Promise<void> | null = null;
@@ -118,12 +121,20 @@ class FakeSession implements AgentSession {
     this.#chunkDelayMs = chunkDelayMs;
     this.#cwd = spec.cwd;
     this.#tools = spec.tools?.tools ?? [];
+    this.#toolSet = spec.toolSet;
     this.#mode = spec.permissionMode;
   }
 
-  async send(text: string, images: readonly AgentImage[] = []): Promise<SendOutcome> {
+  async send(
+    text: string,
+    images: readonly AgentImage[] = [],
+    files: readonly PromptFile[] = [],
+  ): Promise<SendOutcome> {
     if (this.#closed) return "rejected";
-    this.#queue.push(heard(text, images.length));
+    const read = files.map((file) =>
+      file.kind === "text" ? `${file.name}: ${file.text}` : `${file.name}, a PDF`,
+    );
+    this.#queue.push(heard(text, images.length, read));
     this.#draining ??= this.#drain();
     return "accepted";
   }
@@ -234,12 +245,18 @@ class FakeSession implements AgentSession {
       name: step.name,
       input: step.input,
       ...(edits ? { edits } : {}),
+      ...(step.inSubagent ? { parentToolCallId: randomUUID() } : {}),
     });
 
+    if (!this.#has(step.name)) {
+      const output = `No such tool available: ${step.name}`;
+      this.#emit({ type: "tool-result", toolCallId, isError: true, output });
+      return;
+    }
+
     const options = step.suggestsNoRule ? commandApprovalOptions : approvalOptions;
-    const allowing = step.suggestsNoRule
-      ? `${step.name}: ${String(step.input.command)}`
-      : step.name;
+    const alone = step.suggestsNoRule ? String(step.input.command) : step.ruleContent;
+    const allowing = alone === undefined ? step.name : `${step.name}: ${alone}`;
     let ruling = this.#ruled.get(step.name) ?? this.#ruled.get(allowing) ?? null;
     let feedback: string | undefined;
     if (ruling === null && (!step.needsApproval || this.#mode === "full-access")) ruling = "allow";
@@ -285,6 +302,11 @@ class FakeSession implements AgentSession {
             output: feedback ?? declinedWithoutWords,
           },
     );
+  }
+
+  /** Whether a tool that isn't Loom's own is in the Session's set. */
+  #has(name: string): boolean {
+    return this.#toolSet === "everything" || name === "WebFetch" || name.startsWith("mcp__notes__");
   }
 
   /** Calls one of Loom's own tools, which never asks. */

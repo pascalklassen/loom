@@ -2,11 +2,19 @@
 // Project.
 
 import { z } from "zod";
-import { agentEvent, permissionMode, turnVerdict, waitingAnswer, waitingId } from "./agent.ts";
+import {
+  agentEvent,
+  permissionMode,
+  toolSet,
+  turnVerdict,
+  waitingAnswer,
+  waitingId,
+} from "./agent.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
+import { promptFiles } from "./prompt-file.ts";
 import { promptImages } from "./prompt-image.ts";
 
 export const sessionId = z.uuid();
@@ -44,6 +52,8 @@ export const session = z.object({
   agent: z.string().min(1),
   state: sessionState,
   permissionMode,
+  /** What its agent works with: without a repository there is no shell and no files. */
+  toolSet,
   /** The model asked for; the agent's default when absent. */
   model: z.string().min(1).optional(),
   /** How the last turn ended; null before the first one ends. */
@@ -69,6 +79,8 @@ export const transcriptEvent = z.discriminatedUnion("type", [
     text: z.string(),
     /** The names of the images sent with it, when there were any. */
     images: z.array(z.string()).optional(),
+    /** The names of the files whose content went with it, when there were any. */
+    files: z.array(z.string()).optional(),
   }),
   /** Loom couldn't start or reach the agent. */
   z.object({ type: z.literal("agent-error"), text: z.string().min(1) }),
@@ -112,6 +124,8 @@ export const sessionCreateInput = z.object({
   text: messageText,
   /** Sent with the message, as images. */
   images: promptImages.optional(),
+  /** Sent with the message, as what is in them. */
+  files: promptFiles.optional(),
   permissionMode: permissionMode.optional(),
   model: z.string().min(1).optional(),
 });
@@ -121,6 +135,8 @@ export const sessionSendInput = z.object({
   text: messageText,
   /** Sent with the message, as images. */
   images: promptImages.optional(),
+  /** Sent with the message, as what is in them. */
+  files: promptFiles.optional(),
 });
 export const sessionRef = z.object({ sessionId });
 

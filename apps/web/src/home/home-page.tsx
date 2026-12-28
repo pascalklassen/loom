@@ -2,7 +2,7 @@
 // person, what they had open, and the latest chats of every Project. A section
 // with nothing in it isn't shown. Without a Project, it asks for the first.
 
-import { hasRepository, type Project } from "@loom/contract";
+import type { Project } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -66,23 +66,14 @@ function Home({ projects }: { projects: Project[] }) {
   const recent = useRecent((state) => state.keys).flatMap((key) => thingAt(key) ?? []);
   const waiting = waitingNewestFirst(sessions);
   const placeOf = usePlaceOfChat();
-  // A chat works on a Project's repository.
-  const toAsk = projects.filter(hasRepository);
-  const first = recent.find(({ projectId }) => toAsk.some(({ id }) => id === projectId));
+  const first = recent.find(({ projectId }) => projects.some(({ id }) => id === projectId));
   return (
-    <Page
-      title={greeting(new Date(useNow()))}
-      {...(toAsk.length === 0
-        ? { note: "Claude can help once one of your Projects has a repository." }
-        : {})}
-    >
+    <Page title={greeting(new Date(useNow()))}>
       <TopBarEnd>
         <SearchButton />
       </TopBarEnd>
       {/* It starts on the Project the person was in last. */}
-      {toAsk.length > 0 && (
-        <HomeComposer projects={toAsk} first={first?.projectId ?? toAsk[0]!.id} />
-      )}
+      <HomeComposer projects={projects} first={first?.projectId ?? projects[0]!.id} />
       {waiting.length > 0 && (
         <PageSection title="Waiting for you">
           <ChatRows chats={waiting} label="Waiting for you" where={placeOf} />

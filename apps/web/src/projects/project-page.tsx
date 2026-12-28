@@ -1,6 +1,6 @@
 // A Project's page: a message box that starts a Chat in it, its open
 // Workspaces, its Pages, every one of its Chats, and its Workspaces that are
-// closed. Without a repository it has only the Pages. Its
+// closed. Without a repository it has no Workspaces. Its
 // name, base branch and commands are in "Project settings", in its "…".
 
 import { hasRepository, type Project } from "@loom/contract";
@@ -52,14 +52,11 @@ function OpenProject({ project }: { project: Project }) {
       <TopBarEnd corner>
         <MoreButton project={project} />
       </TopBarEnd>
-      {hasRepository(project) ? (
-        <NewChatComposer
-          projectId={project.id}
-          placeholder={`Ask about ${project.name}, or say what should change`}
-        />
-      ) : (
-        <WithoutRepository project={project} />
-      )}
+      <NewChatComposer
+        projectId={project.id}
+        placeholder={`Ask about ${project.name}, or say what should change`}
+      />
+      {!hasRepository(project) && chats.length === 0 && <WithoutRepository project={project} />}
       {hasRepository(project) && live.length === 0 && chats.length === 0 && (
         <div className="flex flex-col items-start gap-3">
           <p className="text-row text-muted-foreground">
@@ -103,7 +100,7 @@ function WithoutRepository({ project }: { project: Project }) {
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-row text-muted-foreground">
-        With a repository, {project.name} also has code, chats and Workspaces.
+        With a repository, {project.name} also has code and Workspaces.
       </p>
       <Button variant="outline" onClick={() => useNew.getState().setRepositoryFor(project.id)}>
         <FolderGit2 />

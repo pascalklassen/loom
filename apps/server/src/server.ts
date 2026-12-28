@@ -3,7 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { resolve as absolute } from "node:path";
+import { join, resolve as absolute } from "node:path";
 import {
   imageRoute,
   midTurn,
@@ -326,6 +326,7 @@ async function startLoom(
     db: stores.db,
     projects,
     adapter: agent,
+    emptyFolder: join(absolute(options.dataDir), "no-files"),
     tools: (sessionId) =>
       loomTools(sessionId, {
         session: (id) => sessions.get(id),

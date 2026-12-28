@@ -21,7 +21,9 @@ import {
   questionWaitingPoint,
   type AgentEvent,
   type PermissionMode,
+  type PromptFile,
   type ProviderHandle,
+  type ToolSet,
   type WaitingAnswer,
   type WaitingPoint,
 } from "@loom/contract";
@@ -51,6 +53,7 @@ import { resultEdits } from "./claude-edits.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
 import { allowed, loomServer, resultPages } from "./loom-server.ts";
 import { allowsOnlyTheCommand, SessionRules } from "./session-rules.ts";
+import { toolSetHooks, toolSetOptions } from "./tool-sets.ts";
 
 export const claudeAgentDefinition: AgentDefinition = {
   id: "claude",
@@ -174,14 +177,14 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
   #queued: SDKUserMessage[] = [];
   #waiting: ((result: IteratorResult<SDKUserMessage>) => void) | null = null;
 
-  push(text: string, images: readonly AgentImage[]): void {
+  push(text: string, images: readonly AgentImage[], files: readonly PromptFile[]): void {
     const message: SDKUserMessage = {
       type: "user",
       message: {
         role: "user",
-        // Images go as image blocks after the words, as the Messages API takes them.
+        // Images and files go as blocks after the words, as the Messages API takes them.
         content:
-          images.length === 0
+          images.length + files.length === 0
             ? text
             : [
                 { type: "text", text },
@@ -192,6 +195,22 @@ class Inbox implements AsyncIterable<SDKUserMessage> {
                     media_type: image.mediaType,
                     data: image.data,
                   },
+                })),
+                ...files.map((file) => ({
+                  type: "document" as const,
+                  title: file.name,
+                  source:
+                    file.kind === "pdf"
+                      ? {
+                          type: "base64" as const,
+                          media_type: "application/pdf" as const,
+                          data: file.data,
+                        }
+                      : {
+                          type: "text" as const,
+                          media_type: "text/plain" as const,
+                          data: file.text,
+                        },
                 })),
               ],
       },
@@ -250,6 +269,7 @@ class ClaudeSession implements AgentSession {
   #pending = new Map<string, Pending>();
   readonly #rules: SessionRules;
   readonly #offLimits: () => readonly OffLimits[];
+  readonly #toolSet: ToolSet;
   /** Loom's own tools, which run without asking. */
   readonly #loomTools: readonly string[];
   /** What the CLI was last told is off limits, as JSON. */
@@ -273,7 +293,10 @@ class ClaudeSession implements AgentSession {
     this.#offLimits = options.offLimits ?? (() => []);
     const offLimits = this.#offLimits();
     this.#closedOff = JSON.stringify(offLimits);
+    this.#toolSet = spec.toolSet;
     this.#loomTools = spec.tools ? allowed(spec.tools) : [];
+    const looms = spec.tools && loomServer(spec.tools);
+    const hooks = [...toolSetHooks(spec.toolSet), ...(looms?.hooks ?? [])];
     this.#emitEvent = emit;
     this.#mode = spec.permissionMode;
     const spawn = claudeSpawner(options.tree, options.graceMs);
@@ -286,8 +309,15 @@ class ClaudeSession implements AgentSession {
         includePartialMessages: true,
         // Lets a later setOption switch to full access.
         allowDangerouslySkipPermissions: true,
-        ...rules.startOptions(claudeMode(spec.permissionMode), offLimits, this.#loomTools),
-        ...(spec.tools ? loomServer(spec.tools) : {}),
+        ...toolSetOptions(spec.toolSet),
+        ...rules.startOptions(
+          claudeMode(spec.permissionMode),
+          spec.toolSet,
+          offLimits,
+          this.#loomTools,
+        ),
+        ...(looms ? { mcpServers: looms.mcpServers } : {}),
+        ...(hooks.length > 0 ? { hooks: { PreToolUse: hooks } } : {}),
         ...(spec.model ? { model: spec.model } : {}),
         // Loom picks the id of a new conversation, so it is known before the CLI runs.
         ...(spec.resume ? { resume: nativeId } : { sessionId: nativeId }),
@@ -302,7 +332,11 @@ class ClaudeSession implements AgentSession {
     this.#pump = this.#run();
   }
 
-  async send(text: string, images: readonly AgentImage[] = []): Promise<SendOutcome> {
+  async send(
+    text: string,
+    images: readonly AgentImage[] = [],
+    files: readonly PromptFile[] = [],
+  ): Promise<SendOutcome> {
     try {
       await this.#closeOff();
     } catch (error) {
@@ -310,7 +344,7 @@ class ClaudeSession implements AgentSession {
       return "rejected";
     }
     if (this.#closing || this.#ended) return "rejected";
-    this.#inbox.push(text, images);
+    this.#inbox.push(text, images, files);
     this.#startTurn();
     return "accepted";
   }
@@ -321,7 +355,7 @@ class ClaudeSession implements AgentSession {
     const closedOff = JSON.stringify(offLimits);
     if (closedOff === this.#closedOff) return;
     // It replaces the `permissions` the CLI started with, so all of them go along.
-    const permissions = this.#rules.permissions(offLimits, this.#loomTools);
+    const permissions = this.#rules.permissions(this.#toolSet, offLimits, this.#loomTools);
     await this.#query.applyFlagSettings({ permissions });
     this.#closedOff = closedOff;
   }

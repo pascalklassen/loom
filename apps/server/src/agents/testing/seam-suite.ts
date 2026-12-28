@@ -13,6 +13,7 @@ import type {
   ApprovalIntent,
   PermissionMode,
   ProviderHandle,
+  ToolSet,
   WaitingPoint,
 } from "@loom/contract";
 import { agentEvent, permissionMode as permissionModes, type LoomToolInput } from "@loom/contract";
@@ -170,10 +171,17 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       permissionMode: PermissionMode = "ask",
       resume?: ProviderHandle,
       tools?: AgentTools,
+      toolSet: ToolSet = "everything",
     ) => {
       const log = new EventLog();
       const session = await adapter.start(
-        { cwd, permissionMode, ...(resume ? { resume } : {}), ...(tools ? { tools } : {}) },
+        {
+          cwd,
+          permissionMode,
+          toolSet,
+          ...(resume ? { resume } : {}),
+          ...(tools ? { tools } : {}),
+        },
         log.emit,
       );
       sessions.push(session);
@@ -450,6 +458,112 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       await resumed.session.close();
       const without = await open("ask", first.session.handle);
       expect(await finds(without)).toContain("No such tool available: mcp__loom__find");
+    });
+
+    /** Answers what came of each message's tool call: whether it asked first, and what it said. */
+    const openWithout = async (mode: PermissionMode, resume?: ProviderHandle) => {
+      const { session, log } = await open(mode, resume, sampleTools("Loom"), "pages-and-web");
+      const calls = async (message: string, optionId = "allow") => {
+        const mark = log.events.length;
+        const ended = () => log.until("turn-ended", () => true, mark);
+        await session.send(message);
+        const asked = await Promise.race([
+          log.until("waiting", () => true, mark),
+          ended().then(() => null),
+        ]);
+        if (asked) await session.answer(asked.waitingPoint.id, { kind: "option", optionId });
+        await ended();
+        const { isError, output } = await log.until("tool-result", () => true, mark);
+        return { asked: asked !== null, isError, output };
+      };
+      return { session, calls };
+    };
+
+    describe("a Session with its Pages and the web", () => {
+      /** One call for each way to run a command or open a file: its own, and through another agent. */
+      const waysIn = [
+        "shell echo hi",
+        "write notes.txt hi",
+        "edit the readme",
+        "agent shell echo hi",
+        "skill shell echo hi",
+        "skill write notes.txt hi",
+      ];
+      const none = { asked: false, isError: true, output: expect.stringContaining("No such tool") };
+
+      test.each(permissionModes.options)(
+        "runs no command and opens no file in the mode %s",
+        async (mode) => {
+          const { calls } = await openWithout(mode);
+          for (const way of waysIn)
+            expect({ way, ...(await calls(way)) }).toEqual({ way, ...none });
+          expect(existsSync(join(cwd, "notes.txt"))).toBe(false);
+        },
+      );
+
+      test("nor once its mode is switched, nor once it is resumed", async () => {
+        const first = await openWithout("ask");
+        for (const mode of permissionModes.options) {
+          await first.session.setOption({ key: "permissionMode", value: mode });
+          for (const way of waysIn) {
+            expect({ way, mode, ...(await first.calls(way)) }).toEqual({ way, mode, ...none });
+          }
+        }
+        await first.session.close();
+        const resumed = await openWithout("full-access", first.session.handle);
+        for (const way of waysIn) {
+          expect({ way, ...(await resumed.calls(way)) }).toEqual({ way, ...none });
+        }
+      });
+
+      test("has Loom's tools and those of the person's MCP servers", async () => {
+        const { calls } = await openWithout("ask");
+        expect(await calls('loom find {"words":"quay"}')).toEqual({
+          asked: false,
+          isError: false,
+          output: "Loom looked for quay",
+        });
+        expect(await calls("mcp")).toEqual({ asked: true, isError: false, output: "Added." });
+      });
+
+      test("asks before a website as its mode says", async () => {
+        const visit = "visit https://example.com/boats";
+        const { session, calls } = await openWithout("ask");
+        expect(await calls(visit, "deny")).toMatchObject({ asked: true, isError: true });
+        expect(await calls(visit)).toMatchObject({ asked: true, isError: false });
+        await session.setOption({ key: "permissionMode", value: "full-access" });
+        expect(await calls(visit)).toMatchObject({ asked: false, isError: false });
+      });
+
+      test("a website allowed for this Session is that website, until the Session ends", async () => {
+        const visit = "visit https://example.com/boats";
+        const first = await openWithout("ask");
+        expect(await first.calls(visit, "allow-always")).toMatchObject({ asked: true });
+        expect(await first.calls("visit https://example.com/quays")).toMatchObject({
+          asked: false,
+        });
+        expect(await first.calls("visit https://example.org/")).toMatchObject({ asked: true });
+        await first.session.close();
+
+        const resumed = await openWithout("ask", first.session.handle);
+        expect(await resumed.calls(visit)).toMatchObject({ asked: false, isError: false });
+        expect(await (await openWithout("ask")).calls(visit)).toMatchObject({ asked: true });
+        expect(existsSync(join(cwd, ".claude"))).toBe(false);
+      });
+    });
+
+    test("a message's files reach the agent as what is in them", async () => {
+      const { session, log } = await open("ask", undefined, undefined, "pages-and-web");
+      await session.send(
+        "look",
+        [{ mediaType: "image/png", data: "aGk=" }],
+        [
+          { kind: "text", name: "list.txt", text: "Milk and bread" },
+          { kind: "pdf", name: "lease.pdf", data: "JVBERi0=" },
+        ],
+      );
+      const { text } = await log.until("text", (event) => event.kind === "text");
+      expect(text).toBe("You said: look [1 image] [list.txt: Milk and bread] [lease.pdf, a PDF]");
     });
 
     describe.each([

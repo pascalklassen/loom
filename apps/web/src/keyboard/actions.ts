@@ -14,6 +14,7 @@ import { lastChatLink } from "../chats/last-chat.ts";
 import type { createAppRouter } from "../router.ts";
 import { useForward } from "../shell/forward.ts";
 import {
+  chatPlaceHere,
   checkoutHere,
   pageIdHere,
   pagePlaceHere,
@@ -717,12 +718,10 @@ export const actions: readonly Action[] = [
     group: "New",
     keywords: ["agent", "claude", "start", "thread"],
     shortcuts: everywhere(),
-    available: ({ router }) => projectHere(router) !== null,
+    available: ({ router }) => chatPlaceHere(router) !== null,
     run: ({ router }) => {
-      const projectId = projectHere(router);
-      // In the Workspace the person is at, on its Worktree.
-      const checkout = checkoutHere(router) ?? (projectId ? { projectId } : null);
-      if (checkout) void router.navigate(newChatLink(checkout));
+      const place = chatPlaceHere(router);
+      if (place) void router.navigate(newChatLink(place));
     },
   },
   {

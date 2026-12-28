@@ -1,19 +1,20 @@
 // What a thumb answers is at least 44 px tall on a touch screen
-// (docs/STYLEGUIDE.md, Small screens). After each phone story's play function,
-// this turns touch on, measures every control on the page, and turns touch off
-// again, so the story's reference image stays a mouse's. A control inside a
-// <label> is measured by the label, which a tap answers too. A link inside a
-// line of text is left out: it is as tall as the line.
+// (docs/STYLEGUIDE.md, Small screens). A phone's or a tablet's story is drawn
+// under touch (touch.ts); after its play function this measures every control
+// on the page. A control inside a <label> is measured by the label, which a tap
+// answers too, and one with an `after:` margin or cover by that. A link inside
+// a line of text is left out: it is as tall as the line.
 //
-// touch-targets.baseline.json lists, per story, the small controls that were
-// there when this check came in, by role and name (heights differ with each
-// platform's fonts). It may only shrink: a new one fails the story, and so does
-// one that was fixed until its line is deleted.
+// touch-targets.baseline.json lists, per story, the small controls let through,
+// by role and name (heights differ with each platform's fonts). It is empty,
+// and only ever shrinks: a small control fails its story, and so does a line
+// for one that was fixed.
 
 import { afterEach, expect } from "vitest";
 import { commands } from "vitest/browser";
 import { settled } from "./settled.ts";
 import baseline from "./touch-targets.baseline.json";
+import { onTouchScreen } from "./touch.ts";
 
 const known: Record<string, string[]> = baseline;
 
@@ -24,6 +25,8 @@ declare module "vitest/browser" {
   }
 }
 
+globalThis.loomSetTouch = (on) => commands.setTouch(on);
+
 const thumb = 44;
 const controls = [
   "button",
@@ -31,6 +34,7 @@ const controls = [
   "input:not([type=hidden])",
   "select",
   "textarea",
+  "summary",
   ...[
     "button",
     "link",
@@ -39,6 +43,8 @@ const controls = [
     "checkbox",
     "radio",
     "menuitem",
+    "menuitemcheckbox",
+    "menuitemradio",
     "option",
     "treeitem",
     "combobox",
@@ -48,38 +54,33 @@ const controls = [
 afterEach(async (context) => {
   const { story } = context as { story?: { globals?: { viewport?: { value?: string } } } };
   const { storyId } = context.task.meta as { storyId?: string };
-  if (storyId === undefined || story?.globals?.viewport?.value !== "phone") return;
+  if (storyId === undefined || !onTouchScreen(story?.globals)) return;
   // A story that already failed has nothing worth measuring.
   if ((context.task.result?.errors?.length ?? 0) > 0) return;
 
   // What draws late (a diff's hunk bars, say) is measured too.
   await settled();
-  await commands.setTouch(true);
-  try {
-    await nextFrames();
-    const small = smallTargets();
-    const found = small.map(({ control }) => control).toSorted();
-    // (The linter can't see that a setup file's afterEach runs inside each test.)
-    // oxlint-disable-next-line vitest/no-standalone-expect
-    expect(
-      found,
-      `On a touch screen, each control is at least ${thumb} px tall: make it a named size with pointer-coarse: classes, as Button's answer size does. Under ${thumb} px now: ${small.map(({ control, height }) => `${control} (${height} px)`).join(", ")}. A control fixed leaves .storybook/touch-targets.baseline.json: delete its line`,
-    ).toEqual((known[storyId] ?? []).toSorted());
-  } finally {
-    await commands.setTouch(false);
-    await nextFrames();
-  }
+  await transitionsEnd();
+  const small = smallTargets();
+  const found = small.map(({ control }) => control).toSorted();
+  // (The linter can't see that a setup file's afterEach runs inside each test.)
+  // oxlint-disable-next-line vitest/no-standalone-expect
+  expect(
+    found,
+    `On a touch screen, each control is at least ${thumb} px tall. The kit's controls grow to it by themselves; one of your own takes \`touch:min-h-11\`, and a box around them a min-h-, not an h-. Under ${thumb} px now: ${small.map(({ control, height }) => `${control} (${height} px)`).join(", ")}`,
+  ).toEqual((known[storyId] ?? []).toSorted());
 });
 
 /** Each control a thumb would miss, named as `button "Close"`, with its height. */
 function smallTargets(): { control: string; height: number }[] {
-  return [...document.body.querySelectorAll<HTMLElement>(controls)].flatMap((control) => {
+  return controlsIn(document.body).flatMap((control) => {
     if (control.closest("[inert], [hidden], [aria-hidden=true]")) return [];
     const style = getComputedStyle(control);
     if (style.display === "inline" || style.visibility === "hidden") return [];
     const target = control.closest("label") ?? control;
-    const { width, height } = target.getBoundingClientRect();
-    if (width === 0 && height === 0) return [];
+    const { width, height: drawn } = target.getBoundingClientRect();
+    if (width === 0 && drawn === 0) return [];
+    const height = Math.max(drawn, reachOf(control));
     return Math.round(height) < thumb
       ? [{ control: named(control), height: Math.round(height) }]
       : [];
@@ -96,13 +97,23 @@ function named(control: HTMLElement): string {
   return name === "" ? role : `${role} "${name}"`;
 }
 
-/**
- * Resolves once the switch of pointer has been drawn: two frames for the media
- * query to switch and layout to follow, then the end of the transitions it
- * started (Button's `transition-all` eases its size in).
- */
-async function nextFrames(): Promise<void> {
-  for (let i = 0; i < 2; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+/** Every control under `root`, a component's shadow root (the file tree's) included. */
+function controlsIn(root: ParentNode): HTMLElement[] {
+  const inside = [...root.querySelectorAll("*")].flatMap(({ shadowRoot }) =>
+    shadowRoot ? controlsIn(shadowRoot) : [],
+  );
+  return [...root.querySelectorAll<HTMLElement>(controls), ...inside];
+}
+
+/** The height of a control's `::after`, when one is laid over it to answer a tap beside it. */
+function reachOf(control: HTMLElement): number {
+  const after = getComputedStyle(control, "::after");
+  if (after.content === "none" || after.position !== "absolute") return 0;
+  return Number.parseFloat(after.height) || 0;
+}
+
+/** Resolves once the transitions on the page have ended: a size may be easing in. */
+async function transitionsEnd(): Promise<void> {
   const transitions = document
     .getAnimations()
     .filter((animation) => animation instanceof CSSTransition);

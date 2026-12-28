@@ -15,8 +15,14 @@ import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
 import { seedLive } from "../src/live/live-store.ts";
 import { liveUpdatesSource } from "../src/live/ticks.ts";
+import { usePaletteStore } from "../src/palette/palette-store.ts";
+import { lastPlaceKey } from "../src/shell/last-place.ts";
+import { useNew } from "../src/shell/new-store.ts";
+import { useSidebar } from "../src/shell/sidebar-store.ts";
+import { useTreeStore } from "../src/shell/tree-store.ts";
 import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
+import { drawAsItsScreen } from "./touch.ts";
 
 // Every findBy and waitFor waits up to 5 s, not testing-library's 1 s: Monaco
 // sets itself up, tokenizes and computes diffs in workers, which on a busy CI
@@ -32,6 +38,7 @@ export default definePreview({
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
   beforeEach: [
+    drawAsItsScreen,
     followLinks,
     // The Doctor tab's live updates, at a count, so the tab never connects.
     () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),
@@ -39,6 +46,15 @@ export default definePreview({
     // every story file shares, so one left over would show in the next.
     () => {
       useDrafts.setState({ drafts: {} });
+    },
+    // Nor in a sidebar another left hidden, folded or open, nor under its palette or
+    // dialog, nor where it was last.
+    () => {
+      useSidebar.setState({ hidden: false, unfolded: {}, drawer: false });
+      useTreeStore.setState({ current: null, dragging: null, dropAt: null });
+      usePaletteStore.setState({ open: false });
+      useNew.setState({ addingProject: false, workspaceIn: null });
+      localStorage.removeItem(lastPlaceKey);
     },
   ],
   decorators: [

@@ -2,7 +2,7 @@ import type { Session, Workspace } from "@loom/contract";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
-import { sampleSessions, sampleThreads, sampleWorkspaceId } from "../chats/chat-samples.ts";
+import { sampleSessions, sampleWorkspaceChats, sampleWorkspaceId } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { useDrafts } from "../files/drafts.ts";
@@ -11,26 +11,26 @@ import { mixedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
-// The workbench on a phone (docs/STYLEGUIDE.md, Small screens): no docking, one
-// panel at a time, and the switcher at the bottom. Every story checks that the
-// place fits the phone's width.
+// Code on a phone (docs/STYLEGUIDE.md, Small screens): no docking, one panel at
+// a time, and the switcher at the bottom. Every story checks that the place
+// fits the phone's width.
 
-/** The Workspace's one thread, idle: its composer takes context. */
-const thread = sampleThreads[1] as Session;
+/** The Workspace's one chat, idle: its composer takes context. */
+const chat = sampleWorkspaceChats[1] as Session;
 
 const workspace: Workspace = {
   id: sampleWorkspaceId,
   projectId: "loom",
-  title: "Make the thread view fit a phone",
+  title: "Make Loom fit a phone",
   state: "open",
   worktree: {
-    path: "D:\\loom-worktrees\\loom\\make-the-thread-view-fit-a-phone",
-    branch: "loom/make-the-thread-view-fit-a-phone",
+    path: "D:\\loom-worktrees\\loom\\make-loom-fit-a-phone",
+    branch: "loom/make-loom-fit-a-phone",
     baseBranch: "main",
     branchKept: null,
     notes: [],
   },
-  sessionId: thread.id,
+  sessionId: chat.id,
   setup: null,
   check: null,
   landing: null,
@@ -53,7 +53,7 @@ const meta = preview.meta({
     const unseed = seedWorkspaceStream({
       workspace,
       output: { setup: "", check: "" },
-      sessions: [thread],
+      sessions: [chat],
     });
     return () => {
       unseed();
@@ -63,15 +63,15 @@ const meta = preview.meta({
   },
 });
 
-/** The Workspace, its thread and its files, from the cache. */
+/** The Workspace, its chat and its files, from the cache. */
 const withWorkspace = seeded((queryClient) => {
   queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
   queryClient.setQueryData(layoutQueryKey(workspace.id), null);
-  queryClient.setQueryData(sessionsQuery.queryKey, [thread, ...sampleSessions]);
+  queryClient.setQueryData(sessionsQuery.queryKey, [chat, ...sampleSessions]);
   seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
 });
 
-const at = (search = "") => appAt(`/projects/loom/workspaces/${workspace.id}${search}`);
+const at = (search = "") => appAt(`/projects/loom/workspaces/${workspace.id}/code${search}`);
 
 const slow = { timeout: 5000 };
 
@@ -109,56 +109,19 @@ async function fits(canvasElement: HTMLElement) {
 }
 
 /**
- * Nothing chosen: the workspace tree shows, with no docked areas, and the
- * switcher's buttons are a thumb's height. Selecting a Workspace shows its
- * Agent panel.
- */
-export const NothingChosen = meta.story({
-  ...appAt("/"),
-  beforeEach: withWorkspace,
-  play: async ({ canvas, canvasElement }) => {
-    const tree = await canvas.findByRole("navigation", { name: "Workspaces" }, slow);
-    await showing(canvasElement, "Workspaces");
-    await expect(canvas.queryByRole("group", { name: "Areas" })).toBeNull();
-    for (const button of switcher(canvasElement).getAllByRole("button")) {
-      await expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    }
-    await fits(canvasElement);
-
-    await userEvent.click(within(tree).getByRole("link", { name: new RegExp(workspace.title) }));
-    await showing(canvasElement, "Agent");
-    await expect(
-      await canvas.findByRole("heading", { name: workspace.title, level: 1 }, slow),
-    ).toBeVisible();
-    await fits(canvasElement);
-  },
-});
-
-/** At a Workspace the Agent panel shows its thread first. */
-export const TheAgentPanel = meta.story({
-  ...at(),
-  beforeEach: withWorkspace,
-  play: async ({ canvas, canvasElement }) => {
-    await expect(
-      await canvas.findByRole("heading", { name: workspace.title, level: 1 }, slow),
-    ).toBeVisible();
-    await showing(canvasElement, "Agent");
-    await expect(canvas.getByRole("textbox", { name: "Message" })).toBeVisible();
-    await fits(canvasElement);
-  },
-});
-
-/**
- * Files, from the switcher: tapping a file shows it as the tab, which the
- * switcher then offers by name. Back returns to Files.
+ * Code opens on its files: tapping one shows it as the tab, which the switcher
+ * then offers by name. Back returns to Files.
  */
 export const TheFiles = meta.story({
   ...at(),
   beforeEach: withWorkspace,
   play: async ({ canvas, canvasElement }) => {
-    await showing(canvasElement, "Agent");
-    await userEvent.click(switcher(canvasElement).getByRole("button", { name: "Files" }));
     await showing(canvasElement, "Files");
+    // The wide workbench's toggles aren't here; the switcher's buttons are a thumb's height.
+    await expect(canvas.queryByRole("group", { name: "Areas" })).toBeNull();
+    for (const button of switcher(canvasElement).getAllByRole("button")) {
+      await expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    }
     const tree = await treeIn(canvasElement);
     await fits(canvasElement);
 
@@ -179,7 +142,7 @@ export const TheChanges = meta.story({
   beforeEach: seeded((queryClient) => {
     queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
     queryClient.setQueryData(layoutQueryKey(workspace.id), null);
-    queryClient.setQueryData(sessionsQuery.queryKey, [thread, ...sampleSessions]);
+    queryClient.setQueryData(sessionsQuery.queryKey, [chat, ...sampleSessions]);
     seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
     seedGit(queryClient, workspace.id, mixedStatus);
   }),
@@ -204,8 +167,7 @@ export const TheChanges = meta.story({
 
 /**
  * A tab, from the URL, under a bar with its path and its menu. "Add to agent
- * context" does what dropping the tab on the composer does: the Agent panel
- * shows, with the file as a chip.
+ * context" opens the Workspace's chat, with the file as a chip on its composer.
  */
 export const ATab = meta.story({
   ...at("?tab=file:src/app.ts"),
@@ -221,16 +183,17 @@ export const ATab = meta.story({
         name: "Add to agent context",
       }),
     );
-    await showing(canvasElement, "Agent");
     const context = await canvas.findByRole("list", { name: "Context" }, slow);
     await expect(context).toHaveTextContent("app.ts");
-    // The tab stays one tap away.
-    await expect(switcher(canvasElement).getByRole("button", { name: "app.ts" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: workspace.title, level: 1 })).toBeVisible();
     await fits(canvasElement);
+    // The tab is one step back.
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await showing(canvasElement, "app.ts");
   },
 });
 
-/** Closing the tab from its menu: the switcher no longer offers it, and the Agent panel shows. */
+/** Closing the tab from its menu: the switcher no longer offers it, and the files show. */
 export const ClosingATab = meta.story({
   ...at("?tab=file:src/app.ts"),
   beforeEach: withWorkspace,
@@ -240,52 +203,7 @@ export const ClosingATab = meta.story({
     await userEvent.click(
       await within(canvasElement.ownerDocument.body).findByRole("menuitem", { name: "Close tab" }),
     );
-    await showing(canvasElement, "Agent");
+    await showing(canvasElement, "Files");
     await expect(switcher(canvasElement).queryByRole("button", { name: "app.ts" })).toBeNull();
-  },
-});
-
-/** The Chat waiting on an approval, from the sample Sessions every story starts with. */
-const waiting = sampleSessions[0] as Session;
-
-/**
- * The inbox, as the installed app opens it: the one panel showing, with
- * answers a thumb can press. Selecting a Session shows its thread in the
- * Agent panel.
- */
-export const TheInbox = meta.story({
-  ...appAt("/?panel=inbox"),
-  play: async ({ canvas, canvasElement }) => {
-    await expect(
-      await canvas.findByRole("heading", { name: "Needs you", level: 1 }, slow),
-    ).toBeVisible();
-    // The switcher doesn't offer the inbox: the top bar does.
-    await expect(switcher(canvasElement).queryByRole("button", { current: true })).toBeNull();
-    const item = canvas.getByRole("article", { name: waiting.title });
-    await expect(
-      await within(item).findByRole("region", { name: `Approval for ${waiting.title}` }, slow),
-    ).toBeVisible();
-    await fits(canvasElement);
-
-    await userEvent.click(within(item).getByRole("link"));
-    await expect(
-      await canvas.findByRole("heading", { name: waiting.title, level: 1 }, slow),
-    ).toBeVisible();
-    await showing(canvasElement, "Agent");
-    await expect(canvas.queryByRole("heading", { name: "Needs you", level: 1 })).toBeNull();
-    await fits(canvasElement);
-  },
-});
-
-/** A notification's link names the thread alone: the phone shows it in the Agent panel. */
-export const ANotificationLink = meta.story({
-  ...appAt(`/projects/loom?thread=${waiting.id}`),
-  play: async ({ canvas, canvasElement }) => {
-    await expect(
-      await canvas.findByRole("heading", { name: waiting.title, level: 1 }, slow),
-    ).toBeVisible();
-    await showing(canvasElement, "Agent");
-    await expect(await canvas.findByRole("region", { name: "Approval" }, slow)).toBeVisible();
-    await fits(canvasElement);
   },
 });

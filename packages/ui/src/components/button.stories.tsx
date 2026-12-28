@@ -1,8 +1,7 @@
 import {
+  AppWindow,
   Files,
-  FolderTree,
   GitBranch,
-  MessageSquare,
   PanelLeft,
   Plus,
   Search as SearchIcon,
@@ -39,22 +38,7 @@ export const Link = meta.story({
   args: { variant: "link", children: "Open in browser" },
 });
 
-/** The workbench's palette button, drawn as a search field. */
-export const Search = meta.story({
-  args: {
-    variant: "search",
-    size: "sm",
-    className: "w-80",
-    children: (
-      <>
-        <SearchIcon />
-        Search or run a command
-      </>
-    ),
-  },
-});
-
-/** The workbench's area toggles: pressed while the area shows. */
+/** Code's area toggles: pressed while the area shows. */
 export const Toggle = meta.story({
   args: {
     variant: "toggle",
@@ -73,7 +57,7 @@ export const Toggle = meta.story({
 
 /** New Workspace's Create From tabs: icons, the selected one marked by a line underneath. */
 export const Tab = meta.story({
-  args: { variant: "tab", size: "icon-thumb" },
+  args: { variant: "tab", size: "icon-sm" },
   render: (args) => (
     <div role="tablist" aria-label="Create from" className="flex gap-0.5">
       {[
@@ -98,10 +82,9 @@ export const Switcher = meta.story({
   render: (args) => (
     <nav aria-label="Panels" className="flex w-90 border-t bg-chrome">
       {[
-        { label: "Workspaces", icon: <FolderTree />, current: false },
         { label: "Files", icon: <Files />, current: true },
         { label: "Changes", icon: <GitBranch />, current: false },
-        { label: "Agent", icon: <MessageSquare />, current: false },
+        { label: "README.md", icon: <AppWindow />, current: false },
       ].map(({ label, icon, current }) => (
         <Button
           key={label}
@@ -120,7 +103,7 @@ export const Switcher = meta.story({
     await expect(files).toHaveAttribute("aria-current", "true");
     // A thumb's height: 44 px or more.
     await expect(files.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    await userEvent.click(canvas.getByRole("button", { name: "Agent" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Changes" }));
     await expect(args.onClick).toHaveBeenCalledOnce();
   },
 });
@@ -156,7 +139,7 @@ export const Disabled = meta.story({
 export const Sizes = meta.story({
   render: () => (
     <div className="flex flex-col gap-3">
-      {(["xs", "sm", "answer", "send", "default", "lg"] as const).map((size) => (
+      {(["xs", "sm", "send", "default", "lg"] as const).map((size) => (
         <div key={size} className="flex items-center gap-2">
           <span className="w-24 text-2xs text-muted-foreground">{size}</span>
           <Button size={size} variant="outline">
@@ -168,38 +151,14 @@ export const Sizes = meta.story({
       ))}
       <div className="flex items-center gap-2">
         <span className="w-24 text-2xs text-muted-foreground">icon</span>
-        {(["icon-xs", "icon-sm", "icon", "icon-lg", "icon-xs-thumb", "icon-thumb"] as const).map(
-          (size) => (
-            <Button key={size} size={size} variant="ghost" aria-label="Delete">
-              <Trash2 />
-            </Button>
-          ),
-        )}
+        {(["icon-xs", "icon-sm", "icon", "icon-lg"] as const).map((size) => (
+          <Button key={size} size={size} variant="ghost" aria-label="Delete">
+            <Trash2 />
+          </Button>
+        ))}
       </div>
     </div>
   ),
-});
-
-/**
- * The thumb sizes: dense under a mouse, as here, and at least 44 px on a
- * touch screen (their `pointer-coarse:` classes).
- */
-export const ThumbSizes = meta.story({
-  render: () => (
-    <div className="flex items-center gap-2">
-      <Button size="icon-xs-thumb" variant="ghost" aria-label="Add a Project">
-        <Plus />
-      </Button>
-      <Button size="icon-thumb" variant="ghost" aria-label="Search or run a command">
-        <SearchIcon />
-      </Button>
-    </div>
-  ),
-  play: async ({ canvas }) => {
-    const thumb = (name: string) => canvas.getByRole("button", { name }).className;
-    await expect(thumb("Add a Project")).toContain("pointer-coarse:size-11");
-    await expect(thumb("Search or run a command")).toContain("pointer-coarse:size-11");
-  },
 });
 
 export const CssCheck = meta.story({

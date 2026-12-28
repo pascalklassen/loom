@@ -4,13 +4,14 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ElectronApplication, Page } from "@playwright/test";
+import type { ElectronApplication } from "@playwright/test";
 import {
   desktopWindow,
   expect,
   launchApp,
-  rightRail,
+  openSettings,
   serverPid,
+  sidebar,
   startAgain,
   test,
 } from "./fixtures.ts";
@@ -52,18 +53,13 @@ function alive(pid: number): boolean {
   }
 }
 
-async function openSettings(page: Page) {
-  await rightRail(page).getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("main").getByRole("heading", { level: 1, name: "Settings" }).waitFor();
-}
-
 test("closing the window keeps Loom running, and starting it again brings the window back", async ({
   userData,
 }) => {
   const app = await launchApp(userData, { env: withTray });
   try {
     const window = await desktopWindow(app);
-    await expect(window.getByTestId("health")).toHaveText(/ok/);
+    await sidebar(window);
     await recordMessages(app);
 
     await closeWindow(app);
@@ -122,7 +118,7 @@ test("at sign-in Loom starts in the tray, and starting it opens the window", asy
 
     await startAgain(userData);
     const window = await desktopWindow(app);
-    await expect(window.getByTestId("health")).toHaveText(/ok/);
+    await sidebar(window);
     expect(await windows(app)).toEqual({ open: 1, shown: 1 });
   } finally {
     await app.close();

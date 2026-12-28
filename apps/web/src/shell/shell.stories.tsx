@@ -1,0 +1,357 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { Session } from "@loom/contract";
+import { expect, fn, waitFor, within } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import preview from "../../.storybook/preview.tsx";
+import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { sampleSessions } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
+import { host } from "../host.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
+import { routeTree } from "../routeTree.gen.ts";
+import { lastPlaceKey } from "./last-place.ts";
+import { useSidebar } from "./sidebar-store.ts";
+
+// The frame at an address (`appAt`): the sidebar, the top bar and one page.
+// Loom's own router can't be nested, since the framework mocks
+// @tanstack/react-router. The tree's own stories are in sidebar.stories.tsx.
+
+const meta = preview.meta({
+  parameters: { layout: "fullscreen" },
+  decorators: [withKeyboardShortcuts],
+  beforeEach: seeded(seedSidebar),
+});
+
+const mod = () => (detectPlatform() === "mac" ? "Meta" : "Control");
+const [waiting, idle] = sampleSessions as [Session, Session];
+type Canvas = ReturnType<typeof within>;
+const crumbs = (canvas: Canvas) => canvas.findByRole("navigation", { name: "Breadcrumb" });
+const heading = (canvas: Canvas, name: string) => canvas.findByRole("heading", { name, level: 1 });
+/** The same page, in a phone's window. */
+const onAPhone = { globals: { viewport: { value: "phone" } } };
+
+/** One page at a time: a row opens its page, and Back and Forward go through them. */
+export const GoingThroughPages = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("link", { name: "Rename the Chat page" }));
+    await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
+    // The page before has gone, and the way back up is in the bar.
+    await expect(canvas.queryByRole("heading", { name: "loom-reimagined" })).toBeNull();
+    await expect(await crumbs(canvas)).toHaveTextContent("loom-reimagined/Rename the Chat page");
+    await userEvent.click(within(await crumbs(canvas)).getByRole("link", { name: /^loom/ }));
+    await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Forward" }));
+    await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+  },
+});
+
+/** The sidebar hidden: the page has the whole window, a dot says that something waits. */
+export const TheSidebarHidden = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Hide the sidebar" }));
+    await expect(canvas.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
+    await expect(
+      canvas.getByRole("button", { name: "Show the sidebar (2 waiting)" }),
+    ).toHaveFocus();
+    // Kept on this device, for the next time Loom opens here.
+    await expect(JSON.parse(localStorage.getItem("loom.sidebar")!)).toMatchObject({
+      state: { hidden: true },
+    });
+  },
+});
+
+/** Kept hidden, it starts hidden; "Go to the sidebar" brings it back with the focus in the tree. */
+export const TheSidebarBroughtBack = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: () => {
+    useSidebar.setState({ hidden: true });
+  },
+  play: async ({ canvas, userEvent }) => {
+    await heading(canvas, "loom-reimagined");
+    await expect(canvas.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
+    await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
+    const palette = within(await within(document.body).findByRole("dialog"));
+    await userEvent.type(palette.getByRole("combobox"), "Go to the sidebar");
+    await userEvent.click(await palette.findByRole("option", { name: /Go to the sidebar/ }));
+    const nav = within(await canvas.findByRole("navigation", { name: "Sidebar" }));
+    await waitFor(() => expect(nav.getByRole("link", { name: "loom-reimagined" })).toHaveFocus());
+  },
+});
+
+/** On a phone the sidebar is away in a drawer: the bar has its toggle, Back, and where this is. */
+export const TheDrawerShut = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}`),
+  ...onAPhone,
+  play: async ({ canvas }) => {
+    await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Show the sidebar (2 waiting)" }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("navigation", { name: "Sidebar" })).toBeNull();
+    // Only the last step fits.
+    await expect(within(await crumbs(canvas)).getByText("Rename the Chat page")).toBeVisible();
+    await expect(within(await crumbs(canvas)).queryByRole("link")).toBeNull();
+  },
+});
+
+/** The drawer over the page: the whole sidebar, at a finger's size. */
+export const TheDrawerOpen = meta.story({
+  ...appAt("/projects/loom"),
+  ...onAPhone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /^Show the sidebar/ }));
+    const body = within(document.body);
+    const drawer = within(await body.findByRole("dialog", { name: "Sidebar" }));
+    await expect(await drawer.findByRole("link", { name: "Rename the Chat page" })).toBeVisible();
+    // It is a drawer, whatever the wide window's sidebar is.
+    await expect(useSidebar.getState().hidden).toBe(false);
+  },
+});
+
+/** Going somewhere shuts the drawer; so does Esc, and the focus goes back to its button. */
+export const LeavingTheDrawer = meta.story({
+  ...appAt("/projects/loom"),
+  ...onAPhone,
+  play: async ({ canvas, userEvent }) => {
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: /^Show the sidebar/ }));
+    await body.findByRole("dialog", { name: "Sidebar" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+    const toggle = canvas.getByRole("button", { name: /^Show the sidebar/ });
+    await waitFor(() => expect(toggle).toHaveFocus());
+    await userEvent.click(toggle);
+    const drawer = within(await body.findByRole("dialog", { name: "Sidebar" }));
+    await userEvent.click(await drawer.findByRole("link", { name: "Rename the Chat page" }));
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+    await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
+  },
+});
+
+/** The page as the desktop window on Windows hosts it; returns the browser's host back. */
+function asTheDesktopWindow(): () => void {
+  const browser = host.titleBar;
+  host.titleBar = {
+    showAppMenu: fn(async () => {}).mockName("showAppMenu"),
+    setLook: fn(async () => {}).mockName("setLook"),
+  };
+  return () => {
+    host.titleBar = browser;
+  };
+}
+
+/**
+ * The desktop window on Windows, where the top bar is the title bar: a button
+ * opens the application menu under itself, and the window's own buttons take
+ * the bar's colours and height.
+ */
+export const InTheDesktopWindow = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: asTheDesktopWindow,
+  play: async ({ canvas, userEvent }) => {
+    const titleBar = host.titleBar!;
+    await heading(canvas, "loom-reimagined");
+    const dark = document.documentElement.classList.contains("dark");
+    await waitFor(() =>
+      expect(titleBar.setLook).toHaveBeenCalledWith({
+        color: dark ? "#191919" : "#ffffff",
+        symbolColor: dark ? "#d9d8d5" : "#383734",
+        height: 46,
+      }),
+    );
+    const menu = canvas.getByRole("button", { name: "Application menu" });
+    await userEvent.click(menu);
+    const { left, bottom } = menu.getBoundingClientRect();
+    await expect(titleBar.showAppMenu).toHaveBeenCalledWith({ x: left, y: bottom });
+    // The native menu takes the focus; the shot shows the button at rest.
+    menu.blur();
+  },
+});
+
+/** A browser's window has its own menu, so the bar has no button for one. */
+export const InABrowser = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    await heading(canvas, "loom-reimagined");
+    await expect(canvas.queryByRole("button", { name: "Application menu" })).toBeNull();
+  },
+});
+
+/** Mod+Comma opens Settings, Mod+K the palette. */
+export const FromTheKeyboard = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    await heading(canvas, "loom-reimagined");
+    await userEvent.keyboard(`{${mod()}>}[Comma]{/${mod()}}`);
+    await expect(await heading(canvas, "Settings")).toBeVisible();
+    const body = within(document.body);
+    await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
+    await expect(await body.findByRole("dialog")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+  },
+});
+
+/** The Inbox and its live count; a chat opens in its place, and Back returns to the list. */
+export const TheInbox = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: ({ loaded }) => {
+    (loaded.queryClient as QueryClient).setQueryData(sessionsQuery.queryKey, sampleSessions);
+  },
+  play: async ({ canvas, loaded, userEvent }) => {
+    const nav = within(await canvas.findByRole("navigation", { name: "Sidebar" }));
+    await userEvent.click(nav.getByRole("link", { name: "Inbox (1 waiting)" }));
+    await expect(await heading(canvas, "Inbox")).toBeVisible();
+    const list = await canvas.findByRole("list", { name: "Waiting for you" });
+
+    // Another Session starts waiting: the count and the list follow, and it is announced.
+    (loaded.queryClient as QueryClient).setQueryData(
+      sessionsQuery.queryKey,
+      sampleSessions.map((session) =>
+        session.id === idle.id ? { ...session, state: "needs-you" as const } : session,
+      ),
+    );
+    await expect(await nav.findByRole("link", { name: "Inbox (2 waiting)" })).toBeVisible();
+    await expect(canvas.getByText("2 waiting for you")).toHaveAttribute("role", "status");
+    await waitFor(() => expect(within(list).getAllByRole("article")).toHaveLength(2));
+
+    const item = within(list).getByRole("article", { name: waiting.title });
+    await userEvent.click(within(item).getByRole("link"));
+    await expect(await heading(canvas, waiting.title)).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await expect(await canvas.findByRole("list", { name: "Waiting for you" })).toBeVisible();
+  },
+});
+
+/** Settings, from the bottom of the sidebar: the Projects are ordered and removed there. */
+export const TheSettingsPage = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const nav = within(await canvas.findByRole("navigation", { name: "Sidebar" }));
+    await userEvent.click(nav.getByRole("link", { name: "Settings" }));
+    await expect(await heading(canvas, "Settings")).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const projects = within(
+      within(canvas.getByRole("main")).getByRole("list", { name: "Projects" }),
+    );
+    await expect(projects.getAllByRole("listitem")).toHaveLength(3);
+    await expect(projects.getByRole("button", { name: "Move loom-reimagined up" })).toBeDisabled();
+    await expect(projects.getByRole("button", { name: "Move dotfiles down" })).toBeDisabled();
+    await expect(projects.getByRole("button", { name: "Remove loom-docs" })).toBeEnabled();
+  },
+});
+
+/** Doctor, one press from Settings, whose row stays marked. */
+export const TheDoctorPage = meta.story({
+  ...appAt("/settings"),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("link", { name: "Open Doctor" }));
+    await expect(await heading(canvas, "Doctor")).toBeVisible();
+    await expect(await crumbs(canvas)).toHaveTextContent("Settings/Doctor");
+    const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
+    await expect(nav.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  },
+});
+
+/** Loom opens where the person was last on this device. */
+export const OpeningWhereThePersonWas = meta.story({
+  ...appAt("/"),
+  beforeEach: () => localStorage.setItem(lastPlaceKey, `/projects/loom/workspaces/${ids.idle}`),
+  play: async ({ canvas }) => {
+    await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
+  },
+});
+
+/** Where the person was has gone: their first Project instead. */
+export const ThePlaceHasGone = meta.story({
+  ...appAt("/"),
+  beforeEach: () => localStorage.setItem(lastPlaceKey, "/projects/sold/workspaces/gone"),
+  play: async ({ canvas }) => {
+    await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+  },
+});
+
+/**
+ * The first run: no Projects, so the page offers to add one and points at
+ * Doctor, which starts with "Before you start" and ends with the live updates.
+ */
+export const TheFirstRun = meta.story({
+  ...appAt("/"),
+  beforeEach: seeded((queryClient) => queryClient.setQueryData(projectsQuery.queryKey, [])),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await heading(canvas, "Welcome to Loom")).toBeVisible();
+    await expect(
+      within(canvas.getByRole("main")).getByRole("button", { name: "Add a Project" }),
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("link", { name: "Before you start: check this machine" }),
+    );
+    await expect(await heading(canvas, "Doctor")).toBeVisible();
+    const firstRun = canvas.getByRole("region", { name: "Before you start" });
+    await expect(within(firstRun).getByRole("button", { name: "Done" })).toBeVisible();
+    await expect(canvas.getByRole("list", { name: "Checks" })).toBeVisible();
+    const live = canvas.getByRole("region", { name: "Live updates" });
+    await expect(within(live).getByTestId("tick-count")).toHaveTextContent("42");
+    await expect(within(live).getByTestId("live-status")).toHaveTextContent("live");
+  },
+});
+
+/** An address from an older Loom, which must land on the page it meant. */
+const oldAddress = (address: string, title: string) => ({
+  ...appAt(address),
+  play: async ({ canvas }: { canvas: Canvas }) => {
+    await expect(await heading(canvas, title)).toBeVisible();
+    // Replaced, so Back doesn't land on it again.
+    await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
+  },
+});
+
+/** A notification's, which named a Chat beside its Project. */
+export const AnOldNotification = meta.story(
+  oldAddress(`/projects/loom?thread=${idle.id}`, idle.title),
+);
+
+/** The Needs-you page's, where the installed app starts. */
+export const TheOldNeedsYouLink = meta.story(oldAddress("/needs-you", "Inbox"));
+
+/** The Projects page's, once Loom's home: Settings, where the Projects are. */
+export const TheOldProjectsPage = meta.story(oldAddress("/projects", "Settings"));
+
+/** An address that names no place says so, inside the frame. */
+export const NotFound = meta.story({
+  // Bound to the root: no route matches, so `appAt` can't name one.
+  parameters: { tanstack: { router: { route: routeTree, path: "/nowhere" as "/" } } },
+  play: async ({ canvas }) => {
+    await expect(await heading(canvas, "Nothing here")).toBeVisible();
+    await expect(canvas.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Go to where you were" })).toBeVisible();
+  },
+});
+
+/** So does one whose Workspace has gone; its Project is still a press away. */
+export const AWorkspaceThatHasGone = meta.story({
+  ...appAt("/projects/loom/workspaces/00000000-0000-4000-8000-000000000000"),
+  play: async ({ canvas }) => {
+    await expect(await heading(canvas, "Nothing here")).toBeVisible();
+    const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
+    await expect(nav.getByRole("link", { name: "loom-reimagined" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  },
+});

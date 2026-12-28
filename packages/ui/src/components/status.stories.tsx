@@ -3,7 +3,7 @@ import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { StatusMark, StatusTag } from "./status.tsx";
 
 // The three statuses, each with a colour of its own: in words as a tag, and as
-// the mark at the end of a Workspace's row (the workspace tree's own stories
+// the mark at the end of a Workspace's row (the sidebar's own stories
 // show the marks in place).
 
 const meta = preview.meta({

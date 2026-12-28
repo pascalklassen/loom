@@ -2,13 +2,12 @@
 // rules on dockview, so a preview replaces the last one; without docking (a
 // phone) it is a navigation to the tab, which the column then shows.
 
-import type { PanelParams } from "@loom/contract";
 import { useRouter } from "@tanstack/react-router";
 import { createContext, use } from "react";
 import { openTab } from "./open-tab.ts";
-import { panelId } from "./panel-kinds.ts";
+import { panelId, type CodeParams } from "./panel-kinds.ts";
 
-export type TabOpener = (params: PanelParams) => void;
+export type TabOpener = (params: CodeParams) => void;
 
 /** Set by the docked workbench; absent elsewhere. */
 export const TabOpenerContext = createContext<TabOpener | null>(null);

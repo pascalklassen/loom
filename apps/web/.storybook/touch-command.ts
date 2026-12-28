@@ -1,7 +1,7 @@
 // A Vitest browser command that makes Chromium a touch screen, or a mouse's
-// again: with touch on, `(pointer: coarse)` matches, so `pointer-coarse:`
-// classes apply as they do on a phone. touch-targets.ts calls it as
-// commands.setTouch.
+// again: with touch on, `(pointer: coarse)` and `(any-pointer: coarse)` match,
+// so the kit's controls take a thumb's size as they do on a phone. touch.ts
+// calls it before each story, through touch-targets.ts.
 
 import type { BrowserCommand, BrowserCommandContext } from "vitest/node";
 

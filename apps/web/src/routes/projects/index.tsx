@@ -1,10 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { settingsLink } from "../../shell/links.ts";
 
-// The Projects page gave way to the workspace tree, which adds them, and the
-// Settings tab, which lists, reorders and removes them. The old home, and links
-// to it, open Settings.
+// The Projects' own page is gone: Settings lists, reorders and removes them.
 export const Route = createFileRoute("/projects/")({
   beforeLoad: () => {
-    throw redirect({ to: "/", search: { tab: "settings" }, replace: true });
+    throw redirect({ ...settingsLink, replace: true });
   },
 });

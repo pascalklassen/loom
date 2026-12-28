@@ -11,9 +11,8 @@ import type {
   DockviewWillShowOverlayLocationEvent,
   IDockviewPanel,
 } from "dockview-react";
-import type { PanelParams } from "@loom/contract";
 import { addLoomPanel } from "./dock.ts";
-import { fileTabOf, panelParamsOf, panelId } from "./panel-kinds.ts";
+import { fileTabOf, panelParamsOf, panelId, type CodeParams } from "./panel-kinds.ts";
 import { keepTab } from "./tabs.ts";
 
 /** A tab being dragged: its id, as the URL names it (`file:src/app.ts`). */
@@ -68,7 +67,7 @@ const directions = {
 } as const;
 
 /** Opens a tab where a drop landed; one open already moves there. */
-function openDropped(api: DockviewApi, params: PanelParams, drop: DockviewDidDropEvent): void {
+function openDropped(api: DockviewApi, params: CodeParams, drop: DockviewDidDropEvent): void {
   const group = drop.group;
   const existing = api.getPanel(panelId(params));
   if (existing) {
@@ -93,7 +92,7 @@ export const ownDropAttribute = "data-own-drop";
 
 /**
  * dockview is about to light a drop zone: not over an element that takes the
- * drop itself, such as the composer inside the Agent panel. dockview listens
+ * drop itself, such as a composer. dockview listens
  * on its groups in the capture phase, so the composer can't stop it alone.
  */
 export function keepOffOwnDrops(event: DockviewWillShowOverlayLocationEvent): void {

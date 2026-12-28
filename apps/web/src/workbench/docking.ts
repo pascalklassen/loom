@@ -4,10 +4,9 @@
 // can call them too. dockview's free core does the moving; Loom decides what
 // each one means.
 
-import type { PanelParams } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, Position } from "dockview-react";
 import { addLoomPanel, groupFor } from "./dock.ts";
-import { panelId } from "./panel-kinds.ts";
+import { panelId, type CodeParams } from "./panel-kinds.ts";
 
 /** Where a group lies from another, as the menus say it. */
 export type Side = "left" | "right" | "up" | "down";
@@ -45,7 +44,7 @@ export function splitTab(panel: IDockviewPanel, side: "right" | "down"): void {
 
 /**
  * The group next to `group` on `side` that tabs can join: one that shows and
- * has a tab strip (the workspace tree's group has none).
+ * has a tab strip (the left area's group has none).
  */
 export function neighbour(
   api: DockviewApi,
@@ -289,7 +288,7 @@ function dragDivider(sash: HTMLElement, across: "x" | "y", by: number): void {
  * right: a tree file's "Open to the side". A tab open already moves there,
  * unless it is the only tab of its group.
  */
-export function openToTheSide(api: DockviewApi, params: PanelParams): void {
+export function openToTheSide(api: DockviewApi, params: CodeParams): void {
   const existing = api.getPanel(panelId(params));
   if (existing) {
     if (canSplit(existing)) splitTab(existing, "right");

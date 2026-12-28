@@ -26,13 +26,13 @@ export function StartAtSignInSection() {
   if (starts === undefined || starts === null) return null;
   return (
     <section className="flex flex-col gap-2">
-      <label className="flex items-center gap-2 self-start text-row font-medium pointer-coarse:min-h-11">
-        <Switch
-          checked={change.isPending ? change.variables : starts}
-          onCheckedChange={(on) => change.mutate(on)}
-        />
-        Start Loom when I sign in
-      </label>
+      <Switch
+        className="self-start"
+        checked={change.isPending ? change.variables : starts}
+        onCheckedChange={(on) => change.mutate(on)}
+      >
+        <span className="font-medium">Start Loom when I sign in</span>
+      </Switch>
       <p className="text-2xs text-muted-foreground">
         On this computer, Loom then starts in the tray, without a window. If your system has no
         tray, the window opens.

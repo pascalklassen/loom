@@ -1,4 +1,4 @@
-// How long ago a Workspace last moved, as the workspace tree's cards show it:
+// How long ago a Workspace last moved, as a Project's page shows it:
 // short ("5m", "2d") beside the title, in words for the tooltip.
 
 import { useEffect, useState } from "react";

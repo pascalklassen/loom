@@ -1,0 +1,346 @@
+// The sidebar's tree: any kind of thing as a row, with what is under it. What
+// the rows are is `tree-nodes.tsx`'s; this draws them, marks where the person
+// is, folds, drags and hears the keyboard, the same for each.
+
+import { Button } from "@loom/ui/components/button";
+import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
+import { cn } from "@loom/ui/lib/class-names";
+import { Link, useRouter, type NavigateOptions } from "@tanstack/react-router";
+import { ChevronRight, Ellipsis, Plus } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, type DragEvent, type ReactNode } from "react";
+import { copyText } from "./copy-text.ts";
+import { useSidebar } from "./sidebar-store.ts";
+import { useTrail } from "./trail.ts";
+import { onTreeKeyDown } from "./tree-keys.ts";
+import { TreeContextMenu, TreeDropdownItems, type TreeMenuItem } from "./tree-menu.tsx";
+import { useTreeStore } from "./tree-store.ts";
+import { useTouchScreen } from "./use-wide-screen.ts";
+
+export interface TreeNode {
+  /** The thing's step in the trail (`step` in trail.ts), or a key of the row's own. */
+  key: string;
+  title: string;
+  icon: ReactNode;
+  link: NavigateOptions;
+  /** The row's end: how the thing is doing, in one mark with a name. */
+  mark?: ReactNode;
+  /** What "…" offers, beyond moving the row and copying its link. */
+  menu?: TreeMenuItem[];
+  /** What "+" makes under it: one thing at once, several from a menu. */
+  add?: { label: string; items: TreeMenuItem[] };
+  /** The rows under it. A row with none has nothing to fold. */
+  children?: TreeNode[];
+  /** Whether they show until the person folds them. */
+  unfoldedAtFirst?: boolean;
+  /** Set when the person orders the row among its like. */
+  order?: {
+    /** Rows of one group trade places by dragging. */
+    group: string;
+    /** Puts the row with this key just before or after this one. */
+    drop: (key: string, edge: "before" | "after") => void;
+    up?: () => void;
+    down?: () => void;
+  };
+}
+
+/** A drag inside the tree carries this type, so no other drop target takes it. */
+export const loomTreeType = "application/x-loom-tree";
+
+export function Tree({ nodes }: { nodes: TreeNode[] }) {
+  const list = useRef<HTMLUListElement>(null);
+  const trail = useTrail();
+  const unfolded = useSidebar((state) => state.unfolded);
+  const setUnfolded = useSidebar((state) => state.setUnfolded);
+  const current = useTreeStore((state) => state.current);
+  const isUnfolded = (node: TreeNode) => unfolded[node.key] ?? node.unfoldedAtFirst ?? false;
+
+  // Going to a place shows its row: what it is under unfolds.
+  const above = trail.slice(0, -1).join(" ");
+  useEffect(() => {
+    if (above) useSidebar.getState().setUnfolded(above.split(" "), true);
+  }, [above]);
+
+  const shown = rowsOf(nodes, isUnfolded);
+  // The nearest row to the place: its own, else the closest one above it that shows.
+  const marked = trail.findLast((key) => shown.some((node) => node.key === key)) ?? null;
+
+  // One Tab stop: the marked row, until the person moves; a row that went hands it on.
+  const held = shown.some((node) => node.key === current) ? current : null;
+  const stop = held ?? marked ?? shown[0]?.key ?? null;
+
+  // A place reached some other way (the palette, a link) brings its row into view.
+  useLayoutEffect(() => {
+    if (!marked) return;
+    useTreeStore.getState().setCurrent(marked);
+    list.current
+      ?.querySelector(`[data-tree-item="${CSS.escape(marked)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [marked]);
+
+  return (
+    <ul
+      ref={list}
+      aria-label="Projects"
+      className="flex flex-col gap-1.5"
+      onKeyDown={(event) =>
+        onTreeKeyDown(event, {
+          setUnfolded: (key, to) => setUnfolded([key], to),
+          move: (key, by) => {
+            const order = shown.find((node) => node.key === key)?.order;
+            (by === -1 ? order?.up : order?.down)?.();
+          },
+        })
+      }
+      onFocus={(event) => {
+        const key = (event.target as HTMLElement).dataset["treeItem"];
+        if (key) useTreeStore.getState().setCurrent(key);
+      }}
+    >
+      {nodes.map((node) => (
+        <Row
+          key={node.key}
+          node={node}
+          isUnfolded={isUnfolded}
+          marked={marked}
+          at={trail.at(-1)}
+          stop={stop}
+        />
+      ))}
+    </ul>
+  );
+}
+
+/** Every row that shows, from the top. */
+function rowsOf(nodes: readonly TreeNode[], isUnfolded: (node: TreeNode) => boolean): TreeNode[] {
+  return nodes.flatMap((node) => [
+    node,
+    ...(node.children && isUnfolded(node) ? rowsOf(node.children, isUnfolded) : []),
+  ]);
+}
+
+interface RowProps {
+  node: TreeNode;
+  isUnfolded: (node: TreeNode) => boolean;
+  /** The row that stands for where the person is. */
+  marked: string | null;
+  /** The place itself, which may have no row. */
+  at: string | undefined;
+  /** The row Tab lands on. */
+  stop: string | null;
+}
+
+function Row({ node, ...tree }: RowProps) {
+  const { key, title, children } = node;
+  const router = useRouter();
+  const setUnfolded = useSidebar((state) => state.setUnfolded);
+  const drag = useRowDrag(node);
+  const holds = children !== undefined && children.length > 0;
+  const unfolded = holds && tree.isUnfolded(node);
+  const listId = `under-${key}`;
+  const tabIndex = tree.stop === key ? 0 : -1;
+  const menu: TreeMenuItem[] = [
+    ...(node.add?.items ?? []),
+    ...(node.order
+      ? [
+          {
+            label: "Move up",
+            run: () => node.order?.up?.(),
+            withheld: node.order.up ? null : "It's at the top.",
+            separated: true,
+          },
+          {
+            label: "Move down",
+            run: () => node.order?.down?.(),
+            withheld: node.order.down ? null : "It's at the bottom.",
+          },
+        ]
+      : []),
+    {
+      label: "Copy link",
+      run: () =>
+        copyText(new URL(router.buildLocation(node.link).href, location.origin).href, "Link"),
+      separated: true,
+    },
+    ...(node.menu ?? []),
+  ];
+
+  return (
+    <li className="relative" {...drag.target}>
+      {drag.edge && <DropLine edge={drag.edge} />}
+      <TreeContextMenu items={menu} label={`${title} actions`}>
+        <div
+          {...drag.source}
+          data-marked={tree.marked === key || undefined}
+          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-0 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row"
+        >
+          {holds ? (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`${unfolded ? "Fold" : "Unfold"} ${title}`}
+              aria-expanded={unfolded}
+              aria-controls={listId}
+              onClick={() => setUnfolded([key], !unfolded)}
+              className="flex h-5.5 w-4.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none touch:h-11 touch:w-7 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ChevronRight
+                aria-hidden
+                className={cn("size-3.5 transition-transform", unfolded && "rotate-90")}
+              />
+            </button>
+          ) : (
+            <span aria-hidden className="w-4.5 shrink-0 touch:w-7" />
+          )}
+          <Link
+            {...node.link}
+            // The place itself is the page; a row above it only holds it.
+            activeOptions={{
+              exact: true,
+              includeSearch: false,
+              includeHash: node.link.hash !== undefined,
+            }}
+            aria-current={tree.marked === key && tree.at !== key ? "true" : undefined}
+            aria-expanded={holds ? unfolded : undefined}
+            aria-controls={holds ? listId : undefined}
+            title={title}
+            draggable={false}
+            tabIndex={tabIndex}
+            data-tree-item={key}
+            className="flex h-full min-w-0 flex-1 items-center gap-2 pl-1 text-row outline-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
+          >
+            {node.icon}
+            <span className="min-w-0 truncate">{title}</span>
+          </Link>
+          <RowActions node={node} menu={menu} tabIndex={tabIndex} />
+          {node.mark}
+        </div>
+      </TreeContextMenu>
+      {holds && (
+        <ul
+          id={listId}
+          aria-label={`In ${title}`}
+          hidden={!unfolded}
+          className="flex flex-col gap-px pt-px pl-3 [&[hidden]]:hidden"
+        >
+          {unfolded && children.map((child) => <Row key={child.key} node={child} {...tree} />)}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/**
+ * "…" and "+", while the pointer or the focus is on the row or a menu of
+ * theirs is open. They take no room until then, but the focus can go back to
+ * them. A finger gets "…" alone, always: its menu makes what "+" makes.
+ */
+function RowActions({
+  node,
+  menu,
+  tabIndex,
+}: {
+  node: TreeNode;
+  menu: TreeMenuItem[];
+  tabIndex: number;
+}) {
+  const { title, add } = node;
+  const [only, ...more] = add?.items ?? [];
+  const plus = (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      tabIndex={tabIndex}
+      aria-label={add?.label}
+      onClick={only && more.length === 0 ? only.run : undefined}
+    >
+      <Plus />
+    </Button>
+  );
+  return (
+    <span className="flex max-w-0 shrink-0 items-center overflow-hidden opacity-0 group-focus-within/row:max-w-none group-focus-within/row:overflow-visible group-focus-within/row:opacity-100 group-hover/row:max-w-none group-hover/row:overflow-visible group-hover/row:opacity-100 has-data-[state=open]:max-w-none has-data-[state=open]:overflow-visible has-data-[state=open]:opacity-100 touch:max-w-none touch:overflow-visible touch:opacity-100">
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            tabIndex={tabIndex}
+            aria-label={`${title} actions`}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <TreeDropdownItems items={menu} />
+      </DropdownMenu>
+      {add && (
+        <span className="flex touch:hidden">
+          {more.length === 0 ? (
+            plus
+          ) : (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>{plus}</DropdownMenuTrigger>
+              <TreeDropdownItems items={add.items} />
+            </DropdownMenu>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Makes a row that has an order a drag source, and a drop target for its own group. */
+function useRowDrag({ key, order }: TreeNode) {
+  const touch = useTouchScreen();
+  const dragging = useTreeStore((state) => state.dragging);
+  const dropAt = useTreeStore((state) => state.dropAt);
+  const { setDrag, setDropAt } = useTreeStore.getState();
+  if (!order) return { edge: null };
+  const takes = dragging !== null && dragging.group === order.group && dragging.key !== key;
+  return {
+    edge: takes && dropAt?.key === key ? dropAt.edge : null,
+    source: {
+      // A finger scrolls; the row's menu moves it.
+      draggable: !touch,
+      onDragStart: (event: DragEvent<HTMLElement>) => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData(loomTreeType, key);
+        setDrag({ key, group: order.group });
+      },
+      onDragEnd: () => setDrag(null),
+    },
+    // The row with all that is under it, so a drop lands beside the whole of it.
+    target: {
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (!takes) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const edge = edgeOf(event);
+        if (dropAt?.key !== key || dropAt.edge !== edge) setDropAt({ key, edge });
+      },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        if (!takes || !dragging) return;
+        event.preventDefault();
+        order.drop(dragging.key, edgeOf(event));
+        setDrag(null);
+      },
+    },
+  };
+}
+
+/** Which half the pointer is on: the top one drops before, the bottom one after. */
+function edgeOf(event: DragEvent<HTMLElement>): "before" | "after" {
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+}
+
+/** Where a drop would land: a line just above or below the row. */
+function DropLine({ edge }: { edge: "before" | "after" }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-x-1 z-20 h-0.5 rounded-full bg-strong",
+        edge === "before" ? "-top-0.75" : "-bottom-0.75",
+      )}
+    />
+  );
+}

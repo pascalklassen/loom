@@ -16,7 +16,8 @@ import { MutationObserver, type MutationOptions } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { openPanelHere, workspaceIdIn } from "../workbench/open-tab.ts";
+import { workspaceIdHere } from "../shell/here.ts";
+import { openPanelHere } from "../workbench/open-tab.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -28,7 +29,7 @@ const noShortcut = { mac: [], windows: [], linux: [] };
 
 /** The Workspace the person is at, as the cache has it. */
 function workspaceHere(router: Router): Workspace | undefined {
-  const id = workspaceIdIn(router);
+  const id = workspaceIdHere(router);
   if (!id) return undefined;
   const workspaces = router.options.context.queryClient.getQueryData<Workspace[]>(
     workspacesQuery.queryKey,

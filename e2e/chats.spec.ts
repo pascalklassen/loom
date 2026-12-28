@@ -6,11 +6,13 @@ import type { Page } from "@playwright/test";
 import {
   addProject,
   expect,
-  leftRail,
   openBrowserTab,
+  selectProject,
   serverPid,
+  sidebar,
   startChat,
   test,
+  treeRow,
   waitingCard,
 } from "./fixtures.ts";
 
@@ -46,7 +48,7 @@ test("a reload mid-stream shows the whole answer, with no gap and no repeat", as
   await counted(window);
 });
 
-test("a message is answered, the Chat is listed as a thread, and an edit shows its diff", async ({
+test("a message is answered, the Chat is in the sidebar, and an edit shows its diff", async ({
   window,
   repo,
 }) => {
@@ -54,13 +56,10 @@ test("a message is answered, the Chat is listed as a thread, and an edit shows i
   await startChat(window, "editing", "hello loom");
   await expect(transcript(window).getByText("You said: hello loom")).toBeVisible();
   await expect(chatState(window)).toHaveText("Idle");
-  // The Project lists its Chats as threads, in the left rail's Threads.
-  await leftRail(window).getByRole("button", { name: "Threads" }).click();
-  const listed = window
-    .getByRole("region", { name: "Threads" })
-    .getByRole("list", { name: "Threads" })
-    .getByRole("link", { name: "hello loom" });
-  await expect(listed).toBeVisible();
+  // It is listed under its Project; from the Project's page it opens again.
+  const listed = treeRow(await sidebar(window), "hello loom");
+  await expect(listed).toHaveAttribute("aria-current", "page");
+  await selectProject(window, "editing");
   await listed.click();
   await expect(chatState(window)).toHaveText("Idle");
 

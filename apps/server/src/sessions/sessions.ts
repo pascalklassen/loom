@@ -210,7 +210,7 @@ export class Sessions {
     if (working) {
       throw new SessionError(
         "conflict",
-        "Another thread is working in this Worktree. Stop it, or wait for its turn to end.",
+        "Another chat is working in this Worktree. Stop it, or wait for its turn to end.",
         "another-session-working",
       );
     }

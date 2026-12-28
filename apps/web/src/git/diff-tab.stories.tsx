@@ -79,7 +79,7 @@ const withUnstaged = (path: string): GitStatus => ({
   ],
 });
 
-const at = (path: string) => appAt(`/projects/loom/workspaces/${open.id}?tab=diff:${path}`);
+const at = (path: string) => appAt(`/projects/loom/workspaces/${open.id}/code?tab=diff:${path}`);
 
 const slow = { timeout: 5000 };
 
@@ -196,12 +196,11 @@ export const AConflict = meta.story({
  * tab, on the side of its list.
  */
 export const FromChanges = meta.story({
-  ...appAt(`/projects/loom/workspaces/${open.id}`),
+  ...appAt(`/projects/loom/workspaces/${open.id}/code`),
   beforeEach: withGit(mixedStatus),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // The left rail's Changes shows the Changes panel in the left area.
-    const rail = await canvas.findByRole("navigation", { name: "Left rail" }, slow);
-    await userEvent.click(within(rail).getByRole("button", { name: "Changes" }));
+    const areas = await canvas.findByRole("group", { name: "Areas" }, slow);
+    await userEvent.click(within(areas).getByRole("button", { name: "Changes" }));
     const staged = await canvas.findByRole("list", { name: /Staged/ }, slow);
     await userEvent.click(within(staged).getByRole("button", { name: /^count-lines\.ts/ }));
     const tab = await canvas.findByRole("tab", { name: "count-lines.ts · Diff" }, slow);

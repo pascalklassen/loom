@@ -7,7 +7,9 @@
 // (`components-button`, every story of it), or a glob with `*` (`shell-*`).
 // Ids are what `--list` prints. It starts its own Storybook on a free port.
 // PNGs go to .cache/stories/ as `<id>.<theme>.png`, cut to what the story drew
-// (dialogs and other portals included). Exits non-zero when a story fails to
+// (dialogs and other portals included). A story at the phone's or the tablet's
+// viewport is drawn under touch, as in its test (apps/web/.storybook/touch.ts);
+// --viewport sets how wide the page is. Exits non-zero when a story fails to
 // render, logs an error, or its play function fails.
 
 import { spawn } from "node:child_process";
@@ -118,6 +120,13 @@ try {
     if (chosen.length === 0) fail(`No story matches ${positionals.join(", ")}.`);
     mkdirSync(values.out, { recursive: true });
     const page = await browser.newPage({ viewport });
+    const devtools = await page.context().newCDPSession(page);
+    await page.exposeFunction("loomSetTouch", (/** @type {boolean} */ on) =>
+      devtools.send(
+        "Emulation.setTouchEmulationEnabled",
+        on ? { enabled: true, maxTouchPoints: 5 } : { enabled: false },
+      ),
+    );
     /** @type {string[]} */
     let errors = [];
     page.on("console", (/** @type {any} */ message) => {

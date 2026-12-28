@@ -3,8 +3,8 @@ import { expect } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
 import { SessionStateIcon } from "./session-state.tsx";
 
-// A Session's state as an icon named in words, wherever a thread is listed:
-// the Agent panel, the workspace tree, the Needs-you inbox.
+// A Session's state as an icon named in words, wherever a chat is
+// listed: the sidebar, a Project's page, the Inbox.
 
 const meta = preview.meta({
   component: SessionStateIcon,

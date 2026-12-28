@@ -13,7 +13,7 @@ import { useProjects } from "../projects/projects-query.ts";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { editsFile, tabParams } from "./panel-kinds.ts";
 import { useActiveTab, type WorkbenchPlace } from "./place.ts";
-import { ServerStatus } from "./server-status.tsx";
+import { ServerStatus } from "../doctor/server-status.tsx";
 
 export function StatusBar({ place }: { place: WorkbenchPlace }) {
   const branch = useBranch(place);

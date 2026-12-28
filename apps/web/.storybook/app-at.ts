@@ -25,7 +25,8 @@ function routeAt(pathname: string) {
   const parts = pathname.split("/").filter(Boolean);
   let best: { route: AnyRoute; params: Record<string, string>; literal: number } | undefined;
   for (const route of routesOf(routeTree)) {
-    if (!(route.options as { path?: string }).path) continue;
+    // A route with others under it is what they share; the address lands on one of them.
+    if (!(route.options as { path?: string }).path || route.children) continue;
     const pattern = pathOf(route).split("/").filter(Boolean);
     if (pattern.length !== parts.length) continue;
     const params: Record<string, string> = {};
@@ -43,23 +44,24 @@ function routeAt(pathname: string) {
 }
 
 /**
- * Parameters that put a story at `address` ("/projects/loom?tab=settings"), as
- * if the person had typed it.
+ * Parameters that put a story at `address` ("/projects/loom/code?panel=files"),
+ * as if the person had typed it.
  *
  * The framework (@storybook/tanstack-react 11.0.2) renders the story in place
- * of one route's component. Given only the root, it picks the route whose path
- * equals `path` exactly, and when none does (a `$param` route without `params`,
- * or `/`, where the pathless `_workbench` ties with its index), it replaces
- * `_workbench` itself and the workbench never shows. So this binds the story to
- * the route the address lands on: an index route under the workbench renders
- * nothing, so the story's own render never shows there. Its links navigate
- * (`followLinks`), and a story seeds its cache in `beforeEach` (`seeded`).
+ * of one route's component, the one it is bound to. This binds it to the route
+ * the address lands on, and overrides that route with its own component, which
+ * the framework then leaves alone: the page itself shows, in the shell. Its
+ * links navigate (`followLinks`), and a story seeds its cache in `beforeEach`
+ * (`seeded`).
  */
 export function appAt(address: string) {
   const url = new URL(address, "http://loom.invalid");
   const { route, params } = routeAt(url.pathname);
+  const page = route.options.component as { preload?: () => Promise<void> } | undefined;
   const query = Object.fromEntries(url.searchParams);
   return {
+    // Its page's own chunk is there from the first paint, so a story's first look is the page.
+    loaders: [async () => void (await page?.preload?.())],
     parameters: {
       followLinks: true,
       tanstack: {
@@ -67,6 +69,7 @@ export function appAt(address: string) {
           route,
           path: pathOf(route) as "/",
           params,
+          routeOverrides: { [route.id]: { component: route.options.component } },
           ...(Object.keys(query).length > 0 ? { query } : {}),
         },
       },
@@ -77,10 +80,13 @@ export function appAt(address: string) {
 /**
  * A `beforeEach` that changes the story's cache before anything renders. The
  * router loads (and route loaders read the cache) before any decorator runs,
- * so seeding the cache in a decorator is too late for a route's loader.
+ * so seeding the cache in a decorator is too late for a route's loader. What the
+ * seed returns undoes it once the story is done.
  */
-export function seeded(seed: (queryClient: QueryClient) => void) {
+export function seeded(seed: (queryClient: QueryClient) => unknown) {
   return ({ loaded }: { loaded: Record<string, unknown> }) => {
-    seed(loaded.queryClient as QueryClient);
+    const undo = seed(loaded.queryClient as QueryClient);
+    // An arrow that only sets a query returns what it set.
+    return typeof undo === "function" ? (undo as () => void) : undefined;
   };
 }

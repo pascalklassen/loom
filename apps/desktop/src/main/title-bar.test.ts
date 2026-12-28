@@ -7,7 +7,7 @@ const tokenOf = (side: string, name: string) =>
   new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(side)?.[1];
 
 const look = (side: string) => ({
-  color: tokenOf(side, "sidebar"),
+  color: tokenOf(side, "background"),
   symbolColor: tokenOf(side, "foreground"),
 });
 
@@ -17,8 +17,6 @@ test("until the page reports its colours, the buttons take the top bar's", () =>
     "utf8",
   );
   const [light, dark] = css.split("\n.dark {") as [string, string];
-  // The top bar's `chrome` is the sidebar's tone.
-  expect(light).toContain("--chrome: var(--sidebar);");
   expect(chromeColours).toEqual({ light: look(light), dark: look(dark) });
 });
 

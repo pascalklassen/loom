@@ -35,7 +35,7 @@
   /* The side areas, set off by tone; code blocks share it. */
   --sidebar: #f9f8f7;
   --sidebar-foreground: var(--foreground);
-  /* The workbench's frame: the top bar, the rails, the status bar, tab strips. */
+  /* Code's frame: tab strips, group headers, the status bar. */
   --chrome: var(--sidebar);
   --chrome-foreground: var(--foreground);
   --tab-strip: var(--sidebar);

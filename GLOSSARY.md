@@ -22,7 +22,7 @@ Two or three sentences on what a landed Workspace changed. Its Source Page shows
 _Avoid_: summary (that is a turn's list of changes in a chat)
 
 **Main checkout**:
-The folder of a Project's repository, the one the person added; it opens read-only in Loom, with the Project's Chats as its threads, so the person edits files only in Workspaces.
+The folder of a Project's repository, the one the person added; it opens read-only in Loom, so the person edits files only in Workspaces.
 _Avoid_: main worktree, repo
 
 **Worktree**:
@@ -35,12 +35,9 @@ The branch a Workspace starts from and lands back onto. The person picks it when
 **Session**:
 One agent conversation. A Workspace's Sessions work in the Workspace's Worktree, and only one of them is mid-turn at a time: working, or waiting on the person to go on.
 
-**Thread**:
-A Session as the workbench shows it: a tab of its own, listed in the Threads panel. A Workspace's threads are its Sessions, a Project's threads are its Chats.
-_Avoid_: conversation (for the list entry)
-
 **Chat**:
-A Session a person starts outside any Workspace: in one Project, or across all of them as an All Projects chat, which works on every Page and on nothing else.
+A Session a person starts outside any Workspace: in one Project, or across all of them as an All Projects chat, which works on every Page and on nothing else. In lower case, a chat is any Session as the person sees it: what was said, with the message box below. A Workspace's chats are its Sessions.
+_Avoid_: thread, conversation
 
 **Check**:
 The Project's check command, run in a Workspace's Worktree; a green Check gates Landing.
@@ -50,15 +47,12 @@ Putting a Workspace's change onto its base branch as one squash commit, locally 
 _Avoid_: merging, shipping
 
 **Workbench**:
-Loom's one window: the workspace tree, files, changes and threads together, in groups the person can dock, split and drag, between a rail at each edge.
-_Avoid_: app shell, IDE
-
-**Overview**:
-A Workspace's or a Project's own tab: its header and setup, or its folder and Commands, and its threads.
-_Avoid_: page, dashboard, home
+What "Code" opens for a Workspace or a Main checkout: its files and changes, in tabs and groups the person can dock, split and drag. Everything else in Loom shows one at a time, with nothing to dock.
+_Avoid_: IDE, workbench (for all of Loom)
 
 **Layout**:
 How a Workspace's workbench is arranged: its groups, splits and tabs. The server keeps it per Workspace; a named layout can be restored on any Workspace.
+_Avoid_: layout (for the sidebar or a page)
 
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
@@ -68,7 +62,7 @@ _Avoid_: draft (for a composer's or the commit box's unsent words: those are its
 
 **Page**:
 Something written in Loom: a title, an icon and a body. It has exactly one place, in a Project, a Workspace or another Page, and can hold Pages itself; everywhere else it is linked.
-_Avoid_: document, note, page (for a tab, a screen or an Overview)
+_Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
 One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View.

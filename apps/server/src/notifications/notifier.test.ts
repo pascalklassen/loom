@@ -155,7 +155,7 @@ test("a new Waiting point is pushed to every Device with push on, while the owne
         title: "shop: approve the write",
         body: "Write: notes.txt",
         tag: "waiting:w1",
-        path: `/projects/p1?thread=${ids.shop}`,
+        path: `/projects/p1/chats/${ids.shop}`,
         open: ["waiting:w1"],
       },
     ]);
@@ -179,8 +179,8 @@ test("turning away pushes the Waiting points still open, oldest first, and only 
   vi.advanceTimersByTime(5_000);
   await w.setPresent(false);
   expect(phone.pushes().map((push) => push.body)).toEqual(["Write: a.txt", "Write: b.txt"]);
-  // A workspace's Session opens its thread in its workspace.
-  expect(phone.pushes()[1]?.path).toBe(`/projects/p1/workspaces/t1?thread=${ids.blog}`);
+  // A workspace's Session opens in its workspace.
+  expect(phone.pushes()[1]?.path).toBe(`/projects/p1/workspaces/t1/chats/${ids.blog}`);
 });
 
 test("each Device gets a Waiting point once, however often the owner comes and goes", async () => {

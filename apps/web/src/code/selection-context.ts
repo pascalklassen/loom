@@ -1,8 +1,8 @@
 // An editor selection as agent context: the editor's menu adds the selected
-// lines to the Agent panel's composer, and a small grip at the selection's end
-// drags them there (or adds them on a click). Monaco's own selection drags
-// never leave the editor, so the grip is a native drag source carrying Loom's
-// selection type.
+// lines to the composer of the checkout's chat, and so does a small grip at the
+// selection's end, which a composer beside the editor takes as a drop too.
+// Monaco's own selection drags never leave the editor, so the grip is a native
+// drag source carrying Loom's selection type.
 
 import type { editor as MonacoEditor } from "monaco-editor";
 import { useEffect } from "react";
@@ -102,7 +102,7 @@ export function useSelectionContext(
       position = lines && selection ? selection.getEndPosition() : null;
       const label = lines ? `Add ${lines.words} to the agent context` : "";
       grip.setAttribute("aria-label", label);
-      grip.title = label ? `${label}, or drag them onto the composer` : "";
+      grip.title = label;
       grip.hidden = !lines;
       editor.layoutContentWidget(widget);
     };

@@ -6,7 +6,7 @@
 // the test to it, and signs with its VAPID key.
 
 import { startPushService, vapidClaims } from "../apps/server/src/testing/push-service.ts";
-import { expect, openBrowserTab, test } from "./fixtures.ts";
+import { expect, openBrowserTab, sidebar, test } from "./fixtures.ts";
 
 test("a Device turns notifications on, gets a test push, and turns them off", async ({
   app,
@@ -14,7 +14,7 @@ test("a Device turns notifications on, gets a test push, and turns them off", as
 }) => {
   const service = await startPushService();
   const phone = service.subscriber("phone");
-  await window.getByTestId("health").filter({ hasText: "Server ok" }).waitFor();
+  await sidebar(window);
   const { browser, tab } = await openBrowserTab(app);
   try {
     await tab.context().addInitScript((subscription) => {

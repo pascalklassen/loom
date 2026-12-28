@@ -1,0 +1,172 @@
+// The top bar over the page: the sidebar's toggle, Back and Forward, the way
+// down to where the person is, and at its end what the page itself puts there
+// (`TopBarEnd`). In the desktop window on Windows it is also the title bar: it
+// moves the window, opens its menu, and the window's own buttons sit over its
+// right end (data-title-bar in globals.css, and title-bar.ts).
+
+import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
+import { Link, useCanGoBack, useRouter } from "@tanstack/react-router";
+import { ArrowLeft, ArrowRight, Menu, PanelLeft } from "lucide-react";
+import { createContext, Fragment, use, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { host } from "../host.ts";
+import { useSteps } from "./trail.ts";
+import { useTitleBarLook } from "./title-bar.ts";
+
+/** Where `TopBarEnd` draws: the bar's end, once it is on the page. */
+export const TopBarEndContext = createContext<HTMLElement | null>(null);
+
+/** What a page puts at the end of the top bar: buttons about the page itself. */
+export function TopBarEnd({ children }: { children: ReactNode }) {
+  const end = use(TopBarEndContext);
+  return end && createPortal(children, end);
+}
+
+export function TopBar({
+  sidebarShown,
+  toggleSidebar,
+  setEnd,
+}: {
+  sidebarShown: boolean;
+  toggleSidebar: () => void;
+  /** Hands the shell the bar's end, for `TopBarEndContext`. */
+  setEnd: (end: HTMLElement | null) => void;
+}) {
+  const bar = useRef<HTMLElement>(null);
+  useTitleBarLook(bar);
+  return (
+    <header
+      ref={bar}
+      data-title-bar
+      className="flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground"
+    >
+      {host.titleBar && <AppMenuButton showAppMenu={host.titleBar.showAppMenu} />}
+      <SidebarToggle shown={sidebarShown} toggle={toggleSidebar} />
+      <BackForward />
+      <Breadcrumb />
+      <div ref={setEnd} className="ml-auto flex shrink-0 items-center gap-1" />
+    </header>
+  );
+}
+
+/** While the sidebar is away, a dot says that the Inbox, which is in it, holds something. */
+function SidebarToggle({ shown, toggle }: { shown: boolean; toggle: () => void }) {
+  const waiting = useNeedsYouCount() ?? 0;
+  const tells = !shown && waiting > 0;
+  return (
+    <span className="relative flex">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={
+          shown ? "Hide the sidebar" : `Show the sidebar${tells ? ` (${waiting} waiting)` : ""}`
+        }
+        onClick={toggle}
+      >
+        <PanelLeft />
+      </Button>
+      {tells && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-needs-you-foreground touch:top-2.5 touch:right-2.5"
+        />
+      )}
+    </span>
+  );
+}
+
+function BackForward() {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="Back"
+        disabled={!canGoBack}
+        onClick={() => router.history.back()}
+      >
+        <ArrowLeft />
+      </Button>
+      {/* A phone has no room for it, and its own gestures. */}
+      <span className="flex max-md:hidden">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Forward"
+          onClick={() => router.history.forward()}
+        >
+          <ArrowRight />
+        </Button>
+      </span>
+    </>
+  );
+}
+
+/** The way down to the page, each step a link; a phone names the last one only. */
+function Breadcrumb() {
+  const steps = useSteps();
+  if (steps.length === 0) return null;
+  return (
+    <nav aria-label="Breadcrumb" className="min-w-0 pl-1">
+      <ol className="flex min-w-0 items-center gap-1.5 text-row">
+        {steps.map(({ key, title, link }, index) => {
+          const last = index === steps.length - 1;
+          return (
+            <Fragment key={key}>
+              {index > 0 && (
+                <li aria-hidden className="text-muted-foreground max-md:hidden">
+                  /
+                </li>
+              )}
+              <li className={cn("min-w-0 truncate", !last && "max-md:hidden")}>
+                {last ? (
+                  <span aria-current="page" title={title} className="text-strong">
+                    {title}
+                  </span>
+                ) : (
+                  <Link
+                    {...link}
+                    // The way back up, not the page itself.
+                    activeOptions={{ exact: true }}
+                    title={title}
+                    className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {title}
+                  </Link>
+                )}
+              </li>
+            </Fragment>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
+
+/**
+ * File, Edit, View and Window, which a window with its own title bar shows in
+ * a menu bar: the application menu itself, opened under the button.
+ */
+function AppMenuButton({
+  showAppMenu,
+}: {
+  showAppMenu: (at: { x: number; y: number }) => unknown;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Application menu"
+      onClick={(event) => {
+        const { left, bottom } = event.currentTarget.getBoundingClientRect();
+        void showAppMenu({ x: left, y: bottom });
+      }}
+    >
+      <Menu />
+    </Button>
+  );
+}

@@ -1,7 +1,7 @@
 // The window's title bar. On Windows the page's top bar is the title bar: it
 // moves the window, Windows draws its own minimize, maximize and close over
 // the bar's right end (so Snap layouts still open from maximize), and the
-// application menu opens from the bar's "…" button instead of a menu bar.
+// application menu opens from a button at the bar's start instead of a menu bar.
 // macOS and Linux keep their native title bar for now.
 
 import type { BrowserWindowConstructorOptions, TitleBarOverlayOptions } from "electron";
@@ -10,16 +10,15 @@ import type { BrowserWindowConstructorOptions, TitleBarOverlayOptions } from "el
 export const pageDrawsTitleBar = process.platform === "win32";
 
 /**
- * The top bar's height without its bottom line, in CSS pixels, so the
- * buttons leave the line showing. The page reports it again, with its
+ * The top bar's height in CSS pixels. The page reports it again, with its
  * colours, once it has painted.
  */
-const topBarHeight = 47;
+const topBarHeight = 46;
 
-/** The chrome colours until the page reports its own: tokens.css's, in hex. */
+/** The top bar's colours until the page reports its own: tokens.css's, in hex. */
 export const chromeColours = {
-  light: { color: "#f9f8f7", symbolColor: "#383734" },
-  dark: { color: "#202020", symbolColor: "#d9d8d5" },
+  light: { color: "#ffffff", symbolColor: "#383734" },
+  dark: { color: "#191919", symbolColor: "#d9d8d5" },
 };
 
 export function titleBarOptions(dark: boolean): BrowserWindowConstructorOptions {

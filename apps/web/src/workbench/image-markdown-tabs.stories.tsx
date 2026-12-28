@@ -1,4 +1,4 @@
-import type { PanelParams, WorkbenchLayout, Workspace } from "@loom/contract";
+import type { WorkbenchLayout, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
@@ -10,7 +10,7 @@ import { seedCheckoutFiles, seedSampleDocument } from "../files/file-samples.ts"
 import { useMarkdownView } from "../files/markdown-tab.tsx";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
-import { panelId, panelTitle } from "./panel-kinds.ts";
+import { panelId, panelTitle, type CodeParams } from "./panel-kinds.ts";
 
 // Image and markdown tabs in the whole workbench: a tree click opens an image
 // in an image tab and markdown rendered; the markdown tab turns to its source
@@ -18,7 +18,7 @@ import { panelId, panelTitle } from "./panel-kinds.ts";
 // file it names; and a stored layout reopens both kinds as they were. Images
 // come from a bundled sample (`.storybook/preview.tsx`).
 
-const thread = sampleSessions[1]!;
+const chat = sampleSessions[1]!;
 
 const workspace: Workspace = {
   id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
@@ -32,7 +32,7 @@ const workspace: Workspace = {
     branchKept: null,
     notes: [],
   },
-  sessionId: thread.id,
+  sessionId: chat.id,
   setup: null,
   check: null,
   landing: null,
@@ -127,7 +127,7 @@ function editorOf(suffix: string) {
 
 /** A tree click opens markdown rendered: headings, a task list, a table, and code highlighted by Shiki. */
 export const OpeningMarkdown = meta.story({
-  ...appAt("/projects/loom?panel=files"),
+  ...appAt("/projects/loom/code?panel=files"),
   beforeEach: atTheProject,
   play: async ({ canvas, canvasElement }) => {
     const tree = await filesTree(canvasElement);
@@ -160,7 +160,7 @@ export const OpeningMarkdown = meta.story({
  * Rendered turns it back.
  */
 export const TheSource = meta.story({
-  ...appAt("/projects/loom?tab=markdown:README.md&panel=files"),
+  ...appAt("/projects/loom/code?tab=markdown:README.md&panel=files"),
   // Monaco first loads in the play function otherwise, slower than a step waits.
   loaders: [async () => void (await monacoReady())],
   beforeEach: atTheProject,
@@ -187,7 +187,7 @@ export const TheSource = meta.story({
  * the tab says it has unsaved changes, and Rendered shows the draft.
  */
 export const EditingTheSource = meta.story({
-  ...appAt(`/projects/loom/workspaces/${workspace.id}?tab=markdown:README.md&panel=files`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}/code?tab=markdown:README.md&panel=files`),
   // Monaco first loads in the play function otherwise, slower than a step waits.
   loaders: [async () => void (await monacoReady())],
   beforeEach: atTheWorkspace(),
@@ -218,7 +218,7 @@ export const EditingTheSource = meta.story({
 
 /** A link to another file of the checkout opens it in a tab, rendered when it is markdown. */
 export const FollowingALink = meta.story({
-  ...appAt("/projects/loom?tab=markdown:README.md&panel=files"),
+  ...appAt("/projects/loom/code?tab=markdown:README.md&panel=files"),
   beforeEach: atTheProject,
   play: async ({ canvas, canvasElement }) => {
     const document = within(await renderedDocument(canvasElement, "README.md"));
@@ -234,7 +234,7 @@ export const FollowingALink = meta.story({
 
 /** A tree click opens an image in an image tab, fitted. */
 export const OpeningAnImage = meta.story({
-  ...appAt("/projects/loom?panel=files"),
+  ...appAt("/projects/loom/code?panel=files"),
   play: async ({ canvas, canvasElement }) => {
     const tree = await filesTree(canvasElement);
     await userEvent.click(tree.getByRole("treeitem", { name: "logo.png" }));
@@ -252,13 +252,13 @@ export const OpeningAnImage = meta.story({
 });
 
 /** A layout that keeps a markdown tab and an image tab, the image active, with their views. */
-function layoutWithBothKinds(views: Pick<PanelParams, "view" | "zoom"> = {}): WorkbenchLayout {
-  const tabs: PanelParams[] = [
+function layoutWithBothKinds(views: Pick<CodeParams, "view" | "zoom"> = {}): WorkbenchLayout {
+  const tabs: CodeParams[] = [
     { kind: "markdown", path: "README.md", ...(views.view ? { view: views.view } : {}) },
     { kind: "image", path: "logo.png", ...(views.zoom ? { zoom: views.zoom } : {}) },
   ];
   const panels: WorkbenchLayout["dockview"]["panels"] = {};
-  for (const params of [{ kind: "workspaces" } as PanelParams, ...tabs]) {
+  for (const params of [{ kind: "files" } satisfies CodeParams, ...tabs]) {
     const id = panelId(params);
     panels[id] = { id, contentComponent: params.kind, title: panelTitle(params), params };
   }
@@ -272,7 +272,7 @@ function layoutWithBothKinds(views: Pick<PanelParams, "view" | "zoom"> = {}): Wo
             {
               type: "leaf",
               size: 260,
-              data: { id: "1", views: ["workspaces"], activeView: "workspaces", hideHeader: true },
+              data: { id: "1", views: ["files"], activeView: "files", hideHeader: true },
             },
             {
               type: "leaf",
@@ -293,7 +293,7 @@ function layoutWithBothKinds(views: Pick<PanelParams, "view" | "zoom"> = {}): Wo
 
 /** The stored layout's params record each tab's kind: reopened, the image and the markdown come back as they were. */
 export const ReopeningBothKinds = meta.story({
-  ...appAt(`/projects/loom/workspaces/${workspace.id}?panel=files`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}/code?panel=files`),
   beforeEach: atTheWorkspace(layoutWithBothKinds()),
   play: async ({ canvas, canvasElement }) => {
     const view = await canvas.findByRole("group", { name: "logo.png" }, slow);
@@ -313,7 +313,7 @@ export const ReopeningBothKinds = meta.story({
  * image left at its actual size reopen that way.
  */
 export const ReopeningTheirViews = meta.story({
-  ...appAt(`/projects/loom/workspaces/${workspace.id}?panel=files`),
+  ...appAt(`/projects/loom/workspaces/${workspace.id}/code?panel=files`),
   beforeEach: atTheWorkspace(layoutWithBothKinds({ view: "source", zoom: 1 })),
   play: async ({ canvas, canvasElement }) => {
     const view = await canvas.findByRole("group", { name: "logo.png" }, slow);

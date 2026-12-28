@@ -8,9 +8,9 @@ import {
   expect,
   launchApp,
   openBrowserTab,
-  rightRail,
+  openSettings,
+  sidebar,
   test,
-  workspaceTree,
 } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
@@ -19,14 +19,9 @@ const settingsHeading = (page: Page) =>
 const themeButton = (page: Page, name: string) =>
   page.getByRole("group", { name: "Theme" }).getByRole("button", { name });
 const html = (page: Page) => page.locator("html");
-/** The Projects in the workspace tree, in its order. */
+/** The Projects in the sidebar, in its order. */
 const treeProjects = async (page: Page) =>
-  (await workspaceTree(page)).getByRole("link", { name: /^(older|newer)\b/ });
-
-async function openSettings(page: Page) {
-  await rightRail(page).getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(settingsHeading(page)).toBeVisible();
-}
+  (await sidebar(page)).getByRole("link", { name: /^(older|newer)$/ });
 
 test("changing the theme in one client changes it in the other", async ({ app, window }) => {
   const { browser, tab } = await openBrowserTab(app);
@@ -77,13 +72,12 @@ test("the theme, a shortcut and the Project order survive a restart", async ({
   const window = await desktopWindow(first);
   await addProject(window, await repo("older"));
   await addProject(window, await repo("newer"));
-  // The order is set in Settings, as it is by dragging in the tree.
+  // The order is set in Settings, as it is by dragging in the sidebar.
   await openSettings(window);
   await window.getByRole("button", { name: "Move newer up" }).click();
-  await expect(window.getByRole("list", { name: "Projects" }).getByRole("listitem")).toHaveText([
-    /^newer/,
-    /^older/,
-  ]);
+  await expect(
+    window.getByRole("main").getByRole("list", { name: "Projects" }).getByRole("listitem"),
+  ).toHaveText([/^newer/, /^older/]);
   await expect(await treeProjects(window)).toHaveText([/^newer/, /^older/]);
 
   await openSettings(window);

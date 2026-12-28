@@ -2,13 +2,14 @@
 // links point at it and the Doctor checks it.
 
 import type { Page } from "@playwright/test";
-import { desktopWindow, expect, launchApp, rightRail, test } from "./fixtures.ts";
+import { desktopWindow, expect, launchApp, openSettings, test } from "./fixtures.ts";
 
 const origin = "https://desk.example-tailnet.ts.net";
 
-/** Opens Settings or the Doctor from the top bar, as a tab. */
-async function open(page: Page, tab: "Settings" | "Doctor") {
-  await rightRail(page).getByRole("button", { name: tab, exact: true }).click();
+/** Opens Settings, and Doctor from there. */
+async function open(page: Page, place: "Settings" | "Doctor") {
+  await openSettings(page);
+  if (place === "Doctor") await page.getByRole("link", { name: "Open Doctor" }).click();
 }
 
 test("a public origin saved in Settings is used after a restart", async ({ userData }) => {

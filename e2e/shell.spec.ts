@@ -1,50 +1,60 @@
-// The workbench's journeys (ticket #13): every place has a URL. Back and
-// Forward step through the Projects and Workspaces chosen in the tree, a
-// reload keeps the place, Settings and the Doctor open as single tabs, and a
-// Workspace's layout is its own and survives a reload.
+// The frame's journeys: every place has a URL. Back and Forward step through
+// the places chosen in the sidebar, a reload keeps the place, Loom opens where
+// the person was last, and old addresses lead to the page they meant. A
+// Workspace's layout in Code is its own and survives a reload.
 
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
+  backToWorkspace,
+  desktopWindow,
   expect,
-  projectLink,
-  rightRail,
+  launchApp,
+  openCode,
+  openSettings,
+  sidebar,
   startChat,
   startWorkspace,
   test,
-  workspaceTree,
+  topBar,
+  treeRow,
 } from "./fixtures.ts";
 
-/** A page heading in the main area, by its name: the workbench may hold several. */
+/** A page's heading, by its name. */
 const heading = (page: Page, name: string) =>
   page.getByRole("main").getByRole("heading", { level: 1, name, exact: true });
-/** The breadcrumb's last step: the place the workbench shows. */
+/** The last step of the way in the top bar: the place that shows. */
 const place = (page: Page) =>
-  page.getByRole("navigation", { name: "Breadcrumb" }).locator('[aria-current="page"]');
-const topBar = (page: Page) => page.getByRole("banner");
-const tabs = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+  topBar(page).getByRole("navigation", { name: "Breadcrumb" }).locator('[aria-current="page"]');
+const at = (page: Page, path: string) => new URL(path, page.url()).href;
 
-test("Back, Forward and reload follow the places chosen in the tree", async ({ window, repo }) => {
+test("Back, Forward and reload follow the places chosen in the sidebar", async ({
+  window,
+  repo,
+}) => {
   await expect(window).toHaveURL((url) => url.pathname === "/");
   await addProject(window, await repo("loom-reimagined"));
-  await startWorkspace(window, "loom-reimagined", "Build the workbench");
+  await startWorkspace(window, "loom-reimagined", "Build the sidebar");
   await startWorkspace(window, "loom-reimagined", "Write the docs");
   await expect(place(window)).toHaveText("Write the docs");
   const second = new URL(window.url()).pathname;
 
-  const tree = await workspaceTree(window);
-  await tree.getByRole("link", { name: "Build the workbench" }).click();
-  await expect(place(window)).toHaveText("Build the workbench");
-  await expect(heading(window, "Build the workbench")).toBeVisible();
+  const nav = await sidebar(window);
+  await treeRow(nav, "Build the sidebar").click();
+  await expect(place(window)).toHaveText("Build the sidebar");
+  await expect(heading(window, "Build the sidebar")).toBeVisible();
   const first = new URL(window.url()).pathname;
   expect(first).toMatch(/\/workspaces\/[0-9a-f-]{36}$/);
   expect(first).not.toBe(second);
-  // Above a Workspace, the breadcrumb leads back to its Project.
-  await expect(window.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link")).toHaveText(
+  // Above a Workspace, the way leads back to its Project.
+  await expect(topBar(window).getByRole("navigation").getByRole("link")).toHaveText(
     "loom-reimagined",
   );
 
-  await projectLink(tree, "loom-reimagined").click();
+  await treeRow(nav, "loom-reimagined").click();
   await expect(place(window)).toHaveText("loom-reimagined");
   await expect(heading(window, "loom-reimagined")).toBeVisible();
   const project = new URL(window.url()).pathname;
@@ -52,13 +62,13 @@ test("Back, Forward and reload follow the places chosen in the tree", async ({ w
 
   await topBar(window).getByRole("button", { name: "Back" }).click();
   await expect(window).toHaveURL((url) => url.pathname === first);
-  await expect(place(window)).toHaveText("Build the workbench");
+  await expect(place(window)).toHaveText("Build the sidebar");
   await window.goBack();
   await expect(window).toHaveURL((url) => url.pathname === second);
   await expect(place(window)).toHaveText("Write the docs");
   await expect(heading(window, "Write the docs")).toBeVisible();
   await topBar(window).getByRole("button", { name: "Forward" }).click();
-  await expect(place(window)).toHaveText("Build the workbench");
+  await expect(place(window)).toHaveText("Build the sidebar");
   await window.goForward();
   await expect(window).toHaveURL((url) => url.pathname === project);
   await expect(place(window)).toHaveText("loom-reimagined");
@@ -69,50 +79,76 @@ test("Back, Forward and reload follow the places chosen in the tree", async ({ w
   await expect(heading(window, "loom-reimagined")).toBeVisible();
   await window.goBack();
   await window.reload();
-  await expect(place(window)).toHaveText("Build the workbench");
-  await expect(heading(window, "Build the workbench")).toBeVisible();
+  await expect(place(window)).toHaveText("Build the sidebar");
+  await expect(heading(window, "Build the sidebar")).toBeVisible();
 });
 
-test("Settings opens as a single tab, and opening it again adds no second", async ({ window }) => {
-  await workspaceTree(window);
-  await rightRail(window).getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "settings");
-  await expect(heading(window, "Settings")).toBeVisible();
-  await expect(tabs(window, "Settings")).toHaveCount(1);
+test("Loom opens where the person was last, with the sidebar as they left it", async ({
+  userData,
+  repo,
+}) => {
+  const first = await launchApp(userData);
+  const window = await desktopWindow(first);
+  await addProject(window, await repo("older"));
+  await addProject(window, await repo("newer"));
+  await startWorkspace(window, "newer", "Pick up here");
+  await expect(heading(window, "Pick up here")).toBeVisible();
+  await topBar(window).getByRole("button", { name: "Hide the sidebar" }).click();
+  await expect(window.getByRole("navigation", { name: "Sidebar" })).toHaveCount(0);
+  await first.close();
 
-  await rightRail(window).getByRole("button", { name: "Doctor", exact: true }).click();
-  await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "doctor");
+  const second = await launchApp(userData);
+  try {
+    const again = await desktopWindow(second);
+    await expect(heading(again, "Pick up here")).toBeVisible();
+    await expect(again.getByRole("navigation", { name: "Sidebar" })).toHaveCount(0);
+    await topBar(again)
+      .getByRole("button", { name: /^Show the sidebar/ })
+      .click();
+    await expect(treeRow(await sidebar(again), "Pick up here")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  } finally {
+    await second.close();
+  }
+});
+
+test("Settings and Doctor are pages, and their old addresses open them", async ({ window }) => {
+  await openSettings(window);
+  await expect(window).toHaveURL((url) => url.pathname === "/settings");
+  await window.getByRole("link", { name: "Open Doctor" }).click();
   await expect(heading(window, "Doctor")).toBeVisible();
-  await expect(tabs(window, "Doctor")).toHaveCount(1);
-
-  // Opening Settings again goes back to its tab.
-  await rightRail(window).getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "settings");
-  await expect(heading(window, "Settings")).toBeVisible();
-  await expect(tabs(window, "Settings")).toHaveCount(1);
-  await expect(tabs(window, "Doctor")).toHaveCount(1);
-
   await window.reload();
-  await expect(heading(window, "Settings")).toBeVisible();
-  await expect(tabs(window, "Settings")).toHaveCount(1);
+  await expect(heading(window, "Doctor")).toBeVisible();
+  await expect(window).toHaveURL((url) => url.pathname === "/doctor");
 
-  // The old address opens the same tab.
-  await window.goto(new URL("/settings", window.url()).href);
-  await expect(window).toHaveURL(
-    (url) => url.pathname === "/" && url.searchParams.get("tab") === "settings",
-  );
+  await window.goto(at(window, "/?tab=settings"));
   await expect(heading(window, "Settings")).toBeVisible();
-  await expect(tabs(window, "Settings")).toHaveCount(1);
+  await expect(window).toHaveURL((url) => url.pathname + url.search === "/settings");
+  await window.goto(at(window, "/?tab=doctor"));
+  await expect(heading(window, "Doctor")).toBeVisible();
+  await window.goto(at(window, "/projects"));
+  await expect(heading(window, "Settings")).toBeVisible();
 });
 
 test("a Workspace's layout is its own, and survives a reload", async ({ window, repo }) => {
-  await addProject(window, await repo("layout"));
+  const path = await repo("layout");
+  writeFileSync(join(path, "README.md"), "# Layout\n");
+  await runGit(["add", "."], { cwd: path, kind: "write" });
+  await runGit(
+    ["-c", "user.name=Loom Test", "-c", "user.email=test@loom.invalid", "commit", "-m", "Sample"],
+    { cwd: path, kind: "write" },
+  );
+  await addProject(window, path);
   await startWorkspace(window, "layout", "Keep my tabs");
   const workspace = new URL(window.url()).pathname;
   const workspaceId = workspace.split("/").at(-1)!;
+  const tab = window.getByRole("tab", { name: "README.md", exact: true });
 
-  await rightRail(window).getByRole("button", { name: "Doctor", exact: true }).click();
-  await expect(tabs(window, "Doctor")).toHaveCount(1);
+  await openCode(window, "Files");
+  await window.getByRole("treeitem", { name: "README.md", exact: true }).dblclick();
+  await expect(tab).toHaveCount(1);
   // The server keeps the layout once it has held still a moment.
   const stored = () =>
     window.evaluate<string>(
@@ -122,21 +158,22 @@ test("a Workspace's layout is its own, and survives a reload", async ({ window, 
         body: ${JSON.stringify(JSON.stringify({ json: { workspaceId } }))},
       }).then((response) => response.json()).then((body) => JSON.stringify(body.json))`,
     );
-  await expect.poll(stored).toContain('"doctor"');
+  await expect.poll(stored).toContain("README.md");
 
   // The Project's main checkout has a layout of its own, without the tab.
-  await projectLink(await workspaceTree(window), "layout").click();
-  await expect(heading(window, "layout")).toBeVisible();
-  await expect(tabs(window, "Doctor")).toHaveCount(0);
+  await treeRow(await sidebar(window), "layout").click();
+  await openCode(window, "Files");
+  await expect(tab).toHaveCount(0);
 
-  // Loaded afresh at an address that names no tab, its stored layout brings the Doctor back.
-  await window.goto(new URL(workspace, window.url()).href);
-  await expect(tabs(window, "Doctor")).toHaveCount(1);
-  await expect(heading(window, "Doctor")).toBeVisible();
-  await expect(window).toHaveURL((url) => url.searchParams.get("tab") === "doctor");
+  // Loaded afresh at an address that names no tab, its stored layout brings the file back.
+  await window.goto(at(window, `${workspace}/code`));
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(window).toHaveURL((url) => url.searchParams.has("tab"));
+  await backToWorkspace(window);
+  await expect(window).toHaveURL((url) => url.pathname + url.search === workspace);
 });
 
-test("a thread's URL survives a reload, an old Chat link opens it, and an unknown one says so", async ({
+test("a chat's URL survives a reload, an old link opens it, and an unknown one says so", async ({
   window,
   repo,
 }) => {
@@ -146,17 +183,16 @@ test("a thread's URL survives a reload, an old Chat link opens it, and an unknow
   await window.reload();
   await expect(heading(window, "Pick a colour theme")).toBeVisible();
 
-  // A link from before threads, such as a push notification's, lands in the thread.
-  const thread = new URL(window.url()).searchParams.get("thread");
-  await window.goto(new URL(`/projects/loom-reimagined/chats/${thread}`, window.url()).href);
+  // An older Loom's link, such as a push notification's, lands on the chat's page.
+  const { pathname } = new URL(window.url());
+  const [project, chat] = pathname.split("/chats/") as [string, string];
+  await window.goto(at(window, `${project}?thread=${chat}`));
   await expect(heading(window, "Pick a colour theme")).toBeVisible();
-  await expect(window).toHaveURL((url) => url.searchParams.get("thread") === thread);
+  await expect(window).toHaveURL((url) => url.pathname + url.search === pathname);
 
-  const unknown = "/projects/loom-reimagined/chats/00000000-0000-4000-8000-000000000000";
-  await window.goto(new URL(unknown, window.url()).href);
-  await expect(window.getByText("That thread isn't in this Project.")).toBeVisible();
-  await expect(place(window)).toHaveText("loom-reimagined");
-  await window.goto(new URL("/projects/nope/chats/nope", window.url()).href);
+  await window.goto(at(window, `${project}/chats/00000000-0000-4000-8000-000000000000`));
+  await expect(window.getByText("That chat isn't in this Project.")).toBeVisible();
+  await window.goto(at(window, "/projects/nope/chats/nope"));
   await expect(heading(window, "Nothing here")).toBeVisible();
-  await expect(window.getByRole("link", { name: "Go to the workbench" })).toBeVisible();
+  await expect(window.getByRole("link", { name: "Go to where you were" })).toBeVisible();
 });

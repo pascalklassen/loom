@@ -53,7 +53,7 @@ function at({ place = nowhere, activeTab, workspaces }: Where) {
   };
 }
 
-const loom: WorkbenchPlace = { projectId: "loom", workspaceId: null, threadId: null };
+const loom: WorkbenchPlace = { projectId: "loom", workspaceId: null };
 
 const meta = preview.meta({
   component: FilesPanel,
@@ -223,7 +223,7 @@ const settingUp: Workspace = {
 /** A Workspace still setting up has no files to show yet. */
 export const WorktreeNotReady = meta.story({
   ...at({
-    place: { projectId: "loom", workspaceId: settingUp.id, threadId: null },
+    place: { projectId: "loom", workspaceId: settingUp.id },
     workspaces: [settingUp],
   }),
   play: async ({ canvas }) => {
@@ -288,8 +288,8 @@ export const DraggingAFile = meta.story({
 
 /**
  * A file's menu: Open keeps its tab; View diff is withheld in a main
- * checkout, which has no changes; Add to agent context waits for the Agent
- * panel's composer when none shows.
+ * checkout, which has no changes; Add to agent context waits for a chat's
+ * composer when none shows.
  */
 export const AFilesMenu = meta.story({
   ...at({ place: loom }),
@@ -356,7 +356,7 @@ const open: Workspace = {
 /** In a Workspace, a changed file's menu opens its diff. */
 export const AChangedFilesMenu = meta.story({
   ...at({
-    place: { projectId: "loom", workspaceId: open.id, threadId: null },
+    place: { projectId: "loom", workspaceId: open.id },
     workspaces: [open],
   }),
   beforeEach: ({ loaded }) => {

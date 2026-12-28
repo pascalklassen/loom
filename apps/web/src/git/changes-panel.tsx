@@ -27,7 +27,7 @@ import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { GitStatusBadge, LineCounts } from "./git-badge.tsx";
 import { gitBadgeOf, useGitStatus, useStaging, type StageRequest } from "./git-query.ts";
 import { RecentCommits } from "./recent-commits.tsx";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function ChangesPanel() {
   const { workspaceId } = useWorkbenchPlace();
@@ -57,7 +57,7 @@ function WorkspaceGit({ workspace }: { workspace: Workspace }) {
   const base = workspace.worktree?.baseBranch ?? "the base branch";
   return (
     <>
-      <div className="flex h-8 shrink-0 items-center gap-2 pr-2 pl-4">
+      <div className="flex min-h-8 shrink-0 items-center gap-2 pr-2 pl-4">
         <h2 className="min-w-0 flex-1 truncate font-mono text-2xs text-muted-foreground">
           {workspace.worktree?.branch ?? workspace.title}
         </h2>
@@ -207,7 +207,7 @@ function Section({
   return (
     // Not a landmark: the group's region is already called Changes.
     <div className="pt-1">
-      <div className="flex h-7 items-center gap-2 pr-2 pl-4">
+      <div className="flex min-h-7 items-center gap-2 pr-2 pl-4">
         <h3
           id={id}
           className="flex-1 text-2xs font-semibold tracking-wide text-muted-foreground uppercase"

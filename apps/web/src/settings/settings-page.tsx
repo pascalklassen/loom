@@ -1,12 +1,15 @@
-// Settings: opened as a single tab in the workbench. The Projects are managed
-// here too.
+// Settings, a page. The Projects are managed here too, and Doctor is one press
+// away.
 
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
+import { Link } from "@tanstack/react-router";
+import { Stethoscope } from "lucide-react";
 import { useState } from "react";
 import type { Settings } from "@loom/contract";
 import { ProjectsSection } from "../projects/projects-section.tsx";
-import { TabPage } from "../workbench/tab-page.tsx";
+import { doctorLink } from "../shell/links.ts";
+import { Page } from "../shell/page.tsx";
 import { BranchPrefixField } from "./branch-prefix-field.tsx";
 import { DevicesSection } from "./devices-section.tsx";
 import { KeybindingsEditor } from "./keybindings-editor.tsx";
@@ -20,12 +23,11 @@ const themes: { value: Settings["theme"]; label: string }[] = [
   { value: "dark", label: "Soft dark" },
 ];
 
-/** Settings, as the workbench's single Settings tab. */
 export function SettingsPage() {
   const settings = useSettings();
   const save = useSaveSettings();
   return (
-    <TabPage
+    <Page
       title="Settings"
       note="Settings are saved by the Loom server, so every window and browser shares them."
     >
@@ -56,7 +58,7 @@ export function SettingsPage() {
           </section>
           <StartAtSignInSection />
           <WorktreeRootField
-            key={settings.worktreeRoot ?? ""}
+            key={`root ${settings.worktreeRoot ?? ""}`}
             root={settings.worktreeRoot}
             onSave={(worktreeRoot) => save({ worktreeRoot })}
           />
@@ -75,14 +77,28 @@ export function SettingsPage() {
             />
           </section>
           <PublicOriginField
-            key={settings.publicOrigins.join(" ")}
+            key={`origins ${settings.publicOrigins.join(" ")}`}
             origins={settings.publicOrigins}
             onSave={(publicOrigins) => save({ publicOrigins })}
           />
           <DevicesSection />
+          <section aria-labelledby="doctor-label" className="flex flex-col items-start gap-2">
+            <h2 id="doctor-label" className="text-row font-medium">
+              Doctor
+            </h2>
+            <p className="text-row text-muted-foreground">
+              Checks what Loom needs on this machine, and says how to fix what is missing.
+            </p>
+            <Button variant="outline" size="sm" asChild>
+              <Link {...doctorLink}>
+                <Stethoscope />
+                Open Doctor
+              </Link>
+            </Button>
+          </section>
         </>
       )}
-    </TabPage>
+    </Page>
   );
 }
 

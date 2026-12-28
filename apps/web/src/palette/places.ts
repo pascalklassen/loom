@@ -5,7 +5,15 @@
 import type { NavigateOptions } from "@tanstack/react-router";
 import { workspaceStateFacts, type Project, type Session, type Workspace } from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
-import type { DockablePanel } from "../search.ts";
+import {
+  chatLink,
+  codeLink,
+  doctorLink,
+  inboxLink,
+  projectLink,
+  settingsLink,
+  workspaceLink,
+} from "../shell/links.ts";
 
 type RoutePath = keyof FileRoutesByTo;
 
@@ -16,11 +24,7 @@ export interface Place {
   /** Shown after the title, e.g. the Project a Chat belongs to. */
   detail?: string;
   keywords?: string[];
-  /**
-   * Where it goes: a navigation, or a tab or a dockable panel opened where the
-   * person is (`openTab`, `openPanelHere`).
-   */
-  link: NavigateOptions | { tab: string } | { panel: DockablePanel };
+  link: NavigateOptions;
   /** An action whose shortcut also goes here; its chip is shown. */
   shortcutOf?: string;
 }
@@ -32,76 +36,67 @@ export interface PlaceData {
   workspaces: readonly Workspace[];
 }
 
+const none = () => [];
+
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
-  // The workbench with nothing chosen; the wordmark and Back reach it.
-  "/": () => [],
-  // Old links from before Tasks were Workspaces; they redirect to listed places.
-  "/projects/$projectId/tasks/$taskId": () => [],
-  "/projects/$projectId/tasks/$taskId/changes": () => [],
-  // A redirect to the inbox panel, which opens where the person is.
-  "/needs-you": () => [
+  "/inbox": () => [
     {
-      id: "needs-you",
-      title: "Needs you",
-      keywords: ["waiting", "inbox", "approvals", "questions"],
-      link: { panel: "inbox" },
+      id: "inbox",
+      title: "Inbox",
+      keywords: ["waiting", "needs you", "approvals", "questions"],
+      link: inboxLink,
     },
   ],
-  // A redirect to Settings, which lists the Projects; Settings is listed below.
-  "/projects": () => [],
-  "/projects/$projectId": ({ projects, sessions }) => [
-    ...projects.map((project): Place => ({
+  "/projects/$projectId": ({ projects }) =>
+    projects.map((project) => ({
       id: `project:${project.id}`,
       title: project.name,
       detail: "Project",
-      link: { to: "/projects/$projectId", params: { projectId: project.id } },
+      link: projectLink(project.id),
     })),
-    // A Project's Chats are its threads.
-    ...sessions.flatMap((chat): Place[] => {
-      // A workspace's Session is reached through its workspace.
-      if (chat.workspaceId) return [];
+  "/projects/$projectId/code": ({ projects }) =>
+    projects.map((project) => ({
+      id: `code:${project.id}`,
+      title: "Code",
+      detail: project.name,
+      keywords: ["files", "editor"],
+      link: codeLink({ projectId: project.id }),
+    })),
+  "/projects/$projectId/chats/$chatId": ({ projects, sessions }) =>
+    sessions.flatMap((chat): Place[] => {
       const project = projects.find((candidate) => candidate.id === chat.projectId);
-      if (!project) return [];
+      // A Workspace's chats are reached through it.
+      if (chat.workspaceId || !project) return [];
       return [
         {
           id: `chat:${chat.id}`,
           title: chat.title,
           detail: project.name,
-          keywords: ["chat", "thread"],
-          link: {
-            to: "/projects/$projectId",
-            params: { projectId: project.id },
-            search: { thread: chat.id },
-          },
+          keywords: ["chat"],
+          link: chatLink(chat),
         },
       ];
     }),
-  ],
-  // An old Chat link; a Chat is listed as its thread, at its Project.
-  "/projects/$projectId/chats/$chatId": () => [],
   "/projects/$projectId/workspaces/$workspaceId": ({ projects, workspaces }) =>
-    workspaces.flatMap((workspace) => {
+    workspaces.flatMap((workspace): Place[] => {
       const project = projects.find((candidate) => candidate.id === workspace.projectId);
       if (!project || workspaceStateFacts[workspace.state].ended) return [];
-      return {
-        id: `workspace:${workspace.id}`,
-        title: workspace.title,
-        detail: project.name,
-        keywords: ["workspace", ...(workspace.worktree ? [workspace.worktree.branch] : [])],
-        link: {
-          to: "/projects/$projectId/workspaces/$workspaceId",
-          params: { projectId: project.id, workspaceId: workspace.id },
+      return [
+        {
+          id: `workspace:${workspace.id}`,
+          title: workspace.title,
+          detail: project.name,
+          keywords: ["workspace", ...(workspace.worktree ? [workspace.worktree.branch] : [])],
+          link: workspaceLink(workspace),
         },
-      };
+      ];
     }),
-  // A redirect into the workspace; the Changes panel is an action ("Show the Changes panel").
-  "/projects/$projectId/workspaces/$workspaceId/changes": () => [],
   "/settings": () => [
     {
       id: "settings",
       title: "Settings",
       keywords: ["preferences", "projects", "keyboard shortcuts", "remote access"],
-      link: { tab: "settings" },
+      link: settingsLink,
       shortcutOf: "go.settings",
     },
   ],
@@ -124,9 +119,22 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         "live updates",
         "ticks",
       ],
-      link: { tab: "doctor" },
+      link: doctorLink,
     },
   ],
+  // Actions go to these, in the checkout the person is at: "New chat", "Show the files".
+  "/projects/$projectId/chats/new": none,
+  "/projects/$projectId/workspaces/$workspaceId/chats/new": none,
+  "/projects/$projectId/workspaces/$workspaceId/code": none,
+  // Reached from their Workspace.
+  "/projects/$projectId/workspaces/$workspaceId/chats/$chatId": none,
+  // These lead on to another page.
+  "/": none,
+  "/needs-you": none,
+  "/projects": none,
+  "/projects/$projectId/tasks/$taskId": none,
+  "/projects/$projectId/tasks/$taskId/changes": none,
+  "/projects/$projectId/workspaces/$workspaceId/changes": none,
 };
 
 export function allPlaces(data: PlaceData): Place[] {

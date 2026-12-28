@@ -45,7 +45,7 @@ export function WaitingCard({
   row: WaitingRow;
   /**
    * The Session's title, where cards of several Sessions show together (the
-   * Needs-you inbox beside a thread): each card's region is then named apart.
+   * Inbox beside a chat): each card's region is then named apart.
    */
   of?: string;
 }) {
@@ -144,7 +144,7 @@ function ApprovalBody({
           return (
             <Button
               key={option.id}
-              size="answer"
+              size="sm"
               variant={option.intent === "allow_once" ? "default" : "outline"}
               disabled={answer.isPending}
               onClick={() => send(option.id, rejecting)}
@@ -223,7 +223,7 @@ function QuestionBody({
                   <Button
                     key={option.label}
                     type="button"
-                    size="answer"
+                    size="sm"
                     variant={selected ? "default" : "outline"}
                     aria-pressed={selected}
                     title={option.description}
@@ -247,7 +247,7 @@ function QuestionBody({
       ))}
       {open && (
         <div>
-          <Button type="submit" size="answer" disabled={!complete || answer.isPending}>
+          <Button type="submit" size="sm" disabled={!complete || answer.isPending}>
             Answer
           </Button>
         </div>

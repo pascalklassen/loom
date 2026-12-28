@@ -13,9 +13,9 @@ shows only where it says something. Areas are set off by tone and hairlines.
 
 | Role | Tokens | For |
 |---|---|---|
-| Content | `background`, `foreground` | what an editor group shows: code, a file, a diff, an Overview, Settings |
-| Frame | `chrome`, `tab-strip` | the top bar, the rails, the status bar; a group's tab strip and header. The active tab takes the content's colour |
-| Side areas | `sidebar` | the left area: the workspace tree, Files, Changes, Threads; code blocks |
+| Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, what a group shows: a file, a diff |
+| Frame | `chrome`, `tab-strip` | Code's own frame: a group's tab strip and header, the status bar. The active tab takes the content's colour, and so does the top bar |
+| Side areas | `sidebar` | the sidebar; Code's left area with Files and Changes; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, chips, callouts, shortcut keys |
 | Floating | `popover` | dialogs, menus, the palette, toasts |
 | Strong text | `strong` | titles, the item in use, the active tab's label, the line that marks what shows |
@@ -73,13 +73,13 @@ body is 14 px.
 
 | Step | For |
 |---|---|
-| `text-page-title` | a tab's own title (Settings, Doctor), a document's title |
+| `text-page-title` | a page's own title (a Project, the Inbox, Settings), a document's title |
 | `text-section` | a document's sections |
 | `text-workspace-title` | a Workspace's title over its own page |
 | `text-document` | a document's text: a Markdown file |
-| `text-chat` | a thread's text, the person's messages and the composer |
-| `text-row` | body: rows in the tree and in Changes, menus, dialogs, buttons |
-| `text-xs` | chrome: tab labels, the breadcrumb, panel headers, the status bar, buttons in a header |
+| `text-chat` | a chat's text, the person's messages and the composer |
+| `text-row` | body: rows in the sidebar and in Changes, the way in the top bar, menus, dialogs, buttons |
+| `text-xs` | chrome: tab labels, panel headers, the status bar, buttons in a header |
 | `text-2xs` | captions, git status letters, line counts, chips, status tags, shortcut keys |
 | `text-base` | a dialog's title; fields on a phone, where iOS zooms in on a smaller one |
 | `font-mono` | code, paths, branch names, commit hashes; `text-code` within a sentence |
@@ -105,7 +105,7 @@ body is 14 px.
 | `h-row` | a row in a side area (30 px) |
 | `min-h-list-row` | a row in a list on a page (38 px) |
 
-Both sizes give way to a thumb's 44 px on a touch screen (Small screens).
+On a touch screen both grow to a thumb's 44 px by themselves (Small screens).
 
 A theme can change every value here, so a component names the token.
 `pnpm lint` (`loom/theme-tokens`) refuses a corner, shadow, font or spacing
@@ -138,7 +138,8 @@ need, so nothing shifts when it changes.
 Every action has a quiet way back:
 
 - Esc closes a dialog, a menu or the palette, and leaves focus mode.
-- Back undoes a change of place or tab: every place has a URL.
+- Back undoes a change of place, or of the tab in Code: every place has an
+  address.
 - A tab, a panel and a group have a Close. Closing a tab with a draft asks
   Save, Don't save or Cancel; Cancel is the default.
 - The layout menu always offers "Default layout".
@@ -148,50 +149,73 @@ the destructive style, never the default focus of a destructive choice.
 
 ## Small screens
 
-Below Tailwind's `md` (48rem) the workbench lays out for a phone, without
-docking (`apps/web/src/workbench/phone-workbench.tsx`):
+Below Tailwind's `md` (48rem) the page takes the whole screen:
 
-- One panel shows at a time: Workspaces, Files, Changes, Agent, or the active
-  tab. A bottom switcher changes between them, the active tab offered by its
-  name, and the top bar keeps the breadcrumb, the palette and Needs you.
-- Nothing is dragged. dockview's drags are off on any touch screen, and menus
-  do what drags do: "Open" for a tree file, "Add to agent context" for a
-  file or a tab (the tab's bar has its menu), and the selection's grip adds
-  the selected lines with a tap.
-- No splits, groups or focus mode. The layout the server keeps for the
-  Workspace is left untouched, so the wide layout comes back on a wide screen.
-- A notification's link lands in the Session's thread in the Agent panel. The
-  phone keeps the Agent panel; the wide workbench opens threads as tabs.
+- The sidebar is a drawer over the page, opened by the top bar's first button.
+  Choosing a place shuts it, and so do Esc, Back and a tap beside it. Forward
+  leaves the top bar, and the way in it shortens from its start.
+- Code shows one panel at a time, without docking
+  (`apps/web/src/workbench/phone-workbench.tsx`): Files, Changes, or the active
+  tab, changed by a switcher at the bottom. No splits, groups or focus mode.
+  The layout the server keeps for the Workspace is left untouched, so the wide
+  layout comes back on a wide screen.
+- Nothing is dragged on any touch screen, and menus do what drags do: "Move
+  up" and "Move down" for a Project or a Workspace, "Open" for a file, "Add to agent context"
+  for a file or a tab. The selection's grip adds the selected lines with a tap.
+- What shows under the pointer on a computer, a row's "…", always shows on a
+  touch screen, and its menu holds what "+" does.
 - Every place fits 360 px wide with no sideways scroll. Let a header wrap its
   actions below the title rather than squeeze the title.
-- What a thumb answers is at least 44 px tall on a touch screen. Make it a
-  named size whose `pointer-coarse:` classes grow it, as Button's `answer`
-  does; a mouse keeps the dense size. The switcher's buttons are that tall
-  under a mouse too.
+- What a thumb answers is at least 44 px tall on a touch screen, and the kit
+  sees to it: every size of Button, the fields, Switch, Checkbox, RadioGroup,
+  menu items, results and the `row` and `list-row` heights grow to it by
+  themselves. With a mouse they keep the dense size. It is the touch that
+  counts, not the width: a tablet and a touch laptop get the larger sizes too.
+- So pick a control's size for the mouse. What the kit doesn't draw (a row
+  that is a link, a `summary`) takes `touch:min-h-11`; a bar around controls
+  takes `min-h-`, never `h-`, so it grows with them. `touch:` is Loom's own
+  variant (`globals.css`); what is sized in code, such as Monaco's bars, asks
+  `touchSized()` from `@loom/ui/lib/touch`.
+- The phone switcher's buttons are that tall under a mouse too.
 - Check it at a phone viewport: stories take `globals: { viewport: { value:
-  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone. A phone
-  story's test also measures every control as a touch screen draws it, and
-  fails on one under 44 px. `apps/web/.storybook/touch-targets.baseline.json`
-  lists the gaps still to close; it only shrinks.
+  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone, or
+  `"tablet"`. Such a story is drawn as a touch screen draws it, in its test, in
+  its reference image and by `pnpm stories:shot` (with `--viewport 360x780`);
+  its test measures every control, and fails on one under 44 px.
+  `apps/web/.storybook/touch-targets.baseline.json`, the list of gaps let
+  through, is empty and stays so.
 
 ## The frame
 
-- The top bar keeps the palette at the window's centre: it is a three-column
-  grid, and only the palette sits in the middle one.
-- The rails sit at the workbench's edges, below the top bar. The left rail
-  switches the left area between the workspace tree, Files, Changes and
-  Threads; the right rail holds Needs you, Doctor and Settings. What shows is
-  marked by a `chosen` tile and an ink line on the rail's outer edge; a
-  count sits under its icon, never over it.
-- A thread is a tab. "+" right after a group's last tab opens a menu of the
-  tabs it can start; it lists only what Loom can do now.
+One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
+
+- The sidebar holds, from the top: "Loom" and New, Search, the Inbox with its
+  count, Projects, and Settings at the bottom. Only Projects scroll.
+- A tree row is one line of `h-row`: an arrow if it holds something, an icon
+  or the Project's mark, the name, and at its end a `StatusMark` or a count.
+  "…" and "+" show under the pointer and while the row has the focus. The row
+  of the place that shows is a `chosen-row`; a place without a row marks the
+  nearest one above it.
+- The top bar holds the sidebar's button, Back, Forward and the way to the
+  place, whose last step is the place itself. A page's own actions go at its
+  end, through `TopBarEnd`. A page has no second bar.
+- A page starts with one `h1`, its name. `Page` (`apps/web/src/shell/page.tsx`)
+  gives it the column and the title.
+- On Windows the top bar is the window's title bar: it drags the window, its
+  controls don't, and Windows' buttons cover its right end, which stays clear.
+- Tabs, groups and drags are for Code alone.
 
 ## Keyboard
 
 Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 `shortcutLabel(actionId)`, or `formatChord` for a chord with no action, so it
 matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
-The defaults are Relay's.
+The defaults are Relay's. An action shows in Search and its keys work only
+where it can do something: what moves tabs and panels, in Code alone.
+
+The tree is one Tab stop. ↑ and ↓ move through its rows, → and ← open and
+fold them or go in and out, Home and End go to its ends, and Tab goes on to
+the row's own "…" and "+".
 
 ## Dragging
 

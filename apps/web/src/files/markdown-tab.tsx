@@ -33,7 +33,7 @@ export function MarkdownTab({ params, setParams }: PanelProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {key && (
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
+        <div className="flex min-h-9 shrink-0 items-center gap-2 border-b px-3">
           <span className="min-w-0 truncate font-mono text-xs text-strong">{params.path}</span>
           <span className="flex-1" />
           <div role="group" aria-label="View" className="flex items-center">

@@ -17,9 +17,9 @@ interface ComposerState {
   words: Record<string, string>;
   /** The context chips of each composer. */
   chips: Record<string, ContextChip[]>;
-  /** The thread composer shown now, which context from a menu goes to. */
+  /** The chat composer shown now, which context from a menu goes to. */
   agentComposer: string | null;
-  /** Context added by a menu while no thread composer shows: the next one takes it. */
+  /** Context added by a menu while no chat composer shows: the next one takes it. */
   waiting: ContextChip[];
   setWords(key: string, text: string): void;
   clearWords(key: string): void;
@@ -31,7 +31,7 @@ interface ComposerState {
   /** Puts back what a composer sent. */
   restore(key: string, sent: Sent): void;
   setAgentComposer(key: string | null): void;
-  /** Context for the thread composer that shows, from a menu. */
+  /** Context for the chat composer that shows, from a menu. */
   addToAgentContext(chips: readonly ContextChip[]): void;
 }
 
@@ -94,8 +94,8 @@ function merged(chips: readonly ContextChip[], added: readonly ContextChip[]): C
 }
 
 export const newChatComposerKey = (projectId: string) => `new:${projectId}`;
-/** The words of a workspace's next thread. */
-export const newThreadComposerKey = (workspaceId: string) => `new-thread:${workspaceId}`;
+/** The words of a Workspace's next chat. */
+export const newWorkspaceChatKey = (workspaceId: string) => `new-thread:${workspaceId}`;
 /** The words of a Project's next workspace. */
 export const newWorkspaceComposerKey = (projectId: string) => `new-workspace:${projectId}`;
 /** The commit message being written in a workspace's Changes panel. */

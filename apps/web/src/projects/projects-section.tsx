@@ -1,6 +1,5 @@
-// The Projects, in the Settings tab: each with its folder and base branch,
-// moved up or down (the workspace tree's order) and removed. Adding one is the
-// workspace tree's.
+// The Projects, in Settings: each with its folder and base branch, moved up or
+// down (the sidebar's order) and removed. Adding one is the sidebar's.
 
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
@@ -26,9 +25,7 @@ export function ProjectsSection() {
           Loading Projects…
         </p>
       ) : projects.length === 0 ? (
-        <p className="text-row text-muted-foreground">
-          No Projects yet. Add one from the workspace tree.
-        </p>
+        <p className="text-row text-muted-foreground">No Projects yet. Add one from the sidebar.</p>
       ) : (
         <ul aria-label="Projects" className="flex flex-col divide-y rounded-xl shadow-card">
           {projects.map((project, index) => (
@@ -60,7 +57,7 @@ function ProjectRow({
   first: boolean;
   last: boolean;
 }) {
-  const { remove, pending } = useRemoveProject(project);
+  const { remove, pending } = useRemoveProject();
 
   return (
     <li className="flex items-center gap-3 px-4 py-2">
@@ -100,7 +97,7 @@ function ProjectRow({
         size="icon-sm"
         aria-label={`Remove ${project.name}`}
         disabled={pending}
-        onClick={remove}
+        onClick={() => remove(project)}
       >
         <X />
       </Button>

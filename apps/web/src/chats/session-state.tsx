@@ -1,5 +1,5 @@
-// A Session's state in words and as an icon, wherever a thread is listed or
-// shown: the Agent panel, the workspace tree, the Needs-you inbox.
+// A Session's state in words and as an icon, wherever a chat is listed or
+// shown: its page, a Project's page, the Inbox.
 
 import type { Session } from "@loom/contract";
 import { StatusMark } from "@loom/ui/components/status";

@@ -1,34 +1,28 @@
 // Context added by a menu: "Add to agent context" on a tree file, a tab or an
-// editor selection does what dropping it on a thread's composer does.
-// - The wide workbench: the chips go to the thread tab the main area shows,
-//   else the one open last, which comes to the front; with no thread open, the
-//   draft tab for a new thread opens and its composer takes them.
-// - A phone: the chips wait until the Agent panel's composer mounts, and the
-//   phone shows that panel when they start waiting (`phone-workbench.tsx`).
+// editor selection does what dropping it on a chat's composer does. No composer
+// shows beside Code, so the chips wait for the next one, and Code gives way to
+// the checkout's chat, whose composer takes them as it appears.
 
+import { useRouter } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
-import { openThreadDraft, threadTabFor } from "./dock.ts";
-import { useDockApi } from "./dock-api.ts";
-import { panelParamsOf } from "./panel-kinds.ts";
+import { lastChatLink } from "../chats/last-chat.ts";
+import type { Checkout } from "../shell/links.ts";
 
 export function addToAgentContext(chips: readonly ContextChip[]): void {
-  if (chips.length === 0) return;
-  const composer = useComposerStore.getState();
-  const api = useDockApi.getState().api;
-  if (!api) {
-    composer.addToAgentContext(chips);
-    return;
-  }
-  const thread = threadTabFor(api);
-  const sessionId = panelParamsOf(thread?.params)?.path;
-  if (thread && sessionId) {
-    // A thread's composer is keyed by its Session.
-    composer.addChips(sessionId, chips);
-    thread.api.setActive();
-    return;
-  }
-  // The draft's composer takes them as it mounts, or now if it shows already.
-  composer.addToAgentContext(chips);
-  openThreadDraft(api);
+  if (chips.length > 0) useComposerStore.getState().addToAgentContext(chips);
+}
+
+/** Opens the checkout's chat once context waits for a composer. */
+export function useContextOpensChat({ projectId, workspaceId }: Checkout): void {
+  const router = useRouter();
+  useEffect(
+    () =>
+      useComposerStore.subscribe((state, before) => {
+        if (state.waiting.length <= before.waiting.length) return;
+        void router.navigate(lastChatLink(router, { projectId, workspaceId }));
+      }),
+    [router, projectId, workspaceId],
+  );
 }

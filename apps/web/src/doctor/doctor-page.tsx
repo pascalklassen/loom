@@ -1,25 +1,26 @@
-// Doctor: what Loom needs on this machine, opened as a single tab in the
-// workbench. On the first run it starts with "Before you start", which the
-// empty workspace tree points at, and it ends with the live updates from the
-// server, for diagnosing a connection.
+// Doctor: what Loom needs on this machine, a page Settings links to. On the
+// first run it starts with "Before you start", which the start page points at,
+// and it ends with the server's health and the live updates from it, for
+// diagnosing a connection.
 
 import { Button } from "@loom/ui/components/button";
 import { useLive } from "../live/live-store.ts";
 import { liveUpdatesSource } from "../live/ticks.ts";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
-import { TabPage } from "../workbench/tab-page.tsx";
+import { Page } from "../shell/page.tsx";
 import { DoctorChecks } from "./doctor-checks.tsx";
+import { ServerStatus } from "./server-status.tsx";
 
 export function DoctorPage() {
   return (
-    <TabPage
+    <Page
       title="Doctor"
       note="What Loom needs on this machine, checked. Each problem comes with a fix."
     >
       <BeforeYouStart />
       <DoctorChecks />
       <LiveUpdates />
-    </TabPage>
+    </Page>
   );
 }
 
@@ -38,7 +39,7 @@ function BeforeYouStart() {
           Before you start
         </h2>
         <p className="text-row text-muted-foreground">
-          Fix what fails below, or come back to it later from Doctor in the top bar.
+          Fix what fails below, or come back to it later from Doctor in Settings.
         </p>
       </div>
       <Button size="sm" onClick={() => save({ firstRunDone: true })}>
@@ -66,6 +67,7 @@ function LiveUpdates() {
           {ticks.status === "reconnecting" ? "reconnecting…" : ticks.status}
         </span>
       </p>
+      <ServerStatus />
     </section>
   );
 }

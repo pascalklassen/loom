@@ -22,7 +22,7 @@ import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { diffKey, useDiffView } from "./diff-view-store.ts";
 import { LineCounts } from "./git-badge.tsx";
 import { defaultSide, sidePaths, useGitDiff, useGitStatus, useStaging } from "./git-query.ts";
-import { Note } from "../workbench/note.tsx";
+import { Note } from "../shell/note.tsx";
 
 export function DiffTab({ params }: PanelProps) {
   const { workspaceId } = useWorkbenchPlace();
@@ -82,12 +82,13 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
+      <div className="flex min-h-9 shrink-0 items-center gap-2 max-md:flex-wrap max-md:gap-y-0 max-md:pt-1.5 border-b px-3">
         <span className="min-w-0 truncate font-mono text-xs text-strong">{path}</span>
         {file && !file.binary && (
           <LineCounts additions={file.additions} deletions={file.deletions} />
         )}
-        <span className="flex-1" />
+        {/* On a phone the actions sit on a line of their own, under the path. */}
+        <span className="flex-1 max-md:basis-full" />
         <div role="group" aria-label="Which change" className="flex items-center">
           {(["unstaged", "staged"] as const).map((each) => (
             <Button
@@ -160,7 +161,7 @@ function WorkspaceDiff({ workspace, path }: { workspace: Workspace; path: string
         )}
       </div>
       {files.length > 0 && (
-        <div className="flex h-8 shrink-0 items-center gap-2 border-t px-2">
+        <div className="flex min-h-8 shrink-0 items-center gap-2 border-t px-2">
           <Button
             variant="ghost"
             size="xs"

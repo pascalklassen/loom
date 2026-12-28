@@ -59,7 +59,7 @@ async function caretAfter(canvas: Canvas, start: string): Promise<void> {
 }
 
 /** The lines of the block of code. */
-const codeIn = async (canvas: Canvas) => {
+const codeIn = async (canvas: Canvas): Promise<HTMLPreElement> => {
   const pre = await waitFor(async () => (await textOf(canvas)).querySelector("pre")!);
   await waitFor(() => expect(pre.textContent).toBeDefined());
   return pre;

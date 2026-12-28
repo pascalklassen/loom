@@ -190,6 +190,13 @@ const table = (...rows: Block[][]): Block => ({
 
 test("Read gives every kind of block as Markdown", async () => {
   const projectId = await project("Blocks");
+  const photo = {
+    id: "a".repeat(64),
+    name: "beans.jpg",
+    size: 1_240_000,
+    width: 1600,
+    height: 1200,
+  };
   const blocks: Block[] = [
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Beds" }] },
     line("First line"),
@@ -235,6 +242,12 @@ test("Read gives every kind of block as Markdown", async () => {
       [cell("Squash")],
     ),
     table([cell("No headings", { colspan: 2 })], [cell("a"), cell("")]),
+    {
+      type: "picture",
+      attrs: { ...photo, shown: "medium", caption: "The beans [along the fence]" },
+    },
+    { type: "picture", attrs: { ...photo, name: "IMG 4711.jpg" } },
+    { type: "file", attrs: { id: "b".repeat(64), name: "Seed order.pdf", size: 348_000 } },
   ];
   // A new kind belongs in here, or an agent may never see it.
   const written = JSON.stringify({ type: "doc", content: blocks });
@@ -288,6 +301,12 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 | --- | --- |
 | No headings |  |
 | a |  |
+
+![The beans \\[along the fence\\]](/attachments/${"a".repeat(64)}/beans.jpg)
+
+![IMG 4711.jpg](/attachments/${"a".repeat(64)}/IMG%204711.jpg)
+
+[Seed order.pdf](/attachments/${"b".repeat(64)}/Seed%20order.pdf) (340 KB)
 `,
   );
   const empty = await writtenPage(loom, { projectId, parentId: page.id }, "");

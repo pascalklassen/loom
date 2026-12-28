@@ -140,6 +140,9 @@
   --text-page-title--line-height: 1.2;
   --text-page-title--font-weight: 700;
   --text-page-title--letter-spacing: -0.022em;
+  /* A Page's icon over its title. */
+  --text-page-icon: 3.25rem;
+  --text-page-icon--line-height: 1;
   /* Code within a sentence: a little under the text it sits in. */
   --text-code: 0.9em;
 }

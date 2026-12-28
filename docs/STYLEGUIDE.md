@@ -77,6 +77,7 @@ body is 14 px.
 | Step | For |
 |---|---|
 | `text-page-title` | a page's own title (a Project, a Page, the Inbox, Settings), a document's title |
+| `text-page-icon` | a Page's icon over its title |
 | `text-section` | a document's sections, a Page's middle headings |
 | `text-workspace-title` | a Workspace's title over its own page, a Page's small headings |
 | `text-document` | a document's text: a Page, a Markdown file |
@@ -167,7 +168,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - What opens beside a page covers it here, and Back returns to the page at the
   same place.
 - Nothing is dragged on any touch screen, and menus do what drags do: "Move
-  up" and "Move down" for a Project or a Workspace, "Open" for a file, "Add to agent context"
+  up" and "Move down" for a Project, a Workspace or a Page, "Move to…" for a Page, "Open" for a file, "Add to agent context"
   for a file or a tab. The selection's grip adds the selected lines with a tap.
 - What shows under the pointer on a computer, a row's "…", always shows on a
   touch screen, and its menu holds what "+" does.
@@ -301,6 +302,12 @@ no Save button and nothing that says "saved".
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.
+- Its icon stands over the title: a plain sign until the person picks an emoji
+  (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
+  before the name, through `PageIcon`.
+- What belongs to it but isn't its text stands at its very end (`PageEnd`),
+  under a hairline, in quiet lines folded shut: "2 Pages inside".
+- A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload.
 
 ## Keyboard
@@ -320,7 +327,8 @@ so its keys show in Settings and in the row's menu.
 
 - A drag shows what a drop will do before the drop: a group's edge lights the
   half it would split into, its centre lights the whole group, and a gap
-  between tabs shows a line, all in ink.
+  between tabs shows a line, all in ink. In the tree a line shows the place
+  between two rows, and an outline the row the Page goes into.
 - Every drag has a menu entry and a keyboard action that does the same.
 - A drop that Loom doesn't accept (bare text, say) does nothing, and says
   nothing.

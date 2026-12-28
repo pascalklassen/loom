@@ -167,7 +167,7 @@ export function CreateFrom(props: CreateFromProps) {
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2">
         <div role="tablist" aria-label="Create from" className="flex gap-0.5">
           {tabs.map(({ key, label, icon: Icon }) => (
             <Button
@@ -188,7 +188,6 @@ export function CreateFrom(props: CreateFromProps) {
             </Button>
           ))}
         </div>
-        <span className="flex-1" />
         {isPullRequest(draft.picked) ? (
           <span className="text-2xs text-muted-foreground">Starts from the PR's branch</span>
         ) : (

@@ -481,6 +481,11 @@ export const OnAPhone = meta.story({
     const button = await askClaude(canvas);
     await canvas.findByTestId("editor-status");
     const editor = await select(longFile.path, 100, 103);
+    // Monaco starts 5 px wide, with a letter to a line, and takes its place's size with the
+    // next frame. Only then does a place in the file stay what it is.
+    await waitFor(() =>
+      expect(editor.getLayoutInfo().width).toBe(editor.getContainerDomNode().clientWidth),
+    );
     editor.revealLineInCenter(100);
     await waitFor(() => expect(editor.getScrollTop()).toBeGreaterThan(500));
     const place = editor.getScrollTop();

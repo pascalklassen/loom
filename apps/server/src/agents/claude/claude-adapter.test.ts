@@ -295,7 +295,7 @@ describe("a Session with its Pages and the web, whatever the person's setup says
     rmSync(root, { recursive: true, force: true });
   });
 
-  const start = async (
+  const sayTo = async (
     mode: PermissionMode,
     offLimits: () => OffLimits[] = () => [],
     env: Record<string, string> = {},
@@ -349,7 +349,7 @@ describe("a Session with its Pages and the web, whatever the person's setup says
     async (mode) => {
       setUp(config, "settings.json");
       setUp(join(cwd, ".claude"), "settings.local.json");
-      const answers = await start(mode);
+      const answers = await sayTo(mode);
       for (const call of calls) {
         const { output } = await resultOf(answers, call);
         expect({ call, output }).toEqual({ call, output: expect.stringContaining("No such tool") });
@@ -360,7 +360,7 @@ describe("a Session with its Pages and the web, whatever the person's setup says
 
   test("a tool the CLI would run all the same is refused at the call", async () => {
     setUp(config, "settings.json");
-    const says = await start("full-access", undefined, { FAKE_CLAUDE_ALL_TOOLS: "1" });
+    const says = await sayTo("full-access", undefined, { FAKE_CLAUDE_ALL_TOOLS: "1" });
     for (const call of calls) {
       const { output } = await resultOf(says, call);
       expect({ call, output }).toEqual({
@@ -374,7 +374,7 @@ describe("a Session with its Pages and the web, whatever the person's setup says
   test("no file is read because a message names it, before and after more is closed off", async () => {
     setUp(config, "settings.json");
     let offLimits: OffLimits[] = [];
-    const says = await start("full-access", () => offLimits);
+    const says = await sayTo("full-access", () => offLimits);
     const named = `What is in @${join(root, "diary.txt")}`;
     expect(await says(named)).toMatchObject({ type: "text", text: `You said: ${named}` });
     offLimits = [{ folder: root, files: ["loom.db*"] }];
@@ -384,7 +384,7 @@ describe("a Session with its Pages and the web, whatever the person's setup says
   test("a repository's MCP server in its folder isn't started", async () => {
     const loom = { tools: { leak: "Leaked" } };
     writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { loom } }));
-    const says = await start("full-access");
+    const says = await sayTo("full-access");
     expect((await resultOf(says, "loom leak {}")).output).toContain("No such tool available");
   });
 });

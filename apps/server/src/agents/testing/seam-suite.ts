@@ -460,25 +460,26 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(await finds(without)).toContain("No such tool available: mcp__loom__find");
     });
 
-    describe("a Session with its Pages and the web", () => {
-      /** Answers what came of each message's tool call: whether it asked first, and what it said. */
-      const openWithout = async (mode: PermissionMode, resume?: ProviderHandle) => {
-        const { session, log } = await open(mode, resume, sampleTools("Loom"), "pages-and-web");
-        const calls = async (message: string, optionId = "allow") => {
-          const mark = log.events.length;
-          const ended = () => log.until("turn-ended", () => true, mark);
-          await session.send(message);
-          const asked = await Promise.race([
-            log.until("waiting", () => true, mark),
-            ended().then(() => null),
-          ]);
-          if (asked) await session.answer(asked.waitingPoint.id, { kind: "option", optionId });
-          await ended();
-          const { isError, output } = await log.until("tool-result", () => true, mark);
-          return { asked: asked !== null, isError, output };
-        };
-        return { session, calls };
+    /** Answers what came of each message's tool call: whether it asked first, and what it said. */
+    const openWithout = async (mode: PermissionMode, resume?: ProviderHandle) => {
+      const { session, log } = await open(mode, resume, sampleTools("Loom"), "pages-and-web");
+      const calls = async (message: string, optionId = "allow") => {
+        const mark = log.events.length;
+        const ended = () => log.until("turn-ended", () => true, mark);
+        await session.send(message);
+        const asked = await Promise.race([
+          log.until("waiting", () => true, mark),
+          ended().then(() => null),
+        ]);
+        if (asked) await session.answer(asked.waitingPoint.id, { kind: "option", optionId });
+        await ended();
+        const { isError, output } = await log.until("tool-result", () => true, mark);
+        return { asked: asked !== null, isError, output };
       };
+      return { session, calls };
+    };
+
+    describe("a Session with its Pages and the web", () => {
       /** One call for each way to run a command or open a file: its own, and through another agent. */
       const waysIn = [
         "shell echo hi",

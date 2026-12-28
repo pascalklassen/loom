@@ -547,7 +547,7 @@ function rulesFor(step: Extract<FakeStep, { kind: "tool" }>): Rule[] {
   if (step.name !== "Bash") return [{ toolName: step.name }];
   return String(step.input.command)
     .split(" && ")
-    .map((ruleContent) => ({ toolName: "Bash", ruleContent }));
+    .map((command) => ({ toolName: "Bash", ruleContent: command }));
 }
 
 /** The folder a file tool works in, or null for any other tool. */

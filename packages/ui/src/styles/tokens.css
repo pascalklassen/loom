@@ -1,10 +1,12 @@
 /*
- * Layer 1: raw tokens, for light and dark. Colour values live only here and,
- * for code (Monaco takes only literal colours), in lib/syntax-palette.ts. Every
- * surface token X with an X-foreground partner must meet WCAG AA, and so must
- * the text tokens set on every surface (tokens.test.ts checks both). Make tints
- * with color-mix(in srgb, var(--token) N%, var(--background)); never add a
- * value.
+ * Layer 1: raw tokens, for light and dark. They are Loom's own theme, whose
+ * file is ../themes/loom.json: a value changes in both, and tokens.test.ts
+ * holds the two equal. Another theme's values are laid over these
+ * (lib/theme.ts, lib/document-theme.ts). Colour values live only here and in
+ * ../themes. Every surface token X with an X-foreground partner must meet WCAG
+ * AA, and so must the text tokens set on every surface (tokens.test.ts checks
+ * both, for every theme Loom ships). Make tints with
+ * color-mix(in srgb, var(--token) N%, var(--background)); never add a value.
  *
  * The palette is the owner's pick for the default look (issue 15): white paper,
  * or near-black, with warm greys on it, and a colour only where it says
@@ -87,8 +89,9 @@
   --project-5: oklch(0.87 0.05 205);
   --project-6: oklch(0.87 0.06 320);
 
-  /* QR codes stay dark on light in both themes: not every phone camera reads
-     an inverted code. Not redefined under .dark on purpose. */
+  /* QR codes stay dark on light on both sides of every theme: not every phone
+     camera reads an inverted code. Not redefined under .dark on purpose, and no
+     theme can name them. */
   --qr: #ffffff;
   --qr-foreground: #000000;
 
@@ -104,7 +107,11 @@
   --card-radius: calc(var(--radius) * 1.75);
   --message-radius: calc(var(--radius) * 2.25);
   --interface-font: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Pages: a theme may give them a serif. */
+  --page-font: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --code-font: "JetBrains Mono Variable", ui-monospace, monospace;
+  /* Every text step is multiplied by it. */
+  --text-scale: 1;
   /* Density: a row in a side area, and one in a list on a page. */
   --row-height: 1.875rem;
   --list-row-height: 2.375rem;

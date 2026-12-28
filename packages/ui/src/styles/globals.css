@@ -5,6 +5,9 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/inter/wght-italic.css";
 @import "@fontsource-variable/jetbrains-mono";
+/* The serif of Paper's Pages. */
+@import "@fontsource-variable/literata";
+@import "@fontsource-variable/literata/wght-italic.css";
 @import "./tokens.css";
 /* dockview's variables on the tokens; the web app imports dockview's own sheet. */
 @import "./dockview.css";
@@ -14,7 +17,7 @@
 /* The app scans its own sources; the kit's are outside its root. */
 @source "../";
 
-/* Set by applyDocumentTheme during a swap, so transitions don't smear the palette change. */
+/* Set by document-theme.ts during a swap, so transitions don't smear the palette change. */
 .theme-transition-disabled *,
 .theme-transition-disabled *::before,
 .theme-transition-disabled *::after {
@@ -39,6 +42,8 @@
 @theme inline {
   --font-sans: var(--interface-font);
   --font-mono: var(--code-font);
+  /* A Page's title and body. */
+  --font-page: var(--page-font);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -114,27 +119,27 @@
  */
 @theme {
   --text-*: initial;
-  --text-2xs: 0.75rem;
+  --text-2xs: calc(0.75rem * var(--text-scale));
   --text-2xs--line-height: calc(1 / 0.75);
-  --text-xs: 0.8125rem;
+  --text-xs: calc(0.8125rem * var(--text-scale));
   --text-xs--line-height: calc(1.125 / 0.8125);
-  --text-row: 0.875rem;
+  --text-row: calc(0.875rem * var(--text-scale));
   --text-row--line-height: 1.45;
-  --text-chat: 0.9375rem;
+  --text-chat: calc(0.9375rem * var(--text-scale));
   --text-chat--line-height: 1.6;
-  --text-document: 1rem;
+  --text-document: calc(1rem * var(--text-scale));
   --text-document--line-height: 1.6;
   /* Dialog titles, and fields on a phone: under 16 px, iOS zooms in on the one in use. */
-  --text-base: 1rem;
+  --text-base: max(1rem, 1rem * var(--text-scale));
   --text-base--line-height: 1.5;
-  --text-workspace-title: 1.125rem;
+  --text-workspace-title: calc(1.125rem * var(--text-scale));
   --text-workspace-title--line-height: 1.35;
   --text-workspace-title--font-weight: 650;
-  --text-section: 1.375rem;
+  --text-section: calc(1.375rem * var(--text-scale));
   --text-section--line-height: 1.3;
   --text-section--font-weight: 650;
   --text-section--letter-spacing: -0.012em;
-  --text-page-title: 2.125rem;
+  --text-page-title: calc(2.125rem * var(--text-scale));
   --text-page-title--line-height: 1.2;
   --text-page-title--font-weight: 700;
   --text-page-title--letter-spacing: -0.022em;

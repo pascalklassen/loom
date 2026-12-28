@@ -1,12 +1,11 @@
-// Settings → Appearance: light, dark, or as the system has it. It is stored as
-// the `theme` setting.
+// Settings → Appearance: light, dark, or as the system has it.
 
-import type { Settings } from "@loom/contract";
+import type { Appearance } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { Section } from "./section.tsx";
 import { useSaveSettings, useSettings } from "./settings-query.ts";
 
-const appearances: { value: Settings["theme"]; label: string }[] = [
+const appearances: { value: Appearance; label: string }[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
@@ -23,8 +22,8 @@ export function AppearanceSection() {
             key={value}
             size="sm"
             variant="choice"
-            aria-pressed={settings?.theme === value}
-            onClick={() => save({ theme: value })}
+            aria-pressed={settings?.appearance === value}
+            onClick={() => save({ appearance: value })}
           >
             {label}
           </Button>

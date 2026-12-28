@@ -4,7 +4,7 @@
 // the defaults, and every drag in the workbench has an action here that does
 // the same (docs/STYLEGUIDE.md, Dragging).
 
-import type { ThemePreference } from "@loom/ui/lib/document-theme";
+import type { Appearance } from "@loom/contract";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
@@ -115,10 +115,10 @@ function everywhere(...chords: Chord[]): Record<Platform, Chord[]> {
   return { mac: chords, windows: chords, linux: chords };
 }
 
-const theme =
-  (preference: ThemePreference) =>
+const show =
+  (appearance: Appearance) =>
   ({ router }: ActionContext) =>
-    saveSettings(router.options.context.queryClient, { theme: preference });
+    saveSettings(router.options.context.queryClient, { appearance });
 
 // The workbench's layout, while a wide one shows (a phone docks nothing).
 const dock = (): DockviewApi | null => useDockApi.getState().api;
@@ -704,7 +704,7 @@ export const actions: readonly Action[] = [
     group: "Appearance",
     keywords: ["theme", "colour", "color", "night"],
     shortcuts: everywhere(),
-    run: theme("dark"),
+    run: show("dark"),
   },
   {
     id: "theme.light",
@@ -712,7 +712,7 @@ export const actions: readonly Action[] = [
     group: "Appearance",
     keywords: ["theme", "colour", "color", "day"],
     shortcuts: everywhere(),
-    run: theme("light"),
+    run: show("light"),
   },
   {
     id: "theme.system",
@@ -720,7 +720,7 @@ export const actions: readonly Action[] = [
     group: "Appearance",
     keywords: ["theme", "colour", "color", "auto"],
     shortcuts: everywhere(),
-    run: theme("system"),
+    run: show("system"),
   },
 ];
 

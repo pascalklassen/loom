@@ -4,7 +4,9 @@
 
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
-import { loomThemes } from "./loom-themes.ts";
+import { shownTheme } from "@loom/ui/lib/document-theme";
+import type { Theme } from "@loom/ui/lib/theme";
+import { codeThemeNames, codeThemes } from "./code-themes.ts";
 
 /** Languages loaded up front; an unknown one renders as plain text. */
 const languages = [
@@ -36,7 +38,7 @@ let loading: Promise<HighlighterCore> | null = null;
 export function loadHighlighter(): Promise<HighlighterCore> {
   if (!loading) {
     const settling = createHighlighterCore({
-      themes: loomThemes,
+      themes: Object.values(codeThemes(shownTheme())),
       langs: languages,
       engine: createJavaScriptRegexEngine(),
     }).then((highlighter) => {
@@ -46,6 +48,15 @@ export function loadHighlighter(): Promise<HighlighterCore> {
     loading = settling;
   }
   return loading;
+}
+
+/** The names of `theme`'s two sides in the highlighter, which knows them from here on. */
+export function taughtThemes(highlighter: HighlighterCore, theme: Theme) {
+  const known = highlighter.getLoadedThemes();
+  highlighter.loadThemeSync(
+    ...Object.values(codeThemes(theme)).filter(({ name }) => !known.includes(name)),
+  );
+  return codeThemeNames(theme);
 }
 
 /** `lang` if the highlighter knows it (by name or alias), else plain text. */

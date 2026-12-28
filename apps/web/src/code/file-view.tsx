@@ -3,7 +3,7 @@
 // Loom drag opens its file in the group, through the layout, and anything else
 // is dropped on the floor.
 
-import { useDocumentTheme } from "@loom/ui/lib/document-theme";
+import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { Editor, type OnMount } from "@monaco-editor/react";
 import { Suspense, use, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
@@ -11,8 +11,7 @@ import { useReportEditorStatus } from "./editor-status.ts";
 import { useSelectionContext } from "./selection-context.ts";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useLineShown } from "./line-to-show.ts";
-import { loomThemeNames } from "./loom-themes.ts";
-import { editorLook, monacoReady } from "./monaco.ts";
+import { editorLook, editorTheme, monacoReady } from "./monaco.ts";
 
 export interface FileViewProps {
   /** Shown to Monaco as the model's path; its extension picks nothing, `language` does. */
@@ -41,7 +40,8 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
   const readOnly = onChange === undefined;
   // Suspends only while Monaco is first being set up.
   use(monacoReady());
-  const theme = useDocumentTheme();
+  const side = useShownSide();
+  const theme = useShownTheme();
   const wide = useWideScreen();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [editor, setEditor] = useState<Parameters<OnMount>[0] | null>(null);
@@ -65,10 +65,10 @@ function ReadyFileView({ path, code, language, onChange, contextPath }: FileView
         path={path}
         value={code}
         language={language}
-        theme={loomThemeNames[theme]}
+        theme={editorTheme(theme, side)}
         onChange={onChange && ((value) => onChange(value ?? ""))}
         options={{
-          ...editorLook(wide),
+          ...editorLook(wide, theme),
           readOnly,
           domReadOnly: readOnly,
           // Loom opens a dropped file instead.

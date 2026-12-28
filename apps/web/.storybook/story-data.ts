@@ -23,6 +23,7 @@ import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { saveSettingsKey } from "../src/settings/save-settings.ts";
+import { ownThemesQuery } from "../src/settings/own-themes.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
@@ -132,6 +133,7 @@ export function storyQueryClient(): QueryClient {
     mutationCache: new StoryMutationCache(),
   });
   queryClient.setQueryData(settingsQuery.queryKey, defaultSettings);
+  queryClient.setQueryData(ownThemesQuery.queryKey, []);
   queryClient.setQueryData(projectsQuery.queryKey, sampleProjects);
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);

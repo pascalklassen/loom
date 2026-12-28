@@ -1,14 +1,13 @@
 // A change under review: Monaco's DiffEditor, read-only, with the shared
 // highlighter's colours, and a button on each hunk when one is given.
 
-import { useDocumentTheme } from "@loom/ui/lib/document-theme";
+import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { DiffEditor } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import { Suspense, use, useEffect, useState } from "react";
 import { useEditorLayout } from "./editor-layout.ts";
 import { HunkBars, useHunks, type HunkAction } from "./hunk-bars.tsx";
-import { loomThemeNames } from "./loom-themes.ts";
-import { editorLook, languageOf, monacoReady, restoreSharedHovers } from "./monaco.ts";
+import { editorLook, editorTheme, languageOf, monacoReady, restoreSharedHovers } from "./monaco.ts";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 
 export interface ReviewDiffProps {
@@ -49,7 +48,8 @@ function ReadyReviewDiff({
 }: ReviewDiffProps) {
   // Suspends only while Monaco is first being set up.
   use(monacoReady());
-  const theme = useDocumentTheme();
+  const shownSide = useShownSide();
+  const theme = useShownTheme();
   const wide = useWideScreen();
   // Busy until the editor has mounted, for stories, shots and tests that wait on it.
   const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
@@ -104,9 +104,9 @@ function ReadyReviewDiff({
         original={original}
         modified={modified}
         language={language ?? languageOf(path)}
-        theme={loomThemeNames[theme]}
+        theme={editorTheme(theme, shownSide)}
         options={{
-          ...editorLook(wide),
+          ...editorLook(wide, theme),
           diffWordWrap: wide ? "off" : "on",
           renderOverviewRuler: false,
           readOnly: true,

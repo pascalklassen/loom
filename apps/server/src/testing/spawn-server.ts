@@ -26,16 +26,20 @@ const entry = fileURLToPath(new URL("../main.ts", import.meta.url));
 
 /**
  * Starts the server with a new, empty data folder unless `dataDir` names one.
- * `stop()` deletes a folder it made.
+ * `stop()` deletes a folder it made. `home` is the server's home folder instead
+ * of the person's.
  */
 export async function spawnServer(
   args: string[] = [],
-  options: { dataDir?: string } = {},
+  options: { dataDir?: string; home?: string } = {},
 ): Promise<SpawnedServer> {
   const ownsDataDir = options.dataDir === undefined;
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "loom-server-"));
   const child = fork(entry, ["--port", "0", "--data-dir", dataDir, ...args], {
     stdio: ["ignore", "pipe", "pipe", "ipc"],
+    ...(options.home === undefined
+      ? {}
+      : { env: { ...process.env, HOME: options.home, USERPROFILE: options.home } }),
   });
   let stderr = "";
   child.stderr?.on("data", (chunk) => (stderr += String(chunk)));

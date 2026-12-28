@@ -24,10 +24,11 @@ test("a new database reads as the defaults", () => {
 test("an update is stored, survives reopening, and leaves other settings alone", () => {
   const store = new SettingsStore(stores.db);
   store.update({ keybindings: { "palette.toggle": ["Mod+P"] } });
-  const after = store.update({ theme: "dark" });
+  const after = store.update({ appearance: "dark", theme: "mono" });
   expect(after).toEqual({
     ...defaultSettings,
-    theme: "dark",
+    appearance: "dark",
+    theme: "mono",
     keybindings: { "palette.toggle": ["Mod+P"] },
   });
 
@@ -44,7 +45,7 @@ test("favourites keep the order they were added in, and one of a kind this build
 
 test("a stored value this build can't read counts as the default, and unknown keys are ignored", () => {
   stores.db.write((tx) => {
-    tx.run("INSERT INTO settings (key, value) VALUES ('theme', '\"sepia\"')");
+    tx.run("INSERT INTO settings (key, value) VALUES ('appearance', '\"mono\"')");
     tx.run("INSERT INTO settings (key, value) VALUES ('projectOrder', 'not json')");
     tx.run("INSERT INTO settings (key, value) VALUES ('fromTheFuture', '1')");
   });
@@ -55,11 +56,11 @@ test("followers get a snapshot, then each change as a patch", async () => {
   const store = new SettingsStore(stores.db);
   const events = store.live.follow(undefined);
   expect((await events.next()).value).toMatchObject({ type: "snapshot", data: defaultSettings });
-  store.update({ theme: "light" });
+  store.update({ appearance: "light" });
   expect((await events.next()).value).toMatchObject({
     type: "delta",
     seq: 1,
-    data: { theme: "light" },
+    data: { appearance: "light" },
   });
   await events.return();
 });

@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { openCacheDatabase } from "./cache-database.ts";
 import { openDatabase, ReadOnlyDatabaseError, type Migration } from "./database.ts";
+import { SettingsStore } from "../settings/settings.ts";
 import { loomMigrations, openStores } from "./stores.ts";
 
 let dir: string;
@@ -200,6 +201,19 @@ test("a Workspace whose removal had failed becomes close-failed; one mid-removal
     { id: "failed", state: "close-failed" },
     { id: "running", state: "closing" },
   ]);
+  db.close();
+});
+
+test("the setting once called theme is the Appearance, and keeps what was chosen", () => {
+  const path = join(dir, "loom.db");
+  const all = loomMigrations();
+  const before = all.findIndex((migration) => migration.name === "appearance");
+  const old = openDatabase({ path, migrations: all.slice(0, before) });
+  old.write((tx) => tx.run("INSERT INTO settings (key, value) VALUES ('theme', '\"dark\"')"));
+  old.close();
+
+  const db = openDatabase({ path, migrations: all });
+  expect(new SettingsStore(db).read()).toMatchObject({ appearance: "dark", theme: "loom" });
   db.close();
 });
 

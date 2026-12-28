@@ -232,7 +232,9 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
         <CommandGroup>
           {visible.map(line)}
           {moreToCome && <MoreToCome key={shown + found.length} show={showMore} />}
-          {visible.length > 0 && commands.length > 0 && <CommandSeparator className="my-1" />}
+          {visible.length > 0 && commands.length > 0 && (
+            <CommandSeparator alwaysRender aria-hidden className="my-1" />
+          )}
           {commands.map(line)}
           {offered.map(line)}
           {trash.map(line)}

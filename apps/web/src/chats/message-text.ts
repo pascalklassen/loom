@@ -1,6 +1,6 @@
 // The words of a Transcript's row as it is drawn, for finding in a chat: most of a
 // long chat isn't on the page. Like Search, it covers what the person and Claude
-// wrote, not the tool calls and what they printed.
+// wrote, questions and plans included, not the other tool calls and what they printed.
 
 import { foldText, type AnsweringClient, type FoldedText } from "@loom/contract";
 import { isValidElement, type ReactNode } from "react";
@@ -29,16 +29,27 @@ function textOf(row: TranscriptRow): string | null {
       return row.text;
     case "text":
       return row.thinking ? row.text : markdownText(row.text);
+    case "tool":
+      // While the plan waits for an answer, its card shows it.
+      return row.asks ? null : planText(row.input);
     case "waiting": {
-      if (row.point.kind !== "question" || !(row.answered || row.withdrawn)) return null;
-      const asked = row.point.questions.map(({ question }) => question);
+      const open = !row.answered && !row.withdrawn;
+      if (row.point.kind === "approval") return open ? planText(row.point.input) : null;
+      // The choices go once one is made.
+      const asked = row.point.questions.flatMap(({ question, options }) => [
+        question,
+        ...(open ? options.map(({ label }) => label) : []),
+      ]);
       const said = row.answered && `${answersOf(row)} ${answeredWhere(row.answered.by)}`;
-      return [...asked, said ?? ""].join("\n");
+      return [...asked, ...(said ? [said] : [])].join("\n");
     }
     default:
       return null;
   }
 }
+
+const planText = ({ plan }: { plan?: unknown }): string | null =>
+  typeof plan === "string" && plan ? markdownText(plan) : null;
 
 const where = { desktop: "on the desktop", browser: "in a browser" } as const;
 

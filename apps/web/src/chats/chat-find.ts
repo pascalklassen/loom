@@ -1,5 +1,6 @@
 // A chat as a text to find in: every message of the Transcript, though only those
-// around what shows are on the page.
+// around what shows are on the page. A question or a plan that waits for the person
+// is on its card instead, out of the scrolling Transcript.
 
 import type { FoldedText } from "@loom/contract";
 import { drawnText } from "../find/drawn-text.ts";
@@ -11,12 +12,15 @@ export function chatToFind({
   store,
   sessionId,
   scroller,
+  cards,
   drawRow,
 }: {
   store: TranscriptStore;
   sessionId: string;
   /** Holds the drawn rows, each with its `data-index` in the Transcript's order. */
   scroller: HTMLElement;
+  /** Holds the cards that wait for the person, each with its row's id in `data-row`. */
+  cards: HTMLElement;
   /** Stops following the chat down, and scrolls to where the row is or will be. */
   drawRow: (index: number, isDrawn: boolean) => void;
 }): TextToFind {
@@ -24,6 +28,8 @@ export function chatToFind({
   let rows: number[] = [];
   const drawnRow = (index: number) =>
     scroller.querySelector<HTMLElement>(`[data-index="${index}"]`);
+  const cardOf = (index: number) =>
+    cards.querySelector(`[data-row="${CSS.escape(store.order(sessionId)[index] ?? "")}"]`);
   const words = () => {
     const found: FoldedText[] = [];
     rows = [];
@@ -39,7 +45,7 @@ export function chatToFind({
   return {
     passages: words,
     drawn: (passage) => {
-      const row = drawnRow(rows[passage]!);
+      const row = cardOf(rows[passage]!) ?? drawnRow(rows[passage]!);
       return row && drawnText(row);
     },
     firstInSight: () => {
@@ -53,12 +59,20 @@ export function chatToFind({
     },
     goTo: (passage) => {
       const index = rows[passage];
-      if (index !== undefined) drawRow(index, drawnRow(index) !== null);
+      if (index === undefined || cardOf(index)) return;
+      const row = drawnRow(index);
+      drawRow(index, row !== null);
+      // A plan that was answered is folded away under its line.
+      if (store.row(sessionId, store.order(sessionId)[index]!)?.kind === "tool") {
+        row?.querySelector<HTMLElement>("button[aria-expanded=false]")?.click();
+      }
     },
     scroller,
     watch: (changed) => {
       const observer = new MutationObserver(changed);
-      observer.observe(scroller, { childList: true, characterData: true, subtree: true });
+      for (const part of [scroller, cards]) {
+        observer.observe(part, { childList: true, characterData: true, subtree: true });
+      }
       const unsubscribe = store.subscribe(sessionId, "rows", changed);
       const stop = readAhead(store, sessionId);
       return () => {

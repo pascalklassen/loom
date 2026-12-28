@@ -42,7 +42,13 @@ export function findHere(): FindPlace | null {
 }
 
 /** The Page or chat the page is, whatever stands beside it. */
-export function findOnPage(): FindPlace | null {
-  for (const place of places) if (!place.element.closest("[data-side-place]")) return place;
+export const findOnPage = (): FindPlace | null => findPlace(false);
+/** The one that stands beside the page, or over it on a phone. */
+export const findBeside = (): FindPlace | null => findPlace(true);
+
+function findPlace(beside: boolean): FindPlace | null {
+  for (const place of places) {
+    if ((place.element.closest("[data-side-place]") !== null) === beside) return place;
+  }
   return null;
 }

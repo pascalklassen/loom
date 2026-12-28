@@ -9,7 +9,7 @@ import { workspaceStateFacts } from "@loom/contract";
 import { touchSized } from "@loom/ui/lib/touch";
 import { FindBar } from "../find/find-bar.tsx";
 import { useFind } from "../find/use-find.ts";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { useShowingSession } from "../presence/showing.ts";
 import { isUnfocused } from "../unfocused.ts";
 import { EndedNote } from "../workspaces/ended-note.tsx";
@@ -41,7 +41,8 @@ export function ThreadView({
   const workspace = useWorkspace(session?.workspaceId ?? "");
   const [chat, setChat] = useState<HTMLElement | null>(null);
   const transcript = useRef<TranscriptListHandle>(null);
-  const find = useFind(chat, () => transcript.current?.toFind() ?? null);
+  const cards = useRef<HTMLDivElement>(null);
+  const find = useFind(chat, () => transcript.current?.toFind(cards.current!) ?? null);
   // The person sees this chat's Waiting points: no push for them meanwhile.
   useShowingSession(sessionId);
   if (!session) {
@@ -60,7 +61,7 @@ export function ThreadView({
         {header}
         <FindBar find={find} />
         <TranscriptList ref={transcript} sessionId={sessionId} />
-        <OpenWaitingPoints sessionId={sessionId} chat={chat} />
+        <OpenWaitingPoints ref={cards} sessionId={sessionId} chat={chat} />
         {workspace && workspaceStateFacts[workspace.state].ended ? (
           <EndedNote workspace={workspace} />
         ) : (
@@ -72,7 +73,15 @@ export function ThreadView({
 }
 
 /** The chat's open Waiting points, each as its card; nothing when none is open. */
-function OpenWaitingPoints({ sessionId, chat }: { sessionId: string; chat: HTMLElement | null }) {
+function OpenWaitingPoints({
+  ref,
+  sessionId,
+  chat,
+}: {
+  ref: Ref<HTMLDivElement>;
+  sessionId: string;
+  chat: HTMLElement | null;
+}) {
   const rows = useWaitingRows(sessionId);
   // The answered card goes, and the focus with it: it passes to the message box,
   // unless that would bring up a touch screen's keyboard.
@@ -81,7 +90,10 @@ function OpenWaitingPoints({ sessionId, chat }: { sessionId: string; chat: HTMLE
     chat?.querySelector<HTMLElement>("[data-slot=message-box] textarea")?.focus();
   };
   return (
-    <ChatColumn className="flex max-h-3/5 flex-col gap-2 overflow-y-auto pb-2 empty:hidden">
+    <ChatColumn
+      ref={ref}
+      className="flex max-h-3/5 flex-col gap-2 overflow-y-auto pb-2 empty:hidden"
+    >
       {rows.map((rowId) => (
         <OpenWaitingPoint key={rowId} sessionId={sessionId} rowId={rowId} onAnswered={onAnswered} />
       ))}

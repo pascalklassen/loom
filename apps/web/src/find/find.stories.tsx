@@ -4,7 +4,13 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
-import { chatsInStates, sampleEndlessChat, tell } from "../chats/chat-samples.ts";
+import { keyboardUp } from "../../.storybook/touch.ts";
+import {
+  chatsInStates,
+  sampleEndlessChat,
+  sampleWaitingChat,
+  tell,
+} from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { ThreadView } from "../chats/thread-view.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
@@ -295,18 +301,20 @@ export const AChatBesideAPage = meta.story({
   },
 });
 
+const withTheCode = seeded((queryClient) => {
+  const undo = seedSampleWorkspace(queryClient);
+  queryClient.setQueryData(layoutQueryKey({ workspaceId: sampleWorkspace.id }), null);
+  seedCheckoutFiles(queryClient, { workspaceId: sampleWorkspace.id });
+  return undo;
+});
+
 /** In Code the editor keeps its own, and the chat beside it has Loom's. */
 export const FilesKeepTheirOwn = meta.story({
   ...appAt(
     `/projects/loom/workspaces/${sampleWorkspace.id}/code?tab=file:src/app.ts&chat=${sampleWorkspace.sessionId}`,
   ),
   loaders: [async () => void (await Promise.all([monacoReady(), loadHighlighter()]))],
-  beforeEach: seeded((queryClient) => {
-    const undo = seedSampleWorkspace(queryClient);
-    queryClient.setQueryData(layoutQueryKey({ workspaceId: sampleWorkspace.id }), null);
-    seedCheckoutFiles(queryClient, { workspaceId: sampleWorkspace.id });
-    return undo;
-  }),
+  beforeEach: withTheCode,
   play: async ({ canvas, canvasElement, userEvent }) => {
     const chat = await canvas.findByRole("complementary", { name: "Chat" });
     const message = await within(chat).findByRole("textbox", { name: "Message" });
@@ -330,6 +338,64 @@ export const FilesKeepTheirOwn = meta.story({
     message.focus();
     await find(userEvent);
     await expect(within(chat).getByRole("search", { name: "Find in Page" })).toBeVisible();
+  },
+});
+
+const planning = chatsInStates.plan.session;
+
+/** A chat that waits for the person: what Claude asks counts, though its card stands apart from the rest. */
+export const InAQuestion = meta.story({
+  render: () => (
+    <main className="h-svh">
+      <ThreadView sessionId={sampleWaitingChat.id} checkout={null} />
+    </main>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const card = await canvas.findByRole("region", { name: "Question" });
+    await find(userEvent);
+    await userEvent.keyboard("lucide");
+    await says("1 of 1");
+    await waitFor(() => expect(marks("find-current")).toEqual(["Lucide"]));
+    await userEvent.clear(bar().getByRole("textbox"));
+    await userEvent.keyboard("which icon set");
+    await says("1 of 1");
+    await waitFor(() => expect(marks("find-current")).toEqual(["Which icon set"]));
+    await expect(card).toContainElement(current().startContainer.parentElement);
+  },
+});
+
+/** A plan is found on its card while it waits, and once answered in the line that shows it. */
+export const InAPlan = meta.story({
+  globals: phone,
+  parameters: { viewport: keyboardUp },
+  render: () => (
+    <main className="h-svh">
+      <ThreadView sessionId={planning.id} checkout={null} />
+    </main>
+  ),
+  play: async ({ canvas, userEvent, step }) => {
+    const plan = await canvas.findByRole("region", { name: "Plan" });
+    // It scrolls by itself, and starts at its top.
+    const cards = plan.closest("section")!.parentElement!;
+    await expect(cards.scrollHeight).toBeGreaterThan(cards.clientHeight);
+    await find(userEvent);
+    await userEvent.keyboard("caller changes");
+    await says("1 of 1");
+    await waitFor(() => expect(marks("find-current")).toEqual(["caller changes"]));
+    await isInSight(cards);
+    await step("Answered, its line opens to show the match", async () => {
+      tell(planning, {
+        type: "waiting-answered",
+        waitingId: "p-w2",
+        answer: { kind: "option", optionId: "allow" },
+        by: "desktop",
+      });
+      await waitFor(() => expect(plan).not.toBeInTheDocument());
+      await says("1 of 1");
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() => expect(marks("find-current")).toEqual(["caller changes"]));
+      await isInSight(await transcriptIn(canvas));
+    });
   },
 });
 
@@ -358,6 +424,51 @@ export const OnAPhone = meta.story({
     await isInSight(canvas.getByRole("main"));
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** Where a phone finds it: in the page's "…". */
+export const InTheMenuOnAPhone = meta.story({
+  ...onThePage,
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Page actions" }));
+    await expect(await screen.findByRole("menuitem", { name: /^Find in Page/ })).toBeVisible();
+  },
+});
+
+/** Opened from the "…", Esc goes back to the text as well, at the match. */
+export const BackFromTheMenu = meta.story({
+  ...onThePage,
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    text.focus();
+    await findFromTheMenu(canvas, userEvent, "Page actions");
+    await userEvent.keyboard("ubergabe{Enter}{Enter}");
+    await says("3 of 4");
+    await userEvent.keyboard("{Escape}");
+    await expect(text).toHaveFocus();
+    await userEvent.keyboard("!");
+    await expect(text).toHaveTextContent("The ubergabe! is at nine");
+  },
+});
+
+/** On a phone the chat over a file has a "…" of its own, as the top bar's is the file's. */
+export const InAChatOverAFile = meta.story({
+  ...appAt(
+    `/projects/loom/workspaces/${sampleWorkspace.id}/code?tab=file:src/app.ts&chat=${sampleWorkspace.sessionId}`,
+  ),
+  globals: phone,
+  loaders: [async () => void (await Promise.all([monacoReady(), loadHighlighter()]))],
+  beforeEach: withTheCode,
+  play: async ({ canvas, userEvent }) => {
+    const chat = await canvas.findByRole("complementary", { name: "Chat" });
+    await transcriptIn(canvas);
+    await findFromTheMenu(within(chat), userEvent, "Chat actions");
+    await expect(searchIn(chat)).toBeVisible();
+    await userEvent.keyboard("nowhere");
+    await says("No matches");
   },
 });
 

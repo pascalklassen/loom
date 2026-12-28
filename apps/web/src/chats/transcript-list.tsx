@@ -20,8 +20,8 @@ import {
 } from "./transcript-store.ts";
 
 export interface TranscriptListHandle {
-  /** The whole chat, to find words in. */
-  toFind: () => TextToFind;
+  /** The whole chat, to find words in, with the cards beside it that wait for the person. */
+  toFind: (cards: HTMLElement) => TextToFind;
 }
 
 /** Closer to the bottom than this counts as at the bottom. */
@@ -70,11 +70,12 @@ export function TranscriptList({
   useImperativeHandle(
     ref,
     () => ({
-      toFind: () =>
+      toFind: (cards) =>
         chatToFind({
           store,
           sessionId,
           scroller: scrollRef.current!,
+          cards,
           drawRow: (index, isDrawn) => {
             atBottom.current = false;
             const start = isDrawn ? undefined : virtualizer.getOffsetForIndex(index, "start")?.[0];

@@ -26,6 +26,8 @@ export function useFind(place: HTMLElement | null, textOf: () => TextToFind | nu
   const now = useRef<Finding | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const before = useRef<Element | null>(null);
+  /** What had the focus here before it went on to a control elsewhere, such as the "…". */
+  const left = useRef<EventTarget | null>(null);
   const latest = useRef(textOf);
   useEffect(() => {
     latest.current = textOf;
@@ -55,7 +57,10 @@ export function useFind(place: HTMLElement | null, textOf: () => TextToFind | nu
       open: () => {
         const text = !now.current && latest.current();
         if (text) {
-          before.current = document.activeElement;
+          const focused = document.activeElement;
+          before.current = (
+            place.contains(focused) || focused === document.body ? focused : left.current
+          ) as Element | null;
           now.current = new Finding(text);
           // At once: a phone brings up its keyboard only for a focus in the tap itself.
           flushSync(() => setFinding(now.current));
@@ -65,6 +70,10 @@ export function useFind(place: HTMLElement | null, textOf: () => TextToFind | nu
       },
     };
     const remove = addFindPlace(here);
+    const onFocusOut = ({ target, relatedTarget }: FocusEvent) => {
+      left.current = relatedTarget && target;
+    };
+    place.addEventListener("focusout", onFocusOut);
     // A press on text that takes no focus leaves the keys to the window.
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (!closes(event) || !now.current || findHere() !== here) return;
@@ -74,6 +83,7 @@ export function useFind(place: HTMLElement | null, textOf: () => TextToFind | nu
     window.addEventListener("keydown", onKeyDown);
     return () => {
       remove();
+      place.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("keydown", onKeyDown);
       now.current?.end();
       now.current = null;

@@ -20,6 +20,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Markdown } from "../code/markdown.tsx";
+import { notText } from "../find/drawn-text.ts";
 import { FoldArrow, OpenFile, Unfolded } from "./changed-files.tsx";
 import { fileName } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
@@ -243,6 +244,7 @@ export function Output({
 }) {
   return (
     <pre
+      {...notText}
       role="region"
       aria-label={label}
       tabIndex={0}

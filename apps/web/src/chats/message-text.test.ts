@@ -34,6 +34,39 @@ const question: Extract<TranscriptRow, { kind: "waiting" }> = {
   answered: { answer: { kind: "answers", answers: { "Which day?": "Friday" } }, by: "browser" },
 };
 
+const plan: TranscriptRow = {
+  kind: "waiting",
+  id: "waiting:3",
+  point: {
+    kind: "approval",
+    id: "3",
+    toolCallId: "e",
+    toolName: "ExitPlanMode",
+    title: "ExitPlanMode",
+    input: { plan: "## First\n\nThe *tests*" },
+    options: [],
+  },
+  withdrawn: null,
+  answered: null,
+};
+const planCall: TranscriptRow = {
+  kind: "tool",
+  id: "e",
+  name: "ExitPlanMode",
+  input: { plan: "## First\n\nThe *tests*" },
+};
+const allowed = { answer: { kind: "option", optionId: "allow" }, by: "desktop" } as const;
+
+const wordsOf = (...rows: TranscriptRow[]) => rows.map((row) => wordsOfRow(row)?.text.split(/\n+/));
+
+test("a plan's words are its card's while that is open, then its line's", () => {
+  expect(wordsOf({ ...planCall, asks: true }, plan)).toEqual([undefined, ["First", "The tests"]]);
+  expect(wordsOf(planCall, { ...plan, answered: allowed })).toEqual([
+    ["First", "The tests"],
+    undefined,
+  ]);
+});
+
 test("a chat's words are what the person and Claude wrote", () => {
   const rows: TranscriptRow[] = [
     { kind: "user", id: "a", text: "Not *Markdown*", images: ["plan.png"] },
@@ -48,7 +81,7 @@ test("a chat's words are what the person and Claude wrote", () => {
     "It is",
     undefined,
     "Which day?\nFriday. Answered in a browser.",
-    undefined,
+    "Which day?\nMonday",
     undefined,
   ]);
 });

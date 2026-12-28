@@ -10,7 +10,10 @@ export const inlineTags: ReadonlySet<string> = new Set(
 
 /** Marks what is no part of the text, such as a caption of Loom's own. */
 export const notText = { "data-not-text": "" };
-const skipped = "[data-not-text], [aria-hidden=true], button, textarea, select, style, svg";
+/** Marks a button whose label is part of the text: a choice Claude gives. */
+export const isText = { "data-text": "" };
+const skipped =
+  "[data-not-text], [aria-hidden=true], button:not([data-text]), textarea, select, style, svg";
 
 export interface DrawnText {
   text: string;

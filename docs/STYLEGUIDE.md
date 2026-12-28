@@ -232,7 +232,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   `apps/web/src/find`): a floating bar at its top right, which takes a row there
   rather than cover what is at the top. Every match has a tint of ink, and the
   one the person is at is ink with the page's colour on it. "Find in Page" is in
-  the page's "…" too (`CornerMenu`), since a phone has no `Ctrl+F`.
+  the page's "…" too (`CornerMenu`), since a phone has no `Ctrl+F`; there a chat
+  over the page has a "…" of its own (`MoreMenu`).
 - Tabs, groups and drags are for Code alone. A tab is a soft pill, filled while
   it shows; there is no line under or over it. Code lies on the page's own
   background, with its status line below.

@@ -18,7 +18,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Hand, MessageCircleQuestion } from "lucide-react";
 import { useRef, useState } from "react";
 import { Markdown } from "../code/markdown.tsx";
-import { notText } from "../find/drawn-text.ts";
+import { isText, notText } from "../find/drawn-text.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 import { useCheckoutPath } from "./checkout-path.ts";
@@ -77,6 +77,7 @@ export function WaitingCard({
   return (
     <section
       ref={card}
+      data-row={row.id}
       aria-label={of ? `${kind} for ${of}` : kind}
       className={cn(
         "flex flex-col gap-2.5 rounded-xl px-3.5 py-3 text-row",
@@ -238,7 +239,9 @@ function ApprovalAnswers({
       </div>
       {/* The server keeps such an answer in memory only, across a resume but not a restart. */}
       {point.options.some((option) => option.intent.endsWith("_always")) && (
-        <p className="text-xs">“For this Session” holds until Loom restarts.</p>
+        <p {...notText} className="text-xs">
+          “For this Session” holds until Loom restarts.
+        </p>
       )}
     </div>
   );
@@ -308,6 +311,7 @@ function QuestionBody({
                 return (
                   <Button
                     key={option.label}
+                    {...isText}
                     type="button"
                     size="sm"
                     variant={selected ? "default" : "outline"}

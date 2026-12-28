@@ -15,7 +15,7 @@ export interface TextToFind {
   firstInSight(): number;
   /** The person goes to this passage: draws it, should it not be. */
   goTo(passage: number): void;
-  /** What scrolls it. */
+  /** What scrolls it, or most of it. */
   scroller: HTMLElement;
   /** Calls back whenever the words, or what is drawn of them, may have changed. */
   watch(changed: () => void): () => void;
@@ -179,24 +179,35 @@ function highlight(name: string, priority: number): Highlight {
 
 /** Scrolls a match to the middle, unless it is in sight. Returns whether it had to. */
 function bringIntoSight(range: Range, scroller: HTMLElement): boolean {
-  // What scrolls by itself on the way, such as a long line of code.
-  for (
-    let element = range.startContainer.parentElement;
-    element && element !== scroller;
-    element = element.parentElement
-  ) {
-    if (element.scrollWidth <= element.clientWidth) continue;
+  // What scrolls by itself on the way, such as a long line of code or a plan.
+  let element = range.startContainer.parentElement;
+  let moved = false;
+  for (; element && element !== scroller; element = element.parentElement) {
     const [inside, box] = [range.getBoundingClientRect(), element.getBoundingClientRect()];
-    if (inside.left < box.left || inside.right > box.right) {
+    if (
+      element.scrollWidth > element.clientWidth &&
+      (inside.left < box.left || inside.right > box.right)
+    ) {
       element.scrollLeft += inside.left - box.left - box.width / 2;
     }
+    if (
+      element.scrollHeight > element.clientHeight &&
+      (inside.top < box.top || inside.bottom > box.bottom) &&
+      /auto|scroll/.test(getComputedStyle(element).overflowY)
+    ) {
+      const before = element.scrollTop;
+      element.scrollTop += (inside.top + inside.bottom - box.top - box.bottom) / 2;
+      moved ||= element.scrollTop !== before;
+    }
   }
+  // What stands beside it, such as an open question, needs no more.
+  if (!element) return moved;
   const match = range.getBoundingClientRect();
   const view = scroller.getBoundingClientRect();
   if (match.top >= view.top + margin.top && match.bottom <= view.bottom - margin.bottom) {
-    return false;
+    return moved;
   }
   const before = scroller.scrollTop;
   scroller.scrollTop += (match.top + match.bottom) / 2 - (view.top + view.bottom) / 2;
-  return scroller.scrollTop !== before;
+  return moved || scroller.scrollTop !== before;
 }

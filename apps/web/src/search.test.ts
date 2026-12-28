@@ -14,11 +14,12 @@ test("Code's tab names a tab and drops anything else", () => {
   expect(codeSearch.parse({ tab: 3 })).toEqual({ tab: undefined });
 });
 
-test("Code's panel names Files or Changes and drops anything else", () => {
+test("Code's panel names Files, Changes or Search and drops anything else", () => {
   expect(codeSearch.parse({ panel: "changes", tab: "diff:a.ts" })).toEqual({
     panel: "changes",
     tab: "diff:a.ts",
   });
+  expect(codeSearch.parse({ panel: "search" })).toEqual({ panel: "search" });
   // A tab is named by `tab`, never by `panel`.
   expect(codeSearch.parse({ panel: "file" })).toEqual({ panel: undefined });
   expect(codeSearch.parse({ panel: "inbox" })).toEqual({ panel: undefined });

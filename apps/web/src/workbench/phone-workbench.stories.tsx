@@ -5,9 +5,9 @@ import preview from "../../.storybook/preview.tsx";
 import { sampleSessions, sampleWorkspaceChats, sampleWorkspaceId } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
-import { monacoReady } from "../code/monaco.ts";
+import { monacoReady, peekMonaco } from "../code/monaco.ts";
 import { draftKey, useDrafts } from "../files/drafts.ts";
-import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { foundLoom, longFile, seedCheckoutFiles, seedFound } from "../files/file-samples.ts";
 import { mixedStatus, seedGit } from "../git/git-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { layoutQueryKey } from "./layout-query.ts";
@@ -154,6 +154,33 @@ export const TheChanges = meta.story({
     await expect(
       await canvas.findByRole("button", { name: /^README\.md modified/ }, slow),
     ).toBeVisible();
+    await fits(canvasElement);
+  },
+});
+
+/** Search, the third list: a result opens its file at the line, and Back returns to the results. */
+export const TheSearch = meta.story({
+  ...at("?panel=search"),
+  beforeEach: seeded((queryClient) => {
+    withWorkspace({ loaded: { queryClient } });
+    seedFound(queryClient, { workspaceId: workspace.id }, "loom", foundLoom);
+  }),
+  play: async ({ canvas, canvasElement }) => {
+    await listing(canvasElement, /^Search/);
+    await userEvent.type(canvas.getByRole("textbox", { name: "Search in Code" }), "loom");
+    await userEvent.click(await canvas.findByRole("button", { name: /^Line 150/ }, slow));
+    await reading(canvasElement, "steps.ts");
+    await waitFor(() => {
+      const editor = peekMonaco()
+        ?.editor.getEditors()
+        .find((each) => each.getModel()?.uri.path.endsWith(longFile));
+      const [seen] = editor?.getVisibleRanges() ?? [];
+      expect(seen?.startLineNumber).toBeGreaterThan(100);
+      expect(seen?.endLineNumber).toBeGreaterThanOrEqual(150);
+    }, slow);
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await listing(canvasElement, /^Search/);
+    await expect(await canvas.findByText("3 lines in 3 files")).toBeVisible();
     await fits(canvasElement);
   },
 });

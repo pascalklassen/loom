@@ -7,7 +7,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 /** What it shows, one at a time, in its order. */
-export const sideSections = ["files", "changes"] as const;
+export const sideSections = ["files", "changes", "search"] as const;
 export type SideSection = (typeof sideSections)[number];
 
 /** Its width in pixels: as narrow and as wide as it goes, and what it starts with. */

@@ -37,6 +37,11 @@ export interface RunOptions {
   /** Written to stdin, which is then closed. Without it stdin is empty. */
   input?: string;
   signal?: AbortSignal;
+  /**
+   * Told each piece of stdout as it comes. Once it answers true the call is
+   * stopped, and resolves with what it printed so far.
+   */
+  enough?: (piece: Buffer) => boolean;
   /** Added to the environment, such as `GIT_INDEX_FILE` for a scratch index. */
   env?: Record<string, string>;
 }
@@ -217,10 +222,10 @@ function run(
     const child = systemProcessTree().spawn({ command, args, cwd: options.cwd, env });
 
     let outputBytes = 0;
-    let stopped: CallFailure | null = null;
+    let stopped: CallFailure | "enough" | null = null;
     let settled = false;
 
-    const stop = (why: CallFailure) => {
+    const stop = (why: CallFailure | "enough") => {
       if (stopped) return;
       stopped = why;
       child.terminate();
@@ -237,8 +242,8 @@ function run(
       settled = true;
       clearTimeout(timer);
       options.signal?.removeEventListener("abort", onAbort);
-      if (stopped) return fail(stopped, exitCode);
-      if (exitCode !== 0) return fail("exit", exitCode);
+      if (stopped && stopped !== "enough") return fail(stopped, exitCode);
+      if (!stopped && exitCode !== 0) return fail("exit", exitCode);
       resolve({ stdout: Buffer.concat(stdout).toString("utf8"), stderr });
     };
 
@@ -247,8 +252,10 @@ function run(
       if (outputBytes > maxOutputBytes) stop("timeout");
     };
     child.stdout.on("data", (chunk: Buffer) => {
+      if (stopped === "enough") return;
       count(chunk);
       stdout.push(chunk);
+      if (options.enough?.(chunk)) stop("enough");
     });
     child.stderr.on("data", (chunk: Buffer) => {
       count(chunk);

@@ -1,8 +1,9 @@
 // Opening a tab is a navigation: the address of Code names it, and the
-// workbench opens what it names. So is showing Files or Changes from elsewhere;
-// a wide workbench then takes them into its right sidebar.
+// workbench opens what it names. So is showing Files, Changes or Search from
+// elsewhere; a wide workbench then takes them into its right sidebar.
 
 import type { AnyRouter } from "@tanstack/react-router";
+import { focusSearchField } from "../files/code-search-store.ts";
 import { checkoutHere } from "../shell/here.ts";
 import { codeLink } from "../shell/links.ts";
 import type { CodeSearch } from "../search.ts";
@@ -21,18 +22,21 @@ export function openTab(router: AnyRouter, tab: string): void {
 }
 
 /**
- * Shows Files or Changes in the Code of the checkout the person is at: in the
+ * Shows Files, Changes or Search in the Code of the checkout the person is at: in the
  * right sidebar with the keyboard on it when a wide workbench shows, else at
- * the address that names them. A chat in the sidebar's place closes.
+ * the address that names them. Search takes the caret into its field. A chat in
+ * the sidebar's place closes.
  */
 export function openSectionHere(router: AnyRouter, section: SideSection): void {
   if (useDockApi.getState().api) {
     useRightSidebar.getState().show(section);
-    void leaveChat(router).then(focusRightSidebar);
+    void leaveChat(router).then(section === "search" ? focusSearchField : focusRightSidebar);
     return;
   }
   const checkout = checkoutHere(router);
-  if (checkout) void router.navigate(codeLink(checkout, { panel: section }));
+  if (!checkout) return;
+  void router.navigate(codeLink(checkout, { panel: section }));
+  if (section === "search") focusSearchField();
 }
 
 /** Hides the right sidebar, or brings it back: from under a chat in its place, too. */

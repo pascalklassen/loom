@@ -1,6 +1,6 @@
 // The workbench below `md` (docs/STYLEGUIDE.md, Small screens): no docking and
-// no sidebar. Files or Changes fill the page as a list; a file or a diff opened
-// from it takes the page, and Back returns to the list. The chat Ask Claude opens
+// no sidebar. Files, Changes or Search fill the page as a list; a file or a diff
+// opened from it takes the page, and Back returns to the list. The chat Ask Claude opens
 // covers both. The address says which:
 // the tab it names, unless it names a section, else the list. Nothing drags;
 // menus do what drags do. The layout the server keeps is left alone, for a wide

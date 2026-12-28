@@ -16,6 +16,7 @@ export function openTabIn(api: DockviewApi, params: CodeParams): IDockviewPanel 
   const existing = api.getPanel(panelId(params));
   if (existing) {
     if (!params.preview) keepTab(existing);
+    if (params.view) existing.api.updateParameters({ view: params.view });
     return openPanel(api, params);
   }
   if (!params.preview) return openPanel(api, params);

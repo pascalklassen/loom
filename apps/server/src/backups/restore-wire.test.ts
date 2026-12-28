@@ -70,6 +70,7 @@ const status = (client: Client): Promise<BackupStatus> => snapshot(client.backup
 /** What a client can see of Loom. */
 const everything = async (from: Client) => {
   const sessions = await snapshot(from.session.list());
+  const pages = await snapshot(from.page.list());
   return {
     projects: await snapshot(from.project.list()),
     sessions,
@@ -77,9 +78,20 @@ const everything = async (from: Client) => {
       sessions.map(({ id }) => snapshot(from.session.subscribe({ sessionId: id }))),
     ),
     workspaces: await snapshot(from.workspace.list()),
+    pages,
+    texts: await Promise.all(pages.map(({ id }) => snapshot(from.page.subscribe({ pageId: id })))),
     settings: await snapshot(from.settings.get()),
   };
 };
+
+/** Types `text` at the start of a Page whose text is at `version`. */
+const typeIn = (client: Client, pageId: string, version: number, text: string) =>
+  client.page.write({
+    pageId,
+    client: "a window",
+    version,
+    steps: [{ stepType: "replace", from: 1, to: 1, slice: { content: [{ type: "text", text }] } }],
+  });
 
 /** Restores, and connects again to the Loom that comes back. */
 async function restore(
@@ -172,6 +184,8 @@ test("a restore brings back all of Loom as it was, and keeps the present in a ba
   const chat = await client.session.create({ projectId: project.id, text: "Remember the milk" });
   await idle(client, chat.id);
   await openWorkspace(client, project.id, "Half done");
+  const page = await client.page.create({ projectId: project.id, workspaceId: null });
+  expect(await typeIn(client, page.id, 0, "Beans")).toEqual({ accepted: true });
   await client.backup.make();
   const name = newestIn(beside());
   const wentIn = await everything(client);
@@ -182,6 +196,8 @@ test("a restore brings back all of Loom as it was, and keeps the present in a ba
   await idle(client, chat.id);
   await client.project.update({ id: project.id, name: "Renamed" });
   await client.project.add({ name: "Later" });
+  expect(await typeIn(client, page.id, 1, "No ")).toEqual({ accepted: true });
+  await client.page.create({ projectId: project.id, workspaceId: null });
   const before = await everything(client);
 
   const [again, now] = await restore(server, client, { name });

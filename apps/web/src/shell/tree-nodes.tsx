@@ -1,7 +1,7 @@
-// What the sidebar's tree holds: the Projects in the person's order and, under
-// each, its open Workspaces, its newest Chats and its code, a new thing on top
-// of its like (docs/adr/0001-workspace-tree.md). A later kind of thing adds a
-// function here that makes its rows.
+// What the sidebar's trees hold. The tree itself: the Projects in the person's
+// order and, under each, its open Workspaces, its newest Chats and its code, a
+// new thing on top of its like (docs/adr/0001-workspace-tree.md). A later kind
+// of thing adds a function here that makes its rows. Over it, the Favourites.
 
 import {
   workspaceActions,
@@ -10,57 +10,52 @@ import {
   type Session,
   type Workspace,
 } from "@loom/contract";
-import { StatusMark } from "@loom/ui/components/status";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
-import {
-  GitPullRequestArrow,
-  LoaderCircle,
-  MessageCircle,
-  MessagesSquare,
-  SquareTerminal,
-  TriangleAlert,
-} from "lucide-react";
-import type { ReactNode } from "react";
+import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
-import { ProjectMark } from "../projects/project-mark.tsx";
+import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
-import { useRemoveProject } from "../projects/use-remove-project.ts";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
 import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
 import { moveId, orderWorkspaces, placeId } from "../workspaces/workspace-order.ts";
-import { workspaceStatus } from "../workspaces/workspace-summary.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { copyText } from "./copy-text.ts";
-import {
-  chatLink,
-  codeLink,
-  newChatLink,
-  projectLink,
-  workspaceLink,
-  type Checkout,
-} from "./links.ts";
+import { newChatLink, projectLink, workspaceLink, type Checkout } from "./links.ts";
 import { useNew } from "./new-store.ts";
-import { step } from "./trail.ts";
+import { thingOf, titleAlone } from "./things.tsx";
+import { step, type Known } from "./trail.ts";
 import type { TreeMenuItem } from "./tree-menu.tsx";
 import type { TreeNode } from "./tree.tsx";
 
 /** How many of a Project's Chats have a row; its page lists them all. */
 export const chatsShown = 3;
 
-/** The tree's rows, or undefined until the Projects are known. */
-export function useTreeNodes(): TreeNode[] | undefined {
+/** The tree's rows and the Favourites', or undefined until the Projects are known. */
+export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] } | undefined {
   const router = useRouter();
   const projects = useProjects();
   const workspaces = useQuery(workspacesQuery).data ?? [];
   const sessions = useSessions() ?? [];
   const settings = useSettings();
   const save = useSaveSettings();
-  const { remove } = useRemoveProject();
+  const projectMenu = useProjectMenu();
   if (!projects) return undefined;
+  const known: Known = { projects, workspaces, sessions };
 
-  return projects.map((project): TreeNode => {
+  const favourites = (settings?.favourites ?? []).flatMap((key): TreeNode[] => {
+    const thing = thingOf(key, known);
+    if (!thing) return [];
+    const project = projects.find(({ id }) => step.project(id) === key);
+    const workspace = workspaces.find(({ id }) => step.workspace(id) === key);
+    const menu = project
+      ? projectMenu(project)
+      : workspace && workspaceMenu(router, workspace, workspaceSession(workspace, sessions));
+    return [{ ...thing, title: titleAlone(thing), ...(menu ? { menu } : {}) }];
+  });
+
+  const nodes = projects.map((project): TreeNode => {
     const { live } = orderWorkspaces(
       workspaces.filter((workspace) => workspace.projectId === project.id),
       settings?.workspaceOrder[project.id],
@@ -69,10 +64,7 @@ export function useTreeNodes(): TreeNode[] | undefined {
       (session) => session.projectId === project.id && !session.workspaceId,
     );
     return {
-      key: step.project(project.id),
-      title: project.name,
-      icon: <ProjectMark project={project} />,
-      link: projectLink(project.id),
+      ...thingOf(step.project(project.id), known)!,
       unfoldedAtFirst: true,
       order: ordered("projects", project.id, step.project, idsOf(projects), (projectOrder) =>
         save({ projectOrder }),
@@ -87,22 +79,10 @@ export function useTreeNodes(): TreeNode[] | undefined {
           { label: "New Workspace", run: () => useNew.getState().setWorkspaceIn(project.id) },
         ],
       },
-      menu: [
-        {
-          label: "Project settings",
-          run: () => void router.navigate(projectLink(project.id)),
-          separated: true,
-        },
-        {
-          label: "Remove Project",
-          run: () => remove(project),
-          destructive: true,
-          separated: true,
-        },
-      ],
+      menu: projectMenu(project),
       children: [
         ...live.map((workspace) => ({
-          ...workspaceNode(router, workspace, sessions),
+          ...workspaceNode(router, workspace, known),
           order: ordered(
             `workspaces:${project.id}`,
             workspace.id,
@@ -111,11 +91,12 @@ export function useTreeNodes(): TreeNode[] | undefined {
             (ids) => save({ workspaceOrder: { ...settings?.workspaceOrder, [project.id]: ids } }),
           ),
         })),
-        ...chatNodes(project, chats),
-        codeNode({ projectId: project.id }),
+        ...chatNodes(project, chats, known),
+        thingOf(step.code({ projectId: project.id }), known)!,
       ],
     };
   });
+  return { projects: nodes, favourites };
 }
 
 const idsOf = (things: readonly { id: string }[]) => things.map(({ id }) => id);
@@ -140,23 +121,15 @@ function ordered(
   };
 }
 
-function workspaceNode(
-  router: AnyRouter,
-  workspace: Workspace,
-  sessions: readonly Session[],
-): TreeNode {
+function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): TreeNode {
   const checkout: Checkout = { projectId: workspace.projectId, workspaceId: workspace.id };
-  const session = workspaceSession(workspace, sessions);
+  const session = workspaceSession(workspace, known.sessions);
   // Its current chat is on its own page; the others have rows, the newest first.
-  const further = sessions.filter(
+  const further = known.sessions.filter(
     (each) => each.workspaceId === workspace.id && each.id !== workspace.sessionId,
   );
   return {
-    key: step.workspace(workspace.id),
-    title: workspace.title,
-    icon: <GitPullRequestArrow />,
-    link: workspaceLink(workspace),
-    mark: <WorkspaceMark workspace={workspace} session={session} />,
+    ...thingOf(step.workspace(workspace.id), known)!,
     add: {
       label: `New chat in ${workspace.title}`,
       items: [
@@ -169,44 +142,11 @@ function workspaceNode(
     },
     menu: workspaceMenu(router, workspace, session),
     children: [
-      ...further.map(chatNode),
+      ...further.map((chat) => thingOf(step.chat(chat.id), known)!),
       // Until its Worktree is made there are no files to show.
-      ...(workspace.worktree ? [codeNode(checkout)] : []),
+      ...(workspace.worktree ? [thingOf(step.code(checkout), known)!] : []),
     ],
   };
-}
-
-/** A Workspace's status at the end of its row, each with a shape of its own; quiet when idle. */
-function WorkspaceMark({
-  workspace,
-  session,
-}: {
-  workspace: Workspace;
-  session: Session | undefined;
-}): ReactNode {
-  const status = workspaceStatus(workspace, session);
-  switch (status.kind) {
-    case "status":
-      return <StatusMark status={status.status} />;
-    case "failure":
-      return (
-        <TriangleAlert
-          role="img"
-          aria-label={status.text}
-          className="size-3.5 shrink-0 text-destructive"
-        />
-      );
-    case "spinner":
-      return (
-        <LoaderCircle
-          role="img"
-          aria-label={status.label}
-          className="size-3.5 shrink-0 animate-spin text-muted-foreground"
-        />
-      );
-    case "age":
-      return null;
-  }
 }
 
 function workspaceMenu(
@@ -253,8 +193,10 @@ function workspaceMenu(
 }
 
 /** A Project's newest Chats, and the way to the rest. */
-function chatNodes(project: Project, chats: readonly Session[]): TreeNode[] {
-  const nodes = chats.slice(0, chatsShown).map(chatNode);
+function chatNodes(project: Project, chats: readonly Session[], known: Known): TreeNode[] {
+  const nodes: TreeNode[] = chats
+    .slice(0, chatsShown)
+    .map((chat) => thingOf(step.chat(chat.id), known)!);
   if (chats.length > chatsShown) {
     nodes.push({
       key: `all-chats:${project.id}`,
@@ -268,25 +210,3 @@ function chatNodes(project: Project, chats: readonly Session[]): TreeNode[] {
 
 /** The Project page's list of chats, which "All chats" scrolls to. */
 export const allChatsHash = "chats";
-
-function chatNode(chat: Session): TreeNode {
-  return {
-    key: step.chat(chat.id),
-    title: chat.title,
-    icon: <MessageCircle />,
-    link: chatLink(chat),
-    mark:
-      chat.state === "needs-you" || chat.state === "working" ? (
-        <StatusMark status={chat.state} />
-      ) : null,
-  };
-}
-
-function codeNode(checkout: Checkout): TreeNode {
-  return {
-    key: step.code(checkout),
-    title: "Code",
-    icon: <SquareTerminal />,
-    link: codeLink(checkout),
-  };
-}

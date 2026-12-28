@@ -6,15 +6,15 @@
 import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
 import { Toaster } from "@loom/ui/components/sonner";
 import { useLocation } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { CommandPalette } from "../palette/command-palette.tsx";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
-import { useRememberPlace } from "./last-place.ts";
 import { NewDialogs } from "./new-dialogs.tsx";
 import { useNew } from "./new-store.ts";
+import { useRememberThings } from "./recent-things.ts";
 import { toggleSidebar, useSidebar } from "./sidebar-store.ts";
 import { Sidebar } from "./sidebar.tsx";
 import { TopBar, TopBarEndContext } from "./top-bar.tsx";
@@ -25,7 +25,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const hidden = useSidebar((state) => state.hidden);
   const drawer = useSidebar((state) => state.drawer);
   const [end, setEnd] = useState<HTMLElement | null>(null);
-  useRememberPlace();
+  const [corner, setCorner] = useState<HTMLElement | null>(null);
+  const ends = useMemo(() => ({ end, corner }), [end, corner]);
+  useRememberThings();
   useDrawerMakesWay();
   const docked = wide && !hidden;
 
@@ -44,9 +46,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </Drawer>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar sidebarShown={docked} toggleSidebar={toggleSidebar} setEnd={setEnd} />
+        <TopBar
+          sidebarShown={docked}
+          toggleSidebar={toggleSidebar}
+          setEnd={setEnd}
+          setCorner={setCorner}
+        />
         <SomethingMissing />
-        <TopBarEndContext value={end}>
+        <TopBarEndContext value={ends}>
           <main className="min-h-0 flex-1 overflow-auto">{children}</main>
         </TopBarEndContext>
       </div>

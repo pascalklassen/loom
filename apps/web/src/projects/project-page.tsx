@@ -1,26 +1,28 @@
-// A Project's page: its folder, every one of its Chats with the composer that
-// starts another, its Workspaces that are closed, and its Commands. Its open
-// Workspaces and its code are in the sidebar.
+// A Project's page: a message box that starts a Chat in it, its open
+// Workspaces, every one of its Chats, and its Workspaces that are closed. Its
+// name, base branch and commands are in "Project settings", in its "…".
 
 import type { Project } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
-import { useId } from "react";
+import { ChevronRight, Ellipsis, GitPullRequestArrow } from "lucide-react";
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { NewChatComposer } from "../chats/composer.tsx";
-import { useProjectChats, useSessions } from "../chats/sessions-query.ts";
+import { useProjectChats } from "../chats/sessions-query.ts";
+import { useSettings } from "../settings/settings-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
-import { workspaceLink } from "../shell/links.ts";
+import { useNew } from "../shell/new-store.ts";
 import { Note } from "../shell/note.tsx";
-import { Page } from "../shell/page.tsx";
+import { Page, PageSection } from "../shell/page.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
+import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { allChatsHash } from "../shell/tree-nodes.tsx";
-import { longAge, shortAge, useNow } from "../workspaces/workspace-age.ts";
 import { orderWorkspaces } from "../workspaces/workspace-order.ts";
-import { chatCount, workspaceDetail } from "../workspaces/workspace-summary.ts";
+import { WorkspaceRows } from "../workspaces/workspace-rows.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { ProjectCommandsForm } from "./project-commands-form.tsx";
+import { ProjectMark } from "./project-mark.tsx";
+import { useProjectMenu } from "./project-menu.ts";
 import { useProjects } from "./projects-query.ts";
 
 export function ProjectPage({ projectId }: { projectId: string }) {
@@ -28,101 +30,77 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const project = projects?.find((candidate) => candidate.id === projectId);
   if (!projects) return <Note busy>Loading the Project…</Note>;
   if (!project) return <Note>This Project is no longer in Loom.</Note>;
+  return <OpenProject project={project} />;
+}
+
+function OpenProject({ project }: { project: Project }) {
+  const workspaces = useQuery(workspacesQuery).data ?? [];
+  // The same order as in the tree.
+  const { live, closed } = orderWorkspaces(
+    workspaces.filter((workspace) => workspace.projectId === project.id),
+    useSettings()?.workspaceOrder[project.id],
+  );
+  const chats = useProjectChats(project.id);
   return (
-    <Page title={project.name}>
+    <Page title={project.name} icon={<ProjectMark project={project} size="page" />}>
       <TopBarEnd>
-        <CodeButton checkout={{ projectId }} />
+        <CodeButton checkout={{ projectId: project.id }} />
       </TopBarEnd>
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-row">
-        <dt className="text-muted-foreground">Folder</dt>
-        <dd className="min-w-0 truncate font-mono">{project.path}</dd>
-        <dt className="text-muted-foreground">Base branch</dt>
-        <dd className="font-mono">{project.baseBranch}</dd>
-      </dl>
-      <Chats project={project} />
-      <ClosedWorkspaces projectId={projectId} />
-      <Commands project={project} />
+      <TopBarEnd corner>
+        <MoreButton project={project} />
+      </TopBarEnd>
+      <NewChatComposer
+        projectId={project.id}
+        placeholder={`Ask about ${project.name}, or say what should change`}
+      />
+      {live.length === 0 && chats.length === 0 && (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-row text-muted-foreground">
+            Nothing here yet. Write above to start a chat, or start a Workspace to change something.
+          </p>
+          <Button variant="outline" onClick={() => useNew.getState().setWorkspaceIn(project.id)}>
+            <GitPullRequestArrow />
+            New Workspace
+          </Button>
+        </div>
+      )}
+      {live.length > 0 && (
+        <PageSection title="In progress">
+          <WorkspaceRows workspaces={live} label="In progress" />
+        </PageSection>
+      )}
+      {chats.length > 0 && (
+        // Where "All chats" in the sidebar scrolls to.
+        <PageSection title="Chats" id={allChatsHash}>
+          <ChatRows chats={chats} label="Chats" />
+        </PageSection>
+      )}
+      {closed.length > 0 && (
+        // Folded: the list only grows, and nothing in it needs the person.
+        <details className="group/closed">
+          <summary className="-ml-1 flex min-h-list-row w-fit list-none items-center gap-1 rounded-lg pr-2 pl-1 text-xs font-medium text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight aria-hidden className="size-4 group-open/closed:rotate-90" />
+            Closed Workspaces
+            <span className="font-normal tabular-nums">{closed.length}</span>
+          </summary>
+          <WorkspaceRows workspaces={closed} label="Closed Workspaces" />
+        </details>
+      )}
     </Page>
   );
 }
 
-function Chats({ project }: { project: Project }) {
-  const chats = useProjectChats(project.id);
-  const label = useId();
+/** The Project's "…" at the top bar's end: about the Project itself. */
+function MoreButton({ project }: { project: Project }) {
+  const menu = useProjectMenu()(project);
   return (
-    <section aria-labelledby={label} className="flex flex-col gap-2">
-      <h2 id={label} className="text-section text-strong">
-        {/* Where "All chats" in the sidebar scrolls to. */}
-        <span id={allChatsHash}>Chats</span>
-      </h2>
-      <NewChatComposer projectId={project.id} />
-      {chats.length === 0 ? (
-        <p className="text-row text-muted-foreground">No chats yet. Write above to start one.</p>
-      ) : (
-        <div className="-mx-2">
-          <ChatRows chats={chats} label="Chats" />
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** Folded: the list only grows, and nothing in it needs the person. */
-function ClosedWorkspaces({ projectId }: { projectId: string }) {
-  const workspaces = useQuery(workspacesQuery).data ?? [];
-  const sessions = useSessions() ?? [];
-  const now = useNow();
-  const { closed } = orderWorkspaces(
-    workspaces.filter((workspace) => workspace.projectId === projectId),
-  );
-  if (closed.length === 0) return null;
-  return (
-    <details className="group/closed">
-      <summary className="flex min-h-list-row w-fit list-none items-center gap-1 rounded-lg pr-2 text-row font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          aria-hidden
-          className="size-4 text-muted-foreground group-open/closed:rotate-90"
-        />
-        Closed Workspaces
-        <span className="font-normal text-muted-foreground tabular-nums">{closed.length}</span>
-      </summary>
-      <ul aria-label="Closed Workspaces" className="-mx-2 flex flex-col">
-        {closed.map((workspace) => (
-          <li
-            key={workspace.id}
-            className="relative flex min-h-list-row items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
-          >
-            <Link
-              {...workspaceLink(workspace)}
-              className="min-w-0 flex-1 truncate text-row outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
-            >
-              {workspace.title}
-            </Link>
-            <span className="shrink-0 text-2xs text-muted-foreground">
-              {workspaceDetail(workspace, undefined, chatCount(workspace, sessions))}
-            </span>
-            <time
-              dateTime={new Date(workspace.updatedAt).toISOString()}
-              title={longAge(workspace.updatedAt, now)}
-              className="shrink-0 text-2xs text-muted-foreground tabular-nums"
-            >
-              {shortAge(workspace.updatedAt, now)}
-            </time>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-function Commands({ project }: { project: Project }) {
-  const label = useId();
-  return (
-    <section aria-labelledby={label} className="flex flex-col gap-2">
-      <h2 id={label} className="text-section text-strong">
-        Commands
-      </h2>
-      <ProjectCommandsForm key={project.id} project={project} />
-    </section>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={`More for ${project.name}`}>
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <TreeDropdownItems items={menu} />
+    </DropdownMenu>
   );
 }

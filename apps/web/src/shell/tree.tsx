@@ -1,6 +1,7 @@
-// The sidebar's tree: any kind of thing as a row, with what is under it. What
-// the rows are is `tree-nodes.tsx`'s; this draws them, marks where the person
-// is, folds, drags and hears the keyboard, the same for each.
+// A tree of the sidebar, the Projects' or the Favourites': any kind of thing as
+// a row, with what is under it. What the rows are is `tree-nodes.tsx`'s; this
+// draws them, marks where the person is, folds, drags and hears the keyboard,
+// the same for each.
 
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
@@ -9,8 +10,8 @@ import { Link, useRouter, type NavigateOptions } from "@tanstack/react-router";
 import { ChevronRight, Ellipsis, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type DragEvent, type ReactNode } from "react";
 import { copyText } from "./copy-text.ts";
+import { useFavourite } from "./favourites.ts";
 import { useSidebar } from "./sidebar-store.ts";
-import { useTrail } from "./trail.ts";
 import { onTreeKeyDown } from "./tree-keys.ts";
 import { TreeContextMenu, TreeDropdownItems, type TreeMenuItem } from "./tree-menu.tsx";
 import { useTreeStore } from "./tree-store.ts";
@@ -24,7 +25,7 @@ export interface TreeNode {
   link: NavigateOptions;
   /** The row's end: how the thing is doing, in one mark with a name. */
   mark?: ReactNode;
-  /** What "…" offers, beyond moving the row and copying its link. */
+  /** What "…" offers, beyond moving the row, Favourites and copying its link. */
   menu?: TreeMenuItem[];
   /** What "+" makes under it: one thing at once, several from a menu. */
   add?: { label: string; items: TreeMenuItem[] };
@@ -46,12 +47,21 @@ export interface TreeNode {
 /** A drag inside the tree carries this type, so no other drop target takes it. */
 export const loomTreeType = "application/x-loom-tree";
 
-export function Tree({ nodes }: { nodes: TreeNode[] }) {
+export function Tree({
+  label,
+  nodes,
+  trail,
+}: {
+  /** What it is called; the store keeps each tree's Tab stop by it. */
+  label: "Projects" | "Favourites";
+  nodes: TreeNode[];
+  /** The way to the place that shows, as far as this tree marks a row for it. */
+  trail: readonly string[];
+}) {
   const list = useRef<HTMLUListElement>(null);
-  const trail = useTrail();
   const unfolded = useSidebar((state) => state.unfolded);
   const setUnfolded = useSidebar((state) => state.setUnfolded);
-  const current = useTreeStore((state) => state.current);
+  const current = useTreeStore((state) => state.current[label]);
   const isUnfolded = (node: TreeNode) => unfolded[node.key] ?? node.unfoldedAtFirst ?? false;
 
   // Going to a place shows its row: what it is under unfolds.
@@ -68,20 +78,25 @@ export function Tree({ nodes }: { nodes: TreeNode[] }) {
   const held = shown.some((node) => node.key === current) ? current : null;
   const stop = held ?? marked ?? shown[0]?.key ?? null;
 
-  // A place reached some other way (the palette, a link) brings its row into view.
+  // A place reached some other way (the palette, a link) brings its row into view;
+  // one opened from the other tree leaves the row that was pressed where it is.
   useLayoutEffect(() => {
     if (!marked) return;
-    useTreeStore.getState().setCurrent(marked);
+    useTreeStore.getState().setCurrent(label, marked);
+    const pressed = document.activeElement?.closest("[data-tree]");
+    if (pressed && pressed !== list.current) return;
     list.current
       ?.querySelector(`[data-tree-item="${CSS.escape(marked)}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [marked]);
+  }, [label, marked]);
 
   return (
     <ul
       ref={list}
-      aria-label="Projects"
-      className="flex flex-col gap-1.5"
+      data-tree={label}
+      aria-label={label}
+      // A Project stands apart from the next with all that is under it.
+      className={cn("flex flex-col", label === "Projects" ? "gap-1.5" : "gap-px")}
       onKeyDown={(event) =>
         onTreeKeyDown(event, {
           setUnfolded: (key, to) => setUnfolded([key], to),
@@ -93,7 +108,7 @@ export function Tree({ nodes }: { nodes: TreeNode[] }) {
       }
       onFocus={(event) => {
         const key = (event.target as HTMLElement).dataset["treeItem"];
-        if (key) useTreeStore.getState().setCurrent(key);
+        if (key) useTreeStore.getState().setCurrent(label, key);
       }}
     >
       {nodes.map((node) => (
@@ -134,6 +149,7 @@ function Row({ node, ...tree }: RowProps) {
   const router = useRouter();
   const setUnfolded = useSidebar((state) => state.setUnfolded);
   const drag = useRowDrag(node);
+  const favourite = useFavourite(key);
   const holds = children !== undefined && children.length > 0;
   const unfolded = holds && tree.isUnfolded(node);
   const listId = `under-${key}`;
@@ -155,11 +171,20 @@ function Row({ node, ...tree }: RowProps) {
           },
         ]
       : []),
+    ...(favourite
+      ? [
+          {
+            label: favourite.is ? "Remove from favourites" : "Add to favourites",
+            run: favourite.toggle,
+            separated: true,
+          },
+        ]
+      : []),
     {
       label: "Copy link",
       run: () =>
         copyText(new URL(router.buildLocation(node.link).href, location.origin).href, "Link"),
-      separated: true,
+      separated: !favourite,
     },
     ...(node.menu ?? []),
   ];

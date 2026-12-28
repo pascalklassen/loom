@@ -1,5 +1,5 @@
-// What the sidebar's tree knows only while it is used: the drag under way, and
-// the row that holds its one Tab stop.
+// What the sidebar's trees know only while it is used: the drag under way, and
+// the row that holds each one's Tab stop.
 
 import { create } from "zustand";
 
@@ -20,9 +20,9 @@ interface TreeState {
   dropAt: TreeDropAt | null;
   setDrag: (dragging: TreeDrag | null) => void;
   setDropAt: (dropAt: TreeDropAt | null) => void;
-  /** The key of the row Tab lands on. */
-  current: string | null;
-  setCurrent: (key: string) => void;
+  /** The key of the row Tab lands on, by the tree's label. */
+  current: Readonly<Record<string, string>>;
+  setCurrent: (tree: string, key: string) => void;
 }
 
 export const useTreeStore = create<TreeState>()((set) => ({
@@ -30,6 +30,6 @@ export const useTreeStore = create<TreeState>()((set) => ({
   dropAt: null,
   setDrag: (dragging) => set({ dragging, dropAt: null }),
   setDropAt: (dropAt) => set({ dropAt }),
-  current: null,
-  setCurrent: (current) => set({ current }),
+  current: {},
+  setCurrent: (tree, key) => set((state) => ({ current: { ...state.current, [tree]: key } })),
 }));

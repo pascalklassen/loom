@@ -18,6 +18,7 @@ import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsProjectIdRouteRouteImport } from './routes/projects/$projectId/route'
 import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
 import { Route as ProjectsProjectIdCodeRouteImport } from './routes/projects/$projectId/code'
+import { Route as ProjectsProjectIdSettingsRouteImport } from './routes/projects/$projectId/settings'
 import { Route as ProjectsProjectIdChatsChatIdRouteImport } from './routes/projects/$projectId/chats/$chatId'
 import { Route as ProjectsProjectIdChatsNewRouteImport } from './routes/projects/$projectId/chats/new'
 import { Route as ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteImport } from './routes/projects/$projectId/workspaces/$workspaceId/route'
@@ -74,6 +75,12 @@ const ProjectsProjectIdCodeRoute = ProjectsProjectIdCodeRouteImport.update({
   path: '/code',
   getParentRoute: () => ProjectsProjectIdRouteRoute,
 } as any)
+const ProjectsProjectIdSettingsRoute =
+  ProjectsProjectIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => ProjectsProjectIdRouteRoute,
+  } as any)
 const ProjectsProjectIdChatsChatIdRoute =
   ProjectsProjectIdChatsChatIdRouteImport.update({
     id: '/chats/$chatId',
@@ -144,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
+  '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/workspaces/$workspaceId': typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
@@ -164,6 +172,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
+  '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
   '/projects/$projectId': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
   '/projects/$projectId/chats/new': typeof ProjectsProjectIdChatsNewRoute
@@ -185,6 +194,7 @@ export interface FileRoutesById {
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
+  '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
   '/projects/$projectId/': typeof ProjectsProjectIdIndexRoute
   '/projects/$projectId/workspaces/$workspaceId': typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren
   '/projects/$projectId/chats/$chatId': typeof ProjectsProjectIdChatsChatIdRoute
@@ -208,6 +218,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/projects/'
     | '/projects/$projectId/code'
+    | '/projects/$projectId/settings'
     | '/projects/$projectId/'
     | '/projects/$projectId/workspaces/$workspaceId'
     | '/projects/$projectId/chats/$chatId'
@@ -228,6 +239,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/projects'
     | '/projects/$projectId/code'
+    | '/projects/$projectId/settings'
     | '/projects/$projectId'
     | '/projects/$projectId/chats/$chatId'
     | '/projects/$projectId/chats/new'
@@ -248,6 +260,7 @@ export interface FileRouteTypes {
     | '/projects/$projectId'
     | '/projects/'
     | '/projects/$projectId/code'
+    | '/projects/$projectId/settings'
     | '/projects/$projectId/'
     | '/projects/$projectId/workspaces/$workspaceId'
     | '/projects/$projectId/chats/$chatId'
@@ -334,6 +347,13 @@ declare module '@tanstack/react-router' {
       path: '/code'
       fullPath: '/projects/$projectId/code'
       preLoaderRoute: typeof ProjectsProjectIdCodeRouteImport
+      parentRoute: typeof ProjectsProjectIdRouteRoute
+    }
+    '/projects/$projectId/settings': {
+      id: '/projects/$projectId/settings'
+      path: '/settings'
+      fullPath: '/projects/$projectId/settings'
+      preLoaderRoute: typeof ProjectsProjectIdSettingsRouteImport
       parentRoute: typeof ProjectsProjectIdRouteRoute
     }
     '/projects/$projectId/chats/$chatId': {
@@ -438,6 +458,7 @@ const ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren =
 
 interface ProjectsProjectIdRouteRouteChildren {
   ProjectsProjectIdCodeRoute: typeof ProjectsProjectIdCodeRoute
+  ProjectsProjectIdSettingsRoute: typeof ProjectsProjectIdSettingsRoute
   ProjectsProjectIdIndexRoute: typeof ProjectsProjectIdIndexRoute
   ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute: typeof ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren
   ProjectsProjectIdChatsChatIdRoute: typeof ProjectsProjectIdChatsChatIdRoute
@@ -449,6 +470,7 @@ interface ProjectsProjectIdRouteRouteChildren {
 const ProjectsProjectIdRouteRouteChildren: ProjectsProjectIdRouteRouteChildren =
   {
     ProjectsProjectIdCodeRoute: ProjectsProjectIdCodeRoute,
+    ProjectsProjectIdSettingsRoute: ProjectsProjectIdSettingsRoute,
     ProjectsProjectIdIndexRoute: ProjectsProjectIdIndexRoute,
     ProjectsProjectIdWorkspacesWorkspaceIdRouteRoute:
       ProjectsProjectIdWorkspacesWorkspaceIdRouteRouteWithChildren,

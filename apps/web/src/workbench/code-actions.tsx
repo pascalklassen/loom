@@ -25,20 +25,22 @@ export function CodeActions({
   const params = tab ? tabParams(tab) : undefined;
   const path = params && editsFile(params.kind) ? params.path : undefined;
   return (
-    <TopBarEnd>
-      {params?.path && !place.workspaceId && (
-        <span
-          title="Files are edited in a Workspace"
-          className="inline-flex h-5.5 items-center rounded-md bg-muted px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground"
-        >
-          Read only
-        </span>
-      )}
-      {place.workspaceId && path && (
-        <SaveButton key={path} workspaceId={place.workspaceId} path={path} />
-      )}
-      {children}
-    </TopBarEnd>
+    <>
+      <TopBarEnd>
+        {params?.path && !place.workspaceId && (
+          <span
+            title="Files are edited in a Workspace"
+            className="inline-flex h-5.5 items-center rounded-md bg-muted px-2 text-2xs font-medium whitespace-nowrap text-muted-foreground"
+          >
+            Read only
+          </span>
+        )}
+        {place.workspaceId && path && (
+          <SaveButton key={path} workspaceId={place.workspaceId} path={path} />
+        )}
+      </TopBarEnd>
+      <TopBarEnd corner>{children}</TopBarEnd>
+    </>
   );
 }
 

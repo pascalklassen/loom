@@ -1,30 +1,56 @@
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { orpc } from "../rpc/client.ts";
 
-// A Project's page, in the frame: the sidebar has its open Workspaces and its
-// newest Chats, the page all its Chats and what is closed.
+// A Project's page, in the frame.
 
 const meta = preview.meta({
   parameters: { layout: "fullscreen" },
   beforeEach: seeded(seedSidebar),
 });
 
-/** Every Chat of the Project with its state, under the composer that starts another. */
-export const WithChats = meta.story({
+type Canvas = ReturnType<typeof within>;
+const names = (main: Canvas, list: string) =>
+  within(main.getByRole("list", { name: list }))
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+
+/** A busy one: its open Workspaces with how each is doing, and every one of its Chats. */
+export const Busy = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas }) => {
     const main = within(await canvas.findByRole("main"));
-    const list = within(await main.findByRole("list", { name: "Chats" }));
-    await expect(list.getAllByRole("link").map((link) => link.textContent)).toEqual(
-      chats.map((chat) => chat.title),
-    );
-    await expect(list.getAllByRole("listitem")[0]).toHaveTextContent("Needs you");
+    await expect(
+      await main.findByRole("heading", { name: "loom-reimagined", level: 1 }),
+    ).toBeVisible();
     await expect(main.getByRole("form", { name: "Start a Chat" })).toBeVisible();
-    await expect(main.getByRole("form", { name: "Commands" })).toBeVisible();
-    // Its files are one press away.
-    await expect(canvas.getByRole("banner")).toHaveTextContent("Code");
+    // In the tree's order.
+    await expect(names(main, "In progress")).toEqual([
+      "Add a Linux build",
+      "Rewrite the README",
+      "Make the app fit a phone",
+      "Rename the Chat page",
+      "Make the checkout faster when the repository holds thousands of files",
+      "Split the server entry",
+    ]);
+    const rows = within(main.getByRole("list", { name: "In progress" })).getAllByRole("listitem");
+    for (const [at, words] of [
+      [0, "Running setup"],
+      [1, "Needs you"],
+      [2, "Working"],
+      [3, "Ready to land"],
+      [5, "Setup failed"],
+    ] as const) {
+      await expect(rows[at]).toHaveTextContent(words);
+    }
+    await expect(names(main, "Chats")).toEqual(chats.map((chat) => chat.title));
+    // Its settings have a place of their own; its files are one press away.
+    await expect(main.queryByRole("textbox", { name: "Setup command" })).toBeNull();
+    await expect(
+      within(canvas.getByRole("banner")).getByRole("link", { name: "Code" }),
+    ).toBeVisible();
   },
 });
 
@@ -33,25 +59,59 @@ export const ClosedWorkspaces = meta.story({
   ...appAt("/projects/loom"),
   play: async ({ canvas, userEvent }) => {
     const main = within(await canvas.findByRole("main"));
-    await userEvent.click(await main.findByText("Closed Workspaces"));
-    const list = within(main.getByRole("list", { name: "Closed Workspaces" }));
-    await expect(list.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    const group = await main.findByText("Closed Workspaces");
+    await expect(main.getByText("Try a new palette")).not.toBeVisible();
+    await userEvent.click(group);
+    await expect(names(main, "Closed Workspaces")).toEqual([
       "Fix the flaky test",
       "Try a new palette",
       "Bump Electron",
     ]);
-    await expect(list.getByText(/Landed through PR/)).toBeVisible();
+    await expect(main.getByText(/Landed through PR/)).toBeVisible();
   },
 });
 
-/** A Project without a Chat: the composer starts the first. */
-export const WithoutChats = meta.story({
+/** A new one: the message box, and the way to a first Workspace. */
+export const New = meta.story({
   ...appAt("/projects/dotfiles"),
-  play: async ({ canvas }) => {
+  // What New Workspace asks the server for as it opens.
+  beforeEach: seeded((queryClient) => {
+    const projectId = "dotfiles";
+    queryClient.setQueryData(orpc.workspace.baseBranches.queryKey({ input: { projectId } }), {
+      default: "main",
+      branches: [{ name: "main", remote: true }],
+      prefix: null,
+    });
+    queryClient.setQueryData(
+      orpc.workspace.createFrom.queryKey({ input: { projectId, query: "", among: "all" } }),
+      { items: [], branches: [], elsewhere: null, githubError: null },
+    );
+  }),
+  play: async ({ canvas, userEvent }) => {
     const main = within(await canvas.findByRole("main"));
-    await expect(await main.findByText(/No chats yet/)).toBeVisible();
-    await expect(main.queryByRole("list", { name: "Chats" })).toBeNull();
+    await expect(await main.findByText(/^Nothing here yet/)).toBeVisible();
+    await expect(main.queryByRole("list")).toBeNull();
     await expect(main.getByRole("form", { name: "Start a Chat" })).toBeVisible();
+    const start = main.getByRole("button", { name: "New Workspace" });
+    await userEvent.click(start);
+    const dialog = await within(document.body).findByRole("dialog", { name: "New Workspace" });
+    await expect(dialog).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  },
+});
+
+/** The Project's "…" over its page: its settings, and taking it out of Loom. */
+export const ItsMenu = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, userEvent }) => {
+    const bar = within(await canvas.findByRole("banner"));
+    await userEvent.click(await bar.findByRole("button", { name: "More for loom-reimagined" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Project settings",
+      "Remove from Loom",
+    ]);
   },
 });
 
@@ -59,7 +119,9 @@ export const WithoutChats = meta.story({
 export const OnAPhone = meta.story({
   ...appAt("/projects/loom"),
   globals: { viewport: { value: "phone" } },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(await canvas.findByRole("list", { name: "Chats" })).toBeVisible();
+    const page = canvasElement.ownerDocument.documentElement;
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
   },
 });

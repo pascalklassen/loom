@@ -175,7 +175,7 @@ export const chats: Session[] = [
     id: `5e000000-0000-4000-8000-0000000000c${index}`,
     title,
   })),
-];
+].map((chat, index) => ({ ...chat, updatedAt: now - (12 + index * 95) * minute }));
 
 /** Three Projects with all of it. Returns the cleanup, which `seeded` hands on. */
 export function seedSidebar(queryClient: QueryClient): () => void {

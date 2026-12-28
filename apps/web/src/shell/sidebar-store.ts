@@ -65,6 +65,8 @@ export function focusSidebar(): void {
   else setDrawer(true);
   // Once it is on the page.
   requestAnimationFrame(() =>
-    document.querySelector<HTMLElement>('[data-tree-item][tabindex="0"]')?.focus(),
+    document
+      .querySelector<HTMLElement>('[data-tree="Projects"] [data-tree-item][tabindex="0"]')
+      ?.focus(),
   );
 }

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Session } from "@loom/contract";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { inTheMorning } from "../../.storybook/clock.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
 import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
@@ -14,8 +15,9 @@ import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { useConnection } from "../rpc/connection.ts";
 import { routeTree } from "../routeTree.gen.ts";
-import { lastPlaceKey } from "./last-place.ts";
+import { useRecent } from "./recent-things.ts";
 import { useSidebar } from "./sidebar-store.ts";
+import { step } from "./trail.ts";
 
 // The frame at an address (`appAt`): the sidebar, the top bar and one page.
 // Loom's own router can't be nested, since the framework mocks
@@ -41,7 +43,8 @@ export const GoingThroughPages = meta.story({
   play: async ({ canvas, userEvent }) => {
     await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
-    await userEvent.click(canvas.getByRole("link", { name: "Rename the Chat page" }));
+    const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
+    await userEvent.click(nav.getByRole("link", { name: "Rename the Chat page" }));
     await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
     // The page before has gone, and the way back up is in the bar.
     await expect(canvas.queryByRole("heading", { name: "loom-reimagined" })).toBeNull();
@@ -304,22 +307,33 @@ export const TheSettingsPage = meta.story({
   },
 });
 
-/** Loom opens where the person was last on this device. */
-export const OpeningWhereThePersonWas = meta.story({
+/** Loom opens on Home, whatever showed last; what was opened there is on a card. */
+export const OpeningOnHome = meta.story({
   ...appAt("/"),
-  beforeEach: () => localStorage.setItem(lastPlaceKey, `/projects/loom/workspaces/${ids.idle}`),
-  play: async ({ canvas }) => {
-    await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
+  beforeEach: [
+    inTheMorning,
+    () => {
+      useRecent.setState({ keys: [step.workspace(ids.idle), step.project("sold")] });
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    await expect(await heading(canvas, "Good morning")).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
-  },
-});
-
-/** Where the person was has gone: their first Project instead. */
-export const ThePlaceHasGone = meta.story({
-  ...appAt("/"),
-  beforeEach: () => localStorage.setItem(lastPlaceKey, "/projects/sold/workspaces/gone"),
-  play: async ({ canvas }) => {
-    await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+    await expect(await crumbs(canvas)).toHaveTextContent("Home");
+    const recent = within(canvas.getByRole("list", { name: "Recent" }));
+    // The Project that was removed since isn't.
+    await expect(recent.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Rename the Chat page",
+    ]);
+    // What opens next is the first card.
+    await userEvent.click(canvas.getByRole("link", { name: "loom-docs" }));
+    await expect(await heading(canvas, "loom-docs")).toBeVisible();
+    await userEvent.click(canvas.getByRole("link", { name: "Home" }));
+    await expect(
+      within(await canvas.findByRole("list", { name: "Recent" }))
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["loom-docs", "Rename the Chat page"]);
   },
 });
 
@@ -430,8 +444,11 @@ export const AnOldNotification = meta.story(
 /** The Needs-you page's, where the installed app starts. */
 export const TheOldNeedsYouLink = meta.story(oldAddress("/needs-you", "Inbox"));
 
-/** The Projects page's, once Loom's home: where Loom opens now. */
-export const TheOldProjectsPage = meta.story(oldAddress("/projects", "loom-reimagined"));
+/** The Projects page's, where Loom once opened: Home. */
+export const TheOldProjectsPage = meta.story({
+  ...oldAddress("/projects", "Good morning"),
+  beforeEach: inTheMorning,
+});
 
 /** Doctor's, once a page: its section in Settings, scrolled to. */
 export const TheOldDoctorPage = meta.story({
@@ -453,7 +470,7 @@ export const NotFound = meta.story({
   play: async ({ canvas }) => {
     await expect(await heading(canvas, "Nothing here")).toBeVisible();
     await expect(canvas.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
-    await expect(canvas.getByRole("link", { name: "Go to where you were" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Go to Home" })).toBeVisible();
   },
 });
 

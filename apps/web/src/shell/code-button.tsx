@@ -9,7 +9,8 @@ export function CodeButton({ checkout }: { checkout: Checkout }) {
     <Button variant="ghost" size="sm" asChild>
       <Link {...codeLink(checkout)}>
         <SquareTerminal />
-        Code
+        {/* A phone's top bar needs the room for where the person is. */}
+        <span className="max-md:sr-only">Code</span>
       </Link>
     </Button>
   );

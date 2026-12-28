@@ -1,9 +1,14 @@
 import type { Session, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
-import { sampleSessions, sampleWaitingChat, sampleWorkspaceId } from "../chats/chat-samples.ts";
+import {
+  chatsInStates,
+  sampleSessions,
+  sampleWaitingChat,
+  sampleWorkspaceId,
+} from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { InboxPage } from "./inbox-page.tsx";
@@ -70,15 +75,31 @@ export const Empty = meta.story({
   },
 });
 
+const minute = 60_000;
+const now = Date.now();
+/** Three wait, the question for the shortest time, in the order the server happens to send them. */
+const three: Session[] = [
+  { ...chat, updatedAt: now - 40 * minute },
+  { ...sampleWaitingChat, updatedAt: now - 2 * minute },
+  { ...chatsInStates.command.session, updatedAt: now - 9 * minute },
+  ...sampleSessions.slice(1),
+];
+const titles = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("article")
+    .map((each) => each.getAttribute("aria-label"));
+const newestFirst = [sampleWaitingChat.title, chatsInStates.command.session.title, chat.title];
+
 /**
- * Two Sessions wait, across places: a Workspace's chat with a question and
- * a Project's Chat with an approval. Each is answered on the spot, or opened; the working and idle ones aren't listed.
+ * Three Sessions wait, across places, the newest first: a Workspace's chat with
+ * a question, a Project's Chat with a command to run, and one with an edit.
+ * Each is answered on the spot, or opened; the working and idle ones aren't listed.
  */
-export const Full = meta.story({
-  ...inbox([sampleWaitingChat, ...sampleSessions]),
+export const ThreeThings = meta.story({
+  ...inbox(three),
   play: async ({ canvas }) => {
     const list = canvas.getByRole("list", { name: "Waiting for you" });
-    await expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    await expect(titles(list)).toEqual(newestFirst);
 
     const question = within(list).getByRole("article", { name: sampleWaitingChat.title });
     const link = within(question).getByRole("link");
@@ -102,6 +123,27 @@ export const Full = meta.story({
       await within(approval).findByRole("region", { name: `Approval for ${chat.title}` }),
     ).toBeVisible();
     await expect(within(approval).getAllByRole("button", { name: "Allow" })[0]).toBeEnabled();
+  },
+});
+
+/** One answered stays where it is for a moment, so nothing moves under the person's thumb. */
+export const OneAnswered = meta.story({
+  ...inbox(three),
+  play: async ({ canvas, loaded }) => {
+    const list = canvas.getByRole("list", { name: "Waiting for you" });
+    const answered = chatsInStates.command.session;
+    await within(list).findByRole("region", { name: `Approval for ${answered.title}` });
+    (loaded.queryClient as QueryClient).setQueryData<Session[]>(sessionsQuery.queryKey, (all) =>
+      all?.map((each) =>
+        each.id === answered.id ? { ...each, state: "working", updatedAt: now } : each,
+      ),
+    );
+    await waitFor(() =>
+      expect(within(list).getByRole("article", { name: answered.title })).toHaveTextContent(
+        "Working",
+      ),
+    );
+    await expect(titles(list)).toEqual(newestFirst);
   },
 });
 

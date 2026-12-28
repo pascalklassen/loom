@@ -72,7 +72,9 @@ test("a message is answered, the Chat is in the sidebar, and an edit shows its d
   const diff = '[data-code-surface="edit-diff"]';
   await expect(approval.locator(diff)).toContainText("Hello, Loom");
   // The edit's own line in the Transcript folds open to it too.
-  await transcript(window).getByRole("button", { name: /edit README\.md/ }).click();
+  await transcript(window)
+    .getByRole("button", { name: /edit README\.md/ })
+    .click();
   await expect(transcript(window).locator(diff)).toContainText("Hello, Loom");
 
   await window.getByRole("button", { name: "Stop" }).click();

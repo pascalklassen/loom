@@ -1,7 +1,7 @@
 // Claude's Create: new Pages, with their text.
 
-import { pagesAtOnce } from "@loom/contract";
-import type { PageDoc } from "@loom/pages";
+import { pagesAtOnce, type ToolPageChange } from "@loom/contract";
+import { pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, type AgentTool } from "../agents/agent-tool.ts";
@@ -47,16 +47,21 @@ export function createTool(tools: SessionTools): AgentTool {
   });
 }
 
+type Created = Extract<ToolPageChange, { type: "created" }>;
+
 /** How much of a new Page the chat keeps to show, in letters; the Page has all of it. */
 const shownAtMost = 4000;
 
 /** What a Page says, as far as the chat shows it. */
-function startOf(doc: Node): { text: PageDoc; cut: boolean } {
+function startOf(doc: Node): Pick<Created, "text" | "format" | "cut"> {
   let size = 0;
   const shown = doc.children.filter((block) => (size += block.nodeSize) <= shownAtMost);
-  const cut = shown.length < doc.childCount;
-  // A first block that is too long by itself shows as the start of its words.
+  // Of a first block that is too long by itself, the start of its words.
   const start = doc.textBetween(0, Math.min(shownAtMost, doc.content.size), "\n");
-  const text = shown.length > 0 ? docOf(shown) : docOf(readMarkdown(start));
-  return { text: text.toJSON() as PageDoc, cut };
+  const text = shown.length > 0 ? shown : readMarkdown(start);
+  return {
+    text: text.map((block) => block.toJSON() as PageDoc),
+    format: pageFormat,
+    cut: shown.length < doc.childCount,
+  };
 }

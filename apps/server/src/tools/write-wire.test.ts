@@ -250,12 +250,12 @@ test("one call changes up to 50 Pages, all of them or none", async () => {
     ["edit", { edits: [...sow, sow[0]] }],
     ["create", { pages: Array.from({ length: 51 }, () => ({ title: "Too many" })) }],
   ] as const) {
-    const why = await refused(chat, tool, input);
-    if (tool === "edit" && input.edits.length === 50) {
-      expect(why).toContain(`Nothing was changed, in no Page. ${link(plots[49]!)}: `);
-    }
+    await refused(chat, tool, input);
     expect(await mine()).toEqual(before);
   }
+  expect(await refused(chat, "edit", { edits: sow })).toContain(
+    `Nothing was changed, in no Page. ${link(plots[49]!)}: `,
+  );
   sow[49]!.passages[0]!.old = "Beans";
   expect((await did(chat, "edit", { edits: sow })).pages).toHaveLength(50);
   await says(await open(plots[49]!.id), "Peas");

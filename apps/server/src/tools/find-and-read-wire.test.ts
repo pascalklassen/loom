@@ -260,6 +260,14 @@ test("what a Page says is marked as content, and can't end the mark", async () =
   }
 });
 
+/** Every Page there is. */
+async function everyPage(): Promise<Page[]> {
+  for await (const { type, data } of await loom.client.page.list()) {
+    if (type === "snapshot") return data;
+  }
+  throw new Error("The stream ended");
+}
+
 describe("a Session sees nothing of another Project", () => {
   let mine: Page;
   let chat: AgentChat;
@@ -400,11 +408,6 @@ describe("a Session sees nothing of another Project", () => {
     Object.values(hidden)
       .flatMap(ways)
       .filter((address) => pageIdFrom(address) !== mine.id);
-  const all = async () => {
-    for await (const { type, data } of await loom.client.page.list()) {
-      if (type === "snapshot") return data;
-    }
-  };
 
   test.each(
     Object.entries(attempts).flatMap(([tool, by]) =>
@@ -413,14 +416,14 @@ describe("a Session sees nothing of another Project", () => {
   )(
     "by %s's “%s”",
     async (tool, _argument, tries) => {
-      const before = await all();
+      const before = await everyPage();
       for (const input of tries()) {
         const answered = await chat.calls(tool, input);
         const said = JSON.stringify(answered);
         expect(`${JSON.stringify(input)}: ${secret.exec(said)?.[0]}`).toMatch(/: undefined$/);
         for (const { id } of answered.pages ?? []) expect(id).toBe(mine.id);
       }
-      expect(await all()).toEqual(before);
+      expect(await everyPage()).toEqual(before);
     },
     60_000,
   );

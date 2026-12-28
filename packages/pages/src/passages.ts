@@ -136,9 +136,10 @@ function replaced(doc: Node, run: Run, words: string, instead: string): Replaced
 /** Two runs of blocks without those at either end that stayed the same; of a list, its changed items. */
 function changedPart(before: readonly Node[], came: readonly Node[]): ReplacedPassage["shown"] {
   const [went, now] = without(before, came, 0);
-  const json = (nodes: readonly Node[]) => nodes.map((node) => node.toJSON() as PageDoc);
-  return { before: json(went), came: json(now) };
+  return { before: asJson(went), came: asJson(now) };
 }
+
+const asJson = (nodes: readonly Node[]) => nodes.map((node) => node.toJSON() as PageDoc);
 
 /** `atLeast` as many are left on both sides: a list can't be without items. */
 function without(

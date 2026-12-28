@@ -3,6 +3,7 @@
 // and the agent reads again.
 
 import { pagesAtOnce, type LoomToolInput, type Page, type ToolPageChange } from "@loom/contract";
+import { pageFormat } from "@loom/pages";
 import { addAtEnd, PassageError, replacePassage, type NotReplaced } from "@loom/pages/passages";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -59,7 +60,7 @@ function edit(
   if (given === undefined && givenIcon === undefined && passages.length === 0) {
     throw new ToolRefusal("Say what to change: `passages`, `title` or `icon`.");
   }
-  const change: Edited = { type: "edited", passages: [] };
+  const change: Edited = { type: "edited", passages: [], format: pageFormat };
   let { title, text } = knows;
   if (given !== undefined) {
     if (page.title !== title) {

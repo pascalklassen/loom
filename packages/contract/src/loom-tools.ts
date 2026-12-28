@@ -121,14 +121,18 @@ const blocks = z.looseObject({ type: z.string() });
 /** A title or an icon, as it was and as it is. */
 const changed = <Value extends z.ZodType>(value: Value) => z.object({ from: value, to: value });
 
-/** What one call did to a Page, as the chat shows it: kept with the chat, whatever becomes of the Page. */
+/**
+ * What one call did to a Page, as the chat shows it: kept with the chat, whatever
+ * becomes of the Page, and so with the format its blocks are in.
+ */
 export const toolPageChange = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("created"),
     /** Where, in words: "Loom › Ideas". */
     in: z.string(),
     /** What it says, from the start; `cut` when it goes on. */
-    text: blocks,
+    text: z.array(blocks),
+    format: z.int().positive(),
     cut: z.boolean(),
   }),
   z.object({
@@ -137,6 +141,7 @@ export const toolPageChange = z.discriminatedUnion("type", [
     icon: changed(z.string().nullable()).optional(),
     /** The blocks each passage is in, before and after. */
     passages: z.array(z.object({ before: z.array(blocks), after: z.array(blocks) })),
+    format: z.int().positive(),
   }),
   z.object({ type: z.literal("moved"), ...changed(z.string()).shape }),
   /** With everything inside it: `along` Pages. */

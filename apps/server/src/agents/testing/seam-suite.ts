@@ -4,7 +4,7 @@
 // adapter over the stand-in CLI.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -94,6 +94,38 @@ function optionFor(point: WaitingPoint, intent: ApprovalIntent): string {
 function finalTexts(log: EventLog): string[] {
   return log.all("text").map((event) => event.text);
 }
+
+/** Sends a message whose turn asks for approval, and answers it. */
+const answerApproval = async (
+  { session, log }: { session: AgentSession; log: EventLog },
+  message: string,
+  intent: ApprovalIntent,
+) => {
+  const mark = log.events.length;
+  await session.send(message);
+  const { waitingPoint } = await log.until("waiting", () => true, mark);
+  const optionId = optionFor(waitingPoint, intent);
+  await session.answer(waitingPoint.id, { kind: "option", optionId });
+  await log.until("turn-ended", () => true, mark);
+};
+
+/** Whether a message's turn asked before its tool ran, or was refused. */
+const plays = async (
+  { session, log }: { session: AgentSession; log: EventLog },
+  message: string,
+) => {
+  const mark = log.events.length;
+  await session.send(message);
+  const next = await Promise.race([
+    log.until("waiting", () => true, mark).then(() => "asks" as const),
+    log
+      .until("tool-result", () => true, mark)
+      .then((result) => (result.isError ? ("refused" as const) : ("runs" as const))),
+  ]);
+  if (next === "asks") await session.stop();
+  await log.until("turn-ended", () => true, mark);
+  return next;
+};
 
 export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): void {
   describe(`the agent seam: ${label}`, () => {
@@ -338,6 +370,37 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(second.session.handle.nativeId).toBe(first.session.handle.nativeId);
       await second.session.send("again");
       expect((await second.log.until("turn-ended")).verdict).toBe("success");
+    });
+
+    describe.each([
+      ["a tool of an MCP server", "mcp"],
+      ["a shell command", "shell node build.mjs"],
+      ["a file edit", "approve"],
+    ])("for this Session: %s", (_, message) => {
+      test("allowing holds until the Session ends, resumed or not, and writes no settings", async () => {
+        const first = await open();
+        await answerApproval(first, message, "allow_always");
+        expect(await plays(first, message)).toBe("runs");
+        await first.session.close();
+
+        const resumed = await open("ask", first.session.handle);
+        expect(await plays(resumed, message)).toBe("runs");
+
+        expect(await plays(await open(), message)).toBe("asks");
+        expect(existsSync(join(cwd, ".claude"))).toBe(false);
+      });
+
+      test("denying holds until the Session ends, resumed or not", async () => {
+        const first = await open();
+        await answerApproval(first, message, "reject_always");
+        expect(await plays(first, message)).toBe("refused");
+        await first.session.close();
+
+        const resumed = await open("ask", first.session.handle);
+        expect(await plays(resumed, message)).toBe("refused");
+
+        expect(await plays(await open(), message)).toBe("asks");
+      });
     });
 
     test("a one-shot call answers its prompt's text", async () => {

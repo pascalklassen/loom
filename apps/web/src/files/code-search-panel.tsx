@@ -16,7 +16,7 @@ import { showLine } from "../code/line-to-show.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { Note } from "../shell/note.tsx";
-import { spinnerAfterMs, useAfter } from "../use-after.ts";
+import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
 import { useSettled } from "../use-settled.ts";
 import { fileTabOf } from "../workbench/panel-kinds.ts";
 import { useWorkbenchPlace } from "../workbench/place.ts";
@@ -47,16 +47,24 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
   const key = checkoutKey(checkout);
   const { text, matchCapitals, wholeWords } = useCodeSearch(key);
   const change = useCodeSearches((state) => state.change);
-  const settled = useSettled(text, 200);
+  const settled = useSettled(text, text === "" ? 0 : 200);
   const search = useQuery({
     ...orpc.files.search.queryOptions({
       input: { checkout, text: settled, matchCapitals, wholeWords },
     }),
     enabled: settled !== "",
+    // The lines stay while the next search runs, so the list doesn't flicker;
+    // an emptied field starts again from none.
     placeholderData: keepPreviousData,
+    initialData: settled === "" ? noLines : undefined,
   });
   const waiting = text !== "" && (search.isFetching || settled !== text);
   const spinner = useAfter(waiting, spinnerAfterMs);
+  const words = useAfter(waiting, stageWordsAfterMs);
+  // What answers the text, not one before it.
+  const answer = settled === text && !search.isPlaceholderData ? search.data : undefined;
+  const failed = search.isError && !waiting;
+  const listed = text !== "" && !failed && search.data?.files.length ? search.data : undefined;
   const field = useRef<HTMLInputElement>(null);
   const asked = useCodeSearches((state) => state.fieldAsked);
   useEffect(() => {
@@ -105,39 +113,43 @@ function CheckoutSearch({ checkout }: { checkout: CheckoutRef }) {
           </Button>
         </div>
       </div>
-      {text === "" ? (
-        <Note>Finds text in every file, new ones too, but not in those git ignores.</Note>
-      ) : search.isError && !waiting ? (
-        <Note>The files couldn't be searched. {search.error.message}</Note>
-      ) : search.data ? (
-        <Results checkout={checkout} found={search.data} />
-      ) : (
-        <Note busy>{spinner ? "Searching…" : ""}</Note>
-      )}
-    </>
-  );
-}
-
-function Results({ checkout, found }: { checkout: CheckoutRef; found: FoundInCode }) {
-  const lines = found.files.reduce((sum, file) => sum + file.lines.length, 0);
-  return (
-    <>
-      <p role="status" className="shrink-0 px-4 pb-2 text-2xs text-muted-foreground">
-        {found.stopped
-          ? `Stopped after ${counted(lines, "line")}. Type more to find fewer.`
-          : lines === 0
-            ? "Nothing found."
-            : `${counted(lines, "line")} in ${counted(found.files.length, "file")}`}
+      <p
+        role="status"
+        aria-busy={(!answer && !failed) || undefined}
+        className="mb-2 grid min-h-lh shrink-0 px-4 text-2xs text-muted-foreground"
+      >
+        {text === "" ? (
+          "Finds text in every file, new ones too, but not in those git ignores."
+        ) : failed ? (
+          `The files couldn't be searched. ${search.error.message}`
+        ) : answer ? (
+          summary(answer)
+        ) : (
+          <>
+            {/* No longer true, so not shown; its room stays, so the list below doesn't move. */}
+            {listed && <span className="invisible col-start-1 row-start-1">{summary(listed)}</span>}
+            {words && <span className="col-start-1 row-start-1">Searching…</span>}
+          </>
+        )}
       </p>
-      {lines > 0 && (
+      {listed && (
         <ul aria-label="Results" className="relative min-h-0 flex-1 overflow-auto pb-2">
-          {found.files.map((file) => (
+          {listed.files.map((file) => (
             <FoundFile key={file.path} checkout={checkout} {...file} />
           ))}
         </ul>
       )}
     </>
   );
+}
+
+const noLines: FoundInCode = { files: [], stopped: false };
+
+function summary({ files, stopped }: FoundInCode): string {
+  const lines = files.reduce((sum, file) => sum + file.lines.length, 0);
+  if (stopped) return `Stopped after ${counted(lines, "line")}. Type more to find fewer.`;
+  if (lines === 0) return "Nothing found.";
+  return `${counted(lines, "line")} in ${counted(files.length, "file")}`;
 }
 
 const row =

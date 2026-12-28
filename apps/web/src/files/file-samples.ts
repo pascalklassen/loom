@@ -94,6 +94,14 @@ export function seedFound(
   });
 }
 
+/** Leaves a search of the checkout running: the server never answers it. */
+export function seedSearching(queryClient: QueryClient, checkout: CheckoutRef, text: string): void {
+  void queryClient.fetchQuery({
+    queryKey: codeSearchKey({ checkout, text, matchCapitals: false, wholeWords: false }),
+    queryFn: () => new Promise<FoundInCode>(() => {}),
+  });
+}
+
 /**
  * A README as a markdown tab renders it: headings, a link to another file, a
  * task list, a code block, a table, a quote and an image of the checkout.

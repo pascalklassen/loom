@@ -5,7 +5,7 @@ import preview from "../../.storybook/preview.tsx";
 import { nowhere, WorkbenchPlaceContext, type WorkbenchPlace } from "../workbench/place.ts";
 import { TabOpenerContext } from "../workbench/tab-opener.ts";
 import { CodeSearchPanel } from "./code-search-panel.tsx";
-import { foundIn, foundLoom, longFile, seedFound } from "./file-samples.ts";
+import { foundIn, foundLoom, longFile, seedFound, seedSearching } from "./file-samples.ts";
 
 // Search in Code at the right sidebar's width. On a phone, and from the
 // keyboard: the stories of the workbench.
@@ -37,6 +37,13 @@ const meta = preview.meta({
   beforeEach: () => {
     openTab.mockClear();
   },
+});
+
+/** Where an element's words are, and how large. */
+const looks = (element: HTMLElement) => ({
+  top: element.getBoundingClientRect().top,
+  paddingTop: getComputedStyle(element).paddingTop,
+  fontSize: getComputedStyle(element).fontSize,
 });
 
 const typed = async (canvas: ReturnType<typeof within>, text: string) =>
@@ -119,14 +126,91 @@ export const WithBothSwitches = meta.story({
   },
 });
 
-/** Nothing in the files holds the text. */
+/** A match far into its line: the row starts shortly before it, so it shows. */
+export const AMatchFarIntoItsLine = meta.story({
+  beforeEach: seeded((queryClient) =>
+    seedFound(
+      queryClient,
+      checkout,
+      "loom",
+      foundIn("loom", {
+        // As the server cuts `if (window.location.hostname.endsWith(".example.com")) return hosted("loom");`.
+        "apps/web/src/hosts.ts": {
+          12: 'export const loom = "loom";',
+          140: '…n hosted("loom");',
+        },
+      }),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    await typed(canvas, "loom");
+    const line = await canvas.findByRole("button", { name: /^Line 140/ });
+    const match = within(line).getByText("loom");
+    await expect(match.getBoundingClientRect().right).toBeLessThan(
+      line.getBoundingClientRect().right,
+    );
+  },
+});
+
+/** Nothing in the files holds the text. What says so takes the hint's place. */
 export const NothingFound = meta.story({
   beforeEach: seeded((queryClient) =>
     seedFound(queryClient, checkout, "warp", foundIn("warp", {})),
   ),
   play: async ({ canvas }) => {
+    const hint = looks(canvas.getByText(/^Finds text in every file/));
     await typed(canvas, "warp");
-    await expect(await canvas.findByText("Nothing found.")).toBeVisible();
+    const nothing = await canvas.findByText("Nothing found.");
+    await expect(nothing).toBeVisible();
+    await expect(looks(nothing)).toEqual(hint);
+  },
+});
+
+/** A search that runs, after one that found nothing: that no longer stands, and after about 3 s words say what is happening. */
+export const Searching = NothingFound.extend({
+  beforeEach: seeded((queryClient) => seedSearching(queryClient, checkout, "warps")),
+  play: async ({ canvas }) => {
+    await typed(canvas, "warp");
+    await canvas.findByText("Nothing found.");
+    await typed(canvas, "s");
+    await expect(canvas.queryByText("Nothing found.")).toBeNull();
+    await expect(await canvas.findByText("Searching…")).toBeVisible();
+  },
+});
+
+/** A search that runs, after one that found lines: they stay until it ends, without their count. */
+export const SearchingOn = InThreeFiles.extend({
+  beforeEach: seeded((queryClient) => {
+    // Its words take two lines, whose room the list keeps.
+    seedFound(queryClient, checkout, "loom", { ...foundLoom, stopped: true });
+    seedSearching(queryClient, checkout, "looms");
+  }),
+  play: async ({ canvas }) => {
+    await typed(canvas, "loom");
+    await canvas.findByText(/^Stopped after 3 lines/);
+    const list = canvas.getByRole("list", { name: "Results" });
+    const { top } = list.getBoundingClientRect();
+    await typed(canvas, "s");
+    await expect(canvas.getByText(/^Stopped after/)).not.toBeVisible();
+    await expect(list).toBeVisible();
+    await expect(list.getBoundingClientRect().top).toBe(top);
+    await expect(await canvas.findByText("Searching…")).toBeVisible();
+    await expect(list).toBeVisible();
+    await expect(list.getBoundingClientRect().top).toBe(top);
+  },
+});
+
+/** The field emptied and filled anew: the lines of the text before don't come back. */
+export const FromTheStartAgain = InThreeFiles.extend({
+  beforeEach: seeded((queryClient) => seedSearching(queryClient, checkout, "warp")),
+  play: async ({ canvas }) => {
+    await typed(canvas, "loom");
+    await canvas.findByText("3 lines in 3 files");
+    await userEvent.clear(canvas.getByRole("textbox", { name: "Search in Code" }));
+    await expect(await canvas.findByText(/^Finds text in every file/)).toBeVisible();
+    await typed(canvas, "warp");
+    await expect(await canvas.findByText("Searching…")).toBeVisible();
+    await expect(canvas.queryByRole("list", { name: "Results" })).toBeNull();
   },
 });
 

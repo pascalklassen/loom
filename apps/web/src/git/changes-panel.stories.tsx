@@ -244,15 +244,6 @@ export const RecentCommits = meta.story({
   },
 });
 
-/** Compare with main opens the branch's whole change in a tab. */
-export const CompareWithBase = meta.story({
-  ...where({ place: at(open), workspace: open, status: cleanStatus }),
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Compare with main" }));
-    await expect(openTab).toHaveBeenCalledWith({ kind: "compare" });
-  },
-});
-
 const working = sampleSessions[3] as Session;
 
 /** While the agent works, the person commits as before. */

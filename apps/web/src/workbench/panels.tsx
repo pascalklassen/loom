@@ -12,7 +12,6 @@ import { DraftDiffTab } from "../files/draft-diff-tab.tsx";
 import { FileTab } from "../files/file-tab.tsx";
 import { ImageTab } from "../files/image-tab.tsx";
 import { MarkdownTab } from "../files/markdown-tab.tsx";
-import { CompareTab } from "../git/compare-tab.tsx";
 import { DiffTab } from "../git/diff-tab.tsx";
 import { panelParamsOf, storedKinds, type CodeKind, type CodeParams } from "./panel-kinds.ts";
 
@@ -32,7 +31,6 @@ export const panelComponents: Record<CodeKind, ComponentType<PanelProps>> = {
   image: ImageTab,
   markdown: MarkdownTab,
   diff: DiffTab,
-  compare: CompareTab,
   draft: DraftDiffTab,
 };
 

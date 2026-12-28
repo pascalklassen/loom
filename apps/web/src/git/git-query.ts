@@ -2,7 +2,7 @@
 // diff, staging, commits and the branch's recent ones. The status is kept fresh
 // by the Workspace's stream (git-events.ts); a staging or commit call answers
 // the new status, which goes straight into the cache, and every new status
-// reads the recent commits and the comparison with the base again, since a
+// reads the recent commits and the whole change again, since a
 // commit, the agent's too, changes the status.
 
 import {
@@ -67,7 +67,7 @@ export function useGitDiff(workspaceId: string, path: string, side: DiffSide) {
 
 /**
  * A new status, from a staging call or the stream: the cache takes it, and
- * diffs, recent commits and the comparison with the base are read again.
+ * diffs, recent commits and the whole change are read again.
  */
 export function applyGitStatus(
   queryClient: QueryClient,
@@ -83,7 +83,7 @@ export function applyGitStatus(
 
 /**
  * After a gap in the Workspace's stream: its status, diffs, recent commits
- * and comparison with the base are all read again.
+ * and whole change are all read again.
  */
 export function refreshGit(queryClient: QueryClient, workspaceId: string): void {
   readAgain(queryClient, gitStatusKey(workspaceId));
@@ -100,34 +100,30 @@ export function useRecentCommits(workspaceId: string) {
   return useQuery(orpc.git.recentCommits.queryOptions({ input: { workspaceId } }));
 }
 
-export function compareKey(workspaceId: string) {
+export function wholeChangeKey(workspaceId: string) {
   return orpc.workspace.changes.queryKey({ input: { workspaceId } });
 }
 
 /** The files the Workspace changed against where it forked from its base, commits and all. */
-export function useCompare(workspaceId: string) {
+export function useWholeChange(workspaceId: string) {
   return useQuery(orpc.workspace.changes.queryOptions({ input: { workspaceId } }));
 }
 
-export function compareDiffKey(workspaceId: string, path: string) {
+export function wholeDiffKey(workspaceId: string, path: string) {
   return orpc.workspace.fileDiff.queryKey({ input: { workspaceId, path } });
 }
 
-/** One file against the base, as `useCompare` lists it. */
-export function useCompareDiff(workspaceId: string, path: string) {
+/** One file of the whole change, before it and now. */
+export function useWholeDiff(workspaceId: string, path: string) {
   return useQuery(orpc.workspace.fileDiff.queryOptions({ input: { workspaceId, path } }));
 }
 
-/** Reads the Workspace's recent commits and its comparison with the base again. */
+/** Reads the Workspace's recent commits and its whole change again. */
 function invalidateHistory(queryClient: QueryClient, workspaceId: string): void {
   const ofWorkspace = (query: { queryKey: readonly unknown[] }) =>
     (query.queryKey[1] as { input?: { workspaceId?: string } } | undefined)?.input?.workspaceId ===
     workspaceId;
-  for (const key of [
-    orpc.git.recentCommits.key(),
-    orpc.workspace.changes.key(),
-    orpc.workspace.fileDiff.key(),
-  ]) {
+  for (const key of [orpc.git.recentCommits.key(), orpc.workspace.changes.key()]) {
     void queryClient.invalidateQueries({ queryKey: key, predicate: ofWorkspace });
   }
 }
@@ -154,14 +150,17 @@ export function invalidateDiffs(
   workspaceId: string,
   paths?: readonly string[],
 ): void {
-  void queryClient.invalidateQueries({
-    queryKey: orpc.git.diff.key(),
-    predicate: (query) => {
-      const input = (query.queryKey[1] as { input?: { workspaceId: string; path: string } })?.input;
-      if (input?.workspaceId !== workspaceId) return false;
-      return !paths || paths.includes(input.path);
-    },
-  });
+  for (const queryKey of [orpc.git.diff.key(), orpc.workspace.fileDiff.key()]) {
+    void queryClient.invalidateQueries({
+      queryKey,
+      predicate: (query) => {
+        const input = (query.queryKey[1] as { input?: { workspaceId: string; path: string } })
+          ?.input;
+        if (input?.workspaceId !== workspaceId) return false;
+        return !paths || paths.includes(input.path);
+      },
+    });
+  }
 }
 
 /**

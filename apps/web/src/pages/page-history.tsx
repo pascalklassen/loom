@@ -125,7 +125,7 @@ function VersionRow({
           isChosen ? "chosen-row" : "hover:bg-accent",
         )}
       >
-        <span className={cn("shrink-0 tabular-nums", isOlder ? "min-w-22" : "min-w-16")}>
+        <span className={cn("shrink-0 tabular-nums", isOlder ? "min-w-22" : "min-w-18")}>
           {when}
         </span>
         <span className="min-w-0 flex-1">

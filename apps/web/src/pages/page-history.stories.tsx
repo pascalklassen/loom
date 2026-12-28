@@ -1,12 +1,12 @@
-import type { Page } from "@loom/contract";
-import type { QueryClient } from "@tanstack/react-query";
+import { pageFormat } from "@loom/pages";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { seedQueryError } from "../../.storybook/story-data.ts";
 import { sampleSessions } from "../chats/chat-samples.ts";
-import { versionsQuery } from "./history-query.ts";
+import { versionQuery, versionsQuery } from "./history-query.ts";
 import { seedHistory, type SampleVersion } from "./history-samples.ts";
 import {
   checklist,
@@ -81,8 +81,16 @@ const old: SampleVersion[] = [
 
 const garden = samplePage(pageIds.plan, titled.now, 225);
 
-/** The story at a Page with this history, whose last Version is what it says. */
-function withHistory(history: SampleVersion[], address = "", page: Page = garden) {
+/**
+ * The story at a Page with this history, whose last Version is what it says;
+ * `then` changes what the server answered.
+ */
+function withHistory(
+  history: SampleVersion[],
+  address = "",
+  then?: (queryClient: QueryClient) => void,
+) {
+  const page = garden;
   const now = history.at(-1)!.content;
   return {
     ...appAt(`/pages/${page.id}${address}`),
@@ -93,14 +101,16 @@ function withHistory(history: SampleVersion[], address = "", page: Page = garden
         const undo = seedSidebar(queryClient);
         queryClient.setQueryData(pagesQuery.queryKey, [{ ...page, title: now.title }]);
         seedHistory(queryClient, page, server, history);
+        then?.(queryClient);
         return undo;
       })({ loaded });
     },
   };
 }
 
+// The top bar is the first: the history has a header of its own.
 const menu = (canvas: Canvas) =>
-  within(canvas.getByRole("banner")).findByRole("button", { name: /^More for/ });
+  within(canvas.getAllByRole("banner")[0]!).findByRole("button", { name: /^More for/ });
 async function openHistory(canvas: Canvas, userEvent: User): Promise<HTMLElement> {
   await canvas.findByRole("textbox", { name: "Text" });
   await userEvent.click(await menu(canvas));
@@ -211,7 +221,7 @@ export const AChangedTitle = meta.story({
   },
 });
 
-/** Esc, Close and Back lead back to now, with the Page as it was left. */
+/** Esc, Close, the menu and Back lead back to now, with the Page as it was left. */
 export const BackToNow = meta.story({
   ...withHistory([
     ...week,
@@ -243,6 +253,15 @@ export const BackToNow = meta.story({
       await choose(list, /4:10 PM/, userEvent);
       await oldVersion(canvas);
       await userEvent.click(canvas.getByRole("button", { name: "Close the history" }));
+      await gone();
+    });
+    await step("The entry that opened it", async () => {
+      const list = await openHistory(canvas, userEvent);
+      await choose(list, /9:30 PM/, userEvent);
+      await oldVersion(canvas);
+      await userEvent.click(await menu(canvas));
+      const close = { name: "Close the history" };
+      await userEvent.click(await within(document.body).findByRole("menuitem", close));
       await gone();
     });
     await step("Back, one step at a time", async () => {
@@ -290,19 +309,46 @@ export const Restored = meta.story({
   },
 });
 
-/** The server couldn't be asked. */
+/** The server couldn't be asked for this. */
+const notAnswered = (queryKey: QueryKey) => (queryClient: QueryClient) => {
+  queryClient.removeQueries({ queryKey });
+  seedQueryError(queryClient, queryKey, "Loom isn't running.");
+};
+
+/** The list couldn't be read. */
 export const NotLoaded = meta.story({
-  ...appAt(`/pages/${garden.id}?history=all`),
-  beforeEach: ({ loaded }) =>
-    seeded((queryClient: QueryClient) => {
-      const undo = seedSidebar(queryClient);
-      queryClient.setQueryData(pagesQuery.queryKey, [garden]);
-      seedQueryError(queryClient, versionsQuery(garden).queryKey, "Loom isn't running.");
-      return undo;
-    })({ loaded }),
+  ...withHistory(week, "?history=all", notAnswered(versionsQuery(garden).queryKey)),
   play: async ({ canvas }) => {
     const list = await canvas.findByRole("complementary", { name: "History" });
     await expect(list).toHaveTextContent("Couldn't load the history: Loom isn't running.");
+  },
+});
+
+/** A Version couldn't be read: there is nothing to restore, and the list and the way back stay. */
+export const AVersionNotLoaded = meta.story({
+  ...withHistory(week, "?history=3", notAnswered(versionQuery(garden, 3).queryKey)),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await expect(version).toHaveTextContent("Couldn't load this Version: Loom isn't running.");
+    await expect(within(version).queryByRole("button", { name: /Restore/ })).toBeNull();
+    await expect(within(version).getByRole("button", { name: "Back to now" })).toBeVisible();
+    await expect(canvas.getByRole("complementary", { name: "History" })).toBeVisible();
+  },
+});
+
+/** A newer Loom answers a window that hasn't been reloaded: it can't show the Version, nor go back to it. */
+export const AVersionFromANewerLoom = meta.story({
+  ...withHistory(week, "?history=3", (queryClient) => {
+    queryClient.setQueryData(
+      versionQuery(garden, 3).queryKey,
+      (version) => version && { ...version, format: pageFormat + 1 },
+    );
+  }),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await expect(within(version).getByRole("alert")).toHaveTextContent(/A newer Loom/);
+    await expect(within(version).getByRole("button", { name: "Reload" })).toBeVisible();
+    await expect(within(version).queryByRole("button", { name: /Restore/ })).toBeNull();
   },
 });
 

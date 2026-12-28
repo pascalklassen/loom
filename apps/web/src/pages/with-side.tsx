@@ -28,7 +28,7 @@ export function WithSide({
         <div ref={column} inert={covered} className={alone ? undefined : "h-full overflow-y-auto"}>
           {children}
         </div>
-        {over && <div className="absolute inset-0 bg-background">{over}</div>}
+        {over && <div className="absolute inset-0 isolate bg-background">{over}</div>}
       </div>
       {side}
     </div>

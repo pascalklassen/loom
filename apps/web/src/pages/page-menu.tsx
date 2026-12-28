@@ -11,7 +11,7 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis, History } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { openHistory } from "./history-place.ts";
+import { closeHistory, openHistory } from "./history-place.ts";
 
 export function PageMenu({ page, historyShows }: { page: Page; historyShows: boolean }) {
   const router = useRouter();
@@ -37,9 +37,11 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem disabled={historyShows} onSelect={() => openHistory(router, page)}>
+        <DropdownMenuItem
+          onSelect={() => (historyShows ? closeHistory(router, page) : openHistory(router, page))}
+        >
           <History />
-          History
+          {historyShows ? "Close the history" : "History"}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

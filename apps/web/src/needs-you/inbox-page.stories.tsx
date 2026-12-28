@@ -2,7 +2,10 @@ import type { Session, Workspace } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { expect, waitFor, within } from "storybook/test";
+import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
+import { sampleBackups } from "../../.storybook/story-data.ts";
+import { backupsQuery } from "../backups/backups-query.ts";
 import {
   chatsInStates,
   sampleSessions,
@@ -144,6 +147,45 @@ export const OneAnswered = meta.story({
       ),
     );
     await expect(titles(list)).toEqual(newestFirst);
+  },
+});
+
+const day = 24 * 60 * minute;
+/** The folder for the second copy has been away for 8 days. */
+const lateCopy = {
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(backupsQuery.queryKey, {
+      ...sampleBackups,
+      secondCopy: {
+        folder: "E:\\Loom backups",
+        copiedAt: now - 8 * day,
+        problem: "The folder isn't there. Is its disk connected?",
+        lateDays: 8,
+      },
+    }),
+  ),
+};
+
+/** No chat waits, but the second copy of Loom is late: how late, why, and the way to change that. */
+export const ALateCopy = meta.story({
+  ...inbox(sampleSessions.map((session) => ({ ...session, state: "idle" }))),
+  ...lateCopy,
+  play: async ({ canvas }) => {
+    const notice = canvas.getByRole("link", { name: /^No second copy of Loom for 8 days/ });
+    await expect(notice).toHaveTextContent("The folder isn't there. Is its disk connected?");
+    await expect(notice).toHaveAttribute("href", expect.stringContaining("/settings#backups"));
+    await expect(canvas.queryByText(/^Nothing needs you\./)).toBeNull();
+  },
+});
+
+/** Chats that wait come first: they hold an agent up. */
+export const ALateCopyBelowAChat = meta.story({
+  ...inbox([sampleWaitingChat]),
+  ...lateCopy,
+  play: async ({ canvas }) => {
+    const chatItem = canvas.getByRole("article", { name: sampleWaitingChat.title });
+    const notice = canvas.getByRole("link", { name: /^No second copy of Loom/ });
+    await expect(chatItem.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   },
 });
 

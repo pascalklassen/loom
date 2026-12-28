@@ -58,7 +58,7 @@ docker compose -f docker/compose.yaml exec loom git clone https://github.com/you
 
 | Volume | Holds |
 |---|---|
-| `data` | `loom.db`, and `server.json` while Loom runs |
+| `data` | `loom.db`, its backups in `backups/`, and `server.json` while Loom runs |
 | `worktrees` | the Worktree root |
 | `projects` | the repositories Loom works in |
 | `home` | Claude Code's, the GitHub CLI's and git's sign-in and settings |

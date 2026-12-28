@@ -4,7 +4,7 @@
 // ratchet keeps other fs writes out of the server and the desktop shell.
 
 import { randomBytes } from "node:crypto";
-import { open, rename, rm } from "node:fs/promises";
+import { copyFile, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 export interface AtomicWriteOptions {
@@ -24,22 +24,64 @@ export async function writeFileAtomic(
   data: string | Uint8Array,
   options: AtomicWriteOptions = {},
 ): Promise<void> {
-  const tempPath = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
-  try {
+  await fillFileAtomic(path, async (tempPath) => {
     const handle = await open(tempPath, "wx", options.mode ?? 0o666);
     try {
       await handle.writeFile(data);
-      await handle.sync();
     } finally {
       await handle.close();
     }
+    await syncFile(tempPath);
     await options.beforeRename?.(tempPath);
+  });
+}
+
+/**
+ * The same for a file something else writes, such as SQLite: `fill` leaves it
+ * at the temp path it is given, durable (`syncFile`), or throws, and then nothing changed.
+ */
+export async function fillFileAtomic(
+  path: string,
+  fill: (tempPath: string) => Promise<void>,
+): Promise<void> {
+  const tempPath = `${tempPathPrefix(path)}${randomBytes(6).toString("hex")}.tmp`;
+  try {
+    await fill(tempPath);
     await renameWithRetry(tempPath, path);
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => {});
     throw error;
   }
   await syncDirectory(dirname(path));
+}
+
+/** Copies a file nothing writes to. `check` sees the copy before it gets its name. */
+export async function copyFileAtomic(
+  from: string,
+  to: string,
+  check: (tempPath: string) => void,
+): Promise<void> {
+  await fillFileAtomic(to, async (tempPath) => {
+    await copyFile(from, tempPath);
+    await syncFile(tempPath);
+    check(tempPath);
+  });
+}
+
+/** How the temp files for `path` begin, which a crash can leave behind. */
+export function tempPathPrefix(path: string): string {
+  return join(dirname(path), `.${basename(path)}.`);
+}
+
+/** Makes what was written to `path` durable. */
+export async function syncFile(path: string): Promise<void> {
+  // Windows syncs only what is open for writing.
+  const handle = await open(path, "r+");
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
 }
 
 async function renameWithRetry(from: string, to: string): Promise<void> {

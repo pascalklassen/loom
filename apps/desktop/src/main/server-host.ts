@@ -124,7 +124,7 @@ export class ServerHost {
     return reply.token;
   }
 
-  #request(type: HostToServer["type"]): Promise<ServerToHost> {
+  #request(type: Exclude<HostToServer["type"], "clock">): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));
     const requestId = randomUUID();

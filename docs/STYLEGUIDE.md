@@ -25,7 +25,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, and nothing else |
-| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card |
+| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late |
 | Working | `working` | a Session at work |
 | Ready | `ready` | a Workspace whose Check passed and that can Land |
 | Healthy | `ok` | a check that passed; never git status |

@@ -4,7 +4,8 @@ import { expect, fireEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
-import { sampleProjects } from "../../.storybook/story-data.ts";
+import { sampleBackups, sampleProjects } from "../../.storybook/story-data.ts";
+import { backupsQuery } from "../backups/backups-query.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -82,6 +83,21 @@ export const TwoProjects = meta.story({
       "aria-current",
       "page",
     );
+  },
+});
+
+/** A late second copy of the backups is one of the things the Inbox counts. */
+export const ALateCopyCounts = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(backupsQuery.queryKey, {
+      ...sampleBackups,
+      secondCopy: { ...sampleBackups.secondCopy!, problem: "The disk is full.", lateDays: 9 },
+    }),
+  ),
+  play: async ({ canvas }) => {
+    const nav = await sidebar(canvas);
+    await expect(nav.getByRole("link", { name: "Inbox (3 waiting)" })).toBeVisible();
   },
 });
 

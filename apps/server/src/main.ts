@@ -3,6 +3,7 @@
 //
 //   main [--port <n>] [--data-dir <dir>] [--web-root <dir>] [--dev-origin <origin>]...
 //        [--agent claude|fake] [--worktree-root <dir>] [--public-origin <https origin>]...
+//        [--clock <ISO time>]
 //
 // The data folder holds loom.db and cache.db; LOOM_DATA_DIR sets it where
 // flags can't be passed (the Docker image), and it defaults to the desktop app's.
@@ -10,19 +11,24 @@
 // end-to-end runs; LOOM_AGENT sets the same where flags can't be passed.
 // `--worktree-root` (or LOOM_WORKTREE_ROOT) moves Worktrees from
 // `<home>/loom/worktrees` unless the person set a root in Settings.
+// `--clock` starts the server at another time, which its parent moves by
+// message (clock.ts). For tests, and only in dev builds.
 // `--public-origin` (or LOOM_PUBLIC_ORIGIN, comma-separated) names the
 // `https:` origin Tailscale Serve or a proxy reaches this server at; Settings
 // can add more. A bad one stops the server from starting.
 //
 // Under a parent (Electron `parentPort`, or Node IPC) it reports
 // `{type: "ready", port, secret}` and answers login-code requests. Without one
-// it prints a sign-in link. When another live server holds the data folder it
-// reports `{type: "refused", reason}` (or prints the reason) and exits with 3.
+// it prints a sign-in link. When another live server holds the data folder,
+// or the database can't be backed up before an update changes it, it reports
+// `{type: "refused", reason}` (or prints the reason) and exits with 3.
 
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { hostToServer, publicOriginProblem, type ServerToHost } from "@loom/contract";
 import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
+import { UpdateStoppedError } from "./backups/backups.ts";
+import { SettableClock } from "./clock.ts";
 import { defaultDataDir } from "./data-dir.ts";
 import { InterruptPolicy } from "./interrupt.ts";
 import { githubToken } from "./git/github-token.ts";
@@ -48,6 +54,7 @@ const { values } = parseArgs({
     agent: { type: "string" },
     "worktree-root": { type: "string" },
     "public-origin": { type: "string", multiple: true, default: [] },
+    clock: { type: "string" },
   },
   strict: true,
 });
@@ -60,6 +67,11 @@ for (const origin of devOrigins) {
   const url = URL.canParse(origin) ? new URL(origin) : null;
   if (url?.origin !== origin || url.protocol !== "http:") fail(`Bad --dev-origin: ${origin}`);
 }
+
+if (values.clock !== undefined && !devBuild) fail("--clock exists only in dev builds.");
+const clockStart = values.clock === undefined ? null : Date.parse(values.clock);
+if (Number.isNaN(clockStart)) fail(`Bad --clock: ${values.clock}`);
+const testClock = clockStart === null ? null : new SettableClock(clockStart);
 
 const agent = values.agent ?? process.env.LOOM_AGENT ?? "claude";
 if (!agentChoices.includes(agent as AgentChoice)) fail(`Bad --agent: ${agent}`);
@@ -102,9 +114,11 @@ const server = await startLoomServer({
   ...(worktreeRoot ? { worktreeRoot } : {}),
   publicOrigins,
   pathSource,
+  ...(testClock ? { clock: testClock } : {}),
 }).catch((error: unknown) => {
-  if (!(error instanceof DataDirInUseError)) throw error;
-  // Final: the host must not restart a server that can't have its folder.
+  if (!(error instanceof DataDirInUseError || error instanceof UpdateStoppedError)) throw error;
+  // Final: the host must not restart a server that can't have its folder, or
+  // that can't back it up before changing it.
   send?.({ type: "refused", reason: error.message });
   console.error(error.message);
   process.exit(3);
@@ -121,6 +135,9 @@ const onHostMessage = (data: unknown) => {
   } else if (message.data.type === "github-token") {
     const { requestId } = message.data;
     void githubToken().then((token) => send({ type: "github-token", requestId, token }));
+  } else if (message.data.type === "clock" && testClock) {
+    const { requestId, at } = message.data;
+    void testClock.set(at).then(() => send({ type: "clock", requestId }));
   }
 };
 

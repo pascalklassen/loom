@@ -264,6 +264,18 @@ del.page-change + ins.page-change {
   --fill: var(--removed-line);
   --edge: var(--removed-edge);
 }
+.page-text [data-change] th {
+  background: none;
+}
+/* What scrolls a table would cut a row's edge off, so it starts before it. */
+.page-text .table-scroll:has(tr[data-change]) {
+  margin-inline-start: calc(-0.5rem - 3px);
+  padding-inline-start: calc(0.5rem + 3px);
+}
+/* Before a column is another one, so its edge is within it. */
+.page-text :is(th, td)[data-change] {
+  box-shadow: inset 3px 0 0 var(--edge);
+}
 .page-text [data-change] .page-change {
   background: none;
   box-shadow: none;

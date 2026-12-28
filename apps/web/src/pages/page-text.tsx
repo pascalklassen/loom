@@ -64,7 +64,8 @@ export function PageText({
   });
   useImperativeHandle(ref, () => ({ enter: () => enterText(editor) }), [editor]);
   useEffect(() => {
-    editor.setEditable(!readOnly, false);
+    // Told, as a callout and code are drawn without their buttons then.
+    if (editor.isEditable === readOnly) editor.setEditable(!readOnly);
   }, [editor, readOnly]);
   useEffect(() => {
     sync.attach({ state: () => editor.state, dispatch: (tr) => editor.view.dispatch(tr) });

@@ -9,7 +9,9 @@ import { sampleSessions } from "../chats/chat-samples.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
 import { seedHistory, type SampleVersion } from "./history-samples.ts";
 import {
+  callout,
   checklist,
+  code,
   docOf,
   heading,
   line,
@@ -18,6 +20,7 @@ import {
   samplePage,
   SamplePageServer,
   type SamplePageServers,
+  table,
 } from "./page-samples.ts";
 import { pagesQuery } from "./pages-query.ts";
 
@@ -207,6 +210,119 @@ export const AVersionWithItsChanges = meta.story({
       expect(changed(await oldVersion(canvas), "ins")).toEqual(["south ", "corn", "Mend the gate"]),
     );
     await expect(changed(await oldVersion(canvas), "del")).toEqual(["peas"]);
+  },
+});
+
+const water = "Water early, before the sun is on the beds.";
+const beds = [
+  ["Bed", "Sown"],
+  ["Beans", "In May"],
+  ["Peas", "In March"],
+];
+const sowing = (icon: string, bedRows: string[][], count: number) =>
+  docOf(
+    line("What goes where in the garden."),
+    callout(icon, water),
+    code("typescript", `const beans = sow(${count});\nwater(beans, "early");`),
+    table(...bedRows),
+    line("Seeds are in the shed."),
+  );
+const blocks: SampleVersion[] = [
+  { at: at(12, 9, 9, 5), content: { title: titled.first, doc: sowing("💡", beds, 2) } },
+  {
+    at: at(12, 10, 9, 5),
+    content: {
+      title: titled.first,
+      doc: sowing("🌱", [...beds.slice(0, 2), ["Corn", "In April"], beds[2]!], 4),
+    },
+  },
+  {
+    at: at(12, 11, 9, 5),
+    content: {
+      title: titled.first,
+      doc: sowing(
+        "🌱",
+        [
+          ["Bed", "Sown", "Fed"],
+          ["Beans", "In May", "Never"],
+          ["Corn", "In April", "Once"],
+          ["Peas", "In March", "Twice"],
+        ],
+        4,
+      ),
+    },
+  },
+  { at: at(12, 14, 9, 5), content: { title: titled.first, doc: docOf(line("All is sown.")) } },
+];
+
+/** The code has its colours, struck words too. */
+const isColoured = (version: HTMLElement, words: string) =>
+  waitFor(() => {
+    const [found] = within(version).getAllByText(
+      (_, each) => each?.closest("pre") !== null && each?.textContent === words,
+    );
+    const text = document.createTreeWalker(found!, NodeFilter.SHOW_TEXT).nextNode()!;
+    expect(text.parentElement!.style.getPropertyValue("--shiki-light")).not.toBe("");
+  });
+/** What a thing is filled with, seen through what has no fill of its own. */
+function fillOf(element: Element): string {
+  const { backgroundColor } = getComputedStyle(element);
+  return backgroundColor === "rgba(0, 0, 0, 0)" ? fillOf(element.parentElement!) : backgroundColor;
+}
+
+/** A callout, code and a table are read there, not changed; a new row has its edge beside the table. */
+export const ARowMoreAndOtherBlocks = meta.story({
+  ...withHistory(blocks, "?history=2"),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await isColoured(version, "const");
+    await isColoured(version, "4");
+    await expect(changed(version, "ins")).toEqual([water, "4", "Corn", "In April"]);
+    await expect(version).toHaveTextContent("🌱");
+    await expect(version).toHaveTextContent("TypeScript");
+    const text = within(version).getByRole("document", { name: "Text" });
+    await expect(
+      within(text)
+        .getAllByRole("button")
+        .map((each) => each.textContent),
+    ).toEqual(["Copy"]);
+    // Its edge is 11 px before it, and what scrolls the table shows that much.
+    const row = within(text).getByRole("row", { name: /Corn/ });
+    const box = row.closest(".table-scroll")!.getBoundingClientRect();
+    await expect(box.left).toBeLessThanOrEqual(row.getBoundingClientRect().left - 11);
+    const grid = within(text).getByRole("table").getBoundingClientRect();
+    await expect(grid.left).toBe(
+      within(text)
+        .getByText(/^What goes/)
+        .getBoundingClientRect().left,
+    );
+  },
+});
+
+/** A new column keeps its fill and its edge within its own cells. */
+export const AColumnMore = meta.story({
+  ...withHistory(blocks, "?history=3"),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await isColoured(version, "const");
+    await expect(changed(version, "ins")).toEqual(["Fed", "Never", "Once", "Twice"]);
+    for (const cell of version.querySelectorAll(":is(th, td)[data-change]")) {
+      await expect(getComputedStyle(cell).boxShadow).toMatch(
+        /^[^,]*\([^)]*\) 3px 0px 0px 0px inset$/,
+      );
+    }
+  },
+});
+
+/** Blocks that are gone are filled whole, with a table's headings. */
+export const EveryBlockGone = meta.story({
+  ...withHistory(blocks, "?history=4"),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    await isColoured(version, "const");
+    const fill = fillOf(within(version).getByRole("cell", { name: "Beans" }));
+    await expect(fillOf(version.querySelector("pre")!)).toBe(fill);
+    await expect(fillOf(within(version).getByRole("columnheader", { name: "Bed" }))).toBe(fill);
   },
 });
 

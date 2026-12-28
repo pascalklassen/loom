@@ -17,6 +17,7 @@ import { arrivedTint } from "./arrived-tint.ts";
 import { BlockEditing } from "./block-editing.ts";
 import { CalloutView } from "./callout-view.tsx";
 import { Clipboard } from "./clipboard.ts";
+import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
@@ -62,8 +63,10 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
 };
 
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
-export const drawnBlocks = (): Extensions =>
-  pageBlocks.map((block) => drawn[block.name]?.(block) ?? block);
+export const drawnBlocks = (): Extensions => [
+  ...pageBlocks.map((block) => drawn[block.name]?.(block) ?? block),
+  CodeColours,
+];
 
 /** For a copy of the Page at `version` that the server knows as `client`. */
 export function editorExtensions(version: number, client: string): Extensions {

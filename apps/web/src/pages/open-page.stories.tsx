@@ -12,6 +12,7 @@ import {
 import preview from "../../.storybook/preview.tsx";
 import { ids } from "../../.storybook/sidebar-data.ts";
 import {
+  callout,
   checklist,
   docOf,
   everyBlock,
@@ -312,7 +313,7 @@ export const LeftWhileTyping = meta.story({
 
 /** The server refused what was typed, so the copy stops, and says so. */
 export const NotKept = meta.story({
-  ...writingOn(plan, docOf(line("Bread"))),
+  ...writingOn(plan, docOf(line("Bread"), callout("💡", "The baker is closed on Mondays."))),
   play: async ({ canvas, loaded, userEvent }) => {
     const text = await textOf(canvas);
     serverOf(loaded, plan.id).refusals.push(
@@ -326,6 +327,9 @@ export const NotKept = meta.story({
     // They are still there to copy.
     await expect(text).toHaveTextContent("Bread");
     await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
+    // What would change a block is gone with the typing.
+    const icon = { name: "Change the callout's icon" };
+    await waitFor(() => expect(canvas.queryByRole("button", icon)).toBeNull());
   },
 });
 

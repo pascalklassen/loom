@@ -80,7 +80,7 @@ body is 14 px.
 | `text-document` | a document's text: a Markdown file |
 | `text-chat` | a chat's text, the person's messages and the composer |
 | `text-row` | body: rows in the sidebar and in Changes, the way in the top bar, menus, dialogs, buttons |
-| `text-xs` | tab labels, a file's or a diff's header and its buttons |
+| `text-xs` | a list's title on Home or a Project's page (`PageSection`), tab labels, a file's or a diff's header and its buttons |
 | `text-2xs` | captions, Code's status line, git status letters, line counts, chips, status tags, shortcut keys |
 | `text-base` | a dialog's title; fields on a phone, where iOS zooms in on a smaller one |
 | `font-mono` | code, paths, branch names, commit hashes; `text-code` within a sentence |
@@ -190,8 +190,9 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
-- The sidebar holds, from the top: "Loom" and New, Search, the Inbox with its
-  count, Projects, and Settings at the bottom. Only Projects scroll.
+- The sidebar holds, from the top: "Loom" and New, Search, Home, the Inbox with
+  its count, Favourites, Projects, and Settings at the bottom. Favourites and
+  Projects scroll; Favourites isn't there while nothing is one.
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
   or the Project's mark, the name, and at its end a `StatusMark` or a count.
   "…" and "+" show under the pointer and while the row has the focus. The row
@@ -199,7 +200,9 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   nearest one above it.
 - The top bar holds the sidebar's button, Back, Forward and the way to the
   place, whose last step is the place itself. A page's own actions go at its
-  end, through `TopBarEnd`. A page has no second bar.
+  end, through `TopBarEnd`: first its buttons, then the star that makes the
+  place a favourite, which the shell draws, and in the corner (`TopBarEnd
+  corner`) the page's "…". A page has no second bar.
 - A connection lost for three seconds shows in the top bar until it is back:
   before the page's own actions, or hanging below the bar where that is
   narrow, so nothing moves. Nothing else says how the server is.
@@ -207,7 +210,11 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   opens on, with its fix, only while it is missing. The rest of what Doctor
   checks is in Settings.
 - A page starts with one `h1`, its name. `Page` (`apps/web/src/shell/page.tsx`)
-  gives it the column and the title.
+  gives it the column and the title, and a Project's mark over it. Home alone
+  greets the person instead.
+- What a page lists stands in a `PageSection` as `PageRows`: one line each with
+  an icon, the name, how it is doing and its age, the whole row a link. A
+  section with nothing in it isn't shown. Cards are for Home's recent things.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - Tabs, groups and drags are for Code alone. A tab is a soft pill, filled while

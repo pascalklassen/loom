@@ -285,6 +285,40 @@ test("nothing times out: a Session waits on its Waiting point past the idle clos
   expect(done.lastTurn?.verdict).toBe("success");
 });
 
+test("Allow for this Session outlasts the idle close, and ends when Loom restarts", async () => {
+  const list = open(fakeAdapter({ chunkDelayMs: 1 }), 20);
+  const created = await list.create({ projectId, text: "mcp" });
+  await list.answer(
+    created.id,
+    await openWaitingId(created.id),
+    { kind: "option", optionId: "allow-always" },
+    "desktop",
+  );
+  await settled(list, created.id, (session) => session.lastTurn !== null);
+
+  // The agent's process ends while the Session is idle; the next message resumes it.
+  const entries = async (from: Sessions) => {
+    const iterator = from.follow(created.id, undefined);
+    const snapshot = (await iterator.next()).value;
+    await iterator.return();
+    return snapshot?.type === "snapshot" ? snapshot.data.entries.map((entry) => entry.event) : [];
+  };
+  await expect
+    .poll(async () => (await entries(list)).some((event) => event.type === "ended"))
+    .toBe(true);
+  await list.send(created.id, "mcp");
+  await expect
+    .poll(async () => (await entries(list)).filter((event) => event.type === "turn-ended").length)
+    .toBe(2);
+  expect((await entries(list)).filter((event) => event.type === "waiting")).toHaveLength(1);
+  await list.close();
+  sessions = undefined;
+
+  const restarted = open();
+  await restarted.send(created.id, "mcp");
+  await settled(restarted, created.id, inState("needs-you"));
+});
+
 test("a Waiting point left open by a restart is withdrawn and can't be answered", async () => {
   const list = open();
   const created = await list.create({ projectId, text: "approve" });

@@ -120,6 +120,11 @@ await build({
     extraResources: [
       { from: serverDist, to: "server", filter: ["**/*", "!**/*.map"] },
       { from: webDist, to: "web" },
+      {
+        from: join(desktop, "resources", "tray"),
+        to: "tray",
+        filter: [windows ? "tray.ico" : "tray.png"],
+      },
       { from: cliDist, to: "cli", filter: ["**/*", "!**/*.map"] },
       {
         from: join(desktop, "resources", "bin"),

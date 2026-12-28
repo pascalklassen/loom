@@ -154,6 +154,12 @@ function ApprovalBody({
           );
         })}
       </div>
+      {/* The server keeps such an answer in memory only, across a resume but not a restart. */}
+      {point.options.some((option) => option.intent.endsWith("_always")) && (
+        <p className="text-xs text-muted-foreground">
+          “For this Session” holds until Loom restarts.
+        </p>
+      )}
     </div>
   );
 }

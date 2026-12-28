@@ -31,6 +31,8 @@ test("the window holds no Node and no secret", async ({ window }) => {
       "pathForFile",
       "showAppMenu",
       "setTitleBar",
+      "startsAtSignIn",
+      "setStartsAtSignIn",
       "systemPresence",
       "onSystemPresenceChange",
     ],

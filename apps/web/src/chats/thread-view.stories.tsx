@@ -31,6 +31,7 @@ export const WaitingOnApproval = meta.story({
     const transcript = canvas.getByRole("log", { name: "Transcript" });
     await expect(transcript).not.toContainElement(approval);
     await expect(approval).toHaveTextContent("Edit: README.md");
+    await expect(approval).toHaveTextContent("“For this Session” holds until Loom restarts.");
     await expect(transcript).toHaveTextContent("Edit: README.md waits for your answer below.");
     // An answered one stays in the Transcript, as its record.
     await expect(transcript).toContainElement(canvas.getByRole("region", { name: "Question" }));

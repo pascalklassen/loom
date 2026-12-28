@@ -1,6 +1,6 @@
 // A checkout's files (the Files panel and editing): the tree of a Workspace's
-// Worktree or of a Project's main checkout, one file's content, and saving a
-// draft into a Worktree. A path outside the checkout is refused with the code
+// Worktree or of a Project's main checkout, one file's content, the lines that
+// hold a text, and saving a draft into a Worktree. A path outside the checkout is refused with the code
 // `outside-checkout`. And a file from the person's computer, uploaded from a
 // browser for the agent to read.
 
@@ -65,6 +65,38 @@ export const fileSaved = z.object({
 });
 export type FileSaved = z.infer<typeof fileSaved>;
 
+/** A search of the code stops after this many lines. */
+export const maxFoundLines = 1000;
+
+export const codeSearchInput = z.object({
+  checkout: checkoutRef,
+  /** Found as it is written: no patterns. */
+  text: z.string().min(1).max(1000),
+  /** Off, "fade" finds "Fade" too. */
+  matchCapitals: z.boolean(),
+  /** On, "fade" doesn't find "crossfade". */
+  wholeWords: z.boolean(),
+});
+export type CodeSearchInput = z.infer<typeof codeSearchInput>;
+
+export const foundLine = z.object({
+  /** Its number in the file, from 1. */
+  line: z.number().int().positive(),
+  /** The line without its indentation; a long one is cut to what surrounds the first match. */
+  text: z.string(),
+  /** Where in `text` it matches: from `start` up to, not including, `end`. */
+  matches: z.array(z.object({ start: z.number().int(), end: z.number().int() })),
+});
+export type FoundLine = z.infer<typeof foundLine>;
+
+export const foundInCode = z.object({
+  /** The files with a match, by path, each with its lines in order. */
+  files: z.array(z.object({ path: z.string(), lines: z.array(foundLine) })),
+  /** Whether the search stopped before it had seen everything: there may be more. */
+  stopped: z.boolean(),
+});
+export type FoundInCode = z.infer<typeof foundInCode>;
+
 /** A file from the person's computer larger than this isn't uploaded. */
 export const maxUploadBytes = 10 * 1024 * 1024;
 
@@ -93,6 +125,14 @@ export const filesContract = defineContract({
   read: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(fileReadInput)
     .output(fileContent),
+  /**
+   * The lines that hold a text, in every file of the checkout git doesn't
+   * ignore, tracked or not. Cancelling the call stops the search. A Workspace
+   * refuses with the lifecycle's reason while it has no Worktree.
+   */
+  search: procedure({ permission: "read", callers: ["person"] })
+    .input(codeSearchInput)
+    .output(foundInCode),
   /**
    * Writes a draft into a Workspace's Worktree; a Workspace action, allowed
    * while it is open. Refused with `changed-on-disk` when the file isn't the

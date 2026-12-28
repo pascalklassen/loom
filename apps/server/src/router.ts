@@ -210,6 +210,7 @@ export function createRouter({
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),
       read: base.files.read.handler(({ input }) => files.read(input.checkout, input.path)),
+      search: base.files.search.handler(({ input, signal }) => files.search(input, signal)),
       save: base.files.save.handler(({ input }) =>
         files.save(input.checkout, input.path, input.content, input.base),
       ),

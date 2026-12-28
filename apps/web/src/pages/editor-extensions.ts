@@ -12,6 +12,7 @@ import {
 } from "@tiptap/core";
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import type { Node as PageNode } from "@tiptap/pm/model";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { arrivedTint } from "./arrived-tint.ts";
 import { BlockEditing } from "./block-editing.ts";
@@ -20,6 +21,9 @@ import { Clipboard } from "./clipboard.ts";
 import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
+import { LinkEditing } from "./link-editing.ts";
+import { pageAddress, type PagesAround } from "./linked-pages.ts";
+import { PageLinkView } from "./page-link-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
 
 /**
@@ -62,21 +66,46 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   table: viewed(tableView),
 };
 
+/** What a link to a Page is drawn as, and what it says where only words count. */
+const namedLink =
+  (nameOf: PagesAround["nameOf"]) =>
+  (link: AnyExtension): AnyExtension =>
+    (link as Node).extend({
+      addNodeView: () =>
+        ReactNodeViewRenderer(PageLinkView, {
+          as: "span",
+          // On the link itself the keys are the link's: `Enter` opens it.
+          stopEvent: ({ event }) => event instanceof KeyboardEvent,
+        }),
+      extendNodeSchema: ({ name }) =>
+        name === link.name
+          ? { leafText: (node: PageNode) => nameOf(node.attrs["id"] as string) }
+          : {},
+      // Copied, it leads to the Page from other programs too.
+      renderHTML: ({ node }) => {
+        const id = node.attrs["id"] as string;
+        return ["a", { "data-page": id, href: pageAddress({ id }) }, nameOf(id)];
+      },
+    });
+
 /** The kinds of block as the editor draws them, and nothing that helps to write. */
-export const drawnBlocks = (): Extensions => [
-  ...pageBlocks.map((block) => drawn[block.name]?.(block) ?? block),
+export const drawnBlocks = ({ nameOf }: Pick<PagesAround, "nameOf">): Extensions => [
+  ...pageBlocks.map((block) =>
+    block.name === "pageLink" ? namedLink(nameOf)(block) : (drawn[block.name]?.(block) ?? block),
+  ),
   CodeColours,
 ];
 
 /** For a copy of the Page at `version` that the server knows as `client`. */
-export function editorExtensions(version: number, client: string): Extensions {
+export function editorExtensions(version: number, client: string, around: PagesAround): Extensions {
   return [
-    ...drawnBlocks(),
+    ...drawnBlocks(around),
     // Takes back what was typed here alone: steps from elsewhere aren't its own.
     UndoRedo,
     ListKeymap,
     BlockEditing,
-    Clipboard,
+    LinkEditing.configure({ around }),
+    Clipboard.configure({ around }),
     CodeEditing,
     TableEditing,
     Placeholder.configure({

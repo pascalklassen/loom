@@ -5,6 +5,7 @@ import type { PageSnapshot } from "@loom/contract";
 import type { PageSync } from "@loom/pages";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { useQueryClient } from "@tanstack/react-query";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { AddList } from "./add-list.tsx";
@@ -12,6 +13,11 @@ import { addingIn } from "./block-editing.ts";
 import { BlockGrip } from "./block-grip.tsx";
 import { addBelow } from "./blocks.ts";
 import { editorExtensions } from "./editor-extensions.ts";
+import { LinkCard } from "./link-card.tsx";
+import { linkingIn } from "./link-editing.ts";
+import { LinkList } from "./link-list.tsx";
+import { pagesAround } from "./linked-pages.ts";
+import { SelectionBar } from "./selection-bar.tsx";
 
 export interface PageTextHandle {
   /** Puts the caret at the start of the text, before the next key. */
@@ -20,6 +26,7 @@ export interface PageTextHandle {
 
 export function PageText({
   page,
+  pageId,
   sync,
   readOnly,
   onLeave,
@@ -27,13 +34,16 @@ export function PageText({
 }: {
   /** The Page as the copy starts. Another one needs another `PageText`. */
   page: PageSnapshot;
+  pageId: string;
   sync: PageSync;
   readOnly: boolean;
   /** The person goes up out of the first line. */
   onLeave: () => void;
   ref: Ref<PageTextHandle>;
 }) {
-  const [extensions] = useState(() => editorExtensions(page.version, sync.client));
+  const queryClient = useQueryClient();
+  const [around] = useState(() => pagesAround(queryClient, pageId));
+  const [extensions] = useState(() => editorExtensions(page.version, sync.client, around));
   const editor = useEditor({
     extensions,
     content: page.doc,
@@ -54,8 +64,8 @@ export function PageText({
       scrollMargin: 64,
       handleKeyDown: (view, event) => {
         if (event.key !== "ArrowUp" || event.shiftKey || event.altKey) return false;
-        // While the list of blocks is open, its keys go through it.
-        if (addingIn(view.state) || !onFirstLine(view)) return false;
+        // While a list is open at the caret, its keys go through it.
+        if (addingIn(view.state) || linkingIn(view.state) || !onFirstLine(view)) return false;
         onLeave();
         return true;
       },
@@ -86,6 +96,9 @@ export function PageText({
       {!readOnly && (
         <>
           <AddList editor={editor} frame={frame} />
+          <LinkList editor={editor} frame={frame} pageId={pageId} around={around} />
+          <SelectionBar editor={editor} frame={frame} around={around} />
+          <LinkCard editor={editor} frame={frame} around={around} />
           <BlockGrip editor={editor} frame={frame} />
         </>
       )}

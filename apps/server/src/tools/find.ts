@@ -29,7 +29,7 @@ export function findTool(sight: Sight, search: Search, places: () => Places): Ag
       const pages = parent ? pagesUnder(seen, parent.id) : seen;
       return words.trim() === ""
         ? listed({ seen, pages, parent, after }, places())
-        : found({ seen, pages, parent, after }, words, search, places());
+        : found({ seen, linked: sight.linked(), pages, parent, after }, words, search, places());
     },
   });
 }
@@ -48,12 +48,21 @@ const toolPage = (page: Page): ToolPage => ({ id: page.id, title: pageTitle(page
 const count = (pages: number) => (pages === 1 ? "1 Page" : `${pages} Pages`);
 
 function found(
-  { seen, pages, parent, after }: LookedThrough,
+  {
+    seen,
+    linked,
+    pages,
+    parent,
+    after,
+  }: LookedThrough & {
+    /** Those whose titles it may know from a link. */
+    linked: ReadonlyMap<string, Page>;
+  },
   words: string,
   search: Search,
   places: Places,
 ): ToolAnswer {
-  const results = search.findPages(words, pages);
+  const results = search.findPages(words, pages, linked);
   if (results.length === 0) {
     const where = parent ? "inside that Page" : "of those this chat sees";
     return { text: `No Page ${where} has all of these words.`, pages: [] };

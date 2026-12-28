@@ -1,11 +1,11 @@
 // Claude's Read: what one Page says, a long one in parts.
 
-import { pageAddressOf, pageTitle } from "@loom/contract";
+import { pageAddressOf, pageTitle, type Page } from "@loom/contract";
 import { pageMarkdown } from "@loom/pages/markdown";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
-import { asContent, titleIn } from "./content.ts";
+import { asContent, titleIn, titleLine } from "./content.ts";
 import type { Places } from "./place.ts";
 import type { Sight } from "./sight.ts";
 
@@ -23,7 +23,7 @@ export function readTool(sight: Sight, pages: Pages, places: () => Places): Agen
     readOnly: true,
     run: ({ page: address, part = 1 }) => {
       const page = sight.page(address);
-      const parts = inParts(textOf(pages, page.id));
+      const parts = inParts(textOf(pages, page.id, sight.linked()));
       const text = parts[part - 1];
       if (text === undefined) {
         throw new ToolRefusal(
@@ -52,9 +52,13 @@ export function readTool(sight: Sight, pages: Pages, places: () => Places): Agen
   });
 }
 
-function textOf(pages: Pages, id: string): string {
+function textOf(pages: Pages, id: string, linked: ReadonlyMap<string, Page>): string {
+  const nameOf = (to: string) => {
+    const page = linked.get(to);
+    return page ? titleLine(page) : "Deleted Page";
+  };
   try {
-    return pageMarkdown(pages.read(id));
+    return pageMarkdown(pages.read(id), nameOf);
   } catch (error) {
     if (error instanceof PageError) throw new ToolRefusal(error.message);
     throw error;

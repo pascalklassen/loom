@@ -145,6 +145,7 @@ function Writing({ page }: { page: Page }) {
           key={copy.taken}
           ref={text}
           page={copy.page}
+          pageId={page.id}
           sync={copy.sync}
           readOnly={stopped !== null}
           onLeave={toTitle}

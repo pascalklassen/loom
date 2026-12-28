@@ -40,6 +40,11 @@ export const page = pageSpot.extend({
   title: z.string(),
   /** Null until the person picks one: lists show a plain sign. */
   icon: pageIcon.nullable(),
+  /**
+   * The Pages its text links to, each once, as of that text. One of them may be
+   * in the Trash, or gone for good.
+   */
+  linksTo: z.array(pageId),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
   /** When what it says last changed, not its place; a list hears of typing at most once a minute. */

@@ -27,6 +27,21 @@ export class Sight {
     return this.#has.pages().filter(({ projectId }) => projectId === session.projectId);
   }
 
+  /**
+   * The Pages that those it sees link to, by their ids, whatever Project they are
+   * in: a Session may know their titles, and no more unless it sees them too. One
+   * that is deleted isn't among them, whether it can come back or not.
+   */
+  linked(): ReadonlyMap<string, Page> {
+    const ids = new Set(this.pages().flatMap(({ linksTo }) => linksTo));
+    return new Map(
+      this.#has
+        .pages()
+        .filter(({ id }) => ids.has(id))
+        .map((page) => [page.id, page]),
+    );
+  }
+
   /** The Page at an address, if the Session sees it. One it doesn't is refused as one that isn't there. */
   page(address: string): Page {
     const id = pageIdFrom(address);

@@ -361,6 +361,18 @@ no Save button and nothing that says "saved".
 - `/` and "+" open one list of blocks under the caret, 18rem wide with rows of
   `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
+- Selected words have a bar over them (`selection-bar.tsx`): the kind of their
+  block, bold, italic, strikethrough, code and link, each with its shortcut in
+  its tooltip. It waits until the pointer lets go, goes below where there is no
+  room above, and never shows over code.
+- `@` opens the Pages under the caret (`link-list.tsx`), in the look of "/"
+  (`CaretList`): this Project's first, one of another with its Project's name,
+  and last "New Page", which goes inside the open one. That line is always there.
+- A link to a Page is its icon and its name, in ink over a quiet line. A link to
+  a website has the link colour. One whose Page was deleted is in secondary text,
+  with "deleted" after it, and still leads there.
+- Resting on a link to a website shows its address with Copy, Edit and Remove
+  (`link-card.tsx`). A click opens it.
 - "+" and the grip stand in the room beside the block under the pointer, and
   never under touch. What the grip's menu and drag do, the keys do too: Esc marks
   the block, arrows go on, `Alt` with an arrow moves it.
@@ -380,7 +392,8 @@ no Save button and nothing that says "saved".
   (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
   before the name, through `PageIcon`.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
-  under a hairline, in quiet lines folded shut: "2 Pages inside".
+  under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
+  3 Pages".
 - A Page in a closed Workspace says so over its icon, with the way out of it.
 - When a copy can't go on, a note over the title says why and offers Reload.
 - Its history opens beside it (`WithSide`), from "…": by day, with who made each
@@ -397,6 +410,9 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
 The defaults are Relay's. An action shows in Search and its keys work only
 where it can do something: what moves tabs and groups, in Code alone.
+A Page's text has the usual keys for words and blocks (`text-keys.ts`), which are
+no actions. It keeps `Mod+K` while words are selected; everywhere else that is
+Search.
 
 The tree is one Tab stop. ↑ and ↓ move through its rows, → and ← open and
 fold them or go in and out, Home and End go to its ends, and Tab goes on to

@@ -17,7 +17,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { FileText, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,6 +28,7 @@ import { useNow } from "../workspaces/workspace-age.ts";
 import { drawnBlocks } from "./editor-extensions.ts";
 import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
+import { pagesAround } from "./linked-pages.ts";
 import { ReloadNote } from "./reload-note.tsx";
 import { versionInWords } from "./version-words.ts";
 
@@ -64,7 +65,7 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
           <ReloadNote>A newer Loom wrote on this Page. Reload to see its history.</ReloadNote>
         </div>
       ) : (
-        <AsItStood key={version.id} version={version} />
+        <AsItStood key={version.id} pageId={page.id} version={version} />
       )}
     </section>
   );
@@ -125,7 +126,13 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
 }
 
 /** The icon, the title and the text, with what the Version changed in them. */
-function AsItStood({ version: { content, before } }: { version: OpenedVersion }) {
+function AsItStood({
+  pageId,
+  version: { content, before },
+}: {
+  pageId: string;
+  version: OpenedVersion;
+}) {
   const text = useMemo((): MarkedDoc => {
     const doc = readPage(content.doc);
     return before ? markedChanges(readPage(before.doc), doc) : { doc, marks: [] };
@@ -145,7 +152,7 @@ function AsItStood({ version: { content, before } }: { version: OpenedVersion })
           );
         })}
       </h1>
-      <MarkedText text={text} />
+      <MarkedText pageId={pageId} text={text} />
     </article>
   );
 }
@@ -168,8 +175,12 @@ function Icon({ was, is }: { was: string | null; is: string | null }) {
   );
 }
 
-function MarkedText({ text }: { text: MarkedDoc }) {
-  const [extensions] = useState(() => [...drawnBlocks(), marking(text.marks)]);
+function MarkedText({ pageId, text }: { pageId: string; text: MarkedDoc }) {
+  const queryClient = useQueryClient();
+  const [extensions] = useState(() => [
+    ...drawnBlocks(pagesAround(queryClient, pageId)),
+    marking(text.marks),
+  ]);
   const editor = useEditor({
     extensions,
     content: text.doc.toJSON(),

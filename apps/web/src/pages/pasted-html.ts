@@ -3,24 +3,27 @@
 // browser runs and fetches nothing, and no picture, frame or style leaves here, so
 // what is pasted never makes the browser ask another website for anything.
 
-import { webAddress } from "@loom/pages";
+import { pageAddressed, webAddress } from "@loom/pages";
 import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 const read = (html: string): HTMLElement => new DOMParser().parseFromString(html, "text/html").body;
 
+/** Whether Loom has a Page with this id. */
+type IsPage = (id: string) => boolean;
+
 /** Pasted HTML as a Page can take it. The kinds of block themselves drop fonts and colours. */
-export function cleaned(html: string): string {
+export function cleaned(html: string, isPage: IsPage): string {
   const body = read(html);
-  clean(body);
+  clean(body, isPage);
   return body.innerHTML;
 }
 
 /** The same as lines alone, for a cell, a quote or a callout, which hold nothing else. */
-export function cleanedToLines(html: string): string {
+export function cleanedToLines(html: string, isPage: IsPage): string {
   const body = read(html);
-  clean(body);
+  clean(body, isPage);
   body.replaceChildren(...linesIn(body));
   return body.innerHTML;
 }
@@ -40,6 +43,14 @@ export function isTable(html: string): boolean {
   return children.length === 1 && children[0]!.localName === "table";
 }
 
+/** An address by itself, as a link that says it. */
+export function addressHtml(address: string): string {
+  const link = read("").ownerDocument.createElement("a");
+  link.setAttribute("href", address);
+  link.append(address);
+  return link.outerHTML;
+}
+
 export function codeHtml(code: string, language: string): string {
   const { ownerDocument: doc } = read("");
   const block = doc.createElement("pre");
@@ -50,7 +61,7 @@ export function codeHtml(code: string, language: string): string {
 
 // ---------------------------------------------------------------- Markdown
 
-/** What makes a block or a link in Markdown; a stray star or underscore doesn't count. */
+/** What makes a block, a link or a look in Markdown; a stray star or underscore doesn't count. */
 const markdownSigns = [
   /^#{1,6} \S/m,
   /^\s*(?:[-*+]|\d{1,9}[.)]) +\S/m,
@@ -59,8 +70,8 @@ const markdownSigns = [
   /^(?:-{3,}|\*{3,}|_{3,})$/m,
   /^\|?.+\|.*\n\|?(?: *:?-+:? *\|)+/m,
   /\[[^\]\n]+\]\([^)\s]+\)/,
-  // An address by itself.
-  /^\s*https?:\/\/\S+\s*$/,
+  /(\*\*|~~)(?=\S)[^\n]*?\S\1/,
+  /(?<!`)`[^`\n]+`(?!`)/,
 ];
 export const isMarkdown = (text: string): boolean =>
   markdownSigns.some((sign) => sign.test(text.replaceAll("\r\n", "\n")));
@@ -112,12 +123,14 @@ const blockTags = new Set(
 const isBlock = (node: Node): boolean => blockTags.has(node.nodeName.toLowerCase());
 const isEmpty = (element: Element): boolean => element.textContent.trim() === "";
 
-function clean(body: HTMLElement): void {
+function clean(body: HTMLElement, isPage: IsPage): void {
   const doc = body.ownerDocument;
   // Copied from a Page: it has its shape already, a cell by itself say.
   const isOwn = body.querySelector("[data-pm-slice]") !== null;
   for (const each of body.querySelectorAll(nothingToRead)) each.remove();
   for (const picture of body.querySelectorAll("img")) toLink(picture);
+  // How heavy a heading is, is the Page's own.
+  for (const heading of body.querySelectorAll(`${headings}, th`)) heading.removeAttribute("style");
   // Google Docs wraps all it copies in a <b> that isn't bold.
   for (const plain of body.querySelectorAll("b[style*='font-weight:normal']")) {
     plain.replaceWith(...plain.childNodes);
@@ -144,6 +157,11 @@ function clean(body: HTMLElement): void {
     lines.replaceChildren(...linesIn(lines));
   }
   for (const link of body.querySelectorAll("a")) {
+    const pageId = link.getAttribute("data-page") ?? pageAddressed(link.getAttribute("href"));
+    if (pageId !== null && (link.hasAttribute("data-page") || isPage(pageId))) {
+      toPageLink(link, pageId);
+      continue;
+    }
     const href = webAddress(link.getAttribute("href"));
     if (href === null) link.replaceWith(...link.childNodes);
     else link.setAttribute("href", href);
@@ -179,6 +197,12 @@ function toLink(picture: HTMLImageElement): void {
     } else picture.replaceWith(" ", link, " ");
   }
   if (around && isEmpty(around)) around.remove();
+}
+
+/** A link to a Page says the Page's name, whatever words it had. In one piece, as it is one thing. */
+function toPageLink(link: Element, pageId: string): void {
+  link.setAttribute("data-page", pageId);
+  link.textContent = link.textContent.trim() || "Page";
 }
 
 const codeOf = (doc: Document, code: string, language: string): HTMLElement => {
@@ -258,7 +282,10 @@ function linesIn(element: Element): HTMLElement[] {
     if (!line && text.trim() === "") return;
     if (!line) lines.push((line = doc.createElement("p")));
     let words: Node = doc.createTextNode(text);
-    for (let around = from.parentElement!; around !== element && !isBlock(around);) {
+    let around = from.parentElement!;
+    // Where no block of code can be, code is lines like others.
+    if (around.closest("pre")) around = around.closest("pre")!;
+    while (around !== element && !isBlock(around)) {
       const copy = around.cloneNode(false);
       copy.appendChild(words);
       words = copy;

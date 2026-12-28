@@ -43,6 +43,7 @@ export function samplePage(id: string, title: string, age: number, more: Partial
     position: age,
     title,
     icon: null,
+    linksTo: [],
     createdAt: now - age * minute,
     updatedAt: now - age * minute,
     ...more,
@@ -101,14 +102,26 @@ export const table = (...rows: string[][]): Block => ({
     })),
   })),
 });
-/** A line whose last words lead to a website. */
-export const linked = (before: string, words: string, href: string): Block => ({
-  type: "paragraph",
-  content: [
-    { type: "text", text: before },
-    { type: "text", text: words, marks: [{ type: "link", attrs: { href } }] },
-  ],
+type Look = "bold" | "italic" | "strike" | "code";
+export const looking = (words: string, ...looks: Look[]): Block => ({
+  type: "text",
+  text: words,
+  marks: looks.map((type) => ({ type })),
 });
+export const website = (words: string, href: string): Block => ({
+  type: "text",
+  text: words,
+  marks: [{ type: "link", attrs: { href } }],
+});
+export const linkTo = (pageId: string): Block => ({ type: "pageLink", attrs: { id: pageId } });
+/** A line of words that look different, and of links. */
+export const lineWith = (...parts: (string | Block)[]): Block => ({
+  type: "paragraph",
+  content: parts.map((part) => (typeof part === "string" ? { type: "text", text: part } : part)),
+});
+/** A line whose last words lead to a website. */
+export const linked = (before: string, words: string, href: string): Block =>
+  lineWith(before, website(words, href));
 export const divider: Block = { type: "horizontalRule" };
 export const docOf = (...content: Block[]): PageDoc => ({ type: "doc", content });
 

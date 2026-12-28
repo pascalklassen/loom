@@ -5,14 +5,17 @@
 
 import { setImmediate } from "node:timers/promises";
 import type { Node } from "@tiptap/pm/model";
-import { fold, plainText, textKeys, type FindableTexts } from "@loom/contract";
+import { fold, pageTitle, plainText, textKeys, type FindableTexts } from "@loom/contract";
 import { pageText, readPage } from "@loom/pages";
 import type { Database, WriteTransaction } from "../db/database.ts";
 
 /** A source has this many rows at most: they are its number times this, and up. */
 const rowsEach = 2 ** 20;
 
-/** Puts a Page's text into the index, in place of what it said before. */
+/**
+ * Puts a Page's text into the index, in place of what it said before. The names its
+ * links show aren't in it: they change without this Page (`SearchIndex.#linkingBy`).
+ */
 export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null): void {
   const { version } = tx.get<{ version: number }>(
     "SELECT version FROM pages WHERE id = ?",
@@ -22,7 +25,7 @@ export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null
   tx.run(
     "INSERT OR REPLACE INTO search_index (rowid, text) VALUES (?, ?)",
     number * rowsEach,
-    doc ? fold(pageText(doc)) : "",
+    doc ? fold(pageText(doc, () => "")) : "",
   );
 }
 
@@ -89,6 +92,9 @@ function reached(tx: WriteTransaction, key: string, upto: number): { number: num
   )!;
 }
 
+/** Whether a link to a Page shows its name to whoever searches. */
+export type IsNamed = (pageId: string) => boolean;
+
 /** The index as Search looks words up in it. */
 export class SearchIndex implements FindableTexts {
   readonly #db: Database;
@@ -98,22 +104,47 @@ export class SearchIndex implements FindableTexts {
     this.#db = db;
   }
 
-  having(word: string): ReadonlySet<string> {
-    return this.#keys(
+  /** The index for someone who doesn't get every name that links show. */
+  naming(isNamed: IsNamed): FindableTexts {
+    return {
+      having: (word) => this.having(word, isNamed),
+      havingAmong: (keys, word) => this.havingAmong(keys, word, isNamed),
+    };
+  }
+
+  having(word: string, isNamed?: IsNamed): ReadonlySet<string> {
+    const inText = this.#keys(
       `SELECT key FROM search_sources WHERE number IN
          (SELECT rowid / ${rowsEach} FROM search_index WHERE search_index MATCH ?)`,
       `"${word.replaceAll('"', '""')}"`,
     );
+    return new Set([...inText, ...this.#linkingBy(word, isNamed)]);
   }
 
-  havingAmong(keys: readonly string[], word: string): ReadonlySet<string> {
+  havingAmong(keys: readonly string[], word: string, isNamed?: IsNamed): ReadonlySet<string> {
     if (keys.length === 0) return new Set();
-    return this.#keys(
+    const inText = this.#keys(
       `SELECT key FROM search_sources WHERE key IN (SELECT value FROM json_each(?)) AND EXISTS
          (SELECT 1 FROM search_index WHERE rowid BETWEEN number * ${rowsEach}
             AND number * ${rowsEach} + ${rowsEach - 1} AND instr(text, ?) > 0)`,
       JSON.stringify(keys),
       word,
+    );
+    const linking = this.#linkingBy(word, isNamed);
+    return new Set([...inText, ...keys.filter((key) => linking.has(key))]);
+  }
+
+  /** The Pages with a link that shows a name with this word. */
+  #linkingBy(word: string, isNamed: IsNamed = () => true): ReadonlySet<string> {
+    const named = this.#db
+      .all<{ id: string; title: string }>(
+        "SELECT id, title FROM pages WHERE id IN (SELECT to_page FROM page_links)",
+      )
+      .filter((page) => isNamed(page.id) && fold(pageTitle(page)).includes(word));
+    return this.#keys(
+      `SELECT DISTINCT 'page:' || from_page AS key FROM page_links
+       WHERE to_page IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(named.map(({ id }) => id)),
     );
   }
 

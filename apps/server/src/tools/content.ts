@@ -17,12 +17,15 @@ export function asContent(text: string): string {
 
 const longestTitle = 200;
 
-/** A title as it stands in a list: one line, not too long, and no sign of Markdown's ends its link. */
-export function titleIn(page: Pick<Page, "title">): string {
+/** A title as an agent gets it: one line, and not too long. */
+export function titleLine(page: Pick<Page, "title">): string {
   const title = pageTitle(page).replaceAll(/\s+/g, " ");
-  const cut = title.length > longestTitle ? `${title.slice(0, longestTitle)}…` : title;
-  return cut.replaceAll(/[\\[\]]/g, "\\$&");
+  return title.length > longestTitle ? `${title.slice(0, longestTitle)}…` : title;
 }
+
+/** A title as it stands in a list: no sign of Markdown's ends its link. */
+export const titleIn = (page: Pick<Page, "title">): string =>
+  titleLine(page).replaceAll(/[\\[\]]/g, "\\$&");
 
 /** A link to a Page, as an agent writes one too. */
 export const linkTo = (page: Pick<Page, "id" | "title">): string =>

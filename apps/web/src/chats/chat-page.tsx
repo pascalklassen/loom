@@ -9,6 +9,7 @@ import { useProjects } from "../projects/projects-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import type { Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
+import { Gone } from "../shell/nothing-here.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { ChatColumn } from "./chat-column.tsx";
@@ -31,7 +32,7 @@ export function ChatPage({ chatId, checkout }: { chatId: string; checkout: Check
       {!sessions ? (
         <Note busy>Loading the chat…</Note>
       ) : !here ? (
-        <NotHere checkout={checkout} />
+        <Gone note={notHere(checkout)} />
       ) : (
         <OpenChat key={session.id} session={session} />
       )}
@@ -40,14 +41,8 @@ export function ChatPage({ chatId, checkout }: { chatId: string; checkout: Check
 }
 
 /** Says that the address names a chat the checkout doesn't have. */
-export function NotHere({ checkout }: { checkout: Checkout }) {
-  return (
-    <Note>
-      {checkout.workspaceId
-        ? "That chat isn't in this Workspace. It may have been removed."
-        : "That chat isn't in this Project. It may have been removed."}
-    </Note>
-  );
+export function notHere({ workspaceId }: Checkout): string {
+  return `That chat isn't in this ${workspaceId ? "Workspace" : "Project"}. It may have been removed.`;
 }
 
 /** The folder a chat works in: its Workspace's Worktree, or its Project's own. */

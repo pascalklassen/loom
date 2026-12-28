@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { chatLink, newChatLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
-import { belongsTo, NewChat, NotHere, useChatFolder } from "./chat-page.tsx";
+import { belongsTo, NewChat, notHere, useChatFolder } from "./chat-page.tsx";
 import { newChat, rememberChat } from "./last-chat.ts";
 import { useSessions } from "./sessions-query.ts";
 import { ThreadView } from "./thread-view.tsx";
@@ -85,7 +85,7 @@ export function SideChat({
           autoFocus={autoFocus}
         />
       ) : sessions ? (
-        <NotHere checkout={checkout} />
+        <Note>{notHere(checkout)}</Note>
       ) : (
         <Note busy>Loading the chat…</Note>
       )}

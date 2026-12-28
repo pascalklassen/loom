@@ -18,6 +18,7 @@ import { useState, type ReactNode } from "react";
 import { CodeSpans } from "../code/code-spans.tsx";
 import { orpc } from "../rpc/client.ts";
 import { Note } from "../shell/note.tsx";
+import { Gone } from "../shell/nothing-here.tsx";
 import { Page } from "../shell/page.tsx";
 import { useBaseBranches } from "../workspaces/create-from.tsx";
 import { useProjects } from "./projects-query.ts";
@@ -26,7 +27,7 @@ export function ProjectSettingsPage({ projectId }: { projectId: string }) {
   const projects = useProjects();
   const project = projects?.find((candidate) => candidate.id === projectId);
   if (!projects) return <Note busy>Loading the Project…</Note>;
-  if (!project) return <Note>This Project is no longer in Loom.</Note>;
+  if (!project) return <Gone note="This Project is no longer in Loom." />;
   return (
     <Page title="Project settings">
       <ProjectSettingsForm key={project.id} project={project} />

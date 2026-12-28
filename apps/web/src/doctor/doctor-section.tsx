@@ -177,7 +177,7 @@ function StatusIcon({ status }: { status: DoctorCheck["status"] }) {
   const classes = "mt-0.5 size-4 shrink-0";
   switch (status) {
     case "pass":
-      return <CircleCheck aria-label={label} className={cn(classes, "text-muted-foreground")} />;
+      return <CircleCheck aria-label={label} className={cn(classes, "text-ok")} />;
     case "fail":
       return <CircleX aria-label={label} className={cn(classes, "text-destructive")} />;
     case "skip":

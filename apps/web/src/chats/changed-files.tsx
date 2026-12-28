@@ -7,6 +7,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useRouter } from "@tanstack/react-router";
 import { ChevronRight, FileCode2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FolderPath } from "../files/folder-path.tsx";
 import { openTab } from "../workbench/open-tab.ts";
 import { fileTabOf, panelId } from "../workbench/panel-kinds.ts";
 import { fileName, folderOf, useCheckoutPath } from "./checkout-path.ts";
@@ -153,9 +154,7 @@ export function FileRow({
           {fileName(path)}
         </span>
         {deleted && <span className="sr-only">deleted</span>}
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {folderOf(path)}
-        </span>
+        <FolderPath path={folderOf(path)} className="min-w-0 flex-1 text-xs" />
         {counts}
         <FoldArrow open={open} />
       </button>

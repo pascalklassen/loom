@@ -186,7 +186,7 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 - Check it at a phone viewport: stories take `globals: { viewport: { value:
   "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone, or
   `"tablet"`. Such a story is drawn as a touch screen draws it, in its test, in
-  its reference image and by `pnpm stories:shot` (with `--viewport 360x780`);
+  its reference image and by `pnpm stories:shot`;
   its test measures every control, and fails on one under 44 px.
   `apps/web/.storybook/touch-targets.baseline.json`, the list of gaps let
   through, is empty and stays so.
@@ -245,7 +245,7 @@ message box, in `text-chat` (15 px at 1.6).
 
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
-  edit", "Editing", "Edited", "Couldn't edit". A line folds open under itself
+  edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
   to its diff, its command and output, or its plan.
 - A turn's end puts one summary (`ChangedFiles`) in place of its edits: three
   files, then "Show N more". An edit that failed or was cut off keeps its line.
@@ -311,7 +311,8 @@ so its keys show in Settings and in the row's menu.
   story in light and dark, runs its play function, and fails on any axe
   violation, colour contrast included.
 - Run `pnpm stories:shot <component id> --theme both` and look at both PNGs.
-  `pnpm stories:shot --list` prints the ids; `--viewport 390x844` is a phone.
+  `pnpm stories:shot --list` prints the ids. A story is shot at its own viewport;
+  `--viewport 390x844` shows any story on a phone.
 - Run `pnpm screenshots` (it needs Docker): it compares every story in both
   themes with its reference image. When a look changes on purpose, run
   `pnpm screenshots --update`, look at the changed PNGs in

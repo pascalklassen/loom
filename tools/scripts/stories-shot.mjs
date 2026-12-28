@@ -7,10 +7,11 @@
 // (`components-button`, every story of it), or a glob with `*` (`shell-*`).
 // Ids are what `--list` prints. It starts its own Storybook on a free port.
 // PNGs go to .cache/stories/ as `<id>.<theme>.png`, cut to what the story drew
-// (dialogs and other portals included). A story at the phone's or the tablet's
-// viewport is drawn under touch, as in its test (apps/web/.storybook/touch.ts);
-// --viewport sets how wide the page is. Exits non-zero when a story fails to
-// render, logs an error, or its play function fails.
+// (dialogs and other portals included). A story is drawn at its own viewport,
+// else at 1280 by 800, and a phone's or a tablet's under touch, as in its test
+// (apps/web/.storybook/touch.ts); --viewport draws every story at another size,
+// where a play function that counts on its own may fail. Exits non-zero when a
+// story fails to render, logs an error, or its play function fails.
 
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -64,7 +65,8 @@ const settled = (theme) => `(async () => {
   await nextFrame();
   const ending = document.getAnimations()
     .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
-  await Promise.all(ending.map((animation) => animation.finished));
+  // One that is taken away with its element never finishes.
+  await Promise.allSettled(ending.map((animation) => animation.finished));
   return document.body.classList.contains("sb-show-errordisplay")
     ? (document.getElementById("error-message")?.textContent ?? "Storybook showed an error")
     : null;
@@ -74,7 +76,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     theme: { type: "string", default: "both" },
-    viewport: { type: "string", default: "1280x800" },
+    viewport: { type: "string" },
     out: { type: "string", default: join(repoRoot, ".cache", "stories") },
     list: { type: "boolean", default: false },
   },
@@ -84,7 +86,7 @@ const themes = values.theme === "both" ? ["light", "dark"] : [values.theme];
 if (!themes.every((theme) => theme === "light" || theme === "dark")) {
   fail(`Bad --theme: ${values.theme}. Use light, dark or both.`);
 }
-const viewportMatch = /^(\d+)x(\d+)$/.exec(values.viewport);
+const viewportMatch = /^(\d+)x(\d+)$/.exec(values.viewport ?? "1280x800");
 if (!viewportMatch) fail(`Bad --viewport: ${values.viewport}. Use WIDTHxHEIGHT, e.g. 390x844.`);
 const viewport = { width: Number(viewportMatch[1]), height: Number(viewportMatch[2]) };
 if (!values.list && positionals.length === 0)
@@ -133,6 +135,11 @@ try {
         on ? { enabled: true, maxTouchPoints: 5 } : { enabled: false },
       ),
     );
+    if (values.viewport === undefined) {
+      await page.exposeFunction("loomSetSize", (/** @type {typeof viewport} */ size) =>
+        page.setViewportSize(size),
+      );
+    }
     /** @type {string[]} */
     let errors = [];
     page.on("console", (/** @type {any} */ message) => {
@@ -155,11 +162,12 @@ try {
           continue;
         }
         const box = await page.evaluate(drawnBox);
+        const size = page.viewportSize() ?? viewport;
         const clip = {
           x: 0,
           y: 0,
-          width: Math.min(box.width, viewport.width),
-          height: box.long ? box.height : Math.min(box.height, viewport.height),
+          width: Math.min(box.width, size.width),
+          height: box.long ? box.height : Math.min(box.height, size.height),
         };
         const path = join(values.out, `${id}.${theme}.png`);
         await page.screenshot({ path, clip, fullPage: box.long, animations: "disabled" });

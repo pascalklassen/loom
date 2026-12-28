@@ -14,6 +14,7 @@ import { useSettings } from "../settings/settings-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import { useNew } from "../shell/new-store.ts";
 import { Note } from "../shell/note.tsx";
+import { Gone } from "../shell/nothing-here.tsx";
 import { Page, PageSection } from "../shell/page.tsx";
 import { TopBarEnd } from "../shell/top-bar.tsx";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
@@ -29,7 +30,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const projects = useProjects();
   const project = projects?.find((candidate) => candidate.id === projectId);
   if (!projects) return <Note busy>Loading the Project…</Note>;
-  if (!project) return <Note>This Project is no longer in Loom.</Note>;
+  if (!project) return <Gone note="This Project is no longer in Loom." />;
   return <OpenProject project={project} />;
 }
 

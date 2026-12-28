@@ -67,7 +67,8 @@ test("a message is answered, the Chat is in the sidebar, and an edit shows its d
   await composer.getByRole("textbox", { name: "Message" }).fill("edit the readme");
   await composer.getByRole("textbox", { name: "Message" }).press("Enter");
   const approval = waitingCard(window, "Approval");
-  await expect(approval).toContainText("Edit: README.md");
+  await expect(approval).toContainText("Make this edit?");
+  await expect(approval).toContainText("README.md");
   await expect(chatState(window)).toHaveText("Needs you");
   const diff = '[data-code-surface="edit-diff"]';
   await expect(approval.locator(diff)).toContainText("Hello, Loom");

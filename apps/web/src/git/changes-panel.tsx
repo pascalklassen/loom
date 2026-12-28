@@ -14,6 +14,7 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Minus, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
+import { FolderPath } from "../files/folder-path.tsx";
 import { tabParams } from "../workbench/panel-kinds.ts";
 import { useActiveTab, useWorkbenchPlace } from "../workbench/place.ts";
 import { useTabOpener } from "../workbench/tab-opener.ts";
@@ -271,16 +272,14 @@ function ChangeRow({
       >
         {/* The name reads first (and finds the row); the letter shows first. */}
         <span className={cn("truncate", file.status === "deleted" && "line-through")}>{name}</span>
-        {folder && (
-          <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">{folder}</span>
-        )}
+        {folder && <FolderPath path={folder} className="min-w-0 flex-1 text-2xs" />}
         <span className="sr-only">{statusWords(file)}</span>
         {badge && (
           <span aria-hidden className="order-first flex w-3 justify-center">
             <GitStatusBadge badge={badge} />
           </span>
         )}
-        <span className="flex-1" />
+        {!folder && <span className="flex-1" />}
         {file.binary ? (
           <span className="shrink-0 text-2xs text-muted-foreground">binary</span>
         ) : file.status !== "conflicted" ? (

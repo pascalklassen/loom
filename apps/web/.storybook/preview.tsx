@@ -5,6 +5,7 @@ import "../src/zod-config.ts";
 import { connectToNothing } from "./no-server.ts";
 import "@loom/ui/styles.css";
 import { definePreview } from "@storybook/tanstack-react";
+import { toast } from "@loom/ui/components/sonner";
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
@@ -54,6 +55,10 @@ export default definePreview({
     // Nor without its connection.
     () => {
       useConnection.setState({ open: true });
+    },
+    // Nor under its toasts, which a new page would show again.
+    () => {
+      toast.dismiss();
     },
     // Nor in a sidebar another left hidden, folded or open, nor under its palette or
     // dialog, nor with what another had open.

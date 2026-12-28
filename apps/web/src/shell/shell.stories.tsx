@@ -449,6 +449,9 @@ export const SomethingMissing = meta.story({
     const missing = canvas.getByRole("region", { name: missingWords });
     await expect(within(missing).getAllByRole("listitem")).toHaveLength(1);
     await expect(missing).toHaveTextContent("Install Claude Code");
+    await expect(
+      within(missing).getByRole("link", { name: "https://claude.com/claude-code" }),
+    ).toHaveAttribute("href", "https://claude.com/claude-code");
     await expect(within(missing).getByRole("button", { name: "Check again" })).toBeEnabled();
     await expect(within(missing).getByRole("link", { name: "See every check" })).toBeVisible();
   },

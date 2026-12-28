@@ -1,6 +1,8 @@
 // The status line under the code: at its start the checkout's branch and how
 // many files its Workspace changed, which leads to Changes; at its end, for the
-// open file, where the cursor is, the indentation and the language.
+// open file, where the cursor is, the indentation and the language. Where it is
+// short, as between two sidebars, the last two go first; the branch, the count
+// and the cursor's place stay.
 
 import { Button } from "@loom/ui/components/button";
 import { GitBranch } from "lucide-react";
@@ -24,7 +26,7 @@ export function StatusBar({
   const changed = useChangedCount(place.workspaceId);
   const face = (
     <>
-      <GitBranch aria-hidden className="size-3.5 shrink-0" />
+      <GitBranch aria-hidden className="size-3.5 shrink-0 @max-2xs/status:hidden" />
       <span className="sr-only">Branch</span>
       <span className="truncate font-mono" data-testid="branch">
         {branch}
@@ -34,7 +36,7 @@ export function StatusBar({
   return (
     <footer
       aria-label="Status"
-      className="flex min-h-8 shrink-0 items-center gap-4 bg-background px-2 text-2xs whitespace-nowrap text-muted-foreground tabular-nums"
+      className="@container/status flex min-h-8 shrink-0 items-center gap-2 bg-background px-2 text-2xs whitespace-nowrap text-muted-foreground tabular-nums"
     >
       {branch && !place.workspaceId && (
         <span className="flex min-w-0 items-center gap-1.5 px-2">{face}</span>
@@ -72,14 +74,18 @@ function EditorStatusItems({ place }: { place: WorkbenchPlace }) {
   const status = useEditorStatus(key);
   if (!status) return null;
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-4 pr-2" data-testid="editor-status">
+    <span
+      className="ml-auto flex shrink-0 items-center gap-4 pr-2 pl-2 @max-2xs/status:pl-0"
+      data-testid="editor-status"
+    >
       <span>
         Ln {status.line}, Col {status.column}
-        {status.selected > 0 && ` (${status.selected} selected)`}
+        {status.selected > 0 && (
+          <span className="@max-xs/status:hidden"> ({status.selected} selected)</span>
+        )}
       </span>
-      {/* A phone has room for the rest only. */}
-      <span className="max-md:hidden">{status.indentation}</span>
-      <span>{status.language}</span>
+      <span className="@max-lg/status:hidden">{status.indentation}</span>
+      <span className="@max-xs/status:hidden">{status.language}</span>
     </span>
   );
 }

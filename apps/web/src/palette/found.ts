@@ -1,0 +1,123 @@
+// What Search found so far: things by the server, and the files of the Workspace or
+// Project the person is in, which this window has, in one list. Names come before
+// text, so the files come among the names.
+
+import { matchName, searchWords, type SearchedFrom, type SearchResult } from "@loom/contract";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { use, useMemo } from "react";
+import { checkoutOf, useFileTree } from "../files/files-query.ts";
+import { useCheckoutReadable } from "../git/git-query.ts";
+import { checkoutHere } from "../shell/here.ts";
+import { SearchServerContext } from "./search-server.ts";
+
+export interface FileFound {
+  kind: "file";
+  path: string;
+  by: "name" | "typo";
+}
+export type Found = { kind: "thing"; result: SearchResult } | FileFound;
+
+export interface FoundSoFar {
+  /** The text these were found by: the one before, while the answer to the next is on its way. */
+  found: Found[];
+  /** Whether they answer what is typed now. */
+  settled: boolean;
+  failure: Error | null;
+  /** Brings the next ones; undefined once these are all, or while some are on their way. */
+  more: (() => void) | undefined;
+}
+
+export function useFound(typed: string, from: SearchedFrom): FoundSoFar {
+  const server = use(SearchServerContext);
+  const text = typed.trim();
+  const things = useInfiniteQuery({
+    queryKey: ["search", "find", text, from],
+    queryFn: ({ pageParam, signal }) =>
+      server.find(
+        { text, projectId: from.projectId, recent: from.recent.slice(0, 50), after: pageParam },
+        signal,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last, _pages, after) =>
+      last.more ? after + last.results.length : undefined,
+    placeholderData: keepPreviousData,
+    enabled: text !== "",
+    // What is written meanwhile is found the next time.
+    staleTime: 0,
+    gcTime: 10_000,
+    retry: false,
+  });
+  const files = useFilesFound(text);
+  const { data, hasNextPage, isFetching, fetchNextPage } = things;
+  const found = useMemo(
+    () =>
+      text === ""
+        ? []
+        : merged(
+            data?.pages.flatMap(({ results }) => results),
+            hasNextPage,
+            files,
+          ),
+    [text, data, hasNextPage, files],
+  );
+  return {
+    found,
+    settled:
+      text === "" ||
+      (files !== undefined &&
+        (things.isError || (data !== undefined && !things.isPlaceholderData))),
+    failure: things.error,
+    more: hasNextPage && !isFetching ? () => void fetchNextPage() : undefined,
+  };
+}
+
+/** Names, files by their names, the same with a slip, then what matches in the text. */
+function merged(results: SearchResult[] = [], more: boolean, files: FileFound[] = []): Found[] {
+  // Two pages of results may share one that changed its place in between.
+  const once = [
+    ...new Map(results.map((result) => [`${result.kind}:${result.id}`, result])).values(),
+  ];
+  const last = once.at(-1)?.by;
+  const list: Found[] = [];
+  for (const by of ["name", "typo", "text"] as const) {
+    list.push(
+      ...once
+        .filter((result) => result.by === by)
+        .map((result) => ({ kind: "thing", result }) as const),
+    );
+    // There are more of these to come: what is after them would move.
+    if (more && last === by) break;
+    list.push(...files.filter((file) => file.by === by));
+  }
+  return list;
+}
+
+/** The files of the checkout the person is in, by name; undefined until they are read. */
+function useFilesFound(text: string): FileFound[] | undefined {
+  const here = checkoutHere(useRouter());
+  const workspaceId = here?.workspaceId ?? null;
+  // A Workspace's files are read once its Worktree can be; a Project's always.
+  const readable = useCheckoutReadable(workspaceId) || !workspaceId;
+  const checkout = here && readable ? checkoutOf({ workspaceId, projectId: here.projectId }) : null;
+  const tree = useFileTree(checkout);
+  const paths = checkout && !tree.isError ? tree.data?.paths : noPaths;
+  return useMemo(() => {
+    if (!paths) return undefined;
+    const words = searchWords(text);
+    // A path is typed as a whole; else some of the words may name its folders, as a Project's name may.
+    const wholePath = text.includes("/");
+    return paths.flatMap((path) => {
+      const slash = path.lastIndexOf("/");
+      const by = matchName(
+        wholePath
+          ? { name: path, project: null }
+          : { name: path.slice(slash + 1), project: path.slice(0, Math.max(slash, 0)) },
+        words,
+      );
+      return by ? [{ kind: "file" as const, path, by }] : [];
+    });
+  }, [paths, text]);
+}
+
+const noPaths: readonly string[] = [];

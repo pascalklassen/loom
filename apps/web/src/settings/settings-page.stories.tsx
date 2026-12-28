@@ -105,7 +105,7 @@ export const AShortcutThatIsTaken = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: goToSettings }));
     await userEvent.keyboard(`{${mod}>}k{/${mod}}`);
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
-      /is already the shortcut for "Search places and actions"/,
+      /is already the shortcut for "Search"/,
     );
     await expect(canvas.getByTestId("shortcut-go.settings").textContent).toBe(before);
   },

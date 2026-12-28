@@ -165,10 +165,10 @@ class StoryMutationCache extends MutationCache {
       ? {
           ...options,
           mutationFn: async (input) => {
-            const place = input as PagePlace;
+            const { title = "", ...place } = input as PagePlace & { title?: string };
             const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
             const position = positionOnTop(pagesIn(pages, place));
-            return samplePage(crypto.randomUUID(), "", 0, { ...place, position }) as TData;
+            return samplePage(crypto.randomUUID(), title, 0, { ...place, position }) as TData;
           },
         }
       : changesPage

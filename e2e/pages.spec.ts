@@ -75,3 +75,40 @@ test("a Page dragged onto another is inside it, also after a reload", async ({ w
   await expect(inBeds).toHaveText(["Peas", "Beans"]);
   await expect(topBar(window)).toContainText("Garden/Beds/Beans");
 });
+
+test("what a Page says is found as soon as it is written, and opens there", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  const search = window.getByRole("dialog", { name: "Search", exact: true });
+  const openSearch = async () => {
+    await nav.getByRole("button", { name: /^Search/ }).click();
+    await expect(search).toBeVisible();
+  };
+
+  // Nothing has that name: it becomes a Page's.
+  await openSearch();
+  await window.keyboard.type("Beds");
+  await search.getByRole("option", { name: /^New Page “Beds”/ }).click();
+  await expect(titleOf(window)).toHaveValue("Beds");
+  await expect(textOf(window)).toBeFocused();
+  await window.keyboard.type("Sow the beans in May\nStraße behind the greenhouse");
+  await expect(textOf(window)).toContainText("greenhouse");
+  await nav.getByRole("link", { name: "Home" }).click();
+  await expect(textOf(window)).toBeHidden();
+
+  // Words in any order, and without the signs a keyboard may lack.
+  await openSearch();
+  await window.keyboard.type("greenhouse strasse");
+  await expect(search.getByRole("option").first()).toContainText("Straße behind the greenhouse");
+  await window.keyboard.press("Enter");
+  await expect(titleOf(window)).toHaveValue("Beds");
+  const marked = () =>
+    window.evaluate<string[]>(
+      `[...(CSS.highlights.get("found") ?? [])].map((range) => range.toString())`,
+    );
+  await expect.poll(marked).toEqual(["Straße", "greenhouse"]);
+  await textOf(window).click();
+  await expect.poll(marked).toEqual([]);
+});

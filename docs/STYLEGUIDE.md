@@ -287,6 +287,21 @@ status on top. Its further chats are pages of their own, without the bar.
   are dialogs of the page: ask for one from anywhere with `askForDialog`.
 - Once it is over, a note on how it ended takes the message box's place.
 
+## Search
+
+`apps/web/src/palette`: one box and one list (`CommandPalette`), with no
+headings and no filters.
+
+- A line has an icon, the name, and at its end in secondary text the Project,
+  then "Closed" for what a closed Workspace holds. A match in the text adds a
+  second line with the words around it; what matched is marked (`Marked`).
+- What was found comes first, commands below it after a hairline. A command that
+  can't run now stays in the list and says why.
+- A match in the text opens the page there. It is marked with the `found`
+  highlight (`markPassage`), which goes at the first click or key. It takes no
+  hue, as nothing that is only chosen does.
+- On a phone it fills the screen, and Cancel stands beside the box.
+
 ## A Page
 
 `apps/web/src/pages`: its title and its text, both typed where they stand, with

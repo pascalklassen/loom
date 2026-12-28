@@ -1,163 +1,299 @@
-import type { Session, Workspace } from "@loom/contract";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import type { Page } from "@loom/contract";
+import { textKeys } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
-import { sampleSessions } from "../chats/chat-samples.ts";
-import { seedCheckoutFiles } from "../files/file-samples.ts";
-import { seedGit, mixedStatus } from "../git/git-samples.ts";
+import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { sampleLongChat, sampleSessions } from "../chats/chat-samples.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
-import { usePaletteStore } from "./palette-store.ts";
-import { layoutQueryKey } from "../workbench/layout-query.ts";
-import { useNew } from "../shell/new-store.ts";
-import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
-import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
+import {
+  docOf,
+  line,
+  longText,
+  samplePage,
+  SamplePageServer,
+  type SamplePageServers,
+} from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
+import { useRecent } from "../shell/recent-things.ts";
+import { step } from "../shell/trail.ts";
+import type { SampleSearchServer } from "./search-samples.ts";
 
-// The palette (Mod+K) in the whole app at a Workspace's code: places, the
-// Workspace's files and changes, and the workbench's commands
-// with their shortcuts spelled for this platform.
+// Search (Mod+K) in the whole app, over the sidebar's sample things and these Pages.
+// The matching and the order are the server's own (search-samples.ts).
 
-const idle = sampleSessions[1] as Session;
+const id = (last: number) => `9c000000-0000-4000-8000-${`${last}`.padStart(12, "0")}`;
+const plan = samplePage(id(1), "Garden plan", 30, { icon: "🌱" });
+const pergola = samplePage(id(2), "What the pergola costs", 60 * 24);
+const weeks = samplePage(id(3), "Week by week", 60 * 5);
+const colours = samplePage(id(4), "The palette before this one", 60 * 50, {
+  workspaceId: ids.closed,
+});
+const docsPage = samplePage(id(5), "Pergola, in the docs", 10, { projectId: "docs" });
+const palette = samplePage(id(6), "A palette for the docs", 60 * 90, { projectId: "docs" });
+const pages: Page[] = [plan, pergola, weeks, colours, docsPage, palette];
 
-const workspace: Workspace = {
-  id: "6f1d2c3b-4a59-4e8d-9c7b-1a2b3c4d5e6f",
-  projectId: "loom",
-  title: "Make the checkout faster",
-  state: "open",
-  worktree: {
-    path: "D:\\loom-worktrees\\loom\\make-the-checkout-faster",
-    branch: "loom/make-the-checkout-faster",
-    baseBranch: "main",
-    branchKept: null,
-    notes: [],
-  },
-  sessionId: idle.id,
-  setup: null,
-  check: null,
-  landing: null,
-  source: null,
-  lastError: null,
-  createdAt: 1,
-  updatedAt: 1,
-};
+const texts: [string, string][] = [
+  [
+    textKeys.page(weeks.id),
+    "Beans need something to climb, so they stand behind the peas.\nThe carpenter comes on Friday to look at where the pergola goes, and brings the oak.\nWhat was left of the compost went on the squash.",
+  ],
+  [textKeys.page(colours.id), "A warm grey, for the wall behind the pergola."],
+  [
+    textKeys.chat(sampleLongChat.session.id),
+    "Set the posts first. The pergola needs four of them, and concrete that has had two days.",
+  ],
+];
 
 const meta = preview.meta({
   tags: ["ai-generated"],
   parameters: { layout: "fullscreen" },
   decorators: [withKeyboardShortcuts],
-  beforeEach: () => {
-    // Stores outlive a story: each one starts with the palette and the dialogs closed.
-    usePaletteStore.setState({ open: false });
-    useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
-    useWorkspaceCommands.setState({ landing: null, closing: null });
-    return seedWorkspaceStream({ workspace, output: { setup: "", check: "" }, sessions: [] });
+  beforeEach: ({ loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const undo = seedSidebar(queryClient);
+    queryClient.setQueryData(pagesQuery.queryKey, pages);
+    queryClient.setQueryData(sessionsQuery.queryKey, (sessions) => [
+      ...(sessions ?? []),
+      sampleLongChat.session,
+    ]);
+    for (const [key, text] of texts) searchOf(loaded).texts.set(key, text);
+    const written = loaded.pageServers as SamplePageServers;
+    written.put(plan.id, new SamplePageServer(plan.title, docOf(line("Beans by the fence."))));
+    written.put(weeks.id, new SamplePageServer(weeks.title, weekByWeek));
+    return undo;
   },
 });
 
-/** The Workspace with no stored layout, its sample files and some changes. */
-const atTheWorkspace = seeded((queryClient) => {
-  queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
-  queryClient.setQueryData(layoutQueryKey({ workspaceId: workspace.id }), null);
-  seedCheckoutFiles(queryClient, { workspaceId: workspace.id });
-  seedGit(queryClient, workspace.id, mixedStatus);
-});
+const searchOf = (loaded: Record<string, unknown>) => loaded.search as SampleSearchServer;
 
-const at = `/projects/loom/workspaces/${workspace.id}/code`;
+/** Its passage is far below what fits. */
+const weekByWeek = docOf(
+  ...longText.content!.slice(0, 30),
+  line("The carpenter comes on Friday to look at where the pergola goes, and brings the oak."),
+  ...longText.content!.slice(30),
+);
+
 const slow = { timeout: 5000 };
 const mod = () => (detectPlatform() === "mac" ? "Meta" : "Control");
 
-/** Opens the palette with Mod+K once the workbench shows. */
-async function openPalette(canvasElement: HTMLElement) {
-  await within(canvasElement).findByRole("region", { name: "Right sidebar" }, slow);
+/** Opens Search with Mod+K once the page shows. */
+async function openSearch() {
+  await within(document.body).findByRole("main", {}, slow);
+  await screen.findByRole("navigation", { name: "Breadcrumb" }, slow);
   await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
-  return within(canvasElement.ownerDocument.body).findByRole("dialog", {
-    name: "Search places and actions",
-  });
+  return within(await screen.findByRole("dialog", { name: "Search" }));
 }
 
-/** The palette's headings, in order. */
-function headings(dialog: HTMLElement): string[] {
-  return [...dialog.querySelectorAll("[cmdk-group-heading]")].map((heading) =>
-    (heading.textContent ?? "").trim(),
-  );
+type Box = Awaited<ReturnType<typeof openSearch>>;
+
+/** Every line's text, from the top, once they answer what is typed. */
+async function lines(box: Box): Promise<string[]> {
+  const list = box.getByRole("listbox");
+  await waitFor(() => expect(list).toHaveAttribute("aria-busy", "false"));
+  return box.queryAllByRole("option").map((option) => option.textContent ?? "");
 }
+
+/** The words that are marked on the page. */
+const marked = () =>
+  [...(CSS.highlights.get("found") ?? [])].map((range) => (range as Range).toString());
+
+/** Which of a text's parts are marked in a line of the list. */
+const markedIn = (option: HTMLElement) =>
+  [...option.querySelectorAll("mark")].map((mark) => mark.textContent);
+
+const theLast = [
+  step.page(plan.id),
+  step.workspace(ids.idle),
+  step.chat(sampleSessions[1]!.id),
+  step.project("docs"),
+  step.page(weeks.id),
+  step.workspace(ids.needsYou),
+  step.code({ projectId: "loom", workspaceId: ids.idle }),
+  step.project("dotfiles"),
+  step.chat(sampleSessions[0]!.id),
+  step.page(pergola.id),
+];
 
 /**
- * The palette lists the places, Files, Changes and the chat with Relay's keys,
- * and the tab and group commands with their chips.
+ * Before anything is typed: the last eight things opened, without the one that is
+ * open, so Mod+K, Enter goes back to the one before.
  */
-export const EveryCommand = meta.story({
-  ...appAt(`${at}?tab=file:src/app.ts`),
-  beforeEach: atTheWorkspace,
-  play: async ({ canvasElement }) => {
-    const dialog = await openPalette(canvasElement);
-    await expect(headings(dialog)).toEqual([
-      "Places",
-      "Go",
-      "Code",
-      "Tabs",
-      "Groups",
-      "New",
-      "Workspaces",
-      "Appearance",
+export const BeforeTyping = meta.story({
+  ...appAt(`/pages/${plan.id}`),
+  beforeEach: () => {
+    useRecent.setState({ keys: theLast });
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      plan.title,
+    );
+    const box = await openSearch();
+    await expect(await lines(box)).toEqual([
+      "Rename the Chat pageloom-reimagined",
+      "Explain the live streamloom-reimagined",
+      "loom-docsProject",
+      "Week by weekloom-reimagined",
+      "Rewrite the READMEloom-reimagined",
+      expect.stringMatching(/^Code.*loom-reimagined$/),
+      "dotfilesProject",
+      "Tidy the READMEloom-reimagined",
     ]);
-    const platform = detectPlatform();
-    const option = (name: string) =>
-      within(dialog).getByRole("option", { name: new RegExp(`^${name}( |$)`) });
-    await expect(option("Show the files")).toHaveTextContent(formatChord("Alt+E", platform));
-    await expect(option("Show the changes")).toHaveTextContent(formatChord("Alt+G", platform));
-    await expect(option("Show the chat")).toHaveTextContent(formatChord("Alt+A", platform));
-    await expect(option("Close the tab")).toHaveTextContent(formatChord("Alt+W", platform));
-    await expect(option("Pin the tab")).toBeVisible();
-    await expect(option("Focus the next group")).toHaveTextContent(
-      formatChord("Alt+Period", platform),
-    );
-    // There is one group: no other for a tab to move to.
+    await expect(box.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+  },
+});
+
+/** Mod+K, Enter goes back to what was open before, and again to the one after. */
+export const BackToTheLast = meta.story({
+  ...appAt(`/pages/${plan.id}`),
+  beforeEach: () => {
+    useRecent.setState({ keys: theLast });
+  },
+  play: async ({ canvas }) => {
+    await openSearch();
+    await userEvent.keyboard("{Enter}");
     await expect(
-      within(dialog).queryByRole("option", { name: /^Move the tab to the next group( |$)/ }),
-    ).toBeNull();
-    await expect(option("Show or hide the right sidebar")).toBeVisible();
-    await expect(option("New Workspace")).toBeVisible();
+      await canvas.findByRole("heading", { name: "Rename the Chat page", level: 1 }),
+    ).toBeVisible();
+    await openSearch();
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      plan.title,
+    );
+  },
+});
+
+/** Loom opened here for the first time: nothing to go back to yet. */
+export const NothingOpenedYet = meta.story({
+  ...appAt("/"),
+  play: async () => {
+    const box = await openSearch();
+    await expect(box.getByRole("status")).toHaveTextContent(
+      "Finds Projects, Workspaces, Pages, chats, files and commands.",
+    );
   },
 });
 
 /**
- * Typing finds the Workspace's files and its changed files; Enter opens the
- * file's tab.
+ * Names first, the Project the person is in before the others; then Pages by their
+ * text, then chats by theirs, each with the words around the match.
  */
-export const FindingAFile = meta.story({
-  ...appAt(at),
-  beforeEach: atTheWorkspace,
-  play: async ({ canvas, canvasElement }) => {
-    const dialog = await openPalette(canvasElement);
-    await expect(within(dialog).queryByRole("group", { name: "Files" })).toBeNull();
-    await userEvent.keyboard("count-lines");
-    await expect(
-      await within(dialog).findByRole("option", { name: /^count-lines\.ts\s*src$/ }),
-    ).toBeVisible();
-    await expect(
-      within(dialog).getByRole("option", { name: /^count-lines\.ts · Diff\s*src$/ }),
-    ).toBeVisible();
-    await userEvent.click(within(dialog).getByRole("option", { name: /^count-lines\.ts\s*src$/ }));
-    await waitFor(() =>
-      expect(canvas.getByRole("tab", { name: "count-lines.ts" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      ),
+export const NamesAndText = meta.story({
+  ...appAt("/projects/loom"),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("pergola");
+    await expect(await lines(box)).toEqual([
+      "What the pergola costsloom-reimagined",
+      "Pergola, in the docsloom-docs",
+      "Week by weekloom-reimagined…to look at where the pergola goes, and brings the oak.",
+      "The palette before this oneloom-reimagined· Closed…the wall behind the pergola.",
+      "Plan the kitchen gardenloom-reimaginedSet the posts first. The pergola needs four of them, and concrete that has had two days.",
+    ]);
+    await expect(box.getAllByRole("option").map(markedIn)).toEqual([
+      ["pergola"],
+      ["Pergola"],
+      ["pergola"],
+      ["pergola"],
+      ["pergola"],
+    ]);
+  },
+});
+
+/** A slip in a name still finds it, below what has the word as typed. */
+export const ATypo = meta.story({
+  ...appAt("/projects/loom"),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("gardne plan");
+    await expect(await lines(box)).toEqual([
+      "🌱Garden planloom-reimagined",
+      "Plan the kitchen gardenloom-reimagined",
+    ]);
+    await userEvent.keyboard("{Enter}");
+    await expect(await screen.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      plan.title,
     );
   },
 });
 
-/** A command chosen in the palette runs once it has closed: Changes comes to the front. */
-export const RunningACommand = meta.story({
-  ...appAt(at),
-  beforeEach: atTheWorkspace,
-  play: async ({ canvas, canvasElement }) => {
-    const dialog = await openPalette(canvasElement);
-    await userEvent.keyboard("Show the changes");
+/** What a closed Workspace holds stays to be found, below what else matches as well. */
+export const InAClosedWorkspace = meta.story({
+  ...appAt("/projects/loom"),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("palette");
+    await expect(await lines(box)).toEqual([
+      "A palette for the docsloom-docs",
+      "The palette before this oneloom-reimagined· Closed",
+      "Try a new paletteloom-reimagined· Closed",
+    ]);
+  },
+});
+
+/** Nothing of that name: a Page can be made with it, in the Project the person is in. */
+export const NothingFound = meta.story({
+  ...appAt("/projects/docs"),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("Winter reading");
+    await expect(await lines(box)).toEqual(["New Page “Winter reading”loom-docs"]);
+    await expect(box.getByRole("status")).toHaveTextContent("Nothing found for “Winter reading”.");
+  },
+});
+
+/** Taken, the Page opens with that name, and the person writes on in its text. */
+export const ANewPageWithThatName = meta.story({
+  ...appAt("/projects/docs"),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("Winter reading");
+    await lines(box);
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await expect(await canvas.findByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+      "loom-docs",
+    );
+    await waitFor(() => expect(document.activeElement).toHaveClass("ProseMirror"));
+  },
+});
+
+/** Commands are below everything found, each with its shortcut in this platform's spelling. */
+export const Commands = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}/code`),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("sett");
+    await expect(await lines(box)).toEqual([
+      `Settings${formatChord("Mod+Comma", detectPlatform())}`,
+      "Project settingsloom-reimagined",
+      "Project settingsloom-docs",
+      "Project settingsdotfiles",
+    ]);
+    await userEvent.clear(box.getByRole("combobox"));
+    // One that can't run now says why, and can't be taken.
+    await userEvent.keyboard("the che");
+    await lines(box);
+    const check = box.getByRole("option", { name: /^Run the check/ });
+    await expect(check).toHaveAttribute("aria-disabled", "true");
+    await expect(check).toHaveTextContent("The Project has no check command: set one in Settings.");
+    // Below the Workspace whose name has the words.
+    await expect(box.getAllByRole("option")[0]).toHaveTextContent(/^Make the checkout faster/);
+  },
+});
+
+/** A command runs once Search has closed: Changes comes to the front. */
+export const RunningACommand = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}/code`),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("Show the changes");
+    await lines(box);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() =>
       expect(
         within(canvas.getByRole("region", { name: "Right sidebar" })).getByRole("button", {
@@ -168,65 +304,153 @@ export const RunningACommand = meta.story({
   },
 });
 
-/** At a Project's own code there are files to show, and no changes. */
-export const AtAProjectsCode = meta.story({
-  ...appAt("/projects/loom/code"),
-  play: async ({ canvasElement }) => {
-    const dialog = await openPalette(canvasElement);
-    await expect(within(dialog).getByRole("option", { name: /^Show the files/ })).toBeVisible();
-    await expect(within(dialog).queryByRole("option", { name: /^Show the changes/ })).toBeNull();
-  },
-});
-
-/** New Workspace opens its dialog for the Project the person is in. */
-export const StartingAWorkspace = meta.story({
-  ...appAt(at),
-  beforeEach: atTheWorkspace,
-  play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body);
-    const dialog = await openPalette(canvasElement);
-    await userEvent.click(within(dialog).getByRole("option", { name: /^New Workspace/ }));
-    const opened = await body.findByRole("dialog", { name: "New Workspace" });
-    await expect(
-      within(opened).getByRole("button", { name: "Project: loom-reimagined" }),
-    ).toBeVisible();
-  },
-});
-
-/** `#12` typed into the palette offers a Workspace made from it, with `#12` already searched for. */
-export const StartingAWorkspaceFromAnIssue = meta.story({
-  ...appAt(at),
-  beforeEach: atTheWorkspace,
-  play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body);
-    const dialog = await openPalette(canvasElement);
+/** `#12` offers a Workspace made from it, with `#12` already searched for. */
+export const AWorkspaceFromAnIssue = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}`),
+  play: async () => {
+    const box = await openSearch();
     await userEvent.keyboard("#12");
-    await expect(within(dialog).getByRole("combobox")).toHaveValue("#12");
-    await userEvent.click(
-      await within(dialog).findByRole("option", { name: "New Workspace from #12" }),
-    );
-    const opened = await body.findByRole("dialog", { name: "New Workspace" });
-    await expect(within(opened).getByRole("textbox", { name: "Create from" })).toHaveValue("#12");
+    await expect(await lines(box)).toEqual(["New Workspace from #12"]);
+    await userEvent.keyboard("{Enter}");
+    const opened = within(await screen.findByRole("dialog", { name: "New Workspace" }));
+    await expect(opened.getByRole("textbox", { name: "Create from" })).toHaveValue("#12");
   },
 });
 
-/**
- * The Workspace's own actions: Land opens the Land dialog on its page; one the Workspace can't take now is listed disabled, saying why.
- */
-export const WorkspaceActions = meta.story({
-  ...appAt(at),
-  beforeEach: atTheWorkspace,
-  play: async ({ canvasElement }) => {
-    const body = within(canvasElement.ownerDocument.body);
-    const dialog = await openPalette(canvasElement);
-    const runCheck = within(dialog).getByRole("option", { name: /^Run the check/ });
-    await expect(runCheck).toHaveAttribute("aria-disabled", "true");
-    await expect(runCheck).toHaveTextContent(
-      "The Project has no check command: set one in Settings.",
+/** The files of the Workspace the person is in, by their names, among the other names. */
+export const FindingAFile = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}/code`),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("count-lines");
+    await expect(await lines(box)).toEqual(["count-lines.tssrc"]);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(canvas.getByRole("tab", { name: "count-lines.ts" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      ),
     );
-    const land = within(dialog).getByRole("option", { name: /^Land the Workspace…/ });
-    await expect(land).not.toHaveAttribute("aria-disabled", "true");
-    await userEvent.click(land);
-    await expect(await body.findByRole("dialog", { name: "Land on main" }, slow)).toBeVisible();
   },
 });
+
+/** Twenty at first, and the next ones as the person scrolls to them. */
+export const MoreOnScrolling = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(
+      pagesQuery.queryKey,
+      Array.from({ length: 45 }, (_, index) =>
+        samplePage(id(100 + index), `Harvest of week ${index + 1}`, index),
+      ),
+    ),
+  ),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("harvest");
+    await expect(await lines(box)).toHaveLength(20);
+    const list = box.getByRole("listbox");
+    for (const count of [40, 45]) {
+      list.scrollTop = list.scrollHeight;
+      await waitFor(() => expect(box.getAllByRole("option")).toHaveLength(count));
+    }
+    await expect(box.getAllByRole("option").at(-1)).toHaveTextContent(/^Harvest of week 45/);
+  },
+});
+
+/** Loom's server couldn't answer; what this window knows by itself still shows. */
+export const TheSearchFailed = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: ({ loaded }) => {
+    searchOf(loaded).refusal = new Error("Loom's server isn't answering.");
+  },
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("settings");
+    await expect(await box.findByRole("status")).toHaveTextContent(
+      "Couldn't search: Loom's server isn't answering.",
+    );
+    await expect(box.getByRole("option", { name: /^Settings/ })).toBeVisible();
+  },
+});
+
+/** A match in a Page's text opens the Page there, marked until the person clicks or types. */
+export const AtThePassageInAPage = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("carpenter");
+    await lines(box);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(marked()).toEqual(["carpenter"]));
+    const passage = canvas.getByText(/^The carpenter comes on Friday/);
+    await waitFor(() => expect(inSight(passage)).toBe(true));
+    // Holding a modifier types nothing.
+    await userEvent.keyboard("{Shift}");
+    await expect(marked()).toEqual(["carpenter"]);
+  },
+});
+
+/** The Page is open already: it goes to the passage all the same, and a click takes the mark away. */
+export const InThePageThatIsOpen = meta.story({
+  ...appAt(`/pages/${weeks.id}`),
+  play: async ({ canvas }) => {
+    const passage = await canvas.findByText(/^The carpenter comes on Friday/);
+    await expect(inSight(passage)).toBe(false);
+    const box = await openSearch();
+    await userEvent.keyboard("oak friday");
+    await lines(box);
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(marked()).toEqual(["Friday", "oak"]));
+    await waitFor(() => expect(inSight(passage)).toBe(true));
+    await userEvent.click(passage);
+    await expect(marked()).toEqual([]);
+  },
+});
+
+/** A match in what was said opens the chat there, however far up. */
+export const AtThePassageInAChat = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("posts pergola");
+    await lines(box);
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByRole("heading", { name: sampleLongChat.session.title, level: 1 }),
+    ).toBeVisible();
+    await waitFor(() => expect(marked()).toEqual(["posts", "pergola"]));
+    await waitFor(() => expect(inSight(canvas.getByText(/^Set the posts first/))).toBe(true));
+  },
+});
+
+/** On a phone it fills the screen, and Cancel leaves it; Home's top bar has the magnifier. */
+export const OnAPhone = meta.story({
+  ...appAt("/"),
+  globals: { viewport: { value: "phone" } },
+  beforeEach: () => {
+    useRecent.setState({ keys: theLast });
+  },
+  play: async ({ canvas }) => {
+    const magnifier = await canvas.findByRole("button", { name: "Search" });
+    await userEvent.click(magnifier);
+    const box = within(await screen.findByRole("dialog", { name: "Search" }));
+    await userEvent.click(box.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(magnifier);
+    const dialog = await screen.findByRole("dialog", { name: "Search" });
+    await userEvent.keyboard("pergola");
+    await expect(await lines(within(dialog))).toHaveLength(5);
+    await waitFor(() => {
+      const { width, height } = dialog.getBoundingClientRect();
+      expect([width, height]).toEqual([window.innerWidth, window.innerHeight]);
+    });
+  },
+});
+
+/** Whether an element's middle is in what the window shows. */
+function inSight(element: HTMLElement): boolean {
+  const { top, bottom } = element.getBoundingClientRect();
+  const middle = (top + bottom) / 2;
+  return middle > 0 && middle < window.innerHeight;
+}

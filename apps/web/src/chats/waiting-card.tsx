@@ -91,7 +91,6 @@ export function WaitingCard({
         >
           {heading}
         </span>
-        {open && edits && <LineCounts edits={edits} />}
       </header>
       {point.kind === "approval" ? (
         open && (
@@ -110,13 +109,15 @@ export function WaitingCard({
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 
-/** One line for what waits. A settled approval of a command names it, since the card no longer shows it. */
+/** One line for what waits. A settled approval names its file or command, since the card no longer shows it. */
 function useHeading({ point, answered, withdrawn }: WaitingRow, edits: ToolEdit[] | null): string {
   const path = edits?.[0]?.path ?? null;
   const inCheckout = useCheckoutPath(path);
   if (point.kind === "question") return "A question for you";
-  if (path) return `${point.toolName}: ${inCheckout ?? path}`;
-  if (answered || withdrawn) return point.title;
+  if (answered || withdrawn) {
+    return path ? `${point.toolName}: ${inCheckout ?? path}` : point.title;
+  }
+  if (path) return "Make this edit?";
   if (text(point.input.plan)) return "Go ahead with this plan?";
   if (text(point.input.command)) return "Run this command?";
   return point.title;
@@ -126,7 +127,21 @@ function useHeading({ point, answered, withdrawn }: WaitingRow, edits: ToolEdit[
 function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[] | null }) {
   const command = text(point.input.command);
   const plan = text(point.input.plan);
-  if (edits) return <EditDiff edits={edits} className="max-h-56" />;
+  const path = edits?.[0]?.path ?? null;
+  const inCheckout = useCheckoutPath(path);
+  if (edits) {
+    return (
+      <>
+        <p className="flex items-center gap-2">
+          <span title={path ?? undefined} className="min-w-0 truncate font-mono text-code">
+            {inCheckout ?? path}
+          </span>
+          <LineCounts edits={edits} />
+        </p>
+        <EditDiff edits={edits} className="max-h-56" />
+      </>
+    );
+  }
   if (plan) {
     return (
       <div

@@ -115,8 +115,12 @@ export const AnUnknownChat = meta.story({
   args: { chatId: "00000000-0000-4000-8000-000000000000" },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText("That chat isn't in this Project. It may have been removed."),
+      await canvas.findByRole("heading", { name: "Nothing here", level: 1 }),
     ).toBeVisible();
+    await expect(
+      canvas.getByText("That chat isn't in this Project. It may have been removed."),
+    ).toBeVisible();
+    await expect(canvas.getByRole("link", { name: "Go to Home" })).toBeVisible();
   },
 });
 
@@ -135,7 +139,9 @@ export const PickingHowAChatWorks = meta.story({
   render: () => <NewChatPage checkout={{ projectId: "loom" }} />,
   play: async ({ canvas, userEvent }) => {
     const form = await canvas.findByRole("form", { name: "Start a Chat" });
-    within(form).getByRole("button", { name: "Model: Default model" }).focus();
+    const first = within(form).getByRole("button", { name: "Model: Default model" });
+    await expect(within(first).getByText("Default model")).toBeVisible();
+    first.focus();
     await userEvent.keyboard("{Enter}");
     await userEvent.click(await screen.findByRole("menuitem", { name: "Opus" }));
     const model = await within(form).findByRole("button", { name: "Model: Opus" });
@@ -580,7 +586,11 @@ export const AnInterruptedTurn = meta.story({
   play: async ({ canvas }) => {
     const transcript = await canvas.findByRole("log", { name: "Transcript" });
     await within(transcript).findByText("Cut off when Loom stopped.");
-    await expect(within(transcript).getByLabelText("Cut off")).toBeVisible();
+    await expect(
+      within(transcript).getByRole("button", {
+        name: "Cut off Was running node migrate.mjs --copy",
+      }),
+    ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Resume" })).toBeEnabled();
   },
 });

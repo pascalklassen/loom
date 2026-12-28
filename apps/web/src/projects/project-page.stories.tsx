@@ -1,8 +1,10 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { orpc } from "../rpc/client.ts";
+import { projectsQuery } from "./projects-query.ts";
 
 // A Project's page, in the frame.
 
@@ -123,5 +125,18 @@ export const OnAPhone = meta.story({
     await expect(await canvas.findByRole("list", { name: "Chats" })).toBeVisible();
     const page = canvasElement.ownerDocument.documentElement;
     await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+  },
+});
+
+/** The Project is removed, on another device say, while its page shows. */
+export const RemovedMeanwhile = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas, loaded }) => {
+    await canvas.findByRole("heading", { name: "loom-reimagined", level: 1 });
+    (loaded.queryClient as QueryClient).setQueryData(projectsQuery.queryKey, []);
+    await expect(
+      await canvas.findByRole("heading", { name: "Nothing here", level: 1 }),
+    ).toBeVisible();
+    await expect(canvas.getByText("This Project is no longer in Loom.")).toBeVisible();
   },
 });

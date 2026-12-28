@@ -22,7 +22,7 @@ const meta = preview.meta({
 /**
  * A thread that waits on an approval, with every kind of Transcript row. The
  * open approval's card waits above the composer, out of the scrolling
- * Transcript, which names it in its place.
+ * Transcript, where the call's own line says what it wants.
  */
 export const WaitingOnApproval = meta.story({
   args: { sessionId: sampleSessions[0]!.id },
@@ -30,9 +30,12 @@ export const WaitingOnApproval = meta.story({
     const approval = await canvas.findByRole("region", { name: "Approval" });
     const transcript = canvas.getByRole("log", { name: "Transcript" });
     await expect(transcript).not.toContainElement(approval);
-    await expect(approval).toHaveTextContent("Edit: README.md");
+    await expect(approval).toHaveTextContent("Make this edit?README.md+1−1");
     await expect(approval).toHaveTextContent("“For this Session” holds until Loom restarts.");
-    await expect(transcript).toHaveTextContent("Edit: README.md waits for your answer below.");
+    await expect(
+      within(transcript).getByRole("button", { name: /Wants to edit README\.md/ }),
+    ).toBeVisible();
+    await expect(transcript).not.toHaveTextContent("waits for your answer");
     // An answered one stays in the Transcript, as its record.
     await expect(transcript).toContainElement(canvas.getByRole("region", { name: "Question" }));
     const note = await canvas.findByRole("textbox", { name: "Note to the agent" });

@@ -65,7 +65,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
           <WaitingCard sessionId={sessionId} row={row} />
         </div>
       ) : (
-        <OpenWaitingNote row={row} />
+        <OpenWaitingNote sessionId={sessionId} row={row} />
       );
     case "turn-end":
       return <TurnEnd row={row} />;
@@ -112,9 +112,19 @@ function nameOf(point: WaitingPoint): string {
   return point.input.plan ? "A plan" : point.title;
 }
 
-/** An open Waiting point's place in the Transcript; its card waits above the composer. */
-function OpenWaitingNote({ row }: { row: Extract<TranscriptRow, { kind: "waiting" }> }) {
-  const { point } = row;
+/**
+ * An open Waiting point's place in the Transcript; its card waits above the
+ * composer. One about a tool call has none of its own: the call's line says it.
+ */
+function OpenWaitingNote({
+  sessionId,
+  row: { point },
+}: {
+  sessionId: string;
+  row: Extract<TranscriptRow, { kind: "waiting" }>;
+}) {
+  const call = useTranscriptRow(sessionId, point.toolCallId ?? "");
+  if (call) return null;
   const Icon = point.kind === "approval" ? Hand : MessageCircleQuestion;
   return (
     <p className="flex items-start gap-2 py-1.5 text-row text-muted-foreground">

@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
+import { cn } from "@loom/ui/lib/class-names";
 import { Check, ChevronDown } from "lucide-react";
 
 /** How a chat's agent works. */
@@ -23,7 +24,7 @@ export const defaultAgentWay: AgentWay = { model: null, permissionMode: "ask" };
 interface Option<T> {
   value: T;
   label: string;
-  /** On the button, where a phone has little room. */
+  /** On the button on a phone, which has little room. */
   short?: string;
 }
 
@@ -93,7 +94,8 @@ function Choice<T extends string | null>({
           className="min-w-0 shrink"
           aria-label={`${label}: ${current}`}
         >
-          <span className="truncate">{picked?.short ?? current}</span>
+          <span className={cn("truncate", picked?.short && "max-sm:hidden")}>{current}</span>
+          {picked?.short && <span className="truncate sm:hidden">{picked.short}</span>}
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>

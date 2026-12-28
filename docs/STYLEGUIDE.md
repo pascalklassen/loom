@@ -379,8 +379,8 @@ no Save button and nothing that says "saved".
   sent once that takes over a second, and what waits for a connection says "Not
   sent yet". One that is gone names itself: "kitchen.jpg is missing. No backup
   has it."
-- When marked, they get a line around them instead of the fill. "…" in their
-  corner opens their menu under touch and from the keyboard.
+- When marked, they get a line in ink around them instead of the fill. "…" in
+  their corner opens their menu under touch and from the keyboard.
 - What is pasted keeps its shape and takes the Page's look. A Page never shows
   what lies on another website: a picture in what is pasted is a link to it
   (`pasted-html.ts`).

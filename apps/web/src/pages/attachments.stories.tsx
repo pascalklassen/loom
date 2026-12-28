@@ -19,6 +19,7 @@ import {
   sampleId,
   type SampleAttachmentServer,
 } from "../attachments/attachment-samples.ts";
+import { useSending } from "../attachments/sending.ts";
 import { showPassage } from "../palette/passage-to-show.ts";
 import { useConnection } from "../rpc/connection.ts";
 import { docOf, heading, line, longText, pageIds, samplePage } from "./page-samples.ts";
@@ -148,6 +149,29 @@ export const WritingACaption = meta.story({
   },
 });
 
+/** Esc leaves a caption's field with what is written, and nothing else: no line comes under the picture. */
+export const EscLeavesTheCaption = meta.story({
+  ...pageWith(docOf(line("Along the fence:"), picture(2, "beans.jpg", { caption: beans }))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await pictures(canvas, 1);
+    caretIn(await canvas.findByText("Along the fence:"), 5);
+    await userEvent.click(canvas.getByRole("button", { name: beans, description: /caption/ }));
+    const field = await canvas.findByRole("textbox", { name: "Caption" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await userEvent.clear(field);
+    await userEvent.type(field, "Runner beans{Escape}");
+    await waitFor(() => expect(canvas.queryByRole("textbox", { name: "Caption" })).toBeNull());
+    await becomes(loaded, "Along the fence:", "picture beans.jpg 1600×1200 full: Runner beans");
+    // The caret is where it was.
+    await userEvent.keyboard(" well");
+    await becomes(
+      loaded,
+      "Along well the fence:",
+      "picture beans.jpg 1600×1200 full: Runner beans",
+    );
+  },
+});
+
 async function showLarge(canvas: Canvas, user: User) {
   await pictures(canvas, 1);
   await user.click(canvas.getByRole("button", { name: beans, description: "Show large" }));
@@ -165,11 +189,16 @@ export const ShownLarge = meta.story({
   play: ({ canvas, userEvent }) => showLarge(canvas, userEvent),
 });
 
-/** On a phone. */
+/** On a phone, where it is wider than it can be in the Page. */
 export const ShownLargeOnAPhone = meta.story({
   ...pageWith(captioned),
   globals: phone,
-  play: ({ canvas, userEvent }) => showLarge(canvas, userEvent),
+  play: async ({ canvas, userEvent }) => {
+    const { clientWidth } = await textOf(canvas);
+    await showLarge(canvas, userEvent);
+    const large = within(screen.getByRole("dialog")).getByRole("img", { name: beans });
+    await expect(large.clientWidth).toBeGreaterThan(clientWidth);
+  },
 });
 
 /** Esc closes it, and the Page is as it was. */
@@ -236,7 +265,7 @@ async function isSending(canvas: Canvas) {
   const bar = await canvas.findByRole("progressbar", { name: "Sending gate.jpg" });
   await expect(bar).toHaveAttribute("aria-valuenow", "60");
   await waitFor(() => expect(bar).toBeVisible());
-  await expect(canvas.getByText("18.3 MB of 61.0 MB")).toBeVisible();
+  await expect(await canvas.findByText("18.3 MB of 61.0 MB")).toBeVisible();
 }
 
 /** Being sent: they stand in the Page from the start, and a line shows how far they are. */
@@ -256,6 +285,21 @@ export const BeingSentOnAPhone = meta.story({
   }),
   globals: phone,
   play: ({ canvas }) => isSending(canvas),
+});
+
+/** What is sent within a second says nothing of it, so a small file doesn't flicker. */
+export const SentInAMoment = meta.story({
+  ...pageWith(docOf(line("From the walk this morning:"), file(8, "Walk.mp4", 64_000_000))),
+  play: async ({ canvas }) => {
+    await canvas.findByText("61.0 MB");
+    halfSent(8, 0.3);
+    const bar = await canvas.findByRole("progressbar", { hidden: true });
+    await expect(canvas.getByText("61.0 MB")).toBeVisible();
+    await expect(bar).not.toBeVisible();
+    useSending.setState({ files: {} });
+    await waitFor(() => expect(canvas.queryByRole("progressbar", { hidden: true })).toBeNull());
+    await expect(canvas.getByText("61.0 MB")).toBeVisible();
+  },
 });
 
 const notSent = docOf(
@@ -370,10 +414,16 @@ async function openMenu(canvas: Canvas, user: User, name: string, by: "grip" | "
   if (by === "corner") {
     await user.click(await canvas.findByRole("button", { name: `More for ${name}` }));
   } else {
-    const [shown] = await pictures(canvas, 1);
-    await user.hover(shown!);
-    const { left, top } = shown!.getBoundingClientRect();
-    await fireEvent.pointerMove(shown!, { clientX: left + 20, clientY: top + 20 });
+    const text = await textOf(canvas);
+    const shown = await waitFor(() => {
+      const found = text.querySelector(`[data-name="${name}"] :is(img, .file-line)`);
+      if (!found) throw new Error(`${name} doesn't show`);
+      return found;
+    });
+    if (shown.matches("img")) await pictures(canvas, 1);
+    await user.hover(shown);
+    const { left, top } = shown.getBoundingClientRect();
+    await fireEvent.pointerMove(shown, { clientX: left + 20, clientY: top + 20 });
     await user.click(await canvas.findByRole("button", { name: "Move or change this block" }));
   }
   return within(await screen.findByRole("menu"));
@@ -408,6 +458,30 @@ export const Menu = meta.story({
       expect.stringMatching(/^Move down/),
       "Delete",
     ]);
+  },
+});
+
+/** The three widths, with the one it has marked. */
+export const WidthMenu = meta.story({
+  ...pageWith(captioned),
+  play: async ({ canvas, userEvent }) => {
+    await openMenu(canvas, userEvent, "beans.jpg", "grip");
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await expect(await screen.findByRole("menuitem", { name: "Small" })).toBeVisible();
+    await expect(
+      within(screen.getByRole("menuitem", { name: /Medium/ })).getByLabelText("Now"),
+    ).toBeVisible();
+  },
+});
+
+/** A file's menu: a PDF is opened or downloaded. */
+export const AFilesMenu = meta.story({
+  ...pageWith(withFiles),
+  play: async ({ canvas, userEvent }) => {
+    const menu = await openMenu(canvas, userEvent, "Seed order 2027.pdf", "grip");
+    await expect(menu.getByRole("menuitem", { name: "Open" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Download" })).toBeVisible();
+    await expect(menu.queryByRole("menuitem", { name: "Width" })).toBeNull();
   },
 });
 
@@ -666,6 +740,30 @@ export const Dropped = meta.story({
     const title = canvas.getByRole("textbox", { name: "Page title" });
     await expect(drag("drop", title, dataTransfer)).toBe(false);
     await expect(outline(loaded)).toHaveLength(4);
+  },
+});
+
+/** While files are over the text: the line where they would land. */
+export const AboutToBeDropped = meta.story({
+  ...pageWith(docOf(heading(1, "March"), line("Seeds are in."), line("The gate is stuck."))),
+  play: async ({ canvas }) => {
+    const text = await textOf(canvas);
+    const seeds = await within(text).findByText("Seeds are in.");
+    const { bottom, left } = seeds.getBoundingClientRect();
+    const at = { clientX: left + 40, clientY: bottom + 2 };
+    drag("dragover", seeds, carrying([small("seeds.csv")]), at);
+    await expect(text.parentElement!.querySelector("[data-slot=file-landing]")).toBeVisible();
+  },
+});
+
+/** A file that is being made ready: a quiet line says so where it will stand. */
+export const BeingAdded = meta.story({
+  ...pageWith(bare),
+  play: async ({ canvas, userEvent }) => {
+    const seeds = small("seeds.csv");
+    seeds.arrayBuffer = () => new Promise(() => {});
+    await pickFor("file", [seeds], canvas, userEvent);
+    await waitFor(() => expect(canvas.getByText("Adding seeds.csv…")).toBeVisible());
   },
 });
 

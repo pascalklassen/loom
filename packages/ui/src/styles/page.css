@@ -385,8 +385,11 @@
   opacity: 0;
   pointer-events: none;
 }
+/* In the middle of the line, as its sign and size are, also when a long name wraps. */
 .page-text .attached-file .attachment-corner {
-  top: calc(1.25rem - 0.875rem);
+  inset-block: 0;
+  height: fit-content;
+  margin-block: auto;
 }
 @variant touch {
   .page-text .attachment-corner:not(:has(:focus-visible, [data-state="open"])) {
@@ -453,13 +456,13 @@
   box-shadow: 0 0 0 0.125rem var(--chosen);
 }
 
-/* A fill would lie behind a picture, so a line goes around it, and around a file's own fill. */
+/* A fill would lie behind a picture, so a line in ink goes around it, and around a file's own fill. */
 .page-text :is(.picture, .attached-file):is([data-marked], .ProseMirror-selectednode) {
   background-color: transparent;
   box-shadow: none;
 }
 .page-text :is([data-marked], .ProseMirror-selectednode) :is(.picture-frame, .file-line) {
-  outline: 2px solid var(--ring);
+  outline: 2px solid var(--strong);
   outline-offset: 2px;
 }
 

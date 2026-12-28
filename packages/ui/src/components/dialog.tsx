@@ -41,9 +41,15 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  variant = "default",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  /**
+   * `picture` is a Page's picture shown large (apps/web/src/pages/picture-view.tsx): as
+   * wide as the picture, and on a phone with hardly an edge around it.
+   */
+  variant?: "default" | "picture";
 }) {
   return (
     <DialogPortal>
@@ -55,6 +61,8 @@ function DialogContent({
         // lines, such as the footer's, would blur across two.
         className={cn(
           "fixed inset-0 z-50 m-auto grid h-fit w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl bg-popover p-4 text-row text-popover-foreground shadow-float duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          variant === "picture" &&
+            "w-fit max-w-[calc(100vw-0.5rem)] p-1 sm:max-w-[calc(100vw-2rem)] sm:p-4",
           className,
         )}
         {...props}

@@ -14,9 +14,9 @@ const buttonVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         // Over a picture in a Page (apps/web/src/pages/picture-view.tsx), whose colours
-        // are any. Under touch less of it is filled than takes the thumb.
+        // are any: always opaque. Under touch less of it is filled than takes the thumb.
         "on-picture":
-          "bg-popover text-popover-foreground hover:bg-accent touch:rounded-2xl touch:border-8 touch:focus-visible:border-transparent",
+          "bg-popover text-popover-foreground hover:bg-[color-mix(in_srgb,var(--popover-foreground)_8%,var(--popover))] touch:rounded-2xl touch:border-8 touch:focus-visible:border-transparent",
         ghost:
           "hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         destructive:

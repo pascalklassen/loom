@@ -5,7 +5,7 @@ import { isPdf } from "@loom/contract";
 import { sizeInWords, type FileAttrs } from "@loom/pages";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { FileText, FileX, Paperclip } from "lucide-react";
-import { use } from "react";
+import { use, useEffect, useState } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { notText } from "../find/drawn-text.ts";
@@ -20,12 +20,12 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
   const { editable, held } = useAttachedBlock({ editor, getPos });
   const opens = isPdf(name);
   const Sign = state === "missing" ? FileX : opens ? FileText : Paperclip;
-  const words =
-    state === "sending"
-      ? `${sizeInWords(size * share)} of ${sizeInWords(size)}`
-      : state === "unsent"
-        ? unsentWords
-        : sizeInWords(size);
+  const takesLong = useTakesLong(state === "sending");
+  const words = takesLong
+    ? `${sizeInWords(size * share)} of ${sizeInWords(size)}`
+    : state === "unsent"
+      ? unsentWords
+      : sizeInWords(size);
   const line =
     state === "missing" ? (
       <span className="file-name">{missingWords(name)}</span>
@@ -68,6 +68,20 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
       )}
     </NodeViewWrapper>
   );
+}
+
+/** Whether this has gone on for more than a second, as long as `SendingLine` waits (page.css). */
+function useTakesLong(goesOn: boolean): boolean {
+  const [isLong, setIsLong] = useState(false);
+  useEffect(() => {
+    if (!goesOn) return;
+    const timer = setTimeout(() => setIsLong(true), 1000);
+    return () => {
+      clearTimeout(timer);
+      setIsLong(false);
+    };
+  }, [goesOn]);
+  return goesOn && isLong;
 }
 
 /** How much of it has arrived. It shows only when that takes a while. */

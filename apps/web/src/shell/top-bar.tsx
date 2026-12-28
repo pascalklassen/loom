@@ -1,8 +1,9 @@
 // The top bar over the page: the sidebar's toggle, Back and Forward, the way
 // down to where the person is, and at its end what the page itself puts there
-// (`TopBarEnd`). It also says when the connection to the server is lost. In the desktop window on Windows it is also the title bar: it
-// moves the window, opens its menu, and the window's own buttons sit over its
-// right end (data-title-bar in globals.css, and title-bar.ts).
+// (`TopBarEnd`). It also says when the connection to the server is lost. In the
+// desktop window on Windows it is also the title bar: it moves the window,
+// opens its menu, and the window's own buttons sit over its right end
+// (data-title-bar in globals.css, and title-bar.ts).
 
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -16,6 +17,7 @@ import { useConnection } from "../rpc/connection.ts";
 import type { CodeSearch } from "../search.ts";
 import { useAfter } from "../use-after.ts";
 import { panelTitle, tabParams } from "../workbench/panel-kinds.ts";
+import { useCanGoForward } from "./forward.ts";
 import { useSteps } from "./trail.ts";
 import { useTitleBarLook } from "./title-bar.ts";
 
@@ -113,6 +115,7 @@ function SidebarToggle({ shown, toggle }: { shown: boolean; toggle: () => void }
 function BackForward() {
   const router = useRouter();
   const canGoBack = useCanGoBack();
+  const canGoForward = useCanGoForward();
   return (
     <>
       <Button
@@ -130,6 +133,7 @@ function BackForward() {
           variant="ghost"
           size="icon-sm"
           aria-label="Forward"
+          disabled={!canGoForward}
           onClick={() => router.history.forward()}
         >
           <ArrowRight />

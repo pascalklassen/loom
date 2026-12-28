@@ -1,5 +1,8 @@
-// First: configures zod before any imported module builds a schema (as in main.tsx).
+// First: sample data is made as its modules load, by the stories' clock.
+import { startClock } from "./clock.ts";
+// Before any imported module builds a schema: configures zod (as in main.tsx).
 import "../src/zod-config.ts";
+import { connectToNothing } from "./no-server.ts";
 import "@loom/ui/styles.css";
 import { definePreview } from "@storybook/tanstack-react";
 import addonA11y from "@storybook/addon-a11y";
@@ -29,6 +32,8 @@ import { drawAsItsScreen } from "./touch.ts";
 // runner took past a second (CI runs 49013059966, 49015499613).
 configure({ asyncUtilTimeout: 5000 });
 
+connectToNothing();
+
 /** Set by the Vitest projects, which run every story in each theme; unset in the UI. */
 declare const LOOM_STORY_THEME: "light" | "dark" | undefined;
 const startingTheme = typeof LOOM_STORY_THEME === "undefined" ? "light" : LOOM_STORY_THEME;
@@ -38,6 +43,7 @@ export default definePreview({
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
   beforeEach: [
+    startClock,
     drawAsItsScreen,
     followLinks,
     // No story starts on another's Drafts: they are kept in localStorage, which

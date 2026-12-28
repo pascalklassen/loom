@@ -10,6 +10,7 @@ import { seedCheckoutFiles } from "../src/files/file-samples.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { devicesQuery } from "../src/settings/devices-query.ts";
+import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
 const minute = 60_000;
@@ -193,7 +194,32 @@ export function seedSidebar(queryClient: QueryClient): () => void {
   for (const { id } of [...sampleProjects, dotfiles]) {
     seedCheckoutFiles(queryClient, { projectId: id });
   }
-  for (const { id } of workspaces) seedCheckoutFiles(queryClient, { workspaceId: id });
+  for (const { id } of workspaces) {
+    seedCheckoutFiles(queryClient, { workspaceId: id });
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: id }), null);
+  }
+  // New Workspace opens on what the Project has to make one from.
+  queryClient.setQueryData(
+    orpc.workspace.createFrom.queryKey({
+      input: { projectId: "loom", query: "", among: "all" },
+    }),
+    {
+      items: [
+        {
+          kind: "issue" as const,
+          number: 12,
+          title: "Show how old a Workspace is",
+          url: "https://github.com/example/loom/issues/12",
+          headBranch: null,
+          fromFork: false,
+          workspaceId: null,
+        },
+      ],
+      branches: [],
+      elsewhere: null,
+      githubError: null,
+    },
+  );
   const undo = workspaces.map((workspace) =>
     seedWorkspaceStream({
       workspace,

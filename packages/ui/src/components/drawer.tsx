@@ -21,14 +21,19 @@ function DrawerContent({
 }) {
   // What opened it. The primitive knows only a trigger of its own.
   const opener = React.useRef<Element | null>(null);
+  const content = React.useRef<HTMLDivElement>(null);
   return (
     <DrawerPrimitive.Portal>
       <DialogOverlay />
       <DrawerPrimitive.Content
+        ref={content}
         data-slot="drawer-content"
         aria-describedby={undefined}
-        onOpenAutoFocus={() => {
+        onOpenAutoFocus={(event) => {
           opener.current = document.activeElement;
+          // On the drawer itself: its first control isn't what it was opened for.
+          event.preventDefault();
+          content.current?.focus();
         }}
         onCloseAutoFocus={() => {
           // The focus goes back, unless what the drawer led to has taken it.

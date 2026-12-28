@@ -39,8 +39,8 @@ shows only where it says something. Areas are set off by tone and hairlines.
   drop is marked in ink or by the chosen fill.
 - A few choices side by side are `choice` buttons with `aria-pressed`.
 - A status is `StatusTag` (in words, beside a title) or `StatusMark` (at a
-  row's end). Each mark has its own shape: a dot, a ring, a check. Don't draw
-  one by hand.
+  row's end). Each mark has its own shape: a dot, a ring, a check, and for what
+  Loom itself does a spinner or a triangle. Don't draw one by hand.
 - `accent`, `chosen` and `chip` are translucent, so they show on every surface. Use
   the `chosen-row` utility for a chosen row with captions: secondary text on
   that fill misses AA, so the utility steps it up to body text.
@@ -191,9 +191,11 @@ Below Tailwind's `md` (48rem) the page takes the whole screen:
 One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 
 - The sidebar holds, from the top: "Loom" and New, Search, the Inbox with its
-  count, Projects, and Settings at the bottom. Only Projects scroll.
+  count, Projects, and Settings at the bottom. Only Projects scroll; a hairline
+  over Settings says that more of them is below.
 - A tree row is one line of `h-row`: an arrow if it holds something, an icon
-  or the Project's mark, the name, and at its end a `StatusMark` or a count.
+  or the Project's mark, the name (heavier for the current Project), and at its
+  end a `StatusMark` or a count.
   "…" and "+" show under the pointer and while the row has the focus. The row
   of the place that shows is a `chosen-row`; a place without a row marks the
   nearest one above it.
@@ -250,7 +252,8 @@ where it can do something: what moves tabs and groups, in Code alone.
 
 The tree is one Tab stop. ↑ and ↓ move through its rows, → and ← open and
 fold them or go in and out, Home and End go to its ends, and Tab goes on to
-the row's own "…" and "+".
+the row's own "…" and "+". Moving a row up or down among its like is an action,
+so its keys show in Settings and in the row's menu.
 
 ## Dragging
 

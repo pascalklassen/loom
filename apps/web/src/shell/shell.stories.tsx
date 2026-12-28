@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Session } from "@loom/contract";
+import { Minus, Square, X } from "lucide-react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
@@ -48,10 +49,19 @@ export const GoingThroughPages = meta.story({
     await expect(await crumbs(canvas)).toHaveTextContent("loom-reimagined/Rename the Chat page");
     await userEvent.click(within(await crumbs(canvas)).getByRole("link", { name: /^loom/ }));
     await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+    const forward = canvas.getByRole("button", { name: "Forward" });
+    await expect(forward).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Forward" }));
+    await expect(forward).toBeEnabled();
+    await userEvent.click(forward);
     await expect(await heading(canvas, "loom-reimagined")).toBeVisible();
+    await expect(forward).toBeDisabled();
+    // Going somewhere else drops what was ahead.
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Settings" }));
+    await expect(await heading(canvas, "Settings")).toBeVisible();
+    await expect(forward).toBeDisabled();
   },
 });
 
@@ -112,8 +122,11 @@ export const TheDrawerOpen = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /^Show the sidebar/ }));
     const body = within(document.body);
-    const drawer = within(await body.findByRole("dialog", { name: "Sidebar" }));
+    const sheet = await body.findByRole("dialog", { name: "Sidebar" });
+    const drawer = within(sheet);
     await expect(await drawer.findByRole("link", { name: "Rename the Chat page" })).toBeVisible();
+    // Nothing in it is picked for the person.
+    await expect(sheet).toHaveFocus();
     // It is a drawer, whatever the wide window's sidebar is.
     await expect(useSidebar.getState().hidden).toBe(false);
   },
@@ -136,19 +149,46 @@ export const LeavingTheDrawer = meta.story({
     await userEvent.click(await drawer.findByRole("link", { name: "Rename the Chat page" }));
     await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
     await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
+    // So does the row of the page that shows already.
+    await userEvent.click(canvas.getByRole("button", { name: /^Show the sidebar/ }));
+    const again = within(await body.findByRole("dialog", { name: "Sidebar" }));
+    await userEvent.click(await again.findByRole("link", { name: "Rename the Chat page" }));
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+    await expect(await heading(canvas, "Rename the Chat page")).toBeVisible();
   },
 });
 
-/** The page as the desktop window on Windows hosts it; returns the browser's host back. */
+/** How wide Windows' own three buttons are. */
+const windowButtons = 138;
+
+/** The page as the desktop window on Windows hosts it, its buttons' room too; returns what undoes it. */
 function asTheDesktopWindow(): () => void {
+  const root = document.documentElement;
+  root.style.setProperty("--window-buttons", `${windowButtons}px`);
   const browser = host.titleBar;
   host.titleBar = {
     showAppMenu: fn(async () => {}).mockName("showAppMenu"),
     setLook: fn(async () => {}).mockName("setLook"),
   };
   return () => {
+    root.style.removeProperty("--window-buttons");
     host.titleBar = browser;
   };
+}
+
+/** Stands in for the buttons Windows draws over the bar's right end. */
+function WindowsButtons() {
+  return (
+    <div
+      aria-hidden
+      style={{ width: windowButtons }}
+      className="pointer-events-none fixed top-0 right-0 z-10 flex h-11.5 items-center justify-around text-foreground"
+    >
+      <Minus className="size-4" />
+      <Square className="size-3.5" />
+      <X className="size-4" />
+    </div>
+  );
 }
 
 /**
@@ -159,6 +199,14 @@ function asTheDesktopWindow(): () => void {
 export const InTheDesktopWindow = meta.story({
   ...appAt("/projects/loom"),
   beforeEach: asTheDesktopWindow,
+  decorators: [
+    (Story) => (
+      <>
+        <Story />
+        <WindowsButtons />
+      </>
+    ),
+  ],
   play: async ({ canvas, userEvent }) => {
     const titleBar = host.titleBar!;
     await heading(canvas, "loom-reimagined");
@@ -174,6 +222,11 @@ export const InTheDesktopWindow = meta.story({
     await userEvent.click(menu);
     const { left, bottom } = menu.getBoundingClientRect();
     await expect(titleBar.showAppMenu).toHaveBeenCalledWith({ x: left, y: bottom });
+    // The page's own buttons keep clear of the window's.
+    const code = within(canvas.getByRole("banner")).getByRole("link", { name: "Code" });
+    await expect(code.getBoundingClientRect().right).toBeLessThanOrEqual(
+      window.innerWidth - windowButtons,
+    );
     // The native menu takes the focus; the shot shows the button at rest.
     menu.blur();
   },
@@ -452,6 +505,7 @@ export const NotFound = meta.story({
   parameters: { tanstack: { router: { route: routeTree, path: "/nowhere" as "/" } } },
   play: async ({ canvas }) => {
     await expect(await heading(canvas, "Nothing here")).toBeVisible();
+    await expect(await crumbs(canvas)).toHaveTextContent(/^Nothing here$/);
     await expect(canvas.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
     await expect(canvas.getByRole("link", { name: "Go to where you were" })).toBeVisible();
   },
@@ -462,6 +516,11 @@ export const AWorkspaceThatHasGone = meta.story({
   ...appAt("/projects/loom/workspaces/00000000-0000-4000-8000-000000000000"),
   play: async ({ canvas }) => {
     await expect(await heading(canvas, "Nothing here")).toBeVisible();
+    // The way ends in the place itself, and its Project leads back up.
+    const way = await crumbs(canvas);
+    await expect(way).toHaveTextContent("loom-reimagined/Nothing here");
+    await expect(within(way).getByRole("link", { name: "loom-reimagined" })).toBeVisible();
+    await expect(within(way).getByText("Nothing here")).toHaveAttribute("aria-current", "page");
     const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await expect(nav.getByRole("link", { name: "loom-reimagined" })).toHaveAttribute(
       "aria-current",

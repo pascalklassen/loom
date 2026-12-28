@@ -77,7 +77,7 @@ function ContextMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/context-menu-item relative flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-row outline-hidden select-none focus:bg-chosen focus:text-chosen-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-disabled:pointer-events-none data-disabled:opacity-50 touch:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:*:[svg]:text-chosen-foreground data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/context-menu-item relative flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-row outline-hidden select-none focus:bg-chosen focus:text-chosen-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-disabled:pointer-events-none data-disabled:not-has-data-[slot=withheld]:opacity-50 touch:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:*:[svg]:text-chosen-foreground data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}

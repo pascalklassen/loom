@@ -8,6 +8,8 @@ import { cn } from "@loom/ui/lib/class-names";
 import { Link, useRouter, type NavigateOptions } from "@tanstack/react-router";
 import { ChevronRight, Ellipsis, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type DragEvent, type ReactNode } from "react";
+import { shortcutLabel } from "../keyboard/shortcut-label.ts";
+import { useSettings } from "../settings/settings-query.ts";
 import { copyText } from "./copy-text.ts";
 import { useSidebar } from "./sidebar-store.ts";
 import { useTrail } from "./trail.ts";
@@ -52,6 +54,11 @@ export function Tree({ nodes }: { nodes: TreeNode[] }) {
   const unfolded = useSidebar((state) => state.unfolded);
   const setUnfolded = useSidebar((state) => state.setUnfolded);
   const current = useTreeStore((state) => state.current);
+  const keybindings = useSettings()?.keybindings;
+  const moveKeys = {
+    up: shortcutLabel("tree.moveUp", keybindings),
+    down: shortcutLabel("tree.moveDown", keybindings),
+  };
   const isUnfolded = (node: TreeNode) => unfolded[node.key] ?? node.unfoldedAtFirst ?? false;
 
   // Going to a place shows its row: what it is under unfolds.
@@ -68,6 +75,14 @@ export function Tree({ nodes }: { nodes: TreeNode[] }) {
   const held = shown.some((node) => node.key === current) ? current : null;
   const stop = held ?? marked ?? shown[0]?.key ?? null;
 
+  // For the actions that move the row with the focus.
+  useLayoutEffect(() => {
+    useTreeStore.setState({
+      orders: new Map(shown.flatMap(({ key, order }) => (order ? [[key, order]] : []))),
+    });
+  });
+  useLayoutEffect(() => () => useTreeStore.setState({ orders: new Map() }), []);
+
   // A place reached some other way (the palette, a link) brings its row into view.
   useLayoutEffect(() => {
     if (!marked) return;
@@ -83,13 +98,7 @@ export function Tree({ nodes }: { nodes: TreeNode[] }) {
       aria-label="Projects"
       className="flex flex-col gap-1.5"
       onKeyDown={(event) =>
-        onTreeKeyDown(event, {
-          setUnfolded: (key, to) => setUnfolded([key], to),
-          move: (key, by) => {
-            const order = shown.find((node) => node.key === key)?.order;
-            (by === -1 ? order?.up : order?.down)?.();
-          },
-        })
+        onTreeKeyDown(event, { setUnfolded: (key, to) => setUnfolded([key], to) })
       }
       onFocus={(event) => {
         const key = (event.target as HTMLElement).dataset["treeItem"];
@@ -103,7 +112,9 @@ export function Tree({ nodes }: { nodes: TreeNode[] }) {
           isUnfolded={isUnfolded}
           marked={marked}
           at={trail.at(-1)}
+          top={trail[0]}
           stop={stop}
+          moveKeys={moveKeys}
         />
       ))}
     </ul>
@@ -125,8 +136,12 @@ interface RowProps {
   marked: string | null;
   /** The place itself, which may have no row. */
   at: string | undefined;
+  /** What the place is under, or is: the Project in use. */
+  top: string | undefined;
   /** The row Tab lands on. */
   stop: string | null;
+  /** The shortcuts that move a row, for its menu. */
+  moveKeys: { up: string | null; down: string | null };
 }
 
 function Row({ node, ...tree }: RowProps) {
@@ -146,12 +161,14 @@ function Row({ node, ...tree }: RowProps) {
             label: "Move up",
             run: () => node.order?.up?.(),
             withheld: node.order.up ? null : "It's at the top.",
+            keys: tree.moveKeys.up,
             separated: true,
           },
           {
             label: "Move down",
             run: () => node.order?.down?.(),
             withheld: node.order.down ? null : "It's at the bottom.",
+            keys: tree.moveKeys.down,
           },
         ]
       : []),
@@ -171,7 +188,7 @@ function Row({ node, ...tree }: RowProps) {
         <div
           {...drag.source}
           data-marked={tree.marked === key || undefined}
-          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-0 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row"
+          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-2.5 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row"
         >
           {holds ? (
             <button
@@ -209,7 +226,9 @@ function Row({ node, ...tree }: RowProps) {
             className="flex h-full min-w-0 flex-1 items-center gap-2 pl-1 text-row outline-none [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
           >
             {node.icon}
-            <span className="min-w-0 truncate">{title}</span>
+            <span className={cn("min-w-0 truncate", tree.top === key && "font-medium")}>
+              {title}
+            </span>
           </Link>
           <RowActions node={node} menu={menu} tabIndex={tabIndex} />
           {node.mark}
@@ -283,6 +302,8 @@ function RowActions({
           )}
         </span>
       )}
+      {/* The room of a mark, so that "…" is at one place in every row. */}
+      {!node.mark && <span aria-hidden className="size-4 shrink-0" />}
     </span>
   );
 }

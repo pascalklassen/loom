@@ -12,6 +12,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./dropdown-menu.tsx";
+import { Withheld } from "./withheld.tsx";
 
 const splitRight = fn();
 const restored = fn();
@@ -28,6 +29,9 @@ function GroupMenu() {
       <DropdownMenuContent aria-label="Group menu" align="end">
         <DropdownMenuItem onSelect={splitRight}>Split right</DropdownMenuItem>
         <DropdownMenuItem disabled>Split down</DropdownMenuItem>
+        <DropdownMenuItem disabled>
+          <Withheld why="It's the only group.">Move to the next group</Withheld>
+        </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>Restore layout</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
@@ -59,7 +63,7 @@ export const Closed = meta.story({
   },
 });
 
-/** Open: the first item has the focus, one is withheld, one leads to a submenu. */
+/** Open: the first item has the focus, two are withheld, one of them with why, one leads to a submenu. */
 export const Open = meta.story({
   parameters: {
     // Radix hides the page behind an open menu from screen readers and keeps
@@ -74,6 +78,9 @@ export const Open = meta.story({
     await waitFor(() => expect(menu).toBeVisible());
     await expect(within(menu).getByRole("menuitem", { name: "Split right" })).toHaveFocus();
     await expect(within(menu).getByRole("menuitem", { name: "Close group" })).toBeVisible();
+    // Why one is withheld stays readable: only its own words fade.
+    const why = within(menu).getByText("It's the only group.");
+    await expect(getComputedStyle(why.closest("[role=menuitem]")!).opacity).toBe("1");
   },
 });
 

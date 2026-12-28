@@ -244,7 +244,13 @@ export const TabsThatDontFit = meta.story({
       if (!found) throw new Error("No overflow list yet");
       return found;
     }, slow);
-    await userEvent.click(overflow);
+    // The list opens at the pointer.
+    const { left, bottom } = overflow.getBoundingClientRect();
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: overflow,
+      coords: { clientX: left, clientY: bottom },
+    });
     await waitFor(() =>
       expect(
         canvasElement.ownerDocument.querySelector(".dv-tabs-overflow-container"),
@@ -439,6 +445,8 @@ export const ChangedOnDisk = meta.story({
     await expect(within(compared).queryByRole("button", { name: "Compare" })).toBeNull();
 
     await userEvent.click(canvas.getByRole("tab", { name: "app.ts" }));
+    // The draft tab's bar goes out of view first: the file's own is the one meant.
+    await waitFor(() => expect(compared).not.toBeVisible(), slow);
     const own = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
     await userEvent.click(within(own).getByRole("button", { name: "Take theirs" }));
     await waitFor(() =>

@@ -34,10 +34,16 @@ const drawnBox = `(() => {
     .map((element) => element.getBoundingClientRect())
     .filter((box) => box.width > 0 && box.height > 0);
   // Nothing drawn (a story whose play closed what it opened): the whole viewport.
-  if (boxes.length === 0) return { width: innerWidth, height: innerHeight };
+  if (boxes.length === 0) return { width: innerWidth, height: innerHeight, long: false };
   const right = Math.max(...boxes.map((box) => box.right));
   const bottom = Math.max(...boxes.map((box) => box.bottom));
-  return { width: Math.ceil(right) + 16, height: Math.ceil(bottom) + 16 };
+  // A page longer than the viewport is shown whole, from its top.
+  const { scrollHeight } = document.documentElement;
+  return {
+    width: Math.ceil(right) + 16,
+    height: scrollHeight > innerHeight ? scrollHeight : Math.ceil(bottom + scrollY) + 16,
+    long: scrollHeight > innerHeight,
+  };
 })()`;
 
 /**
@@ -153,10 +159,10 @@ try {
           x: 0,
           y: 0,
           width: Math.min(box.width, viewport.width),
-          height: Math.min(box.height, viewport.height),
+          height: box.long ? box.height : Math.min(box.height, viewport.height),
         };
         const path = join(values.out, `${id}.${theme}.png`);
-        await page.screenshot({ path, clip, animations: "disabled" });
+        await page.screenshot({ path, clip, fullPage: box.long, animations: "disabled" });
         console.log(relative(repoRoot, path));
       }
     }

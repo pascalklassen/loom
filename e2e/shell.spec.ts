@@ -72,6 +72,8 @@ test("Back, Forward and reload follow the places chosen in the sidebar", async (
   await window.goForward();
   await expect(window).toHaveURL((url) => url.pathname === project);
   await expect(place(window)).toHaveText("loom-reimagined");
+  const forward = topBar(window).getByRole("button", { name: "Forward" });
+  await expect(forward).toBeDisabled();
 
   await window.reload();
   await expect(window).toHaveURL((url) => url.pathname === project);
@@ -81,6 +83,10 @@ test("Back, Forward and reload follow the places chosen in the sidebar", async (
   await window.reload();
   await expect(place(window)).toHaveText("Build the sidebar");
   await expect(heading(window, "Build the sidebar")).toBeVisible();
+  // After a reload Loom still knows that there is a page ahead.
+  await forward.click();
+  await expect(place(window)).toHaveText("loom-reimagined");
+  await expect(forward).toBeDisabled();
 });
 
 test("Loom opens where the person was last, with the sidebar as they left it", async ({

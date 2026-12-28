@@ -22,7 +22,9 @@ export function followLinks(context: {
     const anchor = (event.target as Element | null)?.closest?.("a[href]");
     const href = anchor?.getAttribute("href");
     if (!router || !href?.startsWith("/")) return;
-    router.history.push(href);
+    // Once the click is over: the test's click is a synchronous `act`, and React
+    // logs an error when a page that still loads suspends inside one.
+    queueMicrotask(() => router.history.push(href));
   };
   document.addEventListener("click", onClick);
   return () => document.removeEventListener("click", onClick);

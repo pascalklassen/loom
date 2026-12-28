@@ -1,5 +1,5 @@
 // What the sidebar's tree knows only while it is used: the drag under way, and
-// the row that holds its one Tab stop.
+// the row that holds its one Tab stop, and which rows the keyboard can move.
 
 import { create } from "zustand";
 
@@ -23,6 +23,14 @@ interface TreeState {
   /** The key of the row Tab lands on. */
   current: string | null;
   setCurrent: (key: string) => void;
+  /** The rows that show and that the person can move, by key. */
+  orders: ReadonlyMap<string, RowOrder>;
+}
+
+/** What moves a row one place among its like; undefined at that end. */
+export interface RowOrder {
+  up?: () => void;
+  down?: () => void;
 }
 
 export const useTreeStore = create<TreeState>()((set) => ({
@@ -32,4 +40,11 @@ export const useTreeStore = create<TreeState>()((set) => ({
   setDropAt: (dropAt) => set({ dropAt }),
   current: null,
   setCurrent: (current) => set({ current }),
+  orders: new Map(),
 }));
+
+/** What moves the row that has the focus, for the keyboard's actions; null while none that can move has it. */
+export function focusedRowOrder(): RowOrder | null {
+  const key = (document.activeElement as HTMLElement | null)?.dataset?.["treeItem"];
+  return (key && useTreeStore.getState().orders.get(key)) || null;
+}

@@ -1,15 +1,13 @@
 // The sidebar's tree from the keyboard: one Tab stop, then ↑ ↓ (Home, End)
 // between the rows that show, ← → to fold and unfold or step out to the row
-// above, Enter to open, and Alt+↑ ↓ to move a row among its like. Tab goes on
-// to the row's own "…" and "+". Shift+F10 and the Menu key open the row's
-// menu, as the browser sends them.
+// above, and Enter to open. Tab goes on to the row's own "…" and "+". Shift+F10
+// and the Menu key open the row's menu, as the browser sends them. Moving a row
+// among its like is an action (`tree.moveUp` in keyboard/actions.ts).
 
 import type { KeyboardEvent } from "react";
 
 export interface TreeKeyHandlers {
   setUnfolded: (key: string, unfolded: boolean) => void;
-  /** Moves a row one place up or down among its like, when it can move. */
-  move: (key: string, by: -1 | 1) => void;
 }
 
 const rowSelector = "[data-tree-item]";
@@ -31,11 +29,6 @@ export function onTreeKeyDown(event: KeyboardEvent<HTMLElement>, handlers: TreeK
     handlers.setUnfolded(key, to);
   };
 
-  if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-    event.preventDefault();
-    handlers.move(key, event.key === "ArrowUp" ? -1 : 1);
-    return;
-  }
   if (event.altKey || event.ctrlKey || event.metaKey) return;
 
   switch (event.key) {

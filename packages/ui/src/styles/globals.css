@@ -192,14 +192,18 @@
  * and the sidebar's head beside it. They move the window, except where they
  * hold a control. The window's own buttons sit over the bar's right end, where
  * env() names the room they take; this padding stands in for px-2's right
- * side, which it equals in a browser.
+ * side, which it equals in a browser. The room has a name of its own, so a
+ * story can set what only the window can.
  */
+:root {
+  --window-buttons: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
 [data-title-bar],
 [data-window-drag] {
   -webkit-app-region: drag;
 }
 [data-title-bar] {
-  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.5rem);
+  padding-right: calc(var(--window-buttons) + 0.5rem);
 }
 :is([data-title-bar], [data-window-drag]) :is(a, button, input, [role="button"]) {
   -webkit-app-region: no-drag;

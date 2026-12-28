@@ -129,6 +129,8 @@ export const OnAPhone = meta.story({
     await expect(canvas.getByRole("button", { name: "xs" })).toBeVisible();
     // The page fits the phone, larger as its controls are.
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360);
+    // The results scroll to their first one as they appear; the picture is of all of it.
+    window.scrollTo(0, 0);
   },
 });
 
@@ -285,5 +287,10 @@ export const ToastOnAPhone = meta.story({
     const button = await within(document.body).findByRole("button", { name: "Undo" });
     await userEvent.click(button);
     await expect(undo).toHaveBeenCalledOnce();
+    // Drawn as the kit's outline button, though Sonner makes it.
+    const look = getComputedStyle(button);
+    await expect(look.borderTopWidth).toBe("1px");
+    await expect(look.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    await expect(look.borderTopLeftRadius).toBe("8px");
   },
 });

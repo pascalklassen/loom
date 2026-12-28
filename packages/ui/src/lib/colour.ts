@@ -11,9 +11,13 @@ export interface Colour {
   alpha: number;
 }
 
-/** Reads `#rrggbb`, `#rrggbbaa`, `rgb(r g b)` and `oklch(L C H)`, the last two with ` / A` too. */
+/** Reads `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r g b)` and `oklch(L C H)`, the last two with ` / A` too. */
 export function parseColour(value: string): Colour {
-  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(value.trim());
+  if (value === "transparent") return { rgb: [0, 0, 0], alpha: 0 };
+  const short = /^#[0-9a-f]{3}$/i.test(value.trim());
+  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(
+    short ? value.trim().replaceAll(/[0-9a-f]/gi, "$&$&") : value.trim(),
+  );
   if (hex) {
     return {
       rgb: triple(
@@ -99,6 +103,28 @@ export function over(top: string, under: LinearRgb): LinearRgb {
 /** `#rrggbb` of an opaque linear colour. */
 export function linearToHex(colour: LinearRgb): string {
   return `#${colour.map((channel) => byte(encode(channel))).join("")}`;
+}
+
+/** `share` of `other` in `colour`, both opaque, as `color-mix(in srgb)` does. Over 1 goes past `other`. */
+export function mix(colour: string, other: string, share: number): string {
+  if (share === 0) return colour;
+  const from = linearSrgbOf(colour).map(encode);
+  const to = linearSrgbOf(other).map(encode);
+  return `#${from.map((channel, index) => byte(channel + (to[index]! - channel) * share)).join("")}`;
+}
+
+/** A line of `colour` on `page`, at a strength: 0 is none, 1 the colour itself, 2 twice as far from the page. */
+export function atStrength(page: string, colour: string, strength: number): string {
+  if (strength === 0) return "transparent";
+  return strength === 1 ? colour : mix(page, colour, strength);
+}
+
+/** `colour` with `share` of its own alpha left, at most 1. */
+export function translucent(colour: string, share: number): string {
+  const { rgb, alpha } = parseColour(colour);
+  const channels = rgb.map((channel) => Math.round(encode(channel) * 255));
+  const percent = Number((Math.min(1, alpha * share) * 100).toFixed(2));
+  return `rgb(${channels.join(" ")} / ${percent}%)`;
 }
 
 /** WCAG 2 contrast ratio between two opaque colours. */

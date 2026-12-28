@@ -1,6 +1,6 @@
-// Every text-on-surface pair meets WCAG AA (4.5:1) in both themes, read from
-// tokens.css itself so the check can't drift from the values. The syntax
-// palette is held to the same bar and to the tokens it mirrors.
+// Every text-on-surface pair meets WCAG AA (4.5:1) on both sides of every theme
+// Loom ships, code's colours too; and tokens.css, which stands while no theme
+// is laid over it, holds Loom's own.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
@@ -12,7 +12,7 @@ import {
   parseColour,
   toHex,
 } from "../lib/colour.ts";
-import { mirroredTokens, syntaxPalettes, textRoles } from "../lib/syntax-palette.ts";
+import { loomTheme, shippedThemes, type Side, textRoles } from "../lib/theme.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 
@@ -24,21 +24,24 @@ function declarations(selector: string): [name: string, value: string][] {
   return [...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name!, value!]);
 }
 
-/** A side's colours: a token that only names another (`var(--other)`) takes that one's value. */
-function coloursOf(...selectors: string[]): Map<string, string> {
-  const written = new Map(selectors.flatMap(declarations));
+const written = {
+  light: new Map(declarations(":root")),
+  dark: new Map([":root", ".dark"].flatMap(declarations)),
+};
+
+/** What tokens.css comes to on a side with a theme's tokens over it, a token that only names another (`var(--other)`) by that one's value. */
+function valuesOf(side: Side, tokens: Record<string, string>): Map<string, string> {
+  const all = new Map([...written[side], ...Object.entries(tokens)]);
   const valueOf = (value: string): string => {
     const alias = /^var\(--([\w-]+)\)$/.exec(value);
-    return alias ? valueOf(written.get(alias[1]!)!) : value;
+    return alias ? valueOf(all.get(alias[1]!)!) : value;
   };
-  return new Map(
-    [...written]
-      .map(([name, value]): [string, string] => [name, valueOf(value)])
-      .filter(([, value]) => /^(#|rgb\(|oklch\()/.test(value)),
-  );
+  return new Map([...all].map(([name, value]) => [name, valueOf(value)]));
 }
 
-const values = { light: coloursOf(":root"), dark: coloursOf(":root", ".dark") };
+const sidesOfThemes = Object.values(shippedThemes).flatMap((theme) =>
+  (["light", "dark"] as const).map((side) => ({ name: theme.name, side, ...theme[side] })),
+);
 
 /** Surfaces text is set on directly, besides each surface's own `-foreground`. */
 const textSurfaces = ["background", "card", "popover", "sidebar"];
@@ -89,7 +92,8 @@ function textPairs(theme: Map<string, string>): Pair[] {
   const partnered = names
     .filter((name) => name.endsWith("-foreground"))
     .map((name): [string, string] => [name, name.replace(/-foreground$/, "")])
-    .filter(([, surface]) => theme.has(surface) && parseColour(theme.get(surface)!).alpha === 1)
+    .filter(([, surface]) => theme.has(surface))
+    .filter(([, surface]) => parseColour(theme.get(surface)!).alpha === 1)
     .map(([text, surface]) => pair(text, surface));
   const onSurfaces = surfaceText.flatMap((text) =>
     textSurfaces.map((surface) => pair(text, surface)),
@@ -112,8 +116,22 @@ function textPairs(theme: Map<string, string>): Pair[] {
   return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers];
 }
 
-describe.each(Object.entries(values))("%s theme", (name, theme) => {
-  const palette = syntaxPalettes[name as "light" | "dark"];
+test.each(["light", "dark"] as const)("tokens.css holds Loom's own %s side", (side) => {
+  const values = valuesOf(side, {});
+  const inCss = Object.keys(loomTheme[side].tokens).map((name) => [name, values.get(name)]);
+  expect(Object.fromEntries(inCss)).toEqual(loomTheme[side].tokens);
+});
+
+test("QR codes stay black on white in every theme", () => {
+  for (const { side, tokens } of sidesOfThemes) {
+    const values = valuesOf(side, tokens);
+    expect(values.get("qr")).toBe("#ffffff");
+    expect(values.get("qr-foreground")).toBe("#000000");
+  }
+});
+
+describe.each(sidesOfThemes)("$name, $side", ({ side, tokens, code: palette }) => {
+  const theme = valuesOf(side, tokens);
 
   test.each(textPairs(theme))("$text on $on meets AA", ({ ratio }) => {
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
@@ -134,10 +152,6 @@ describe.each(Object.entries(values))("%s theme", (name, theme) => {
     const under = linearSrgbOf(theme.get(surface)!);
     const ratio = contrastRatio(over(theme.get("chip")!, under), under);
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.12);
-  });
-
-  test.each(Object.entries(mirroredTokens))("syntax %s mirrors --%s", (key, token) => {
-    expect(palette[key as keyof typeof mirroredTokens]).toBe(theme.get(token));
   });
 
   // 5.5:1, not AA's 4.5: the headroom is what keeps code at AA on a diff's fills.
@@ -179,5 +193,6 @@ test("a colour reads the same however it is written", () => {
   expect(toHex("rgb(255 255 255 / 0.2)")).toBe("#ffffff33");
   expect(toHex("#1f66b8")).toBe("#1f66b8");
   expect(toHex("#1f66b826")).toBe("#1f66b826");
+  expect(toHex("#16b")).toBe("#1166bb");
   expect(() => toHex("var(--link)")).toThrow("Not a colour Loom reads");
 });

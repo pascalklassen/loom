@@ -15,6 +15,7 @@ import { DevicesSection } from "./devices-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
 import { settingsQuery } from "./settings-query.ts";
+import { ThemeSection } from "./theme-section.tsx";
 import { WorktreesSection } from "./worktrees-section.tsx";
 
 // Each section of Settings by itself, then the page. The branch prefix and
@@ -67,8 +68,24 @@ export const Appearance = meta.story({
     await userEvent.click(choices.getByRole("button", { name: "Dark" }));
     await expect(await choices.findByRole("button", { name: "Dark", pressed: true })).toBeVisible();
     await expect(
-      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.theme,
+      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.appearance,
     ).toBe("dark");
+  },
+});
+
+/** The three Loom ships, in their order; the pick is saved. */
+export const Theme = meta.story({
+  render: () => <ThemeSection />,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const themes = within(canvas.getByRole("group", { name: "Theme" }));
+    const names = themes.getAllByRole("button").map((button: HTMLElement) => button.textContent);
+    await expect(names).toEqual(["Loom", "Sepia", "Contrast"]);
+    await expect(themes.getByRole("button", { name: "Loom", pressed: true })).toBeVisible();
+    await userEvent.click(themes.getByRole("button", { name: "Sepia" }));
+    await expect(await themes.findByRole("button", { name: "Sepia", pressed: true })).toBeVisible();
+    await expect(
+      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.theme,
+    ).toBe("sepia");
   },
 });
 

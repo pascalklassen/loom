@@ -7,7 +7,9 @@ import { liveOutput } from "./live.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 
-export const themePreference = z.enum(["system", "light", "dark"]);
+/** Whether Loom shows its Theme's light or dark side, or follows the system. */
+export const appearance = z.enum(["system", "light", "dark"]);
+export type Appearance = z.infer<typeof appearance>;
 
 /** `Mod+Shift+K`: modifiers in the order Mod, Ctrl, Alt, Shift, then one key. */
 export const chord = z.string().regex(/^(?:(?:Mod|Ctrl|Alt|Shift)\+)*[^+]+$/);
@@ -66,7 +68,9 @@ export const branchPrefixSetting = z.discriminatedUnion("kind", [
 export type BranchPrefixSetting = z.infer<typeof branchPrefixSetting>;
 
 export const settings = z.object({
-  theme: themePreference,
+  /** The Theme's id. A client that knows none of this id shows Loom's own. */
+  theme: z.string().min(1),
+  appearance,
   /**
    * Action id → the chords that replace its default shortcuts on every
    * platform. An empty list leaves the action without a shortcut.
@@ -108,7 +112,8 @@ export const settingsPatch = settings.partial();
 export type SettingsPatch = z.infer<typeof settingsPatch>;
 
 export const defaultSettings: Settings = {
-  theme: "system",
+  theme: "loom",
+  appearance: "system",
   keybindings: {},
   projectOrder: [],
   workspaceOrder: {},

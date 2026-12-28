@@ -1,5 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Session } from "@loom/contract";
+import { applyTheme } from "@loom/ui/lib/document-theme";
+import { loomTheme, shippedThemes } from "@loom/ui/lib/theme";
 import { Minus, Square, X } from "lucide-react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
@@ -221,6 +223,19 @@ export const InTheDesktopWindow = meta.story({
         height: 46,
       }),
     );
+    // Another theme colours them too.
+    applyTheme(shippedThemes["sepia"]!);
+    try {
+      await waitFor(() =>
+        expect(titleBar.setLook).toHaveBeenLastCalledWith({
+          color: dark ? "#211c16" : "#f6efe0",
+          symbolColor: dark ? "#ddd0ba" : "#43372a",
+          height: 46,
+        }),
+      );
+    } finally {
+      applyTheme(loomTheme);
+    }
     const menu = canvas.getByRole("button", { name: "Application menu" });
     await userEvent.click(menu);
     const { left, bottom } = menu.getBoundingClientRect();
@@ -356,7 +371,15 @@ export const TheSettingsPage = meta.story({
       within(canvas.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((each) => each.textContent),
-    ).toEqual(["Appearance", "Keyboard", "Worktrees", "Devices", "Remote access", "Doctor"]);
+    ).toEqual([
+      "Theme",
+      "Appearance",
+      "Keyboard",
+      "Worktrees",
+      "Devices",
+      "Remote access",
+      "Doctor",
+    ]);
   },
 });
 

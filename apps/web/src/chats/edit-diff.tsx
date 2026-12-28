@@ -1,28 +1,36 @@
 // The edits of one file as a diff, through @pierre/diffs (one Monaco per
 // message is too heavy). @pierre/diffs runs its own Shiki on the JavaScript
-// regex engine; it gets the Loom themes, so its colours match every other code
+// regex engine; it gets the same code themes, so its colours match every other code
 // surface.
 
-import { useDocumentTheme } from "@loom/ui/lib/document-theme";
+import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { linearSrgbOf, linearToHex, over } from "@loom/ui/lib/colour";
-import { syntaxPalettes } from "@loom/ui/lib/syntax-palette";
+import type { SyntaxPalette, Theme } from "@loom/ui/lib/theme";
 import { cn } from "@loom/ui/lib/class-names";
 import { parseDiffFromFile, registerCustomTheme, type FileDiffMetadata } from "@pierre/diffs";
 import { FileDiff } from "@pierre/diffs/react";
 import type { ToolEdit } from "@loom/contract";
 import type { CSSProperties } from "react";
-import { loomThemeNames, loomThemes } from "../code/loom-themes.ts";
+import { codeThemes } from "../code/code-themes.ts";
 
-for (const theme of loomThemes) {
-  registerCustomTheme(theme.name!, async () => theme);
+const registered = new Set<string>();
+
+/** The names of `theme`'s two sides in @pierre/diffs, which knows them from here on. */
+function registeredThemes(theme: Theme) {
+  const { light, dark } = codeThemes(theme);
+  for (const each of [light, dark]) {
+    if (registered.has(each.name)) continue;
+    registered.add(each.name);
+    registerCustomTheme(each.name, async () => each);
+  }
+  return { light: light.name, dark: dark.name };
 }
 
 /**
  * The fill of a changed word, as Monaco draws it: laid over its line's fill,
  * since @pierre/diffs takes no translucent one.
  */
-function wordFills(mode: "light" | "dark"): CSSProperties {
-  const palette = syntaxPalettes[mode];
+function wordFills(palette: SyntaxPalette): CSSProperties {
   const word = (kind: "inserted" | "deleted") =>
     linearToHex(over(palette[`${kind}Text`], linearSrgbOf(palette[`${kind}Line`])));
   return {
@@ -30,8 +38,6 @@ function wordFills(mode: "light" | "dark"): CSSProperties {
     "--diffs-bg-deletion-emphasis-override": word("deleted"),
   } as CSSProperties;
 }
-
-const fillsByTheme = { light: wordFills("light"), dark: wordFills("dark") };
 
 /**
  * A changed line's fill, and its edge of 3 px. @pierre/diffs mixes any fill it
@@ -56,6 +62,12 @@ const changedLines = (["addition", "deletion"] as const)
 const lineNumbers = `
   [data-column-number] {
     color: var(--muted-foreground);
+  }`;
+
+/** A changed word's corner: @pierre/diffs' own 3 px, but none where the theme is square. */
+const wordCorners = `
+  [data-diff-span] {
+    border-radius: min(3px, var(--radius));
   }`;
 
 const parsed = new WeakMap<ToolEdit, FileDiffMetadata>();
@@ -121,7 +133,8 @@ export function EditDiff({
   /** Layout classes only. */
   className?: string;
 }) {
-  const theme = useDocumentTheme();
+  const side = useShownSide();
+  const theme = useShownTheme();
   return (
     <div
       role="region"
@@ -129,7 +142,7 @@ export function EditDiff({
       // It scrolls by itself, so the keyboard has to reach it.
       tabIndex={0}
       data-code-surface="edit-diff"
-      style={fillsByTheme[theme]}
+      style={wordFills(theme[side].code)}
       className={cn(
         "max-h-72 divide-y overflow-auto rounded-lg border bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className,
@@ -141,13 +154,13 @@ export function EditDiff({
           fileDiff={diffOf(edit)}
           disableWorkerPool
           options={{
-            theme: loomThemeNames,
-            themeType: theme,
+            theme: registeredThemes(theme),
+            themeType: side,
             diffStyle: "unified",
             overflow: "wrap",
             disableFileHeader: true,
             disableLineNumbers: !edit.startLine,
-            unsafeCSS: lineNumbers + changedLines,
+            unsafeCSS: lineNumbers + changedLines + wordCorners,
           }}
         />
       ))}

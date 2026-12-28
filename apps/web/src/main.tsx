@@ -14,12 +14,12 @@ import { installKeyboardRouter } from "./keyboard/keyboard-router.ts";
 import { detectPlatform } from "./keyboard/platform.ts";
 import { createAppRouter } from "./router.ts";
 import { registerSettingsMutation, settingsQuery } from "./settings/settings-query.ts";
-import { followThemeSetting } from "./settings/theme.ts";
+import { followLook } from "./settings/look.ts";
 
 const queryClient = new QueryClient();
 registerSettingsMutation(queryClient);
-// Before the first render, so nothing renders in a theme the setting has left.
-followThemeSetting(queryClient);
+// Before the first render, so nothing renders in a look the settings have left.
+followLook(queryClient);
 const router = createAppRouter({ queryClient });
 installKeyboardRouter(
   { router },

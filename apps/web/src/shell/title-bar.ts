@@ -1,13 +1,14 @@
 // The top bar as the desktop window's title bar (host.titleBar): the window's
 // own buttons sit over its right end, in its colours and as tall as it is.
-// Sent again when the theme or the zoom changes.
+// Sent again when the side, the theme or the zoom changes.
 
-import { useDocumentTheme } from "@loom/ui/lib/document-theme";
+import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { useEffect, useSyncExternalStore, type RefObject } from "react";
 import { host } from "../host.ts";
 
 export function useTitleBarLook(bar: RefObject<HTMLElement | null>): void {
-  const theme = useDocumentTheme();
+  const side = useShownSide();
+  const theme = useShownTheme();
   const scale = useSyncExternalStore(subscribeToScale, () => window.devicePixelRatio);
   useEffect(() => {
     const element = bar.current;
@@ -21,7 +22,7 @@ export function useTitleBarLook(bar: RefObject<HTMLElement | null>): void {
       .catch((error: unknown) =>
         console.warn("[title bar] Couldn't paint the window's buttons", error),
       );
-  }, [bar, theme, scale]);
+  }, [bar, side, theme, scale]);
 }
 
 /**

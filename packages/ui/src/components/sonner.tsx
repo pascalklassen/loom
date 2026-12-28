@@ -1,5 +1,5 @@
 import { cn } from "@loom/ui/lib/class-names";
-import { useDocumentTheme } from "@loom/ui/lib/document-theme";
+import { useShownSide } from "@loom/ui/lib/document-theme";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -22,12 +22,12 @@ const tokenStyle = {
 const toastButton =
   "h-7! rounded-lg! bg-transparent! px-2.5! text-foreground! hover:bg-accent! hover:text-accent-foreground! focus-visible:border-ring! focus-visible:ring-3! focus-visible:ring-ring/50! touch:h-11! touch:px-3.5! touch:text-row!";
 
-/** One per app. Follows the theme class on <html>, not a separate setting. */
+/** One per app. Follows the side on <html>, not a separate setting. */
 function Toaster(props: ToasterProps) {
-  const theme = useDocumentTheme();
+  const side = useShownSide();
   return (
     <Sonner
-      theme={theme}
+      theme={side}
       // Sonner brings a font and a shadow of its own.
       className="toaster group font-sans!"
       toastOptions={{

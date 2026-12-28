@@ -1,26 +1,46 @@
-// Loom's Shiki themes, built from the syntax palette. Shiki colours markdown
-// code blocks directly and Monaco through @shikijs/monaco, so one theme gives
-// every code surface the same colours.
+// The Shiki themes of a theme's two sides, built from its syntax palettes.
+// Shiki colours markdown code blocks directly and Monaco through
+// @shikijs/monaco, so one theme gives every code surface the same colours.
 
 import { toHex } from "@loom/ui/lib/colour";
-import { type SyntaxPalette, syntaxPalettes } from "@loom/ui/lib/syntax-palette";
+import type { Side, SyntaxPalette, Theme } from "@loom/ui/lib/theme";
 import type { ThemeRegistration } from "shiki/core";
-
-export const loomThemeNames = { light: "loom-light", dark: "loom-dark" } as const;
 
 const rule = (scope: string[], foreground: string, fontStyle?: string) => ({
   scope,
   settings: fontStyle ? { foreground, fontStyle } : { foreground },
 });
 
-function theme(mode: "light" | "dark"): ThemeRegistration {
+/** The code themes made so far, by their colours: Shiki and Monaco know one by its name for good. */
+const made = new Map<string, NamedTheme>();
+type NamedTheme = ThemeRegistration & { name: string };
+
+/** Both sides of `theme` for Shiki. The same colours are the same theme, under the same name. */
+export function codeThemes(theme: Theme): Record<Side, NamedTheme> {
+  const of = (side: Side) => {
+    const key = side + JSON.stringify(theme[side].code);
+    let known = made.get(key);
+    if (!known)
+      made.set(key, (known = codeTheme(`loom-${side}-${made.size}`, side, theme[side].code)));
+    return known;
+  };
+  return { light: of("light"), dark: of("dark") };
+}
+
+/** Their names, for Shiki's two themes at once. */
+export function codeThemeNames(theme: Theme): Record<Side, string> {
+  const { light, dark } = codeThemes(theme);
+  return { light: light.name, dark: dark.name };
+}
+
+function codeTheme(name: string, side: Side, colours: SyntaxPalette): NamedTheme {
   const palette: Record<keyof SyntaxPalette, string> = Object.fromEntries(
-    Object.entries(syntaxPalettes[mode]).map(([key, value]) => [key, toHex(value)]),
+    Object.entries(colours).map(([key, value]) => [key, toHex(value)]),
   ) as Record<keyof SyntaxPalette, string>;
 
   return {
-    name: loomThemeNames[mode],
-    type: mode,
+    name,
+    type: side,
     fg: palette.foreground,
     bg: palette.background,
     colors: {
@@ -135,5 +155,3 @@ function theme(mode: "light" | "dark"): ThemeRegistration {
     ],
   };
 }
-
-export const loomThemes = [theme("light"), theme("dark")];

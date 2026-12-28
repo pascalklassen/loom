@@ -7,6 +7,7 @@ import { DevicesSection } from "./devices-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
 import { useSettings } from "./settings-query.ts";
+import { ThemeSection } from "./theme-section.tsx";
 import { WorktreesSection } from "./worktrees-section.tsx";
 
 export function SettingsPage() {
@@ -18,6 +19,7 @@ export function SettingsPage() {
     >
       {known ? (
         <div className="flex flex-col gap-10 pt-2">
+          <ThemeSection />
           <AppearanceSection />
           <KeyboardSection />
           <WorktreesSection />

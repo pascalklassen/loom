@@ -8,6 +8,7 @@ import { Button } from "@loom/ui/components/button";
 import { MessageBox, MessageBoxBar, MessageBoxField } from "@loom/ui/components/message-box";
 import { toast } from "@loom/ui/components/sonner";
 import {
+  hasRepository,
   midTurn,
   workspaceActions,
   workspaceStateFacts,
@@ -48,12 +49,15 @@ import {
 import {
   chipKey,
   chipLabel,
+  bringsContent,
   chipPlace,
   contextMessage,
   type ContextChip,
 } from "./context-chips.ts";
+import { chipsOfContent, readIntoComposer } from "./content-chips.ts";
 import { chipsOfFiles, useContextDrop } from "./context-drop.ts";
-import { chatLink, workspaceLink } from "../shell/links.ts";
+import { useProjects } from "../projects/projects-query.ts";
+import { chatLink, newChatLink, workspaceLink } from "../shell/links.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
 import { sessionsQuery, useWorkingChat } from "./sessions-query.ts";
 import { useChatSession } from "./transcript-store.ts";
@@ -73,6 +77,7 @@ function ComposerBox({
   onSend,
   autoFocus,
   context,
+  opensFiles = true,
   children,
 }: {
   composerKey: string;
@@ -100,6 +105,11 @@ function ComposerBox({
    * added by a menu.
    */
   context?: boolean;
+  /**
+   * Whether its agent opens files. One that doesn't gets what is in a file of the
+   * person's computer, and nothing of a repository.
+   */
+  opensFiles?: boolean;
   /** What else goes with the message, after its files: how the agent works. */
   children?: ReactNode;
 }) {
@@ -110,21 +120,26 @@ function ComposerBox({
   const blocked = otherWorks || waits !== null;
   const waitsId = useId();
   const message = contextMessage(chips, text);
-  const sendable = message.text !== "" && (!stop || text.trim() !== "");
+  // Picked for a chat that opens files, before this one was: read while they wait here.
+  const toRead = !opensFiles && chips.some((chip) => !bringsContent(chip));
+  const sendable = message.text !== "" && !toRead && (!stop || text.trim() !== "");
   const send = () => {
     if (sendable && !sending && !blocked) onSend(message, { words: text, chips });
   };
-  const drop = useContextDrop(composerKey);
+  const drop = useContextDrop(composerKey, opensFiles);
+  useEffect(() => {
+    if (toRead) void readIntoComposer(composerKey);
+  }, [toRead, composerKey]);
 
   // Context from a menu goes to the chat's composer that shows.
   const setAgentComposer = useComposerStore((state) => state.setAgentComposer);
   useEffect(() => {
-    if (!context) return;
+    if (!context || !opensFiles) return;
     setAgentComposer(composerKey);
     return () => {
       if (useComposerStore.getState().agentComposer === composerKey) setAgentComposer(null);
     };
-  }, [context, composerKey, setAgentComposer]);
+  }, [context, opensFiles, composerKey, setAgentComposer]);
 
   return (
     <div>
@@ -164,7 +179,7 @@ function ComposerBox({
             }}
           />
           <MessageBoxBar>
-            {context && <AttachFiles composerKey={composerKey} />}
+            {context && <AttachFiles composerKey={composerKey} opensFiles={opensFiles} />}
             {/* On a phone they take a second line rather than lose their words. */}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
             {stop && (
@@ -208,6 +223,7 @@ const chipIcons: Record<ContextChip["kind"], typeof FileText> = {
   image: ImageIcon,
   picture: ImageIcon,
   attached: Paperclip,
+  content: Paperclip,
 };
 
 /** The chips of a composer, each removable before sending. */
@@ -252,7 +268,14 @@ export function ChipList({
  * Files from the person's computer, picked rather than dropped: the keyboard's
  * way to what dropping a file does.
  */
-export function AttachFiles({ composerKey }: { composerKey: string }) {
+export function AttachFiles({
+  composerKey,
+  opensFiles = true,
+}: {
+  composerKey: string;
+  /** Whether the chat's agent opens files; it gets what is in them otherwise. */
+  opensFiles?: boolean;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const addChips = useComposerStore((state) => state.addChips);
   return (
@@ -275,7 +298,10 @@ export function AttachFiles({ composerKey }: { composerKey: string }) {
         onChange={(event) => {
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
-          void chipsOfFiles(files).then((chips) => addChips(composerKey, chips));
+          const held = useComposerStore.getState().chips[composerKey] ?? [];
+          void (opensFiles ? chipsOfFiles(files) : chipsOfContent(files, held)).then((chips) =>
+            addChips(composerKey, chips),
+          );
         }}
       />
     </>
@@ -324,6 +350,23 @@ function whyNotNow(workspace: Workspace | undefined): string | null {
   return !answer || answer.allowed ? null : withheldWords("Sending", answer.reason);
 }
 
+/**
+ * A chat from before its Project had a repository still opens no files, where the
+ * person may expect it to. Without a repository there is nothing to say.
+ */
+function NoFilesHere({ session }: { session: Session }) {
+  const project = useProjects()?.find(({ id }) => id === session.projectId);
+  if (!project || !hasRepository(project)) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 px-3 text-2xs text-muted-foreground">
+      This chat is older than {project.name}'s repository and can't open its files.
+      <Button variant="link" size="xs" className="-ml-1.5" asChild>
+        <Link {...newChatLink(session)}>Start a new chat</Link>
+      </Button>
+    </p>
+  );
+}
+
 /** The composer under an open chat, with Stop while a turn runs. */
 export function ChatComposer({
   sessionId,
@@ -363,6 +406,7 @@ export function ChatComposer({
     onError: () => toast.error("Couldn't resume the Chat"),
   });
   const running = midTurn(session?.state);
+  const opensFiles = !session || session.toolSet === "everything";
 
   return (
     <ChatColumn className="flex flex-col gap-2 pb-4">
@@ -395,6 +439,7 @@ export function ChatComposer({
         </div>
       )}
       {otherWorking && <AnotherChatWorking chat={otherWorking} />}
+      {session && !opensFiles && <NoFilesHere session={session} />}
       <ComposerBox
         composerKey={sessionId}
         label="Send a message"
@@ -408,6 +453,7 @@ export function ChatComposer({
           : {})}
         autoFocus={autoFocus}
         context
+        opensFiles={opensFiles}
         onSend={(message, sent) => {
           clearComposer(sessionId);
           send.mutate(
@@ -451,6 +497,7 @@ export function NewChatComposer({
   onStarted?: (session: Session) => void;
 }) {
   const { choice, onChange } = useAgentWay(composerKey);
+  const project = useProjects()?.find(({ id }) => id === projectId);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -473,6 +520,7 @@ export function NewChatComposer({
       sending={create.isPending}
       autoFocus={autoFocus}
       context
+      opensFiles={!project || hasRepository(project)}
       onSend={(message) =>
         create.mutate({
           projectId,

@@ -29,5 +29,8 @@ export const promptFile = z.discriminatedUnion("kind", [
 ]);
 export type PromptFile = z.infer<typeof promptFile>;
 
+/** The images and files of one message together: the model takes no more at once. */
+export const maxMessageFilesBytes = 20 * 1024 * 1024;
+
 /** The files of one message. */
 export const promptFiles = z.array(promptFile).max(20);

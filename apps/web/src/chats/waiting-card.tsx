@@ -123,10 +123,18 @@ function useHeading({ point, answered, withdrawn }: WaitingRow, edits: ToolEdit[
   if (path) return "Make this edit?";
   if (text(point.input.plan)) return "Go ahead with this plan?";
   if (text(point.input.command)) return "Run this command?";
+  if (websiteOf(point)) return "Open this website?";
+  if (wordsForTheWeb(point)) return "Search the web for this?";
   const loomTool = loomToolOf(point.toolName);
   if (loomTool) return loomTool === "read" ? "Read this Page?" : "Look through your Pages?";
   return point.title;
 }
+
+/** The address Claude asks to open, or the words it would search the web for. */
+const websiteOf = ({ toolName, input }: ApprovalWaitingPoint) =>
+  toolName === "WebFetch" ? text(input.url) : null;
+const wordsForTheWeb = ({ toolName, input }: ApprovalWaitingPoint) =>
+  toolName === "WebSearch" ? text(input.query) : null;
 
 /** What an approval is about, whole: nobody should allow what they can't see. */
 function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[] | null }) {
@@ -167,6 +175,9 @@ function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[
       </p>
     );
   }
+  // An address can carry words out, so all of it shows.
+  const web = websiteOf(point) ?? wordsForTheWeb(point);
+  if (web) return <p className="font-mono text-code wrap-anywhere">{web}</p>;
   if (!command) return null;
   return (
     <>

@@ -33,6 +33,8 @@ interface ComposerState {
   /** Adds chips to a composer; one it holds already isn't added twice. */
   addChips(key: string, chips: readonly ContextChip[]): void;
   removeChip(key: string, chip: ContextChip): void;
+  /** Puts other chips in place of some a composer holds. */
+  replaceChips(key: string, gone: readonly ContextChip[], added: readonly ContextChip[]): void;
   /**
    * Puts what the person looks at on a composer, in place of what was put there
    * the last time, on this composer or another; null only takes that away.
@@ -72,6 +74,18 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
         [key]: (state.chips[key] ?? []).filter((other) => chipKey(other) !== chipKey(chip)),
       },
     })),
+  replaceChips: (key, gone, added) => {
+    const keys = new Set(gone.map(chipKey));
+    set((state) => ({
+      chips: {
+        ...state.chips,
+        [key]: merged(
+          (state.chips[key] ?? []).filter((chip) => !keys.has(chipKey(chip))),
+          added,
+        ),
+      },
+    }));
+  },
   offer: (key, chip) => {
     const { offered, removeChip } = get();
     if (offered) removeChip(offered.key, offered.chip);

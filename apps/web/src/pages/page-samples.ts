@@ -49,7 +49,7 @@ export function samplePage(id: string, title: string, age: number, more: Partial
   };
 }
 
-type Block = NonNullable<PageDoc["content"]>[number];
+type Block = PageDoc;
 const text = (words: string): Pick<Block, "content"> =>
   words === "" ? {} : { content: [{ type: "text", text: words }] };
 export const line = (words: string): Block => ({ type: "paragraph", ...text(words) });
@@ -74,7 +74,10 @@ export const checklist = (...items: [string, boolean, ...Block[]][]): Block => (
     content: [line(words), ...inside],
   })),
 });
-export const docOf = (...content: Block[]): PageDoc => ({ type: "doc", content });
+export const docOf = (...content: NonNullable<PageDoc["content"]>): PageDoc => ({
+  type: "doc",
+  content,
+});
 
 /** Every kind of block so far. */
 export const everyBlock = docOf(

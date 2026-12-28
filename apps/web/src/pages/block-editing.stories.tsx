@@ -10,6 +10,7 @@ import {
   type Loaded,
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { keyboardUp } from "../../.storybook/touch.ts";
 import {
   bullets,
   checklist,
@@ -59,6 +60,8 @@ function outline(doc: Node): string {
       lines.push(`${indent}---`);
       return;
     }
+    // Nobody sees such a list, so none may be left.
+    if (node.childCount === 0) lines.push(`${indent}(an empty ${node.type.name})`);
     node.forEach((child, _offset, index) => {
       switch (node.type.name) {
         case "bulletList":
@@ -308,6 +311,45 @@ export const TheListOnAPhone = meta.story({
   },
 });
 
+const rows = writingOn(
+  page,
+  docOf(...Array.from({ length: 12 }, (_, index) => line(`Row ${index + 1}`))),
+);
+
+/** With the phone's keyboard up there is little room: the list takes what there is, and scrolls. */
+export const TheListWithLittleRoom = meta.story({
+  ...rows,
+  globals: { viewport: { value: "phone" } },
+  parameters: { ...rows.parameters, viewport: keyboardUp },
+  play: async ({ canvas, userEvent }) => {
+    const main = canvas.getByRole("main");
+    const fits = async (start: string) => {
+      await caretAfter(canvas, start);
+      await userEvent.keyboard(" /");
+      await expect(await offered()).toHaveLength(9);
+      const box = (await list()).parentElement!;
+      const [shown, room] = [box.getBoundingClientRect(), main.getBoundingClientRect()];
+      await expect(shown.top).toBeGreaterThanOrEqual(room.top);
+      await expect(shown.bottom).toBeLessThanOrEqual(room.bottom);
+      // The one that Enter takes shows, the last one too.
+      const takenShows = async () => {
+        const taken = within(box).getByRole("option", { selected: true }).getBoundingClientRect();
+        await expect(taken.top).toBeGreaterThanOrEqual(shown.top);
+        await expect(taken.bottom).toBeLessThanOrEqual(shown.bottom);
+      };
+      await takenShows();
+      await userEvent.keyboard("{ArrowUp}");
+      await takenShows();
+      await userEvent.keyboard("{ArrowDown}");
+      await takenShows();
+      return shown.top - (await words(canvas, `${start} /`)).getBoundingClientRect().top;
+    };
+    await expect(await fits("Row 2")).toBeGreaterThan(0);
+    await userEvent.keyboard("{Escape}");
+    await expect(await fits("Row 9")).toBeLessThan(0);
+  },
+});
+
 // ---------------------------------------------------------------- the grip
 
 /** A click on the grip opens what can be done to its block. */
@@ -538,6 +580,12 @@ export const MarkingOnward = meta.story({
     await expect((await textOf(canvas)).querySelector("hr")).toHaveAttribute("data-marked");
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
     await now("Mend");
+    // What changes the look of its box from outside, as taking a picture does, leaves it marked.
+    const text: HTMLElement = await textOf(canvas);
+    const box = text.querySelector<HTMLElement>("[data-marked] > label")!;
+    box.style.caretColor = "transparent";
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await now("Mend");
   },
 });
 
@@ -690,6 +738,11 @@ export const EveryKindTurned = meta.story({
       await userEvent.keyboard(` /${to}{Enter}{Backspace}`);
       await becomes(loaded, expected);
     };
+    // The last item leaves no list behind, which the next move would go past.
+    await turn("Three", "quote", ["- One", "- Two", "> Three"]);
+    await turn("Three", "todo", ["- One", "- Two", "[ ] Three"]);
+    await turn("Three", "text", ["- One", "- Two", "Three"]);
+    await turn("Three", "bullets", ["- One", "- Two", "- Three"]);
     await turn("Two", "todo", ["- One", "[ ] Two", "- Three"]);
     await turn("Two", "quote", ["- One", "> Two", "- Three"]);
     await turn("Two", "h2", ["- One", "## Two", "- Three"]);

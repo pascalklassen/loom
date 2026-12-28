@@ -422,9 +422,11 @@ function joined(blocks: readonly Node[], isNew: (block: Node) => boolean): Node[
   return all;
 }
 
-/** What is left of a list, up to or from its items at `index`. */
-const part = (list: Node, from: number, to: number): Node[] =>
-  from < to ? [list.copy(Fragment.from(list.children.slice(from, to)))] : [];
+/** What is left of a list, from one item up to another: nothing, when none is there. */
+function part(list: Node, from: number, to?: number): Node[] {
+  const items = list.children.slice(from, to);
+  return items.length > 0 ? [list.copy(Fragment.from(items))] : [];
+}
 
 /**
  * Puts blocks in the place of others. In a list, other items can stand in it;
@@ -438,7 +440,7 @@ function replaceBlocks(tr: Transaction, { from, to }: Held, blocks: readonly Nod
   let last = doc.resolve(to).index();
   let placed: Node[] = [...blocks];
   if (isList($from.parent)) {
-    placed = [...part($from.parent, 0, first), ...placed, ...part($from.parent, last, Infinity)];
+    placed = [...part($from.parent, 0, first), ...placed, ...part($from.parent, last)];
     depth -= 1;
     first = $from.index(depth);
     last = first + 1;
@@ -458,7 +460,7 @@ function replaceBlocks(tr: Transaction, { from, to }: Held, blocks: readonly Nod
         list.copy(Fragment.from([...list.children.slice(0, at), above])),
         ...placed,
         ...rest,
-        ...part(list, at + 1, Infinity),
+        ...part(list, at + 1),
       ];
       depth -= 2;
       first = $from.index(depth);

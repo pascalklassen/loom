@@ -10,12 +10,17 @@ import { arrivedTint } from "./arrived-tint.ts";
 import { BlockEditing } from "./block-editing.ts";
 
 /**
- * A checklist's item without Tiptap's hidden copy of its text beside the box.
- * Tiptap rewrites that copy on every letter, which a phone's keyboard takes for
+ * A checklist's item as Tiptap draws it, but for two things.
+ *
+ * Its box stands outside the text. When something else, such as an extension of
+ * the browser, changes an attribute there, the item isn't read and drawn anew,
+ * which would lose its mark.
+ *
+ * And it has no hidden copy of its text beside the box. Tiptap rewrites that copy on every letter, which a phone's keyboard takes for
  * text of its own, and then puts a suggestion that many letters too far
  * (issue 25). The box still has its `aria-label`.
  */
-const withoutHiddenText = (item: AnyExtension): AnyExtension =>
+const checklistItem = (item: AnyExtension): AnyExtension =>
   (item as Node).extend({
     addNodeView() {
       const create = this.parent?.();
@@ -23,6 +28,8 @@ const withoutHiddenText = (item: AnyExtension): AnyExtension =>
       return (props) => {
         const view = create(props);
         (view.dom as HTMLElement).querySelector(":scope > label > span")?.remove();
+        view.ignoreMutation = ({ type, target }) =>
+          type === "attributes" && !view.contentDOM!.contains(target);
         return view;
       };
     },
@@ -30,7 +37,7 @@ const withoutHiddenText = (item: AnyExtension): AnyExtension =>
 
 /** By the name of the block. */
 const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
-  taskItem: withoutHiddenText,
+  taskItem: checklistItem,
 };
 
 /** For a copy of the Page at `version` that the server knows as `client`. */

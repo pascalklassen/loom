@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   sampleDoneChat,
   sampleSessions,
+  sampleStoppedChat,
   sampleWorkspaceChats,
   sampleWorkspaceId,
 } from "../chats/chat-samples.ts";
@@ -136,11 +137,10 @@ export function seedSampleWorkspace(
   printed: { setup?: string; check?: string } = {},
 ): () => void {
   const workspace = { ...sampleWorkspace, ...change };
-  const chats = !workspace.sessionId
-    ? []
-    : workspace.sessionId === sampleDoneChat.session.id
-      ? [sampleDoneChat.session]
-      : sampleWorkspaceChats;
+  const only = [sampleDoneChat.session, sampleStoppedChat.session].find(
+    ({ id }) => id === workspace.sessionId,
+  );
+  const chats = !workspace.sessionId ? [] : only ? [only] : sampleWorkspaceChats;
   queryClient.setQueryData(workspacesQuery.queryKey, [workspace]);
   queryClient.setQueryData(sessionsQuery.queryKey, [...chats, ...sampleSessions]);
   // Its Project has a check command.

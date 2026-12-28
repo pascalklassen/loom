@@ -11,6 +11,7 @@ import {
   sampleSessions,
   sampleWaitingChat,
   sampleWorkspaceId,
+  tell,
 } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -129,13 +130,21 @@ export const ThreeThings = meta.story({
   },
 });
 
-/** One answered stays where it is for a moment, so nothing moves under the person's thumb. */
+/** One answered, and its card says how, stays where it is for a moment, so nothing moves under the person's thumb. */
 export const OneAnswered = meta.story({
   ...inbox(three),
   play: async ({ canvas, loaded }) => {
     const list = canvas.getByRole("list", { name: "Waiting for you" });
     const answered = chatsInStates.command.session;
-    await within(list).findByRole("region", { name: `Approval for ${answered.title}` });
+    const name = `Approval for ${answered.title}`;
+    const card = within(await within(list).findByRole("region", { name }));
+    // What the server tells of an answer: the Transcript's entry, then the Session.
+    tell(answered, {
+      type: "waiting-answered",
+      waitingId: "p-w1",
+      answer: { kind: "option", optionId: "allow" },
+      by: "desktop",
+    });
     (loaded.queryClient as QueryClient).setQueryData<Session[]>(sessionsQuery.queryKey, (all) =>
       all?.map((each) =>
         each.id === answered.id ? { ...each, state: "working", updatedAt: now } : each,
@@ -146,6 +155,10 @@ export const OneAnswered = meta.story({
         "Working",
       ),
     );
+    await expect(await card.findByRole("status")).toHaveTextContent(
+      "Allow. Answered on the desktop.",
+    );
+    await expect(card.queryByRole("button")).toBeNull();
     await expect(titles(list)).toEqual(newestFirst);
   },
 });
@@ -197,6 +210,16 @@ export const OnAPhone = meta.story({
     await expect(
       await canvas.findByRole("region", { name: `Approval for ${chat.title}` }),
     ).toBeVisible();
+    // The note's words fit its field.
+    const note = canvas.getAllByRole<HTMLInputElement>("textbox", {
+      name: "Note to the agent",
+    })[0]!;
+    const { font, paddingLeft, paddingRight } = getComputedStyle(note);
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = font;
+    await expect(pen.measureText(note.placeholder).width).toBeLessThanOrEqual(
+      note.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+    );
     const page = canvasElement.ownerDocument.documentElement;
     await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
   },

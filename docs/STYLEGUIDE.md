@@ -271,8 +271,9 @@ status on top. Its further chats are pages of their own, without the bar.
 
 - What it changed so far is a bar on its message box (`ChangeBar`), in the
   sidebar's tone: the files with their counts, the Check, and Land. It opens
-  upwards, to the files or to what the Check printed, and isn't there while
-  nothing has changed. A Check that failed opens it by itself, once.
+  upwards, to the files or to what the Check printed. A Check that failed opens
+  it by itself, once. While nothing has changed, the bar is there only for a
+  Check that runs, failed or was stopped, and has no Land.
 - Land is outlined, and filled once the Workspace is ready to land. While it
   waits, the bar says in words for what.
 - What keeps the Workspace from its work is a card at the top of the chat

@@ -1,0 +1,361 @@
+import type { Page } from "@loom/contract";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, waitFor, within } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
+import preview from "../../.storybook/preview.tsx";
+import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { seedQueryError } from "../../.storybook/story-data.ts";
+import { sampleSessions } from "../chats/chat-samples.ts";
+import { versionsQuery } from "./history-query.ts";
+import { seedHistory, type SampleVersion } from "./history-samples.ts";
+import {
+  checklist,
+  docOf,
+  heading,
+  line,
+  longText,
+  pageIds,
+  samplePage,
+  SamplePageServer,
+  type SamplePageServers,
+} from "./page-samples.ts";
+import { pagesQuery } from "./pages-query.ts";
+
+// A Page's history, from its "…": the list beside it, and an old Version in its
+// place. The day is Tuesday, 15 December 2026.
+
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
+
+type Loaded = Record<string, unknown>;
+type Canvas = ReturnType<typeof within>;
+type User = { click: (element: Element) => Promise<void> };
+
+const at = (month: number, day: number, hour: number, minute = 0) =>
+  new Date(2026, month - 1, day, hour, minute);
+const by = {
+  claude: { kind: "session", sessionId: sampleSessions[0]!.id },
+  loom: { kind: "loom" },
+} as const;
+
+const first = docOf(
+  line("What the garden needs before the frost."),
+  heading(1, "Beds"),
+  line("Beans go along the fence, peas behind them."),
+  checklist(["Turn the compost", false], ["Order seeds", false]),
+);
+const cut = docOf(
+  line("What the garden needs before the frost."),
+  heading(1, "Beds"),
+  line("Beans go along the south fence, corn behind them."),
+  checklist(["Turn the compost", false], ["Mend the gate", false], ["Order seeds", false]),
+);
+const planned = docOf(
+  line("What the garden needs before the frost."),
+  heading(1, "Beds"),
+  line("Beans go along the south fence, corn behind them."),
+  line("The corner by the shed stays as it is: the hedgehog sleeps there."),
+  heading(1, "Tools"),
+  checklist(["Mend the gate", true], ["Order seeds", false]),
+);
+const titled = { first: "Garden", now: "The garden in winter" };
+
+const week: SampleVersion[] = [
+  { at: at(12, 9, 18, 40), content: { title: titled.first, doc: first } },
+  { at: at(12, 11, 9, 5), content: { title: titled.first, doc: cut } },
+  { at: at(12, 14, 16, 10), by: by.claude, content: { title: titled.first, doc: planned } },
+  {
+    at: at(12, 14, 16, 12),
+    by: by.loom,
+    reason: { type: "did", what: "Moved to In progress" },
+    content: { title: titled.first, doc: planned },
+  },
+  { at: at(12, 14, 21, 30), content: { title: titled.now, doc: planned } },
+  { at: at(12, 15, 8, 15), content: { title: titled.now, doc: planned } },
+];
+const old: SampleVersion[] = [
+  { at: at(8, 30, 20, 15), content: { title: "", doc: docOf(line("")) } },
+  { at: at(10, 4, 11, 20), content: { title: titled.first, doc: first } },
+  { at: at(11, 2, 17, 45), by: by.claude, content: { title: titled.first, doc: cut } },
+  ...week.slice(3),
+];
+
+const garden = samplePage(pageIds.plan, titled.now, 225);
+
+/** The story at a Page with this history, whose last Version is what it says. */
+function withHistory(history: SampleVersion[], address = "", page: Page = garden) {
+  const now = history.at(-1)!.content;
+  return {
+    ...appAt(`/pages/${page.id}${address}`),
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const server = new SamplePageServer(now.title, now.doc);
+      (loaded.pageServers as SamplePageServers).put(page.id, server);
+      return seeded((queryClient: QueryClient) => {
+        const undo = seedSidebar(queryClient);
+        queryClient.setQueryData(pagesQuery.queryKey, [{ ...page, title: now.title }]);
+        seedHistory(queryClient, page, server, history);
+        return undo;
+      })({ loaded });
+    },
+  };
+}
+
+const menu = (canvas: Canvas) =>
+  within(canvas.getByRole("banner")).findByRole("button", { name: /^More for/ });
+async function openHistory(canvas: Canvas, userEvent: User): Promise<HTMLElement> {
+  await canvas.findByRole("textbox", { name: "Text" });
+  await userEvent.click(await menu(canvas));
+  await userEvent.click(await within(document.body).findByRole("menuitem", { name: "History" }));
+  return canvas.findByRole("complementary", { name: "History" });
+}
+const rows = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("region")
+    .map((day) => [
+      within(day).getByRole("heading").textContent,
+      ...within(day)
+        .getAllByRole("button")
+        .map((row) => row.innerText.replaceAll(/\s+/g, " ")),
+    ]);
+const choose = async (list: HTMLElement, name: RegExp, userEvent: User) =>
+  userEvent.click(within(list).getByRole("button", { name }));
+const oldVersion = (canvas: Canvas) => canvas.findByRole("region", { name: "An old Version" });
+/** The words with this change, a piece for each place. */
+const changed = (version: HTMLElement, tag: "ins" | "del") =>
+  [...version.querySelectorAll(tag)].map((each) => each.textContent);
+
+/** A week of it: by day, with who made each Version and why. The keyboard is in the list. */
+export const AWeek = meta.story({
+  ...withHistory(week),
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("as it is now"));
+    await expect(rows(list)).toEqual([
+      ["Today", "8:15 AM You, as it is now"],
+      [
+        "Yesterday",
+        "9:30 PM You",
+        "4:12 PM Loom Moved to In progress",
+        `4:10 PM Claude ${sampleSessions[0]!.title}`,
+      ],
+      ["Fri, Dec 11", "9:05 AM You"],
+      ["Wed, Dec 9", "6:40 PM You"],
+    ]);
+    // The Page is still there to write in.
+    await expect(canvas.getByRole("textbox", { name: "Text" })).toBeVisible();
+    await expect(Math.round(list.getBoundingClientRect().width)).toBeLessThanOrEqual(400);
+  },
+});
+
+/** A Page only just begun: the one Version is what it says now. */
+export const OnlyTheFirstVersion = meta.story({
+  ...withHistory([
+    { at: at(12, 15, 11, 58), content: { title: titled.first, doc: docOf(line("Beans")) } },
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    await expect(rows(list)).toEqual([["Today", "11:58 AM You, as it is now"]]);
+    // Nothing was before it, so nothing in it is marked, and there is nowhere to go back to.
+    await choose(list, /as it is now/, userEvent);
+    const version = await oldVersion(canvas);
+    await expect(await within(version).findByText("Beans")).toBeVisible();
+    await expect(changed(version, "ins")).toEqual([]);
+    await expect(within(version).queryByRole("button", { name: /Restore/ })).toBeNull();
+  },
+});
+
+/** Older than 30 days, one Version a day is left, each by its day. */
+export const OlderThanThirtyDays = meta.story({
+  ...withHistory(old),
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    await expect(rows(list).at(-1)).toEqual([
+      "Older, one a day",
+      `Mon, Nov 2 Claude ${sampleSessions[0]!.title}`,
+      "Sun, Oct 4 You",
+      "Sun, Aug 30 You",
+    ]);
+  },
+});
+
+/** A Version in the Page's place: what it added and removed is marked, in words and in blocks. */
+export const AVersionWithItsChanges = meta.story({
+  ...withHistory(week),
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    await choose(list, /4:10 PM/, userEvent);
+    const version = await oldVersion(canvas);
+    await expect(await within(version).findByText(/hedgehog/)).toBeVisible();
+    await expect(version).toHaveTextContent("Yesterday, 4:10 PM, by Claude");
+    await expect(changed(version, "ins")).toEqual([
+      "The corner by the shed stays as it is: the hedgehog sleeps there.",
+      "Tools",
+      "Mend the gate",
+    ]);
+    await expect(changed(version, "del")).toEqual(["Turn the compost", "Mend the gate"]);
+    await choose(list, /Dec 11|9:05 AM/, userEvent);
+    await waitFor(async () =>
+      expect(changed(await oldVersion(canvas), "ins")).toEqual(["south ", "corn", "Mend the gate"]),
+    );
+    await expect(changed(await oldVersion(canvas), "del")).toEqual(["peas"]);
+  },
+});
+
+/** The title is compared too. */
+export const AChangedTitle = meta.story({
+  ...withHistory(week, "?history=5"),
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    const title = await within(version).findByRole("heading", { level: 1 });
+    await expect(changed(title, "del")).toEqual(["Garden"]);
+    await expect(changed(title, "ins")).toEqual(["The garden in winter"]);
+  },
+});
+
+/** Esc, Close and Back lead back to now, with the Page as it was left. */
+export const BackToNow = meta.story({
+  ...withHistory([
+    ...week,
+    { at: at(12, 15, 9, 10), content: { title: titled.now, doc: longText } },
+  ]),
+  play: async ({ canvas, userEvent, step }) => {
+    const text = await canvas.findByRole("textbox", { name: "Text" });
+    const main = canvas.getByRole("main");
+    main.scrollTop = 900;
+    await waitFor(() => expect(main.scrollTop).toBe(900));
+    const gone = async () => {
+      await waitFor(() => expect(canvas.queryByRole("complementary")).toBeNull());
+      await expect(canvas.queryByRole("region", { name: "An old Version" })).toBeNull();
+      await expect(canvas.getByRole("textbox", { name: "Text" })).toBe(text);
+      await waitFor(() => expect(main.scrollTop).toBe(900));
+      await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
+    };
+    await step("Esc, wherever the focus is", async () => {
+      const list = await openHistory(canvas, userEvent);
+      await choose(list, /9:30 PM/, userEvent);
+      await userEvent.click(await within(await oldVersion(canvas)).findByText(/hedgehog/));
+      await userEvent.keyboard("{Escape}");
+      await gone();
+      await waitFor(async () => expect(await menu(canvas)).toHaveFocus());
+    });
+    await step("Close", async () => {
+      const list = await openHistory(canvas, userEvent);
+      await choose(list, /9:30 PM/, userEvent);
+      await choose(list, /4:10 PM/, userEvent);
+      await oldVersion(canvas);
+      await userEvent.click(canvas.getByRole("button", { name: "Close the history" }));
+      await gone();
+    });
+    await step("Back, one step at a time", async () => {
+      const list = await openHistory(canvas, userEvent);
+      await choose(list, /9:30 PM/, userEvent);
+      await oldVersion(canvas);
+      await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+      await waitFor(() =>
+        expect(canvas.queryByRole("region", { name: "An old Version" })).toBeNull(),
+      );
+      await expect(list).toBeVisible();
+      await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+      await gone();
+    });
+  },
+});
+
+/** Restored: the Page says it again, and the history has a Version more on top. */
+export const Restored = meta.story({
+  ...withHistory(week),
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    await choose(list, /9:05 AM/, userEvent);
+    const version = await oldVersion(canvas);
+    await userEvent.click(
+      await within(version).findByRole("button", { name: "Restore this Version" }),
+    );
+    await waitFor(() =>
+      expect(canvas.queryByRole("region", { name: "An old Version" })).toBeNull(),
+    );
+    const text = canvas.getByRole("textbox", { name: "Text" });
+    await waitFor(() => expect(text).toHaveTextContent("Turn the compost"));
+    await expect(text).not.toHaveTextContent("hedgehog");
+    await expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveValue(titled.first);
+    await waitFor(() =>
+      expect(rows(list)[0]).toEqual([
+        "Today",
+        expect.stringMatching(/You, as it is now Restored Fri, Dec 11, 9:05 AM$/),
+        "8:15 AM You",
+      ]),
+    );
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("as it is now"));
+    // The colour of what just arrived is gone again, for the picture.
+    await waitFor(() => expect(text.querySelector("[data-arrived]")).toBeNull());
+  },
+});
+
+/** The server couldn't be asked. */
+export const NotLoaded = meta.story({
+  ...appAt(`/pages/${garden.id}?history=all`),
+  beforeEach: ({ loaded }) =>
+    seeded((queryClient: QueryClient) => {
+      const undo = seedSidebar(queryClient);
+      queryClient.setQueryData(pagesQuery.queryKey, [garden]);
+      seedQueryError(queryClient, versionsQuery(garden).queryKey, "Loom isn't running.");
+      return undo;
+    })({ loaded }),
+  play: async ({ canvas }) => {
+    const list = await canvas.findByRole("complementary", { name: "History" });
+    await expect(list).toHaveTextContent("Couldn't load the history: Loom isn't running.");
+  },
+});
+
+const phone = { viewport: { value: "phone" } };
+
+/** On a phone the list covers the Page. */
+export const TheListOnAPhone = meta.story({
+  ...withHistory(week),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    const box = list.getBoundingClientRect();
+    await expect([box.left, box.width]).toEqual([0, 360]);
+    const text = canvas.getByRole("textbox", { name: "Text" });
+    await expect(text.closest("[inert]")).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toHaveTextContent("as it is now"));
+  },
+});
+
+/** The Version is the next step, and Back or "All Versions" leads to the list again. */
+export const AVersionOnAPhone = meta.story({
+  ...withHistory(week),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await choose(await openHistory(canvas, userEvent), /4:10 PM/, userEvent);
+    await oldVersion(canvas);
+    await expect(canvas.queryByRole("complementary", { name: "History" })).toBeNull();
+    for (const back of ["All Versions", "Back"]) {
+      await userEvent.click(canvas.getByRole("button", { name: back }));
+      const list = await canvas.findByRole("complementary", { name: "History" });
+      await expect(canvas.queryByRole("region", { name: "An old Version" })).toBeNull();
+      await choose(list, /4:10 PM/, userEvent);
+      await oldVersion(canvas);
+    }
+    const version = await oldVersion(canvas);
+    await expect(await within(version).findByText(/hedgehog/)).toBeVisible();
+    await expect(version.scrollWidth).toBe(version.clientWidth);
+    await expect(within(version).getByRole("button", { name: "Back to now" })).toBeVisible();
+  },
+});
+
+/** Restored on a phone, the Page itself shows. */
+export const RestoredOnAPhone = meta.story({
+  ...withHistory(week, "?history=2"),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const version = await oldVersion(canvas);
+    await userEvent.click(
+      await within(version).findByRole("button", { name: "Restore this Version" }),
+    );
+    const text = await canvas.findByRole("textbox", { name: "Text" });
+    await waitFor(() => expect(text).toHaveTextContent("Turn the compost"));
+    await expect(canvas.queryByRole("complementary", { name: "History" })).toBeNull();
+    await waitFor(() => expect(text.querySelector("[data-arrived]")).toBeNull());
+  },
+});

@@ -1,11 +1,14 @@
 // The format of the Pages kept: one in an older format is brought up to this
-// build's as the server starts, once.
+// build's as the server starts, once, with its history. And the Versions of a
+// Session's turn and of Loom itself, which nothing makes over the wire yet.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
-import type { PageMigration } from "@loom/pages";
+import type { PageContent } from "@loom/contract";
+import { readPage, type PageDoc, type PageMigration } from "@loom/pages";
+import { Step } from "@tiptap/pm/transform";
 import { openStores, type Stores } from "../db/stores.ts";
 import { Projects } from "../projects/projects.ts";
 import { Pages } from "./pages.ts";
@@ -13,6 +16,7 @@ import { Pages } from "./pages.ts";
 let dataDir: string;
 let stores: Stores;
 beforeEach(() => {
+  now = 1000;
   dataDir = mkdtempSync(join(tmpdir(), "loom-pages-"));
   stores = openStores(dataDir);
 });
@@ -23,13 +27,16 @@ afterEach(() => {
 
 const here = { by: { kind: "person" }, client: "here" } as const;
 
+let now = 1000;
+const minute = 60_000;
+
 /** The Pages as a server that knows these migrations starts with them. */
 const startedWith = (migrations: readonly PageMigration[]) =>
   new Pages({
     db: stores.db,
     hasProject: () => true,
     workspace: () => undefined,
-    now: () => 1000,
+    now: () => now,
     migrations,
   });
 
@@ -97,4 +104,124 @@ test("a Page a newer Loom wrote is shown to nobody as something else, and takes 
   const older = startedWith([]);
   expect(await kept(older, page.id)).toMatchObject({ format: 2 });
   expect(() => older.retitle(page.id, "Beds", here)).toThrow("A newer Loom wrote this Page");
+});
+
+const insert = (at: number, text: string) => ({
+  stepType: "replace",
+  from: at,
+  to: at,
+  slice: { content: [{ type: "text", text }] },
+});
+const newLine = (at: number) => ({
+  stepType: "replace",
+  from: at,
+  to: at,
+  slice: { content: [{ type: "paragraph" }, { type: "paragraph" }], openStart: 1, openEnd: 1 },
+});
+const textOf = ({ title, doc }: PageContent) => {
+  const node = readPage(doc);
+  return [title, node.textBetween(0, node.content.size, "/")].join(": ");
+};
+
+/** What each Version says, the oldest first, and the same worked out from its single changes. */
+function saidAndReplayed(pages: Pages, pageId: string) {
+  const versions = pages.versions(pageId).toReversed();
+  return {
+    said: versions.map(({ id }) => textOf(pages.version(pageId, id).content)),
+    replayed: versions.map(({ id }) => {
+      const single = pages.changesOf(pageId, id);
+      if (!single) return null;
+      let { title } = single.before;
+      let doc = readPage(single.before.doc);
+      for (const { edit } of single.changes) {
+        if (edit.type === "title") title = edit.title;
+        if (edit.type !== "steps") continue;
+        for (const step of edit.steps) doc = Step.fromJSON(doc.type.schema, step).apply(doc).doc!;
+      }
+      return textOf({ title, doc: doc.toJSON() as PageDoc });
+    }),
+  };
+}
+
+test("a new format carries the history along: every Version and every single change", async () => {
+  const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
+  const before = startedWith([]);
+  const { id: pageId } = before.create({ projectId, workspaceId: null }, here);
+  before.retitle(pageId, "Beds", here);
+  before.write({ pageId, version: 0, steps: [insert(1, "B"), insert(2, "eans")] }, here);
+  before.write({ pageId, version: 2, steps: [newLine(6)] }, here);
+  now += 60 * minute;
+  before.write({ pageId, version: 3, steps: [insert(8, "Peas"), insert(1, "Two ")] }, here);
+  now += 60 * minute;
+  before.retitle(pageId, "Beds 2027", here);
+
+  const says = ["Beds: Beans/", "Beds: Two Beans/Peas", "Beds 2027: Two Beans/Peas"];
+  expect(saidAndReplayed(before, pageId)).toEqual({ said: says, replayed: says });
+  const [, second] = before.versions(pageId).toReversed();
+  const who = before.changesOf(pageId, second!.id)!.changes.map(({ at, by }) => ({ at, by }));
+
+  // Two updates, one after the other, and the Page changes between them.
+  const headed = startedWith([addHeading]);
+  const withHeading = [
+    "Beds: Top/Beans/",
+    "Beds: Top/Two Beans/Peas",
+    "Beds 2027: Top/Two Beans/Peas",
+  ];
+  expect(saidAndReplayed(headed, pageId)).toEqual({ said: withHeading, replayed: withHeading });
+  now += 60 * minute;
+  const { version } = await kept(headed, pageId);
+  headed.write({ pageId, version, steps: [insert(6, "Corn, ")] }, here);
+
+  const turned = startedWith([addHeading, turnRound]);
+  const after = [
+    "Beds: /Beans/Top",
+    "Beds: Peas/Two Beans/Top",
+    "Beds 2027: Peas/Two Beans/Top",
+    "Beds 2027: Peas/Corn, Two Beans/Top",
+  ];
+  expect(saidAndReplayed(turned, pageId)).toEqual({ said: after, replayed: after });
+  expect(turned.changesOf(pageId, second!.id)!.changes.map(({ at, by }) => ({ at, by }))).toEqual(
+    who,
+  );
+
+  // Going back to one from two formats ago.
+  turned.restore(pageId, second!.id, here);
+  expect(textOf(await kept(turned, pageId))).toBe("Beds: Peas/Two Beans/Top");
+});
+
+test("a Session's turn is one Version, and each thing Loom does is one, with its reason", async () => {
+  const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
+  const pages = startedWith([]);
+  const { id: pageId } = pages.create({ projectId, workspaceId: null }, here);
+  const claude = { by: { kind: "session", sessionId: "s1" }, client: null } as const;
+  const loom = { by: { kind: "loom" }, client: null } as const;
+  let version = 0;
+  const type = (words: string, by: Parameters<Pages["write"]>[1]) =>
+    pages.write({ pageId, version: version++, steps: [insert(1, words)] }, by);
+
+  type("One", { ...claude, turn: "t1" });
+  now += 45 * minute;
+  pages.retitle(pageId, "Counting", { ...claude, turn: "t1" });
+  type("Two", { ...claude, turn: "t2" });
+  pages.retitle(pageId, "Done", { ...loom, reason: { type: "did", what: "Moved to Done" } });
+  pages.retitle(pageId, "Doing", { ...loom, reason: { type: "did", what: "Moved to Doing" } });
+  type("Three", here);
+
+  expect(
+    pages
+      .versions(pageId)
+      .toReversed()
+      .map(({ id, by, reason }) => [
+        by.kind,
+        reason?.type === "did" ? reason.what : null,
+        textOf(pages.version(pageId, id).content),
+      ]),
+  ).toEqual([
+    ["person", null, ": "],
+    ["session", null, "Counting: One"],
+    ["session", null, "Counting: TwoOne"],
+    ["loom", "Moved to Done", "Done: TwoOne"],
+    ["loom", "Moved to Doing", "Doing: TwoOne"],
+    ["person", null, "Doing: ThreeTwoOne"],
+  ]);
 });

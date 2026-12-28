@@ -1,0 +1,153 @@
+// A Page's history beside it: every Version of the last 30 days by day, with who
+// made it, then one a day. Choosing one shows it in the Page's place.
+
+import { keptWholeSince, type Page, type PageVersion } from "@loom/contract";
+import { cn } from "@loom/ui/lib/class-names";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { useEffect, useId, useRef } from "react";
+import { useSessions } from "../chats/sessions-query.ts";
+import { capitalized, dayInWords, timeInWords } from "../day-words.ts";
+import { Note } from "../shell/note.tsx";
+import { SidePlace } from "../shell/side-place.tsx";
+import { useNow } from "../workspaces/workspace-age.ts";
+import { closeHistory, showVersion } from "./history-place.ts";
+import { versionsQuery } from "./history-query.ts";
+import { authorInWords, reasonInWords } from "./version-words.ts";
+
+export function PageHistory({
+  page,
+  chosen,
+}: {
+  page: Page;
+  /** The Version that shows in the Page's place. */
+  chosen: number | undefined;
+}) {
+  const router = useRouter();
+  const { data: versions, error } = useQuery(versionsQuery(page));
+  return (
+    <SidePlace label="History" title="History" close={() => closeHistory(router, page)}>
+      {versions ? (
+        <Versions
+          versions={versions}
+          chosen={chosen ?? versions[0]?.id}
+          choose={(id) => showVersion(router, page, id)}
+        />
+      ) : error ? (
+        <Note>Couldn't load the history: {error.message}</Note>
+      ) : (
+        <Note busy>Loading the history…</Note>
+      )}
+    </SidePlace>
+  );
+}
+
+function Versions({
+  versions,
+  chosen,
+  choose,
+}: {
+  versions: readonly PageVersion[];
+  chosen: number | undefined;
+  choose: (id: number) => void;
+}) {
+  const now = useNow();
+  const list = useRef<HTMLDivElement>(null);
+  const newest = versions[0]?.id;
+  const opened = useRef(false);
+  // It was opened for the list, so the keyboard goes there; and back there once the
+  // Version that had it has made way.
+  useEffect(() => {
+    if (opened.current && document.activeElement !== document.body) return;
+    opened.current = true;
+    list.current?.querySelector<HTMLElement>("[aria-current=true]")?.focus();
+  }, [chosen, newest]);
+
+  return (
+    <div ref={list} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-4">
+      {byDay(versions, now).map(({ title, versions: inIt, older }) => (
+        <Day key={title} title={title}>
+          {inIt.map((version) => (
+            <VersionRow
+              key={version.id}
+              version={version}
+              isOlder={older}
+              isNow={version.id === newest}
+              isChosen={version.id === chosen}
+              now={now}
+              choose={() => choose(version.id)}
+            />
+          ))}
+        </Day>
+      ))}
+    </div>
+  );
+}
+
+function Day({ title, children }: { title: string; children: React.ReactNode }) {
+  const label = useId();
+  return (
+    <section aria-labelledby={label}>
+      <h3 id={label} className="px-2 py-1 text-xs font-medium text-muted-foreground">
+        {title}
+      </h3>
+      <ul>{children}</ul>
+    </section>
+  );
+}
+
+function VersionRow({
+  version,
+  isOlder,
+  isNow,
+  isChosen,
+  now,
+  choose,
+}: {
+  version: PageVersion;
+  /** Of its day it is the one that is left. */
+  isOlder: boolean;
+  isNow: boolean;
+  isChosen: boolean;
+  now: number;
+  choose: () => void;
+}) {
+  const when = isOlder ? capitalized(dayInWords(version.at, now)) : timeInWords(version.at);
+  const reason = reasonInWords(version, useSessions(), now);
+  return (
+    <li>
+      <button
+        type="button"
+        aria-current={isChosen}
+        onClick={choose}
+        className={cn(
+          "flex min-h-list-row w-full items-baseline gap-3 rounded-lg px-2 py-2 text-start text-row outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          isChosen ? "chosen-row" : "hover:bg-accent",
+        )}
+      >
+        <span className={cn("shrink-0 tabular-nums", isOlder ? "min-w-22" : "min-w-16")}>
+          {when}
+        </span>
+        <span className="min-w-0 flex-1">
+          {authorInWords(version)}
+          {isNow && <span className="text-muted-foreground">, as it is now</span>}
+          {reason && <span className="block text-muted-foreground">{reason}</span>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** The Versions by day, the newest first, and in one group those of which only one a day is left. */
+function byDay(versions: readonly PageVersion[], now: number) {
+  const since = keptWholeSince(now);
+  const days: { title: string; versions: PageVersion[]; older: boolean }[] = [];
+  for (const version of versions) {
+    const older = version.at < since;
+    const title = older ? "Older, one a day" : capitalized(dayInWords(version.at, now));
+    const last = days.at(-1);
+    if (last?.title === title) last.versions.push(version);
+    else days.push({ title, versions: [version], older });
+  }
+  return days;
+}

@@ -19,3 +19,15 @@ export const codeSearch = z.object({
   chat: z.string().min(1).optional().catch(undefined),
 });
 export type CodeSearch = z.infer<typeof codeSearch>;
+
+/**
+ * What a Page's address says beyond the Page: `history` is its history beside it,
+ * the list alone (`all`) or with the Version of that id in the Page's place.
+ */
+export const pageSearch = z.object({
+  history: z
+    .union([z.literal("all"), z.coerce.number().int().positive()])
+    .optional()
+    .catch(undefined),
+});
+export type PageSearch = z.infer<typeof pageSearch>;

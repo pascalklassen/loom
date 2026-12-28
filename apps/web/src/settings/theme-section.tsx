@@ -4,7 +4,8 @@
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { hardToRead, readable } from "@loom/ui/lib/contrast";
-import { newThemeFrom, shippedThemes } from "@loom/ui/lib/theme";
+import { newThemeFrom } from "@loom/ui/lib/new-theme";
+import { shippedThemes } from "@loom/ui/lib/theme";
 import { isOwnThemeId, type OwnTheme } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { Copy, TriangleAlert } from "lucide-react";

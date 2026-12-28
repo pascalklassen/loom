@@ -5,7 +5,8 @@ import { readTheme, type ThemeFile } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import { linearSrgbOf, linearToHex } from "./colour.ts";
 import { hardToRead } from "./contrast.ts";
-import { loomTheme, newThemeFrom, resolveTheme, shippedThemes, themeCss } from "./theme.ts";
+import { newThemeFrom } from "./new-theme.ts";
+import { loomTheme, resolveTheme, shippedThemes, themeCss } from "./theme.ts";
 
 const light = (file: ThemeFile) => resolveTheme(file).light.tokens;
 const dark = (file: ThemeFile) => resolveTheme(file).dark.tokens;
@@ -215,13 +216,42 @@ describe("nothing in a file reaches the CSS as more than a value", () => {
 
 describe("a new theme's file", () => {
   test("has the current one's page and text, fonts, roundness and density, and no more", () => {
-    expect(newThemeFrom(shippedThemes["paper"]!)).toEqual({
+    const essays = resolveTheme({
+      name: "Essays",
+      roundness: 6,
+      density: "roomy",
+      fonts: { page: "Literata", size: 14.5 },
+      shadows: 0.7,
+      light: { page: "#ffffff", text: "#37352f", sidebar: "#f7f7f5", link: "#2a6a94" },
+      dark: { page: "#191919", text: "#d4d4d4", error: "#ec918c" },
+    });
+    expect(newThemeFrom(essays)).toEqual({
       roundness: 6,
       density: "roomy",
       fonts: { interface: "Inter", page: "Literata", code: "JetBrains Mono", size: 14.5 },
       light: { page: "#ffffff", text: "#37352f" },
       dark: { page: "#191919", text: "#d4d4d4" },
     });
+  });
+
+  test("has a text colour too where the one it would get is hard to read, moved towards the text", () => {
+    // Secondary text mixed on #282c34 comes to 4.0:1; Loom's links and errors read well there.
+    const { dark: side } = newThemeFrom(
+      resolveTheme({ dark: { page: "#282c34", text: "#abb2bf" } }),
+    );
+    expect(Object.keys(side)).toEqual(["page", "text", "secondary"]);
+    const [mixed, moved, text] = [
+      dark({ dark: { page: "#282c34", text: "#abb2bf" } })["muted-foreground"]!,
+      side.secondary!,
+      "#abb2bf",
+    ].map((colour) => bytes(colour)[0]!);
+    expect(moved).toBeGreaterThan(mixed!);
+    expect(moved).toBeLessThan(text!);
+  });
+
+  test("keeps the person's colours where the text itself is hard to read", () => {
+    const faint = { page: "#ffffff", text: "#aaaaaa" };
+    expect(newThemeFrom(resolveTheme({ light: faint })).light).toEqual(faint);
   });
 
   test.each(Object.keys(shippedThemes))("starts with nothing hard to read, from %s", (id) => {

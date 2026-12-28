@@ -5,7 +5,7 @@
 // tokens.css holds the same values for Loom's own theme, so nothing has to run
 // for that one; theme.test.ts beside it holds the two equal.
 
-import { readTheme, type NewTheme, type ThemeFile, type ThemeSide } from "@loom/contract";
+import { readTheme, type ThemeFile, type ThemeSide } from "@loom/contract";
 import atomOne from "../themes/atom-one.json";
 import github from "../themes/github.json";
 import loom from "../themes/loom.json";
@@ -120,7 +120,8 @@ const fontOr = (name: string | undefined, own: string) =>
 const rem = (pixels: number) => `${pixels / 16}rem`;
 
 /** The default theme's file; what another leaves out comes from here. */
-const base = readTheme(loom).theme as Required<ThemeFile> & Record<Side, Required<ThemeSide>>;
+export const base = readTheme(loom).theme as Required<ThemeFile> &
+  Record<Side, Required<ThemeSide>>;
 
 /** What a theme's file comes to, whatever it leaves out. */
 export function resolveTheme(file: ThemeFile): Theme {
@@ -160,22 +161,6 @@ export function resolveTheme(file: ThemeFile): Theme {
       lineHeight: Math.round(22 * scale),
     },
     treeRow: rows.treeRow,
-  };
-}
-
-/** What a new theme's file starts with: what `theme` has, but only page and text of its colours. */
-export function newThemeFrom(theme: Theme): NewTheme {
-  const { file } = theme;
-  const side = (from: Side) => ({
-    page: theme[from].tokens["background"]!,
-    text: theme[from].tokens["foreground"]!,
-  });
-  return {
-    roundness: file.roundness ?? base.roundness,
-    density: file.density ?? base.density,
-    fonts: { ...base.fonts, ...file.fonts },
-    light: side("light"),
-    dark: side("dark"),
   };
 }
 

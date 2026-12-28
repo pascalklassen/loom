@@ -183,13 +183,22 @@ export type OwnTheme = z.infer<typeof ownTheme>;
 /** Whether a `theme` setting names a file of the person's own. */
 export const isOwnThemeId = (id: string): boolean => id.endsWith(".json");
 
+/** `secondary`, `link` and `error` only where what follows from page and text would be hard to read. */
+const newSide = themeSide.pick({
+  page: true,
+  text: true,
+  secondary: true,
+  link: true,
+  error: true,
+});
+
 /** What a new theme's file starts with: short, so that the rest follows from page and text. */
 export const newTheme = z.object({
   roundness: themeFile.shape.roundness.unwrap(),
   density: themeFile.shape.density.unwrap(),
   fonts: themeFile.shape.fonts.unwrap(),
-  light: themeSide.pick({ page: true, text: true }),
-  dark: themeSide.pick({ page: true, text: true }),
+  light: newSide,
+  dark: newSide,
 });
 export type NewTheme = z.infer<typeof newTheme>;
 

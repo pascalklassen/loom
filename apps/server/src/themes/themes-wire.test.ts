@@ -87,7 +87,7 @@ describe("New theme", () => {
     density: "normal",
     fonts: { interface: "Inter", code: "JetBrains Mono", size: 14 },
     light: { page: "#ffffff", text: "#000000" },
-    dark: { page: "#000000", text: "#ffffff" },
+    dark: { page: "#000000", text: "#ffffff", secondary: "#a0a0a0" },
   };
 
   test("writes a short file, says where it is, and every open Loom switches to it", async () => {

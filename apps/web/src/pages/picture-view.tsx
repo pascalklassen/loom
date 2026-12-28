@@ -2,8 +2,10 @@
 // caption under it. A click shows it large.
 
 import { pictureWidths, type PictureAttrs, type PictureWidth } from "@loom/pages";
+import { Button } from "@loom/ui/components/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogTitle,
@@ -12,7 +14,7 @@ import {
 import { Textarea } from "@loom/ui/components/textarea";
 import { TextSelection } from "@tiptap/pm/state";
 import { NodeViewWrapper, type Editor, type ReactNodeViewProps } from "@tiptap/react";
-import { CloudOff, ImageOff } from "lucide-react";
+import { CloudOff, ImageOff, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { isText, notText } from "../find/drawn-text.ts";
@@ -32,8 +34,9 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
   const { editable, held } = useAttachedBlock({ editor, getPos });
   /** The width an edge is dragged to, until it is let go. */
   const [dragged, setDragged] = useState<PictureWidth | null>(null);
-  const picture = (
+  const picture = (className?: string) => (
     <img
+      className={className}
       src={url ?? undefined}
       alt={caption || name}
       width={width}
@@ -62,15 +65,28 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
             <Dialog>
               <DialogTrigger asChild>
                 <button type="button" title="Show large">
-                  {picture}
+                  {picture()}
                 </button>
               </DialogTrigger>
-              <DialogContent className="picture-large">
+              <DialogContent
+                showCloseButton={false}
+                className="w-fit max-w-[calc(100vw-1rem)] sm:max-w-[calc(100vw-2rem)]"
+              >
                 <DialogTitle className="sr-only">{name}</DialogTitle>
-                {picture}
+                {picture("picture-large")}
                 <DialogDescription className={caption ? "" : "sr-only"}>
                   {caption || "The picture, large"}
                 </DialogDescription>
+                <DialogClose asChild>
+                  <Button
+                    variant="on-picture"
+                    size="icon-sm"
+                    aria-label="Close"
+                    className="absolute top-5 right-5 touch:top-4 touch:right-4"
+                  >
+                    <X />
+                  </Button>
+                </DialogClose>
               </DialogContent>
             </Dialog>
             {state === "sending" && <SendingLine name={name} share={share} />}
@@ -92,7 +108,13 @@ export function PictureView({ editor, node, getPos }: ReactNodeViewProps) {
           </div>
         )}
         {editable && (
-          <AttachmentCorner editor={editor} at={getPos} name={name} open={held === "corner"} />
+          <AttachmentCorner
+            editor={editor}
+            at={getPos}
+            name={name}
+            variant="on-picture"
+            open={held === "corner"}
+          />
         )}
         <Caption
           caption={caption}

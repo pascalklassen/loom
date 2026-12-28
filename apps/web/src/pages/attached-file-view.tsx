@@ -58,7 +58,13 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
       )}
       {state === "sending" && <SendingLine name={name} share={share} />}
       {editable && (
-        <AttachmentCorner editor={editor} at={getPos} name={name} open={held === "corner"} />
+        <AttachmentCorner
+          editor={editor}
+          at={getPos}
+          name={name}
+          variant="ghost"
+          open={held === "corner"}
+        />
       )}
     </NodeViewWrapper>
   );

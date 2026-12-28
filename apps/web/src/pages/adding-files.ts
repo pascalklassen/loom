@@ -161,6 +161,13 @@ function placeAt({ dom, state: { doc } }: EditorView, y: number): Place & { top:
 const hasFiles = (event: DragEvent): boolean =>
   event.dataTransfer?.types.includes("Files") === true;
 
+/** Beside the text a dropped file does nothing, where the browser would leave Loom to show it. */
+function leaveAlone(event: DragEvent): void {
+  if (event.defaultPrevented || !hasFiles(event)) return;
+  event.preventDefault();
+  if (event.type === "dragover") event.dataTransfer!.dropEffect = "none";
+}
+
 /** The line in ink that shows where dropped files land. */
 class Landing {
   readonly #line = document.createElement("div");
@@ -251,12 +258,6 @@ export const addingFiles = (server: AttachmentServer) =>
             });
             view.dom.parentElement?.append(picker);
             landing = new Landing(view);
-            // Beside the text a file does nothing, where the browser would leave Loom to show it.
-            const leaveAlone = (event: DragEvent) => {
-              if (event.defaultPrevented || !hasFiles(event)) return;
-              event.preventDefault();
-              if (event.type === "dragover") event.dataTransfer!.dropEffect = "none";
-            };
             window.addEventListener("dragover", leaveAlone);
             window.addEventListener("drop", leaveAlone);
             return {

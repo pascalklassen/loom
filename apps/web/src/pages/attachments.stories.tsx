@@ -19,8 +19,10 @@ import {
   sampleId,
   type SampleAttachmentServer,
 } from "../attachments/attachment-samples.ts";
+import { showPassage } from "../palette/passage-to-show.ts";
 import { useConnection } from "../rpc/connection.ts";
-import { docOf, heading, line, pageIds, samplePage } from "./page-samples.ts";
+import { docOf, heading, line, longText, pageIds, samplePage } from "./page-samples.ts";
+import { step } from "../shell/trail.ts";
 
 // Pictures and files in a Page: how each looks in every state, how one gets there, and
 // what its menu and its edges do.
@@ -377,6 +379,21 @@ async function openMenu(canvas: Canvas, user: User, name: string, by: "grip" | "
   return within(await screen.findByRole("menu"));
 }
 
+/** Search found the name of a picture, which stands nowhere in the Page: the picture comes into sight. */
+export const FoundByItsName = meta.story({
+  ...pageWith(
+    docOf(...longText.content!, picture(2, "IMG_4711.jpg", { shown: "small" }), line("End.")),
+    () => showPassage(step.page(page.id), "img_4711"),
+  ),
+  play: async ({ canvas }) => {
+    const [shown] = await pictures(canvas, 1);
+    await waitFor(() => {
+      const { top, bottom } = shown!.getBoundingClientRect();
+      return expect(top > 0 && bottom < innerHeight).toBe(true);
+    });
+  },
+});
+
 /** Its menu: the widths, the caption and the download come before what every block has. */
 export const Menu = meta.story({
   ...pageWith(captioned),
@@ -492,6 +509,8 @@ export const Picked = meta.story({
   },
 });
 
+const has = async (of: Blob, words: string) =>
+  new TextDecoder("latin1").decode(await of.arrayBuffer()).includes(words);
 const isColour = {
   red: ([r, g, b]: number[]) => r! > 200 && g! < 60 && b! < 60,
   green: ([r, g, b]: number[]) => r! < 60 && g! > 90 && b! < 60,
@@ -512,8 +531,6 @@ export const APhonesPhoto = meta.story({
       await phonePhoto("IMG_4711.jpg"),
       await phonePhoto("IMG_4712.jpg", 800),
     ];
-    const has = async (of: Blob, words: string) =>
-      new TextDecoder("latin1").decode(await of.arrayBuffer()).includes(words);
     await expect(await has(photo, "Exif")).toBe(true);
 
     await pickFor("picture", [photo, little], canvas, userEvent);
@@ -658,13 +675,13 @@ export const StillBeingAdded = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     const text = await textOf(canvas);
     const seeds = small("seeds.csv");
-    let go = (_: ArrayBuffer) => {};
-    seeds.arrayBuffer = () => new Promise((resolve) => (go = resolve));
+    const read = Promise.withResolvers<ArrayBuffer>();
+    seeds.arrayBuffer = () => read.promise;
     await pickFor("file", [seeds], canvas, userEvent);
     await waitFor(() => expect(canvas.getByText("Adding seeds.csv…")).toBeVisible());
     caretIn(within(text).getByText("The gate needs a new hinge."), 0);
     await userEvent.keyboard("Today: ");
-    go(new TextEncoder().encode("beans, peas, chard").buffer);
+    read.resolve(new TextEncoder().encode("beans, peas, chard").buffer);
     await becomes(loaded, "Today: The gate needs a new hinge.", "file seeds.csv", "");
     await expect(canvas.queryByText("Adding seeds.csv…")).toBeNull();
     // The caret stayed where the person writes.

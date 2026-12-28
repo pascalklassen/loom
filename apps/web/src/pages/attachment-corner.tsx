@@ -16,12 +16,14 @@ export function AttachmentCorner({
   editor,
   at,
   name,
+  variant,
   open,
 }: {
   editor: Editor;
   /** Where its block is now. */
   at: () => number | undefined;
   name: string;
+  variant: "on-picture" | "ghost";
   open: boolean;
 }) {
   const { view } = editor;
@@ -35,16 +37,13 @@ export function AttachmentCorner({
         else if (pos !== undefined) grip(view, { at: pos, by: "corner" });
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="secondary"
-          size="icon-sm"
-          aria-label={`More for ${name}`}
-          className="attachment-corner"
-        >
-          <Ellipsis />
-        </Button>
-      </DropdownMenuTrigger>
+      <div className="attachment-corner">
+        <DropdownMenuTrigger asChild>
+          <Button variant={variant} size="icon-sm" aria-label={`More for ${name}`}>
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+      </div>
       <DropdownMenuContent
         align="end"
         className="min-w-52"

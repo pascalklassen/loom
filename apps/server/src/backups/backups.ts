@@ -76,6 +76,11 @@ export interface BackupsOptions {
   db: Database;
   dataDir: string;
   clock: Clock;
+  /**
+   * Reads every Attachment again, once a day; those that are damaged come back from
+   * a backup. Answers whether it got through all of them.
+   */
+  checkAttachments: () => Promise<boolean>;
   /** What a restore leaves as it is today. */
   present: Omit<Present, "signIns">;
   /** In a sentence, why Loom can't be stopped right now, or null. */
@@ -95,6 +100,10 @@ export class Backups implements BackupDesk {
   #doing: BackupStatus["doing"] = null;
   #failure: string | null = null;
   #copyProblem: string | null = null;
+  /** Why the newest backup has no copy of some Attachment yet. */
+  #attachmentsProblem: string | null = null;
+  /** When every Attachment was last read, also when that couldn't be noted. */
+  #checkedAt = 0;
   /** `Database.writes` when the last backup was made or found unnecessary. */
   #writesSeen = -1;
   /** What runs now, then what waits for it. */
@@ -128,7 +137,7 @@ export class Backups implements BackupDesk {
     return {
       doing: this.#doing,
       madeAt: this.#store.backups[0]?.madeAt ?? null,
-      failure: this.#failure,
+      failure: this.#failure ?? this.#attachmentsProblem,
       secondCopy: folder ? this.#secondCopy(folder) : null,
       trouble: null,
       restoredAt: this.#store.state.restoredAt,
@@ -153,6 +162,11 @@ export class Backups implements BackupDesk {
   /** The folder the person picked for the second copy. */
   get folder(): string | null {
     return this.#store.state.folder;
+  }
+
+  /** Where the backups' copies of the Attachments lie, the nearest first. */
+  get attachmentCopies(): string[] {
+    return this.#store.attachmentCopies;
   }
 
   /** Makes a backup and its second copy. The status says whether that worked. */
@@ -246,10 +260,17 @@ export class Backups implements BackupDesk {
 
   async #look(): Promise<void> {
     const today = dayOf(this.#clock.now());
+    // Before a backup, so that it gets what was put back.
+    if (dayOf(Math.max(this.#checkedAt, this.#store.state.checkedAt)) !== today) {
+      if (await this.#options.checkAttachments()) this.#checkedAt = this.#clock.now();
+      // A folder that takes no note shows when the backup fails.
+      await this.#store.noteChecked(this.#checkedAt).catch(() => {});
+    }
     const madeToday = this.#store.backups.some(({ madeAt }) => dayOf(madeAt) === today);
     if (!madeToday && this.#db.writes !== this.#writesSeen) {
       await this.#make({ onlyIfChanged: true });
     }
+    await this.#keepAttachments();
     await this.#copy();
   }
 
@@ -268,7 +289,23 @@ export class Backups implements BackupDesk {
       failed = error;
     }
     this.#now(null);
+    await this.#keepAttachments();
     return failed;
+  }
+
+  /** Copies beside the backups what they need. The backup itself is there, whatever comes of it. */
+  async #keepAttachments(): Promise<void> {
+    if (this.#store.backups.length === 0) return;
+    const before = this.#attachmentsProblem;
+    try {
+      const { dir } = this.#store;
+      await this.#store.keepAttachments(dir, this.#clock.now(), () => this.#now("making"));
+      this.#attachmentsProblem = null;
+    } catch (error) {
+      console.error("[backups] Not every Attachment could be copied:", error);
+      this.#attachmentsProblem = `It is without some pictures and files. ${inWords(error)}`;
+    }
+    if (this.#doing || this.#attachmentsProblem !== before) this.#now(null);
   }
 
   /** Sees to it that the picked folder has the newest backup. */
@@ -280,6 +317,7 @@ export class Backups implements BackupDesk {
         this.#now("copying");
         await this.#store.copyNewest(now);
       }
+      await this.#store.keepAttachments(this.folder, now, () => this.#now("copying"));
       // Without a new backup, the folder goes without one too.
       if (!this.#failure) await this.#store.copyIsGood(now);
       this.#copyProblem = null;

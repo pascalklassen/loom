@@ -1,0 +1,107 @@
+// Attachments over plain HTTP: `GET /attachments/<id>/<name>` serves one, and
+// `POST /attachments/<id>?size=&at=` takes a part of one. The guards in front of every
+// route have already checked the Host, the Origin and who is signed in.
+
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
+import {
+  attachmentId,
+  attachmentRoute,
+  attachmentServedAs,
+  maxAttachmentPartBytes,
+} from "@loom/contract";
+import type { Context, Hono } from "hono";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { z } from "zod";
+import { wireError } from "../domain-errors.ts";
+import type { GuardEnv } from "../guards.ts";
+import type { Attachments } from "./attachments.ts";
+
+/**
+ * The response's own policy: opened on its own, it runs nothing, asks nobody for
+ * anything and has no origin, so nothing in it is signed in to Loom.
+ */
+export const attachmentPolicy =
+  "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox";
+
+const part = z.object({
+  size: z.coerce.number().int().nonnegative(),
+  at: z.coerce.number().int().nonnegative(),
+});
+
+export function attachmentRoutes(app: Hono<GuardEnv>, attachments: Attachments): void {
+  app.get(`${attachmentRoute}/:id/:name`, (c) => serve(c, attachments));
+  app.post(`${attachmentRoute}/:id`, (c) => take(c, attachments));
+}
+
+async function serve(c: Context<GuardEnv>, attachments: Attachments) {
+  const { id, name } = c.req.param() as { id: string; name: string };
+  if (!attachmentId.safeParse(id).success) return c.text("There's no such Attachment.", 404);
+  const found = await attachments.open(id);
+  if (!found) return c.text("Loom doesn't have this Attachment.", 404);
+  const { type, opens } = attachmentServedAs(name);
+  const shows = opens && c.req.query("save") === undefined;
+  c.header("Content-Security-Policy", attachmentPolicy);
+  c.header("Cross-Origin-Resource-Policy", "same-origin");
+  // It never changes, but it is asked for each time, so that one that went missing is noticed.
+  c.header("Cache-Control", "private, no-cache");
+  c.header("ETag", `"${id}"`);
+  c.header("Content-Type", type);
+  c.header("Content-Disposition", `${shows ? "inline" : "attachment"}; ${savedAs(name)}`);
+  if (c.req.header("if-none-match") === `"${id}"`) return c.body(null, 304);
+  c.header("Content-Length", String(found.size));
+  if (c.req.method === "HEAD") return c.body(null);
+  return c.body(Readable.toWeb(createReadStream(found.path)) as ReadableStream<Uint8Array>);
+}
+
+/** Its name for a file that is saved, whatever letters it has (RFC 6266). */
+function savedAs(name: string): string {
+  const escaped = encodeURIComponent(name).replace(
+    /['()*]/g,
+    (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `filename*=UTF-8''${escaped}`;
+}
+
+async function take(c: Context<GuardEnv>, attachments: Attachments) {
+  const id = c.req.param("id")!;
+  const asked = part.safeParse(c.req.query());
+  if (!attachmentId.safeParse(id).success || !asked.success) {
+    return c.text("Name an Attachment, its size, and where this part of it starts.", 400);
+  }
+  // A part says how long it is, so what is refused can be read to its end below.
+  if (!(Number(c.req.header("content-length") ?? NaN) <= maxAttachmentPartBytes)) {
+    return c.text("A part has a length, and is at most 4 MB.", 413);
+  }
+  const body = c.req.raw.body as AsyncIterable<Uint8Array> | null;
+  const chunks = body?.[Symbol.asyncIterator]();
+  try {
+    const { took, arrival } = await attachments.take(id, {
+      ...asked.data,
+      bytes: { [Symbol.asyncIterator]: () => ({ next: () => next(chunks) }) },
+    });
+    if (!took) await readToEnd(chunks);
+    return c.json(arrival, took ? 200 : 409);
+  } catch (error) {
+    // Nobody is there to hear of it. What came so far stays, and the next try goes on from it.
+    if (c.req.raw.signal.aborted) return c.body(null, 400);
+    const wire = wireError(error);
+    if (!wire) throw error;
+    await readToEnd(chunks);
+    return c.text(wire.message, wire.status as ContentfulStatusCode);
+  }
+}
+
+type Chunks = AsyncIterator<Uint8Array> | undefined;
+
+const next = async (chunks: Chunks): Promise<IteratorResult<Uint8Array>> =>
+  (await chunks?.next()) ?? { done: true, value: undefined };
+
+/** An answer before the end of the request would cut the connection, and never arrive. */
+async function readToEnd(chunks: Chunks): Promise<void> {
+  try {
+    while (!(await next(chunks)).done);
+  } catch {
+    // It was cut off.
+  }
+}

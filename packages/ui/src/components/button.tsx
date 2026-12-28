@@ -23,7 +23,8 @@ const buttonVariants = cva(
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
         // A few choices side by side, the picked one pressed: Settings' Appearance
-        // and branch prefix (apps/web/src/settings).
+        // and branch prefix (apps/web/src/settings). Alone, Ask Claude while its chat
+        // shows (apps/web/src/workbench/code-actions.tsx).
         choice:
           "hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),

@@ -326,10 +326,12 @@ function whyNotNow(workspace: Workspace | undefined): string | null {
 export function ChatComposer({
   sessionId,
   bar,
+  autoFocus,
 }: {
   sessionId: string;
   /** Sits on the message box. */
   bar?: ReactNode;
+  autoFocus?: boolean;
 }) {
   const session = useChatSession(sessionId);
   const waits = whyNotNow(useWorkspace(session?.workspaceId ?? ""));
@@ -399,6 +401,7 @@ export function ChatComposer({
         {...(running
           ? { stop: { pending: stop.isPending, onStop: () => stop.mutate({ sessionId }) } }
           : {})}
+        autoFocus={autoFocus}
         context
         onSend={(message, sent) => {
           clearComposer(sessionId);
@@ -424,13 +427,14 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
   };
 }
 
-/** Starts a Chat in a Project, then opens it. */
+/** Starts a Chat in a Project, then opens it, unless `onStarted` shows it. */
 export function NewChatComposer({
   projectId,
   composerKey = newChatComposerKey(projectId),
   placeholder = "What should Claude work on?",
   autoFocus,
   children,
+  onStarted,
 }: {
   projectId: string;
   /** What keeps its words; each Project has its own unless this says otherwise. */
@@ -439,6 +443,7 @@ export function NewChatComposer({
   autoFocus?: boolean;
   /** In the bar, before how the agent works: Home's picker of the Project. */
   children?: ReactNode;
+  onStarted?: (session: Session) => void;
 }) {
   const { choice, onChange } = useAgentWay(composerKey);
   const clearComposer = useComposerStore((state) => state.clearComposer);
@@ -455,7 +460,8 @@ export function NewChatComposer({
           ? applyListDelta(sessions, { type: "upsert", item: session })
           : sessions,
       );
-      void navigate(chatLink(session));
+      if (onStarted) onStarted(session);
+      else void navigate(chatLink(session));
     },
     onError: () => toast.error("Couldn't start the Chat"),
   });
@@ -484,17 +490,19 @@ export function NewChatComposer({
 
 /**
  * Starts another chat in a Workspace: a Session in its Worktree, which becomes
- * its current one, then opens the Workspace.
+ * its current one, then opens the Workspace, unless `onStarted` shows the chat.
  */
 export function NewWorkspaceChatComposer({
   workspaceId,
   autoFocus,
   bar,
+  onStarted,
 }: {
   workspaceId: string;
   autoFocus?: boolean;
   /** Sits on the message box. */
   bar?: ReactNode;
+  onStarted?: (session: Session) => void;
 }) {
   const composerKey = newWorkspaceChatKey(workspaceId);
   const workspace = useWorkspace(workspaceId);
@@ -518,7 +526,8 @@ export function NewWorkspaceChatComposer({
           : sessions,
       );
       // The Workspace's page shows its current chat, which this one is now.
-      void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
+      if (onStarted) onStarted(session);
+      else void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));
     },
     onError: (error) =>
       toast.error(

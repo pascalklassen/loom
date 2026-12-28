@@ -3,6 +3,7 @@
 // `src/routes` answer.
 
 import type { Session, Workspace } from "@loom/contract";
+import type { CodeSearch } from "../search.ts";
 
 /** A Project's main checkout, or one of its Workspaces: where chats and Code belong. */
 export interface Checkout {
@@ -66,11 +67,8 @@ export function newChatLink({ projectId, workspaceId }: Checkout) {
     : ({ to: "/projects/$projectId/chats/new", params: { projectId } } as const);
 }
 
-/** The files, changes and editors of a checkout, at a tab or a panel when one is named. */
-export function codeLink(
-  { projectId, workspaceId }: Checkout,
-  search: { tab?: string; panel?: "files" | "changes" } = {},
-) {
+/** The files, changes and editors of a checkout, at a tab, a panel or with a chat when one is named. */
+export function codeLink({ projectId, workspaceId }: Checkout, search: CodeSearch = {}) {
   return workspaceId
     ? ({
         to: "/projects/$projectId/workspaces/$workspaceId/code",

@@ -23,6 +23,7 @@ export function ThreadView({
   checkout,
   header,
   bar,
+  autoFocus,
 }: {
   sessionId: string;
   /** The folder the chat works in; files its tool calls name open in its Code. */
@@ -30,6 +31,8 @@ export function ThreadView({
   header?: ReactNode;
   /** Sits on the message box: a Workspace's changes, its Check and Land. */
   bar?: ReactNode;
+  /** The message box takes the focus as the chat shows. */
+  autoFocus?: boolean;
 }) {
   const session = useChatSession(sessionId);
   const workspace = useWorkspace(session?.workspaceId ?? "");
@@ -55,7 +58,7 @@ export function ThreadView({
         {workspace && workspaceStateFacts[workspace.state].ended ? (
           <EndedNote workspace={workspace} />
         ) : (
-          <ChatComposer sessionId={sessionId} bar={bar} />
+          <ChatComposer sessionId={sessionId} bar={bar} autoFocus={autoFocus} />
         )}
       </div>
     </CheckoutContext>

@@ -46,9 +46,9 @@ import {
   toggleFocus,
   type Side,
 } from "../workbench/docking.ts";
-import { openSectionHere } from "../workbench/open-tab.ts";
+import { askClaude } from "../workbench/ask-claude.ts";
+import { openSectionHere, toggleRightSidebar } from "../workbench/open-tab.ts";
 import { fileTabOf, panelParamsOf } from "../workbench/panel-kinds.ts";
-import { useRightSidebar } from "../workbench/right-sidebar-store.ts";
 import {
   isPinned,
   keepTab,
@@ -106,6 +106,8 @@ export interface Action {
  */
 export const reservedChords: readonly Chord[] = ["Alt+N", "Alt+P"];
 
+const inCode = ({ router }: ActionContext) =>
+  router.state.matches.at(-1)?.routeId.endsWith("/code") ?? false;
 const atCheckout = ({ router }: ActionContext) => checkoutHere(router) !== null;
 
 /** The same chords on every platform; `Mod` already adapts. */
@@ -360,10 +362,16 @@ export const actions: readonly Action[] = [
     keywords: ["files", "changes", "panel", "collapse"],
     shortcuts: everywhere(),
     available: docked,
-    run: () => {
-      const { hidden, setHidden } = useRightSidebar.getState();
-      setHidden(!hidden);
-    },
+    run: ({ router }) => toggleRightSidebar(router),
+  },
+  {
+    id: "code.askClaude",
+    title: "Ask Claude about the code",
+    group: "Code",
+    keywords: ["chat", "agent", "question", "beside", "selection"],
+    shortcuts: everywhere(),
+    available: inCode,
+    run: ({ router }) => askClaude(router),
   },
   {
     id: "view.threads",

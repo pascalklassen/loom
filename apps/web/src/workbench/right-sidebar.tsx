@@ -1,6 +1,7 @@
 // The right sidebar of a wide Code: Files or Changes beside the tabs, hidden
 // and shown from the top bar, and dragged to size at its edge. The arrow keys
-// move the edge too, and a double-click gives it back its first width.
+// move the edge too, and a double-click gives it back its first width. A chat
+// beside the code takes its place.
 
 import { cn } from "@loom/ui/lib/class-names";
 import { useWorkbenchPlace } from "./place.ts";
@@ -10,12 +11,13 @@ import { sectionAt, SideSections } from "./side-sections.tsx";
 /** How far an arrow key moves the edge. */
 const step = 16;
 
-export function RightSidebar() {
+export function RightSidebar({ covered }: { covered: boolean }) {
   const place = useWorkbenchPlace();
   const { hidden, section, show, width, setWidth } = useRightSidebar();
   if (hidden) return null;
   return (
-    <>
+    // Out of sight while a chat has its place, and as it was once that closes.
+    <div hidden={covered} className="contents">
       <div
         role="separator"
         aria-orientation="vertical"
@@ -50,6 +52,6 @@ export function RightSidebar() {
       <section aria-label="Right sidebar" data-right-sidebar className="shrink-0" style={{ width }}>
         <SideSections section={sectionAt(place, section)} show={show} />
       </section>
-    </>
+    </div>
   );
 }

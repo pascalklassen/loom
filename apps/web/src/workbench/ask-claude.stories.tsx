@@ -1,0 +1,512 @@
+import type { Session } from "@loom/contract";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import preview from "../../.storybook/preview.tsx";
+import { sampleSessions } from "../chats/chat-samples.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
+import { rememberChat } from "../chats/last-chat.ts";
+import { sessionsQuery } from "../chats/sessions-query.ts";
+import { monacoReady, peekMonaco } from "../code/monaco.ts";
+import { seedCheckoutFiles } from "../files/file-samples.ts";
+import { fileKey } from "../files/files-query.ts";
+import { mixedStatus, seedGit } from "../git/git-samples.ts";
+import { client, orpc } from "../rpc/client.ts";
+import { useSidebar } from "../shell/sidebar-store.ts";
+import {
+  olderChat,
+  sampleWorkspace,
+  seedSampleWorkspace,
+  workingChat,
+} from "../workspaces/workspace-samples.ts";
+import { layoutQueryKey } from "./layout-query.ts";
+import { useRightSidebar } from "./right-sidebar-store.ts";
+
+// "Ask Claude" in the top bar of Code: the checkout's chat beside the code, in
+// the right sidebar's place, with the open file or its selected lines on its
+// message box.
+
+type Canvas = ReturnType<typeof within>;
+
+/** The sample Workspace with `chats`, the first its current one, no stored layout, and its files. */
+const withChats = (...chats: Session[]) =>
+  seeded((queryClient) => {
+    const undo = seedSampleWorkspace(queryClient, { sessionId: chats[0]?.id ?? null });
+    queryClient.setQueryData(sessionsQuery.queryKey, [...chats, ...sampleSessions]);
+    queryClient.setQueryData(layoutQueryKey({ workspaceId: sampleWorkspace.id }), null);
+    const checkout = { workspaceId: sampleWorkspace.id };
+    seedCheckoutFiles(queryClient, checkout);
+    seedGit(queryClient, sampleWorkspace.id, mixedStatus);
+    for (const file of [longFile, editedFile]) {
+      queryClient.setQueryData(fileKey(checkout, file.path), file);
+    }
+    return undo;
+  });
+
+/** Its one chat, idle: its message box can send. */
+const withAnIdleChat = withChats(olderChat);
+
+/** A file longer than any screen here. */
+const longFile = {
+  path: "src/count-lines.ts",
+  content: Array.from({ length: 200 }, (_, line) => `export const line${line + 1} = 1;\n`).join(""),
+  unshown: null,
+  hash: "2".repeat(64),
+};
+
+/** The file the working chat edits. */
+const editedFile = {
+  ...longFile,
+  path: "apps/web/src/chats/composer.tsx",
+  content: '<div className="px-3 pt-2 pb-3">\n',
+};
+
+const resetComposers = () => useComposerStore.setState(useComposerStore.getInitialState());
+
+const meta = preview.meta({
+  parameters: { layout: "fullscreen" },
+  decorators: [withKeyboardShortcuts],
+  loaders: [async () => void (await monacoReady())],
+  beforeEach: () => {
+    resetComposers();
+    return resetComposers;
+  },
+});
+
+const at = (search: string) =>
+  appAt(`/projects/loom/workspaces/${sampleWorkspace.id}/code${search}`);
+
+const chatBeside = (canvas: Canvas) => canvas.findByRole("complementary", { name: "Chat" });
+const rightSidebar = (canvas: Canvas) => canvas.queryByRole("region", { name: "Right sidebar" });
+const askClaude = (canvas: Canvas) => canvas.findByRole("button", { name: "Ask Claude" });
+
+const widthOf = (element: HTMLElement) => Math.round(element.getBoundingClientRect().width);
+
+/** The chat's width: 25rem, and at most 42 % of Code. */
+const chatWidth = (canvas: Canvas) =>
+  Math.round(Math.min(400, 0.42 * canvas.getByRole("region", { name: "Code" }).clientWidth));
+
+/** What is attached to the message, by its labels. */
+async function attached(chat: HTMLElement): Promise<string[]> {
+  await within(chat).findByRole("textbox", { name: "Message" });
+  const list = within(chat).queryByRole("list", { name: "Context" });
+  return list
+    ? within(list)
+        .getAllByRole("listitem")
+        .map((chip) => chip.textContent ?? "")
+    : [];
+}
+
+/**
+ * The Workspace's chat opens beside the open file, which is on its message box
+ * and can be left out. Closing it brings the right sidebar back as it was, with
+ * the folders that were open.
+ */
+export const WithAFile = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, canvasElement, userEvent, step }) => {
+    const rows = () =>
+      [
+        ...(canvasElement
+          .querySelector("file-tree-container")
+          ?.shadowRoot?.querySelectorAll<HTMLElement>("[data-item-path]") ?? []),
+      ].map((row) => row.dataset.itemPath);
+    await waitFor(() => expect(rows()).toContain("src/"));
+    await expect(rows()).not.toContain("src/count-lines.ts");
+    canvasElement
+      .querySelector("file-tree-container")!
+      .shadowRoot!.querySelector<HTMLElement>('[data-item-path="src/"]')!
+      .click();
+    await waitFor(() => expect(rows()).toContain("src/count-lines.ts"));
+
+    const button = await askClaude(canvas);
+    await step("Opens the Workspace's chat in the right sidebar's place", async () => {
+      await userEvent.click(button);
+      const chat = await chatBeside(canvas);
+      await expect(within(chat).getByRole("heading", { level: 2 })).toHaveTextContent(
+        olderChat.title,
+      );
+      await expect(widthOf(chat)).toBe(chatWidth(canvas));
+      await expect(rightSidebar(canvas)).toBeNull();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(canvas.getByRole("tab", { name: "app.ts", selected: true })).toBeVisible();
+    });
+    await step("Names the file, which can be left out", async () => {
+      const chat = await chatBeside(canvas);
+      await expect(await attached(chat)).toEqual(["app.ts"]);
+      await waitFor(() =>
+        expect(within(chat).getByRole("textbox", { name: "Message" })).toHaveFocus(),
+      );
+      await userEvent.click(within(chat).getByRole("button", { name: "Remove app.ts" }));
+      await expect(await attached(chat)).toEqual([]);
+    });
+    await step("Closes, and the right sidebar is as it was", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Close the chat" }));
+      await waitFor(() => expect(rightSidebar(canvas)).toBeVisible());
+      await expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull();
+      await waitFor(() => expect(rows()).toContain("src/count-lines.ts"));
+      await expect(button).toHaveFocus();
+    });
+    // Open again, for the picture.
+    await userEvent.click(button);
+    await expect(await attached(await chatBeside(canvas))).toEqual(["app.ts"]);
+  },
+});
+
+/** Selects lines of the open file, as the person would by dragging over them. */
+async function select(path: string, first: number, last: number) {
+  const monaco = peekMonaco()!;
+  const editor = await waitFor(() => {
+    const found = monaco.editor
+      .getEditors()
+      .find((candidate) => candidate.getModel()?.uri.path.endsWith(`/${path}`));
+    expect(found).toBeDefined();
+    return found!;
+  });
+  editor.focus();
+  editor.setSelection(new monaco.Selection(first, 1, last, 12));
+  return editor;
+}
+
+/** Selected lines go in the file's place, and take the place of what an earlier press attached. */
+export const WithSelectedLines = meta.story({
+  ...at(`?tab=file:${longFile.path}`),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    const button = await askClaude(canvas);
+    await canvas.findByTestId("editor-status");
+    await userEvent.click(button);
+    await expect(await attached(await chatBeside(canvas))).toEqual(["count-lines.ts"]);
+    // Esc closes it, as a quiet way back.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(rightSidebar(canvas)).toBeVisible());
+
+    await select(longFile.path, 4, 9);
+    await waitFor(() => expect(canvas.getByTestId("editor-status")).toHaveTextContent("selected"));
+    await userEvent.click(button);
+    await waitFor(async () =>
+      expect(await attached(await chatBeside(canvas))).toEqual(["count-lines.ts:4–9"]),
+    );
+  },
+});
+
+/** The same from Search, without a mouse: the selection in the editor holds. */
+export const FromSearch = meta.story({
+  ...at(`?tab=file:${longFile.path}`),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    await askClaude(canvas);
+    await canvas.findByTestId("editor-status");
+    await select(longFile.path, 4, 4);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.type(await screen.findByRole("combobox"), "ask claude");
+    await userEvent.click(
+      await screen.findByRole("option", { name: /^Ask Claude about the code/ }),
+    );
+    const chat = await chatBeside(canvas);
+    await expect(await attached(chat)).toEqual(["count-lines.ts:4"]);
+    await waitFor(() =>
+      expect(within(chat).getByRole("textbox", { name: "Message" })).toHaveFocus(),
+    );
+  },
+});
+
+/** The Workspace's chat at work: its Transcript goes on beside the code, and Stop is at hand. */
+export const WhileClaudeWorks = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withChats(workingChat, olderChat),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await askClaude(canvas));
+    const chat = within(await chatBeside(canvas));
+    await expect(chat.getByRole("heading", { level: 2 })).toHaveTextContent(workingChat.title);
+    await expect(await chat.findByRole("log", { name: "Transcript" })).toBeVisible();
+    await expect(chat.getByRole("button", { name: "Stop" })).toBeEnabled();
+    // The file is on the message box, so a message can go out after the turn.
+    await expect(chat.getByRole("button", { name: "Send" })).toBeEnabled();
+  },
+});
+
+/** Nothing the top bar says is cut off. */
+async function wayIsWhole(canvas: Canvas) {
+  const crumbs = canvas.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(crumbs).toHaveTextContent("Make Loom fit a phone/Code");
+  for (const step of within(crumbs).getAllByRole("listitem")) {
+    await expect(step.scrollWidth).toBeLessThanOrEqual(step.clientWidth);
+  }
+}
+
+/**
+ * A window 1024 px wide with everything open: Loom's sidebar, and the chat or
+ * the right sidebar. The top bar still says the whole way to the code, and
+ * the chat leaves the code the larger part.
+ */
+export const InASmallWindow = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  globals: { viewport: { value: "small-window" } },
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    const button = await askClaude(canvas);
+    await waitFor(() => expect(rightSidebar(canvas)).toBeVisible());
+    await wayIsWhole(canvas);
+    await userEvent.click(button);
+    const chat = await chatBeside(canvas);
+    await expect(widthOf(chat)).toBe(chatWidth(canvas));
+    await wayIsWhole(canvas);
+    await expect(await attached(chat)).toEqual(["app.ts"]);
+  },
+});
+
+/** The same window before it is asked: both sidebars, and Ask Claude in the top bar. */
+export const BothSidebarsInASmallWindow = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  globals: { viewport: { value: "small-window" } },
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas }) => {
+    await expect(await askClaude(canvas)).toBeVisible();
+    await waitFor(() => expect(rightSidebar(canvas)).toBeVisible());
+    await wayIsWhole(canvas);
+  },
+});
+
+/**
+ * A right sidebar that was hidden stays so when the chat closes. With the room
+ * for it the chat is 25rem wide.
+ */
+export const OverAHiddenRightSidebar = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    const button = await askClaude(canvas);
+    useSidebar.setState({ hidden: true });
+    useRightSidebar.setState({ hidden: true });
+    await userEvent.click(button);
+    const chat = await chatBeside(canvas);
+    await waitFor(() => expect(widthOf(chat)).toBe(400));
+    await userEvent.click(button);
+    await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+    await expect(rightSidebar(canvas)).toBeNull();
+  },
+});
+
+/** Files and Changes come back over the chat when the person asks for them. */
+export const BackToTheRightSidebar = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent, step }) => {
+    const button = await askClaude(canvas);
+    const noChat = () =>
+      waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+    const section = (name: RegExp) =>
+      within(canvas.getByRole("region", { name: "Right sidebar" })).getByRole("button", { name });
+    await step("From the top bar", async () => {
+      await userEvent.click(button);
+      await chatBeside(canvas);
+      await userEvent.click(canvas.getByRole("button", { name: "Show the right sidebar" }));
+      await noChat();
+      await expect(rightSidebar(canvas)).toBeVisible();
+    });
+    await step("From the keyboard, which goes on there", async () => {
+      await userEvent.click(button);
+      await chatBeside(canvas);
+      await userEvent.keyboard("{Alt>}g{/Alt}");
+      await noChat();
+      await waitFor(() => expect(section(/^Changes/)).toHaveFocus());
+    });
+    await step("From the status line", async () => {
+      await userEvent.click(section(/^Files/));
+      await userEvent.click(button);
+      await chatBeside(canvas);
+      await userEvent.click(canvas.getByRole("button", { name: /5 changes$/ }));
+      await noChat();
+      await expect(section(/^Changes/)).toHaveAttribute("aria-pressed", "true");
+    });
+  },
+});
+
+/** Opens the file of the working chat's one edit, from its line in the Transcript. */
+async function openEditedFile(canvas: Canvas, userEvent: { click(on: Element): Promise<void> }) {
+  const chat = within(await chatBeside(canvas));
+  await userEvent.click(await chat.findByRole("button", { name: /^Edited composer\.tsx/ }));
+  await userEvent.click(await chat.findByRole("button", { name: "Open file" }));
+}
+
+/** A file opened from the chat shows beside it. Back returns to the file from before. */
+export const AFileFromTheChat = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withChats(workingChat, olderChat),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await askClaude(canvas));
+    await openEditedFile(canvas, userEvent);
+    await canvas.findByRole("tab", { name: "composer.tsx", selected: true });
+    await expect(canvas.getByRole("complementary", { name: "Chat" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await canvas.findByRole("tab", { name: "app.ts", selected: true });
+    await expect(canvas.getByRole("complementary", { name: "Chat" })).toBeVisible();
+  },
+});
+
+/** On a phone, where it covers the file, the chat makes way for it. */
+export const AFileFromTheChatOnAPhone = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  globals: { viewport: { value: "phone" } },
+  beforeEach: withChats(workingChat, olderChat),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await askClaude(canvas));
+    await openEditedFile(canvas, userEvent);
+    const crumbs = canvas.getByRole("navigation", { name: "Breadcrumb" });
+    await waitFor(() => expect(within(crumbs).getByText("composer.tsx")).toBeVisible());
+    await expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await chatBeside(canvas);
+  },
+});
+
+/** A new chat in the Workspace, about the same file; it has its own page too. */
+export const ANewChat = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent, step }) => {
+    await userEvent.click(await askClaude(canvas));
+    await step("Takes the chat's place, with the file", async () => {
+      const chat = await chatBeside(canvas);
+      await userEvent.click(within(chat).getByRole("button", { name: "New chat" }));
+      await expect(
+        await within(chat).findByRole("heading", { name: "New chat", level: 2 }),
+      ).toBeVisible();
+      await within(chat).findByRole("form", { name: "Start a chat" });
+      await expect(await attached(chat)).toEqual(["app.ts"]);
+    });
+    await step("Isn't left on the other chat's message box", () =>
+      expect(useComposerStore.getState().chips[olderChat.id]).toEqual([]),
+    );
+  },
+});
+
+/** The chat as a page of its own, with the file still on its message box; Back returns to both. */
+export const OpenedAsAPage = meta.story({
+  ...at("?tab=file:src/app.ts"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await askClaude(canvas));
+    const chat = await chatBeside(canvas);
+    await userEvent.click(within(chat).getByRole("link", { name: "Open the chat as a page" }));
+    await expect(
+      await canvas.findByRole("heading", { name: sampleWorkspace.title, level: 1 }),
+    ).toBeVisible();
+    await expect(await canvas.findByRole("list", { name: "Context" })).toHaveTextContent("app.ts");
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await chatBeside(canvas);
+    await expect(await canvas.findByRole("tab", { name: "app.ts", selected: true })).toBeVisible();
+  },
+});
+
+/** A chat the Project will have, once its first message is sent. */
+const startedChat = sampleSessions[1] as Session;
+
+/**
+ * In a Project it is a Chat of the Project: a new one the first time, which
+ * stays beside the code once it has started, and opens there again.
+ */
+export const AProjectsChat = meta.story({
+  ...appAt("/projects/loom/code?tab=file:src/app.ts"),
+  beforeEach: [
+    seeded((queryClient) => {
+      queryClient.setQueryData(sessionsQuery.queryKey, []);
+      queryClient.setQueryData(layoutQueryKey({ projectId: "loom" }), null);
+      seedCheckoutFiles(queryClient, { projectId: "loom" });
+      queryClient.setMutationDefaults(orpc.session.create.mutationKey(), {
+        mutationFn: async (input: Parameters<typeof client.session.create>[0]) => {
+          await expect(input).toMatchObject({
+            projectId: "loom",
+            text: "@src/app.ts\n\nWhat is this for?",
+          });
+          return startedChat;
+        },
+      });
+    }),
+    () => {
+      rememberChat({ projectId: "loom" }, null);
+      return () => rememberChat({ projectId: "loom" }, null);
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const button = await askClaude(canvas);
+    await userEvent.click(button);
+    const chat = await chatBeside(canvas);
+    await within(chat).findByRole("form", { name: "Start a Chat" });
+    await expect(await attached(chat)).toEqual(["app.ts"]);
+    await userEvent.type(
+      within(chat).getByRole("textbox", { name: "Message" }),
+      "What is this for?{Enter}",
+    );
+    const title = () => within(chat).findByRole("heading", { name: startedChat.title, level: 2 });
+    await expect(await title()).toBeVisible();
+    await within(chat).findByRole("form", { name: "Send a message" });
+    await expect(await attached(chat)).toEqual([]);
+    await expect(canvas.getByRole("tab", { name: "app.ts", selected: true })).toBeVisible();
+
+    await userEvent.click(button);
+    await waitFor(() => expect(rightSidebar(canvas)).toBeVisible());
+    await userEvent.click(button);
+    await expect(
+      within(await chatBeside(canvas)).getByRole("heading", { name: startedChat.title }),
+    ).toBeVisible();
+  },
+});
+
+/** The address names a chat the Workspace doesn't have: the way to a new one stays. */
+export const AnUnknownChat = meta.story({
+  ...at("?tab=file:src/app.ts&chat=gone"),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas }) => {
+    const chat = within(await chatBeside(canvas));
+    await expect(await chat.findByText(/That chat isn't in this Workspace/)).toBeVisible();
+    await expect(chat.getByRole("button", { name: "New chat" })).toBeVisible();
+  },
+});
+
+/** On a phone the chat takes the screen, and Back returns to the file at the same place. */
+export const OnAPhone = meta.story({
+  ...at(`?tab=file:${longFile.path}`),
+  globals: { viewport: { value: "phone" } },
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, canvasElement, userEvent, step }) => {
+    const button = await askClaude(canvas);
+    await canvas.findByTestId("editor-status");
+    const editor = await select(longFile.path, 100, 103);
+    editor.revealLineInCenter(100);
+    await waitFor(() => expect(editor.getScrollTop()).toBeGreaterThan(500));
+    const place = editor.getScrollTop();
+    const code = canvas.getByRole("region", { name: "Code" });
+    const page = canvasElement.ownerDocument.documentElement;
+
+    await step("Opens over the file, with its lines", async () => {
+      await userEvent.click(button);
+      const chat = await chatBeside(canvas);
+      await expect(await attached(chat)).toEqual(["count-lines.ts:100–103"]);
+      const box = chat.getBoundingClientRect();
+      await expect([box.left, box.width]).toEqual([0, 360]);
+      await expect(Math.round(box.bottom)).toBe(page.clientHeight);
+      await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+      await expect(code.closest("[inert]")).not.toBeNull();
+    });
+    await step("Back returns to the file", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+      await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+      await expect(canvas.getByRole("region", { name: "Code" })).toBe(code);
+      await expect(code.closest("[inert]")).toBeNull();
+      await expect(editor.getScrollTop()).toBe(place);
+    });
+    await step("Close does the same, and leaves no step behind", async () => {
+      await userEvent.click(button);
+      const chat = await chatBeside(canvas);
+      await userEvent.click(within(chat).getByRole("button", { name: "Close the chat" }));
+      await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+      await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
+    });
+    // Open again, for the picture.
+    await userEvent.click(button);
+    await attached(await chatBeside(canvas));
+  },
+});

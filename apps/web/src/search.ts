@@ -10,10 +10,12 @@ const tabId = z.string().refine((id) => tabParams(id) !== undefined);
 /**
  * What Code's address says beyond the checkout: `tab` is the active tab, the
  * one thing about the layout it holds; `panel` is Files or Changes, when a link
- * asked for them. A malformed value is dropped.
+ * asked for them; `chat` is the chat beside the code, a Session's id or `new`. A
+ * malformed value is dropped.
  */
 export const codeSearch = z.object({
   tab: tabId.optional().catch(undefined),
   panel: z.enum(sideSections).optional().catch(undefined),
+  chat: z.string().min(1).optional().catch(undefined),
 });
 export type CodeSearch = z.infer<typeof codeSearch>;

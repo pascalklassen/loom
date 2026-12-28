@@ -186,6 +186,8 @@ function Breadcrumb() {
   const open = tab && !panel ? tabParams(tab) : undefined;
   const phoneTitle = open && panelTitle(open);
   if (steps.length === 0) return null;
+  // In a short bar the Project makes room for the Workspace and what is in it.
+  const leavesEarly = (index: number) => index === 0 && steps.length > 2;
   return (
     <nav aria-label="Breadcrumb" className="min-w-0 pl-1">
       <ol className="flex min-w-0 items-center gap-1.5 text-row">
@@ -194,11 +196,23 @@ function Breadcrumb() {
           return (
             <Fragment key={key}>
               {index > 0 && (
-                <li aria-hidden className="text-muted-foreground max-md:hidden">
+                <li
+                  aria-hidden
+                  className={cn(
+                    "text-muted-foreground max-md:hidden",
+                    leavesEarly(index - 1) && "@max-3xl/bar:hidden",
+                  )}
+                >
                   /
                 </li>
               )}
-              <li className={cn("min-w-0 truncate", !last && "max-md:hidden")}>
+              <li
+                className={cn(
+                  "truncate",
+                  last ? "min-w-10" : "min-w-0 max-md:hidden",
+                  leavesEarly(index) && "@max-3xl/bar:hidden",
+                )}
+              >
                 {last ? (
                   <span aria-current="page" title={title} className="text-strong">
                     {phoneTitle ? (

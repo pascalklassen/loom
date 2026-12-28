@@ -2,11 +2,12 @@
 // address names the checkout and the active tab; the layout around it is the
 // checkout's own, kept by the server. The person arranges it by dragging tabs,
 // groups and dividers, by menu or by keyboard. Files and Changes are in the
-// right sidebar, and a status line lies below the tabs. Below `md` there is no
+// right sidebar, whose place a chat takes that Ask Claude opened, and a status
+// line lies below the tabs. Below `md` there is no
 // docking: a phone shows a list, or one file (`phone-workbench.tsx`). A touch
 // screen drags nothing; menus do what drags do.
 
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Button } from "@loom/ui/components/button";
 import {
   DockviewReact,
@@ -23,6 +24,8 @@ import type { CodeSearch } from "../search.ts";
 import type { Checkout } from "../shell/links.ts";
 import { useTouchScreen, useWideScreen } from "../shell/use-wide-screen.ts";
 import { useContextOpensChat } from "./agent-context.ts";
+import { leaveChat } from "./ask-claude.ts";
+import { ChatBeside } from "./chat-beside.tsx";
 import { ClosePrompt } from "./close-tabs.tsx";
 import { CodeActions } from "./code-actions.tsx";
 import { normalizeLayout, openPanel } from "./dock.ts";
@@ -37,6 +40,7 @@ import {
 } from "./drops.ts";
 import { GroupActions, GroupGrip } from "./group-header.tsx";
 import { storedLayoutOf, useSaveLayout, useStoredLayout } from "./layout-query.ts";
+import { toggleRightSidebar } from "./open-tab.ts";
 import { fileTabOf, panelId, panelParamsOf, tabParams } from "./panel-kinds.ts";
 import { dockComponents, NothingOpen } from "./panels.tsx";
 import { PhoneWorkbench } from "./phone-workbench.tsx";
@@ -48,7 +52,13 @@ import { LoomTab } from "./tab.tsx";
 import { TabOpenerContext, type TabOpener } from "./tab-opener.ts";
 import { openTabIn } from "./tabs.ts";
 
-export function Workbench({ projectId, workspaceId = null, tab, panel }: Checkout & CodeSearch) {
+export function Workbench({
+  projectId,
+  workspaceId = null,
+  tab,
+  panel,
+  chat,
+}: Checkout & CodeSearch) {
   const place = useMemo<CodePlace>(() => ({ projectId, workspaceId }), [projectId, workspaceId]);
   const wide = useWideScreen();
   useContextOpensChat({ projectId, workspaceId });
@@ -57,9 +67,9 @@ export function Workbench({ projectId, workspaceId = null, tab, panel }: Checkou
       <ActiveTabContext value={tab}>
         <h1 className="sr-only">Code</h1>
         {wide ? (
-          <WideWorkbench place={place} tab={tab} panel={panel} />
+          <WideWorkbench place={place} tab={tab} panel={panel} chat={chat} />
         ) : (
-          <PhoneWorkbench place={place} tab={tab} panel={panel} />
+          <PhoneWorkbench place={place} tab={tab} panel={panel} chat={chat} />
         )}
         <ClosePrompt />
       </ActiveTabContext>
@@ -78,13 +88,17 @@ function WideWorkbench({
   place,
   tab,
   panel: askedSection,
+  chat,
 }: {
   place: CodePlace;
   tab: string | undefined;
   /** The section of the right sidebar a link asked for (`?panel=changes`). */
   panel: SideSection | undefined;
+  /** The chat beside the code (`?chat=`), if one shows. */
+  chat: string | undefined;
 }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const [api, setApi] = useState<DockviewApi | null>(null);
   const [appliedKey, setAppliedKey] = useState<string | null>(null);
   // The place whose layout dockview holds. Until the new place's layout is
@@ -241,10 +255,10 @@ function WideWorkbench({
     <section
       aria-label="Code"
       aria-busy={appliedKey !== key ? true : undefined}
-      className="flex h-full min-h-0"
+      className="relative flex h-full min-h-0"
     >
-      <CodeActions place={place} tab={tab}>
-        <RightSidebarToggle />
+      <CodeActions place={place} tab={tab} chatShown={chat !== undefined}>
+        <RightSidebarToggle covered={chat !== undefined} />
       </CodeActions>
       <WorkbenchPlaceContext value={panelPlace}>
         <TabOpenerContext value={openTab}>
@@ -276,10 +290,14 @@ function WideWorkbench({
             </div>
             <StatusBar
               place={place}
-              showChanges={() => useRightSidebar.getState().show("changes")}
+              showChanges={() => {
+                useRightSidebar.getState().show("changes");
+                void leaveChat(router);
+              }}
             />
           </div>
-          <RightSidebar />
+          <RightSidebar covered={chat !== undefined} />
+          {chat && <ChatBeside place={place} chat={chat} />}
         </TabOpenerContext>
       </WorkbenchPlaceContext>
     </section>
@@ -287,14 +305,15 @@ function WideWorkbench({
 }
 
 /** At the top bar's end, where it stays whether the sidebar shows or not. */
-function RightSidebarToggle() {
-  const hidden = useRightSidebar((state) => state.hidden);
+function RightSidebarToggle({ covered }: { covered: boolean }) {
+  const router = useRouter();
+  const hidden = useRightSidebar((state) => state.hidden) || covered;
   return (
     <Button
       variant="ghost"
       size="icon-sm"
       aria-label={hidden ? "Show the right sidebar" : "Hide the right sidebar"}
-      onClick={() => useRightSidebar.getState().setHidden(!hidden)}
+      onClick={() => toggleRightSidebar(router)}
     >
       <PanelRight />
     </Button>

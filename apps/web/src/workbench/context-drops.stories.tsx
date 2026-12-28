@@ -9,13 +9,14 @@ import { peekMonaco } from "../code/monaco.ts";
 import { useDrafts } from "../files/drafts.ts";
 import { seedCheckoutFiles } from "../files/file-samples.ts";
 import { seedWorkspaceStream, workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { loomPathType, loomSelectionType } from "./drops.ts";
+import { loomPathType, loomSelectionType, loomTabType } from "./drops.ts";
 import { layoutQueryKey } from "./layout-query.ts";
 
 // Giving a file to the agent, and dragging from the tree: a tree file dropped
 // into the layout opens there; a tab's menu, or the grip at an editor
-// selection's end, opens the Workspace's chat with it as a context chip. What
-// the drags carry onto a composer is in chats/chat-page.stories.tsx. The drags
+// selection's end, opens the Workspace's chat beside the code with it as a
+// context chip; and a tab or the grip drags onto a chat that is open there. What
+// else a composer takes is in chats/chat-page.stories.tsx. The drags
 // are native drag events with a real DataTransfer, as a browser sends them.
 
 /** The Workspace's one chat, idle: its composer can send. */
@@ -151,7 +152,7 @@ async function treeRow(canvasElement: HTMLElement, path: string): Promise<HTMLEl
   }, slow);
 }
 
-/** The composer of the Workspace's chat, once it has opened. */
+/** The composer of the Workspace's chat, once it has opened beside the code. */
 function composer(canvasElement: HTMLElement) {
   return within(canvasElement).findByRole("form", { name: "Send a message" }, slow);
 }
@@ -252,7 +253,7 @@ export const SelectionAddsContext = meta.story({
   },
 });
 
-/** "Add to agent context" in a tab's menu opens the chat with the file; Back returns to the tab. */
+/** "Add to agent context" in a tab's menu opens the chat beside the code with the file; Back closes it. */
 export const TabMenuAddsContext = meta.story({
   ...atReadme,
   play: async ({ canvas, canvasElement }) => {
@@ -265,8 +266,44 @@ export const TabMenuAddsContext = meta.story({
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Add to agent context" }));
     const form = await composer(canvasElement);
     await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
-    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
     await expect(await groupOf(canvasElement, "README.md")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(form).not.toBeInTheDocument());
+    await expect(await groupOf(canvasElement, "README.md")).toBeVisible();
+  },
+});
+
+/**
+ * A tab, and lines by their grip, dragged from the code onto the message box of
+ * the chat beside it. The box lights up, and the layout offers no place of its own.
+ */
+export const DraggedOntoTheChat = meta.story({
+  ...appAt(`/projects/loom/workspaces/${workspace.id}/code?tab=file:README.md&chat=${chat.id}`),
+  beforeEach: atReadme.beforeEach,
+  play: async ({ canvasElement }) => {
+    const main = await groupOf(canvasElement, "README.md");
+    await editorReady(main);
+    const form = await composer(canvasElement);
+    const box = within(form).getByRole("textbox", { name: "Message" });
+    const tab = within(main).getByRole("tab", { name: "README.md" });
+    const { lit, types } = drag(tab.closest(".dv-tab"), box);
+    await expect(types).toContain(loomTabType);
+    await expect(lit).toBe(false);
+    await waitFor(() => expect(chipsOn(form)).toEqual(["README.md"]));
+
+    const monaco = peekMonaco()!;
+    const editor = monaco.editor
+      .getEditors()
+      .find((candidate) => candidate.getModel()?.uri.path.endsWith("/README.md"))!;
+    editor.setSelection(new monaco.Selection(1, 1, 3, 5));
+    const grip = await waitFor(() => {
+      const found = main.querySelector<HTMLElement>("[data-selection-grip]:not([hidden])");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    drag(grip, box);
+    await waitFor(() => expect(chipsOn(form)).toEqual(["README.md", "README.md:1–3"]));
+    await expect(tabsIn(main)).toEqual(["README.md"]);
   },
 });
 

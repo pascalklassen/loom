@@ -21,7 +21,7 @@ import { workspaceMenu } from "../workspaces/workspace-menu.ts";
 import { moveId, orderWorkspaces, placeId } from "../workspaces/workspace-order.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { newChatLink, projectLink, workspaceLink, type Checkout } from "./links.ts";
+import { newChatLink, projectLink, type Checkout } from "./links.ts";
 import { useNew } from "./new-store.ts";
 import { thingOf, titleAlone } from "./things.tsx";
 import { step, type Known } from "./trail.ts";

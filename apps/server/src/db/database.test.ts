@@ -269,7 +269,7 @@ test("Pages whose Project was removed before there was a Trash are in it, with a
 
   const db = openDatabase({ path, migrations: all });
   expect(db.all("SELECT * FROM trash")).toEqual([
-    { id: "shed", kind: "project", at: 4, author: "person", author_id: null },
+    { id: "shed", kind: "project", at: 4, author: "person", author_id: null, turn: null },
   ]);
   expect(db.all("SELECT id, name, path FROM projects ORDER BY id")).toEqual([
     { id: "garden", name: "Garden", path: null },

@@ -17,6 +17,7 @@ import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Projects } from "./projects/projects.ts";
+import type { Search } from "./search/search.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
 import type { CreateFromSearch } from "./workspaces/create-from-search.ts";
@@ -46,6 +47,7 @@ export interface RouterDeps {
   sources: CreateFromSearch;
   layouts: Layouts;
   pages: Pages;
+  search: Search;
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
@@ -118,6 +120,7 @@ export function createRouter({
   sources,
   layouts,
   pages,
+  search,
   files,
   uploads,
   doctor,
@@ -273,6 +276,9 @@ export function createRouter({
       move: base.page.move.handler(({ input, context }) =>
         pages.move(input.pageId, input.to, personOf(context)),
       ),
+    },
+    search: {
+      find: base.search.find.handler(({ input: { text, ...from } }) => search.find(text, from)),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

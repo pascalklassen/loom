@@ -8,6 +8,7 @@ import { pageContract } from "./page.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
+import { searchContract } from "./search.ts";
 import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
 import { workspaceContract } from "./workspace.ts";
@@ -27,6 +28,7 @@ export const contract = defineContract({
   page: pageContract,
   presence: presenceContract,
   project: projectContract,
+  search: searchContract,
   session: sessionContract,
   settings: settingsContract,
   workspace: workspaceContract,
@@ -51,6 +53,9 @@ export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";
 export * from "./prompt-image.ts";
+export * from "./search.ts";
+export * from "./search-match.ts";
+export * from "./search-order.ts";
 export * from "./session.ts";
 export * from "./settings.ts";
 export * from "./system.ts";

@@ -42,6 +42,7 @@ import { Pages } from "./pages/pages.ts";
 import { Projects } from "./projects/projects.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
+import { Search } from "./search/search.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { Ticker } from "./ticker.ts";
@@ -337,6 +338,13 @@ async function startLoom(
     workspace: (id) => workspaces.get(id),
     now,
   });
+  const search = new Search({
+    db: stores.db,
+    projects: () => projects.list(),
+    workspaces: () => workspaces.list(),
+    sessions: () => sessions.list(),
+    pages: () => pages.list(),
+  });
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
@@ -370,6 +378,7 @@ async function startLoom(
     sources,
     layouts,
     pages,
+    search,
     files,
     uploads,
     doctor,
@@ -398,6 +407,9 @@ async function startLoom(
   port = front.port;
   const stopPruning = clock.every(pruneIntervalMs, () => void devices.prune());
   backups.start();
+  void search
+    .catchUp()
+    .catch((error: unknown) => console.error("[search] Couldn't index what was there:", error));
 
   return {
     port,
@@ -420,6 +432,7 @@ async function startLoom(
     },
     close: async ({ stopWork } = { stopWork: false }) => {
       stopPruning();
+      search.stop();
       notifier.close();
       presence.close();
       ticker.close();

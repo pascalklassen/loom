@@ -1,0 +1,110 @@
+// How fast Search is over many Pages, as much as five thousand hold.
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import type { Page } from "@loom/contract";
+import { openStores, type Stores } from "../db/stores.ts";
+import { Search } from "./search.ts";
+
+const count = 5000;
+const syllables =
+  "ba be da der die das en er ge gen haus in ke ko la le li lo ma me mi mo na ne ni pa pe ra re ri ro sa schl se si so ta te ti to un und über ung wa we wi wo zu".split(
+    " ",
+  );
+
+let dataDir: string;
+let stores: Stores;
+let search: Search;
+beforeAll(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "loom-search-"));
+  stores = openStores(dataDir);
+  // The same words each time, some of them common, as in any language.
+  let seed = 1;
+  const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const word = () =>
+    Array.from({ length: 1 + Math.floor(next() * 4) }, () => pick(syllables)).join("");
+  const pick = <T>(from: readonly T[]) => from[Math.floor(next() ** 2 * from.length)]!;
+  const words = Array.from({ length: 20_000 }, word);
+  const sentence = (length: number) => Array.from({ length }, () => pick(words)).join(" ");
+  stores.db.write((tx) => {
+    for (let index = 0; index < count; index += 1) {
+      const lines = Array.from({ length: 12 }, () => sentence(50));
+      if (index % 50 === 0) lines.push("Schlüsselübergabe um 9 Uhr");
+      const doc = {
+        type: "doc",
+        content: lines.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
+      };
+      tx.run(
+        `INSERT INTO pages (id, project_id, title, doc, format, version, created_at, updated_at)
+         VALUES (?, 'garden', ?, ?, 1, 1, ?, ?)`,
+        `page-${index}`,
+        sentence(4),
+        JSON.stringify(doc),
+        index,
+        index,
+      );
+    }
+  });
+  search = new Search({
+    db: stores.db,
+    projects: () => [
+      {
+        id: "garden",
+        name: "Garden",
+        path: null,
+        baseBranch: null,
+        setupCommand: null,
+        checkCommand: null,
+        addedAt: 0,
+      },
+    ],
+    workspaces: () => [],
+    sessions: () => [],
+    pages: () =>
+      stores.db
+        .all<{ id: string; title: string; updated_at: number }>(
+          "SELECT id, title, updated_at FROM pages",
+        )
+        .map(({ id, title, updated_at: at }): Page => ({
+          id,
+          title,
+          projectId: "garden",
+          workspaceId: null,
+          parentId: null,
+          position: 0,
+          icon: null,
+          createdAt: at,
+          updatedAt: at,
+        })),
+  });
+  await search.catchUp();
+}, 60_000);
+afterAll(() => {
+  stores?.close();
+  if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+});
+
+test.each([
+  ["a rare word", "schlüsselübergabe", 100],
+  ["a common one", "der", count],
+  ["several", "haus und garden", undefined],
+  ["with a short one", "uhr um", undefined],
+  ["with a common and a short one", "der um", undefined],
+  ["a short one alone", "ge", undefined],
+  ["one with a slip", "gartenhuas", undefined],
+])("over 5,000 Pages, %s is found within 100 ms", (_what, typed, found) => {
+  const take = (after = 0) => search.find(typed, { projectId: null, recent: [], after });
+  if (found !== undefined) {
+    expect(take(found - 1).results).toHaveLength(1);
+    expect(take(found).results).toHaveLength(0);
+  }
+  // The best of a few, so another program's work isn't counted.
+  const times = Array.from({ length: 5 }, () => {
+    const from = performance.now();
+    take();
+    return performance.now() - from;
+  });
+  expect(Math.min(...times)).toBeLessThan(100);
+});

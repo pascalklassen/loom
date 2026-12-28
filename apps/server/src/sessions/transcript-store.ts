@@ -1,10 +1,11 @@
 // Transcripts in loom.db. Each event is numbered and buffered at once, and the
 // buffer is written within `flushMs`: every commit fsyncs, so writing each
 // streamed delta on its own would be slow. A block's deltas are deleted when
-// its final text is written.
+// its final text is written. What was said goes into Search's index with it.
 
 import { transcriptEvent, type TranscriptEntry, type TranscriptEvent } from "@loom/contract";
 import type { Database } from "../db/database.ts";
+import { indexChat } from "../search/search-index.ts";
 
 interface EntryRow {
   seq: number;
@@ -70,6 +71,8 @@ export class TranscriptStore {
           JSON.stringify(event),
         );
       }
+      const heard = pending.filter(({ event }) => event.type !== "text-delta");
+      for (const id of new Set(heard.map(({ sessionId }) => sessionId))) indexChat(tx, id);
     });
   }
 

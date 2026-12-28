@@ -16,7 +16,7 @@ import {
   expect,
   openCode,
   openWaiting,
-  selectProject,
+  saveCommand,
   startWorkspace,
   test,
 } from "./fixtures.ts";
@@ -40,15 +40,12 @@ test("golden journey: prompt, edit, save, stage, commit, check, land", async ({
   // Add the Project, with a check that passes only once the person has reviewed the notes.
   const path = await repo("golden");
   await addProject(window, path);
-  await selectProject(window, "golden");
-  const commands = window.getByRole("form", { name: "Commands" });
-  await commands
-    .getByRole("textbox", { name: "Check command" })
-    .fill(
-      "node -e \"process.exit(require('fs').readFileSync('notes.txt','utf8').includes('reviewed')?0:1)\"",
-    );
-  await commands.getByRole("button", { name: "Save commands" }).click();
-  await expect(window.getByText("Commands saved")).toBeVisible();
+  await saveCommand(
+    window,
+    "golden",
+    "Check command",
+    "node -e \"process.exit(require('fs').readFileSync('notes.txt','utf8').includes('reviewed')?0:1)\"",
+  );
 
   // A new Workspace from the sidebar: the agent writes a file in its own Worktree.
   await startWorkspace(window, "golden", "write notes.txt a first draft");

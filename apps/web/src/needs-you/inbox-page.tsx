@@ -1,5 +1,5 @@
-// The Inbox: every Session that waits on the person, across Projects, newest
-// first, each with its open Waiting points to answer on the spot. Selecting one
+// The Inbox: every Session that waits on the person, across Projects, the one
+// that began to last first, each with its open Waiting points to answer on the spot. Selecting one
 // opens its chat. The installed app on a phone opens here.
 //
 // A Session answered here stays a few seconds with its card's outcome, so
@@ -9,28 +9,30 @@ import type { Session } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
-import { useSessions } from "../chats/sessions-query.ts";
+import { usePlaceOfChat, useSessions } from "../chats/sessions-query.ts";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "../chats/transcript-store.ts";
 import { WaitingCard } from "../chats/waiting-card.tsx";
 import { useShowingSession } from "../presence/showing.ts";
-import { useProjects } from "../projects/projects-query.ts";
 import { chatLink } from "../shell/links.ts";
 import { Page } from "../shell/page.tsx";
-import { useWorkspace } from "../workspaces/workspaces-query.ts";
 
 /** How long a Session that stopped waiting stays listed. */
 const lingerMs = 8_000;
 
 export function InboxPage() {
   const sessions = useSessions();
-  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  // Each Session seen waiting, by id, with when it began to: its place in the
+  // list, which stays while it lingers.
+  const [seen, setSeen] = useState<ReadonlyMap<string, number>>(() => new Map());
 
   // Remember every Session seen waiting, as state derived during render.
   const newlyWaiting = (sessions ?? []).filter(
     (session) => session.state === "needs-you" && !seen.has(session.id),
   );
   if (newlyWaiting.length > 0) {
-    setSeen(new Set([...seen, ...newlyWaiting.map((session) => session.id)]));
+    setSeen(
+      new Map([...seen, ...newlyWaiting.map(({ id, updatedAt }) => [id, updatedAt] as const)]),
+    );
   }
 
   // Those that no longer wait leave a moment later.
@@ -42,15 +44,16 @@ export function InboxPage() {
     if (!settled) return;
     const gone = new Set(settled.split(" "));
     const timer = setTimeout(
-      () => setSeen((current) => new Set([...current].filter((id) => !gone.has(id)))),
+      () => setSeen((current) => new Map([...current].filter(([id]) => !gone.has(id)))),
       lingerMs,
     );
     return () => clearTimeout(timer);
   }, [settled]);
 
-  const listed = (sessions ?? []).filter(
-    (session) => session.state === "needs-you" || seen.has(session.id),
-  );
+  const since = (session: Session) => seen.get(session.id) ?? session.updatedAt;
+  const listed = (sessions ?? [])
+    .filter((session) => session.state === "needs-you" || seen.has(session.id))
+    .toSorted((a, b) => since(b) - since(a));
 
   return (
     <Page title="Inbox">
@@ -98,9 +101,7 @@ function WaitingSession({ session }: { session: Session }) {
 
 /** Opens the Session's chat; Back returns to the Inbox. */
 function ChatLink({ session }: { session: Session }) {
-  const project = useProjects()?.find((candidate) => candidate.id === session.projectId);
-  const workspace = useWorkspace(session.workspaceId ?? "");
-  const where = [project?.name, workspace?.title].filter(Boolean).join(" › ");
+  const where = usePlaceOfChat()(session);
   return (
     <Link
       {...chatLink(session)}

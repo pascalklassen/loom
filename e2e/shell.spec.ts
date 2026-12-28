@@ -1,6 +1,6 @@
 // The frame's journeys: every place has a URL. Back and Forward step through
-// the places chosen in the sidebar, a reload keeps the place, Loom opens where
-// the person was last, and old addresses lead to the page they meant. A
+// the places chosen in the sidebar, a reload keeps the place, Loom opens on
+// Home, and old addresses lead to the page they meant. A
 // Workspace's layout in Code is its own and survives a reload.
 
 import { writeFileSync } from "node:fs";
@@ -89,7 +89,7 @@ test("Back, Forward and reload follow the places chosen in the sidebar", async (
   await expect(forward).toBeDisabled();
 });
 
-test("Loom opens where the person was last, with the sidebar as they left it", async ({
+test("Loom opens on Home with what the person had open, and the sidebar as they left it", async ({
   userData,
   repo,
 }) => {
@@ -106,8 +106,12 @@ test("Loom opens where the person was last, with the sidebar as they left it", a
   const second = await launchApp(userData);
   try {
     const again = await desktopWindow(second);
-    await expect(heading(again, "Pick up here")).toBeVisible();
+    await expect(place(again)).toHaveText("Home");
     await expect(again.getByRole("navigation", { name: "Sidebar" })).toHaveCount(0);
+    // The card of what was opened last is the first.
+    const recent = again.getByRole("main").getByRole("list", { name: "Recent" });
+    await recent.getByRole("link").first().click();
+    await expect(heading(again, "Pick up here")).toBeVisible();
     await topBar(again)
       .getByRole("button", { name: /^Show the sidebar/ })
       .click();
@@ -138,7 +142,7 @@ test("Settings is a page with Doctor in it, and their old addresses open them", 
     await expect(window).toHaveURL((url) => url.pathname + url.hash === "/settings#doctor");
     await expect(doctor).toBeInViewport();
   }
-  // The Projects' page was where Loom opened.
+  // The Projects' page was where Loom opened; Home is.
   await window.goto(at(window, "/projects"));
   await expect(heading(window, "Welcome to Loom")).toBeVisible();
 });
@@ -210,5 +214,5 @@ test("a chat's URL survives a reload, an old link opens it, and an unknown one s
   await expect(window.getByText("That chat isn't in this Project.")).toBeVisible();
   await window.goto(at(window, "/projects/nope/chats/nope"));
   await expect(heading(window, "Nothing here")).toBeVisible();
-  await expect(window.getByRole("link", { name: "Go to where you were" })).toBeVisible();
+  await expect(window.getByRole("link", { name: "Go to Home" })).toBeVisible();
 });

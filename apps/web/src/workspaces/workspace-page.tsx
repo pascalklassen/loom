@@ -45,6 +45,8 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
     <div className="flex h-full min-h-0 flex-col">
       <TopBarEnd>
         {worktree && !ended && <CodeButton checkout={{ projectId, workspaceId }} />}
+      </TopBarEnd>
+      <TopBarEnd corner>
         <WorkspaceMenu workspace={workspace} session={session} />
       </TopBarEnd>
       <ChatColumn>

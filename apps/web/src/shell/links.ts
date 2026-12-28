@@ -10,6 +10,8 @@ export interface Checkout {
   workspaceId?: string | null;
 }
 
+/** Where Loom opens. */
+export const homeLink = { to: "/" } as const;
 export const inboxLink = { to: "/inbox" } as const;
 export const settingsLink = { to: "/settings" } as const;
 /** Doctor's checks: a section of Settings. */
@@ -17,6 +19,11 @@ export const doctorLink = { to: "/settings", hash: "doctor" } as const;
 
 export function projectLink(projectId: string) {
   return { to: "/projects/$projectId", params: { projectId } } as const;
+}
+
+/** Its name, its base branch and its commands. */
+export function projectSettingsLink(projectId: string) {
+  return { to: "/projects/$projectId/settings", params: { projectId } } as const;
 }
 
 /** A Workspace: its state, and the chat its agent works in. */

@@ -14,9 +14,13 @@ import {
   sidebar,
   startChat,
   test,
+  topBar,
 } from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
+/** The last step of the way in the top bar: the place that shows. */
+const place = (page: Page) =>
+  topBar(page).getByRole("navigation", { name: "Breadcrumb" }).locator('[aria-current="page"]');
 /** A page's heading, by its name. */
 const heading = (page: Page, name: string) =>
   page.getByRole("main").getByRole("heading", { level: 1, name, exact: true });
@@ -50,23 +54,33 @@ test("every place in the palette opens that place, and survives a reload", async
   await addProject(window, await repo("sample-repo"));
   await startChat(window, "sample-repo", "Say hello");
   await openPalette(window);
-  // Each place's title is its page's heading.
+  // Each place's title is the last step of the way in its top bar.
   const titles: string[] = [];
   for (const option of await section(window, "Places").all()) {
     titles.push(await option.locator("span").first().innerText());
   }
-  // The Inbox, the Project, its code, its Chat and Settings.
-  expect(titles).toHaveLength(5);
+  expect(titles.toSorted()).toEqual([
+    "Code",
+    "Home",
+    "Inbox",
+    "Project settings",
+    "Say hello",
+    "Settings",
+    "sample-repo",
+  ]);
   await window.keyboard.press("Escape");
 
   for (const title of titles) {
     await openPalette(window);
-    await section(window, "Places").filter({ hasText: title }).first().click();
+    await section(window, "Places")
+      .filter({ has: window.getByText(title, { exact: true }) })
+      .first()
+      .click();
     await expect(palette(window)).toBeHidden();
-    await expect(heading(window, title)).toBeVisible();
+    await expect(place(window)).toHaveText(title);
     // Every place has a URL that survives a reload.
     await window.reload();
-    await expect(heading(window, title)).toBeVisible();
+    await expect(place(window)).toHaveText(title);
     await expect.poll(() => window.evaluate("document.hasFocus()")).toBe(true);
   }
 });
@@ -81,7 +95,9 @@ test("chips are spelled for the platform, and shortcuts work anywhere", async ({
   await selectProject(window, "sample-repo");
   await openCode(window, "Files");
   await openPalette(window);
-  const settings = palette(window).getByRole("option").filter({ hasText: "Settings" });
+  const settings = palette(window)
+    .getByRole("option")
+    .filter({ hasText: /^Settings/ });
   await expect(settings).toContainText(process.platform === "darwin" ? "⌘," : "Ctrl+,");
   const files = palette(window).getByRole("option").filter({ hasText: "Show the files" });
   await expect(files).toContainText(process.platform === "darwin" ? "⌥E" : "Alt+E");

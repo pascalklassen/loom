@@ -1,4 +1,4 @@
-import type { Project } from "@loom/contract";
+import type { Project, Settings } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
@@ -9,7 +9,9 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { chats, ids, seedFifteen, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { settingsQuery } from "../settings/settings-query.ts";
 import { useSidebar } from "./sidebar-store.ts";
+import { step } from "./trail.ts";
 
 // The sidebar in the whole app, beside a page: where the person is marks a row,
 // and a row opens its page.
@@ -52,9 +54,10 @@ export const TwoProjects = meta.story({
   ),
   play: async ({ canvas }) => {
     const nav = await sidebar(canvas);
-    // From the top: New, Search, the Inbox with its count, the Projects; Settings stays below.
+    // From the top: New, Search, Home, the Inbox with its count, the Projects; Settings stays below.
     await expect(nav.getByRole("button", { name: "New" })).toBeVisible();
     await expect(nav.getByRole("button", { name: /^Search/ })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Inbox (2 waiting)" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(names(under(nav, "loom-reimagined"))).toEqual([
@@ -315,6 +318,7 @@ export const AWorkspacesMenu = meta.story({
       "New chat",
       `Move up${formatChord("Alt+ArrowUp", detectPlatform())}`,
       `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
+      "Add to favourites",
       "Copy link",
       "Copy branch name",
       "Copy Worktree path",
@@ -353,9 +357,10 @@ export const AProjectsMenus = meta.story({
       "New Workspace",
       `Move upIt's at the top.${formatChord("Alt+ArrowUp", detectPlatform())}`,
       `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
+      "Add to favourites",
       "Copy link",
       "Project settings",
-      "Remove Project",
+      "Remove from Loom",
     ]);
   },
 });
@@ -386,6 +391,94 @@ export const TheNewMenu = meta.story({
     await userEvent.click(nav.getByRole("button", { name: "New" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Project" }));
     await expect(await body.findByRole("dialog", { name: "Add a Project" })).toBeVisible();
+  },
+});
+
+const favourite = (canvas: Canvas) => canvas.getByRole("button", { name: "Favourite" });
+const keep = (queryClient: QueryClient, favourites: string[]) =>
+  queryClient.setQueryData<Settings>(settingsQuery.queryKey, (settings) => ({
+    ...settings!,
+    favourites,
+  }));
+
+/**
+ * Favourites on top of the tree: a Project, a Workspace, a chat too old for a
+ * row in the tree, and code, named by what it is the code of. One that is gone is left out.
+ */
+export const Favourites = meta.story({
+  ...appAt(`/projects/loom/chats/${chats[4]!.id}`),
+  beforeEach: seeded((queryClient) =>
+    keep(queryClient, [
+      step.chat(chats[4]!.id),
+      step.workspace(ids.needsYou),
+      step.project("sold"),
+      step.code({ projectId: "loom", workspaceId: ids.idle }),
+      step.code({ projectId: "docs" }),
+      step.project("dotfiles"),
+    ]),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    const list = within(nav.getByRole("list", { name: "Favourites" }));
+    await expect(names(list)).toEqual([
+      chats[4]!.title,
+      "Rewrite the README",
+      "Code in Rename the Chat page",
+      "Code in loom-docs",
+      "dotfiles",
+    ]);
+    // How each is doing shows here as in the tree.
+    await expect(list.getByRole("img", { name: "Needs you" })).toBeVisible();
+    // The place itself is marked, and in the tree the nearest row above it.
+    await expect(list.getByRole("link", { name: chats[4]!.title })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(nav.getByRole("link", { name: "loom-reimagined" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "true");
+    // The group has one Tab stop of its own.
+    list.getByRole("link", { name: chats[4]!.title }).focus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(
+      await canvas.findByRole("heading", { name: "Rewrite the README", level: 1 }),
+    ).toBeVisible();
+  },
+});
+
+/** The star in the top bar adds what shows and takes it away; so does "…" on a row. */
+export const AddingAFavourite = meta.story({
+  ...appAt(at(ids.idle)),
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    const group = () => nav.queryByRole("list", { name: "Favourites" });
+    // Nothing is one yet, so there is no group.
+    await expect(nav.queryByText("Favourites")).toBeNull();
+    await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(favourite(canvas));
+    await waitFor(() => expect(names(within(group()!))).toEqual(["Rename the Chat page"]));
+    await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "true");
+
+    const pick = async (row: HTMLElement, item: string) => {
+      fireEvent.contextMenu(row);
+      await userEvent.click(await within(document.body).findByRole("menuitem", { name: item }));
+    };
+    const project = under(nav, "loom-reimagined");
+    await pick(project.getByRole("link", { name: chats[0]!.title }), "Add to favourites");
+    await waitFor(() =>
+      // A new one goes below, so none moves under the pointer.
+      expect(names(within(group()!))).toEqual(["Rename the Chat page", chats[0]!.title]),
+    );
+    await pick(
+      within(group()!).getByRole("link", { name: "Rename the Chat page" }),
+      "Remove from favourites",
+    );
+    await waitFor(() => expect(names(within(group()!))).toEqual([chats[0]!.title]));
+    await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "false");
+    await pick(project.getByRole("link", { name: chats[0]!.title }), "Remove from favourites");
+    await waitFor(() => expect(nav.queryByText("Favourites")).toBeNull());
   },
 });
 

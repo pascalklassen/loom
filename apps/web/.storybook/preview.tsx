@@ -18,8 +18,8 @@ import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { useConnection } from "../src/rpc/connection.ts";
-import { lastPlaceKey } from "../src/shell/last-place.ts";
 import { useNew } from "../src/shell/new-store.ts";
+import { useRecent } from "../src/shell/recent-things.ts";
 import { useSidebar } from "../src/shell/sidebar-store.ts";
 import { useTreeStore } from "../src/shell/tree-store.ts";
 import { sideWidth, useRightSidebar } from "../src/workbench/right-sidebar-store.ts";
@@ -56,14 +56,14 @@ export default definePreview({
       useConnection.setState({ open: true });
     },
     // Nor in a sidebar another left hidden, folded or open, nor under its palette or
-    // dialog, nor where it was last.
+    // dialog, nor with what another had open.
     () => {
       useSidebar.setState({ hidden: false, unfolded: {}, drawer: false });
-      useTreeStore.setState({ current: null, dragging: null, dropAt: null });
+      useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
-      localStorage.removeItem(lastPlaceKey);
+      useRecent.setState({ keys: [] });
     },
   ],
   decorators: [

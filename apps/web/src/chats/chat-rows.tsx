@@ -1,29 +1,47 @@
 // Chats as rows on a page, each with its state, each opening its chat.
 
 import type { Session } from "@loom/contract";
-import { Link } from "@tanstack/react-router";
+import { StatusTag } from "@loom/ui/components/status";
+import { GitPullRequestArrow, MessageCircle } from "lucide-react";
 import { chatLink } from "../shell/links.ts";
-import { SessionStateIcon, stateLabel } from "./session-state.tsx";
+import { PageRow, PageRows, QuietStatus } from "../shell/page-rows.tsx";
+import { stateLabel } from "./session-state.tsx";
 
-export function ChatRows({ chats, label }: { chats: Session[]; label: string }) {
+export function ChatRows({
+  chats,
+  label,
+  where,
+}: {
+  chats: readonly Session[];
+  label: string;
+  /** Names what a chat is in, where the page lists chats of several places. */
+  where?: (chat: Session) => string | undefined;
+}) {
   return (
-    <ul aria-label={label} className="flex flex-col">
+    <PageRows label={label}>
       {chats.map((chat) => (
-        <li
+        <PageRow
           key={chat.id}
-          className="relative flex min-h-list-row items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
-        >
-          <SessionStateIcon session={chat} />
-          <Link
-            {...chatLink(chat)}
-            // The whole row opens the chat.
-            className="min-w-0 flex-1 truncate text-row outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
-          >
-            {chat.title}
-          </Link>
-          <span className="shrink-0 text-2xs text-muted-foreground">{stateLabel(chat)}</span>
-        </li>
+          icon={
+            chat.workspaceId ? <GitPullRequestArrow aria-hidden /> : <MessageCircle aria-hidden />
+          }
+          title={chat.title}
+          link={chatLink(chat)}
+          where={where?.(chat)}
+          status={<ChatStatus chat={chat} />}
+          at={chat.updatedAt}
+        />
       ))}
-    </ul>
+    </PageRows>
   );
+}
+
+/** Nothing for one that is done: most are. */
+function ChatStatus({ chat }: { chat: Session }) {
+  if (chat.state === "needs-you" || chat.state === "working") {
+    return <StatusTag status={chat.state} />;
+  }
+  const failed = chat.state === "idle" && chat.lastTurn?.verdict === "failure";
+  if (!failed && chat.state === "idle") return null;
+  return <QuietStatus failed={failed}>{stateLabel(chat)}</QuietStatus>;
 }

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { homeLink } from "./links.ts";
 import { Page } from "./page.tsx";
 import { nothingHere } from "./trail.ts";
 
@@ -6,8 +7,11 @@ import { nothingHere } from "./trail.ts";
 export function NothingHere() {
   return (
     <Page title={nothingHere} note="This address doesn't name a place in Loom.">
-      <Link to="/" className="self-start text-row text-link underline-offset-4 hover:underline">
-        Go to where you were
+      <Link
+        {...homeLink}
+        className="self-start text-row text-link underline-offset-4 hover:underline"
+      >
+        Go to Home
       </Link>
     </Page>
   );

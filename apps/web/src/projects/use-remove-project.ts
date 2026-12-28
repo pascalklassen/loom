@@ -1,5 +1,5 @@
-// Removing a Project from Loom, from Settings or the sidebar: its files stay,
-// and the toast offers to add it back.
+// Removing a Project from Loom, by its "…": its files stay, and the toast
+// offers to add it back as it was.
 
 import { toast } from "@loom/ui/components/sonner";
 import type { Project } from "@loom/contract";
@@ -8,13 +8,19 @@ import { orpc } from "../rpc/client.ts";
 
 /** Removes a Project; `pending` while the server works on it. */
 export function useRemoveProject(): { remove: (project: Project) => void; pending: boolean } {
-  const add = useMutation(orpc.project.add.mutationOptions());
+  const putBack = useMutation({
+    mutationFn: async ({ path, name, baseBranch, setupCommand, checkCommand }: Project) => {
+      const { id } = await orpc.project.add.call({ path });
+      await orpc.project.update.call({ id, name, baseBranch, setupCommand, checkCommand });
+    },
+    onError: (error, project) => toast.error(`Couldn't add ${project.name}: ${error.message}`),
+  });
   const removal = useMutation({
     mutationFn: (project: Project) => orpc.project.remove.call({ id: project.id }),
     onSuccess: (_, project) =>
       toast(`Removed ${project.name}`, {
         description: "Its files are untouched.",
-        action: { label: "Undo", onClick: () => add.mutate({ path: project.path }) },
+        action: { label: "Undo", onClick: () => putBack.mutate(project) },
       }),
     onError: (error, project) => toast.error(`Couldn't remove ${project.name}: ${error.message}`),
   });

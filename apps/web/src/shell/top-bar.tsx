@@ -1,14 +1,15 @@
 // The top bar over the page: the sidebar's toggle, Back and Forward, the way
 // down to where the person is, and at its end what the page itself puts there
-// (`TopBarEnd`). It also says when the connection to the server is lost. In the
-// desktop window on Windows it is also the title bar: it moves the window,
-// opens its menu, and the window's own buttons sit over its right end
-// (data-title-bar in globals.css, and title-bar.ts).
+// (`TopBarEnd`), with the star that makes the page a favourite. It also says
+// when the connection to the server is lost. In the desktop window on Windows
+// it is also the title bar: it moves the window, opens its menu, and the
+// window's own buttons sit over its right end (data-title-bar in globals.css,
+// and title-bar.ts).
 
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, useCanGoBack, useRouter, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, CloudOff, Menu, PanelLeft } from "lucide-react";
+import { ArrowLeft, ArrowRight, CloudOff, Menu, PanelLeft, Star } from "lucide-react";
 import { createContext, Fragment, use, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
@@ -17,28 +18,40 @@ import { useConnection } from "../rpc/connection.ts";
 import type { CodeSearch } from "../search.ts";
 import { useAfter } from "../use-after.ts";
 import { panelTitle, tabParams } from "../workbench/panel-kinds.ts";
+import { useFavourite } from "./favourites.ts";
 import { useCanGoForward } from "./forward.ts";
-import { useSteps } from "./trail.ts";
+import { useSteps, useTrail } from "./trail.ts";
 import { useTitleBarLook } from "./title-bar.ts";
 
-/** Where `TopBarEnd` draws: the bar's end, once it is on the page. */
-export const TopBarEndContext = createContext<HTMLElement | null>(null);
+/** Where `TopBarEnd` draws, once it is on the page: before the star, and in the corner after it. */
+interface Ends {
+  end: HTMLElement | null;
+  corner: HTMLElement | null;
+}
+export const TopBarEndContext = createContext<Ends>({ end: null, corner: null });
 
-/** What a page puts at the end of the top bar: buttons about the page itself. */
-export function TopBarEnd({ children }: { children: ReactNode }) {
-  const end = use(TopBarEndContext);
-  return end && createPortal(children, end);
+/**
+ * What a page puts at the end of the top bar: buttons about the page itself.
+ * `corner` puts them after the star: a "…", or the toggle of what is under it.
+ */
+export function TopBarEnd({ corner, children }: { corner?: boolean; children: ReactNode }) {
+  const ends = use(TopBarEndContext);
+  const at = corner ? ends.corner : ends.end;
+  return at && createPortal(children, at);
 }
 
 export function TopBar({
   sidebarShown,
   toggleSidebar,
   setEnd,
+  setCorner,
 }: {
   sidebarShown: boolean;
   toggleSidebar: () => void;
   /** Hands the shell the bar's end, for `TopBarEndContext`. */
   setEnd: (end: HTMLElement | null) => void;
+  /** The same for what is after the star. */
+  setCorner: (corner: HTMLElement | null) => void;
 }) {
   const bar = useRef<HTMLElement>(null);
   useTitleBarLook(bar);
@@ -54,7 +67,9 @@ export function TopBar({
       <Breadcrumb />
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <LostConnection />
-        <div ref={setEnd} className="flex shrink-0 items-center gap-1" />
+        <div ref={setEnd} className="flex shrink-0 items-center gap-1 empty:hidden" />
+        <FavouriteStar />
+        <div ref={setCorner} className="flex shrink-0 items-center gap-1 empty:hidden" />
       </div>
     </header>
   );
@@ -83,6 +98,24 @@ function LostConnection() {
         </span>
       )}
     </div>
+  );
+}
+
+/** Makes what shows a favourite, or no longer one; not on a page of Loom's own. */
+function FavouriteStar() {
+  const favourite = useFavourite(useTrail().at(-1));
+  if (!favourite) return null;
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Favourite"
+      title={favourite.is ? "Remove from favourites" : "Add to favourites"}
+      aria-pressed={favourite.is}
+      onClick={favourite.toggle}
+    >
+      <Star className={cn(favourite.is && "fill-current")} />
+    </Button>
   );
 }
 

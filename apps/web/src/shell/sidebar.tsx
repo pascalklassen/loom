@@ -1,19 +1,27 @@
-// The sidebar: what is always one press away (New, Search, the Inbox), the
-// tree of Projects, and Settings, which stays at the bottom, under a hairline
-// while more of the tree is below it. Beside the page in
+// The sidebar: what is always one press away (New, Search, Home, the Inbox), the
+// Favourites, the tree of Projects, and Settings, which stays at the bottom,
+// under a hairline while more of the tree is below it. Beside the page in
 // a wide window, in a drawer in a narrow one (`shell.tsx`).
 
 import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, type NavigateOptions } from "@tanstack/react-router";
-import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Inbox, Search, Settings } from "lucide-react";
+import {
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FolderPlus,
+  House,
+  Inbox,
+  Search,
+  Settings,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNeedsYouCount } from "../chats/sessions-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { useSettings } from "../settings/settings-query.ts";
-import { inboxLink, settingsLink } from "./links.ts";
+import { homeLink, inboxLink, settingsLink } from "./links.ts";
 import { NewMenu } from "./new-menu.tsx";
 import { useNew } from "./new-store.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -23,6 +31,7 @@ import { Tree, type TreeNode } from "./tree.tsx";
 
 export function Sidebar() {
   const nodes = useTreeNodes();
+  const trail = useTrail();
   const tree = useRef<HTMLDivElement>(null);
   const treeEnd = useRef<HTMLSpanElement>(null);
   const more = useOutOfView(treeEnd, tree);
@@ -52,6 +61,9 @@ export function Sidebar() {
             </span>
           )}
         </button>
+        <SidebarLink link={homeLink} step={step.home} icon={<House aria-hidden />}>
+          Home
+        </SidebarLink>
         <SidebarLink link={inboxLink} step={step.inbox} icon={<Inbox aria-hidden />}>
           Inbox
           {count !== undefined && count > 0 && (
@@ -68,15 +80,22 @@ export function Sidebar() {
         </SidebarLink>
       </div>
       <div ref={tree} className="min-h-0 flex-1 scroll-py-8 overflow-y-auto px-2 pt-4 pb-4">
-        <ProjectsHead nodes={nodes ?? []} />
+        {nodes && nodes.favourites.length > 0 && (
+          <div className="pb-4">
+            <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>Favourites</h2>
+            {/* Marked for the place itself alone; the tree has the nearest row to it. */}
+            <Tree label="Favourites" nodes={nodes.favourites} trail={trail.slice(-1)} />
+          </div>
+        )}
+        <ProjectsHead nodes={nodes?.projects ?? []} />
         {nodes === undefined ? (
           <p aria-busy="true" className="px-2 text-row text-muted-foreground">
             Loading Projects…
           </p>
-        ) : nodes.length === 0 ? (
+        ) : nodes.projects.length === 0 ? (
           <p className="px-2 text-row text-muted-foreground">No Projects yet.</p>
         ) : (
-          <Tree nodes={nodes} />
+          <Tree label="Projects" nodes={nodes.projects} trail={trail} />
         )}
         <span ref={treeEnd} aria-hidden className="block h-px" />
       </div>
@@ -105,6 +124,8 @@ function useOutOfView(end: RefObject<Element | null>, view: RefObject<Element | 
   }, [end, view]);
   return out;
 }
+
+const groupTitle = "text-2xs font-medium text-muted-foreground";
 
 const rowClasses =
   "flex h-row w-full items-center gap-2 rounded-lg px-2 text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-marked:chosen-row [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
@@ -145,7 +166,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
   const allFolded = nodes.every((node) => !(unfolded[node.key] ?? node.unfoldedAtFirst));
   return (
     <div className="group/head flex min-h-6.5 items-center pl-2">
-      <h2 className="flex-1 text-2xs font-medium text-muted-foreground">Projects</h2>
+      <h2 className={cn(groupTitle, "flex-1")}>Projects</h2>
       <span
         className={cn(
           "flex opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 touch:opacity-100",

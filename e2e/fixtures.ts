@@ -225,7 +225,7 @@ export function treeRow(nav: Locator, name: string): Locator {
   return nav.getByRole("list", { name: "Projects" }).getByRole("link", { name, exact: true });
 }
 
-/** Picks one of a tree row's "…" menu: "Move up", "Remove Project". */
+/** Picks one of a tree row's "…" menu: "Move up", "Remove from Loom". */
 export async function pickInRow(page: Page, name: string, item: string): Promise<void> {
   const nav = await sidebar(page);
   await treeRow(nav, name).hover();
@@ -290,13 +290,34 @@ export async function addProject(page: Page, path: string): Promise<void> {
   await treeRow(nav, basename(path)).waitFor();
 }
 
-/** Opens a Project's page from the sidebar: its Chats and its Commands. */
+/** Opens a Project's page from the sidebar: its Workspaces and its Chats. */
 export async function selectProject(page: Page, projectName: string): Promise<void> {
   await treeRow(await sidebar(page), projectName).click();
   await page
     .getByRole("main")
     .getByRole("heading", { level: 1, name: projectName, exact: true })
     .waitFor();
+}
+
+/** Opens a Project's settings from its "…" in the sidebar, and returns their form. */
+export async function openProjectSettings(page: Page, projectName: string): Promise<Locator> {
+  await pickInRow(page, projectName, "Project settings");
+  const form = page.getByRole("main").getByRole("form", { name: "Project settings" });
+  await form.waitFor();
+  return form;
+}
+
+/** Sets one of a Project's commands in its settings, and saves it. */
+export async function saveCommand(
+  page: Page,
+  projectName: string,
+  name: "Setup command" | "Check command",
+  command: string,
+): Promise<void> {
+  const settings = await openProjectSettings(page, projectName);
+  await settings.getByRole("textbox", { name }).fill(command);
+  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Project settings saved")).toBeVisible();
 }
 
 /** Starts a Chat in a Project with its first message, and waits for it to open. */

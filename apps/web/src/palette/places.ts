@@ -8,8 +8,10 @@ import type { FileRoutesByTo } from "../routeTree.gen.ts";
 import {
   chatLink,
   codeLink,
+  homeLink,
   inboxLink,
   projectLink,
+  projectSettingsLink,
   settingsLink,
   workspaceLink,
 } from "../shell/links.ts";
@@ -38,6 +40,9 @@ export interface PlaceData {
 const none = () => [];
 
 const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
+  "/": () => [
+    { id: "home", title: "Home", keywords: ["start", "recent", "waiting"], link: homeLink },
+  ],
   "/inbox": () => [
     {
       id: "inbox",
@@ -52,6 +57,14 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       title: project.name,
       detail: "Project",
       link: projectLink(project.id),
+    })),
+  "/projects/$projectId/settings": ({ projects }) =>
+    projects.map((project) => ({
+      id: `project-settings:${project.id}`,
+      title: "Project settings",
+      detail: project.name,
+      keywords: ["base branch", "setup command", "check command", "rename"],
+      link: projectSettingsLink(project.id),
     })),
   "/projects/$projectId/code": ({ projects }) =>
     projects.map((project) => ({
@@ -126,7 +139,6 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
   // Reached from their Workspace.
   "/projects/$projectId/workspaces/$workspaceId/chats/$chatId": none,
   // These lead on to another page.
-  "/": none,
   "/doctor": none,
   "/needs-you": none,
   "/projects": none,

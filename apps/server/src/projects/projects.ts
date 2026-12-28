@@ -6,9 +6,11 @@ import { stat } from "node:fs/promises";
 import { basename, isAbsolute, resolve } from "node:path";
 import type { Project, ProjectUpdateInput } from "@loom/contract";
 import type { Database } from "../db/database.ts";
+import { originRef } from "../git/branches.ts";
 import { CommandError, runGit } from "../git/git-runner.ts";
 import { LiveList } from "../live-list.ts";
 import { pathKey } from "../paths.ts";
+import { revParse } from "../worktrees/branch-removal.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
 export class ProjectError extends Error {
@@ -106,18 +108,37 @@ export class Projects {
     return project;
   }
 
-  /** Changes the commands given; a field left out keeps its value. */
+  /** `update` for the person, who can name a branch the repository doesn't have. */
+  async checkedUpdate(input: ProjectUpdateInput): Promise<Project> {
+    const project = this.get(input.id);
+    if (project && input.baseBranch !== undefined) {
+      const { baseBranch } = input;
+      const known =
+        (await revParse(project.path, `refs/heads/${baseBranch}`)) ??
+        (await revParse(project.path, originRef(baseBranch)));
+      if (!known) {
+        throw new ProjectError("invalid", `${project.name} has no branch \`${baseBranch}\``);
+      }
+    }
+    return this.update(input);
+  }
+
+  /** Changes the fields given; a field left out keeps its value. */
   update(input: ProjectUpdateInput): Project {
     const project = this.#db.write((tx) => {
       const row = tx.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", input.id);
       if (!row) throw new ProjectError("not-found", `There's no Project ${input.id}`);
       const next: ProjectRow = {
         ...row,
+        name: input.name ?? row.name,
+        base_branch: input.baseBranch ?? row.base_branch,
         setup_command: input.setupCommand === undefined ? row.setup_command : input.setupCommand,
         check_command: input.checkCommand === undefined ? row.check_command : input.checkCommand,
       };
       tx.run(
-        "UPDATE projects SET setup_command = ?, check_command = ? WHERE id = ?",
+        "UPDATE projects SET name = ?, base_branch = ?, setup_command = ?, check_command = ? WHERE id = ?",
+        next.name,
+        next.base_branch,
         next.setup_command,
         next.check_command,
         input.id,

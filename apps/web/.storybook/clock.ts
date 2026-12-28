@@ -4,6 +4,8 @@
 // as it says, and starts from there again with each story. It runs on within
 // one, for what counts seconds.
 
+import { spyOn } from "storybook/test";
+
 export const storyNow = Date.UTC(2026, 11, 15, 12);
 
 let startedAt: number | null = null;
@@ -16,4 +18,13 @@ export function startClock(): () => void {
   return () => {
     startedAt = null;
   };
+}
+
+/**
+ * A `beforeEach` that makes it nine in the morning, for stories that say the
+ * time of day, wherever they run: Home greets the person by it.
+ */
+export function inTheMorning(): () => void {
+  const hours = spyOn(Date.prototype, "getHours").mockReturnValue(9);
+  return () => hours.mockRestore();
 }

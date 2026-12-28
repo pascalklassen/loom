@@ -163,8 +163,8 @@ function ComposerBox({
           />
           <MessageBoxBar>
             {context && <AttachFiles composerKey={composerKey} />}
-            {children}
-            <span className="flex-1" />
+            {/* On a phone they take a second line rather than lose their words. */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
             {stop && (
               <Button
                 type="button"
@@ -427,12 +427,19 @@ function useAgentWay(composerKey: string, start: AgentWay = defaultAgentWay) {
 /** Starts a Chat in a Project, then opens it. */
 export function NewChatComposer({
   projectId,
+  composerKey = newChatComposerKey(projectId),
+  placeholder = "What should Claude work on?",
   autoFocus,
+  children,
 }: {
   projectId: string;
+  /** What keeps its words; each Project has its own unless this says otherwise. */
+  composerKey?: string;
+  placeholder?: string;
   autoFocus?: boolean;
+  /** In the bar, before how the agent works: Home's picker of the Project. */
+  children?: ReactNode;
 }) {
-  const composerKey = newChatComposerKey(projectId);
   const { choice, onChange } = useAgentWay(composerKey);
   const clearComposer = useComposerStore((state) => state.clearComposer);
   const navigate = useNavigate();
@@ -441,9 +448,12 @@ export function NewChatComposer({
     ...orpc.session.create.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The chat's page finds its Session in the list, which the server's delta may not have reached yet.
+      // The chat's page finds its Session in the list, which the server's delta may not have
+      // reached yet. One that is there is newer than this answer: its turn may have ended.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
-        sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
+        sessions && !sessions.some(({ id }) => id === session.id)
+          ? applyListDelta(sessions, { type: "upsert", item: session })
+          : sessions,
       );
       void navigate(chatLink(session));
     },
@@ -453,7 +463,7 @@ export function NewChatComposer({
     <ComposerBox
       composerKey={composerKey}
       label="Start a Chat"
-      placeholder="What should Claude work on?"
+      placeholder={placeholder}
       sending={create.isPending}
       autoFocus={autoFocus}
       context
@@ -466,6 +476,7 @@ export function NewChatComposer({
         })
       }
     >
+      {children}
       <AgentChoice choice={choice} onChange={onChange} />
     </ComposerBox>
   );
@@ -499,9 +510,12 @@ export function NewWorkspaceChatComposer({
     ...orpc.workspace.startSession.mutationOptions(),
     onSuccess: (session) => {
       clearComposer(composerKey);
-      // The chat's page finds its Session in the list, which the server's delta may not have reached yet.
+      // The chat's page finds its Session in the list, which the server's delta may not have
+      // reached yet. One that is there is newer than this answer: its turn may have ended.
       queryClient.setQueryData<Session[]>(sessionsQuery.queryKey, (sessions) =>
-        sessions ? applyListDelta(sessions, { type: "upsert", item: session }) : sessions,
+        sessions && !sessions.some(({ id }) => id === session.id)
+          ? applyListDelta(sessions, { type: "upsert", item: session })
+          : sessions,
       );
       // The Workspace's page shows its current chat, which this one is now.
       void navigate(workspaceLink({ projectId: session.projectId, id: workspaceId }));

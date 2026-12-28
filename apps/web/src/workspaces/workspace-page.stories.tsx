@@ -1,5 +1,5 @@
 import type { Project, Workspace } from "@loom/contract";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { UserEventObject } from "storybook/test";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
@@ -52,10 +52,15 @@ const done = (more: () => Partial<Workspace> = () => ({}), printed?: { check?: s
 /** The page under a top bar's end, which holds its "…". */
 function Page({ children }: { children: ReactNode }) {
   const [end, setEnd] = useState<HTMLElement | null>(null);
+  const [corner, setCorner] = useState<HTMLElement | null>(null);
+  const ends = useMemo(() => ({ end, corner }), [end, corner]);
   return (
-    <TopBarEndContext value={end}>
+    <TopBarEndContext value={ends}>
       <div className="flex h-svh flex-col">
-        <header ref={setEnd} className="flex min-h-11.5 items-center justify-end gap-1 px-2" />
+        <header className="flex min-h-11.5 items-center justify-end gap-1 px-2">
+          <div ref={setEnd} className="flex items-center gap-1" />
+          <div ref={setCorner} className="flex items-center gap-1" />
+        </header>
         <main className="min-h-0 flex-1">{children}</main>
       </div>
     </TopBarEndContext>

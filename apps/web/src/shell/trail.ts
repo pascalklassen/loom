@@ -15,9 +15,11 @@ import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import {
   chatLink,
   codeLink,
+  homeLink,
   inboxLink,
   newChatLink,
   projectLink,
+  projectSettingsLink,
   settingsLink,
   workspaceLink,
   type Checkout,
@@ -28,11 +30,13 @@ import {
  * in the sidebar, when it has one.
  */
 export const step = {
+  home: "home",
   inbox: "inbox",
   settings: "settings",
   /** An address that names no place. */
   nowhere: "nowhere",
   project: (id: string) => `project:${id}`,
+  projectSettings: (id: string) => `project-settings:${id}`,
   workspace: (id: string) => `workspace:${id}`,
   chat: (id: string) => `chat:${id}`,
   /** `new-chat` and `code` belong to a checkout: a Workspace's id, or a Project's. */
@@ -56,10 +60,14 @@ const inWorkspace = ({ projectId, workspaceId }: Params) => [
 
 /** Each address's trail, the outermost first; null for one that only leads elsewhere. */
 const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) | null } = {
-  "/": () => [],
+  "/": () => [step.home],
   "/inbox": () => [step.inbox],
   "/settings": () => [step.settings],
   "/projects/$projectId": inProject,
+  "/projects/$projectId/settings": ({ projectId }) => [
+    step.project(projectId),
+    step.projectSettings(projectId),
+  ],
   "/projects/$projectId/code": ({ projectId }) => [
     step.project(projectId),
     step.code({ projectId }),
@@ -103,7 +111,7 @@ function trailOf(matches: readonly Pick<AnyRouteMatch, "routeId" | "fullPath" | 
   return trails[path as keyof typeof trails]?.(last.params as Params) ?? [];
 }
 
-/** The steps down to where the person is, the outermost first; none at the start. */
+/** The steps down to where the person is, the outermost first. */
 export function useTrail(): readonly string[] {
   // A string, so moving within one page changes nothing.
   const joined = useMatches({ select: (matches) => trailOf(matches).join(" ") });
@@ -120,14 +128,16 @@ export interface Step {
 /** What a page that names nothing, or something that has gone, is called. */
 export const nothingHere = "Nothing here";
 
-interface Known {
+/** What Loom holds, as far as the page has heard. */
+export interface Known {
   projects: readonly Project[];
   workspaces: readonly Workspace[];
   sessions: readonly Session[];
 }
 
 /** A step's name and address; undefined while it isn't known, or is gone. */
-function stepOf(key: string, known: Known): Required<Omit<Step, "key">> | undefined {
+export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> | undefined {
+  if (key === step.home) return { title: "Home", link: homeLink };
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
   if (key === step.settings) return { title: "Settings", link: settingsLink };
   const kind = key.slice(0, key.indexOf(":"));
@@ -140,6 +150,8 @@ function stepOf(key: string, known: Known): Required<Omit<Step, "key">> | undefi
   switch (kind) {
     case "project":
       return project && { title: project.name, link: projectLink(id) };
+    case "project-settings":
+      return project && { title: "Project settings", link: projectSettingsLink(id) };
     case "workspace":
       return workspace && { title: workspace.title, link: workspaceLink(workspace) };
     case "chat": {
@@ -154,9 +166,18 @@ function stepOf(key: string, known: Known): Required<Omit<Step, "key">> | undefi
   return undefined;
 }
 
+export function useKnown(): Known {
+  return {
+    projects: useQuery(projectsQuery).data ?? [],
+    workspaces: useQuery(workspacesQuery).data ?? [],
+    sessions: useQuery(sessionsQuery).data ?? [],
+  };
+}
+
 /** What the place itself is called while its own name isn't known. */
 const placeWords: Record<string, string> = {
   project: "Project",
+  "project-settings": "Project settings",
   workspace: "Workspace",
   chat: "Chat",
   "new-chat": "New chat",
@@ -170,17 +191,13 @@ const placeWords: Record<string, string> = {
  */
 export function useSteps(): Step[] {
   const trail = useTrail();
+  const known = useKnown();
   const gone = useMatches({
     select: (matches) =>
       // The router marks an address no route matches with `_notFound` alone.
       // oxlint-disable-next-line no-underscore-dangle
       matches.some((match) => match.status === "notFound" || match._notFound),
   });
-  const known: Known = {
-    projects: useQuery(projectsQuery).data ?? [],
-    workspaces: useQuery(workspacesQuery).data ?? [],
-    sessions: useQuery(sessionsQuery).data ?? [],
-  };
   return trail.flatMap((key, index): Step[] => {
     if (index < trail.length - 1) {
       const found = stepOf(key, known);

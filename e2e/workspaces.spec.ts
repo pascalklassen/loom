@@ -129,7 +129,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   await window.keyboard.press("Home");
   await window.keyboard.press("Shift+End");
 
-  // The grip at the selection's end opens the chat, with its lines as a chip on the composer.
+  // The grip at the selection's end opens the chat beside the code, with its lines as a chip on the composer.
   const grip = editor.locator("[data-selection-grip]");
   await expect(grip).toHaveAttribute("aria-label", "Add line 1 to the agent context");
   await grip.click();
@@ -140,8 +140,10 @@ test("a selection sent as context reaches the agent's next turn, and the next di
 
   // The agent's next turn got the lines as a mention before the words, and acts on them.
   await expect(transcript(window)).toContainText("@notes.txt#L1");
-  await allowWrite(window, "notes.txt");
+  await openWaiting(window, "Approval").getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(composer.getByRole("button", { name: "Stop" })).toHaveCount(0);
 
+  // The changes come back in the chat's place.
   await openCode(window, "Changes");
   await window.getByRole("button", { name: /^notes\.txt untracked/ }).click();
   const diff = window.locator('[data-code-surface="review-diff"]');

@@ -116,15 +116,17 @@ test("a phone answers a Waiting point from the Inbox, and goes around by the dra
     await expect(tab).toHaveURL((url) => url.searchParams.get("tab") === "file:notes.txt");
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
-    // Nothing is dragged: the file's menu opens the chat, with the file on its composer.
+    // Nothing is dragged: the file's menu opens the chat over the file, with the file on its composer.
+    const chatOver = tab.getByRole("complementary", { name: "Chat" });
     await tab.getByRole("button", { name: "File menu" }).tap();
     await tab.getByRole("menuitem", { name: "Add to agent context" }).tap();
     await expect(tab.getByRole("list", { name: "Context" })).toContainText("notes.txt");
-    await expect(tab.getByTestId("chat-state")).toBeVisible();
+    await expect(chatOver.getByRole("heading", { name: "hang on" })).toBeVisible();
     expect(await pageWidth(tab)).toBeLessThanOrEqual(360);
 
     // Back from the chat is the file, and back from the file the list.
     await topBar(tab).getByRole("button", { name: "Back" }).tap();
+    await expect(chatOver).toHaveCount(0);
     await expect(tab).toHaveURL((url) => url.searchParams.get("tab") === "file:notes.txt");
     await topBar(tab).getByRole("button", { name: "Back" }).tap();
     await expect(files).toHaveAttribute("aria-pressed", "true");

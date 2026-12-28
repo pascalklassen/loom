@@ -11,22 +11,26 @@ import {
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
 import type { Editor } from "@tiptap/react";
-import { Check, Copy, MoveDown, MoveUp, Trash2, Type } from "lucide-react";
+import { Check, Copy, Minus, MoveDown, MoveUp, Plus, Trash2, Type } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { act, grippedIn } from "./block-editing.ts";
 import { turnsInto } from "./block-kinds.ts";
-import { canMove, duplicate, held, isSolid, kindsIn, moveBy, remove, turnInto } from "./blocks.ts";
+import { canMove, duplicate, hasLines, held, kindsIn, moveBy, remove, turnInto } from "./blocks.ts";
+import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
 
 export function BlockMenuItems({ editor }: { editor: Editor }) {
   const { state, view } = editor;
   const blocks = held(state, grippedIn(state)?.at);
   if (!blocks) return null;
   const platform = detectPlatform();
-  const withText = kindsIn(state.doc, blocks).filter(({ block }) => !isSolid(block));
+  const first = state.doc.nodeAt(blocks.from)!;
+  const isTable = first.type.name === "table" && first.nodeSize === blocks.to - blocks.from;
+  const withText = kindsIn(state.doc, blocks).filter(({ block }) => hasLines(block));
   return (
     <>
+      {isTable && <TableItems editor={editor} table={blocks.from} />}
       {withText.length > 0 && (
         <>
           <DropdownMenuSub>
@@ -78,6 +82,33 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
         <Trash2 />
         Delete
       </DropdownMenuItem>
+    </>
+  );
+}
+
+const tableItems: { change: TableChange; name: string; sign: ReactNode }[] = [
+  { change: "add-row", name: "Add a row below", sign: <Plus /> },
+  { change: "add-column", name: "Add a column after", sign: <Plus /> },
+  { change: "remove-row", name: "Remove this row", sign: <Minus /> },
+  { change: "remove-column", name: "Remove this column", sign: <Minus /> },
+];
+
+/** They are about the cell the caret is in, which is marked while the menu is open. */
+function TableItems({ editor: { state, view }, table }: { editor: Editor; table: number }) {
+  const cell = cellIn(state, table);
+  return (
+    <>
+      {tableItems.map(({ change, name, sign }) => (
+        <DropdownMenuItem
+          key={change}
+          disabled={cell === null}
+          onSelect={() => act(view, (tr) => changeTable(tr, table, cell!, change))}
+        >
+          {sign}
+          {cell === null ? <Withheld why="Click into a cell first.">{name}</Withheld> : name}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
     </>
   );
 }

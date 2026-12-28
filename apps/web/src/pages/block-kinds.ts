@@ -2,15 +2,18 @@
 // "Turn into" those that are made from lines. This is the one place that names
 // them. A new kind (its node is in `pageBlocks` in @loom/pages) is one more entry.
 
-import type { Node, Schema } from "@tiptap/pm/model";
+import type { Node, NodeType, Schema } from "@tiptap/pm/model";
 import {
+  Code,
   Heading1,
   Heading2,
   Heading3,
+  Lightbulb,
   List,
   ListChecks,
   ListOrdered,
   Minus,
+  Table,
   TextQuote,
   Type,
   type LucideIcon,
@@ -61,19 +64,36 @@ const listOf = (type: string, item: string): Pick<LineKind, "is" | "make"> => ({
   ],
 });
 
-/** Lines one after the other are one quote; what was in one comes after it. */
-const quoted: Make = (lines, { nodes }) => {
-  const made: Node[] = [];
-  let open: Line[] = [];
-  for (const [index, line] of lines.entries()) {
-    open.push(line);
-    if (line.inside.length === 0 && index < lines.length - 1) continue;
-    const words = open.map((each) => nodes["paragraph"]!.create(null, each.words));
-    made.push(nodes["blockquote"]!.create(null, words), ...line.inside);
-    open = [];
-  }
-  return made;
-};
+type Nodes = Record<string, NodeType>;
+
+/** Lines one after the other are one block; what was in one of them comes after it. */
+const gathered =
+  (blockOf: (lines: readonly Line[], nodes: Nodes, schema: Schema) => Node): Make =>
+  (lines, schema) => {
+    const made: Node[] = [];
+    let open: Line[] = [];
+    for (const [index, line] of lines.entries()) {
+      open.push(line);
+      if (line.inside.length === 0 && index < lines.length - 1) continue;
+      made.push(blockOf(open, schema.nodes, schema), ...line.inside);
+      open = [];
+    }
+    return made;
+  };
+
+const paragraphsIn = (type: string): Make =>
+  gathered((lines, nodes) =>
+    nodes[type]!.create(
+      null,
+      lines.map(({ words }) => nodes["paragraph"]!.create(null, words)),
+    ),
+  );
+
+/** Code has letters alone, so a link in the words goes. */
+const coded = gathered((lines, nodes, schema) => {
+  const text = lines.map(({ words }) => words.textBetween(0, words.size)).join("\n");
+  return nodes["codeBlock"]!.create(null, text ? schema.text(text) : null);
+});
 
 const lineKinds: readonly LineKind[] = [
   {
@@ -114,11 +134,35 @@ const lineKinds: readonly LineKind[] = [
     sign: TextQuote,
     words: "",
     is: ({ type }) => type.name === "blockquote",
-    make: quoted,
+    make: paragraphsIn("blockquote"),
+  },
+  {
+    id: "callout",
+    name: "Callout",
+    sign: Lightbulb,
+    words: "note box",
+    is: ({ type }) => type.name === "callout",
+    make: paragraphsIn("callout"),
+  },
+  {
+    id: "code",
+    name: "Code",
+    sign: Code,
+    words: "",
+    is: ({ type }) => type.name === "codeBlock",
+    make: coded,
   },
 ];
 
+/** Two columns under a row of headings, and room for two lines. */
+function newTable({ nodes }: Schema): Node {
+  const row = (cell: string) =>
+    nodes["tableRow"]!.create(null, [nodes[cell]!.createAndFill()!, nodes[cell]!.createAndFill()!]);
+  return nodes["table"]!.create(null, [row("tableHeader"), row("tableCell"), row("tableCell")]);
+}
+
 const ownKinds: readonly OwnKind[] = [
+  { id: "table", name: "Table", sign: Table, words: "rows columns", put: newTable },
   {
     id: "divider",
     name: "Divider",

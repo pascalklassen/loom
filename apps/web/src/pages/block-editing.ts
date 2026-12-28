@@ -13,6 +13,7 @@ import {
   type EditorState,
   type Transaction,
 } from "@tiptap/pm/state";
+import { cellAround } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { kindsFor, type BlockKind } from "./block-kinds.ts";
 import {
@@ -29,6 +30,7 @@ import {
   turnInto,
   unmark,
 } from "./blocks.ts";
+import { cellIn } from "./table-editing.ts";
 
 /** The list of blocks is open. */
 export interface Adding {
@@ -92,6 +94,8 @@ function nextAdding(tr: Transaction, before: Adding | null): Adding | null {
   if (!(selection instanceof TextSelection) || !selection.empty || $from.parent.type.spec.code) {
     return null;
   }
+  // A cell has lines alone, and the table around it isn't what "/" would change.
+  if (cellAround($from)) return null;
   const to = $from.pos;
   if (!before) {
     return slashTyped(tr, to) ? { from: to - 1, to, slash: true, words: "", at: 0 } : null;
@@ -203,12 +207,9 @@ const isOne = ({ from, to, $from }: MarkedBlocks): boolean => {
   return nodeAfter!.nodeSize === to - from && !isSolid(nodeAfter!);
 };
 
-const isOnSolid = (state: EditorState): boolean =>
-  state.selection instanceof NodeSelection && isSolid(state.selection.node);
-
-/** Whether typing has nothing to go into. */
-const isHeld = (state: EditorState): boolean =>
-  state.selection instanceof MarkedBlocks || isOnSolid(state);
+/** Whether typing has nothing to go into: a block is held whole, such as a divider the caret stopped on. */
+const isHeld = ({ selection }: EditorState): boolean =>
+  selection instanceof MarkedBlocks || selection instanceof NodeSelection;
 
 function move(view: EditorView, by: -1 | 1): void {
   const { tr } = view.state;
@@ -276,6 +277,12 @@ function marks(state: EditorState): DecorationSet | null {
   state.doc.nodesBetween(blocks.from, blocks.to, (node, pos) => {
     if (pos < blocks.from) return true;
     drawn.push(Decoration.node(pos, pos + node.nodeSize, { "data-marked": "" }));
+    // A table's menu is about one cell too.
+    const cell = gripped?.by === "menu" ? cellIn(state, pos) : null;
+    if (cell !== null) {
+      const end = cell + state.doc.nodeAt(cell)!.nodeSize;
+      drawn.push(Decoration.node(cell, end, { "data-marked": "" }));
+    }
     return false;
   });
   return DecorationSet.create(state.doc, drawn);

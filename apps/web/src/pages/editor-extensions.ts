@@ -3,11 +3,22 @@
 // person write. A block with a view of its own is replaced in `drawn`, by its name.
 
 import { pageBlocks, pageCollab } from "@loom/pages";
-import { Extension, type AnyExtension, type Extensions, type Node } from "@tiptap/core";
+import {
+  Extension,
+  type AnyExtension,
+  type Extensions,
+  type Node,
+  type NodeViewRenderer,
+} from "@tiptap/core";
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
+import { ReactNodeViewRenderer } from "@tiptap/react";
 import { arrivedTint } from "./arrived-tint.ts";
 import { BlockEditing } from "./block-editing.ts";
+import { CalloutView } from "./callout-view.tsx";
+import { CodeEditing } from "./code-editing.ts";
+import { CodeView } from "./code-view.tsx";
+import { TableEditing, tableView } from "./table-editing.ts";
 
 /**
  * A checklist's item without Tiptap's hidden copy of its text beside the box.
@@ -28,9 +39,18 @@ const withoutHiddenText = (item: AnyExtension): AnyExtension =>
     },
   });
 
+/** Draws a block with a view of its own. */
+const viewed =
+  (view: NodeViewRenderer) =>
+  (block: AnyExtension): AnyExtension =>
+    (block as Node).extend({ addNodeView: () => view });
+
 /** By the name of the block. */
 const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   taskItem: withoutHiddenText,
+  callout: viewed(ReactNodeViewRenderer(CalloutView, { className: "callout" })),
+  codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
+  table: viewed(tableView),
 };
 
 /** For a copy of the Page at `version` that the server knows as `client`. */
@@ -41,6 +61,8 @@ export function editorExtensions(version: number, client: string): Extensions {
     UndoRedo,
     ListKeymap,
     BlockEditing,
+    CodeEditing,
+    TableEditing,
     Placeholder.configure({
       placeholder: ({ editor }) => (editor.isEmpty ? "Write something, or type / for more" : ""),
     }),

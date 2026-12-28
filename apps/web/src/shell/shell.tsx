@@ -16,6 +16,7 @@ import { useRemoveProject } from "../projects/remove-project-store.ts";
 import { CommandPalette } from "../palette/command-palette.tsx";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
+import { FootContext } from "./foot.tsx";
 import { NewDialogs } from "./new-dialogs.tsx";
 import { useNew } from "./new-store.ts";
 import { useRememberThings } from "./recent-things.ts";
@@ -30,6 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const drawer = useSidebar((state) => state.drawer);
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const [corner, setCorner] = useState<HTMLElement | null>(null);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   const ends = useMemo(() => ({ end, corner }), [end, corner]);
   useRememberThings();
   useDrawerMakesWay();
@@ -58,8 +60,11 @@ export function Shell({ children }: { children: ReactNode }) {
         />
         <SomethingMissing />
         <TopBarEndContext value={ends}>
-          <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+          <FootContext value={foot}>
+            <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+          </FootContext>
         </TopBarEndContext>
+        <div ref={setFoot} className="flex shrink-0 flex-col empty:hidden" />
       </div>
       <WaitingAnnouncement />
       <CommandPalette />

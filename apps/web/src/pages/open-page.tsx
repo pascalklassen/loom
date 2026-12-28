@@ -21,6 +21,7 @@ import { OldVersion } from "./old-version.tsx";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
+import { FindInPage } from "./page-find.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
@@ -53,21 +54,20 @@ function WithHistory({ page, history }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
   const version = typeof history === "number" ? history : undefined;
   return (
-    <>
+    <WithSide
+      over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
+      // On a phone the list is a step of its own, before the Version.
+      side={
+        history !== undefined && (wide || !version) && <PageHistory page={page} chosen={version} />
+      }
+    >
       <TopBarEnd corner>
         <PageMenu page={page} historyShows={history !== undefined} />
       </TopBarEnd>
-      <WithSide
-        over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
-        // On a phone the list is a step of its own, before the Version.
-        side={
-          history !== undefined &&
-          (wide || !version) && <PageHistory page={page} chosen={version} />
-        }
-      >
+      <FindInPage pageId={page.id}>
         <Writing page={page} />
-      </WithSide>
-    </>
+      </FindInPage>
+    </WithSide>
   );
 }
 

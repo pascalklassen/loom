@@ -5,8 +5,7 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { inTheMorning } from "../../.storybook/clock.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import preview from "../../.storybook/preview.tsx";
-import { garden, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
-import { sampleProjects } from "../../.storybook/story-data.ts";
+import { gardenFirst, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { settingsQuery } from "../settings/settings-query.ts";
@@ -44,7 +43,7 @@ const pages: Page[] = [beds, fence, beans, peas, path, tools, plants, palette];
 
 const seedPages = (queryClient: QueryClient) => {
   const undo = seedSidebar(queryClient);
-  queryClient.setQueryData(projectsQuery.queryKey, [garden, ...sampleProjects]);
+  queryClient.setQueryData(projectsQuery.queryKey, gardenFirst);
   queryClient.setQueryData(pagesQuery.queryKey, pages);
   return undo;
 };

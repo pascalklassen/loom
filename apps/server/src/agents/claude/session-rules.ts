@@ -66,6 +66,14 @@ export class SessionRules {
     return this.#commands.has(commandKey(toolName, input));
   }
 
+  /**
+   * Whether the person allowed the whole tool. Claude Code goes on asking where a
+   * rule in their settings says to ask, which wins over one that allows.
+   */
+  allowsTool(toolName: string): boolean {
+    return this.#allowed.has(toolName);
+  }
+
   deny(toolName: string): void {
     this.#deniedTools.add(toolName);
   }
@@ -79,11 +87,15 @@ export class SessionRules {
     this.#mode = undefined;
   }
 
-  /** These rules as settings hold them, with `offLimits` closed. */
-  permissions(offLimits: readonly OffLimits[]): NonNullable<Settings["permissions"]> {
+  /** These rules as settings hold them, with `offLimits` closed and `loomTools` allowed. */
+  permissions(
+    offLimits: readonly OffLimits[],
+    loomTools: readonly string[],
+  ): NonNullable<Settings["permissions"]> {
     const deny = denyRules(offLimits);
+    const allow = [...loomTools, ...this.#allowed];
     return {
-      ...(this.#allowed.size > 0 ? { allow: [...this.#allowed] } : {}),
+      ...(allow.length > 0 ? { allow } : {}),
       ...(deny.length > 0 ? { deny } : {}),
       ...(this.#folders.size > 0 ? { additionalDirectories: [...this.#folders] } : {}),
     };
@@ -91,17 +103,18 @@ export class SessionRules {
 
   /**
    * The options that start Claude Code with these rules, in a Session whose
-   * own mode is `mode`, and `offLimits` closed to it. They go in `settings`, not `allowedTools`: that joins
+   * own mode is `mode`, `offLimits` closed to it and `loomTools` allowed. They go in `settings`, not `allowedTools`: that joins
    * its rules with commas, so a rule for `echo "),Bash"` would allow every
    * command.
    */
   startOptions(
     mode: PermissionMode | undefined,
-    offLimits: readonly OffLimits[] = [],
+    offLimits: readonly OffLimits[],
+    loomTools: readonly string[],
   ): Pick<Options, "permissionMode" | "settings"> {
     // An allowed mode widens asking. It never replaces a mode that asks less.
     const permissionMode = mode === undefined || mode === "default" ? (this.#mode ?? mode) : mode;
-    const permissions = this.permissions(offLimits);
+    const permissions = this.permissions(offLimits, loomTools);
     return {
       ...(permissionMode ? { permissionMode } : {}),
       ...(Object.keys(permissions).length > 0 ? { settings: { permissions } } : {}),

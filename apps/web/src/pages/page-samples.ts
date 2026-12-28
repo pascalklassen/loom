@@ -74,6 +74,42 @@ export const checklist = (...items: [string, boolean, ...Block[]][]): Block => (
     content: [line(words), ...inside],
   })),
 });
+export const bullets = (...items: [string, ...Block[]][]): Block => list("bulletList", ...items);
+export const numbers = (...items: [string, ...Block[]][]): Block => list("orderedList", ...items);
+export const quote = (...lines: string[]): Block => ({
+  type: "blockquote",
+  content: lines.map(line),
+});
+export const callout = (icon: string, ...lines: string[]): Block => ({
+  type: "callout",
+  attrs: { icon },
+  content: lines.map(line),
+});
+export const code = (language: string | null, ...lines: string[]): Block => ({
+  type: "codeBlock",
+  attrs: { language },
+  ...text(lines.join("\n")),
+});
+/** Rows of words, the first one the headings. */
+export const table = (...rows: string[][]): Block => ({
+  type: "table",
+  content: rows.map((cells, index) => ({
+    type: "tableRow",
+    content: cells.map((words) => ({
+      type: index === 0 ? "tableHeader" : "tableCell",
+      content: [line(words)],
+    })),
+  })),
+});
+/** A line whose last words lead to a website. */
+export const linked = (before: string, words: string, href: string): Block => ({
+  type: "paragraph",
+  content: [
+    { type: "text", text: before },
+    { type: "text", text: words, marks: [{ type: "link", attrs: { href } }] },
+  ],
+});
+export const divider: Block = { type: "horizontalRule" };
 export const docOf = (...content: Block[]): PageDoc => ({ type: "doc", content });
 
 /** Every kind of block so far. */
@@ -98,6 +134,29 @@ export const everyBlock = docOf(
     ["Write with two windows open", false, checklist(["Both in the same paragraph", false])],
     ["Pull the plug, and see what is left", false],
   ),
+  quote(
+    "The palest ink is better than the best memory.",
+    "Said of notebooks, and long enough here to run on to a second line of the column it stands in.",
+  ),
+  callout(
+    "💡",
+    "Keep the first line short.",
+    "A callout can have more than one, and this second one runs on for long enough to show how it lines up under the first.",
+  ),
+  code(
+    "typescript",
+    "/** The words of a Page, a line for each block. */",
+    "export function wordsOf(page: Page): string {",
+    '  return page.blocks.map(({ text }) => text).join("\\n");',
+    "}",
+  ),
+  table(
+    ["Kind", "Made by"],
+    ["Callout", "/callout"],
+    ["Code", "Three backticks and a space, or /code"],
+  ),
+  linked("Where all of this was decided: ", "the ticket", "https://github.com/pascalklassen/loom"),
+  divider,
   line("Everything is kept as it is typed."),
 );
 

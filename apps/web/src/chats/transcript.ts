@@ -9,6 +9,7 @@ import type {
   AnsweringClient,
   Session,
   ToolEdit,
+  ToolPage,
   TranscriptEntry,
   TurnVerdict,
   WaitingAnswer,
@@ -34,7 +35,12 @@ export type TranscriptRow =
       /** Set on a subagent's calls. */
       parentId?: string;
       /** Undefined while the tool runs. */
-      result?: { isError: boolean; output: string };
+      result?: {
+        isError: boolean;
+        output: string;
+        /** What a tool of Loom's own found or read. */
+        pages?: ToolPage[];
+      };
       /** It waits for the person to allow it. */
       asks?: true;
       /** Its turn ended before it did. */
@@ -132,7 +138,11 @@ export function applyEntry(state: TranscriptState, entry: TranscriptEntry): Entr
       return put({
         ...row,
         ...(event.edits ? { edits: event.edits } : {}),
-        result: { isError: event.isError, output: event.output },
+        result: {
+          isError: event.isError,
+          output: event.output,
+          ...(event.pages ? { pages: event.pages } : {}),
+        },
       });
     }
     case "waiting":

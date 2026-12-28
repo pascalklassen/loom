@@ -2,7 +2,8 @@
 
 import { maxPageTitle } from "@loom/contract";
 import { Textarea } from "@loom/ui/components/textarea";
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { use, useLayoutEffect, useRef, type RefObject } from "react";
+import { FindingInPage, titleCopy } from "./page-find.tsx";
 import { movedCaret } from "./title-caret.ts";
 
 export function PageTitle({
@@ -19,6 +20,8 @@ export function PageTitle({
   /** The person goes on into the text. */
   onLeave: () => void;
 }) {
+  // A field can't carry the marks of what is found, so a copy over it does.
+  const finding = use(FindingInPage);
   // As the field last showed it, and where the caret was then: a title from
   // elsewhere would leave the caret at its end.
   const last = useRef({ title, from: 0, to: 0 });
@@ -39,7 +42,7 @@ export function PageTitle({
     remember();
   });
   return (
-    <h1>
+    <h1 className="grid grid-cols-1 *:col-start-1 *:row-start-1">
       <Textarea
         ref={field}
         variant="title"
@@ -77,6 +80,15 @@ export function PageTitle({
           }
         }}
       />
+      {finding && (
+        <div
+          {...titleCopy}
+          aria-hidden
+          className="pointer-events-none text-page-title wrap-break-word whitespace-pre-wrap text-strong"
+        >
+          {title}
+        </div>
+      )}
     </h1>
   );
 }

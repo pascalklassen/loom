@@ -60,6 +60,25 @@ export class Search {
     };
   }
 
+  /**
+   * Those of a few Pages that hold every word, the best match first, as `find`
+   * has them. For one found by its text, `passage` says the words around it.
+   */
+  findPages(typed: string, among: readonly Page[]): { page: Page; passage: () => string | null }[] {
+    const words = searchWords(typed);
+    const byId = new Map(among.map((page) => [page.id, page]));
+    const things = thingsToFind({
+      projects: this.#has.projects(),
+      workspaces: this.#has.workspaces(),
+      sessions: [],
+      pages: among,
+    }).filter(({ kind }) => kind === "page");
+    return findThings(things, words, this.#index, { projectId: null, recent: [] }).map((each) => ({
+      page: byId.get(each.thing.id)!,
+      passage: () => this.#shown(each, words).passage,
+    }));
+  }
+
   /** Indexes what the index hasn't seen yet; see `SearchIndex.catchUp`. */
   catchUp(): Promise<void> {
     return this.#index.catchUp();

@@ -15,6 +15,11 @@ declare global {
 
 type Viewports = Record<string, { styles?: { width: string; height: string } } | undefined>;
 
+/** A story's `viewport` parameter: its phone has the keyboard up, which leaves a page this much. */
+export const keyboardUp = {
+  options: { phone: { name: "Phone", styles: { width: "360px", height: "430px" } } },
+};
+
 /** Whether a story with these globals is a touch screen's. */
 export function onTouchScreen(globals: { viewport?: { value?: string } } | undefined): boolean {
   const viewport = globals?.viewport?.value;

@@ -12,17 +12,28 @@ import { emojiNamed } from "./emoji.ts";
 export function EmojiPanel({
   onPick,
   onRemove,
+  onClosed,
 }: {
   onPick: (sign: string) => void;
   /** Left out while there is nothing to remove. */
   onRemove?: (() => void) | undefined;
+  /** Takes the focus once it closes. Left out, the button that opened it has it again. */
+  onClosed?: () => void;
 }) {
   const [typed, setTyped] = useState("");
   const field = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const found = emojiNamed(typed);
   return (
-    <PopoverContent aria-label="Pick an icon" className="w-82">
+    <PopoverContent
+      aria-label="Pick an icon"
+      className="w-82"
+      onCloseAutoFocus={(event) => {
+        if (!onClosed) return;
+        event.preventDefault();
+        onClosed();
+      }}
+    >
       <div className="flex items-center gap-1.5">
         <InputGroup>
           <InputGroupAddon>

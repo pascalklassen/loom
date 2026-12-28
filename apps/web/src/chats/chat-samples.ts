@@ -2,12 +2,16 @@
 // of row, served by a transcript store that needs no server.
 
 import type {
+  LoomToolName,
   Session,
   SessionDelta,
   SessionSnapshot,
+  ToolPage,
   TranscriptEntry,
   TranscriptEvent,
 } from "@loom/contract";
+import { loomToolId } from "@loom/contract";
+import { pageIds } from "../pages/page-samples.ts";
 import { createTranscriptStore, type TranscriptStore } from "./transcript-store.ts";
 
 const base = {
@@ -351,6 +355,20 @@ const ran = (id: string, command: string, output: string, isError = false): Tran
   { type: "tool-result", toolCallId: id, isError, output },
 ];
 
+/** A call of a tool of Loom's own, with the Pages it found or read. */
+const usedLoom = (
+  id: string,
+  tool: LoomToolName,
+  input: Record<string, unknown>,
+  pages: ToolPage[],
+): TranscriptEvent[] => [
+  { type: "tool-call", toolCallId: id, name: loomToolId(tool), input },
+  { type: "tool-result", toolCallId: id, isError: false, output: "For Claude alone.", pages },
+];
+
+const landing = { id: pageIds.plan, title: "Landing" };
+const quayWall = { id: pageIds.long, title: "The quay wall" };
+
 const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
   {
     type: "tool-call",
@@ -538,6 +556,84 @@ The file I started from is apps/server/src/a-very-long-folder-name/and-another-o
     said("l1", longAnswer),
     { type: "turn-ended", verdict: "success" },
   ]),
+  readingPages: sampleChat(
+    "c0000000-0000-4000-8000-000000000009",
+    "When do the boats come in?",
+    [
+      ...asked("When do the boats come in? I wrote it down somewhere."),
+      ...usedLoom("n-f1", "find", { words: "boats quay" }, [landing, quayWall]),
+      ...usedLoom("n-r1", "read", { page: landing.id }, [landing]),
+      {
+        type: "tool-call",
+        toolCallId: "n-r2",
+        name: loomToolId("read"),
+        input: { page: quayWall.id, part: 2 },
+      },
+    ],
+    working,
+  ),
+  linkedPages: sampleChat("c0000000-0000-4000-8000-000000000010", "When do the boats come in?", [
+    ...asked("When do the boats come in? I wrote it down somewhere."),
+    ...usedLoom("n-f2", "find", { words: "boats quay" }, [landing, quayWall]),
+    ...usedLoom("n-r3", "read", { page: landing.id }, [landing]),
+    said(
+      "n1",
+      `At high water, says [Landing](/pages/${landing.id}). [The quay wall](/pages/${quayWall.id}) has the depths, and the [tide tables](https://example.com/tides) have the hours.`,
+    ),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  foundNothing: sampleChat("c0000000-0000-4000-8000-000000000011", "What did we pay for rope?", [
+    ...asked("What did we pay for rope?"),
+    ...usedLoom("n-f3", "find", { words: "rope price" }, []),
+    said("n2", "None of your Pages says what the rope cost."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  pageNotRead: sampleChat("c0000000-0000-4000-8000-000000000012", "Read the harbour rules", [
+    ...asked("Read the harbour rules."),
+    {
+      type: "tool-call",
+      toolCallId: "n-r4",
+      name: loomToolId("read"),
+      input: { page: "9a000000-0000-4000-8000-0000000000ff" },
+    },
+    {
+      type: "tool-result",
+      toolCallId: "n-r4",
+      isError: true,
+      output: "There is no such Page in this Project.",
+    },
+    said("n3", "I can't find that Page. Is it in another Project?"),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  askedToRead: sampleChat(
+    "c0000000-0000-4000-8000-000000000013",
+    "Read Landing",
+    [
+      ...asked("Read Landing."),
+      {
+        type: "tool-call",
+        toolCallId: "n-r5",
+        name: loomToolId("read"),
+        input: { page: landing.id },
+      },
+      {
+        type: "waiting",
+        waitingPoint: {
+          kind: "approval",
+          id: "n-w1",
+          toolCallId: "n-r5",
+          toolName: loomToolId("read"),
+          title: loomToolId("read"),
+          input: { page: landing.id },
+          options: [
+            { id: "allow", label: "Allow", intent: "allow_once" },
+            { id: "deny", label: "Deny", intent: "reject_once" },
+          ],
+        },
+      },
+    ],
+    needsYou,
+  ),
 };
 
 /** A Workspace's chat that has changed two files and is done: what is left is to land. */
@@ -554,6 +650,25 @@ export const sampleStoppedChat = sampleChat(
   "Make the chat view fit a phone",
   [...workingEntries.map((entry) => entry.event), { type: "turn-ended", verdict: "cancelled" }],
   { workspaceId: sampleWorkspaceId, lastTurn: { verdict: "cancelled", at: 0 } },
+);
+
+/** A chat of 300 turns, far longer than what is drawn. The handover ("Übergabe") comes up at its start alone. */
+export const sampleEndlessChat = sampleChat(
+  "7d5b3f1a-9c8e-4a6b-8d4f-2e0c1a3b5d77",
+  "Plan the move",
+  Array.from({ length: 300 }, (_, turn): TranscriptEvent[] => [
+    ...asked(
+      turn === 2 ? "When is the Wohnungsübergabe?" : `What is left to do on day ${turn + 1}?`,
+    ),
+    ...ran(`e-b${turn}`, `grep "day ${turn + 1}" plan.md`, "the handover (Übergabe)"),
+    said(
+      `e${turn}`,
+      turn === 2
+        ? "The **Wohnungs**übergabe is at nine. For the ÜBERGABE you need:\n\n- all keys\n- the meter's reading"
+        : `Day ${turn + 1} has two things left:\n\n1. Pack box ${turn + 1}.\n2. Write on it what is in it.\n\nThe van holds forty boxes, so nothing has to stay behind.`,
+    ),
+    { type: "turn-ended", verdict: "success" },
+  ]).flat(),
 );
 
 /** A long chat: forty questions and answers, more than is drawn at once. */
@@ -576,6 +691,14 @@ export const sampleLongChat = sampleChat(
   ]).flat(),
 );
 
+const moreChats = [
+  ...Object.values(chatsInStates),
+  sampleDoneChat,
+  sampleStoppedChat,
+  sampleEndlessChat,
+  sampleLongChat,
+];
+
 const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["5a3c1f0e-8d2b-4c6a-9e71-2b4d6f8a0c11", () => sampleEntries],
   ["3d4e5f60-7182-4394-a5b6-c7d8e9f0a177", () => interruptedEntries],
@@ -583,9 +706,7 @@ const entriesBySession = new Map<string, () => TranscriptEntry[]>([
   ["4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e22", () => workingEntries],
   ["1a3c5e7a-9b1d-4f3a-8c5e-7a9c1e3a5c33", () => olderChatEntries],
   ["8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c44", () => waitingChatEntries],
-  ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat, sampleLongChat].map(
-    ({ session, entries }) => [session.id, () => entries] as const,
-  ),
+  ...moreChats.map(({ session, entries }) => [session.id, () => entries] as const),
 ]);
 
 /** What a story has happen in the sample chats that are open, by Session. */
@@ -609,9 +730,7 @@ export function sampleTranscripts(): TranscriptStore {
       ...sampleSessions,
       ...sampleWorkspaceChats,
       sampleWaitingChat,
-      ...[...Object.values(chatsInStates), sampleDoneChat, sampleStoppedChat, sampleLongChat].map(
-        (chat) => chat.session,
-      ),
+      ...moreChats.map((chat) => chat.session),
     ].find((candidate) => candidate.id === sessionId);
     if (!session) return;
     const data: SessionSnapshot = {

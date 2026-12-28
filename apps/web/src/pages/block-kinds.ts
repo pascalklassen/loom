@@ -1,0 +1,187 @@
+// The kinds of block the person picks from: "/" and "+" list them, and a block's
+// "Turn into" those that are made from lines. This is the one place that names
+// them. A new kind (its node is in `pageBlocks` in @loom/pages) is one more entry.
+
+import type { Node, NodeType, Schema } from "@tiptap/pm/model";
+import {
+  Code,
+  Heading1,
+  Heading2,
+  Heading3,
+  Lightbulb,
+  List,
+  ListChecks,
+  ListOrdered,
+  Minus,
+  Table,
+  TextQuote,
+  Type,
+  type LucideIcon,
+} from "lucide-react";
+import type { Line, Make } from "./blocks.ts";
+
+interface Named {
+  id: string;
+  name: string;
+  sign: LucideIcon;
+  /** What else it is found by. */
+  words: string;
+}
+
+/** Holds the lines a block has, so any block can be turned into it. */
+export interface LineKind extends Named {
+  /** Whether a block is one; `list` is what it is an item of. */
+  is: (block: Node, list: Node | null) => boolean;
+  make: Make;
+}
+
+/** Something of its own that is put in. */
+export interface OwnKind extends Named {
+  put: (schema: Schema) => Node;
+}
+
+export type BlockKind = LineKind | OwnKind;
+
+const textMade =
+  (type: string, attrs?: Record<string, unknown>): Make =>
+  (lines, schema) =>
+    lines.flatMap(({ words, inside }) => [schema.nodes[type]!.create(attrs, words), ...inside]);
+
+const heading = (level: 1 | 2 | 3): Pick<LineKind, "is" | "make"> => ({
+  is: ({ type, attrs }) => type.name === "heading" && attrs["level"] === level,
+  make: textMade("heading", { level }),
+});
+
+const listOf = (type: string, item: string): Pick<LineKind, "is" | "make"> => ({
+  is: (_block, list) => list?.type.name === type,
+  make: (lines, { nodes }) => [
+    nodes[type]!.create(
+      null,
+      lines.map(({ words, inside }) =>
+        nodes[item]!.create(null, [nodes["paragraph"]!.create(null, words), ...inside]),
+      ),
+    ),
+  ],
+});
+
+type Nodes = Record<string, NodeType>;
+
+/** Lines one after the other are one block; what was in one of them comes after it. */
+const gathered =
+  (blockOf: (lines: readonly Line[], nodes: Nodes, schema: Schema) => Node): Make =>
+  (lines, schema) => {
+    const made: Node[] = [];
+    let open: Line[] = [];
+    for (const [index, line] of lines.entries()) {
+      open.push(line);
+      if (line.inside.length === 0 && index < lines.length - 1) continue;
+      made.push(blockOf(open, schema.nodes, schema), ...line.inside);
+      open = [];
+    }
+    return made;
+  };
+
+const paragraphsIn = (type: string): Make =>
+  gathered((lines, nodes) =>
+    nodes[type]!.create(
+      null,
+      lines.map(({ words }) => nodes["paragraph"]!.create(null, words)),
+    ),
+  );
+
+/** Code has letters alone, so a link in the words goes. */
+const coded = gathered((lines, nodes, schema) => {
+  const text = lines.map(({ words }) => words.textBetween(0, words.size)).join("\n");
+  return nodes["codeBlock"]!.create(null, text ? schema.text(text) : null);
+});
+
+const lineKinds: readonly LineKind[] = [
+  {
+    id: "text",
+    name: "Text",
+    sign: Type,
+    words: "paragraph plain",
+    is: ({ type }) => type.name === "paragraph",
+    make: textMade("paragraph"),
+  },
+  { id: "heading-1", name: "Large heading", sign: Heading1, words: "h1 title", ...heading(1) },
+  { id: "heading-2", name: "Heading", sign: Heading2, words: "h2", ...heading(2) },
+  { id: "heading-3", name: "Small heading", sign: Heading3, words: "h3", ...heading(3) },
+  {
+    id: "bullets",
+    name: "Bullets",
+    sign: List,
+    words: "list",
+    ...listOf("bulletList", "listItem"),
+  },
+  {
+    id: "numbers",
+    name: "Numbers",
+    sign: ListOrdered,
+    words: "list ordered",
+    ...listOf("orderedList", "listItem"),
+  },
+  {
+    id: "checklist",
+    name: "Checklist",
+    sign: ListChecks,
+    words: "todo checkbox list",
+    ...listOf("taskList", "taskItem"),
+  },
+  {
+    id: "quote",
+    name: "Quote",
+    sign: TextQuote,
+    words: "",
+    is: ({ type }) => type.name === "blockquote",
+    make: paragraphsIn("blockquote"),
+  },
+  {
+    id: "callout",
+    name: "Callout",
+    sign: Lightbulb,
+    words: "note box",
+    is: ({ type }) => type.name === "callout",
+    make: paragraphsIn("callout"),
+  },
+  {
+    id: "code",
+    name: "Code",
+    sign: Code,
+    words: "",
+    is: ({ type }) => type.name === "codeBlock",
+    make: coded,
+  },
+];
+
+/** Two columns under a row of headings, and room for two lines. */
+function newTable({ nodes }: Schema): Node {
+  const row = (cell: string) =>
+    nodes["tableRow"]!.create(null, [nodes[cell]!.createAndFill()!, nodes[cell]!.createAndFill()!]);
+  return nodes["table"]!.create(null, [row("tableHeader"), row("tableCell"), row("tableCell")]);
+}
+
+const ownKinds: readonly OwnKind[] = [
+  { id: "table", name: "Table", sign: Table, words: "rows columns", put: newTable },
+  {
+    id: "divider",
+    name: "Divider",
+    sign: Minus,
+    words: "line rule",
+    put: ({ nodes }) => nodes["horizontalRule"]!.create(),
+  },
+];
+
+/** What "Turn into" offers. */
+export const turnsInto = lineKinds;
+
+/** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
+export function kindsFor(words: string): BlockKind[] {
+  const asked = words.trim().toLowerCase();
+  return [...lineKinds, ...ownKinds].filter(({ name, words: more }) =>
+    `${name} ${more}`
+      .toLowerCase()
+      .split(" ")
+      .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
+  );
+}

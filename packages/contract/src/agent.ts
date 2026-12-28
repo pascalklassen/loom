@@ -3,6 +3,7 @@
 // reads the same when a second agent arrives.
 
 import { z } from "zod";
+import { toolPage } from "./loom-tools.ts";
 
 /**
  * How much an agent may do without asking. An agent adapter maps each onto
@@ -178,6 +179,8 @@ export const agentEvent = z.discriminatedUnion("type", [
     output: z.string(),
     /** What the call changed, with its place in the file; it replaces the call's own edits. */
     edits: z.array(toolEdit).optional(),
+    /** The Pages a tool of Loom's own found or read, in its order; empty when it found none. */
+    pages: z.array(toolPage).optional(),
   }),
   /** The Session waits for the person. */
   z.object({ type: z.literal("waiting"), waitingPoint }),

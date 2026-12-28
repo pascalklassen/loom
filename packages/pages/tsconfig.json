@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // As in packages/contract: what Node and the browser both provide.
+    "types": ["node"]
+  },
+  "include": ["src"],
+  "references": [{ "path": "../contract" }]
+}

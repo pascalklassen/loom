@@ -7,5 +7,9 @@
   },
   "include": ["src"],
   "exclude": ["src/**/*.stories.tsx"],
-  "references": [{ "path": "../../packages/contract" }, { "path": "../../packages/ui" }]
+  "references": [
+    { "path": "../../packages/contract" },
+    { "path": "../../packages/pages" },
+    { "path": "../../packages/ui" }
+  ]
 }

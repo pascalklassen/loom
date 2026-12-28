@@ -6,6 +6,7 @@ import { ORPCError } from "@orpc/server";
 import { BackupError } from "./backups/backups.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { DeviceError } from "./devices/devices.ts";
+import { PageError } from "./pages/page-error.ts";
 import { ProjectError } from "./projects/projects.ts";
 import { SessionError } from "./sessions/sessions.ts";
 import { WorkspaceError } from "./workspaces/workspace-error.ts";
@@ -21,6 +22,7 @@ export function wireError(error: unknown): ORPCError<string, unknown> | undefine
   if (
     error instanceof ProjectError ||
     error instanceof DeviceError ||
+    error instanceof PageError ||
     error instanceof BackupError
   ) {
     return new ORPCError(codes[error.reason], { message: error.message });

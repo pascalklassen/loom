@@ -18,9 +18,12 @@ export const Route = createFileRoute("/")({
       queryClient.ensureQueryData(projectsQuery),
       queryClient.ensureQueryData(workspacesQuery),
     ]);
+    const [first] = projects;
+    // Without a Project the start page stays, so Back from Doctor or Settings leads here.
+    if (!first) return;
     const href = lastPlace(projects, workspaces);
     if (href) throw redirect({ href, replace: true });
-    if (projects[0]) throw redirect({ ...projectLink(projects[0].id), replace: true });
+    throw redirect({ ...projectLink(first.id), replace: true });
   },
   component: StartPage,
 });

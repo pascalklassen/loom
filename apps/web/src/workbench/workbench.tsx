@@ -83,6 +83,7 @@ export function Workbench({
   return (
     <WorkbenchPlaceContext value={place}>
       <ActiveTabContext value={tab}>
+        <h1 className="sr-only">Code</h1>
         {wide ? (
           <WideWorkbench place={place} tab={tab} panel={panel} />
         ) : (

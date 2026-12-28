@@ -288,6 +288,21 @@ export const InAWorkspace = meta.story({
   },
 });
 
+/** Going elsewhere right after typing loses nothing: the rest is still sent. */
+export const LeftWhileTyping = meta.story({
+  ...writingOn(plan, docOf(line("Bread"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    caretIn(await within(text).findByText("Bread"), 5);
+    await userEvent.keyboard(", eggs");
+    within(canvas.getByRole("list", { name: "Projects" }))
+      .getByRole("link", { name: "Reading list" })
+      .click();
+    await waitFor(async () => expect(await titleOf(canvas)).not.toHaveValue(plan.title));
+    await kept(loaded, plan.id, "Bread, eggs");
+  },
+});
+
 /** The server refused what was typed, so the copy stops, and says so. */
 export const NotKept = meta.story({
   ...writingOn(plan, docOf(line("Bread"))),

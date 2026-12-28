@@ -1,6 +1,6 @@
 // A Page, open: its title and its text, both typed where they stand and kept
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
-// what changes elsewhere shows as it happens.
+// what changes elsewhere shows as it happens. Its history opens beside it.
 
 import type { Page, PageSnapshot } from "@loom/contract";
 import { PageSync, type StoppedBecause } from "@loom/pages";
@@ -8,13 +8,20 @@ import { Button } from "@loom/ui/components/button";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
+import type { PageSearch } from "../search.ts";
 import { Gone } from "../shell/nothing-here.tsx";
+import { TopBarEnd } from "../shell/top-bar.tsx";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
+import { OldVersion } from "./old-version.tsx";
+import { PageHistory } from "./page-history.tsx";
+import { PageMenu } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
 import { usePages } from "./pages-query.ts";
+import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId }: { pageId: string }) {
+export function OpenPage({ pageId, history }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const page = pages?.find(({ id }) => id === pageId);
@@ -22,7 +29,30 @@ export function OpenPage({ pageId }: { pageId: string }) {
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <Gone note="This Page is no longer in Loom." />;
   }
-  return <Writing page={page} />;
+  return <WithHistory page={page} history={history} />;
+}
+
+/** The Page, and once its history is open that beside it, or an old Version over it. */
+function WithHistory({ page, history }: { page: Page } & PageSearch) {
+  const wide = useWideScreen();
+  const version = typeof history === "number" ? history : undefined;
+  return (
+    <>
+      <TopBarEnd corner>
+        <PageMenu page={page} historyShows={history !== undefined} />
+      </TopBarEnd>
+      <WithSide
+        over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
+        // On a phone the list is a step of its own, before the Version.
+        side={
+          history !== undefined &&
+          (wide || !version) && <PageHistory page={page} chosen={version} />
+        }
+      >
+        <Writing page={page} />
+      </WithSide>
+    </>
+  );
 }
 
 /** This window's copy: again when it had to be taken anew. */

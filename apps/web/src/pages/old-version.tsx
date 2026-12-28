@@ -1,0 +1,183 @@
+// A Version in the Page's place: the Page as it stood, with what that Version
+// added and removed marked, and the way back to it on top.
+
+import type { OpenedVersion, Page } from "@loom/contract";
+import {
+  changedWords,
+  markedChanges,
+  pageFormat,
+  readPage,
+  type ChangeMark,
+  type MarkedDoc,
+} from "@loom/pages";
+import { Button } from "@loom/ui/components/button";
+import { toast } from "@loom/ui/components/sonner";
+import { Extension } from "@tiptap/core";
+import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { orpc } from "../rpc/client.ts";
+import { Note } from "../shell/note.tsx";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
+import { useNow } from "../workspaces/workspace-age.ts";
+import { drawnBlocks } from "./editor-extensions.ts";
+import { backToList, closeHistory } from "./history-place.ts";
+import { versionQuery, versionsQuery } from "./history-query.ts";
+import { versionInWords } from "./version-words.ts";
+
+export function OldVersion({ page, versionId }: { page: Page; versionId: number }) {
+  const router = useRouter();
+  const { data: version, error } = useQuery(versionQuery(page, versionId));
+  const region = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // On a phone the list, which had the focus, has made way.
+    if (document.activeElement === document.body) region.current?.focus();
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      closeHistory(router, page);
+    };
+    window.addEventListener("keydown", leave);
+    return () => window.removeEventListener("keydown", leave);
+  }, [router, page]);
+
+  return (
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-label="An old Version"
+      className="h-full overflow-y-auto outline-none"
+    >
+      <Bar page={page} version={version} />
+      {error ? (
+        <Note>Couldn't load this Version: {error.message}</Note>
+      ) : !version ? (
+        <Note busy>Loading the Version…</Note>
+      ) : version.format !== pageFormat ? (
+        <Note>A newer Loom wrote on this Page. Reload to see its history.</Note>
+      ) : (
+        <AsItStood key={version.id} version={version} />
+      )}
+    </section>
+  );
+}
+
+function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined }) {
+  const router = useRouter();
+  const wide = useWideScreen();
+  const now = useNow();
+  const newest = useQuery(versionsQuery(page)).data?.[0]?.id;
+  const isNow = version?.id === newest;
+  const toNow = () => (wide ? backToList(router, page) : closeHistory(router, page));
+  const restore = useMutation(
+    orpc.page.restore.mutationOptions({
+      onSuccess: toNow,
+      onError: (error) => toast.error(`Couldn't restore this Version: ${error.message}`),
+    }),
+  );
+  return (
+    <div className="sticky top-0 z-10 bg-background px-3 pt-1 pb-2">
+      <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted py-1 pr-1.5 pl-3.5">
+        <p className="mr-auto min-w-0 text-row font-medium text-strong">
+          {version && versionInWords(version, now)}
+          {isNow && version && (
+            <span className="font-normal text-muted-foreground">, as it is now</span>
+          )}
+        </p>
+        {!wide && (
+          <Button variant="ghost" size="icon-sm" aria-label="Back to now" onClick={toNow}>
+            <X />
+          </Button>
+        )}
+        <div className="flex flex-wrap items-center gap-1 max-md:w-full">
+          {!wide && (
+            <Button variant="ghost" size="sm" onClick={() => backToList(router, page)}>
+              All Versions
+            </Button>
+          )}
+          {wide && (
+            <Button variant="ghost" size="sm" onClick={toNow}>
+              Back to now
+            </Button>
+          )}
+          {version && !isNow && (
+            <Button
+              size="sm"
+              disabled={restore.isPending}
+              onClick={() => restore.mutate({ pageId: page.id, versionId: version.id })}
+            >
+              Restore this Version
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The title and the text, with what the Version changed in them. */
+function AsItStood({ version: { content, before } }: { version: OpenedVersion }) {
+  const text = useMemo((): MarkedDoc => {
+    const doc = readPage(content.doc);
+    return before ? markedChanges(readPage(before.doc), doc) : { doc, marks: [] };
+  }, [content, before]);
+  const title = changedWords(before?.title ?? content.title, content.title);
+  return (
+    <article className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 sm:px-14">
+      <h1 className="text-page-title wrap-break-word text-strong">
+        {title.length === 0 && <span className="text-muted-foreground">Untitled</span>}
+        {title.map(({ text: words, kind }, at) => {
+          const As = kind === "added" ? "ins" : kind === "removed" ? "del" : "span";
+          return (
+            <As key={at} className={kind ? "page-change" : undefined}>
+              {words}
+            </As>
+          );
+        })}
+      </h1>
+      <MarkedText text={text} />
+    </article>
+  );
+}
+
+function MarkedText({ text }: { text: MarkedDoc }) {
+  const [extensions] = useState(() => [...drawnBlocks(), marking(text.marks)]);
+  const editor = useEditor({
+    extensions,
+    content: text.doc.toJSON(),
+    editable: false,
+    editorProps: { attributes: { class: "page-text", role: "document", "aria-label": "Text" } },
+  });
+  return <EditorContent editor={editor} />;
+}
+
+/** Marks each change; how it looks is page.css's. */
+function marking(marks: readonly ChangeMark[]): Extension {
+  const decorations = marks.flatMap(({ kind, from, to, block }) => {
+    const words = Decoration.inline(from, to, {
+      nodeName: kind === "added" ? "ins" : "del",
+      class: "page-change",
+    });
+    return block ? [words, Decoration.node(from, to, { "data-change": kind })] : [words];
+  });
+  return Extension.create({
+    name: "marking",
+    addProseMirrorPlugins: () => [
+      new Plugin<DecorationSet>({
+        state: {
+          init: (_config, { doc }) => DecorationSet.create(doc, decorations),
+          apply: (tr, set) => set.map(tr.mapping, tr.doc),
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          },
+        },
+      }),
+    ],
+  });
+}

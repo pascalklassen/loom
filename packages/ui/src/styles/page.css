@@ -131,3 +131,41 @@
     transition: none;
   }
 }
+
+/*
+ * -- what an old Version changed (old-version.tsx): what went is struck through,
+ * what came has a line under it. A block that is new or gone is filled whole, with
+ * a diff's edge beside it.
+ */
+.page-change {
+  border-radius: 1px;
+  text-decoration: none;
+}
+ins.page-change {
+  background: var(--added-line);
+  box-shadow: 0 2px 0 var(--added-edge);
+}
+del.page-change {
+  background: var(--removed-line);
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+del.page-change + ins.page-change {
+  margin-inline-start: 0.2em;
+}
+.page-text [data-change] {
+  --fill: var(--added-line);
+  --edge: var(--added-edge);
+  background: var(--fill);
+  box-shadow:
+    -0.5rem 0 0 var(--fill),
+    calc(-0.5rem - 3px) 0 0 var(--edge);
+}
+.page-text [data-change="removed"] {
+  --fill: var(--removed-line);
+  --edge: var(--removed-edge);
+}
+.page-text [data-change] .page-change {
+  background: none;
+  box-shadow: none;
+}

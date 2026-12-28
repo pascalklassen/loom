@@ -47,6 +47,7 @@ import {
 } from "../../processes/process-tree.ts";
 import { checkClaudeVersion } from "./claude-cli.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
+import { SessionRules } from "./session-rules.ts";
 
 export const claudeAgentDefinition: AgentDefinition = {
   id: "claude",
@@ -67,6 +68,8 @@ export interface ClaudeAdapterOptions {
 
 export function claudeAdapter(options: ClaudeAdapterOptions): AgentAdapter {
   let versionChecked: Promise<string> | undefined;
+  /** By conversation, so a resumed one keeps them. */
+  const rules = new Map<string, SessionRules>();
   const checkVersion = async () => {
     // Once per adapter; a failed check is tried again next time.
     versionChecked ??= checkClaudeVersion(options.executable, options.tree, options.env);
@@ -81,7 +84,10 @@ export function claudeAdapter(options: ClaudeAdapterOptions): AgentAdapter {
     definition: claudeAgentDefinition,
     async start(spec, emit) {
       await checkVersion();
-      return new ClaudeSession(spec, emit, options);
+      const nativeId = spec.resume?.nativeId ?? randomUUID();
+      const sessionRules = rules.get(nativeId) ?? new SessionRules();
+      rules.set(nativeId, sessionRules);
+      return new ClaudeSession(nativeId, sessionRules, spec, emit, options);
     },
     async complete(spec) {
       await checkVersion();
@@ -237,21 +243,26 @@ class ClaudeSession implements AgentSession {
   #ended = false;
   #turnEndWaiters: (() => void)[] = [];
   #pending = new Map<string, Pending>();
-  #deniedTools = new Set<string>();
+  readonly #rules: SessionRules;
   /** The streaming message and block, which name the blocks of `assistant` messages. */
   #stream = { messageId: "", index: 0 };
 
-  constructor(spec: StartSpec, emit: (event: AgentEvent) => void, options: ClaudeAdapterOptions) {
-    const nativeId = spec.resume?.nativeId ?? randomUUID();
+  constructor(
+    nativeId: string,
+    rules: SessionRules,
+    spec: StartSpec,
+    emit: (event: AgentEvent) => void,
+    options: ClaudeAdapterOptions,
+  ) {
     this.handle = {
       transport: claudeAgentDefinition.transport,
       agent: claudeAgentDefinition.id,
       nativeId,
     };
+    this.#rules = rules;
     this.#emitEvent = emit;
     this.#mode = spec.permissionMode;
     const spawn = claudeSpawner(options.tree, options.graceMs);
-    const permissionMode = claudeMode(spec.permissionMode);
     this.#query = query({
       prompt: this.#inbox,
       options: {
@@ -261,7 +272,7 @@ class ClaudeSession implements AgentSession {
         includePartialMessages: true,
         // Lets a later setOption switch to full access.
         allowDangerouslySkipPermissions: true,
-        ...(permissionMode ? { permissionMode } : {}),
+        ...rules.startOptions(claudeMode(spec.permissionMode)),
         ...(spec.model ? { model: spec.model } : {}),
         // Loom picks the id of a new conversation, so it is known before the CLI runs.
         ...(spec.resume ? { resume: nativeId } : { sessionId: nativeId }),
@@ -295,6 +306,7 @@ class ClaudeSession implements AgentSession {
   async setOption(option: AgentOption): Promise<void> {
     if (option.key === "model") return this.#query.setModel(option.value);
     this.#mode = option.value;
+    this.#rules.modePicked();
     await this.#query.setPermissionMode(claudeMode(option.value) ?? "default");
   }
 
@@ -447,7 +459,7 @@ class ClaudeSession implements AgentSession {
   }
 
   readonly #canUseTool: CanUseTool = (toolName, input, options) => {
-    if (this.#deniedTools.has(toolName)) {
+    if (this.#rules.denies(toolName)) {
       return Promise.resolve({ behavior: "deny", message: declinedWithoutWords });
     }
     const interactive =
@@ -516,19 +528,10 @@ class ClaudeSession implements AgentSession {
         return {
           behavior: "allow",
           updatedInput: pending.input,
-          updatedPermissions: pending.suggestions?.length
-            ? pending.suggestions
-            : [
-                {
-                  type: "addRules",
-                  rules: [{ toolName: pending.toolName }],
-                  behavior: "allow",
-                  destination: "session",
-                },
-              ],
+          updatedPermissions: this.#rules.allow(pending.toolName, pending.suggestions),
         };
       case "reject_always":
-        this.#deniedTools.add(pending.toolName);
+        this.#rules.deny(pending.toolName);
         return { behavior: "deny", message: feedback ?? declinedWithoutWords };
       default:
         return { behavior: "deny", message: feedback ?? declinedWithoutWords };

@@ -94,17 +94,23 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
   expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
 
-  await window.getByRole("button", { name: "Close", exact: true }).click();
-  const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
+  await window.getByRole("button", { name: "Workspace actions" }).click();
+  await window.getByRole("menuitem", { name: "Close…" }).click();
+  const dialog = window.getByRole("dialog", { name: "Close without landing?" });
   await expect(dialog).toContainText("draft.txt");
   await dialog.getByRole("button", { name: "Discard and close" }).click();
   // Removing the Worktree can wait on Windows CI's file system (see the
   // golden journey's "Landed" wait), so closing gets the same room.
-  await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible({
+  await expect(
+    window.getByRole("status").filter({ hasText: "Closed without landing." }),
+  ).toBeVisible({
     timeout: 15_000,
   });
   expect(existsSync(worktree)).toBe(false);
   await expect(workspaceState(window)).toHaveText("Closed");
+  // Its chat stays, to read only.
+  await expect(transcript(window)).toContainText("Wrote draft.txt.");
+  await expect(window.getByRole("textbox", { name: "Message" })).toHaveCount(0);
 });
 
 test("a selection sent as context reaches the agent's next turn, and the next diff shows the fix", async ({
@@ -146,7 +152,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   ).toContainText("second draft");
 });
 
-test("a failing check shows its trimmed tail, and Send to agent gives the tail to the Session", async ({
+test("a failing check shows its trimmed tail, and Send to Claude gives the tail to the Session", async ({
   window,
   repo,
 }) => {
@@ -161,16 +167,16 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await commands.getByRole("button", { name: "Save commands" }).click();
   await expect(window.getByText("Commands saved")).toBeVisible();
 
-  await startWorkspace(window, "checking", "hello");
-  await expect(workspaceState(window)).toHaveText("Idle");
-  const check = window.getByRole("region", { name: "Check" });
+  // The Check is in the bar, which is there once something changed.
+  await writingWorkspace(window, "checking", "notes.txt", "to check");
+  const check = window.getByRole("region", { name: "Changes so far" });
   await check.getByRole("button", { name: "Run check" }).click();
-  await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
+  await expect(check.getByTestId("check-state")).toHaveText("Check failed");
   const output = check.getByLabel("Check output", { exact: true });
   await expect(output).toContainText("error TS2304: early trouble\n… 200 lines left out\nline 201");
   await expect(output).not.toContainText("line 200\n");
 
-  await check.getByRole("button", { name: "Send to agent" }).click();
+  await check.getByRole("button", { name: "Send to Claude" }).click();
   await expect(transcript(window)).toContainText("failed with exit code 2");
   await expect(transcript(window)).toContainText("… 200 lines left out");
   // The fake agent echoes the whole tail a chunk at a time; Windows' timers
@@ -186,7 +192,14 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
   await addProject(window, path);
   await writingWorkspace(window, "landing", "feature.txt", "landed from Loom");
 
-  await window.getByRole("button", { name: "Land", exact: true }).click();
+  // The bar on the message box holds what it changed, and Land.
+  const bar = window.getByRole("region", { name: "Changes so far" });
+  await bar.getByRole("button", { name: /1 file changed/ }).click();
+  await bar.getByRole("button", { name: /^feature\.txt/ }).click();
+  await expect(bar.getByRole("region", { name: "Changes in feature.txt" })).toContainText(
+    "landed from Loom",
+  );
+  await bar.getByRole("button", { name: "Land", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Land on main" });
   // No check command: the person says why they land anyway.
   const land = dialog.getByRole("button", { name: "Land on main" });

@@ -104,9 +104,12 @@ export function wholeChangeKey(workspaceId: string) {
   return orpc.workspace.changes.queryKey({ input: { workspaceId } });
 }
 
-/** The files the Workspace changed against where it forked from its base, commits and all. */
-export function useWholeChange(workspaceId: string) {
-  return useQuery(orpc.workspace.changes.queryOptions({ input: { workspaceId } }));
+/** The files the Workspace changed against where it forked from its base, commits and all; nothing while `workspaceId` is null. */
+export function useWholeChange(workspaceId: string, readable: boolean) {
+  return useQuery({
+    ...orpc.workspace.changes.queryOptions({ input: { workspaceId } }),
+    enabled: readable,
+  });
 }
 
 export function wholeDiffKey(workspaceId: string, path: string) {

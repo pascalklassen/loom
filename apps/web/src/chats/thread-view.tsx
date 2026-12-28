@@ -1,12 +1,16 @@
 // An open chat: a Session's Transcript, live, its open Waiting points, and the
-// composer under them. The page puts its own header above it.
+// composer under them, or how it ended once its Workspace is over. The page puts
+// its own header above it.
 // An open Waiting point's card sits above the composer, out of the scrolling
 // Transcript, so nothing the Transcript draws can move it while the person
 // answers.
 
+import { workspaceStateFacts } from "@loom/contract";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useRef, type ReactNode, type RefObject } from "react";
 import { useShowingSession } from "../presence/showing.ts";
+import { EndedNote } from "../workspaces/ended-note.tsx";
+import { useWorkspace } from "../workspaces/workspaces-query.ts";
 import { ChatColumn } from "./chat-column.tsx";
 import { CheckoutContext } from "./checkout-path.ts";
 import { ChatComposer } from "./composer.tsx";
@@ -18,13 +22,17 @@ export function ThreadView({
   sessionId,
   checkout,
   header,
+  bar,
 }: {
   sessionId: string;
   /** The folder the chat works in; files its tool calls name open in its Code. */
   checkout: string | null;
   header?: ReactNode;
+  /** Sits on the message box: a Workspace's changes, its Check and Land. */
+  bar?: ReactNode;
 }) {
   const session = useChatSession(sessionId);
+  const workspace = useWorkspace(session?.workspaceId ?? "");
   const chat = useRef<HTMLDivElement>(null);
   // The person sees this chat's Waiting points: no push for them meanwhile.
   useShowingSession(sessionId);
@@ -44,7 +52,11 @@ export function ThreadView({
         {header}
         <TranscriptList sessionId={sessionId} />
         <OpenWaitingPoints sessionId={sessionId} chat={chat} />
-        <ChatComposer sessionId={sessionId} />
+        {workspace && workspaceStateFacts[workspace.state].ended ? (
+          <EndedNote workspace={workspace} />
+        ) : (
+          <ChatComposer sessionId={sessionId} bar={bar} />
+        )}
       </div>
     </CheckoutContext>
   );

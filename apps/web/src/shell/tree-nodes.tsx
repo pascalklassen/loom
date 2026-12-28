@@ -27,12 +27,11 @@ import { ProjectMark } from "../projects/project-mark.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { useRemoveProject } from "../projects/use-remove-project.ts";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
-import { useWorkspaceCommands } from "../workspaces/workspace-commands.ts";
+import { workspaceMenu } from "../workspaces/workspace-menu.ts";
 import { moveId, orderWorkspaces, placeId } from "../workspaces/workspace-order.ts";
 import { workspaceStatus } from "../workspaces/workspace-summary.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { copyText } from "./copy-text.ts";
 import {
   chatLink,
   codeLink,
@@ -43,7 +42,6 @@ import {
 } from "./links.ts";
 import { useNew } from "./new-store.ts";
 import { step } from "./trail.ts";
-import type { TreeMenuItem } from "./tree-menu.tsx";
 import type { TreeNode } from "./tree.tsx";
 
 /** How many of a Project's Chats have a row; its page lists them all. */
@@ -147,6 +145,7 @@ function workspaceNode(
 ): TreeNode {
   const checkout: Checkout = { projectId: workspace.projectId, workspaceId: workspace.id };
   const session = workspaceSession(workspace, sessions);
+  const { startSession } = workspaceActions(workspace, session);
   // Its current chat is on its own page; the others have rows, the newest first.
   const further = sessions.filter(
     (each) => each.workspaceId === workspace.id && each.id !== workspace.sessionId,
@@ -163,7 +162,7 @@ function workspaceNode(
         {
           label: "New chat",
           run: () => void router.navigate(newChatLink(checkout)),
-          withheld: workspace.worktree ? null : "The Worktree isn't made yet.",
+          withheld: startSession.allowed ? null : withheldWords("A new chat", startSession.reason),
         },
       ],
     },
@@ -207,49 +206,6 @@ function WorkspaceMark({
     case "age":
       return null;
   }
-}
-
-function workspaceMenu(
-  router: AnyRouter,
-  workspace: Workspace,
-  session: Session | undefined,
-): TreeMenuItem[] {
-  const can = workspaceActions(workspace, session);
-  /** Land and Close are on the Workspace's page, with their dialogs: go there, and ask. */
-  const ask = async (asking: "setLanding" | "setClosing") => {
-    await router.navigate(workspaceLink(workspace));
-    useWorkspaceCommands.getState()[asking](workspace.id);
-  };
-  const branch = workspace.worktree?.branch;
-  const path = workspace.worktree?.path;
-  return [
-    {
-      label: "Copy branch name",
-      run: () => branch && copyText(branch, "Branch name"),
-      withheld: branch ? null : "The Worktree isn't made yet.",
-    },
-    {
-      label: "Copy Worktree path",
-      run: () => path && copyText(path, "Worktree path"),
-      withheld: path ? null : "The Worktree isn't made yet.",
-    },
-    {
-      label: "Land…",
-      run: () => void ask("setLanding"),
-      withheld: can.land.allowed ? null : withheldWords("Landing", can.land.reason),
-      separated: true,
-    },
-    {
-      label: "Close",
-      run: () => void ask("setClosing"),
-      withheld: can.close.allowed
-        ? null
-        : workspace.state === "landing"
-          ? "Landing closes the Workspace itself."
-          : withheldWords("Closing", can.close.reason),
-      destructive: true,
-    },
-  ];
 }
 
 /** A Project's newest Chats, and the way to the rest. */

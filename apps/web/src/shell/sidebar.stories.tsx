@@ -238,8 +238,8 @@ export const AWorkspacesMenu = meta.story({
       "Copy link",
       "Copy branch name",
       "Copy Worktree path",
-      "Land…Landing waits until the agent's turn ends.",
-      expect.stringMatching(/^Close/),
+      "Land…Landing waits until Claude is done.",
+      "Close…",
     ]);
     await expect(menu.getByRole("menuitem", { name: /^Land…/ })).toHaveAttribute(
       "aria-disabled",

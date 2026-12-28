@@ -3,6 +3,7 @@
 // closed right there.
 
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { useRouter } from "@tanstack/react-router";
 import { ChevronRight, FileCode2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -103,8 +104,38 @@ function ChangedFileRow({
   fold: string;
   autoFocus: boolean;
 }) {
-  const { open, fresh, toggle } = useFold(fold);
   const path = useCheckoutPath(file.path) ?? file.path;
+  return (
+    <FileRow
+      path={path}
+      counts={<LineCounts edits={file.edits} />}
+      fold={useFold(fold)}
+      autoFocus={autoFocus}
+    >
+      <EditDiff edits={file.edits} className="w-full" />
+      <OpenFile path={file.path} />
+    </FileRow>
+  );
+}
+
+/** A changed file in a list: a click folds what is under it open and closed. */
+export function FileRow({
+  path,
+  counts,
+  deleted,
+  fold: { open, fresh, toggle },
+  autoFocus = false,
+  children,
+}: {
+  /** In the checkout. */
+  path: string;
+  /** What it adds and removes, at the row's end. */
+  counts: ReactNode;
+  deleted?: boolean;
+  fold: { open: boolean; fresh: boolean; toggle: () => void };
+  autoFocus?: boolean;
+  children: ReactNode;
+}) {
   // Only as it appears: a row scrolled back to takes no focus.
   const [focused] = useState(autoFocus);
   return (
@@ -118,19 +149,17 @@ function ChangedFileRow({
         onClick={toggle}
       >
         <FileCode2 aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate font-medium text-strong">{fileName(path)}</span>
+        <span className={cn("truncate font-medium text-strong", deleted && "line-through")}>
+          {fileName(path)}
+        </span>
+        {deleted && <span className="sr-only">deleted</span>}
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           {folderOf(path)}
         </span>
-        <LineCounts edits={file.edits} />
+        {counts}
         <FoldArrow open={open} />
       </button>
-      {open && (
-        <Unfolded fresh={fresh}>
-          <EditDiff edits={file.edits} className="w-full" />
-          <OpenFile path={file.path} />
-        </Unfolded>
-      )}
+      {open && <Unfolded fresh={fresh}>{children}</Unfolded>}
     </li>
   );
 }

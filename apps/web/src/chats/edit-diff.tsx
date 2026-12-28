@@ -97,7 +97,10 @@ export function countLines(edits: readonly ToolEdit[]): { added: number; removed
 
 /** "+3 −1": what some edits add and remove. */
 export function LineCounts({ edits }: { edits: readonly ToolEdit[] }) {
-  const { added, removed } = countLines(edits);
+  return <Counts {...countLines(edits)} />;
+}
+
+export function Counts({ added, removed }: { added: number; removed: number }) {
   return (
     <span className="flex shrink-0 gap-1.5 text-xs tabular-nums">
       <span className="text-added">+{added}</span>

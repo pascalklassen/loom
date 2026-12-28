@@ -11,7 +11,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@loom/ui/components/dialog";
 import { Input } from "@loom/ui/components/input";
 import { RadioGroup, RadioGroupItem } from "@loom/ui/components/radio-group";
@@ -19,21 +18,13 @@ import { Textarea } from "@loom/ui/components/textarea";
 import type { LandingRoute, Workspace } from "@loom/contract";
 import { useMutation } from "@tanstack/react-query";
 import { GitMerge } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { orpc } from "../rpc/client.ts";
-import { useWorkspaceCommands } from "./workspace-commands.ts";
+import { useAskedFor } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
-export function LandButton({
-  workspace,
-  disabled,
-  describedBy,
-}: {
-  workspace: Workspace;
-  disabled: boolean;
-  /** The id of the words that say why Land is withheld. */
-  describedBy?: string | undefined;
-}) {
+/** On the Workspace's page; it opens when the bar, a menu or Search asks for it. */
+export function LandDialog({ workspace }: { workspace: Workspace }) {
   const [open, setOpen] = useState(false);
   // A PR's Workspace lands by merging its PR (docs/adr/0002-new-workspace-from-a-source.md).
   const sourcePr = workspace.source?.kind === "pr" ? workspace.source : null;
@@ -60,27 +51,15 @@ export function LandButton({
       setTitle(workspace.title);
     }
   };
-  // The palette's "Land the workspace…" opens the same dialog.
-  const asked = useWorkspaceCommands((state) => state.landing === workspace.id);
-  useEffect(() => {
-    if (!asked) return;
-    useWorkspaceCommands.getState().setLanding(null);
-    if (!disabled) show(true);
-  });
+  const giveFocusBack = useAskedFor("landing", workspace.id, () => show(true));
 
   return (
     <Dialog open={open} onOpenChange={show}>
-      <DialogTrigger asChild>
-        <Button size="sm" disabled={disabled} aria-describedby={describedBy}>
-          <GitMerge />
-          Land
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={giveFocusBack}>
         <DialogHeader>
           <DialogTitle>Land on {base}</DialogTitle>
           <DialogDescription>
-            The change goes onto {base} as one commit. Then the workspace closes and its Worktree is
+            The change goes onto {base} as one commit. Then the Workspace closes and its Worktree is
             removed.
           </DialogDescription>
         </DialogHeader>
@@ -149,9 +128,11 @@ export function LandButton({
             <GitMerge />
             {land.isPending
               ? "Landing…"
-              : route === "local"
-                ? `Land on ${base}`
-                : "Open and merge the PR"}
+              : sourcePr
+                ? `Merge PR #${sourcePr.number}`
+                : route === "local"
+                  ? `Land on ${base}`
+                  : "Open and merge the PR"}
           </Button>
         </DialogFooter>
       </DialogContent>

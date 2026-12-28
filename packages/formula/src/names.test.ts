@@ -1,8 +1,8 @@
 // What is kept of a line and what is shown of it: ids and names, there and back.
 
 import { describe, expect, test } from "vitest";
-import { formulasOf, type DatabaseSetup, type PropertySetup } from "./index.ts";
-import { databases, giving } from "./testing/sample.ts";
+import { formulasOf, workOut, type DatabaseSetup, type PropertySetup } from "./index.ts";
+import { databases, giving, rows, sourceOf } from "./testing/sample.ts";
 
 const formulas = formulasOf(databases);
 const read = (line: string, database = "tasks") => {
@@ -23,11 +23,11 @@ test.each([
   ['[Status]="Done"', "{property:status}={value:status:done}"],
   ['"done"<>[Status]', "{value:status:done}<>{property:status}"],
   ['OR([Tags]="home")', "OR({property:tags}={value:tags:home})"],
-  ['COUNTIF([Tags],"urgent")', "COUNTIF({property:tags},{value:tags:urgent})"],
+  ['COUNTIF([Tags],"urgent")', "COUNTIF({property:tags},{value:tags:urgent:=})"],
   ['COUNTIF([Tags],"<>urgent")', "COUNTIF({property:tags},{value:tags:urgent:<>})"],
   [
     'SUMIF([Status],"Done",[Price])',
-    "SUMIF({property:status},{value:status:done},{property:price})",
+    "SUMIF({property:status},{value:status:done:=},{property:price})",
   ],
   // and as a text anywhere else.
   ['IF([Status]="Done","Done","")', 'IF({property:status}={value:status:done},"Done","")'],
@@ -108,7 +108,8 @@ describe("a name with signs in it", () => {
   test.each([
     ['[Kind]="the ""best"""', "{property:o9}={value:o9:k':1'}}"],
     ['[Kind]="<5"', "{property:o9}={value:o9:k2}"],
-    ['COUNTIF([Kind],"<5")', "COUNTIF({property:o9},{value:o9:k2})"],
+    // Excel's way to say that a sign in front is none.
+    ['COUNTIF([Kind],"=<5")', "COUNTIF({property:o9},{value:o9:k2:=})"],
     ['[Kind]="__proto__"', "{property:o9}={value:o9:__proto__}"],
   ])("a value with signs in it: %s", (line, stored) => {
     const { formula } = formulas.read(line, { database: "odd" });
@@ -196,4 +197,162 @@ test("a value is found by the name it has now", () => {
   expect(given("[Status]")).toBe("Finished");
   expect(given('[Status]="Finished"')).toBe(true);
   expect(given('IF([Status]="Finished","Done","")')).toBe("Done");
+});
+
+/** A Database whose Kind has these values. */
+const named = (type: PropertySetup["type"], ...values: string[]): DatabaseSetup[] => [
+  {
+    id: "db",
+    name: "Things",
+    properties: [
+      { id: "k", name: "Kind", type, values: values.map((name, at) => ({ id: `v${at}`, name })) },
+      { id: "links", name: "Links", type: "pages", linksTo: "db" },
+    ],
+  },
+];
+describe("a value whose name could be taken for something else", () => {
+  const place = { database: "db" };
+  const kinds = "[Links].[Kind]";
+
+  // Which value a line means, and whether it means all the others.
+  test.each([
+    // What has a sign in front is read as Excel reads it, though a value is called like all of it.
+    ['"<>5"', ["5", "<>5"], '"<>5"', "v0:<>"],
+    ['"=5"', ["5", "=5"], '"5"', "v0:="],
+    ['"=<>5"', ["5", "<>5"], '"=<>5"', "v1:="],
+    ['"==5"', ["5", "=5"], '"==5"', "v1:="],
+    ['"<><>5"', ["5", "<>5"], '"<><>5"', "v1:<>"],
+    ['"D~*"', ["Done", "D*"], '"D~*"', "v1:="],
+    ['"<>why~?"', ["Why?"], '"<>Why~?"', "v0:<>"],
+    ['"a~~~*"', ["a~*"], '"a~~~*"', "v0:="],
+    ['"a~b"', ["a~b"], '"a~b"', "v0:="],
+    // When it can mean nothing else, the name alone does, and is shown as it has to be written.
+    ['"<5"', ["<5"], '"=<5"', "v0:="],
+    ['"<>5"', ["<>5"], '"=<>5"', "v0:="],
+    ['"untitled"', ["Done", ""], '"Untitled"', "v1:="],
+  ])("COUNTIF looks for %s among %j", (text, values, shown, meant) => {
+    const { formula } = formulasOf(named("choice", ...values)).read(
+      `COUNTIF(${kinds},${text})`,
+      place,
+    );
+    expect(formula?.line).toBe(`COUNTIF(${kinds},${shown})`);
+    expect(formula?.stored).toContain(`{value:k:${meant}}`);
+  });
+
+  test.each(['"D*"', '"<>D?ne"', '""', '"<>"', '"="'])("%s is no value, now or later", (text) => {
+    const line = `COUNTIF(${kinds},${text})`;
+    const { stored } = formulasOf(named("status", "Done", "Open")).read(line, place).formula!;
+    expect(stored).toContain(text);
+    const later = formulasOf(named("status", "Done", "Open", "D*", "D?ne", "", "<>", "="));
+    expect(later.open(stored, place)).toMatchObject({ line, formula: { stored } });
+  });
+
+  const names = [
+    "<>Done",
+    "=5",
+    "<",
+    ">=x",
+    "=",
+    "<>",
+    "a*",
+    "~",
+    "~~?",
+    "*",
+    "",
+    "  ",
+    'a "b"',
+    "=",
+  ];
+  test("whatever it is renamed to, the line means the same one", () => {
+    const lines = [
+      '[Kind]="Done"',
+      '"Done"<>[Kind]',
+      `COUNTIF(${kinds},"Done")>0`,
+      `COUNTIF(${kinds},"<>Done")>0`,
+      `COUNTIF(${kinds},IF([Kind]="Open","Done"))>0`,
+      '[Kind]=IF([Kind]="Open","Done","Open")',
+      'IFERROR([Kind],"Done")="Done"',
+    ];
+    const source = sourceOf({
+      a: { k: "v0", links: ["a", "b", "c"] },
+      b: { k: "v1", links: ["b"] },
+      c: { links: ["a", "a", "c"] },
+    });
+    const before = formulasOf(named("choice", "Done", "Open"));
+    for (const line of lines) {
+      const { formula } = before.read(line, place);
+      const values = (of: typeof formula) =>
+        ["a", "b", "c"].map((page) => workOut(source)(of!, page).value);
+      for (const name of names) {
+        const after = formulasOf(named("choice", name, "Open"));
+        const opened = after.open(formula!.stored, place);
+        expect(opened.formula?.stored).toBe(formula!.stored);
+        expect(after.read(opened.line, place).formula?.stored).toBe(formula!.stored);
+        expect([line, name, ...values(opened.formula)]).toEqual([line, name, ...values(formula)]);
+      }
+    }
+  });
+
+  test("one without a name is called Untitled, and isn't empty", () => {
+    const source = sourceOf({ a: { k: "v0" }, b: {} });
+    for (const type of ["choice", "status"] as const) {
+      const { formula } = formulasOf(named(type, "")).read("[Kind]", place);
+      expect(workOut(source)(formula!, "a")).toEqual({ value: "Untitled" });
+      expect(workOut(source)(formula!, "b")).toEqual({ value: null });
+    }
+  });
+
+  test("a suggested one is put in as it has to be written", () => {
+    const all = formulasOf(named("choice", "Done", "<>Done", "Why?", ""));
+    const texts = (line: string) =>
+      all
+        .suggest(line, line.length, place)
+        .items.filter(({ is }) => is === "value")
+        .map(({ text }) => text);
+    expect(texts(`COUNTIF(${kinds},`)).toEqual(['"Done"', '"=<>Done"', '"Why~?"', '"Untitled"']);
+    expect(texts("[Kind]=")).toEqual(['"Done"', '"<>Done"', '"Why?"', '"Untitled"']);
+  });
+});
+
+test("a text that IF, IFS or IFERROR gives follows the value it is compared with", () => {
+  const renamed = changed("status", {
+    values: [
+      { id: "open", name: "Open" },
+      { id: "done", name: "Finished" },
+    ],
+  });
+  for (const [line, value] of [
+    ['[Status]=IF([Paid],"Done","Open")', true],
+    ['IF([Paid],IF(FALSE,"Open","done"))=[Status]', true],
+    ['[Status]<>IFS([Price]>2,"Done",TRUE,"Open")', false],
+    ['IFERROR(IF([Price]/0>1,"Open"),"Done")=[Status]', true],
+    ['IF([Paid],[Status],"Done")="Done"', true],
+    ['IF([Price]=0,[Status],"Done")="Done"', true],
+    ['COUNTIF([Status],IF([Paid],"Done","Open"))', 1],
+    ['COUNTIF([Status],"<>"&IF([Paid],"Done","Open"))', 0],
+    ['COUNTIF([Status],"<>"&"Done")', 0],
+    ['COUNTIF(IF([Price]=0,[Status],"Done"),"<>Done")', 0],
+    ['SUMIF([Status],IFERROR("Done",""),[Price])', 10],
+  ] as const) {
+    const { stored } = read(line);
+    expect([line, giving("tasks")(line)]).toEqual([line, value]);
+    const later = formulasOf(renamed).open(stored, { database: "tasks" });
+    expect(later.line).toContain('"Finished"');
+    expect(later.line).not.toMatch(/"done"/i);
+    expect([line, workOut(sourceOf(rows))(later.formula!, "t1").value]).toEqual([line, value]);
+  }
+});
+
+test("a text that can be compared with another text needn't be a value", () => {
+  for (const [line, value] of [
+    // Here it is what the other side gives instead of a value,
+    ['IF([Price]>99,[Status],"none")="none"', true],
+    ['COUNTIF(IF([Price]>99,[Status],"none"),"none")', 1],
+    // and here a Note can be anything.
+    ['IF([Price]>99,[Status],[Note])="Hello"', true],
+    ['[Note]=IF([Paid],"Hello","Done")', true],
+    ['IF([Status]="Done",IF([Paid],"Fine","Late"),"")', "Fine"],
+  ] as const) {
+    expect([line, giving("tasks")(line)]).toEqual([line, value]);
+  }
 });

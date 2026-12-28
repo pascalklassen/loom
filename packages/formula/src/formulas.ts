@@ -2,10 +2,11 @@
 // and lines can be read, shown and completed against them.
 
 import { partOf, whole, type Other } from "./check.ts";
-import { Names } from "./names.ts";
+import { lostName, Names } from "./names.ts";
 import type { Part } from "./parts.ts";
 import type { DatabaseSetup, FormulaPlace } from "./setup.ts";
 import { completions, type Suggestions } from "./suggest.ts";
+import { asWanted } from "./tied.ts";
 import { inBrackets, inQuotes, meaningKept, tokensOf, valueKept, type Token } from "./tokens.ts";
 import { maxLength, treeOf } from "./tree.ts";
 import { dayAsText, Failed, type ErrorCode, type KindName, type Value } from "./values.ts";
@@ -144,8 +145,8 @@ class Reader implements Formulas {
         shown = { ...token, name };
       } else if (token.is === "text" && token.value) {
         const { property, value, before } = token.value;
-        const values = this.#names.property(property)?.property.values;
-        const text = before + (values?.find(({ id }) => id === value)?.name ?? "#REF!");
+        const found = this.#names.valuesOf(property).find(({ id }) => id === value);
+        const text = asWanted(found?.name ?? lostName, before);
         line += inQuotes(text);
         shown = { ...token, text };
       } else line += stored.slice(token.from, token.to);

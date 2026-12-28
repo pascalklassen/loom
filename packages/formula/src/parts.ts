@@ -29,6 +29,8 @@ export interface Part {
   height: number;
   /** For signs in a row, what stands between them. */
   parts?: readonly Part[] | undefined;
+  /** For one that decides, such as IF: those of which it gives one. */
+  ways?: readonly Part[] | undefined;
 }
 
 const words: Record<PartKind["of"], [one: string, several: string]> = {
@@ -88,8 +90,12 @@ export function wants(who: string, wanted: readonly KindName[], part: Part) {
   );
 }
 
-/** What two or more ways through a formula give together. */
-export function oneKind(parts: readonly Part[], line: string): PartKind {
+/**
+ * What two or more ways through a formula give together. `all` is what decides
+ * between them, condition included, as it stands in the line: the rows of a list
+ * are only the same as those of another when all of that is.
+ */
+export function oneKind(parts: readonly Part[], all: string): PartKind {
   const filled = parts.filter(({ kind }) => kind.of !== "nothing");
   const first = filled[0];
   if (!first) return { of: "nothing" };
@@ -106,9 +112,7 @@ export function oneKind(parts: readonly Part[], line: string): PartKind {
   const several = filled.some(({ kind }) => kind.many !== undefined);
   return {
     of: first.kind.of,
-    many: several
-      ? (shared("many") ?? line.slice(parts[0]!.node.from, parts.at(-1)!.node.to))
-      : undefined,
+    many: several ? (shared("many") ?? all) : undefined,
     database: shared("database"),
     values: shared("values"),
   };

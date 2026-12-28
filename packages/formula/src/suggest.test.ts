@@ -128,6 +128,14 @@ test.each([
 
 test("a name with signs in it is put in as it has to be written", () => {
   expect(taken("[cost|", "Cost [EUR]", "odd")).toBe("[Cost '[EUR']]|");
+  // All of the one that is there goes, whatever is in it.
+  expect(taken("[Cost| '[EUR']]*2", "Cost [EUR]", "odd")).toBe("[Cost '[EUR']]|*2");
+  expect(taken("[Cost '[EU|R']]*2", "Cost [EUR]", "odd")).toBe("[Cost '[EUR']]|*2");
+  expect(taken('[Say| "hi"]&""', 'Say "hi"', "odd")).toBe('[Say "hi"]|&""');
+  expect(taken('[Kind]="the| ""best"""', 'the "best"', "odd")).toBe('[Kind]="the ""best"""|');
+  expect(taken('COUNTIF([Kind],"th|e ""best""")', 'the "best"', "odd")).toBe(
+    'COUNTIF([Kind],"the ""best"""|)',
+  );
   expect(taken('[Kind]="the|', 'the "best"', "odd")).toBe('[Kind]="the ""best"""|');
 });
 

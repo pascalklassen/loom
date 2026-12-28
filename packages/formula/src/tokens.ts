@@ -8,10 +8,14 @@ export type Meaning =
   /** The Pages that link here by this Property of theirs. */
   | { is: "linked"; property: string };
 
-/** A text that means a Choice's, a Status's or Tags' value; `before` is "<>" in "<>Done". */
+/** A text that means a Choice's, a Status's or Tags' value. */
 export interface ValueMeaning {
   property: string;
   value: string;
+  /**
+   * Set where COUNTIF or SUMIF looks for it, since a sign can stand before it
+   * there: "<>", or "=", which is only written when the name needs it.
+   */
   before: string;
 }
 
@@ -136,7 +140,7 @@ export function wordEnd(line: string, start: number): number {
 // Excel puts a ' before what would end a name early, and Loom takes it before the same.
 const guarded = new Set(["[", "]", "'", "#", "@"]);
 
-function nameAt(line: string, from: number): Token {
+export function nameAt(line: string, from: number): Token {
   let name = "";
   let at = from + 1;
   for (; at < line.length; at += 1) {

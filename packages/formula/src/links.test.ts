@@ -106,6 +106,10 @@ describe("over the prices 10, 4, 7, 2, 3 and one that is empty", () => {
     ['COUNTIF([Waits for].[Status],"")', 1],
     ['SUMIF([Waits for].[Price],">3")', 21],
     ['SUMIF([Waits for].[Title],"T1",[Waits for].[Amount])', 2],
+    // A list that isn't there has nothing in it, not one empty value.
+    ['SUMIF(IF([Paid],[Waits for].[Note]),"",[Waits for].[Price])', 0],
+    ['COUNTIF(IF([Paid],[Waits for].[Note]),"")', 0],
+    ['COUNTIF([Waits for].[Title],"T~1")', 0],
   ])("%s gives %j", (line, value) => expect(given(line, "all")).toEqual(value));
 
   test("a name that is worked out is meant as it is, signs and all", () => {

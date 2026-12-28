@@ -1,7 +1,6 @@
 // Checks a line's tree against the names there are: what each part means, which
 // kind it gives, and how it is worked out. What was typed is tied to ids on the way.
 
-import { bindValue, valueName } from "./criteria.ts";
 import { functionNamed, functions, given } from "./functions.ts";
 import { nearest, type Names } from "./names.ts";
 import {
@@ -29,6 +28,7 @@ import {
   type One,
   type Value,
 } from "./values.ts";
+import { tieTexts, valueName } from "./tied.ts";
 import { both, kindOfType, reading, together, type Run, type Work } from "./work.ts";
 import { Wrong, type Problem } from "./wrong.ts";
 
@@ -83,13 +83,11 @@ function give(node: Node, around: Surroundings): Part {
     case "checkbox":
       return constant(node, { of: "checkbox" }, node.checked);
     case "text": {
-      const { text, value } = node.token;
-      if (!value) return constant(node, { of: text === "" ? "nothing" : "text" }, text || null);
-      return constant(
-        node,
-        { of: "text", values: value.property },
-        valueName(node.token, around.names),
-      );
+      const { token } = node;
+      if (token.value) valueName(token, around.names);
+      // What it is compared with can still tie it to a value, called a little differently.
+      const run = () => token.text || null;
+      return { kind: { of: token.text === "" ? "nothing" : "text" }, node, height: 1, run };
     }
     case "name":
       return along(node, around);
@@ -147,20 +145,9 @@ const comparisons = new Set(["=", "<>", "<", ">", "<=", ">="]);
 
 function signs(node: Node & { is: "chain" }, around: Surroundings): Part {
   const nodes = [node.first, ...node.rest.map((each) => each.node)];
-  const parts: Part[] = [];
-  const known = new Map<Node, Part>();
-  if (comparisons.has(node.rest[0]!.sign)) {
-    // A text means one of the values of what it is compared with, so that goes first.
-    const [left, right] = [nodes[0]!, nodes[1]!];
-    const [text, other] = left.is === "text" ? [left, right] : [right, left];
-    const sign = node.rest[0]!.sign;
-    if (text.is === "text" && other.is !== "text" && (sign === "=" || sign === "<>")) {
-      const part = partOf(other, around);
-      known.set(other, part);
-      bindValue(text.token, part.kind.values, around.names);
-    }
-  }
-  for (const each of nodes) parts.push(known.get(each) ?? partOf(each, around));
+  const parts = nodes.map((each) => partOf(each, around));
+  const { sign: firstSign } = node.rest[0]!;
+  if (firstSign === "=" || firstSign === "<>") tieTexts(parts[0]!, parts[1]!, around.names);
 
   let kind = parts[0]!.kind;
   const steps: Step[] = [];

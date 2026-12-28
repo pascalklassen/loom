@@ -4,7 +4,8 @@ import { functionNamed, functions, type FunctionHelp } from "./functions.ts";
 import type { Named, Names } from "./names.ts";
 import type { PartKind } from "./parts.ts";
 import type { FormulaPlace, PropertyType } from "./setup.ts";
-import { inBrackets, inQuotes, tokensOf, wordEnd, type Token } from "./tokens.ts";
+import { asWanted } from "./tied.ts";
+import { inBrackets, inQuotes, nameAt, tokensOf, wordEnd, type Token } from "./tokens.ts";
 import { folded } from "./values.ts";
 
 export interface Suggestion {
@@ -64,7 +65,8 @@ export function completions(
   if (last?.is === "odd") {
     if (!last.open) return found([]);
     const { is, written } = last.open;
-    const typed = { from: last.from, to: endOf(line, caret, is === "name" ? "]" : '"') };
+    const end = is === "name" ? endOfName(line, last.from) : endOfText(line, caret);
+    const typed = { from: last.from, to: end ?? caret };
     return found(
       is === "name"
         ? namesFor(tokens, typed, written)
@@ -120,19 +122,24 @@ export function completions(
 
   /** The values of what the caret's one is compared with. */
   function valuesFor(before: readonly Token[], { from, to }: Typed, asked: string): Suggestion[] {
-    const sign = before.at(-1);
+    const ahead = before.at(-1);
     const compared = calls.at(-1);
     let words: Typed | undefined;
-    if (isSign(sign, "=") || isSign(sign, "<>")) words = lastValue(before.slice(0, -1));
-    else if (isSign(sign, ",") && /^(COUNTIF|SUMIF)$/i.test(compared?.name ?? "")) {
+    // What COUNTIF looks for can have a sign in front, so a name is written so that it has none.
+    let written = "";
+    if (isSign(ahead, "=") || isSign(ahead, "<>")) words = lastValue(before.slice(0, -1));
+    else if (isSign(ahead, ",") && /^(COUNTIF|SUMIF)$/i.test(compared?.name ?? "")) {
       const { from: first, commas } = compared!;
-      if (commas.length === 1) words = { from: first, to: commas[0]! };
+      if (commas.length === 1) {
+        words = { from: first, to: commas[0]! };
+        written = "=";
+      }
     }
     const values = words && around.kindOf(line.slice(words.from, words.to))?.values;
-    const property = values === undefined ? undefined : around.names.property(values)?.property;
-    return fitting(property?.values ?? [], asked).map(({ name }) => {
-      const text = inQuotes(name);
-      const about = `a value of ${property!.name}`;
+    if (values === undefined) return [];
+    const about = `a value of ${around.names.property(values)!.property.name}`;
+    return fitting(around.names.valuesOf(values), asked).map(({ name }) => {
+      const text = inQuotes(asWanted(name, written));
       return { is: "value", name, about, text, from, to, caret: text.length };
     });
   }
@@ -170,14 +177,21 @@ function fitting<Item extends { name: string }>(items: readonly Item[], asked: s
   return [...begins, ...has.filter((item) => !begins.includes(item))];
 }
 
-/** Where a name or a text ends that the caret is in: at its own end, when it has one. */
-function endOf(line: string, caret: number, end: "]" | '"'): number {
+/** Where a name ends that the caret is in, when it has an end of its own. */
+function endOfName(line: string, from: number): number | undefined {
+  const name = nameAt(line, from);
+  return name.is === "name" ? name.to : undefined;
+}
+
+/** The same for a text, but not across what is likely no part of it. */
+function endOfText(line: string, caret: number): number | undefined {
   for (let at = caret; at < line.length; at += 1) {
-    if (line[at] === end) return at + 1;
-    // Not across what is no part of it.
-    if (line[at] === "[" || line[at] === '"' || (end === '"' && line[at] === ",")) break;
+    if (line[at] === "[" || line[at] === ",") return undefined;
+    if (line[at] !== '"') continue;
+    if (line[at + 1] !== '"') return at + 1;
+    at += 1;
   }
-  return caret;
+  return undefined;
 }
 
 interface OpenCall {

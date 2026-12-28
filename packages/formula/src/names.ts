@@ -31,6 +31,12 @@ const shownName = (name: string) => name.trim() || "Untitled";
 /** Capitals and spaces around a name don't count. */
 const loose = (name: string) => folded(name.trim());
 
+export const valuesOf = (property: PropertySetup | undefined) =>
+  (property?.values ?? []).map(({ id, name }) => ({
+    id,
+    name: name.trim() === "" ? "Untitled" : name,
+  }));
+
 export class Names {
   readonly databases: ReadonlyMap<string, DatabaseSetup>;
   readonly #properties = new Map<string, { property: PropertySetup; database: DatabaseSetup }>();
@@ -125,6 +131,11 @@ export class Names {
     const name = this.in(home ?? "").called.get(`${meaning.is} ${meaning.property}`);
     if (name !== undefined) return name;
     return shownName(meaning.is === "property" ? found.property.name : found.database.name);
+  }
+
+  /** A Choice's, a Status's or Tags' values. One without a name goes by "Untitled" too. */
+  valuesOf(property: string): readonly { id: string; name: string }[] {
+    return valuesOf(this.property(property)?.property);
   }
 
   /** Why a name that wasn't found means nothing, in a sentence. */

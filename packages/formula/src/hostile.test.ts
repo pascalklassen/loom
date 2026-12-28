@@ -163,6 +163,8 @@ describe("Formulas that read Formulas", () => {
   });
 });
 
+const many = (part: string) => `SUM(${Array.from({ length: 130 }, () => part).join(",")})`;
+
 describe("what grows", () => {
   const everyone = Array.from({ length: 300 }, (_, index) => `p${index}`);
   const crowd = giving("tasks", {
@@ -205,6 +207,19 @@ describe("what grows", () => {
       "&",
     );
     expect(crowd(`COUNTA(${parts})`)).toBe("#CALC!");
+  });
+
+  test("a text looked for among long ones", () => {
+    // 130 times 300 texts: only what is about as long as the text looked for is read.
+    const start = performance.now();
+    expect(crowd(many('COUNTIF([Waits for].[Title],"b")'))).toBe(0);
+    expect(crowd(many('SUMIF([Waits for].[Title],"<>b",[Waits for].[Price])'))).toBe(0);
+    expect(performance.now() - start).toBeLessThan(500);
+    // What does take long is counted.
+    for (const wanted of ["[Title]", '"<="&[Title]', '"a?"', '"<>b*"']) {
+      expect(crowd(many(`COUNTIF([Waits for].[Title],${wanted})`))).toBe("#CALC!");
+    }
+    expect(crowd("COUNTIF([Waits for].[Title],[Title])")).toBe(300);
   });
 
   test("a pattern that could be tried in a great many ways", () => {

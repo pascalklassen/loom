@@ -1,6 +1,7 @@
 // Working a formula out for one Page after another, with what the caller knows.
 
 import { dayFrom, Failed, failures, type KindName, type One, type Value } from "./values.ts";
+import { valuesOf } from "./names.ts";
 import type { PropertySetup } from "./setup.ts";
 
 /**
@@ -134,7 +135,7 @@ export function reading(property: PropertySetup): Run {
 }
 
 const namesOf = (property: PropertySetup) =>
-  new Map((property.values ?? []).map(({ id, name }) => [id, name]));
+  new Map(valuesOf(property).map(({ id, name }) => [id, name]));
 
 /** All the values in one, whether it is a list or not. */
 export const listOf = (value: Value): readonly One[] =>

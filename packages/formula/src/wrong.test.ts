@@ -82,6 +82,30 @@ test.each([
     'COUNTIF([Tags],"<>nope")',
     'COUNTIF([Tags],«"<>nope"») “nope” isn\'t one of its values: urgent, home, work.',
   ],
+  // The sign is what is wrong, whether what follows is a value or not.
+  ...['">Done"', '"<=Done"', '">Dome"', '"<D*"'].map((text): [string, string] => [
+    `COUNTIF([Waits for].[Status],${text})`,
+    `COUNTIF([Waits for].[Status],«${text}») COUNTIF looks for values of Status with = or <> only, not with ${/[<>]=?/.exec(text)![0]}.`,
+  ]),
+  ['COUNTIF([Status],"<")', 'COUNTIF([Status],«"<"») After < comes a value.'],
+  // Nor is it a value when IF, IFS or IFERROR gives the text.
+  ...[
+    '[Status]=IF([Paid],«"Dome"»,"Open")',
+    'IF([Paid],"Open",IFS(TRUE,«"Dome"»))<>[Status]',
+    '[Status]=IFERROR(IF([Paid],"Done"),«"Dome"»)',
+    'COUNTIF([Status],IF([Paid],"Done",«"Dome"»))',
+    'COUNTIF([Status],"<>"&«"Dome"»)',
+    'SUMIF([Waits for].[Status],IF([Paid],«"Dome"»),[Waits for].[Price])',
+    'IF([Paid],[Status],"none")=«"Dome"»',
+  ].map((line): [string, string] => [
+    line.replaceAll(/[«»]/g, ""),
+    `${line} “Dome” isn't one of its values: Open, Doing, Done.`,
+  ]),
+  // A sign in one is part of it there, and no sign.
+  [
+    'COUNTIF([Status],IF([Paid],"<>Done","Open"))',
+    'COUNTIF([Status],IF([Paid],«"<>Done"»,"Open")) “<>Done” isn\'t one of its values: Open, Doing, Done.',
+  ],
 ])("%s", (line, message) => {
   expect(said(line)).toBe(message);
 });
@@ -189,6 +213,23 @@ test.each([
   [
     "SUM([Waits for].[Price]*[Spec].[Tasks].[Price])",
     "SUM([Waits for].[Price]*«[Spec].[Tasks].[Price]») These are values of other Pages than the ones before, so there are no pairs to put together.",
+  ],
+  // Nor can those that one condition picks the Pages of, and then another.
+  ...[
+    "IF([Price]>5,[Waits for].[Price],[Spec].[Tasks].[Price])*«IF([Price]<5,[Waits for].[Price],[Spec].[Tasks].[Price])»",
+    "IFS([Price]>5,[Waits for].[Price],TRUE,[Spec].[Tasks].[Price])*«IFS([Price]<5,[Waits for].[Price],TRUE,[Spec].[Tasks].[Price])»",
+    "FILTER(IF([Paid],[Tags],[Waits for].[Title]),«IF([Price]>5,[Tags],[Waits for].[Title])<>[Note]»)",
+  ].map((part): [string, string] => [
+    `COUNTA(${part.replaceAll(/[«»]/g, "")})`,
+    `COUNTA(${part}) These are values of other Pages than the ones before, so there are no pairs to put together.`,
+  ]),
+  [
+    'SUMIF([Status],"Open",[Waits for].[Price])',
+    'SUMIF([Status],"Open",«[Waits for].[Price]») SUMIF adds up one number for each value. Here is one value, and Price holds several numbers.',
+  ],
+  [
+    'SUMIF([Status],"Open",IF([Paid],[Waits for].[Price],1))',
+    'SUMIF([Status],"Open",«IF([Paid],[Waits for].[Price],1)») SUMIF adds up one number for each value. Here is one value, and this is several numbers.',
   ],
   // A whole line gives one value.
   [

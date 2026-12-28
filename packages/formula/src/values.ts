@@ -107,20 +107,25 @@ function less(a: Filled | null, b: Filled | null): boolean {
 
 export type Comparison = "=" | "<>" | "<" | ">" | "<=" | ">=";
 export type Compare = (a: Filled | null, b: Filled | null) => boolean;
-export function comparing(sign: Comparison, of: KindName | "nothing"): Compare {
+/** `alike` can tell in a way of its own whether two are the same. */
+export function comparing(
+  sign: Comparison,
+  of: KindName | "nothing",
+  alike: Compare = (a, b) => same(a, b, of),
+): Compare {
   switch (sign) {
     case "=":
-      return (a, b) => same(a, b, of);
+      return alike;
     case "<>":
-      return (a, b) => !same(a, b, of);
+      return (a, b) => !alike(a, b);
     case "<":
       return less;
     case ">":
       return (a, b) => less(b, a);
     case "<=":
-      return (a, b) => less(a, b) || (a !== null && same(a, b, of));
+      return (a, b) => less(a, b) || (a !== null && alike(a, b));
     case ">=":
-      return (a, b) => less(b, a) || (a !== null && same(a, b, of));
+      return (a, b) => less(b, a) || (a !== null && alike(a, b));
   }
 }
 

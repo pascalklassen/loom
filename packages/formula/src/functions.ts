@@ -12,7 +12,6 @@ import {
   wayTo,
   whatItIs,
   type Part,
-  type PartKind,
 } from "./parts.ts";
 import type { Node } from "./tree.ts";
 import {
@@ -55,7 +54,7 @@ interface Call {
   names: Names;
   line: string;
 }
-type Given = { kind: PartKind; run: Run };
+type Given = Pick<Part, "kind" | "run" | "ways">;
 interface LoomFunction extends FunctionHelp {
   give: (call: Call) => Given;
 }
@@ -63,6 +62,8 @@ interface LoomFunction extends FunctionHelp {
 const again = (name: string): FunctionArgument => ({ name, repeats: true });
 const maybe = (name: string): FunctionArgument => ({ name, optional: true });
 const plain = (name: string): FunctionArgument => ({ name });
+
+const wordsOf = ({ node, line }: Call) => line.slice(node.from, node.to);
 
 type Filled = Exclude<One, Failed>;
 
@@ -194,6 +195,12 @@ function needsList({ name, args }: Call): Part {
     throw new Wrong(`${name} picks from several values, and this is only one.`, list!.node);
   }
   return list!;
+}
+
+/** The values COUNTIF and SUMIF look at. One that is empty counts, a list that isn't there has none. */
+function lookedAt({ kind }: Part, value: Value): readonly One[] {
+  if (Array.isArray(value)) return value;
+  return value === null && kind.many !== undefined ? [] : [value as One];
 }
 
 const finite = (value: One): One =>
@@ -391,8 +398,7 @@ const all: LoomFunction[] = [
         run: (work, page) => {
           const test = fits(work, page);
           if (test instanceof Failed) return test;
-          const value = list.run(work, page);
-          const values = Array.isArray(value) ? value : [value as One];
+          const values = lookedAt(list, list.run(work, page));
           work.spend(values.length);
           let count = 0;
           for (const one of values) if (!(one instanceof Failed) && test(one)) count += 1;
@@ -411,14 +417,19 @@ const all: LoomFunction[] = [
       const [list, wanted, sums = list] = args as [Part, Part, Part?];
       const fits = criterion(name, list, wanted, names);
       wants(name, ["number"], sums);
+      if (list.kind.many === undefined && sums.kind.many !== undefined) {
+        throw new Wrong(
+          `${name} adds up one number for each value. Here is one value, and ${whatItIs(sums)}.`,
+          sums.node,
+        );
+      }
       sharedRows([list, sums]);
       return {
         kind: { of: "number" },
         run: (work, page) => {
           const test = fits(work, page);
           if (test instanceof Failed) return test;
-          const value = list.run(work, page);
-          const values = Array.isArray(value) ? value : [value as One];
+          const values = lookedAt(list, list.run(work, page));
           const added = sums.run(work, page);
           work.spend(values.length);
           let sum = 0;
@@ -451,10 +462,11 @@ const all: LoomFunction[] = [
         );
       }
       sharedRows([list, condition]);
-      const kind = otherwise ? oneKind([list, otherwise], line) : list.kind;
+      const ways = otherwise ? [list, otherwise] : [list];
       const picked = line.slice(condition.node.from, (otherwise ?? condition).node.to);
       return {
-        kind: { ...kind, many: `${list.kind.many} if ${picked}` },
+        kind: { ...oneKind(ways, ""), many: `${list.kind.many} if ${picked}` },
+        ways,
         run: (work, page) => {
           const values = list.run(work, page);
           const held = condition.run(work, page);
@@ -479,11 +491,13 @@ const all: LoomFunction[] = [
     arguments: [plain("condition"), plain("then"), maybe("else")],
     about: "One value when a condition is true, and another when it isn't.",
     example: 'IF([Price]>100,"high","low")',
-    give: ({ name, args, line }) => {
-      const [condition, then, otherwise] = args as [Part, Part, Part?];
-      decides(name, condition);
+    give: (call) => {
+      const [condition, then, otherwise] = call.args as [Part, Part, Part?];
+      decides(call.name, condition);
+      const ways = otherwise ? [then, otherwise] : [then];
       return {
-        kind: oneKind(otherwise ? [then, otherwise] : [then], line),
+        kind: oneKind(ways, wordsOf(call)),
+        ways,
         run: (work, page) => {
           const held = condition.run(work, page) as One;
           if (held instanceof Failed) return held;
@@ -499,7 +513,8 @@ const all: LoomFunction[] = [
     about:
       "The value behind the first condition that is true. TRUE as the last one catches the rest.",
     example: 'IFS([Price]>100,"high",[Price]>10,"fair",TRUE,"low")',
-    give: ({ name, node, args, line }) => {
+    give: (call) => {
+      const { name, node, args } = call;
       const tests = args.filter((_, index) => index % 2 === 0);
       const values = args.filter((_, index) => index % 2 === 1);
       if (tests.length !== values.length) {
@@ -510,7 +525,8 @@ const all: LoomFunction[] = [
       }
       for (const test of tests) decides(name, test);
       return {
-        kind: oneKind(values, line),
+        kind: oneKind(values, wordsOf(call)),
+        ways: values,
         run: (work, page) => {
           for (const [index, test] of tests.entries()) {
             const held = test.run(work, page) as One;
@@ -566,9 +582,10 @@ const all: LoomFunction[] = [
     arguments: [plain("value"), plain("instead")],
     about: "A value, or another one when it can't be worked out.",
     example: "IFERROR([Price]/[Amount],0)",
-    give: ({ args, line }) => {
-      const [value, instead] = args as [Part, Part];
-      const kind = oneKind([value, instead], line);
+    give: (call) => {
+      const [value, instead] = call.args as [Part, Part];
+      const ways = [value, instead];
+      const kind = oneKind(ways, wordsOf(call));
       if (instead.kind.many !== undefined && value.kind.many !== undefined) {
         throw new Wrong(
           `IFERROR puts one value in for each that can't be worked out, and these are ${kindInWords(instead.kind)}.`,
@@ -577,6 +594,7 @@ const all: LoomFunction[] = [
       }
       return {
         kind: value.kind.many === undefined ? kind : { ...kind, many: value.kind.many },
+        ways,
         run: (work, page): Value => {
           const found = value.run(work, page);
           if (found instanceof Failed) return instead.run(work, page);

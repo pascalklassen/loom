@@ -105,7 +105,7 @@ body is 14 px.
 | `h-row` | a row in a side area (30 px) |
 | `min-h-list-row` | a row in a list on a page (38 px) |
 
-Both sizes give way to a thumb's 44 px on a touch screen (Small screens).
+On a touch screen both grow to a thumb's 44 px by themselves (Small screens).
 
 A theme can change every value here, so a component names the token.
 `pnpm lint` (`loom/theme-tokens`) refuses a corner, shadow, font or spacing
@@ -164,15 +164,24 @@ docking (`apps/web/src/workbench/phone-workbench.tsx`):
   phone keeps the Agent panel; the wide workbench opens threads as tabs.
 - Every place fits 360 px wide with no sideways scroll. Let a header wrap its
   actions below the title rather than squeeze the title.
-- What a thumb answers is at least 44 px tall on a touch screen. Make it a
-  named size whose `pointer-coarse:` classes grow it, as Button's `answer`
-  does; a mouse keeps the dense size. The switcher's buttons are that tall
-  under a mouse too.
+- What a thumb answers is at least 44 px tall on a touch screen, and the kit
+  sees to it: every size of Button, the fields, Switch, Checkbox, RadioGroup,
+  menu items, results and the `row` and `list-row` heights grow to it by
+  themselves. With a mouse they keep the dense size. It is the touch that
+  counts, not the width: a tablet and a touch laptop get the larger sizes too.
+- So pick a control's size for the mouse. What the kit doesn't draw (a row
+  that is a link, a `summary`) takes `touch:min-h-11`; a bar around controls
+  takes `min-h-`, never `h-`, so it grows with them. `touch:` is Loom's own
+  variant (`globals.css`); what is sized in code, such as Monaco's bars, asks
+  `touchSized()` from `@loom/ui/lib/touch`.
+- The phone switcher's buttons are that tall under a mouse too.
 - Check it at a phone viewport: stories take `globals: { viewport: { value:
-  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone. A phone
-  story's test also measures every control as a touch screen draws it, and
-  fails on one under 44 px. `apps/web/.storybook/touch-targets.baseline.json`
-  lists the gaps still to close; it only shrinks.
+  "phone" } }` (360 by 780), as `e2e/phone.spec.ts` sizes its phone, or
+  `"tablet"`. Such a story is drawn as a touch screen draws it, in its test, in
+  its reference image and by `pnpm stories:shot` (with `--viewport 360x780`);
+  its test measures every control, and fails on one under 44 px.
+  `apps/web/.storybook/touch-targets.baseline.json`, the list of gaps let
+  through, is empty and stays so.
 
 ## The frame
 

@@ -1,0 +1,590 @@
+// Going back to a backup, over the wire: a real server on its own data folder,
+// with real repositories and Worktrees. What it leaves on disk is looked at as
+// the person would find it.
+
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { BackupStatus, LiveEvent, Workspace } from "@loom/contract";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { runGit } from "../git/git-runner.ts";
+import { makeRepo } from "../testing/git-repo.ts";
+import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+// Every restore restarts a real server, which takes its time on a busy machine.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 30_000 });
+
+type Client = WsClient["client"];
+
+let root: string;
+let dataDir: string;
+let undo: (() => Promise<void> | void)[];
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "loom-restore-"));
+  dataDir = join(root, "data");
+  mkdirSync(dataDir);
+  undo = [];
+});
+afterEach(async () => {
+  for (const step of undo.toReversed()) await step();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const day = (month: number, date: number, hour = 9) => new Date(2026, month - 1, date, hour);
+
+async function start(
+  clock: Date,
+  { where = dataDir } = {},
+): Promise<[server: SpawnedServer, client: Client]> {
+  const args = ["--agent", "fake", "--worktree-root", join(root, "worktrees")];
+  const server = await spawnServer(args, { dataDir: where, clock });
+  undo.push(() => server.stop());
+  return [server, await connect(server)];
+}
+
+async function connect(server: SpawnedServer, cookie?: string): Promise<Client> {
+  const { client, close } = await connectClient(server, cookie ? { cookie } : {});
+  undo.push(close);
+  return client;
+}
+
+/** The first event of a live stream, which holds everything. */
+async function snapshot<S>(events: Promise<AsyncIterable<LiveEvent<S, unknown>>>): Promise<S> {
+  for await (const event of await events) if (event.type === "snapshot") return event.data;
+  throw new Error("The stream ended without a snapshot");
+}
+
+const status = (client: Client): Promise<BackupStatus> => snapshot(client.backup.status());
+
+/** What a client can see of Loom. */
+const everything = async (from: Client) => {
+  const sessions = await snapshot(from.session.list());
+  return {
+    projects: await snapshot(from.project.list()),
+    sessions,
+    chats: await Promise.all(
+      sessions.map(({ id }) => snapshot(from.session.subscribe({ sessionId: id }))),
+    ),
+    workspaces: await snapshot(from.workspace.list()),
+    settings: await snapshot(from.settings.get()),
+  };
+};
+
+/** Restores, and connects again to the Loom that comes back. */
+async function restore(
+  server: SpawnedServer,
+  client: Client,
+  input: { name: string; folder?: string },
+): Promise<[Client, BackupStatus]> {
+  const before = (await status(client)).restoredAt;
+  expect(await client.backup.restore(input)).toMatchObject({ doing: "restoring" });
+  return back(server, ({ restoredAt }) => restoredAt !== before);
+}
+
+/** Connects again once Loom has restarted, which `sign` tells from its status. */
+async function back(
+  server: SpawnedServer,
+  sign: (status: BackupStatus) => boolean,
+): Promise<[Client, BackupStatus]> {
+  let found: [Client, BackupStatus] | null = null;
+  await expect
+    .poll(
+      async () => {
+        const again = await connect(server).catch(() => null);
+        // A connection the restart cuts off never answers.
+        const soon = new Promise<null>((resolve) => setTimeout(resolve, 1_000, null));
+        const now = again && (await Promise.race([status(again).catch(() => null), soon]));
+        if (now && now.doing !== "restoring" && sign(now)) found = [again, now];
+        return found !== null;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+  return found!;
+}
+
+const beside = () => join(dataDir, "backups");
+const backupsIn = (where: string) =>
+  existsSync(where)
+    ? readdirSync(where)
+        .filter((name) => name.endsWith(".db"))
+        .toSorted()
+    : [];
+const newestIn = (where: string) => backupsIn(where).at(-1)!;
+
+/** A new, empty folder. */
+function folder(name: string): string {
+  const path = join(root, name);
+  mkdirSync(path);
+  return path;
+}
+
+async function repository(name: string): Promise<string> {
+  const repo = await makeRepo(name);
+  undo.push(() => rmSync(dirname(repo), { recursive: true, force: true }));
+  return repo;
+}
+
+const idle = (client: Client, id: string) =>
+  expect
+    .poll(async () => (await snapshot(client.session.list())).find((each) => each.id === id)?.state)
+    .toBe("idle");
+
+/** A Workspace without an agent, once it is open. */
+async function openWorkspace(client: Client, projectId: string, name: string): Promise<Workspace> {
+  const { id } = await client.workspace.create({ projectId, name });
+  const find = async () => (await snapshot(client.workspace.list())).find((one) => one.id === id)!;
+  await expect.poll(async () => (await find()).state, { timeout: 10_000 }).toBe("open");
+  return find();
+}
+
+const git = async (cwd: string, ...args: string[]) =>
+  (await runGit(args, { cwd, kind: "read" })).stdout;
+
+/** All of a repository a restore could spoil: its branches, its Worktrees and their files. */
+async function repositoryState(repo: string, folders: string[]) {
+  return {
+    branches: await git(repo, "for-each-ref"),
+    worktrees: await git(repo, "worktree", "list", "--porcelain"),
+    files: await Promise.all(
+      folders.map((path) => git(path, "status", "--porcelain", "--untracked-files=all")),
+    ),
+  };
+}
+
+test("a restore brings back all of Loom as it was, and keeps the present in a backup", async () => {
+  const [server, client] = await start(day(12, 1));
+  const repo = await repository("kept-safe");
+  const project = await client.project.add({ path: repo });
+  await client.project.add({ name: "No code yet" });
+  await client.settings.update({ theme: "dark", favourites: [`project:${project.id}`] });
+  const chat = await client.session.create({ projectId: project.id, text: "Remember the milk" });
+  await idle(client, chat.id);
+  await openWorkspace(client, project.id, "Half done");
+  await client.backup.make();
+  const name = newestIn(beside());
+  const wentIn = await everything(client);
+
+  await server.setClock(day(12, 3));
+  await client.settings.update({ theme: "light", favourites: [] });
+  await client.session.send({ sessionId: chat.id, text: "And the bread" });
+  await idle(client, chat.id);
+  await client.project.update({ id: project.id, name: "Renamed" });
+  await client.project.add({ name: "Later" });
+  const before = await everything(client);
+
+  const [again, now] = await restore(server, client, { name });
+  expect(await everything(again)).toEqual(wentIn);
+  expect(now).toMatchObject({
+    doing: null,
+    trouble: null,
+    restoreFailure: null,
+    restored: { madeAt: expect.any(Number), closed: 0, worktrees: [], damagedFile: null },
+  });
+
+  // The present was backed up first, so there is a way back from the way back.
+  const [forth] = await restore(server, again, { name: newestIn(beside()) });
+  expect(await everything(forth)).toEqual(before);
+});
+
+test("no folder and no branch is touched, and Worktrees the backup doesn't know are listed once", async () => {
+  const [server, client] = await start(day(12, 1));
+  const repo = await repository("shop");
+  const project = await client.project.add({ path: repo });
+  const stays = await openWorkspace(client, project.id, "Stays open");
+  const goes = await openWorkspace(client, project.id, "Closed later");
+  await client.backup.make();
+  const name = newestIn(beside());
+
+  await server.setClock(day(12, 3));
+  writeFileSync(join(stays.worktree!.path, "half-done.txt"), "not committed");
+  await client.workspace.close({ workspaceId: goes.id });
+  const newer = await openWorkspace(client, project.id, "Made since");
+  writeFileSync(join(newer.worktree!.path, "new.txt"), "not committed either");
+  const second = await repository("added-since");
+  const later = await client.project.add({ path: second });
+  const elsewhere = await openWorkspace(client, later.id, "In a Project made since");
+  const folders = [stays, newer, elsewhere].map(({ worktree }) => worktree!.path);
+  const look = async () => [
+    await repositoryState(repo, folders.slice(0, 2)),
+    await repositoryState(second, folders.slice(2)),
+  ];
+  const before = await look();
+
+  const [again, now] = await restore(server, client, { name });
+  expect(await look()).toEqual(before);
+  const workspaces = await snapshot(again.workspace.list());
+  expect(workspaces.map(({ title, state }) => [title, state]).toSorted()).toEqual([
+    ["Closed later", "closed"],
+    ["Stays open", "open"],
+  ]);
+  expect(now.restored).toMatchObject({ closed: 1 });
+  expect(now.restored!.worktrees.toSorted((a, b) => a.path.localeCompare(b.path))).toEqual(
+    [newer, elsewhere]
+      .map(({ worktree }) => ({ path: worktree!.path, branch: worktree!.branch }))
+      .toSorted((a, b) => a.path.localeCompare(b.path)),
+  );
+
+  // Listed until the person has seen them, over a restart too, and then never again.
+  await server.stop();
+  const [, third] = await start(day(12, 4));
+  expect((await status(third)).restored).toEqual(now.restored);
+  expect(await third.backup.dismissRestored()).toMatchObject({ restored: null });
+  expect(await status(third)).toMatchObject({ restored: null, restoredAt: now.restoredAt });
+});
+
+/** A copy of a backup in a folder of its own, changed by `change`. */
+function changedBackup(name: string, change: (db: DatabaseSync) => void): string {
+  const where = mkdtempSync(join(root, "changed-"));
+  copyFileSync(join(beside(), name), join(where, name));
+  const db = new DatabaseSync(join(where, name));
+  change(db);
+  db.close();
+  return where;
+}
+
+test("a Worktree that was being made or removed in the backup stays where it is today", async () => {
+  const [server, client] = await start(day(12, 1));
+  const repo = await repository("shop");
+  const project = await client.project.add({ path: repo });
+  const closing = await openWorkspace(client, project.id, "Was closing");
+  const creating = await openWorkspace(client, project.id, "Was being made");
+  await client.backup.make();
+  const name = newestIn(beside());
+  const where = changedBackup(name, (db) => {
+    db.exec(`
+      UPDATE worktrees SET state = 'removing' WHERE path LIKE '%was-closing';
+      UPDATE workspaces SET state = 'closing' WHERE title = 'Was closing';
+      UPDATE worktrees SET state = 'creating' WHERE path LIKE '%was-being-made';
+      UPDATE workspaces SET state = 'creating', worktree_id = NULL WHERE title = 'Was being made';
+    `);
+  });
+  const folders = [closing, creating].map(({ worktree }) => worktree!.path);
+  for (const path of folders) writeFileSync(join(path, "work.txt"), "not committed");
+  const before = await repositoryState(repo, folders);
+
+  const [again, now] = await restore(server, client, { name, folder: where });
+  await expect
+    .poll(async () =>
+      Object.fromEntries(
+        (await snapshot(again.workspace.list())).map(({ title, state }) => [title, state]),
+      ),
+    )
+    .toEqual({ "Was closing": "close-failed", "Was being made": "failed" });
+  expect(await repositoryState(repo, folders)).toEqual(before);
+  expect(now.restored?.worktrees).toEqual([
+    { path: creating.worktree!.path, branch: creating.worktree!.branch },
+  ]);
+});
+
+/** Signs a browser in, and returns its cookie. */
+async function signIn(server: SpawnedServer): Promise<string> {
+  const code = await server.loginCode();
+  const { headers } = await rawRequest(server.port, {
+    method: "POST",
+    path: "/auth/exchange",
+    headers: { origin: server.origin, "content-type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  return String(headers["set-cookie"]).split(";")[0]!;
+}
+
+test("who is signed in stays as it is today: no one is let back in, and no one thrown out", async () => {
+  const [server, client] = await start(day(12, 1));
+  const lost = await signIn(server);
+  await client.backup.make();
+  const name = newestIn(beside());
+  const [device] = await snapshot(client.device.list());
+  await client.device.revoke({ id: device!.id });
+  const phone = await signIn(server);
+
+  await restore(server, await connect(server, phone), { name });
+  await connect(server, phone);
+  await expect(connect(server, lost)).rejects.toThrow(/401/);
+});
+
+test("a backup that doesn't fit is refused with why, and nothing changes", async () => {
+  const [server, client] = await start(day(12, 1));
+  await client.project.add({ name: "Kept" });
+  await client.backup.make();
+  const name = newestIn(beside());
+  const before = await everything(client);
+  const refused = (input: { name: string; folder?: string }, message: RegExp | string) =>
+    expect(client.backup.restore(input)).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: expect.stringMatching(message),
+    });
+
+  const newer = changedBackup(name, (db) => db.exec("PRAGMA user_version = 9999"));
+  await refused(
+    { name, folder: newer },
+    "This backup is from a newer Loom, and this one can't read all of it. Update Loom, then restore it.",
+  );
+  const damaged = folder("damaged");
+  writeFileSync(join(damaged, name), "not a database at all, whatever its name says");
+  await refused({ name, folder: damaged }, /^This backup is damaged/);
+  await refused({ name: "../loom.db" }, /isn't there any more/);
+  await refused({ name: "loom-2020-01-01T00-00-00Z.db" }, /isn't there any more/);
+  await refused({ name, folder: join(root, "nowhere") }, /^There's no folder at /);
+
+  // No backup of the present, no restore: here because its notes can't be written.
+  await client.settings.update({ theme: "dark" });
+  const changed = await everything(client);
+  expect(changed).not.toEqual(before);
+  const notes = join(beside(), "backups.json");
+  rmSync(notes);
+  mkdirSync(join(notes, "in the way"), { recursive: true });
+  await expect(client.backup.restore({ name })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: expect.stringMatching(/^Loom couldn't back up the present first, so it changed/),
+  });
+  expect(await everything(client)).toEqual(changed);
+  expect(readdirSync(dataDir).filter((file) => file.includes("restoring"))).toEqual([]);
+
+  // Loom goes on, and the next try works.
+  rmSync(notes, { recursive: true });
+  const [again] = await restore(server, client, { name });
+  expect(await everything(again)).toEqual(before);
+});
+
+test("a backup is looked up in both places, and in any folder", async () => {
+  const [server, client] = await start(day(12, 1));
+  await client.backup.make();
+  const second = folder("other-disk");
+  await client.backup.pickFolder({ folder: second });
+  const shared = newestIn(second);
+  await client.settings.update({ theme: "dark" });
+  await server.setClock(day(12, 2));
+  rmSync(join(second, newestIn(second)));
+  copyFileSync(join(second, shared), join(second, "loom-2025-06-01T08-00-00Z.db"));
+  writeFileSync(join(second, "holiday.jpg"), "");
+
+  const { backups, problem } = await client.backup.list();
+  expect(problem).toBeNull();
+  expect(backups.map(({ name, places }) => [name, places])).toEqual([
+    [newestIn(beside()), ["beside"]],
+    [shared, ["beside", "second-copy"]],
+    ["loom-2025-06-01T08-00-00Z.db", ["second-copy"]],
+  ]);
+  expect(backups[0]!.size).toBeGreaterThan(10_000);
+
+  expect(await client.backup.look({ folder: second })).toEqual({
+    folder: second,
+    backups: backups.slice(1).map(({ places: _places, ...backup }) => backup),
+  });
+  rmSync(second, { recursive: true });
+  expect(await client.backup.list()).toMatchObject({
+    backups: [{ places: ["beside"] }, { places: ["beside"] }],
+    problem: "The folder isn't there. Is its disk connected?",
+  });
+});
+
+test("agents and Checks at work are stopped, and show as cut off", async () => {
+  const [server, client] = await start(day(12, 1));
+  const repo = await repository("busy");
+  const project = await client.project.add({ path: repo });
+  const node = JSON.stringify(process.execPath);
+  await client.project.update({
+    id: project.id,
+    checkCommand: `${node} -e "setInterval(() => {}, 1000)"`,
+  });
+  const workspace = await openWorkspace(client, project.id, "Checked");
+  await client.workspace.runCheck({ workspaceId: workspace.id });
+  const chat = await client.session.create({ projectId: project.id, text: "approve" });
+  await expect
+    .poll(async () => (await snapshot(client.session.list()))[0]?.state)
+    .toBe("needs-you");
+  await client.backup.make();
+
+  const [again] = await restore(server, client, { name: newestIn(beside()) });
+  const { sessions, workspaces } = await everything(again);
+  expect(sessions).toMatchObject([{ id: chat.id, state: "interrupted" }]);
+  await expect
+    .poll(async () => (await snapshot(again.workspace.list()))[0]?.check?.state)
+    .toBe("stopped");
+  expect(workspaces).toMatchObject([{ id: workspace.id, state: "open" }]);
+});
+
+test("a restore waits for a Workspace that is being made", async () => {
+  const [server, client] = await start(day(12, 1));
+  const repo = await repository("slow");
+  const project = await client.project.add({ path: repo });
+  await client.backup.make();
+  const name = newestIn(beside());
+  // Git runs it once the Worktree is there, and waits for it.
+  writeFileSync(join(repo, ".git", "hooks", "post-checkout"), "#!/bin/sh\nsleep 2\n", {
+    mode: 0o755,
+  });
+  const making = openWorkspace(client, project.id, "Slow one");
+  await expect
+    .poll(async () => (await snapshot(client.workspace.list()))[0]?.state)
+    .toBe("creating");
+  await expect(client.backup.restore({ name })).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: "The Workspace “Slow one” is being made. Restore the backup once that is done.",
+  });
+  const made = await making;
+  const [, now] = await restore(server, client, { name });
+  expect(now.restored?.worktrees).toEqual([
+    { path: made.worktree!.path, branch: made.worktree!.branch },
+  ]);
+});
+
+/** The data folder of a Loom that has a Project, and a backup of each of two days. */
+async function twoDays(): Promise<{ backups: string[]; second: string }> {
+  const [server, client] = await start(day(12, 1));
+  const second = folder("other-disk");
+  await client.project.add({ name: "First" });
+  await client.backup.make();
+  await client.backup.pickFolder({ folder: second });
+  await server.setClock(day(12, 2, 8));
+  await client.project.add({ name: "Second" });
+  await server.setClock(day(12, 2));
+  await server.stop();
+  return { backups: backupsIn(beside()).slice(-2), second };
+}
+
+const database = () => join(dataDir, "loom.db");
+const projectsOf = async (client: Client) =>
+  (await snapshot(client.project.list())).map(({ name }) => name);
+
+test("a damaged database opens on the newest backup that opens, and is kept", async () => {
+  const { backups, second } = await twoDays();
+  const [older, newest] = backups as [string, string];
+  // Neither copy of the newest backup is good any more.
+  for (const place of [beside(), second]) writeFileSync(join(place, newest), "worn out");
+  const spoilt = readFileSync(database());
+  spoilt.fill(0xff, 0, 4096);
+  writeFileSync(database(), spoilt);
+
+  const [server, client] = await start(day(12, 3));
+  const found = await status(client);
+  expect(found).toMatchObject({
+    trouble: {
+      kind: "damaged",
+      file: database(),
+      why: expect.stringMatching(/not a database/),
+      offer: { name: older, size: expect.any(Number) },
+      noOffer: null,
+    },
+  });
+  // Nothing else is there to be asked, or to be written to.
+  await expect(client.project.add({ name: "Lost" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(client.backup.make()).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(client.backup.startEmpty()).rejects.toMatchObject({ code: "CONFLICT" });
+  expect(readFileSync(database())).toEqual(spoilt);
+
+  const browser = await signIn(server);
+  const [again, now] = await restore(server, await connect(server, browser), { name: older });
+  expect(await projectsOf(again)).toEqual(["First"]);
+  expect(now).toMatchObject({ trouble: null, restored: { damagedFile: expect.any(String) } });
+  expect(readFileSync(now.restored!.damagedFile!)).toEqual(spoilt);
+  await connect(server, browser);
+});
+
+test("with a damaged database, the Worktrees that are there are found where they lie", async () => {
+  const [server, client] = await start(day(12, 1));
+  await client.backup.make();
+  const repo = await repository("shop");
+  const project = await client.project.add({ path: repo });
+  const { worktree } = await openWorkspace(client, project.id, "Not in the backup");
+  await server.stop();
+  writeFileSync(database(), "nothing SQLite knows");
+
+  const [damaged, page] = await start(day(12, 1, 10));
+  const { trouble } = await status(page);
+  const [, now] = await restore(damaged, page, { name: trouble!.offer!.name });
+  expect(now.restored?.worktrees).toEqual([{ path: worktree!.path, branch: worktree!.branch }]);
+});
+
+test("a database that is gone, or empty, isn't replaced by an empty Loom while there are backups", async () => {
+  const { backups, second } = await twoDays();
+  rmSync(database());
+  const [server, client] = await start(day(12, 3));
+  expect(await status(client)).toMatchObject({
+    trouble: { kind: "missing", why: null, offer: { name: backups[1] } },
+  });
+  expect(existsSync(database())).toBe(false);
+  await server.stop();
+
+  // Nor when only the second copy is left, or only the note that there is one.
+  rmSync(join(beside(), backups[0]!));
+  rmSync(join(beside(), backups[1]!));
+  writeFileSync(database(), "");
+  const [server2, client2] = await start(day(12, 4));
+  expect(await status(client2)).toMatchObject({
+    trouble: { kind: "damaged", why: "There is nothing in it.", offer: { name: backups[1] } },
+  });
+  await server2.stop();
+  rmSync(second, { recursive: true });
+  const [server3, client3] = await start(day(12, 5));
+  expect((await status(client3)).trouble).toMatchObject({
+    offer: null,
+    noOffer: "Loom found no backup. The folder isn't there. Is its disk connected?",
+  });
+
+  // Only the person can start empty then, and the browser they ask from stays signed in.
+  const browser = await signIn(server3);
+  expect(await (await connect(server3, browser)).backup.startEmpty()).toMatchObject({
+    doing: "restoring",
+  });
+  const [empty, now] = await back(server3, ({ trouble }) => trouble === null);
+  expect(now).toMatchObject({ restored: null, restoredAt: null });
+  expect(await projectsOf(empty)).toEqual([]);
+  await connect(server3, browser);
+});
+
+test("a new computer's empty Loom starts from a backup in any folder", async () => {
+  const { backups, second } = await twoDays();
+  const fresh = folder("new-computer");
+  const [server, client] = await start(day(12, 3), { where: fresh });
+  expect((await status(client)).trouble).toBeNull();
+  const found = await client.backup.look({ folder: second });
+  expect(found.backups.map(({ name }) => name)).toEqual(backups.toReversed());
+
+  const [again] = await restore(server, client, { name: backups[1]!, folder: second });
+  expect(await projectsOf(again)).toEqual(["First", "Second"]);
+});
+
+test("a database damaged where Loom hasn't read yet doesn't keep it from going back", async () => {
+  const [first, client0] = await start(day(12, 1));
+  await client0.project.add({ name: "Kept" });
+  await client0.backup.make();
+  const name = newestIn(beside());
+  await first.stop();
+  spoilAnIndex(database());
+
+  const [server, client] = await start(day(12, 1, 10));
+  expect((await status(client)).trouble).toBeNull();
+  const [again, now] = await restore(server, client, { name });
+  expect(await projectsOf(again)).toEqual(["Kept"]);
+  expect(existsSync(now.restored!.damagedFile!)).toBe(true);
+  // The restored one can be backed up again.
+  expect(await again.backup.make()).toMatchObject({ failure: null });
+});
+
+/** Writes over a page of the database that Loom doesn't read by itself. */
+function spoilAnIndex(path: string): void {
+  const db = new DatabaseSync(path);
+  const { page } = db
+    .prepare(
+      "SELECT rootpage AS page FROM sqlite_master WHERE type = 'index' AND tbl_name = 'named_layouts'",
+    )
+    .get() as { page: number };
+  const { page_size: size } = db.prepare("PRAGMA page_size").get() as { page_size: number };
+  db.close();
+  const bytes = readFileSync(path);
+  bytes.fill(0xff, (page - 1) * size, page * size);
+  writeFileSync(path, bytes);
+}

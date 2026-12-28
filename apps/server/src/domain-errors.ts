@@ -3,7 +3,7 @@
 // for the plain HTTP routes alike. A refusal a client acts on carries its code.
 
 import { ORPCError } from "@orpc/server";
-import { BackupError } from "./backups/backups.ts";
+import { BackupError } from "./backups/backup-error.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { DeviceError } from "./devices/devices.ts";
 import { ProjectError } from "./projects/projects.ts";

@@ -76,6 +76,10 @@ export const sampleBackups: BackupStatus = {
     problem: null,
     lateDays: null,
   },
+  trouble: null,
+  restoredAt: null,
+  restored: null,
+  restoreFailure: null,
 };
 
 /** The same machine, with these checks failing instead. */

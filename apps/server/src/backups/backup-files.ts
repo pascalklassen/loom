@@ -16,6 +16,16 @@ const backupName = /^loom-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.db$/;
 /** The files of backups in a folder, as a `.gitignore` names them; unfinished ones included. */
 export const backupFilePatterns = ["loom-*.db", ".loom-*.db.*"] as const;
 
+/** The version of the tables in a backup: above this Loom's own, a newer one made it. */
+export function backupVersion(path: string): number {
+  const db = openBackupFile(path);
+  try {
+    return (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+  } finally {
+    db.close();
+  }
+}
+
 export interface BackupFile {
   name: string;
   /** Milliseconds since the epoch, to the second. */
@@ -26,15 +36,31 @@ export function backupNameAt(at: number): string {
   return `loom-${new Date(at).toISOString().slice(0, 19).replaceAll(":", "-")}Z.db`;
 }
 
+/** When the backup of that name was made, or null for a file that isn't one. */
+export function madeAtOf(name: string): number | null {
+  const [, day, hour, minute, second] = backupName.exec(name) ?? [];
+  return day ? Date.parse(`${day}T${hour}:${minute}:${second}Z`) : null;
+}
+
 /** The backups in `folder`, newest first. Throws when the folder can't be read. */
 export async function readBackups(folder: string): Promise<BackupFile[]> {
   return (await readdir(folder))
     .flatMap((name) => {
-      const [, day, hour, minute, second] = backupName.exec(name) ?? [];
-      if (!day) return [];
-      return [{ name, madeAt: Date.parse(`${day}T${hour}:${minute}:${second}Z`) }];
+      const madeAt = madeAtOf(name);
+      return madeAt === null ? [] : [{ name, madeAt }];
     })
     .toSorted((a, b) => b.madeAt - a.madeAt);
+}
+
+/** The same with their sizes in bytes. One that goes meanwhile is left out. */
+export async function readBackupSizes(folder: string): Promise<(BackupFile & { size: number })[]> {
+  const found = await Promise.all(
+    (await readBackups(folder)).map(async (backup) => {
+      const info = await stat(join(folder, backup.name)).catch(() => null);
+      return info?.isFile() ? [{ ...backup, size: info.size }] : [];
+    }),
+  );
+  return found.flat();
 }
 
 export class DamagedBackupError extends Error {

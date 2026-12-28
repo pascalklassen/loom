@@ -3,13 +3,17 @@
 // is removed before the new one is there and checked, and nothing Loom didn't
 // make is removed at all. One call at a time: backups.ts sees to it.
 
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import type { KeptBackup, RestoredBackup } from "@loom/contract";
+import { folderGone, inWords } from "./backup-error.ts";
 import {
   backupNameAt,
   copyBackupFile,
   makeBackupFile,
   readBackups,
+  readBackupSizes,
   removeBackupFiles,
   type BackupFile,
 } from "./backup-files.ts";
@@ -24,6 +28,7 @@ export class BackupStore {
   #state: BackupState;
   /** Those beside the database, newest first. */
   #backups: BackupFile[];
+  #closed = false;
 
   private constructor(dir: string, state: BackupState, backups: BackupFile[]) {
     this.dir = dir;
@@ -74,6 +79,46 @@ export class BackupStore {
     if (added) await this.#change({ made: await thinOut(this.dir, this.#state.made, now) });
   }
 
+  /** All of them, in both places, newest first, and why the picked folder can't be read. */
+  async list(): Promise<{ backups: KeptBackup[]; problem: string | null }> {
+    const found = new Map<string, KeptBackup>();
+    let problem: string | null = null;
+    const add = async (folder: string, place: KeptBackup["places"][number]) => {
+      for (const backup of await readBackupSizes(folder)) {
+        const same = found.get(backup.name);
+        if (same) same.places.push(place);
+        else found.set(backup.name, { ...backup, places: [place] });
+      }
+    };
+    await add(this.dir, "beside").catch(() => {});
+    const { folder } = this.#state;
+    if (folder) await add(folder, "second-copy").catch((error) => (problem = noFolder(error)));
+    const backups = [...found.values()].toSorted((a, b) => b.madeAt - a.madeAt);
+    return { backups, problem };
+  }
+
+  /** Where the backup of that name may lie, the place beside the database first. */
+  pathsOf(name: string): string[] {
+    const { folder } = this.#state;
+    return [this.dir, ...(folder ? [folder] : [])]
+      .map((place) => join(place, name))
+      .filter((path) => existsSync(path));
+  }
+
+  /** Notes that Loom is as it was in a backup, for the person to read once. */
+  async noteRestored(restored: RestoredBackup, now: number): Promise<void> {
+    await this.#change({ restored, restoredAt: now });
+  }
+
+  async forgetRestored(): Promise<void> {
+    if (this.#state.restored) await this.#change({ restored: null });
+  }
+
+  /** From now on another store keeps the notes; what still runs here changes them no more. */
+  close(): void {
+    this.#closed = true;
+  }
+
   /** Puts the copies into `folder` from now on. */
   async pickFolder(folder: string, now: number): Promise<void> {
     await this.#change({ folder, copiedAt: null, goodAt: now });
@@ -109,10 +154,17 @@ export class BackupStore {
   }
 
   async #change(change: Partial<BackupState>): Promise<void> {
+    if (this.#closed) return;
     const next = { ...this.#state, ...change };
     await writeBackupState(this.dir, next);
     this.#state = next;
   }
+}
+
+/** Why the picked folder can't be used, as a sentence. */
+export function noFolder(error: unknown): string {
+  const why = inWords(error);
+  return why === folderGone ? `${why} Is its disk connected?` : why;
 }
 
 /**

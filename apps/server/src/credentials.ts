@@ -11,13 +11,17 @@ const browserCodeTtlMs = 60_000;
 type CodeKind = "browser" | "link";
 
 export class Credentials {
-  /** 256-bit, new at every start: the owner's credential. Main gets it over the parent port. */
-  readonly secret = randomBytes(32).toString("base64url");
+  /**
+   * 256-bit, new for every process: the owner's credential. Main gets it over the parent port.
+   * It outlasts a restore, for which the server starts again within its process.
+   */
+  readonly secret: string;
   readonly #codes = new Map<string, { expires: number; kind: CodeKind }>();
   readonly #now: () => number;
   readonly #devices: Devices | null;
 
-  constructor(options: { now?: () => number; devices?: Devices } = {}) {
+  constructor(options: { now?: () => number; devices?: Devices; secret?: string } = {}) {
+    this.secret = options.secret ?? randomBytes(32).toString("base64url");
     this.#now = options.now ?? Date.now;
     this.#devices = options.devices ?? null;
   }

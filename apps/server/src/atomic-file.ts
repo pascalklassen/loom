@@ -4,7 +4,7 @@
 // ratchet keeps other fs writes out of the server and the desktop shell.
 
 import { randomBytes } from "node:crypto";
-import { copyFile, open, rename, rm } from "node:fs/promises";
+import { chmod, copyFile, open, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 export interface AtomicWriteOptions {
@@ -63,6 +63,9 @@ export async function copyFileAtomic(
 ): Promise<void> {
   await fillFileAtomic(to, async (tempPath) => {
     await copyFile(from, tempPath);
+    // A copy of a read-only file is one too, and couldn't be synced or written.
+    const { mode } = await stat(tempPath);
+    if (!(mode & 0o200)) await chmod(tempPath, mode | 0o200);
     await syncFile(tempPath);
     check(tempPath);
   });
@@ -82,6 +85,12 @@ export async function syncFile(path: string): Promise<void> {
   } finally {
     await handle.close();
   }
+}
+
+/** Gives a finished file its place, over what is there. */
+export async function moveFile(from: string, to: string): Promise<void> {
+  await renameWithRetry(from, to);
+  await syncDirectory(dirname(to));
 }
 
 async function renameWithRetry(from: string, to: string): Promise<void> {

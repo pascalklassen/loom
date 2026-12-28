@@ -115,6 +115,11 @@ const server = await startLoomServer({
   publicOrigins,
   pathSource,
   ...(testClock ? { clock: testClock } : {}),
+  // The host starts another one; without a host the person does.
+  onLost: (error) => {
+    console.error("Loom couldn't start again after going back to a backup:", error);
+    process.exit(1);
+  },
 }).catch((error: unknown) => {
   if (!(error instanceof DataDirInUseError || error instanceof UpdateStoppedError)) throw error;
   // Final: the host must not restart a server that can't have its folder, or

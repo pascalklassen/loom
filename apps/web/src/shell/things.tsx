@@ -56,7 +56,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
           key,
           ...found,
           icon: <GitPullRequestArrow />,
-          mark: <WorkspaceMark workspace={own} session={workspaceSession(own, known.sessions)} />,
+          mark: workspaceMark(own, workspaceSession(own, known.sessions)),
           projectId: holder.id,
           within: [holder.name],
         }
@@ -116,13 +116,7 @@ export function isThing(key: string): boolean {
 }
 
 /** A Workspace's status, each with a shape of its own; quiet when idle. */
-function WorkspaceMark({
-  workspace,
-  session,
-}: {
-  workspace: Workspace;
-  session: Session | undefined;
-}): ReactNode {
+function workspaceMark(workspace: Workspace, session: Session | undefined): ReactNode {
   const status = workspaceStatus(workspace, session);
   switch (status.kind) {
     case "status":

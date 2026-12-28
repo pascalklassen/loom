@@ -439,6 +439,17 @@ export const Favourites = meta.story({
       "true",
     );
     await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "true");
+    // They keep the order they were added in: the keys that move a row move the tree's alone.
+    const inTheTree = () => names(under(nav, "loom-reimagined")).slice(0, 2);
+    const [first, second] = inTheTree();
+    list.getByRole("link", { name: "Rewrite the README" }).focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{ArrowDown}{/Alt}");
+    await expect(inTheTree()).toEqual([first, second]);
+    under(nav, "loom-reimagined").getByRole("link", { name: first! }).focus();
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(inTheTree()).toEqual([second, first]));
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await waitFor(() => expect(inTheTree()).toEqual([first, second]));
     // The group has one Tab stop of its own.
     list.getByRole("link", { name: chats[4]!.title }).focus();
     await userEvent.keyboard("{ArrowDown}{Enter}");

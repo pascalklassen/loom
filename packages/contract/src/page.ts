@@ -53,13 +53,17 @@ export const pageDoc = z.looseObject({ type: z.string() });
 /** One step of the editor's, as JSON. */
 export const pageStep = z.looseObject({ stepType: z.string() });
 
+/** What a Page says, whole: what a Version keeps, as JSON. */
+export const pageContent = z.object({ title: z.string(), doc: pageDoc });
+export type PageContent = z.infer<typeof pageContent>;
+
 /** Names one open copy of a Page, so its window knows its own changes when they come back. */
 const pageClient = z.string().min(1).max(100);
 
 /** What one change did. */
 export const pageEdit = z.discriminatedUnion("type", [
-  /** The Page was made. */
-  z.object({ type: z.literal("made") }),
+  /** The Page was made, as this. */
+  z.object({ type: z.literal("made"), content: pageContent.optional() }),
   /** Its text, which was at `version` and is `steps.length` further now. */
   z.object({
     type: z.literal("steps"),
@@ -111,6 +115,51 @@ export const pageUpdateInput = z.object({
     .regex(/^[^\n\r]*$/, { error: "A title is one line" }),
 });
 
+/** Why a Version was made, where who made it doesn't say enough. */
+export const versionReason = z.discriminatedUnion("type", [
+  /** The person went back to the Version of `at`. */
+  z.object({ type: z.literal("restored"), at: z.int().nonnegative() }),
+  /** Loom did something, in the words the history shows: "Moved to Done". */
+  z.object({ type: z.literal("did"), what: z.string() }),
+]);
+export type VersionReason = z.infer<typeof versionReason>;
+
+const versionId = z.int().positive();
+
+/** A Page as it stood once: after a sitting of the person's, a Session's turn, or one thing Loom did. */
+export const pageVersion = z.object({
+  /** Later Versions have higher ones. */
+  id: versionId,
+  /** When its last change was made. */
+  at: z.int().nonnegative(),
+  by: pageAuthor,
+  reason: versionReason.nullable(),
+});
+export type PageVersion = z.infer<typeof pageVersion>;
+
+/** What a Version says, and what the Version before it said. */
+export const openedVersion = pageVersion.extend({
+  /** The version of the format both documents are in. */
+  format: z.int().positive(),
+  content: pageContent,
+  /** Null for a Page's first Version. */
+  before: pageContent.nullable(),
+});
+export type OpenedVersion = z.infer<typeof openedVersion>;
+
+/** How long every Version and every single change is kept. */
+export const keptWholeDays = 30;
+
+/**
+ * From when on every Version and every single change is kept: the start of a
+ * day, so that a day is thinned out as a whole. Of an earlier day only the last
+ * Version is left.
+ */
+export function keptWholeSince(now: number): number {
+  const today = new Date(now);
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() - keptWholeDays).getTime();
+}
+
 export const pageContract = defineContract({
   /** Every Page, kept live, without its text. */
   list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(page)),
@@ -138,4 +187,19 @@ export const pageContract = defineContract({
   update: procedure({ permission: "operate", callers: ["person"] })
     .input(pageUpdateInput)
     .output(z.object({ changeId: z.int().positive() })),
+  /** A Page's Versions, the newest first. The newest is the Page as it is now. */
+  versions: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(z.array(pageVersion)),
+  /** What one Version says. */
+  version: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId, versionId }))
+    .output(openedVersion),
+  /**
+   * Makes the Page say what a Version said, as a Version of its own; what it said
+   * until then is the one before. Does nothing when it says that already.
+   */
+  restore: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, versionId }))
+    .output(z.object({ restored: z.boolean() })),
 });

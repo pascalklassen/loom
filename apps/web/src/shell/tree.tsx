@@ -171,7 +171,7 @@ function Row({ node, ...tree }: RowProps) {
         <div
           {...drag.source}
           data-marked={tree.marked === key || undefined}
-          className="group/row flex h-row items-center rounded-lg pr-1.5 pointer-coarse:h-11 pointer-coarse:pr-0 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row"
+          className="group/row flex h-row items-center rounded-lg pr-1.5 touch:pr-0 hover:bg-accent has-[[data-tree-item]:focus-visible]:ring-2 has-[[data-tree-item]:focus-visible]:ring-ring data-marked:chosen-row"
         >
           {holds ? (
             <button
@@ -181,7 +181,7 @@ function Row({ node, ...tree }: RowProps) {
               aria-expanded={unfolded}
               aria-controls={listId}
               onClick={() => setUnfolded([key], !unfolded)}
-              className="flex h-5.5 w-4.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none pointer-coarse:h-11 pointer-coarse:w-7 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-5.5 w-4.5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none touch:h-11 touch:w-7 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ChevronRight
                 aria-hidden
@@ -189,7 +189,7 @@ function Row({ node, ...tree }: RowProps) {
               />
             </button>
           ) : (
-            <span aria-hidden className="w-4.5 shrink-0 pointer-coarse:w-7" />
+            <span aria-hidden className="w-4.5 shrink-0 touch:w-7" />
           )}
           <Link
             {...node.link}
@@ -257,12 +257,12 @@ function RowActions({
     </Button>
   );
   return (
-    <span className="flex max-w-0 shrink-0 items-center overflow-hidden opacity-0 group-focus-within/row:max-w-none group-focus-within/row:overflow-visible group-focus-within/row:opacity-100 group-hover/row:max-w-none group-hover/row:overflow-visible group-hover/row:opacity-100 has-data-[state=open]:max-w-none has-data-[state=open]:overflow-visible has-data-[state=open]:opacity-100 pointer-coarse:max-w-none pointer-coarse:overflow-visible pointer-coarse:opacity-100">
+    <span className="flex max-w-0 shrink-0 items-center overflow-hidden opacity-0 group-focus-within/row:max-w-none group-focus-within/row:overflow-visible group-focus-within/row:opacity-100 group-hover/row:max-w-none group-hover/row:overflow-visible group-hover/row:opacity-100 has-data-[state=open]:max-w-none has-data-[state=open]:overflow-visible has-data-[state=open]:opacity-100 touch:max-w-none touch:overflow-visible touch:opacity-100">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon-xs-thumb"
+            size="icon-xs"
             tabIndex={tabIndex}
             aria-label={`${title} actions`}
           >
@@ -272,7 +272,7 @@ function RowActions({
         <TreeDropdownItems items={menu} />
       </DropdownMenu>
       {add && (
-        <span className="flex pointer-coarse:hidden">
+        <span className="flex touch:hidden">
           {more.length === 0 ? (
             plus
           ) : (

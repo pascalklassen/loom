@@ -33,7 +33,7 @@ export function Sidebar() {
       {/* Level with the top bar; on Windows it moves the window too. */}
       <div
         data-window-drag
-        className="flex h-11.5 shrink-0 items-center justify-between pr-2 pl-4 pointer-coarse:h-13"
+        className="flex h-11.5 shrink-0 items-center justify-between pr-2 pl-4 touch:h-13"
       >
         <span className="text-chat font-semibold text-strong">Loom</span>
         <NewMenu />
@@ -43,7 +43,7 @@ export function Sidebar() {
           <Search aria-hidden />
           <span className="min-w-0 flex-1 truncate text-left">Search</span>
           {searchChip && (
-            <span className="pointer-coarse:hidden">
+            <span className="touch:hidden">
               <Kbd>{searchChip}</Kbd>
             </span>
           )}
@@ -85,7 +85,7 @@ export function Sidebar() {
 }
 
 const rowClasses =
-  "flex h-row w-full items-center gap-2 rounded-lg px-2 text-row outline-none pointer-coarse:h-11 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-marked:chosen-row [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
+  "flex h-row w-full items-center gap-2 rounded-lg px-2 text-row outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-marked:chosen-row [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground";
 
 function SidebarLink({
   link,
@@ -122,11 +122,11 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
   const setAddingProject = useNew((state) => state.setAddingProject);
   const allFolded = nodes.every((node) => !(unfolded[node.key] ?? node.unfoldedAtFirst));
   return (
-    <div className="group/head flex h-6.5 items-center pl-2 pointer-coarse:h-11">
+    <div className="group/head flex h-6.5 items-center pl-2 touch:h-11">
       <h2 className="flex-1 text-2xs font-medium text-muted-foreground">Projects</h2>
       <span
         className={cn(
-          "flex opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 pointer-coarse:opacity-100",
+          "flex opacity-0 group-focus-within/head:opacity-100 group-hover/head:opacity-100 touch:opacity-100",
           // With no Project yet, adding one is what there is to do.
           nodes.length === 0 && "opacity-100",
         )}
@@ -134,7 +134,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
         {nodes.length > 0 && (
           <Button
             variant="ghost"
-            size="icon-xs-thumb"
+            size="icon-xs"
             aria-label={allFolded ? "Expand all" : "Collapse all"}
             onClick={() =>
               setUnfolded(
@@ -148,7 +148,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
         )}
         <Button
           variant="ghost"
-          size="icon-xs-thumb"
+          size="icon-xs"
           aria-label="Add a Project"
           onClick={() => setAddingProject(true)}
         >

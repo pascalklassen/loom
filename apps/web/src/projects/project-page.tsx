@@ -78,7 +78,7 @@ function ClosedWorkspaces({ projectId }: { projectId: string }) {
   if (closed.length === 0) return null;
   return (
     <details className="group/closed">
-      <summary className="flex min-h-list-row w-fit list-none items-center gap-1 rounded-lg pr-2 text-row font-medium outline-none pointer-coarse:min-h-11 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-list-row w-fit list-none items-center gap-1 rounded-lg pr-2 text-row font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden
           className="size-4 text-muted-foreground group-open/closed:rotate-90"
@@ -90,7 +90,7 @@ function ClosedWorkspaces({ projectId }: { projectId: string }) {
         {closed.map((workspace) => (
           <li
             key={workspace.id}
-            className="relative flex min-h-list-row items-center gap-3 rounded-lg px-2 py-1.5 pointer-coarse:min-h-11 hover:bg-accent hover:text-accent-foreground"
+            className="relative flex min-h-list-row items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
           >
             <Link
               {...workspaceLink(workspace)}

@@ -25,7 +25,14 @@ function Toaster(props: ToasterProps) {
       theme={theme}
       // Sonner brings a font and a shadow of its own.
       className="toaster group font-sans!"
-      toastOptions={{ classNames: { toast: "shadow-float!" } }}
+      toastOptions={{
+        classNames: {
+          toast: "shadow-float!",
+          // Its buttons are Sonner's own, 24 px tall: a thumb's size under touch.
+          actionButton: "touch:h-11! touch:px-3.5!",
+          cancelButton: "touch:h-11! touch:px-3.5!",
+        },
+      }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

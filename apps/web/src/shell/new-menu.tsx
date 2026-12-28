@@ -27,7 +27,7 @@ export function NewMenu() {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-thumb" aria-label="New" title="New">
+        <Button variant="ghost" size="icon-sm" aria-label="New" title="New">
           <SquarePen />
         </Button>
       </DropdownMenuTrigger>

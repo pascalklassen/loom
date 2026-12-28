@@ -40,7 +40,7 @@ export function TopBar({
     <header
       ref={bar}
       data-title-bar
-      className="flex h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground pointer-coarse:h-13"
+      className="flex h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground touch:h-13"
     >
       {host.titleBar && <AppMenuButton showAppMenu={host.titleBar.showAppMenu} />}
       <SidebarToggle shown={sidebarShown} toggle={toggleSidebar} />
@@ -59,7 +59,7 @@ function SidebarToggle({ shown, toggle }: { shown: boolean; toggle: () => void }
     <span className="relative flex">
       <Button
         variant="ghost"
-        size="icon-thumb"
+        size="icon-sm"
         aria-label={
           shown ? "Hide the sidebar" : `Show the sidebar${tells ? ` (${waiting} waiting)` : ""}`
         }
@@ -70,7 +70,7 @@ function SidebarToggle({ shown, toggle }: { shown: boolean; toggle: () => void }
       {tells && (
         <span
           aria-hidden
-          className="pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-needs-you-foreground pointer-coarse:top-2.5 pointer-coarse:right-2.5"
+          className="pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-needs-you-foreground touch:top-2.5 touch:right-2.5"
         />
       )}
     </span>
@@ -84,7 +84,7 @@ function BackForward() {
     <>
       <Button
         variant="ghost"
-        size="icon-thumb"
+        size="icon-sm"
         aria-label="Back"
         disabled={!canGoBack}
         onClick={() => router.history.back()}
@@ -95,7 +95,7 @@ function BackForward() {
       <span className="flex max-md:hidden">
         <Button
           variant="ghost"
-          size="icon-thumb"
+          size="icon-sm"
           aria-label="Forward"
           onClick={() => router.history.forward()}
         >
@@ -159,7 +159,7 @@ function AppMenuButton({
   return (
     <Button
       variant="ghost"
-      size="icon-thumb"
+      size="icon-sm"
       aria-label="Application menu"
       onClick={(event) => {
         const { left, bottom } = event.currentTarget.getBoundingClientRect();

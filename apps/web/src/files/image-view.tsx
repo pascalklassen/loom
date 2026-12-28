@@ -79,14 +79,15 @@ export function ImageView({
   const loaded = natural !== null && !failed;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
+      <div className="flex min-h-9 shrink-0 items-center gap-2 max-md:flex-wrap max-md:gap-y-0 max-md:pt-1.5 border-b px-3">
         <span className="min-w-0 truncate font-mono text-xs text-strong">{path}</span>
         {loaded && (
           <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
             {natural.width} × {natural.height}
           </span>
         )}
-        <span className="flex-1" />
+        {/* On a phone the actions sit on a line of their own, under the path. */}
+        <span className="flex-1 max-md:basis-full" />
         <div role="group" aria-label="Zoom" className="flex items-center">
           <Button
             variant="toggle"

@@ -104,7 +104,7 @@ function CompareDiff({ workspaceId, file }: { workspaceId: string; file: Changed
   const setSideBySide = useDiffView((state) => state.setSideBySide);
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3">
+      <div className="flex min-h-8 shrink-0 items-center gap-2 border-b px-3">
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-strong">
           {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
         </span>

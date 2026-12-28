@@ -134,7 +134,7 @@ function TabMenu({ params }: { params: CodeParams }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-thumb" aria-label="Tab menu">
+        <Button variant="ghost" size="icon-sm" aria-label="Tab menu">
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>

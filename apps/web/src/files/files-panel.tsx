@@ -8,6 +8,7 @@
 
 import { workspaceActions, type CheckoutRef, type GitStatus } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
+import { thumb, touchSized } from "@loom/ui/lib/touch";
 import type { FileTreeDirectoryHandle, FileTreeItemHandle, GitStatusEntry } from "@pierre/trees";
 import { FileTree as TreeView, useFileTree as useTreeModel } from "@pierre/trees/react";
 import { ChevronsDownUp, LocateFixed, Search } from "lucide-react";
@@ -112,6 +113,8 @@ function Tree({
     search: true,
     flattenEmptyDirectories: true,
     initialExpansion: "closed",
+    // Its rows and its search field; the tree's own height under a mouse.
+    ...(touchSized() ? { itemHeight: thumb } : {}),
     labels: { searchPlaceholder: "Find a file by name" },
     // Moves inside the tree wait for file changes from the tree (a later step).
     dragAndDrop: { canDrop: () => false },
@@ -191,7 +194,7 @@ function Tree({
 
   return (
     <>
-      <div className="flex h-8 shrink-0 items-center gap-0.5 pr-2 pl-4">
+      <div className="flex min-h-8 shrink-0 items-center gap-0.5 pr-2 pl-4">
         <h2 className="min-w-0 flex-1 truncate text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
           {name}
         </h2>

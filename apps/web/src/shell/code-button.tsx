@@ -6,7 +6,7 @@ import { codeLink, type Checkout } from "./links.ts";
 /** At the top bar's end on a checkout's pages: the way to its files and changes. */
 export function CodeButton({ checkout }: { checkout: Checkout }) {
   return (
-    <Button variant="ghost" size="answer" asChild>
+    <Button variant="ghost" size="sm" asChild>
       <Link {...codeLink(checkout)}>
         <SquareTerminal />
         Code

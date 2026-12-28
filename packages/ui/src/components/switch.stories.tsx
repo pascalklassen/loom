@@ -4,13 +4,7 @@ import { Switch } from "./switch.tsx";
 
 const meta = preview.meta({
   component: Switch,
-  args: { onCheckedChange: fn() },
-  render: (args) => (
-    <label className="flex items-center gap-2 text-row">
-      <Switch {...args} />
-      Create more
-    </label>
-  ),
+  args: { onCheckedChange: fn(), children: "Create more" },
 });
 
 /** Off: a click on it, or on its label, turns it on. */
@@ -25,6 +19,15 @@ export const Off = meta.story({
 });
 
 export const On = meta.story({ args: { defaultChecked: true } });
+
+/** Without a label row: it needs a name of its own. */
+export const Bare = meta.story({
+  args: { children: undefined, "aria-label": "Create more" },
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.click(canvas.getByRole("switch", { name: "Create more" }));
+    await expect(args.onCheckedChange).toHaveBeenCalledWith(true);
+  },
+});
 
 export const Disabled = meta.story({
   args: { disabled: true },

@@ -174,7 +174,7 @@ export function CreateFrom(props: CreateFromProps) {
               key={key}
               type="button"
               variant="tab"
-              size="icon-thumb"
+              size="icon-sm"
               role="tab"
               aria-selected={draft.tab === key}
               aria-label={label}
@@ -231,8 +231,9 @@ export function CreateFrom(props: CreateFromProps) {
           aria-label="Results"
           role="group"
           // Nine rows high, whatever it holds, so the dialog keeps its height. Every row
-          // is 32 px, a group's heading too (CommandGroup's `rows`), so it ends on a whole row.
-          className="mt-1 h-72 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          // is 32 px, a group's heading too (CommandGroup's `rows`), so it ends on a whole row;
+          // under touch, seven rows of a thumb's 44 px.
+          className="mt-1 h-72 touch:h-77 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {/* Inside the results' height, so a note doesn't change the dialog's; first, so it is in view. */}
           {found?.githubError && (
@@ -464,7 +465,7 @@ function EmojiButton({ onPick }: { onPick: (char: string) => void }) {
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="icon-xs-thumb"
+          size="icon-xs"
           aria-label="Add an emoji"
           title="Add an emoji (or type :)"
         >

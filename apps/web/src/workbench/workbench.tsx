@@ -415,7 +415,7 @@ function AreaToggle({
   return (
     <Button
       variant="toggle"
-      size="icon-thumb"
+      size="icon-sm"
       aria-label={label}
       aria-pressed={on}
       title={label}

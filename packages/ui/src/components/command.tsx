@@ -69,7 +69,7 @@ function CommandInput({
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
-            "w-full text-row outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            "w-full text-row outline-hidden disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-11",
             className,
           )}
           {...props}
@@ -115,9 +115,9 @@ const commandGroupVariants = cva(
       variant: {
         default: "p-1 **:[[cmdk-group-heading]]:py-1.5",
         // New Workspace's Create From results (apps/web/src/workspaces/create-from.tsx):
-        // no padding, and a heading as tall as an item (32 px), so a list of a
+        // no padding, and a heading as tall as an item (32 px, a thumb's 44 under touch), so a list of a
         // fixed height ends on a whole row.
-        rows: "p-0 **:[[cmdk-group-heading]]:flex **:[[cmdk-group-heading]]:h-8 **:[[cmdk-group-heading]]:items-center",
+        rows: "p-0 **:[[cmdk-group-heading]]:flex **:[[cmdk-group-heading]]:h-8 **:[[cmdk-group-heading]]:items-center touch:**:[[cmdk-group-heading]]:h-11",
       },
     },
     defaultVariants: { variant: "default" },
@@ -162,7 +162,7 @@ function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "group/command-item relative flex min-h-8 items-center gap-2 rounded-lg px-2 py-1 text-row outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:chosen-row [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[selected=true]:*:[svg]:text-foreground",
+        "group/command-item relative flex min-h-8 items-center gap-2 rounded-lg px-2 py-1 text-row outline-hidden select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:chosen-row touch:min-h-11 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[selected=true]:*:[svg]:text-foreground",
         className,
       )}
       {...props}

@@ -62,7 +62,7 @@ function RadioGroupItem<T extends string>({
     <label
       data-slot="radio-group-label"
       className={cn(
-        "grid grid-cols-[auto_1fr] content-center items-start gap-x-2 has-disabled:cursor-not-allowed has-disabled:text-muted-foreground pointer-coarse:min-h-11",
+        "grid grid-cols-[auto_1fr] content-center items-start gap-x-2 has-disabled:cursor-not-allowed has-disabled:text-muted-foreground touch:min-h-11",
         className,
       )}
     >

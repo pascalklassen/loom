@@ -22,6 +22,7 @@ import { useSidebar } from "../src/shell/sidebar-store.ts";
 import { useTreeStore } from "../src/shell/tree-store.ts";
 import { followLinks } from "./follow-links.ts";
 import { storyQueryClient } from "./story-data.ts";
+import { drawAsItsScreen } from "./touch.ts";
 
 // Every findBy and waitFor waits up to 5 s, not testing-library's 1 s: Monaco
 // sets itself up, tokenizes and computes diffs in workers, which on a busy CI
@@ -37,6 +38,7 @@ export default definePreview({
   // A fresh, seeded cache and transcript store per story, so no story talks to a server.
   loaders: [async () => ({ queryClient: storyQueryClient(), transcripts: sampleTranscripts() })],
   beforeEach: [
+    drawAsItsScreen,
     followLinks,
     // The Doctor tab's live updates, at a count, so the tab never connects.
     () => seedLive(liveUpdatesSource().key, { rate: 1, count: 42 }),

@@ -112,7 +112,7 @@ function FileLinks({ path, edited }: { path: string; edited: boolean }) {
       <button
         type="button"
         title={`Open ${path}`}
-        className="min-w-0 flex-1 truncate text-left font-mono text-link underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-w-0 flex-1 truncate text-left font-mono text-link underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
         onClick={() => openTab(router, panelId(fileTabOf(path)))}
       >
         {path}
@@ -166,7 +166,7 @@ function ToolCard({ row }: { row: Extract<TranscriptRow, { kind: "tool" }> }) {
       ))}
       {row.result && (row.result.isError || !row.edits) && row.result.output && (
         <details className="text-row">
-          <summary className="cursor-pointer text-muted-foreground">
+          <summary className="cursor-pointer text-muted-foreground touch:py-3">
             {row.result.isError ? "Error" : "Output"}
           </summary>
           <pre

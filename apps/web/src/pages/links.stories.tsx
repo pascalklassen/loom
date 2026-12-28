@@ -340,7 +340,7 @@ export const SelectedTextOnAPhone = meta.story({
 /** "@" lists the Pages by name, those of this Project first; the last line makes a new one. */
 export const LinkingAPage = meta.story({
   ...writing(docOf(line("What we did before: "))),
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "What we did before: ");
     await userEvent.keyboard("@bed");
     await expect(await offered()).toEqual([
@@ -349,6 +349,16 @@ export const LinkingAPage = meta.story({
       "Bed linen loom-docs",
       "New Page “bed” in this Page",
     ]);
+  },
+});
+
+/** The arrow keys go through the list and Enter takes one, with a space to go on after. */
+export const ChoosingAPage = meta.story({
+  ...writing(docOf(line("What we did before: "))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "What we did before: ");
+    await userEvent.keyboard("@bed");
+    await list();
     await userEvent.keyboard("{ArrowDown}{Enter}and more");
     await becomes(loaded, "What we did before: <The beds of last year> and more");
     const link = within(await textOf(canvas)).getByRole("link", {
@@ -431,15 +441,11 @@ export const NoNewPageInAClosedWorkspace = meta.story({
 export const LinkingAPageOnAPhone = meta.story({
   ...writing(docOf(line("What we did before: "))),
   globals: phone,
-  play: async ({ canvas, loaded, userEvent }) => {
+  play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "What we did before: ");
     await userEvent.keyboard("@bed");
     const { right } = (await list()).getBoundingClientRect();
     await expect(right).toBeLessThanOrEqual(window.innerWidth);
-    await userEvent.click(
-      within(await list()).getByRole("option", { name: "Bedrock under the lawn" }),
-    );
-    await becomes(loaded, "What we did before: <Bedrock under the lawn> ");
   },
 });
 

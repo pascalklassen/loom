@@ -8,16 +8,19 @@ import {
   addProject,
   desktopWindow,
   expect,
+  giveFolder,
   launchApp,
+  newProject,
   openBrowserTab,
   openProjectSettings,
   pickInRow,
   sidebar,
+  startWorkspace,
   test,
+  topBar,
   treeRow,
 } from "./fixtures.ts";
 
-const addForm = (page: Page) => page.getByRole("form", { name: "Add a Project" });
 const nav = (page: Page) => page.getByRole("navigation", { name: "Sidebar" });
 
 test("a folder outside a repository is refused; a repository is listed", async ({
@@ -25,20 +28,24 @@ test("a folder outside a repository is refused; a repository is listed", async (
   repo,
 }) => {
   const path = await repo("sample-repo");
-  await nav(window).getByRole("button", { name: "Add a Project" }).click();
-  await addForm(window).getByRole("textbox").fill(`${path}-not-here`);
-  await addForm(window).getByRole("button", { name: "Add" }).click();
-  await expect(addForm(window).getByRole("alert")).toHaveText(/There's no folder at/);
+  const dialog = await newProject(window);
+  await giveFolder(window, dialog, `${path}-not-here`);
+  const folder = dialog.getByRole("textbox", { name: "Repository folder" });
+  const create = dialog.getByRole("button", { name: "Create Project" });
+  await create.click();
+  await expect(dialog.getByRole("alert")).toHaveText(/There's no folder at/);
 
   // The parent of a repository is a folder, but not in a repository.
-  await addForm(window).getByRole("textbox").fill(dirname(path));
-  await addForm(window).getByRole("button", { name: "Add" }).click();
-  await expect(addForm(window).getByRole("alert")).toHaveText(/isn't inside a git repository/);
+  await folder.fill(dirname(path));
+  await create.click();
+  await expect(dialog.getByRole("alert")).toHaveText(/isn't inside a git repository/);
 
-  await addForm(window).getByRole("textbox").fill(path);
-  await addForm(window).getByRole("button", { name: "Add" }).click();
-  await expect(window.getByText("Added sample-repo")).toBeVisible();
-  await expect(addForm(window)).toBeHidden();
+  await folder.fill(path);
+  await expect(dialog.getByRole("textbox", { name: "What is the Project called?" })).toHaveValue(
+    "sample-repo",
+  );
+  await create.click();
+  await expect(dialog).toBeHidden();
   // The sidebar lists it; its settings have its folder and base branch.
   const settings = await openProjectSettings(window, "sample-repo");
   await expect(settings.getByRole("button", { name: "main" })).toBeVisible();
@@ -80,19 +87,10 @@ test("a Project added in either client appears in the other without a reload", a
   try {
     await expect(nav(tab).getByText("No Projects yet.")).toBeVisible();
 
-    // The desktop picks the folder through its folderPicker capability.
-    await app.evaluate(({ dialog }, folder) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
-    }, fromDesktop);
-    await nav(window).getByRole("button", { name: "Add a Project" }).click();
-    await addForm(window).getByRole("button", { name: "Choose folder…" }).click();
+    // The desktop picks the folder through its folderPicker capability; a
+    // browser has no picker and types the path.
+    await addProject(window, fromDesktop);
     await expect(treeRow(nav(tab), "from-desktop")).toBeVisible();
-    // A browser has no picker; it types the path.
-    await nav(tab).getByRole("button", { name: "Add a Project" }).click();
-    await expect(addForm(tab)).toBeVisible();
-    await expect(addForm(tab).getByRole("button", { name: "Choose folder…" })).toHaveCount(0);
-    await tab.keyboard.press("Escape");
-
     await addProject(tab, fromBrowser);
     await expect(treeRow(nav(window), "from-browser")).toBeVisible();
 
@@ -102,6 +100,31 @@ test("a Project added in either client appears in the other without a reload", a
   } finally {
     await browser.close();
   }
+});
+
+test("a Project starts with a name alone, and gets its repository later", async ({
+  app,
+  window,
+  repo,
+}) => {
+  const main = window.getByRole("main");
+  await main.getByRole("textbox", { name: "What is your first Project called?" }).fill("Garden");
+  await main.getByRole("button", { name: "Create Project" }).click();
+  await expect(main.getByRole("heading", { level: 1, name: "Garden" })).toBeVisible();
+  const code = topBar(window).getByRole("link", { name: "Code", exact: true });
+  await expect(code).toHaveCount(0);
+
+  const path = await repo("garden-planner");
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+  }, path);
+  await pickInRow(window, "Garden", "Add a repository…");
+  const dialog = window.getByRole("dialog", { name: "Add a repository to Garden" });
+  await dialog.getByRole("button", { name: "Choose a folder" }).click();
+  await dialog.getByRole("button", { name: "Add repository" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(code).toBeVisible();
+  await startWorkspace(window, "Garden", "Plan the beds");
 });
 
 test("Projects survive a restart", async ({ userData, repo }) => {

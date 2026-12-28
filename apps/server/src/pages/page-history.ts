@@ -1,0 +1,399 @@
+// A Page's history: its Versions, and the single changes between them
+// (docs/adr/0008-pages-live-in-looms-database.md).
+//
+// The newest Version is the Page as it is now, so it holds no content. As
+// someone else's change comes in, what the Page said before it is put into that
+// Version, and the next one starts. A save therefore costs one small row, and
+// nothing anyone wrote goes by without a Version.
+
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import type { Schema } from "@tiptap/pm/model";
+import { Step } from "@tiptap/pm/transform";
+import {
+  keptWholeSince,
+  type OpenedVersion,
+  type PageAuthor,
+  type PageChange,
+  type PageContent,
+  type PageEdit,
+  type PageVersion,
+  type VersionReason,
+} from "@loom/contract";
+import {
+  emptyPage,
+  formatAfter,
+  migratePage,
+  pageSchema,
+  readPage,
+  schemaOf,
+  schemaToKeep,
+  stepsBetween,
+  type KeptSchema,
+  type PageDoc,
+  type PageMigration,
+} from "@loom/pages";
+import type { Database, WriteTransaction } from "../db/database.ts";
+import { authorColumns, authorOf, type AuthorColumns } from "./author-columns.ts";
+import { changeFrom, type ChangeRow } from "./change-row.ts";
+import { PageError } from "./page-error.ts";
+
+/** The person's sitting is over once they changed nothing for this long. */
+const sittingEndsAfterMs = 30 * 60_000;
+
+/** Who makes a change, and what it belongs to. */
+export interface MadeBy {
+  by: PageAuthor;
+  /**
+   * Changes of one turn make one Version: a Session's turn, or one thing Loom or
+   * the person does at once. Without it the person's go together by sitting, and
+   * each of the others is a Version of its own.
+   */
+  turn?: string;
+  /** What the history says beside who it was. The first change of a Version gives it. */
+  reason?: VersionReason;
+}
+
+interface VersionRow extends AuthorColumns {
+  id: number;
+  at: number;
+  turn: string | null;
+  reason: string | null;
+  change_id: number;
+  format: number | null;
+  content: Uint8Array | null;
+}
+const listed = "id, at, author, author_id, turn, reason, change_id";
+
+/** The Page's row, as far as its history needs it. */
+export interface PageAsKept {
+  id: string;
+  title: string;
+  icon: string | null;
+  doc: string;
+  format: number;
+}
+
+const contentOf = ({ title, icon, doc }: PageAsKept): PageContent => ({
+  title,
+  icon,
+  doc: JSON.parse(doc) as PageDoc,
+});
+
+const versionFrom = (row: VersionRow): PageVersion => ({
+  id: row.id,
+  at: row.at,
+  by: authorOf(row),
+  reason: row.reason === null ? null : (JSON.parse(row.reason) as VersionReason),
+});
+
+export class PageHistory {
+  readonly #db: Database;
+  readonly #migrations: readonly PageMigration[];
+  readonly #format: number;
+
+  constructor(db: Database, migrations: readonly PageMigration[]) {
+    this.#db = db;
+    this.#migrations = migrations;
+    this.#format = formatAfter(migrations);
+  }
+
+  // -- as a Page is saved
+
+  /**
+   * Takes the change just kept into the newest Version, or starts one with it;
+   * `before` is the Page as it was, or null for a new one. Answers whether a
+   * Version was started.
+   */
+  took(
+    tx: WriteTransaction,
+    pageId: string,
+    before: PageAsKept | null,
+    change: MadeBy & { at: number },
+  ): boolean {
+    const changeId = this.newestChange(pageId);
+    const newest = tx.get<VersionRow>(
+      `SELECT ${listed} FROM page_versions WHERE page_id = ? ORDER BY id DESC LIMIT 1`,
+      pageId,
+    );
+    if (newest && goesOn(newest, change)) {
+      tx.run(
+        "UPDATE page_versions SET at = ?, change_id = ? WHERE id = ?",
+        change.at,
+        changeId,
+        newest.id,
+      );
+      return false;
+    }
+    if (newest && before) {
+      tx.run(
+        "UPDATE page_versions SET format = ?, content = ? WHERE id = ?",
+        before.format,
+        deflateRawSync(JSON.stringify(contentOf(before))),
+        newest.id,
+      );
+    }
+    const { author, author_id } = authorColumns(change.by);
+    tx.run(
+      `INSERT INTO page_versions (page_id, at, author, author_id, turn, reason, change_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      pageId,
+      change.at,
+      author,
+      author_id,
+      change.turn ?? null,
+      change.reason ? JSON.stringify(change.reason) : null,
+      changeId,
+    );
+    return true;
+  }
+
+  /** The id of a Page's newest change, also once the changes themselves are gone. */
+  newestChange(pageId: string): number {
+    const row = this.#db.get<{ id: number }>(
+      `SELECT max(
+         coalesce((SELECT max(id) FROM page_changes WHERE page_id = ?1), 0),
+         coalesce((SELECT max(change_id) FROM page_versions WHERE page_id = ?1), 0)
+       ) AS id`,
+      pageId,
+    );
+    return row?.id ?? 0;
+  }
+
+  // -- reading it
+
+  /** The newest first. */
+  versions(pageId: string): PageVersion[] {
+    return this.#db
+      .all<VersionRow>(
+        `SELECT ${listed} FROM page_versions WHERE page_id = ? ORDER BY id DESC`,
+        pageId,
+      )
+      .map(versionFrom);
+  }
+
+  /** What a Version said, and the one before it. */
+  open(page: PageAsKept, versionId: number): OpenedVersion {
+    const [version, before] = this.#withBefore(page.id, versionId);
+    return {
+      ...versionFrom(version),
+      format: this.#format,
+      content: this.#read(version, page),
+      before: before ? this.#read(before, page) : null,
+    };
+  }
+
+  /**
+   * The single changes a Version is made of, and what the Page said before the
+   * first of them: applied to that in order, they lead to the Version. Null once
+   * they aren't kept any more.
+   */
+  changesOf(
+    page: PageAsKept,
+    versionId: number,
+  ): { before: PageContent; changes: PageChange[] } | null {
+    const [version, previous] = this.#withBefore(page.id, versionId);
+    const changes = this.#db.all<ChangeRow>(
+      "SELECT * FROM page_changes WHERE page_id = ? AND id > ? AND id <= ? ORDER BY id",
+      page.id,
+      previous?.change_id ?? 0,
+      version.change_id,
+    );
+    const first = changes[0];
+    if (!first || changes.some(({ format }) => format !== this.#format)) return null;
+    const before = previous ? this.#read(previous, page) : madeAs(changeFrom(first).edit);
+    return before && { before, changes: changes.map(changeFrom) };
+  }
+
+  #withBefore(pageId: string, versionId: number): [VersionRow, VersionRow | undefined] {
+    const [version, before] = this.#db.all<VersionRow>(
+      "SELECT * FROM page_versions WHERE page_id = ? AND id <= ? ORDER BY id DESC LIMIT 2",
+      pageId,
+      versionId,
+    );
+    if (version?.id !== versionId) {
+      throw new PageError("not-found", "This Version is no longer in the Page's history.");
+    }
+    return [version, before];
+  }
+
+  /** What a Version says, in this build's format, or an earlier one's. */
+  #read({ content, format }: VersionRow, page: PageAsKept, to = this.#format): PageContent {
+    if (content === null || format === null) return contentOf(page);
+    const { doc, ...rest } = JSON.parse(inflateRawSync(content).toString()) as PageContent;
+    return { ...rest, doc: migratePage(doc, format, this.#migrations, to) };
+  }
+
+  // -- letting go of it
+
+  /**
+   * After 30 days only the last Version of each day is left, and none of the
+   * single changes. Those go by whole Versions, so that what is left of them
+   * always starts where a Version ends.
+   */
+  thinOut(now: number): void {
+    const since = keptWholeSince(now);
+    const versions = this.#db.all<{ id: number }>(
+      `SELECT id FROM (
+         SELECT id, row_number() OVER (
+           PARTITION BY page_id, date(at / 1000, 'unixepoch', 'localtime') ORDER BY id DESC
+         ) AS nth
+         FROM page_versions WHERE at < ?
+       ) WHERE nth > 1`,
+      since,
+    );
+    const changes = this.#db
+      .all<{ page_id: string; until: number }>(
+        "SELECT page_id, max(change_id) AS until FROM page_versions WHERE at < ? GROUP BY page_id",
+        since,
+      )
+      .filter(({ page_id, until }) =>
+        this.#db.get(
+          "SELECT 1 FROM page_changes WHERE page_id = ? AND id <= ? LIMIT 1",
+          page_id,
+          until,
+        ),
+      );
+    if (versions.length === 0 && changes.length === 0) return;
+    this.#db.write((tx) => {
+      for (const { id } of versions) tx.run("DELETE FROM page_versions WHERE id = ?", id);
+      for (const { page_id, until } of changes) {
+        tx.run("DELETE FROM page_changes WHERE page_id = ? AND id <= ?", page_id, until);
+      }
+    });
+  }
+
+  // -- a new format
+
+  /**
+   * Keeps how to read this build's format, for a later one that carries its
+   * changes along. A build that knows fewer kinds of block, of the same format,
+   * takes none of them away.
+   */
+  keepFormat(): void {
+    const before = this.#keptFormat(this.#format);
+    const { nodes, marks } = schemaToKeep(pageSchema);
+    const schema = JSON.stringify({
+      nodes: { ...before?.nodes, ...nodes },
+      marks: { ...before?.marks, ...marks },
+    });
+    if (schema === JSON.stringify(before)) return;
+    this.#db.write((tx) =>
+      tx.run(
+        `INSERT INTO page_formats (format, schema) VALUES (?, ?)
+         ON CONFLICT (format) DO UPDATE SET schema = excluded.schema`,
+        this.#format,
+        schema,
+      ),
+    );
+  }
+
+  #keptFormat(format: number): KeptSchema | undefined {
+    const row = this.#db.get<{ schema: string }>(
+      "SELECT schema FROM page_formats WHERE format = ?",
+      format,
+    );
+    return row && (JSON.parse(row.schema) as KeptSchema);
+  }
+
+  /**
+   * Turns the single changes of a Page that is brought up from an older format
+   * into changes of this one: the text is written again change by change in its
+   * old format, and what each did to it is worked out in the new one, in which the
+   * Page is `now`, at `version`. No open copy can go on from them, so their rows
+   * name no version.
+   */
+  carryAlong(tx: WriteTransaction, page: PageAsKept, now: PageDoc, version: number): void {
+    try {
+      this.#carry(tx, page, now, version);
+    } catch (error) {
+      // The Versions are still all there; only Undo ends here.
+      console.error(`[pages] The single changes of Page ${page.id} stay in their format:`, error);
+    }
+  }
+
+  #carry(tx: WriteTransaction, page: PageAsKept, now: PageDoc, version: number): void {
+    const rows = this.#db.all<ChangeRow>(
+      "SELECT * FROM page_changes WHERE page_id = ? AND format = ? ORDER BY id",
+      page.id,
+      page.format,
+    );
+    if (rows.length === 0) return;
+    const start = this.#db.get<VersionRow>(
+      "SELECT * FROM page_versions WHERE page_id = ? AND change_id < ? ORDER BY id DESC LIMIT 1",
+      page.id,
+      rows[0]!.id,
+    );
+    const first = start
+      ? this.#read(start, page, page.format)
+      : madeAs(JSON.parse(rows[0]!.edit) as PageEdit);
+    if (!first) throw new Error("It isn't known what the Page said before them");
+
+    const kept = this.#keptFormat(page.format);
+    const oldSchema = kept ? schemaOf(kept) : pageSchema;
+    const up = (doc: PageDoc) => migratePage(doc, page.format, this.#migrations);
+    let old = oldSchema.nodeFromJSON(first.doc);
+    let doc = readPage(up(first.doc as PageDoc));
+    let count = 0;
+    const carried = rows.map(({ id, edit }) => {
+      const change = JSON.parse(edit) as PageEdit;
+      if (change.type === "made" && change.content) {
+        const made = up(change.content.doc as PageDoc);
+        return { id, edit: { ...change, content: { ...change.content, doc: made } } };
+      }
+      if (change.type !== "steps") return { id, edit: change };
+      const steps: Step[] = [];
+      for (const step of joined(change.steps, oldSchema)) {
+        const result = step.apply(old);
+        if (!result.doc) throw new Error(result.failed ?? "A step doesn't fit");
+        old = result.doc;
+        const next = readPage(up(old.toJSON() as PageDoc));
+        steps.push(...stepsBetween(doc, next));
+        doc = next;
+      }
+      const before = count;
+      count += steps.length;
+      return { id, edit: { ...change, steps: steps.map(toJson) }, before };
+    });
+    if (!doc.eq(readPage(now))) throw new Error("They don't lead to what the Page says");
+
+    // They end at the version the Page has from now on.
+    const base = Math.max(0, version - count);
+    for (const { id, edit, before } of carried) {
+      if (edit.type === "steps" && edit.steps.length === 0) {
+        tx.run("DELETE FROM page_changes WHERE id = ?", id);
+        continue;
+      }
+      tx.run(
+        "UPDATE page_changes SET edit = ?, format = ?, version = NULL WHERE id = ?",
+        JSON.stringify(before === undefined ? edit : { ...edit, version: base + before }),
+        this.#format,
+        id,
+      );
+    }
+  }
+}
+
+/** Whether a change still belongs to the newest Version. */
+function goesOn(newest: VersionRow, { by, turn, at }: MadeBy & { at: number }): boolean {
+  if (newest.author !== by.kind || newest.turn !== (turn ?? null)) return false;
+  if (by.kind === "session" && newest.author_id !== by.sessionId) return false;
+  return turn !== undefined || (by.kind === "person" && at - newest.at < sittingEndsAfterMs);
+}
+
+/** What a Page was made as. Before that was kept, it was always one empty line. */
+const madeAs = (edit: PageEdit): PageContent | null =>
+  edit.type === "made" ? (edit.content ?? { title: "", doc: emptyPage() }) : null;
+
+const toJson = (step: Step) => step.toJSON() as { stepType: string };
+
+/** The steps, those of one word typed as one, so there are fewer to work out. */
+function joined(steps: readonly unknown[], schema: Schema): Step[] {
+  const all: Step[] = [];
+  for (const each of steps) {
+    const step = Step.fromJSON(schema, each);
+    const both = all.at(-1)?.merge(step);
+    if (both) all[all.length - 1] = both;
+    else all.push(step);
+  }
+  return all;
+}

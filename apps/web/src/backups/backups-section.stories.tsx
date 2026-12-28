@@ -92,10 +92,23 @@ export const BeingCopied = meta.story({
   },
 });
 
-/** The last one failed: why, and how old the newest one is that worked. */
+/** The last one failed: why, and how old the newest one is that worked. The folder has that one. */
 export const OneThatFailed = meta.story({
-  beforeEach: having({ madeAt: Date.now() - 1 * day, failure: "The disk is full." }),
+  beforeEach: [
+    having({
+      madeAt: Date.now() - 1 * day,
+      failure: "The disk is full.",
+      secondCopy: { ...fine, copiedAt: Date.now() - 1 * day },
+    }),
+    seeded((queryClient: QueryClient) => {
+      queryClient.setQueryData(orpc.backup.list.queryKey(), {
+        backups: sampleKeptBackups.slice(1),
+        problem: null,
+      });
+    }),
+  ],
   play: async ({ canvas }) => {
+    await expect(canvas.getByText(/^Last copied:/)).toHaveTextContent("Last copied: yesterday");
     await expect(canvas.getByText("The last backup failed. The disk is full.")).toBeVisible();
     await expect(canvas.getByText(/^The newest one is from/)).toHaveTextContent("yesterday");
     await expect(canvas.getByRole("button", { name: "Back up now" })).toBeEnabled();
@@ -122,6 +135,7 @@ export const AFolderThatIsNotThere = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "Choose a folder" }));
     const field = canvas.getByRole("textbox", { name: "Folder on the computer Loom runs on" });
     await expect(field).toHaveFocus();
+    await expect(getComputedStyle(field).fontFamily).toMatch(/mono/i);
     await userEvent.type(field, "E:\\Backups");
     await userEvent.click(canvas.getByRole("button", { name: "Use it" }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(

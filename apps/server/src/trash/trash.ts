@@ -8,7 +8,7 @@ import type { PageAuthor, Project, Restored, TrashEntry } from "@loom/contract";
 import type { Database } from "../db/database.ts";
 import type { Layouts } from "../layouts/layouts.ts";
 import { LiveList } from "../live-list.ts";
-import { authorFrom, type AuthorColumns } from "../pages/page-author.ts";
+import { authorOf, type AuthorColumns } from "../pages/author-columns.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
 import type { Projects } from "../projects/projects.ts";
 import type { Workspaces } from "../workspaces/workspaces.ts";
@@ -60,7 +60,7 @@ export class Trash {
       .all<EntryRow>("SELECT * FROM trash ORDER BY at DESC, rowid DESC")
       .map((row): TrashEntry => {
         const { id, kind, at } = row;
-        const entry = { id, at, by: authorFrom(row), pages: held.get(id) ?? [] };
+        const entry = { id, at, by: authorOf(row), pages: held.get(id) ?? [] };
         return kind === "page" ? { kind, ...entry } : { kind, ...entry, project: removed.get(id)! };
       });
   }
@@ -89,7 +89,7 @@ export class Trash {
     const project = entries.some((each) => each.id === projectId)
       ? this.#restoreProject(projectId)
       : null;
-    const page = this.#options.pages.restore(id, by);
+    const page = this.#options.pages.restoreFromTrash(id, by);
     this.live.removed(id);
     return { page, project };
   }

@@ -56,7 +56,7 @@ export default definePreview({
       return {
         queryClient,
         transcripts: sampleTranscripts(),
-        pageServers: new SamplePageServers(),
+        pageServers: new SamplePageServers(queryClient),
         search: new SampleSearchServer(queryClient),
       };
     },

@@ -223,6 +223,7 @@ function FolderChoice({ folder }: { folder: string | null }) {
           <div className="flex gap-2">
             <Input
               id={fieldId}
+              variant="path"
               autoFocus
               value={path}
               onChange={(event) => {

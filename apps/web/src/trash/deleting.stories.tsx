@@ -49,7 +49,7 @@ export const APageDeleted = meta.story({
 export const ItsMenu = meta.story({
   ...appAt(`/pages/${beds.id}`),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Page actions" }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
     const item = await body().findByRole("menuitem", { name: "Delete" });
     await expect(item).toHaveAttribute("data-variant", "default");
   },
@@ -59,7 +59,7 @@ export const ItsMenu = meta.story({
 export const Undone = meta.story({
   ...appAt(`/pages/${beds.id}`),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Page actions" }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     await expect(await canvas.findByText(/^In the Trash since today/)).toBeVisible();
     await userEvent.click(await body().findByRole("button", { name: "Undo" }));
@@ -91,7 +91,7 @@ export const DeletedOnAPhone = meta.story({
   ...appAt(`/pages/${beds.id}`),
   globals: phone,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Page actions" }));
+    await userEvent.click(await canvas.findByRole("button", { name: /^More for/ }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     await shows(body().findByRole("button", { name: "Undo" }));
   },

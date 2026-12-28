@@ -1,7 +1,8 @@
 // The files of the backups: those beside the database, in `backups/` of the
 // data folder, and their copies in the folder the person picked. Nothing old
 // is removed before the new one is there and checked, and nothing Loom didn't
-// make is removed at all. One call at a time: backups.ts sees to it.
+// make is removed at all. One call at a time for the files: backups.ts sees to
+// it. The notes about them may also change while one runs.
 
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -29,6 +30,8 @@ export class BackupStore {
   /** Those beside the database, newest first. */
   #backups: BackupFile[];
   #closed = false;
+  /** Each change of the notes writes them whole, so it starts from what the one before it left. */
+  #changing: Promise<void> = Promise.resolve();
 
   private constructor(dir: string, state: BackupState, backups: BackupFile[]) {
     this.dir = dir;
@@ -110,13 +113,15 @@ export class BackupStore {
     await this.#change({ restored, restoredAt: now });
   }
 
+  /** At any time: it doesn't wait for a backup that is being made, or for a copy to a drive that hangs. */
   async forgetRestored(): Promise<void> {
     if (this.#state.restored) await this.#change({ restored: null });
   }
 
   /** From now on another store keeps the notes; what still runs here changes them no more. */
-  close(): void {
+  async close(): Promise<void> {
     this.#closed = true;
+    await this.#changing;
   }
 
   /** Puts the copies into `folder` from now on. */
@@ -153,11 +158,16 @@ export class BackupStore {
     if (dayOf(this.#state.goodAt) !== dayOf(now)) await this.#change({ goodAt: now });
   }
 
-  async #change(change: Partial<BackupState>): Promise<void> {
-    if (this.#closed) return;
-    const next = { ...this.#state, ...change };
-    await writeBackupState(this.dir, next);
-    this.#state = next;
+  #change(change: Partial<BackupState>): Promise<void> {
+    const changed = this.#changing.then(async () => {
+      if (this.#closed) return;
+      const next = { ...this.#state, ...change };
+      await writeBackupState(this.dir, next);
+      this.#state = next;
+    });
+    // One that fails is told to who asked, and the next goes on without it.
+    this.#changing = changed.catch(() => {});
+    return changed;
   }
 }
 

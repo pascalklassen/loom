@@ -126,6 +126,8 @@ export const DeletedMeanwhile = meta.story({
     const queryClient = loaded.queryClient as QueryClient;
     const page = queryClient.getQueryData(pagesQuery.queryKey)!.find(({ id }) => id === beds.id)!;
     await deletePage(queryClient, page);
+    // Until then the Page's own title has that name.
+    await canvas.findByText(/^In the Trash since today/);
     const name = await heading(canvas, "Beds");
     await waitFor(() => expect(name).toHaveFocus());
   },

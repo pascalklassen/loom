@@ -96,6 +96,8 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
   window.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
+  // Loom's own page too, from its start: a font or a script the policy refuses is an error here.
+  await window.reload();
   await sidebar(window);
   await expect.poll(() => window.evaluate("document.hasFocus()")).toBe(true);
   // Before Monaco first loads, which opening the first file tab does.

@@ -52,6 +52,7 @@ export * from "./layout.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./loom-tools.ts";
+export * from "./matching.ts";
 export * from "./page.ts";
 export * from "./page-tree.ts";
 export * from "./presence.ts";

@@ -1,5 +1,5 @@
 // A Page's "…" at the top bar's end: about the Page itself. Its row in the
-// sidebar offers the same but its history, with its place among the others.
+// sidebar offers the same but Find and its history, with its place among the others.
 
 import { insideOf, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
@@ -7,7 +7,8 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { useFindItem } from "../find/use-find-item.ts";
 import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
@@ -16,6 +17,7 @@ import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { newPage } from "./pages-query.ts";
+import { Covered } from "./with-side.tsx";
 
 /** The Workspace a Page is in, if that is closed: it takes no more Pages. */
 export function useClosedWorkspaceOf(page: Page) {
@@ -24,6 +26,9 @@ export function useClosedWorkspaceOf(page: Page) {
 }
 
 export function PageMenu({ page, historyShows }: { page: Page; historyShows: boolean }) {
+  // Then there are no words in sight to find.
+  const covered = useContext(Covered);
+  const find = useFindItem();
   const router = useRouter();
   const keybindings = useSettings()?.keybindings;
   const closed = useClosedWorkspaceOf(page) !== undefined;
@@ -50,6 +55,7 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
       </DropdownMenuTrigger>
       <TreeDropdownItems
         items={[
+          ...(covered ? [] : [find]),
           {
             label: "New Page inside",
             run: () => void newPage(router, insideOf(page)),

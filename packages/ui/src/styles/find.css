@@ -1,0 +1,11 @@
+/*
+ * What is found in an open Page or chat (apps/web/src/find/finding.ts): every match
+ * in a tint of the ink, and the one the person is at in ink itself.
+ */
+::highlight(find) {
+  background-color: color-mix(in srgb, var(--strong) 18%, transparent);
+}
+::highlight(find-current) {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}

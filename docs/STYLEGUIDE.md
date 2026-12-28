@@ -164,9 +164,9 @@ need, so nothing shifts when it changes.
 
 Every action has a quiet way back:
 
-- Esc closes a dialog, a menu, the palette or what a Workspace's bar opened,
-  and leaves focus mode. In a chat beside a page it closes the chat, and
-  from a Page's history or an old Version it goes back to now.
+- Esc closes a dialog, a menu, the palette, Find in Page or what a Workspace's
+  bar opened, and leaves focus mode. In a chat beside a page it closes the
+  chat, and from a Page's history or an old Version it goes back to now.
 - Back undoes a change of place, or of the tab in Code: every place has an
   address.
 - A tab and a group have a Close. Closing a tab with a draft asks
@@ -258,6 +258,12 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   way to a first one is. Cards are for Home's recent things.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
+- `Ctrl+F` finds words in the open Page or chat (`FindBar`,
+  `apps/web/src/find`): a floating bar at its top right, which takes a row there
+  rather than cover what is at the top. Every match has a tint of ink, and the
+  one the person is at is ink with the page's colour on it. "Find in Page" is in
+  the page's "…" too (`CornerMenu`), since a phone has no `Ctrl+F`; there a chat
+  over the page has a "…" of its own (`MoreMenu`).
 - Tabs, groups and drags are for Code alone. A tab is a soft pill, filled while
   it shows; there is no line under or over it. Code lies on the page's own
   background, with its status line below.
@@ -350,7 +356,23 @@ no Save button and nothing that says "saved".
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.
 - A title or a text without words says so in secondary text: "Untitled", "Write
-  something". Everywhere else a Page without a title is "Untitled" (`pageTitle`).
+  something, or type / for more". Everywhere else a Page without a title is
+  "Untitled" (`pageTitle`).
+- `/` and "+" open one list of blocks under the caret, 18rem wide with rows of
+  `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
+  names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
+- "+" and the grip stand in the room beside the block under the pointer, and
+  never under touch. What the grip's menu and drag do, the keys do too: Esc marks
+  the block, arrows go on, `Alt` with an arrow moves it.
+- Marked blocks have the chosen fill, and what is marked is what an action is
+  about. A drag shows where it lands as a line in ink, as far in as the list.
+- A callout is its icon, a button for another, beside its lines, on the soft
+  fill. Code has the code editor's colours, with its language and Copy at the top
+  right. Code and a table that are too wide scroll by themselves.
+- What is pasted keeps its shape and takes the Page's look. A Page never shows
+  what lies on another website: a picture in what is pasted is a link to it
+  (`pasted-html.ts`).
+- A menu gives the caret back where it was.
 - The caret says where the person is; the title and the text take no focus ring.
 - A block changed elsewhere is tinted at once and fades after about two seconds.
   The caret and what the person sees around it stay where they are.

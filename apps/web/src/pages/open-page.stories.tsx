@@ -1,13 +1,21 @@
 import { applyTheme } from "@loom/ui/lib/document-theme";
 import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
-import { pageTitle, type Page } from "@loom/contract";
-import type { PageDoc } from "@loom/pages";
-import type { QueryClient } from "@tanstack/react-query";
+import { pageTitle } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
-import preview from "../../.storybook/preview.tsx";
-import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { appAt } from "../../.storybook/app-at.ts";
 import {
+  type Canvas,
+  caretIn,
+  kept,
+  serverOf,
+  textOf,
+  titleOf,
+  writingOn,
+} from "../../.storybook/page-story.ts";
+import preview from "../../.storybook/preview.tsx";
+import { ids } from "../../.storybook/sidebar-data.ts";
+import {
+  callout,
   checklist,
   docOf,
   everyBlock,
@@ -16,45 +24,15 @@ import {
   longText,
   pageIds,
   samplePage,
-  SamplePageServer,
-  type SamplePageServers,
 } from "./page-samples.ts";
-import { pagesQuery } from "./pages-query.ts";
 
 // A Page, open in the frame, on a server that lives in the story.
 
 const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 
-type Loaded = Record<string, unknown>;
-type Canvas = ReturnType<typeof within>;
-
-const serverOf = (loaded: Loaded, id: string) => (loaded.pageServers as SamplePageServers).of(id);
-
-/** The story at a Page of this text, with others around it. */
-function writingOn(page: Page, doc?: PageDoc, format?: number) {
-  return {
-    ...appAt(`/pages/${page.id}`),
-    beforeEach: ({ loaded }: { loaded: Loaded }) => {
-      const servers = loaded.pageServers as SamplePageServers;
-      servers.put(page.id, new SamplePageServer(page.title, doc, format));
-      return seeded((queryClient: QueryClient) => {
-        const undo = seedSidebar(queryClient);
-        queryClient.setQueryData(pagesQuery.queryKey, [
-          samplePage("9a000000-0000-4000-8000-0000000000aa", "Reading list", 9000),
-          page,
-        ]);
-        return undo;
-      })({ loaded });
-    },
-  };
-}
-
 const plan = samplePage(pageIds.plan, "The first version of Pages", 50);
 const untitled = samplePage(pageIds.untitled, "", 0);
 
-const titleOf = (canvas: Canvas) =>
-  canvas.findByRole("textbox", { name: "Page title" }) as Promise<HTMLTextAreaElement>;
-const textOf = (canvas: Canvas) => canvas.findByRole("textbox", { name: "Text" });
 /** Resolves once the Page is called this wherever it shows: over its text, in the tree and in the top bar. */
 async function called(canvas: Canvas, title: string) {
   await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(title));
@@ -64,15 +42,6 @@ async function called(canvas: Canvas, title: string) {
   await waitFor(() =>
     expect(nav.getByRole("link", { name: title })).toHaveAttribute("aria-current", "page"),
   );
-}
-/** Resolves once the server has the text, a line for each block. */
-const kept = (loaded: Loaded, id: string, text: string) =>
-  waitFor(() => expect(serverOf(loaded, id).text).toBe(text));
-
-/** Puts the caret before the letter at `at` of these words. */
-function caretIn(element: HTMLElement, at: number): void {
-  element.closest<HTMLElement>("[contenteditable=true]")!.focus();
-  document.getSelection()!.collapse(element.firstChild, at);
 }
 
 /** A new one: empty, the caret in its title. Enter goes on into the text, and no letter is lost. */
@@ -187,6 +156,47 @@ export const MadeByTyping = meta.story({
       "orderedList",
       "taskList",
     ]);
+  },
+});
+
+/** "> " makes a quote, which Enter on an empty line leaves; "---" makes a divider. */
+export const AQuoteAndADividerByTyping = meta.story({
+  ...writingOn(plan),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    await userEvent.click(text);
+    await userEvent.keyboard("> One{Enter}Two{Enter}{Enter}Below{Enter}---After");
+    await kept(loaded, plan.id, "One\nTwo\nBelow\nAfter");
+    const kinds: string[] = [];
+    serverOf(loaded, plan.id).doc.forEach(({ type }) => kinds.push(type.name));
+    await expect(kinds).toEqual(["blockquote", "paragraph", "horizontalRule", "paragraph"]);
+  },
+});
+
+/** Ctrl+Z right after one of the signs gives the plain characters back, and once more takes them. */
+export const TakingBackASign = meta.story({
+  ...writingOn(plan),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    await userEvent.click(text);
+    for (const [typed, plain, kind] of [
+      ["# ", "# ", "H1"],
+      ["- ", "- ", "UL"],
+      ["1. ", "1. ", "OL"],
+      ["[[] ", "[] ", "UL"],
+      ["> ", "> ", "BLOCKQUOTE"],
+      ["---", "---", "HR"],
+    ] as const) {
+      await userEvent.keyboard(typed);
+      await expect(text.firstElementChild!.tagName).toBe(kind);
+      await userEvent.keyboard("{Control>}z{/Control}");
+      await expect(text.firstElementChild!.tagName).toBe("P");
+      await expect(text.textContent).toBe(plain);
+      await userEvent.keyboard("{Control>}z{/Control}");
+      await expect(text.textContent).toBe("");
+    }
+    await userEvent.keyboard("# Kept");
+    await kept(loaded, plan.id, "Kept");
   },
 });
 
@@ -341,7 +351,7 @@ export const LeftWhileTyping = meta.story({
 
 /** The server refused what was typed, so the copy stops, and says so. */
 export const NotKept = meta.story({
-  ...writingOn(plan, docOf(line("Bread"))),
+  ...writingOn(plan, docOf(line("Bread"), callout("💡", "The baker is closed on Mondays."))),
   play: async ({ canvas, loaded, userEvent }) => {
     const text = await textOf(canvas);
     serverOf(loaded, plan.id).refusals.push(
@@ -355,6 +365,9 @@ export const NotKept = meta.story({
     // They are still there to copy.
     await expect(text).toHaveTextContent("Bread");
     await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
+    // What would change a block is gone with the typing.
+    const icon = { name: "Change the callout's icon" };
+    await waitFor(() => expect(canvas.queryByRole("button", icon)).toBeNull());
   },
 });
 

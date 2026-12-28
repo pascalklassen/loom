@@ -1,0 +1,155 @@
+// Copying from a Page and pasting into one. What is pasted keeps its shape but not
+// its looks (pasted-html.ts); what is copied reads well in a program that takes
+// only text.
+
+import { Extension } from "@tiptap/core";
+import type { Fragment, Node, Slice } from "@tiptap/pm/model";
+import { Plugin, type EditorState } from "@tiptap/pm/state";
+import { isInTable } from "@tiptap/pm/tables";
+import type { EditorView } from "@tiptap/pm/view";
+import {
+  cleaned,
+  cleanedToLines,
+  codeHtml,
+  isMarkdown,
+  isTable,
+  markdownHtml,
+  wordsOf,
+} from "./pasted-html.ts";
+
+// ---------------------------------------------------------------- pasting
+
+/** The language of what was copied in a code editor, VS Code's or Loom's own. */
+function copiedCode(data: DataTransfer): string | null {
+  try {
+    const { mode } = JSON.parse(data.getData("vscode-editor-data")) as { mode?: unknown };
+    return typeof mode === "string" && mode !== "plaintext" ? mode : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What to paste as HTML, or null for the words alone. */
+function shapeOf(data: DataTransfer): string | null {
+  const text = data.getData("text/plain");
+  const language = copiedCode(data);
+  if (language === "markdown") return markdownHtml(text);
+  // A word or a line of it goes into the sentence.
+  if (language) return text.includes("\n") ? codeHtml(text, language) : null;
+  const html = data.getData("text/html");
+  if (html) return html;
+  return isMarkdown(text) ? markdownHtml(text) : null;
+}
+
+/** Whether the caret is where only lines fit: in a cell, a quote or a callout. */
+const takesOnlyLines = ({ selection: { $from } }: EditorState): boolean =>
+  $from.depth > 1 && $from.node(-1).type.spec.content === "paragraph+";
+
+function paste(view: EditorView, event: ClipboardEvent, wordsAlone: boolean): void {
+  const data = event.clipboardData;
+  if (!data || !view.editable) return;
+  const { state } = view;
+  const isCode = state.selection.$from.parent.type.spec.code;
+  const html = wordsAlone || isCode ? null : shapeOf(data);
+  if (html === null) {
+    view.pasteText(data.getData("text/plain") || wordsOf(data.getData("text/html")), event);
+  } else if (takesOnlyLines(state) && !(isInTable(state) && isTable(html))) {
+    view.pasteHTML(cleanedToLines(html), event);
+  } else view.pasteHTML(html, event);
+}
+
+// ---------------------------------------------------------------- copying
+
+const inOneLine = (node: Node): string => node.textBetween(0, node.content.size, " ");
+
+/** The lines of a block. Lists have their signs, a table a tab between its cells. */
+function linesOf(node: Node): string[] {
+  const { type, attrs, textContent } = node;
+  const inside = () => node.children.flatMap(linesOf);
+  switch (type.name) {
+    case "horizontalRule":
+      return ["---"];
+    case "blockquote":
+      return inside().map((line) => `> ${line}`);
+    case "callout":
+      return inside().map((line, index) => (index === 0 ? `${attrs["icon"]} ${line}` : line));
+    case "table":
+      return node.children.map((row) => row.children.map(inOneLine).join("\t"));
+    case "tableRow":
+      return [node.children.map(inOneLine).join("\t")];
+    case "bulletList":
+    case "orderedList":
+    case "taskList":
+      return node.children.flatMap((item, index) => {
+        const sign =
+          type.name === "orderedList"
+            ? `${((attrs["start"] as number | null) ?? 1) + index}. `
+            : type.name === "taskList"
+              ? `- [${item.attrs["checked"] ? "x" : " "}] `
+              : "- ";
+        // What is in an item stands under its words.
+        const indent = " ".repeat(type.name === "orderedList" ? sign.length : 2);
+        return linesOf(item).map((line, at) => (at === 0 ? sign : indent) + line);
+      });
+    default:
+      return node.isTextblock ? textContent.split("\n") : inside();
+  }
+}
+
+/** What is copied, for a program that takes only text. */
+function textOf({ content, openStart, openEnd }: Slice): string {
+  let blocks: Fragment = content;
+  // Words out of one block are only words; several items or cells stay a list or a row.
+  for (let open = Math.min(openStart, openEnd); open > 0 && blocks.childCount === 1; open -= 1) {
+    const { type, content: inside } = blocks.firstChild!;
+    if (inside.childCount > 1 && /List$|^table/.test(type.name)) break;
+    blocks = inside;
+  }
+  if (blocks.firstChild?.isInline) return blocks.textBetween(0, blocks.size);
+  const isRows = blocks.firstChild?.type.name === "tableRow";
+  return blocks.content.map((block) => linesOf(block).join("\n")).join(isRows ? "\n" : "\n\n");
+}
+
+// ---------------------------------------------------------------- the plugin
+
+export const Clipboard = Extension.create({
+  name: "clipboard",
+  // Before Tiptap's own way of writing what is copied.
+  priority: 1000,
+  addProseMirrorPlugins() {
+    /** Ctrl+Shift+V was pressed: the paste it brings has no other sign of it. */
+    let wordsAlone = false;
+    return [
+      new Plugin({
+        props: {
+          handleDOMEvents: {
+            keydown(_view, event) {
+              wordsAlone =
+                event.shiftKey &&
+                (event.ctrlKey || event.metaKey) &&
+                event.key.toLowerCase() === "v";
+              return false;
+            },
+            // Never left to the browser, not while a word is being composed either: it
+            // would put the HTML into the page as it is, and fetch the pictures in it.
+            paste(view, event) {
+              event.preventDefault();
+              paste(view, event, wordsAlone);
+              wordsAlone = false;
+              return true;
+            },
+            // Nor is a drop that ProseMirror finds no place for and would leave alone.
+            drop(view, event) {
+              if (view.posAtCoords({ left: event.clientX, top: event.clientY })) return false;
+              event.preventDefault();
+              return true;
+            },
+          },
+          // What is dropped goes through here too.
+          transformPastedHTML: cleaned,
+          clipboardTextSerializer: textOf,
+        },
+      }),
+    ];
+  },
+});

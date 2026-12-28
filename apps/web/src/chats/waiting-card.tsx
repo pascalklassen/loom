@@ -19,18 +19,18 @@ import { useMutation } from "@tanstack/react-query";
 import { Hand, MessageCircleQuestion } from "lucide-react";
 import { useRef, useState } from "react";
 import { Markdown } from "../code/markdown.tsx";
+import { isText, notText } from "../find/drawn-text.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 import { useCheckoutPath } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
+import { answeredWhere, answersOf } from "./message-text.ts";
 import { Output } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 import { useTranscriptRow } from "./transcript-store.ts";
 
 type WaitingRow = Extract<TranscriptRow, { kind: "waiting" }>;
-
-const where = { desktop: "on the desktop", browser: "in a browser" } as const;
 
 /** The server's answer on the wire: CONFLICT means someone answered first. */
 function errorCode(error: unknown): string | undefined {
@@ -79,13 +79,14 @@ export function WaitingCard({
   return (
     <section
       ref={card}
+      data-row={row.id}
       aria-label={of ? `${kind} for ${of}` : kind}
       className={cn(
         "flex flex-col gap-2.5 rounded-xl px-3.5 py-3 text-row",
         open ? "bg-needs-you text-strong" : "border text-muted-foreground",
       )}
     >
-      <header className="flex items-center gap-2">
+      <header {...notText} className="flex items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />
         <span
           title={heading}
@@ -179,13 +180,13 @@ function Outcome({ row }: { row: WaitingRow }) {
   if (row.answered) {
     return (
       <p role="status" className="text-row text-muted-foreground">
-        {describeAnswer(row)} Answered {where[row.answered.by]}.
+        {describeAnswer(row)} {answeredWhere(row.answered.by)}
       </p>
     );
   }
   if (row.withdrawn) {
     return (
-      <p role="status" className="text-row text-muted-foreground">
+      <p {...notText} role="status" className="text-row text-muted-foreground">
         {row.withdrawn === "turn-ended"
           ? "No longer waiting: the turn ended."
           : "No longer waiting: the agent stopped. It asks again when resumed."}
@@ -198,7 +199,7 @@ function Outcome({ row }: { row: WaitingRow }) {
 function describeAnswer(row: WaitingRow): string {
   const answer = row.answered?.answer;
   if (!answer) return "";
-  if (answer.kind === "answers") return `${Object.values(answer.answers).join("; ")}.`;
+  if (answer.kind === "answers") return answersOf(row);
   const option =
     row.point.kind === "approval"
       ? row.point.options.find((candidate) => candidate.id === answer.optionId)
@@ -250,7 +251,9 @@ function ApprovalAnswers({
       </div>
       {/* The server keeps such an answer in memory only, across a resume but not a restart. */}
       {point.options.some((option) => option.intent.endsWith("_always")) && (
-        <p className="text-xs">“For this Session” holds until Loom restarts.</p>
+        <p {...notText} className="text-xs">
+          “For this Session” holds until Loom restarts.
+        </p>
       )}
     </div>
   );
@@ -320,6 +323,7 @@ function QuestionBody({
                 return (
                   <Button
                     key={option.label}
+                    {...isText}
                     type="button"
                     size="sm"
                     variant={selected ? "default" : "outline"}

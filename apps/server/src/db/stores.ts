@@ -14,6 +14,9 @@ export interface Stores {
   close(): void;
 }
 
+/** The user's work, in the data folder. */
+export const databaseFile = "loom.db";
+
 // From source this is src/db/migrations/. The build copies the files next to
 // dist/main.mjs, which is then the importing module, so the same relative
 // URL works there. A variable, so the bundler leaves the URL alone.
@@ -38,7 +41,7 @@ export function openStores(
   migrations: readonly Migration[] = loomMigrations(),
 ): Stores {
   mkdirSync(dataDir, { recursive: true });
-  const db = openDatabase({ path: join(dataDir, "loom.db"), migrations });
+  const db = openDatabase({ path: join(dataDir, databaseFile), migrations });
   let cache: Database;
   try {
     cache = openCacheDatabase({

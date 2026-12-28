@@ -3,9 +3,12 @@
 
 import {
   defaultSettings,
+  type BackupStatus,
   type CheckoutRef,
   type DoctorCheck,
   type DoctorReport,
+  type KeptBackup,
+  type PagePlace,
   type Settings,
   type SettingsPatch,
 } from "@loom/contract";
@@ -17,9 +20,12 @@ import {
   type MutationState,
   type QueryKey,
 } from "@tanstack/react-query";
+import { backupsQuery } from "../src/backups/backups-query.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
+import { samplePage } from "../src/pages/page-samples.ts";
+import { pagesQuery } from "../src/pages/pages-query.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { saveSettingsKey } from "../src/settings/save-settings.ts";
@@ -64,6 +70,46 @@ export const sampleDoctorReport: DoctorReport = {
   ],
 };
 
+/** Backups as they should be: made and copied this morning. */
+export const sampleBackups: BackupStatus = {
+  doing: null,
+  madeAt: Date.now() - 3 * 60 * 60_000,
+  failure: null,
+  secondCopy: {
+    folder: "E:\\Loom backups",
+    copiedAt: Date.now() - 3 * 60 * 60_000,
+    problem: null,
+    lateDays: null,
+  },
+  trouble: null,
+  restoredAt: null,
+  restored: null,
+  restoreFailure: null,
+};
+
+const backupOf = (month: number, day: number, megabytes: number): KeptBackup => {
+  const at = new Date(2026, month - 1, day, 8, 15);
+  return {
+    name: `loom-${at.toISOString().slice(0, 19).replaceAll(":", "-")}Z.db`,
+    madeAt: at.getTime(),
+    size: Math.round(megabytes * 1024 * 1024),
+    places: ["beside", "second-copy"],
+  };
+};
+/** Loom's backups by the stories' day, 15 December 2026: in both places but for two. */
+export const sampleKeptBackups: KeptBackup[] = [
+  { ...backupOf(12, 15, 18.2), places: ["beside"] },
+  backupOf(12, 14, 18.1),
+  backupOf(12, 13, 18.1),
+  backupOf(12, 11, 17.9),
+  backupOf(12, 10, 17.8),
+  backupOf(12, 9, 17.8),
+  backupOf(12, 8, 17.6),
+  backupOf(12, 6, 17.4),
+  backupOf(11, 29, 16.8),
+  { ...backupOf(10, 25, 14), places: ["second-copy"] },
+];
+
 /** The same machine, with these checks failing instead. */
 export function doctorReportWith(...failures: DoctorCheck[]): DoctorReport {
   return {
@@ -87,7 +133,7 @@ function check(
  * Stories have no server. A story answers a call itself by giving its
  * mutation key a `mutationFn` with `setMutationDefaults`. The workbench saves a
  * checkout's layout after the person changes it (a story's drag, say), and settings when the person
- * changes one; without a server those saves failed. Here they are answered as
+ * changes one, and a Page is made; without a server those failed. Here they are answered as
  * the server answers them. Every other call still fails as it would without one.
  */
 class StoryMutationCache extends MutationCache {
@@ -108,21 +154,28 @@ class StoryMutationCache extends MutationCache {
     const savesLayout = key === hashKey(orpc.layout.save.mutationKey());
     // A setting saved (the tree's order, say) is kept, as the server keeps it.
     const savesSettings = key === hashKey(saveSettingsKey);
-    const answered: typeof options = savesLayout
+    const makesPage = key === hashKey(orpc.page.create.mutationKey());
+    const answered: typeof options = makesPage
       ? {
           ...options,
-          mutationFn: async (input) =>
-            ({ checkout: (input as { checkout: CheckoutRef }).checkout }) as TData,
+          mutationFn: async (place) =>
+            samplePage(crypto.randomUUID(), "", 0, place as PagePlace) as TData,
         }
-      : savesSettings
+      : savesLayout
         ? {
             ...options,
-            mutationFn: async (patch) =>
-              client.setQueryData<Settings>(settingsQuery.queryKey, (settings) =>
-                settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
-              ) as TData,
+            mutationFn: async (input) =>
+              ({ checkout: (input as { checkout: CheckoutRef }).checkout }) as TData,
           }
-        : options;
+        : savesSettings
+          ? {
+              ...options,
+              mutationFn: async (patch) =>
+                client.setQueryData<Settings>(settingsQuery.queryKey, (settings) =>
+                  settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
+                ) as TData,
+            }
+          : options;
     return super.build(client, answered, state);
   }
 }
@@ -137,6 +190,12 @@ export function storyQueryClient(): QueryClient {
   queryClient.setQueryData(projectsQuery.queryKey, sampleProjects);
   queryClient.setQueryData(sessionsQuery.queryKey, sampleSessions);
   queryClient.setQueryData(workspacesQuery.queryKey, []);
+  queryClient.setQueryData(pagesQuery.queryKey, []);
+  queryClient.setQueryData(backupsQuery.queryKey, sampleBackups);
+  queryClient.setQueryData(orpc.backup.list.queryKey(), {
+    backups: sampleKeptBackups,
+    problem: null,
+  });
   queryClient.setQueryData(orpc.doctor.run.queryKey(), sampleDoctorReport);
   // Each Project's main checkout, for Code's files and tabs.
   for (const project of sampleProjects) {

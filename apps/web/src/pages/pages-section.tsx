@@ -1,0 +1,59 @@
+// A Project's Pages on its own page: those directly in it and those of its
+// Workspaces, also closed ones, which have no place in the tree. The one that
+// changed last is on top. It is there while empty too, with the way to a first one.
+
+import { pageTitle, type PagePlace } from "@loom/contract";
+import { Button } from "@loom/ui/components/button";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { FileText, Plus } from "lucide-react";
+import { orpc } from "../rpc/client.ts";
+import { pageLink } from "../shell/links.ts";
+import { PageRow, PageRows } from "../shell/page-rows.tsx";
+import { PageSection } from "../shell/page.tsx";
+import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { newPage, usePages } from "./pages-query.ts";
+
+export function PagesSection({ projectId }: { projectId: string }) {
+  const workspaces = useQuery(workspacesQuery).data ?? [];
+  const all = usePages();
+  if (!all) return null;
+  const pages = all
+    .filter((page) => page.projectId === projectId)
+    .toSorted((a, b) => b.updatedAt - a.updatedAt);
+  return (
+    <PageSection title="Pages">
+      {pages.length > 0 && (
+        <PageRows label="Pages">
+          {pages.map((page) => (
+            <PageRow
+              key={page.id}
+              icon={<FileText aria-hidden />}
+              title={pageTitle(page)}
+              link={pageLink(page)}
+              where={workspaces.find(({ id }) => id === page.workspaceId)?.title}
+              at={page.updatedAt}
+            />
+          ))}
+        </PageRows>
+      )}
+      <NewPageButton place={{ projectId, workspaceId: null }} />
+    </PageSection>
+  );
+}
+
+function NewPageButton({ place }: { place: PagePlace }) {
+  const router = useRouter();
+  const making = useIsMutating({ mutationKey: orpc.page.create.mutationKey() }) > 0;
+  return (
+    <Button
+      variant="ghost"
+      className="-ml-2.5 self-start"
+      disabled={making}
+      onClick={() => void newPage(router, place)}
+    >
+      <Plus />
+      New Page
+    </Button>
+  );
+}

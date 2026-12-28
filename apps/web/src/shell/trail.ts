@@ -1,14 +1,22 @@
-// Where the person is, as the way down to it: Project, Workspace, chat. The
+// Where the person is, as the way down to it: Project, Workspace, chat or Page. The
 // sidebar marks the nearest step that has a row, and the top bar names them all.
 //
 // A new kind of page says its trail in `trails`, which doesn't typecheck until
 // it does, and names its steps in `stepOf`.
 
-import type { Project, Session, Workspace } from "@loom/contract";
+import {
+  hasRepository,
+  pageTitle,
+  type Page,
+  type Project,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useMatches, type AnyRouteMatch, type NavigateOptions } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { sessionsQuery } from "../chats/sessions-query.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -18,6 +26,7 @@ import {
   homeLink,
   inboxLink,
   newChatLink,
+  pageLink,
   projectLink,
   projectSettingsLink,
   settingsLink,
@@ -39,6 +48,7 @@ export const step = {
   projectSettings: (id: string) => `project-settings:${id}`,
   workspace: (id: string) => `workspace:${id}`,
   chat: (id: string) => `chat:${id}`,
+  page: (id: string) => `page:${id}`,
   /** `new-chat` and `code` belong to a checkout: a Workspace's id, or a Project's. */
   newChat: (checkout: Checkout) => `new-chat:${ownerOf(checkout)}`,
   code: (checkout: Checkout) => `code:${ownerOf(checkout)}`,
@@ -50,6 +60,7 @@ interface Params {
   projectId: string;
   workspaceId: string;
   chatId: string;
+  pageId: string;
 }
 
 const inProject = ({ projectId }: Params) => [step.project(projectId)];
@@ -93,6 +104,8 @@ const trails: { [Path in keyof FileRoutesByTo]: ((params: Params) => string[]) |
     ...inWorkspace(params),
     step.chat(params.chatId),
   ],
+  // What it is in isn't in its address: `wayTo` adds that.
+  "/pages/$pageId": ({ pageId }) => [step.page(pageId)],
   // Addresses from before.
   "/doctor": null,
   "/needs-you": null,
@@ -111,11 +124,22 @@ function trailOf(matches: readonly Pick<AnyRouteMatch, "routeId" | "fullPath" | 
   return trails[path as keyof typeof trails]?.(last.params as Params) ?? [];
 }
 
+/** The steps down to a Page: what it is in, then the Page itself. */
+function wayTo({ id, projectId, workspaceId }: Page): string[] {
+  return [
+    step.project(projectId),
+    ...(workspaceId ? [step.workspace(workspaceId)] : []),
+    step.page(id),
+  ];
+}
+
 /** The steps down to where the person is, the outermost first. */
 export function useTrail(): readonly string[] {
   // A string, so moving within one page changes nothing.
   const joined = useMatches({ select: (matches) => trailOf(matches).join(" ") });
-  return useMemo(() => (joined ? joined.split(" ") : []), [joined]);
+  const page = useQuery(pagesQuery).data?.find(({ id }) => step.page(id) === joined);
+  const way = page ? wayTo(page).join(" ") : joined;
+  return useMemo(() => (way ? way.split(" ") : []), [way]);
 }
 
 export interface Step {
@@ -133,6 +157,7 @@ export interface Known {
   projects: readonly Project[];
   workspaces: readonly Workspace[];
   sessions: readonly Session[];
+  pages: readonly Page[];
 }
 
 /** A step's name and address; undefined while it isn't known, or is gone. */
@@ -146,7 +171,9 @@ export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> |
   const workspace = known.workspaces.find((each) => each.id === id);
   const checkout: Checkout | undefined = workspace
     ? { projectId: workspace.projectId, workspaceId: id }
-    : project && { projectId: id };
+    : project && hasRepository(project)
+      ? { projectId: id }
+      : undefined;
   switch (kind) {
     case "project":
       return project && { title: project.name, link: projectLink(id) };
@@ -157,6 +184,10 @@ export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> |
     case "chat": {
       const chat = known.sessions.find((each) => each.id === id);
       return chat && { title: chat.title, link: chatLink(chat) };
+    }
+    case "page": {
+      const page = known.pages.find((each) => each.id === id);
+      return page && { title: pageTitle(page), link: pageLink(page) };
     }
     case "new-chat":
       return checkout && { title: "New chat", link: newChatLink(checkout) };
@@ -171,6 +202,7 @@ export function useKnown(): Known {
     projects: useQuery(projectsQuery).data ?? [],
     workspaces: useQuery(workspacesQuery).data ?? [],
     sessions: useQuery(sessionsQuery).data ?? [],
+    pages: useQuery(pagesQuery).data ?? [],
   };
 }
 
@@ -180,6 +212,7 @@ const placeWords: Record<string, string> = {
   "project-settings": "Project settings",
   workspace: "Workspace",
   chat: "Chat",
+  page: "Page",
   "new-chat": "New chat",
   code: "Code",
 };

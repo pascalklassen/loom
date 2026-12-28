@@ -30,6 +30,7 @@
   "references": [
     { "path": "./tsconfig.json" },
     { "path": "../../packages/contract" },
+    { "path": "../../packages/pages" },
     { "path": "../../packages/ui" }
   ]
 }

@@ -3,8 +3,10 @@
 // for the plain HTTP routes alike. A refusal a client acts on carries its code.
 
 import { ORPCError } from "@orpc/server";
+import { BackupError } from "./backups/backup-error.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { DeviceError } from "./devices/devices.ts";
+import { PageError } from "./pages/page-error.ts";
 import { ProjectError } from "./projects/projects.ts";
 import { SessionError } from "./sessions/sessions.ts";
 import { WorkspaceError } from "./workspaces/workspace-error.ts";
@@ -17,7 +19,12 @@ const codes = {
 
 /** The wire's error for one of the server's own, or undefined for anything else. */
 export function wireError(error: unknown): ORPCError<string, unknown> | undefined {
-  if (error instanceof ProjectError || error instanceof DeviceError) {
+  if (
+    error instanceof ProjectError ||
+    error instanceof DeviceError ||
+    error instanceof PageError ||
+    error instanceof BackupError
+  ) {
     return new ORPCError(codes[error.reason], { message: error.message });
   }
   if (error instanceof SessionError || error instanceof WorkspaceError) {

@@ -381,6 +381,7 @@ export const TheSettingsPage = meta.story({
       "Appearance",
       "Keyboard",
       "Worktrees",
+      "Backups",
       "Devices",
       "Remote access",
       "Doctor",
@@ -427,9 +428,9 @@ export const ANewLoom = meta.story({
   ...appAt("/"),
   beforeEach: seeded(withoutProjects),
   play: async ({ canvas }) => {
-    await expect(await heading(canvas, "Welcome to Loom")).toBeVisible();
+    await expect(await heading(canvas, "What is your first Project called?")).toBeVisible();
     await expect(
-      within(canvas.getByRole("main")).getByRole("button", { name: "Add a Project" }),
+      within(canvas.getByRole("main")).getByRole("button", { name: "Create Project" }),
     ).toBeVisible();
     await expect(canvas.queryByText(missingWords)).toBeNull();
   },
@@ -473,7 +474,7 @@ export const SomethingMissing = meta.story({
     withoutClaude(queryClient);
   }),
   play: async ({ canvas }) => {
-    await expect(await heading(canvas, "Welcome to Loom")).toBeVisible();
+    await expect(await heading(canvas, "What is your first Project called?")).toBeVisible();
     const missing = canvas.getByRole("region", { name: missingWords });
     await expect(within(missing).getAllByRole("listitem")).toHaveLength(1);
     await expect(missing).toHaveTextContent("Install Claude Code");

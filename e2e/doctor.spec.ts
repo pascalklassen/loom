@@ -45,7 +45,9 @@ test("a new Loom says what it lacks where it opens, with the fix, until it is th
   });
   try {
     const window = await desktopWindow(app);
-    await expect(window.getByRole("heading", { level: 1, name: "Welcome to Loom" })).toBeVisible();
+    await expect(
+      window.getByRole("heading", { level: 1, name: "What is your first Project called?" }),
+    ).toBeVisible();
     // The machine that runs this may lack Claude Code as well.
     const missing = window.getByRole("region", { name: "Something Loom needs is missing" });
     const root = missing.getByRole("listitem").filter({ hasText: "Worktree root" });

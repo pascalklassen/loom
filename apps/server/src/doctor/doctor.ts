@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import {
   doctorCheckId,
+  hasRepository,
   type DoctorAction,
   type DoctorCheck,
   type DoctorCheckId,
@@ -319,6 +320,7 @@ export class Doctor {
     }
     const inside = this.#deps
       .projects()
+      .filter(hasRepository)
       .find((project) => isInsideOrSame(project.path, root) || isInsideOrSame(root, project.path));
     if (inside) {
       return fail({

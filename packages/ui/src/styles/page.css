@@ -1,0 +1,134 @@
+/*
+ * A Page's text (apps/web/src/pages/page-text.tsx): how each kind of block looks
+ * in the editor, which draws them without components. A new kind of block adds its
+ * look here. The column, 43rem of text with 3.5rem beside it, is the page's own.
+ */
+
+.page-text {
+  /* Below the last line there is still the Page to write in. */
+  min-height: 60vh;
+  padding-bottom: 30vh;
+  outline: none;
+  overflow-wrap: break-word;
+  font-family: var(--page-font);
+  font-size: var(--text-document);
+  line-height: var(--text-document--line-height);
+  caret-color: var(--strong);
+}
+.page-text > * + * {
+  margin-top: 0.75rem;
+}
+
+/* -- headings, under the Page's title */
+.page-text :is(h1, h2, h3) {
+  color: var(--strong);
+  font-weight: 650;
+  letter-spacing: -0.012em;
+}
+.page-text h1 {
+  margin-top: 2.25rem;
+  font-size: calc(1.75rem * var(--text-scale));
+  line-height: 1.25;
+}
+.page-text h2 {
+  margin-top: 2rem;
+  font-size: var(--text-section);
+  line-height: var(--text-section--line-height);
+}
+.page-text h3 {
+  margin-top: 1.5rem;
+  font-size: var(--text-workspace-title);
+  line-height: var(--text-workspace-title--line-height);
+}
+.page-text > :first-child {
+  margin-top: 0;
+}
+
+/* -- lists */
+.page-text ul {
+  padding-inline-start: 1.5rem;
+  list-style: disc;
+}
+.page-text ul ul {
+  list-style: circle;
+}
+.page-text ol {
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+.page-text li + li,
+.page-text li:not([data-checked]) > * + *,
+.page-text li[data-checked] > div > * + * {
+  margin-top: 0.25rem;
+}
+.page-text ul[data-type="taskList"] {
+  padding: 0;
+  list-style: none;
+}
+.page-text li[data-checked] {
+  display: flex;
+  gap: 0.625rem;
+}
+.page-text li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+/* The box is as tall as its line, so it stands beside the first of several. */
+.page-text li[data-checked] > label {
+  --first-line: calc(var(--text-document) * var(--text-document--line-height));
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  height: var(--first-line);
+}
+/* Under touch a thumb's size, over the gap to the words and the room before the box; no wider apart. */
+@variant touch {
+  .page-text li[data-checked] > label {
+    justify-items: end;
+    width: var(--thumb);
+    height: var(--thumb);
+    margin-block: calc((var(--first-line) - var(--thumb)) / 2);
+    margin-inline: calc(1.0625rem + 0.625rem - var(--thumb)) -0.625rem;
+    padding-inline-end: 0.625rem;
+  }
+}
+.page-text li[data-checked] input {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  margin: 0;
+  outline-offset: 2px;
+  accent-color: var(--primary);
+}
+.page-text li[data-checked="true"] > div > p {
+  color: var(--muted-foreground);
+}
+
+/* -- the first line of a Page without text */
+.page-text > .is-editor-empty:first-child::before {
+  float: left;
+  height: 0;
+  color: var(--muted-foreground);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+/*
+ * -- what was just changed elsewhere (arrived-tint.ts): tinted at once, and faded
+ * out once the mark is gone. The tint reaches a little past the words.
+ */
+.page-text :is(p, h1, h2, h3) {
+  border-radius: 1px;
+  transition:
+    background-color 400ms ease-out,
+    box-shadow 400ms ease-out;
+}
+.page-text [data-arrived] {
+  background-color: var(--working);
+  box-shadow: 0 0 0 3px var(--working);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-text :is(p, h1, h2, h3) {
+    transition: none;
+  }
+}

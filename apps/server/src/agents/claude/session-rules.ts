@@ -1,4 +1,5 @@
-// What the person allowed or denied "for this Session". Claude Code forgets a
+// The permission rules a Session's Claude Code starts with: Loom's own files,
+// which no agent opens, and what the person allowed or denied "for this Session". Claude Code forgets a
 // `session` rule when its process ends, and Loom closes an idle Session's
 // process, so the rules are kept here and handed over again on resume. They
 // live in memory only: nothing is written to disk, and a restart of Loom
@@ -9,7 +10,9 @@ import type {
   PermissionMode,
   PermissionRuleValue,
   PermissionUpdate,
+  Settings,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { OffLimits } from "../agent.ts";
 
 export class SessionRules {
   readonly #allowed = new Set<string>();
@@ -76,24 +79,60 @@ export class SessionRules {
     this.#mode = undefined;
   }
 
+  /** These rules as settings hold them, with `offLimits` closed. */
+  permissions(offLimits: readonly OffLimits[]): NonNullable<Settings["permissions"]> {
+    const deny = denyRules(offLimits);
+    return {
+      ...(this.#allowed.size > 0 ? { allow: [...this.#allowed] } : {}),
+      ...(deny.length > 0 ? { deny } : {}),
+      ...(this.#folders.size > 0 ? { additionalDirectories: [...this.#folders] } : {}),
+    };
+  }
+
   /**
    * The options that start Claude Code with these rules, in a Session whose
-   * own mode is `mode`. They go in `settings`, not `allowedTools`: that joins
+   * own mode is `mode`, and `offLimits` closed to it. They go in `settings`, not `allowedTools`: that joins
    * its rules with commas, so a rule for `echo "),Bash"` would allow every
    * command.
    */
-  startOptions(mode: PermissionMode | undefined): Pick<Options, "permissionMode" | "settings"> {
+  startOptions(
+    mode: PermissionMode | undefined,
+    offLimits: readonly OffLimits[] = [],
+  ): Pick<Options, "permissionMode" | "settings"> {
     // An allowed mode widens asking. It never replaces a mode that asks less.
     const permissionMode = mode === undefined || mode === "default" ? (this.#mode ?? mode) : mode;
-    const permissions = {
-      ...(this.#allowed.size > 0 ? { allow: [...this.#allowed] } : {}),
-      ...(this.#folders.size > 0 ? { additionalDirectories: [...this.#folders] } : {}),
-    };
+    const permissions = this.permissions(offLimits);
     return {
       ...(permissionMode ? { permissionMode } : {}),
       ...(Object.keys(permissions).length > 0 ? { settings: { permissions } } : {}),
     };
   }
+}
+
+/**
+ * Closes files to Claude Code's file tools and to the shell commands it
+ * recognises, such as `cat`; a deny rule holds in every permission mode.
+ * Tried on CLI 2.1.358: signs of a pattern in a folder's name (`[`, `*`) have
+ * to go, and `?` stands for any sign. A `\\` before a `{`, which is none,
+ * keeps the rule from matching.
+ */
+function denyRules(offLimits: readonly OffLimits[]): string[] {
+  return offLimits.flatMap(({ folder, files }) => {
+    const path = posixPath(folder).replace(/[\\*?[\]]/g, "?");
+    return files.flatMap((file) => {
+      // `//` starts an absolute path. Read alone would leave NotebookEdit out.
+      const ruleContent = `/${path}/${file}`;
+      return ["Read", "Edit"].map((toolName) => ruleText({ toolName, ruleContent }));
+    });
+  });
+}
+
+/** `C:\\Users\\Kim` as Claude Code matches it: `/c/Users/Kim`. */
+function posixPath(path: string): string {
+  if (process.platform !== "win32") return path;
+  return path
+    .replaceAll("\\", "/")
+    .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`);
 }
 
 /** Whether "for this Session" can allow no more than the shell command a call runs. */

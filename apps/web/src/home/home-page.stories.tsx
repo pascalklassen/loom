@@ -108,26 +108,6 @@ export const NothingYet = meta.story({
   },
 });
 
-/** Without a Project there is one thing to do. */
-export const WithoutAProject = meta.story({
-  ...appAt("/"),
-  beforeEach: seeded((queryClient) => {
-    queryClient.setQueryData(projectsQuery.queryKey, []);
-    queryClient.setQueryData(workspacesQuery.queryKey, []);
-    queryClient.setQueryData(sessionsQuery.queryKey, []);
-  }),
-  play: async ({ canvas, userEvent }) => {
-    const main = within(await canvas.findByRole("main"));
-    await expect(await main.findByRole("heading", { name: "Welcome to Loom" })).toBeVisible();
-    await expect(main.queryByRole("form")).toBeNull();
-    await userEvent.click(main.getByRole("button", { name: "Add a Project" }));
-    const dialog = await within(document.body).findByRole("dialog", { name: "Add a Project" });
-    await expect(dialog).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(dialog).not.toBeInTheDocument());
-  },
-});
-
 /** Three chats at first; the rest are a press away. A new one is on top. */
 export const EveryChat = meta.story({
   ...appAt("/"),

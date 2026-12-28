@@ -1,13 +1,13 @@
 import { useId, type ReactNode } from "react";
 
-/** A page that is read, such as Settings or a Project: its title, a note, then its sections. */
+/** A page that is read, such as Settings or a Project: its title, a note, then its sections. Without a title, what is in it brings the `h1`. */
 export function Page({
   title,
   icon,
   note,
   children,
 }: {
-  title: string;
+  title?: string;
   /** Over the title: a Project's mark. */
   icon?: ReactNode;
   note?: string;
@@ -15,11 +15,13 @@ export function Page({
 }) {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-6 pb-12 sm:px-6 sm:pt-10">
-      <div className="flex flex-col gap-2">
-        {icon}
-        <h1 className="text-page-title wrap-anywhere text-strong">{title}</h1>
-        {note && <p className="text-row text-muted-foreground">{note}</p>}
-      </div>
+      {title !== undefined && (
+        <div className="flex flex-col gap-2">
+          {icon}
+          <h1 className="text-page-title wrap-anywhere text-strong">{title}</h1>
+          {note && <p className="text-row text-muted-foreground">{note}</p>}
+        </div>
+      )}
       {children}
     </div>
   );

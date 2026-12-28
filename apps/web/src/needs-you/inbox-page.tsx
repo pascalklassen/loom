@@ -1,6 +1,7 @@
 // The Inbox: every Session that waits on the person, across Projects, the one
 // that began to last first, each with its open Waiting points to answer on the spot. Selecting one
-// opens its chat. The installed app on a phone opens here.
+// opens its chat. Below them, that the second copy of the backups is late.
+// The installed app on a phone opens here.
 //
 // A Session answered here stays a few seconds with its card's outcome, so
 // nothing moves under the person's thumb, then leaves the list.
@@ -12,6 +13,8 @@ import { SessionStateIcon, stateLabel } from "../chats/session-state.tsx";
 import { usePlaceOfChat, useSessions } from "../chats/sessions-query.ts";
 import { useChatSession, useTranscriptRow, useWaitingRows } from "../chats/transcript-store.ts";
 import { WaitingCard } from "../chats/waiting-card.tsx";
+import { useLateCopy } from "../backups/backups-query.ts";
+import { LateCopyNotice } from "../backups/late-copy-notice.tsx";
 import { useShowingSession } from "../presence/showing.ts";
 import { chatLink } from "../shell/links.ts";
 import { Page } from "../shell/page.tsx";
@@ -21,6 +24,7 @@ const lingerMs = 8_000;
 
 export function InboxPage() {
   const sessions = useSessions();
+  const lateCopy = useLateCopy() !== undefined;
   // Each Session seen waiting, by id, with when it began to: its place in the
   // list, which stays while it lingers.
   const [seen, setSeen] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -62,9 +66,11 @@ export function InboxPage() {
           Loading…
         </p>
       ) : listed.length === 0 ? (
-        <p className="text-row text-muted-foreground">
-          Nothing needs you. An agent waiting on your answer shows up here.
-        </p>
+        !lateCopy && (
+          <p className="text-row text-muted-foreground">
+            Nothing needs you. An agent waiting on your answer shows up here.
+          </p>
+        )
       ) : (
         <ul aria-label="Waiting for you" className="flex flex-col gap-3">
           {listed.map((session) => (
@@ -74,6 +80,7 @@ export function InboxPage() {
           ))}
         </ul>
       )}
+      <LateCopyNotice />
     </Page>
   );
 }

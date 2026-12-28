@@ -185,6 +185,8 @@ interface Runtime {
   setupAbort: AbortController | null;
   /** Aborts the check that runs now. */
   checkAbort: AbortController | null;
+  /** Settles once that check has ended and is noted. */
+  check: Promise<void> | null;
   /** The step running in the background, so close can wait for it. */
   step: Promise<void> | null;
   /** Watches the Worktree's files while the stream has subscribers. */
@@ -249,9 +251,7 @@ export class Workspaces {
   create(
     input: Omit<WorkspaceCreateInput, "images"> & { images?: readonly NamedImage[] },
   ): Workspace {
-    if (!this.#projects.get(input.projectId)) {
-      throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
-    }
+    this.#projects.withRepository(input.projectId);
     const title = workspaceTitle(input);
     if (!title) {
       throw new WorkspaceError(
@@ -349,8 +349,7 @@ export class Workspaces {
    * person's (or the PR's) that is checked out already or doesn't exist.
    */
   async assertMakeable(input: Omit<WorkspaceCreateInput, "images">): Promise<void> {
-    const project = this.#projects.get(input.projectId);
-    if (!project) throw new WorkspaceError("not-found", `There's no Project ${input.projectId}`);
+    const project = this.#projects.withRepository(input.projectId);
     const pr =
       input.source?.kind === "pr"
         ? await pullRequestBranches(project.path, input.source.number)
@@ -576,8 +575,7 @@ export class Workspaces {
       );
     }
     const worktree = this.#liveWorktree(id);
-    const project = this.#projects.get(row.project_id);
-    if (!project) throw new WorkspaceError("not-found", `There's no Project ${row.project_id}`);
+    const project = this.#projects.withRepository(row.project_id);
     // The run's row can lag its process by a moment; the abort handle can't.
     if (this.#runtimes.get(id)?.checkAbort) {
       throw refused("check-running", refusalMessage("land", "check-running", row.state));
@@ -637,8 +635,8 @@ export class Workspaces {
   async runCheck(id: string): Promise<Workspace> {
     const row = this.#allow(id, "runCheck");
     const worktree = this.#liveWorktree(id);
-    const project = this.#projects.get(row.project_id);
-    if (!project?.checkCommand) {
+    const project = this.#projects.withRepository(row.project_id);
+    if (!project.checkCommand) {
       throw refused("no-check-command", "The Project has no check command. Set one on its page.");
     }
     const runtime = this.#runtime(id);
@@ -666,7 +664,10 @@ export class Workspaces {
         runtime.checkAbort = null;
         if (this.#row(id)) this.#publish(id);
       });
-    void run;
+    runtime.check = run.then(
+      () => {},
+      (error: unknown) => console.error(`[workspaces] workspace ${id}:`, error),
+    );
     try {
       await started.promise;
     } catch (error) {
@@ -774,7 +775,10 @@ export class Workspaces {
       const source = sourceOf(row);
       const pr =
         source?.kind === "pr"
-          ? await pullRequestBranches(this.#projects.get(row.project_id)!.path, source.number)
+          ? await pullRequestBranches(
+              this.#projects.withRepository(row.project_id).path,
+              source.number,
+            )
           : null;
       const worktree = await this.#worktrees.create({
         projectId: row.project_id,
@@ -935,6 +939,7 @@ export class Workspaces {
         output: { setup: workspace?.setup?.output ?? "", check: workspace?.check?.output ?? "" },
         setupAbort: null,
         checkAbort: null,
+        check: null,
         step: null,
         watch: null,
         unwatched: Promise.resolve(),
@@ -1031,6 +1036,33 @@ export class Workspaces {
     );
   }
 
+  /**
+   * In a sentence, why the server can't stop now without leaving a repository
+   * half way: a Workspace is being made, landed or closed. Null when it can.
+   */
+  cannotStop(): string | null {
+    const words: Partial<Record<WorkspaceState, string>> = {
+      creating: "being made",
+      landing: "landing",
+      closing: "closing",
+    };
+    for (const { state, title } of this.list()) {
+      if (words[state]) return `The Workspace “${title}” is ${words[state]}.`;
+    }
+    return null;
+  }
+
+  /** Stops every setup and Check that runs, and waits until that is noted. */
+  async stopCommands(): Promise<void> {
+    await Promise.all(
+      [...this.#runtimes.values()].map(async (runtime) => {
+        runtime.setupAbort?.abort();
+        runtime.checkAbort?.abort();
+        await Promise.all([runtime.step, runtime.check]);
+      }),
+    );
+  }
+
   /** Stops watching every Worktree, for the server's shutdown. */
   async stopWatching(): Promise<void> {
     for (const runtime of this.#runtimes.values()) {
@@ -1060,6 +1092,7 @@ export class Workspaces {
           }
         : null,
       sessionId: row.session_id,
+      ...(row.prompt && !row.session_id ? { firstMessageWaits: true } : {}),
       permissionMode: row.permission_mode,
       ...(row.model ? { model: row.model } : {}),
       setup: setup && setup.state !== "running" ? contractRun(setup) : null,

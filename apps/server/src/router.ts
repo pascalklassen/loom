@@ -4,6 +4,7 @@
 
 import { implement, ORPCError } from "@orpc/server";
 import { callerAllowed, contract, contractVersion, type CallerKind } from "@loom/contract";
+import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
 import type { Devices } from "./devices/devices.ts";
@@ -14,6 +15,7 @@ import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
+import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Projects } from "./projects/projects.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
@@ -45,9 +47,11 @@ export interface RouterDeps {
   /** What a new Workspace can be made from. */
   sources: CreateFromSearch;
   layouts: Layouts;
+  pages: Pages;
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
+  backups: BackupDesk;
   devices: Devices;
   presence: Presence;
   notifier: Notifier;
@@ -72,6 +76,41 @@ const base = implement(contract)
     }
   });
 
+const health = (startedAt: number) =>
+  base.system.health.handler(() => ({
+    status: "ok" as const,
+    contractVersion,
+    uptimeMs: performance.now() - startedAt,
+  }));
+
+const backupRoutes = (backups: BackupDesk) =>
+  base.backup.router({
+    status: base.backup.status.handler(({ lastEventId, signal }) =>
+      backups.live.follow(lastEventId, signal),
+    ),
+    make: base.backup.make.handler(() => backups.make()),
+    pickFolder: base.backup.pickFolder.handler(({ input }) => backups.pickFolder(input.folder)),
+    list: base.backup.list.handler(() => backups.list()),
+    look: base.backup.look.handler(({ input }) => lookForBackups(input.folder)),
+    restore: base.backup.restore.handler(({ input }) => backups.restore(input)),
+    dismissRestored: base.backup.dismissRestored.handler(() => backups.dismissRestored()),
+    startEmpty: base.backup.startEmpty.handler(() => backups.startEmpty()),
+  });
+
+/** What Loom answers without its database: how it is, and its backups. */
+export function createRecoveryRouter({
+  backups,
+  startedAt,
+}: Pick<RouterDeps, "backups" | "startedAt">) {
+  return { system: { health: health(startedAt) }, backup: backupRoutes(backups) };
+}
+
+/** The person, on the Device they called from, as who changes a Page. */
+const personOf = ({ caller }: RpcContext, client: string | null = null): ChangedBy => ({
+  by: { kind: "person", ...(caller.deviceId === undefined ? {} : { deviceId: caller.deviceId }) },
+  client,
+});
+
 export function createRouter({
   ticker,
   projects,
@@ -81,9 +120,11 @@ export function createRouter({
   workspaces,
   sources,
   layouts,
+  pages,
   files,
   uploads,
   doctor,
+  backups,
   devices,
   presence,
   notifier,
@@ -94,11 +135,7 @@ export function createRouter({
 }: RouterDeps) {
   return base.router({
     system: {
-      health: base.system.health.handler(() => ({
-        status: "ok" as const,
-        contractVersion,
-        uptimeMs: performance.now() - startedAt,
-      })),
+      health: health(startedAt),
       ticks: base.system.ticks.handler(({ input, lastEventId, signal }) =>
         ticker.stream(input.rate).follow(lastEventId, signal),
       ),
@@ -107,6 +144,7 @@ export function createRouter({
       run: base.doctor.run.handler(() => doctor.run()),
       fix: base.doctor.fix.handler(({ input }) => doctor.fix(input.action)),
     },
+    backup: backupRoutes(backups),
     device: {
       list: base.device.list.handler(({ lastEventId, signal }) =>
         devices.live.follow(lastEventId, signal),
@@ -158,7 +196,10 @@ export function createRouter({
       list: base.project.list.handler(({ lastEventId, signal }) =>
         projects.live.follow(lastEventId, signal),
       ),
-      add: base.project.add.handler(({ input }) => projects.add(input.path)),
+      add: base.project.add.handler(({ input }) => projects.add(input)),
+      addRepository: base.project.addRepository.handler(({ input }) =>
+        projects.addRepository(input.id, input.path),
+      ),
       update: base.project.update.handler(({ input }) => projects.checkedUpdate(input)),
       remove: base.project.remove.handler(({ input }) => {
         projects.remove(input.id);
@@ -209,6 +250,26 @@ export function createRouter({
         layouts.save(input.checkout, input.layout);
         return { checkout: input.checkout };
       }),
+    },
+    page: {
+      list: base.page.list.handler(({ lastEventId, signal }) =>
+        pages.live.follow(lastEventId, signal),
+      ),
+      create: base.page.create.handler(({ input, context }) =>
+        pages.create(input, personOf(context)),
+      ),
+      subscribe: base.page.subscribe.handler(({ input, lastEventId, signal }) =>
+        pages.follow(input.pageId, lastEventId, signal),
+      ),
+      write: base.page.write.handler(({ input, context }) =>
+        pages.write(input, personOf(context, input.client)),
+      ),
+      changesSince: base.page.changesSince.handler(({ input }) =>
+        pages.changesSince(input.pageId, input.version),
+      ),
+      update: base.page.update.handler(({ input, context }) =>
+        pages.retitle(input.pageId, input.title, personOf(context, input.client)),
+      ),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

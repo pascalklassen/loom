@@ -17,7 +17,7 @@ import {
   Settings,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useNeedsYouCount } from "../chats/sessions-query.ts";
+import { useInboxCount } from "../backups/backups-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { useSettings } from "../settings/settings-query.ts";
@@ -35,7 +35,7 @@ export function Sidebar() {
   const tree = useRef<HTMLDivElement>(null);
   const treeEnd = useRef<HTMLSpanElement>(null);
   const more = useOutOfView(treeEnd, tree);
-  const count = useNeedsYouCount();
+  const count = useInboxCount();
   const setSearching = usePaletteStore((state) => state.setOpen);
   const searchChip = shortcutLabel("palette.toggle", useSettings()?.keybindings);
   return (
@@ -192,7 +192,7 @@ function ProjectsHead({ nodes }: { nodes: TreeNode[] }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="Add a Project"
+          aria-label="New Project"
           onClick={() => setAddingProject(true)}
         >
           <FolderPlus />

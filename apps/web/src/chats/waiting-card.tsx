@@ -215,7 +215,7 @@ function ApprovalAnswers({
     <div className="flex flex-col gap-2.5">
       <Input
         aria-label="Note to the agent"
-        placeholder="Why not? (optional, sent with Deny)"
+        placeholder="Reason to deny (optional)"
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />

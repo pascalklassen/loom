@@ -1,0 +1,425 @@
+import { applyTheme } from "@loom/ui/lib/document-theme";
+import { loomTheme, shippedThemes } from "@loom/ui/lib/theme";
+import { pageTitle, type Page } from "@loom/contract";
+import type { PageDoc } from "@loom/pages";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, waitFor, within } from "storybook/test";
+import { appAt, seeded } from "../../.storybook/app-at.ts";
+import preview from "../../.storybook/preview.tsx";
+import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import {
+  checklist,
+  docOf,
+  everyBlock,
+  heading,
+  line,
+  longText,
+  pageIds,
+  samplePage,
+  SamplePageServer,
+  type SamplePageServers,
+} from "./page-samples.ts";
+import { pagesQuery } from "./pages-query.ts";
+
+// A Page, open in the frame, on a server that lives in the story.
+
+const meta = preview.meta({ parameters: { layout: "fullscreen" } });
+
+type Loaded = Record<string, unknown>;
+type Canvas = ReturnType<typeof within>;
+
+const serverOf = (loaded: Loaded, id: string) => (loaded.pageServers as SamplePageServers).of(id);
+
+/** The story at a Page of this text, with others around it. */
+function writingOn(page: Page, doc?: PageDoc, format?: number) {
+  return {
+    ...appAt(`/pages/${page.id}`),
+    beforeEach: ({ loaded }: { loaded: Loaded }) => {
+      const servers = loaded.pageServers as SamplePageServers;
+      servers.put(page.id, new SamplePageServer(page.title, doc, format));
+      return seeded((queryClient: QueryClient) => {
+        const undo = seedSidebar(queryClient);
+        queryClient.setQueryData(pagesQuery.queryKey, [
+          samplePage("9a000000-0000-4000-8000-0000000000aa", "Reading list", 9000),
+          page,
+        ]);
+        return undo;
+      })({ loaded });
+    },
+  };
+}
+
+const plan = samplePage(pageIds.plan, "The first version of Pages", 50);
+const untitled = samplePage(pageIds.untitled, "", 0);
+
+const titleOf = (canvas: Canvas) =>
+  canvas.findByRole("textbox", { name: "Page title" }) as Promise<HTMLTextAreaElement>;
+const textOf = (canvas: Canvas) => canvas.findByRole("textbox", { name: "Text" });
+/** Resolves once the server has the text, a line for each block. */
+const kept = (loaded: Loaded, id: string, text: string) =>
+  waitFor(() => expect(serverOf(loaded, id).text).toBe(text));
+
+/** Puts the caret before the letter at `at` of these words. */
+function caretIn(element: HTMLElement, at: number): void {
+  element.closest<HTMLElement>("[contenteditable=true]")!.focus();
+  document.getSelection()!.collapse(element.firstChild, at);
+}
+
+/** A new one: empty, the caret in its title. Enter goes on into the text, and no letter is lost. */
+export const New = meta.story({
+  ...writingOn(untitled),
+  play: async ({ canvas }) => {
+    const title = await titleOf(canvas);
+    await waitFor(() => expect(title).toHaveFocus());
+    await expect(title).toHaveAttribute("placeholder", "Untitled");
+    const nav = within(await canvas.findByRole("list", { name: "Projects" }));
+    await expect(nav.getByRole("link", { name: "Untitled" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const way = within(canvas.getByRole("navigation", { name: "Breadcrumb" }));
+    await expect(way.getByText("Untitled")).toBeVisible();
+    await expect(way.getByRole("link", { name: "loom-reimagined" })).toBeVisible();
+  },
+});
+
+const fontOf = (element: HTMLElement) => getComputedStyle(element).fontFamily;
+const onEveryBlock = writingOn(plan, everyBlock);
+
+/** In Paper, whose Pages are in a serif: the title and the text, and nothing around them. */
+export const InPaper = meta.story({
+  ...onEveryBlock,
+  beforeEach: [
+    onEveryBlock.beforeEach,
+    () => {
+      applyTheme(shippedThemes["paper"]!);
+      return () => applyTheme(loomTheme);
+    },
+  ],
+  play: async ({ canvas }) => {
+    await expect(fontOf(await titleOf(canvas))).toMatch(/^"Literata Variable"/);
+    await expect(fontOf(await textOf(canvas))).toMatch(/^"Literata Variable"/);
+    await expect(fontOf(canvas.getByRole("navigation", { name: "Breadcrumb" }))).toMatch(
+      /^"Inter Variable"/,
+    );
+  },
+});
+
+/** Typed from the title on, without a pause at Enter. */
+export const FromTheTitleIntoTheText = meta.story({
+  ...writingOn(untitled),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const title = await titleOf(canvas);
+    await waitFor(() => expect(title).toHaveFocus());
+    await userEvent.keyboard("Beds{Enter}Beans by the fence");
+    await expect(title).toHaveValue("Beds");
+    await kept(loaded, untitled.id, "Beans by the fence");
+    await expect(serverOf(loaded, untitled.id).title).toBe("Beds");
+    // Up from the first line is back in the title.
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(title).toHaveFocus();
+    await userEvent.keyboard(" 2027");
+    await waitFor(() => expect(serverOf(loaded, untitled.id).title).toBe("Beds 2027"));
+  },
+});
+
+/** Every kind of block so far. */
+export const EveryBlock = meta.story({
+  ...writingOn(plan, everyBlock),
+  play: async ({ canvas }) => {
+    const text = await textOf(canvas);
+    const inText = within(text);
+    await expect(text).not.toHaveFocus();
+    await expect(
+      canvas
+        .getAllByRole("heading")
+        .filter((each) => text.contains(each))
+        .map(({ ariaLevel }) => ariaLevel),
+    ).toEqual(["2", "3", "4"]);
+    await expect(inText.getByRole("checkbox", { name: "Try it on the phone" })).toBeChecked();
+    // Tiptap's copy of an item's words beside its box would be a second one here.
+    await expect(inText.getAllByText("Try it on the phone")).toHaveLength(1);
+    // 16 px at 1.6 in a column of 43rem, with 3.5rem beside it.
+    const words = getComputedStyle(inText.getByText(/^Everything is kept/));
+    await expect([words.fontSize, words.lineHeight]).toEqual(["16px", "25.6px"]);
+    await expect(text.getBoundingClientRect().width).toBe(43 * 16);
+    const column = text.closest("article")!;
+    await expect(getComputedStyle(column).paddingLeft).toBe("56px");
+  },
+});
+
+/** Signs at the start of a line make headings and lists. */
+export const MadeByTyping = meta.story({
+  ...writingOn(plan),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    await userEvent.click(text);
+    await userEvent.keyboard("# Large{Enter}## Middle{Enter}### Small{Enter}");
+    await userEvent.keyboard("- Bullet{Enter}{Enter}1. First{Enter}Second{Enter}{Enter}");
+    await userEvent.keyboard("[[] To do{Enter}[[x] Not a box");
+    await kept(
+      loaded,
+      plan.id,
+      ["Large", "Middle", "Small", "Bullet", "First", "Second", "To do", "[x] Not a box"].join(
+        "\n",
+      ),
+    );
+    const kinds: string[] = [];
+    serverOf(loaded, plan.id).doc.forEach(({ type, attrs }) => {
+      kinds.push(type.name === "heading" ? `heading ${attrs["level"]}` : type.name);
+    });
+    await expect(kinds).toEqual([
+      "heading 1",
+      "heading 2",
+      "heading 3",
+      "bulletList",
+      "orderedList",
+      "taskList",
+    ]);
+  },
+});
+
+/** Ticking a box is a change like any other. */
+export const TickingABox = meta.story({
+  ...writingOn(plan, docOf(checklist(["Water the beans", false], ["Turn the compost", false]))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("checkbox", { name: "Turn the compost" }));
+    await waitFor(() =>
+      expect(serverOf(loaded, plan.id).doc.child(0).child(1).attrs["checked"]).toBe(true),
+    );
+    await expect(canvas.getByRole("checkbox", { name: "Water the beans" })).not.toBeChecked();
+  },
+});
+
+/** A long one: it scrolls under the top bar. */
+export const Long = meta.story({
+  ...writingOn(
+    samplePage(pageIds.long, "What grew where, week by week, in the long summer of the fence", 90),
+    longText,
+  ),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("heading", { name: "Week 12" })).toBeInTheDocument();
+    const main = canvas.getByRole("main");
+    await expect(main.scrollHeight).toBeGreaterThan(main.clientHeight);
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** Words arrive from another window: their block is tinted, and the caret stays at its own. */
+export const AChangeArrives = meta.story({
+  ...writingOn(
+    plan,
+    docOf(
+      heading(1, "Milestones"),
+      line("The editor comes first."),
+      line("Links and pictures come after it."),
+    ),
+  ),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    const first = await within(text).findByText("The editor comes first.");
+    caretIn(first, "The editor".length);
+    await userEvent.keyboard(" itself");
+    await kept(
+      loaded,
+      plan.id,
+      "Milestones\nThe editor itself comes first.\nLinks and pictures come after it.",
+    );
+    // In the same paragraph, before the caret, and in the one below.
+    serverOf(loaded, plan.id).typeElsewhere("In May: ", "Milestones".length + 3);
+    serverOf(loaded, plan.id).typeElsewhere(" In June.");
+    await waitFor(() =>
+      expect(text).toHaveTextContent(/In May: The editor itself comes first\..*In June\./),
+    );
+    const tinted = () => [...text.querySelectorAll("[data-arrived]")].map((each) => each.tagName);
+    await expect(tinted()).toEqual(["P", "P"]);
+    await userEvent.keyboard(", as ever,");
+    await kept(
+      loaded,
+      plan.id,
+      "Milestones\nIn May: The editor itself, as ever, comes first.\nLinks and pictures come after it. In June.",
+    );
+  },
+});
+
+/** The tint goes by itself. */
+export const AChangeHasSettled = meta.story({
+  ...writingOn(plan, docOf(line("Alone on the Page."))),
+  play: async ({ canvas, loaded }) => {
+    const text = await textOf(canvas);
+    serverOf(loaded, plan.id).typeElsewhere("Not ", 1);
+    await waitFor(() => expect(text.querySelector("[data-arrived]")).toBeInTheDocument());
+    const since = performance.now();
+    await waitFor(() => expect(text.querySelector("[data-arrived]")).toBeNull());
+    await expect(performance.now() - since).toBeGreaterThan(1200);
+  },
+});
+
+/** Ctrl+Z takes back what was typed here, and leaves what came from elsewhere. */
+export const TakingBackOnlyItsOwn = meta.story({
+  ...writingOn(plan, docOf(line("Bread"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    caretIn(await within(text).findByText("Bread"), 5);
+    await userEvent.keyboard(", eggs");
+    await kept(loaded, plan.id, "Bread, eggs");
+    serverOf(loaded, plan.id).typeElsewhere("Milk, ", 1);
+    await waitFor(() => expect(text).toHaveTextContent("Milk, Bread, eggs"));
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await kept(loaded, plan.id, "Milk, Bread");
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await expect(text).toHaveTextContent("Milk, Bread");
+  },
+});
+
+/** The title changes elsewhere while the person is in it: their caret stays by its letters. */
+export const ATitleArrives = meta.story({
+  ...writingOn(samplePage(pageIds.plan, "Plan for May", 50)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const title = await titleOf(canvas);
+    await textOf(canvas);
+    title.focus();
+    await userEvent.keyboard("{Home}{ArrowRight>4/}");
+    serverOf(loaded, plan.id).retitleElsewhere("The Plan for May");
+    await waitFor(() => expect(title).toHaveValue("The Plan for May"));
+    await userEvent.keyboard("s");
+    await expect(title).toHaveValue("The Plans for May");
+  },
+});
+
+const about = samplePage(pageIds.workspace, "What the README has to say", 30, {
+  workspaceId: ids.needsYou,
+});
+
+/** A Page in a Workspace: the way to it, and its row, go through the Workspace. */
+export const InAWorkspace = meta.story({
+  ...writingOn(
+    about,
+    docOf(
+      line("One screen, no more: what Loom is, how to start it, where the rest is."),
+      checklist(["A picture of the tree", false], ["The two commands", true]),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    await textOf(canvas);
+    const way = within(canvas.getByRole("navigation", { name: "Breadcrumb" }));
+    await expect(way.getByRole("link", { name: "Rewrite the README" })).toBeVisible();
+    const inWorkspace = within(await canvas.findByRole("list", { name: "In Rewrite the README" }));
+    await expect(inWorkspace.getByRole("link", { name: pageTitle(about) })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  },
+});
+
+/** Going elsewhere right after typing loses nothing: the rest is still sent. */
+export const LeftWhileTyping = meta.story({
+  ...writingOn(plan, docOf(line("Bread"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    caretIn(await within(text).findByText("Bread"), 5);
+    await userEvent.keyboard(", eggs");
+    within(canvas.getByRole("list", { name: "Projects" }))
+      .getByRole("link", { name: "Reading list" })
+      .click();
+    await waitFor(async () => expect(await titleOf(canvas)).not.toHaveValue(plan.title));
+    await kept(loaded, plan.id, "Bread, eggs");
+  },
+});
+
+/** The server refused what was typed, so the copy stops, and says so. */
+export const NotKept = meta.story({
+  ...writingOn(plan, docOf(line("Bread"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const text = await textOf(canvas);
+    serverOf(loaded, plan.id).refusals.push(
+      Object.assign(new Error("This change doesn't fit the Page."), { status: 400 }),
+    );
+    caretIn(await within(text).findByText("Bread"), 5);
+    await userEvent.keyboard(" and butter");
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      /couldn't keep the last words/,
+    );
+    // They are still there to copy.
+    await expect(text).toHaveTextContent("Bread");
+    await waitFor(() => expect(text).toHaveAttribute("contenteditable", "false"));
+  },
+});
+
+/** A newer Loom wrote the Page, on a window that hasn't been reloaded. */
+export const FromANewerLoom = meta.story({
+  ...writingOn(plan, everyBlock, 99),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(/A newer Loom/);
+    await expect(canvas.queryByRole("textbox", { name: "Text" })).toBeNull();
+    await expect(await titleOf(canvas)).toHaveAttribute("readonly");
+  },
+});
+
+/** Its address, once it is no longer there. */
+export const NoLongerThere = meta.story({
+  ...appAt(`/pages/${pageIds.long}`),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("This Page is no longer in Loom.")).toBeVisible();
+  },
+});
+
+const phone = { viewport: { value: "phone" } };
+
+/** A new one on a phone. */
+export const NewOnAPhone = meta.story({
+  ...writingOn(untitled),
+  globals: phone,
+  play: async ({ canvas }) => {
+    const title = await titleOf(canvas);
+    await waitFor(() => expect(title).toHaveFocus());
+  },
+});
+
+/** Every kind of block on a phone: each box is a thumb's size, and nothing goes past the edge. */
+export const EveryBlockOnAPhone = meta.story({
+  ...writingOn(plan, everyBlock),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await textOf(canvas);
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** A long one on a phone. */
+export const LongOnAPhone = meta.story({
+  ...writingOn(
+    samplePage(pageIds.long, "What grew where, week by week, in the long summer of the fence", 90),
+    longText,
+  ),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await textOf(canvas);
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** A change arrives on a phone. */
+export const AChangeArrivesOnAPhone = meta.story({
+  ...writingOn(
+    plan,
+    docOf(line("The editor comes first."), line("Links and pictures come after it.")),
+  ),
+  globals: phone,
+  play: async ({ canvas, loaded }) => {
+    const text = await textOf(canvas);
+    serverOf(loaded, plan.id).typeElsewhere(" In June.");
+    await waitFor(() => expect(text.querySelector("[data-arrived]")).toBeInTheDocument());
+  },
+});
+
+/** A Page in a Workspace, on a phone. */
+export const InAWorkspaceOnAPhone = meta.story({
+  ...writingOn(about, docOf(line("One screen, no more: what Loom is, how to start it."))),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await textOf(canvas);
+  },
+});

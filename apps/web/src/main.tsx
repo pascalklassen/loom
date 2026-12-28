@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { RestoreGate } from "./backups/restore-gate.tsx";
 import { host } from "./host.ts";
 import { registerServiceWorker } from "./install/service-worker.ts";
 import { startPresenceReporter } from "./presence/presence-reporter.ts";
@@ -42,7 +43,9 @@ startPresenceReporter({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <RestoreGate>
+        <RouterProvider router={router} />
+      </RestoreGate>
     </QueryClientProvider>
   </StrictMode>,
 );

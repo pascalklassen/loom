@@ -31,6 +31,14 @@ export interface StartSpec {
   resume?: ProviderHandle;
 }
 
+/** Files no agent may open, whatever its permission mode: Loom's own. */
+export interface OffLimits {
+  /** An absolute path. */
+  folder: string;
+  /** What in it, as patterns a `.gitignore` there would hold. */
+  files: readonly string[];
+}
+
 /** An image sent with a message: its kind and its bytes in base64. */
 export interface AgentImage {
   mediaType: ImageMediaType;

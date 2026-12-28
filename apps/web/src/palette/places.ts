@@ -3,13 +3,22 @@
 // reaches it.
 
 import type { NavigateOptions } from "@tanstack/react-router";
-import { workspaceStateFacts, type Project, type Session, type Workspace } from "@loom/contract";
+import {
+  hasRepository,
+  pageTitle,
+  workspaceStateFacts,
+  type Page,
+  type Project,
+  type Session,
+  type Workspace,
+} from "@loom/contract";
 import type { FileRoutesByTo } from "../routeTree.gen.ts";
 import {
   chatLink,
   codeLink,
   homeLink,
   inboxLink,
+  pageLink,
   projectLink,
   projectSettingsLink,
   settingsLink,
@@ -35,6 +44,7 @@ export interface PlaceData {
   projects: readonly Project[];
   sessions: readonly Session[];
   workspaces: readonly Workspace[];
+  pages: readonly Page[];
 }
 
 const none = () => [];
@@ -63,11 +73,13 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
       id: `project-settings:${project.id}`,
       title: "Project settings",
       detail: project.name,
-      keywords: ["base branch", "setup command", "check command", "rename"],
+      keywords: hasRepository(project)
+        ? ["base branch", "setup command", "check command", "rename"]
+        : ["rename", "add a repository"],
       link: projectSettingsLink(project.id),
     })),
   "/projects/$projectId/code": ({ projects }) =>
-    projects.map((project) => ({
+    projects.filter(hasRepository).map((project) => ({
       id: `code:${project.id}`,
       title: "Code",
       detail: project.name,
@@ -100,6 +112,20 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
           detail: project.name,
           keywords: ["workspace", ...(workspace.worktree ? [workspace.worktree.branch] : [])],
           link: workspaceLink(workspace),
+        },
+      ];
+    }),
+  "/pages/$pageId": ({ projects, pages }) =>
+    pages.flatMap((page): Place[] => {
+      const project = projects.find((candidate) => candidate.id === page.projectId);
+      if (!project) return [];
+      return [
+        {
+          id: `page:${page.id}`,
+          title: pageTitle(page),
+          detail: project.name,
+          keywords: ["page"],
+          link: pageLink(page),
         },
       ];
     }),

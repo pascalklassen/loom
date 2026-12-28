@@ -29,6 +29,9 @@ const desktopDir = join(import.meta.dirname, "..", "apps", "desktop");
 // Resolved on launch: a run against a container has no Electron installed.
 const electronPath = () => createRequire(join(desktopDir, "package.json"))("electron") as string;
 
+/** The app a window belongs to; a browser tab has none. */
+const appOf = new WeakMap<Page, ElectronApplication>();
+
 /** The repositories a test made, by its profile folder. */
 const reposOf = new Map<string, string[]>();
 
@@ -157,6 +160,7 @@ export { expect };
  */
 export async function desktopWindow(app: ElectronApplication): Promise<Page> {
   const window = await app.firstWindow();
+  appOf.set(window, app);
   if (process.env.LOOM_E2E_SHOW !== "1") {
     const devtools = await window.context().newCDPSession(window);
     await devtools.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -282,16 +286,37 @@ export async function backToWorkspace(page: Page): Promise<void> {
   await page.getByRole("main").getByTestId("workspace-state").waitFor();
 }
 
-/** Adds a Project from the sidebar by typing its path, as a browser does. */
+/** The dialog New Project opens from the sidebar. */
+export async function newProject(page: Page): Promise<Locator> {
+  await (await sidebar(page)).getByRole("button", { name: "New Project" }).click();
+  return page.getByRole("dialog", { name: "What is the Project called?" });
+}
+
+/**
+ * Names a repository's folder in New Project: the desktop window through the
+ * system's picker, which answers `path`, a browser by typing it.
+ */
+export async function giveFolder(page: Page, dialog: Locator, path: string): Promise<void> {
+  const app = appOf.get(page);
+  if (app) {
+    await app.evaluate(({ dialog: system }, folder) => {
+      system.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, path);
+    await dialog.getByRole("button", { name: "Choose a repository folder" }).click();
+  } else {
+    await dialog.getByRole("button", { name: "Add a repository folder" }).click();
+    await dialog.getByRole("textbox", { name: "Repository folder" }).fill(path);
+  }
+  await expect(dialog.getByRole("textbox", { name: "Repository folder" })).toHaveValue(path);
+}
+
+/** Makes a Project of a repository, called what its folder is called, from the sidebar. */
 export async function addProject(page: Page, path: string): Promise<void> {
-  const nav = await sidebar(page);
-  await nav.getByRole("button", { name: "Add a Project" }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a Project" });
-  const form = dialog.getByRole("form", { name: "Add a Project" });
-  await form.getByRole("textbox").fill(path);
-  await form.getByRole("button", { name: "Add" }).click();
+  const dialog = await newProject(page);
+  await giveFolder(page, dialog, path);
+  await dialog.getByRole("button", { name: "Create Project" }).click();
   await dialog.waitFor({ state: "hidden" });
-  await treeRow(nav, basename(path)).waitFor();
+  await treeRow(await sidebar(page), basename(path)).waitFor();
 }
 
 /** Opens a Project's page from the sidebar: its Workspaces and its Chats. */

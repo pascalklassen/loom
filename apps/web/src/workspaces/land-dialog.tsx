@@ -41,7 +41,11 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
       if (refusalOf(error) === "check-not-green") setNeedsOverride(true);
     },
   });
-  const base = workspace.worktree?.baseBranch ?? "the base branch";
+  const base = workspace.worktree ? (
+    <span className="font-mono text-code">{workspace.worktree.baseBranch}</span>
+  ) : (
+    "the base branch"
+  );
   const askOverride = !green || needsOverride;
   const show = (next: boolean) => {
     setOpen(next);
@@ -81,7 +85,7 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
           <RadioGroup<LandingRoute> aria-label="How to land" value={route} onValueChange={setRoute}>
             <RadioGroupItem
               value="local"
-              description={`Commits to ${base} on this machine. Nothing is pushed.`}
+              description={<>Commits to {base} on this machine. Nothing is pushed.</>}
             >
               Merge here
             </RadioGroupItem>
@@ -126,13 +130,16 @@ export function LandDialog({ workspace }: { workspace: Workspace }) {
             }
           >
             <GitMerge />
-            {land.isPending
-              ? "Landing…"
-              : sourcePr
-                ? `Merge PR #${sourcePr.number}`
-                : route === "local"
-                  ? `Land on ${base}`
-                  : "Open and merge the PR"}
+            {land.isPending ? (
+              "Landing…"
+            ) : sourcePr ? (
+              `Merge PR #${sourcePr.number}`
+            ) : route === "local" ? (
+              // One item of the button's row, so the space before the name stays.
+              <span>Land on {base}</span>
+            ) : (
+              "Open and merge the PR"
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

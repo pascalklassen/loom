@@ -1,5 +1,5 @@
 // The golden journey: one change from a prompt to the base branch, in the
-// workbench, with the fake agent. Add a Project, start a Workspace from the
+// workbench, with the fake agent. Make a Project, start a Workspace from the
 // sidebar, the agent writes a file, open it from the Files panel, edit
 // it and save it, stage its hunk in its diff and commit it, the check passes,
 // land: the base branch gains exactly one squash commit. The release workflow

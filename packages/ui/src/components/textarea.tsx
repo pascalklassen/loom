@@ -12,6 +12,10 @@ const textareaVariants = cva(
         // it is in the type of the chat above it.
         message:
           "min-h-11 resize-none rounded-2xl border-0 px-4 pt-3 pb-1.5 focus-visible:ring-0 md:text-chat",
+        // A Page's title (apps/web/src/pages/page-title.tsx): the title itself, typed
+        // where it stands. The caret says where the person is, so it takes no ring.
+        title:
+          "min-h-0 resize-none rounded-none border-0 p-0 font-page text-page-title text-strong focus-visible:ring-0 touch:min-h-11",
       },
     },
     defaultVariants: { variant: "default" },

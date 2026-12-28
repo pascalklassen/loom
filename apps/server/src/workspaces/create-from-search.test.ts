@@ -41,7 +41,7 @@ beforeEach(async () => {
   await git(repoDir, "init", "--bare", "--initial-branch=main", origin);
   await git(repo, "remote", "add", "origin", origin);
   await git(repo, "push", "origin", "main");
-  projectId = (await projects.add(repo)).id;
+  projectId = (await projects.add({ path: repo })).id;
   const state = join(repoDir, "fake-gh.json");
   writeFileSync(
     state,

@@ -1,0 +1,91 @@
+// A Page's text: the editor on this window's copy of it, kept the same as the
+// server's by `sync`.
+
+import type { PageSnapshot } from "@loom/contract";
+import type { PageSync } from "@loom/pages";
+import { Selection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { useEffect, useImperativeHandle, useState, type Ref } from "react";
+import { editorExtensions } from "./editor-extensions.ts";
+
+export interface PageTextHandle {
+  /** Puts the caret at the start of the text, before the next key. */
+  enter: () => void;
+}
+
+export function PageText({
+  page,
+  sync,
+  readOnly,
+  onLeave,
+  ref,
+}: {
+  /** The Page as the copy starts. Another one needs another `PageText`. */
+  page: PageSnapshot;
+  sync: PageSync;
+  readOnly: boolean;
+  /** The person goes up out of the first line. */
+  onLeave: () => void;
+  ref: Ref<PageTextHandle>;
+}) {
+  const [extensions] = useState(() => editorExtensions(page.version, sync.client));
+  const editor = useEditor({
+    extensions,
+    content: page.doc,
+    onTransaction: ({ transaction }) => {
+      if (transaction.docChanged) sync.typed();
+    },
+    editorProps: {
+      attributes: {
+        class: "page-text",
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": "Text",
+        autocapitalize: "sentences",
+        spellcheck: "true",
+      },
+      // The caret keeps clear of the edges, and of the phone's keyboard.
+      scrollThreshold: 48,
+      scrollMargin: 64,
+      handleKeyDown: (view, event) => {
+        if (event.key !== "ArrowUp" || event.shiftKey || !onFirstLine(view)) return false;
+        onLeave();
+        return true;
+      },
+    },
+  });
+  useImperativeHandle(ref, () => ({ enter: () => enterText(editor) }), [editor]);
+  useEffect(() => {
+    editor.setEditable(!readOnly, false);
+  }, [editor, readOnly]);
+  useEffect(() => {
+    sync.attach({ state: () => editor.state, dispatch: (tr) => editor.view.dispatch(tr) });
+  }, [editor, sync]);
+  // A phone's keyboard shrinks the page as it comes up, without moving the caret into sight.
+  useEffect(() => {
+    const show = () => {
+      if (editor.isFocused) editor.commands.scrollIntoView();
+    };
+    window.addEventListener("resize", show);
+    return () => window.removeEventListener("resize", show);
+  }, [editor]);
+  return <EditorContent editor={editor} />;
+}
+
+/** Whether the caret is in the first line of the text. */
+function onFirstLine(view: EditorView): boolean {
+  const { selection, doc } = view.state;
+  return (
+    selection.empty &&
+    selection.$head.sameParent(Selection.atStart(doc).$head) &&
+    view.endOfTextblock("up")
+  );
+}
+
+/** Not Tiptap's own `focus`, which waits a frame: the next letter would be lost. */
+function enterText(editor: Editor): void {
+  const { state, view } = editor;
+  view.dispatch(state.tr.setSelection(Selection.atStart(state.doc)).scrollIntoView());
+  view.focus();
+}

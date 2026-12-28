@@ -1,11 +1,14 @@
 // What the sidebar's trees hold. The tree itself: the Projects in the person's
-// order and, under each, its open Workspaces, its newest Chats and its code, a
-// new thing on top of its like (docs/adr/0001-workspace-tree.md). A later kind
+// order and, under each, its open Workspaces, its Pages, its newest Chats and its
+// code, a new thing on top of its like (docs/adr/0001-workspace-tree.md). A
+// Project without a repository has no Workspaces and no code. A later kind
 // of thing adds a function here that makes its rows. Over it, the Favourites.
 
 import {
+  hasRepository,
   workspaceActions,
   workspaceSession,
+  type PagePlace,
   type Project,
   type Session,
   type Workspace,
@@ -14,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
+import { newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
@@ -21,10 +25,11 @@ import { workspaceMenu } from "../workspaces/workspace-menu.ts";
 import { moveId, orderWorkspaces, placeId } from "../workspaces/workspace-order.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import { newChatLink, projectLink, type Checkout } from "./links.ts";
+import { newChatLink, projectLink } from "./links.ts";
 import { useNew } from "./new-store.ts";
 import { thingOf, titleAlone } from "./things.tsx";
 import { step, type Known } from "./trail.ts";
+import type { TreeMenuItem } from "./tree-menu.tsx";
 import type { TreeNode } from "./tree.tsx";
 
 /** How many of a Project's Chats have a row; its page lists them all. */
@@ -36,11 +41,12 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
   const projects = useProjects();
   const workspaces = useQuery(workspacesQuery).data ?? [];
   const sessions = useSessions() ?? [];
+  const pages = usePages() ?? [];
   const settings = useSettings();
   const save = useSaveSettings();
   const projectMenu = useProjectMenu();
   if (!projects) return undefined;
-  const known: Known = { projects, workspaces, sessions };
+  const known: Known = { projects, workspaces, sessions, pages };
 
   const favourites = (settings?.favourites ?? []).flatMap((key): TreeNode[] => {
     const thing = thingOf(key, known);
@@ -70,11 +76,20 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
       add: {
         label: `New in ${project.name}`,
         items: [
-          {
-            label: "New chat",
-            run: () => void router.navigate(newChatLink({ projectId: project.id })),
-          },
-          { label: "New Workspace", run: () => useNew.getState().setWorkspaceIn(project.id) },
+          newPageItem(router, { projectId: project.id, workspaceId: null }),
+          // Chats and Workspaces work on a repository.
+          ...(hasRepository(project)
+            ? [
+                {
+                  label: "New chat",
+                  run: () => void router.navigate(newChatLink({ projectId: project.id })),
+                },
+                {
+                  label: "New Workspace",
+                  run: () => useNew.getState().setWorkspaceIn(project.id),
+                },
+              ]
+            : []),
         ],
       },
       menu: projectMenu(project),
@@ -89,8 +104,9 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
             (ids) => save({ workspaceOrder: { ...settings?.workspaceOrder, [project.id]: ids } }),
           ),
         })),
+        ...pageNodes({ projectId: project.id, workspaceId: null }, known),
         ...chatNodes(project, chats, known),
-        thingOf(step.code({ projectId: project.id }), known)!,
+        ...(hasRepository(project) ? [thingOf(step.code({ projectId: project.id }), known)!] : []),
       ],
     };
   });
@@ -120,7 +136,7 @@ function ordered(
 }
 
 function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): TreeNode {
-  const checkout: Checkout = { projectId: workspace.projectId, workspaceId: workspace.id };
+  const checkout = { projectId: workspace.projectId, workspaceId: workspace.id };
   const session = workspaceSession(workspace, known.sessions);
   const { startSession } = workspaceActions(workspace, session);
   // Its current chat is on its own page; the others have rows, the newest first.
@@ -130,8 +146,9 @@ function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): T
   return {
     ...thingOf(step.workspace(workspace.id), known)!,
     add: {
-      label: `New chat in ${workspace.title}`,
+      label: `New in ${workspace.title}`,
       items: [
+        newPageItem(router, checkout),
         {
           label: "New chat",
           run: () => void router.navigate(newChatLink(checkout)),
@@ -141,12 +158,26 @@ function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): T
     },
     menu: workspaceMenu(router, workspace, session),
     children: [
+      ...pageNodes(checkout, known),
       ...further.map((chat) => thingOf(step.chat(chat.id), known)!),
       // Until its Worktree is made there are no files to show.
       ...(workspace.worktree ? [thingOf(step.code(checkout), known)!] : []),
     ],
   };
 }
+
+/** The Pages directly in a Project or a Workspace: all of them, the newest on top. */
+function pageNodes(place: PagePlace, known: Known): TreeNode[] {
+  return known.pages
+    .filter((page) => page.projectId === place.projectId && page.workspaceId === place.workspaceId)
+    .toReversed()
+    .map((page) => thingOf(step.page(page.id), known)!);
+}
+
+const newPageItem = (router: AnyRouter, place: PagePlace): TreeMenuItem => ({
+  label: "New Page",
+  run: () => void newPage(router, place),
+});
 
 /** A Project's newest Chats, and the way to the rest. */
 function chatNodes(project: Project, chats: readonly Session[], known: Known): TreeNode[] {

@@ -14,7 +14,7 @@ import {
 } from "@loom/ui/components/dialog";
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useReadableGitStatus } from "../git/git-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { useAskedFor } from "./workspace-commands.ts";
@@ -29,11 +29,22 @@ function uncommittedOf(status: GitStatus | undefined): string[] {
   return [...new Set(files.map(({ path }) => path))];
 }
 
-function lossOf(files: readonly string[]): string {
+/** What closing would lose, in words, naming the first few files. */
+function Loss({ files }: { files: readonly string[] }) {
   if (files.length === 0) return "Changes that aren't committed would be lost.";
-  const names = files.slice(0, namesShown).join(", ");
-  const more = files.length > namesShown ? ` and ${files.length - namesShown} more` : "";
-  return `${files.length === 1 ? "1 file isn't" : `${files.length} files aren't`} committed, and would be lost: ${names}${more}.`;
+  return (
+    <>
+      {files.length === 1 ? "1 file isn't" : `${files.length} files aren't`} committed, and would be
+      lost:{" "}
+      {files.slice(0, namesShown).map((path, index) => (
+        <Fragment key={path}>
+          {index > 0 && ", "}
+          <span className="font-mono text-code">{path}</span>
+        </Fragment>
+      ))}
+      {files.length > namesShown && ` and ${files.length - namesShown} more`}.
+    </>
+  );
 }
 
 /** On the Workspace's page; it opens when a button, a menu or Search asks for it. */
@@ -71,14 +82,14 @@ export function CloseDialog({
             {workspace.landing ? "Close this Workspace?" : "Close without landing?"}
           </DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            {midTurn(session?.state) && "Claude is stopped. "}
-            The Worktree of “{workspace.title}” is removed. What is committed stays on its branch,
-            and its chat stays to read.
+            {midTurn(session?.state) && "Claude will be stopped. "}
+            The Worktree of “{workspace.title}” will be removed. What is committed stays on its
+            branch, and its chat stays to read.
           </DialogDescription>
         </DialogHeader>
         {loses && (
           <p role="alert" className="wrap-anywhere text-destructive">
-            {lossOf(uncommitted)}
+            <Loss files={uncommitted} />
           </p>
         )}
         <DialogFooter>

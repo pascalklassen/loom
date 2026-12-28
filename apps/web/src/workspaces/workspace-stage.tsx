@@ -1,5 +1,5 @@
 // What keeps a Workspace from its work, as a card at the top of its chat: its
-// Worktree is being made, its setup runs or failed, or it couldn't be made or
+// Worktree is being made, its setup runs or failed, or it couldn't start or be
 // closed. It says what happened and holds what can be done about it.
 
 import { workspaceActions, type Workspace } from "@loom/contract";
@@ -31,7 +31,9 @@ export function WorkspaceStage({
         <Stage title="Setup is running">
           {!workspace.sessionId && (
             <p className="text-muted-foreground">
-              Claude starts once it is done, if you wrote a first message.
+              {workspace.firstMessageWaits
+                ? "Claude starts on your first message once it is done."
+                : "No agent starts by itself. Once it is done, edit the files yourself, or start one with a message."}
             </p>
           )}
           <Notes workspace={workspace} />
@@ -42,7 +44,7 @@ export function WorkspaceStage({
       return <SetupFailed workspace={workspace} setupOutput={setupOutput} />;
     case "failed":
       return (
-        <Stage failed title="The Workspace couldn't be made">
+        <Stage failed title="The Workspace couldn't start">
           {lastError && <Reason text={lastError} />}
         </Stage>
       );

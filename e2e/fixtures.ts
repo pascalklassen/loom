@@ -76,7 +76,7 @@ export const test = base.extend<{
     try {
       const tab = await (await browser.newContext()).newPage();
       await tab.goto(signIn);
-      await tab.waitForURL((url) => url.pathname === "/");
+      await signedIn(tab);
       await use(tab);
     } finally {
       await browser.close();
@@ -179,11 +179,18 @@ function productionEnv(): Record<string, string> {
   return env;
 }
 
-/** Opens the Doctor tab, whose live updates show a test stream from the server. */
+/** The page behind a sign-in link, once it has let the browser in: Loom opens a place of its own. */
+export async function signedIn(page: Page): Promise<void> {
+  await page.waitForURL((url) => url.pathname !== "/login");
+  // Shown on every page and every screen, where a phone's sidebar is a drawer.
+  await topBar(page).waitFor();
+}
+
+/** Opens Doctor, whose live updates show a test stream from the server. */
 export async function openTicks(page: Page): Promise<void> {
   // Wait for the first load, so its own navigation can't follow this one.
-  await page.getByTestId("health").waitFor();
-  await page.goto(new URL("/?tab=doctor", page.url()).href);
+  await sidebar(page);
+  await page.goto(new URL("/doctor", page.url()).href);
   await page.getByRole("region", { name: "Live updates" }).waitFor();
 }
 
@@ -205,85 +212,107 @@ export async function serverPid(app: ElectronApplication): Promise<number> {
 }
 
 /**
- * A thread's Waiting point card ("Approval" or "Question") in its tab:
- * above the composer while it is open, the Transcript's record of it once it
- * is answered or withdrawn. For a thread with one Waiting point.
+ * A chat's Waiting point card ("Approval" or "Question"): above the composer
+ * while it is open, the Transcript's record of it once it is answered or
+ * withdrawn. For a chat with one Waiting point.
  */
 export function waitingCard(page: Page, kind: "Approval" | "Question"): Locator {
   return page.getByRole("region", { name: kind, exact: true });
 }
 
-/** The thread's open Waiting point card: only an open one has buttons. */
+/** The chat's open Waiting point card: only an open one has buttons. */
 export function openWaiting(page: Page, kind: "Approval" | "Question"): Locator {
   return waitingCard(page, kind).filter({ has: page.getByRole("button") });
 }
 
-/** The workspace tree, once it shows. */
-/** The wide workbench's left rail: it switches the left area between Workspaces, Files, Changes and Threads. */
-export function leftRail(page: Page): Locator {
-  return page.getByRole("navigation", { name: "Left rail" });
+/** The sidebar, once the server has answered with the Projects. */
+export async function sidebar(page: Page): Promise<Locator> {
+  const nav = page.getByRole("navigation", { name: "Sidebar" });
+  await nav.getByRole("list", { name: "Projects" }).or(nav.getByText("No Projects yet.")).waitFor();
+  return nav;
 }
 
-/** The wide workbench's right rail: Needs you, Doctor and Settings. */
-export function rightRail(page: Page): Locator {
-  return page.getByRole("navigation", { name: "Right rail" });
+/** The bar over the page: Back, Forward, the way to the place, and the page's own buttons. */
+export const topBar = (page: Page): Locator => page.getByRole("banner");
+
+/** A row of the sidebar's tree, by the name of what it opens. */
+export function treeRow(nav: Locator, name: string): Locator {
+  return nav.getByRole("list", { name: "Projects" }).getByRole("link", { name, exact: true });
 }
 
-export async function workspaceTree(page: Page): Promise<Locator> {
-  const tree = page.getByRole("navigation", { name: "Workspaces" });
-  await tree.waitFor();
-  return tree;
+/** Opens Settings from the sidebar. */
+export async function openSettings(page: Page): Promise<void> {
+  await (await sidebar(page)).getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("main").getByRole("heading", { level: 1, name: "Settings" }).waitFor();
 }
 
-/** A Project's link in `tree`; its name goes on with how many Workspaces it has. */
-export function projectLink(tree: Locator, name: string): Locator {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return tree.getByRole("link", { name: new RegExp(`^${escaped}(?![\\w-])`) });
+/** Shows Files or Changes in the code of the Project, Workspace or chat the page is at. */
+export async function openCode(page: Page, panel: "Files" | "Changes"): Promise<void> {
+  const areas = topBar(page).getByRole("group", { name: "Areas" });
+  const code = topBar(page).getByRole("link", { name: "Code", exact: true });
+  await areas.or(code).first().waitFor();
+  if (!(await areas.isVisible())) await code.click();
+  // Its layout has been restored.
+  await page
+    .getByRole("main")
+    .getByRole("region", { name: "Code", exact: true })
+    .and(page.locator(":not([aria-busy])"))
+    .waitFor();
+  const toggle = areas.getByRole("button", { name: panel, exact: true });
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
 }
 
-/** Adds a Project from the workspace tree by typing its path, as a browser does. */
+/** Goes up from a Workspace's code or chat to the Workspace, by the way in the top bar. */
+export async function backToWorkspace(page: Page): Promise<void> {
+  const way = topBar(page).getByRole("navigation", { name: "Breadcrumb" });
+  await way.getByRole("link").nth(1).click();
+  await page.getByRole("main").getByTestId("workspace-state").waitFor();
+}
+
+/** Adds a Project from the sidebar by typing its path, as a browser does. */
 export async function addProject(page: Page, path: string): Promise<void> {
-  const tree = await workspaceTree(page);
-  // An empty tree offers a second "Add a Project" button; either opens the dialog.
-  await tree.getByRole("button", { name: "Add a Project" }).first().click();
+  const nav = await sidebar(page);
+  await nav.getByRole("button", { name: "Add a Project" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a Project" });
   const form = dialog.getByRole("form", { name: "Add a Project" });
   await form.getByRole("textbox").fill(path);
   await form.getByRole("button", { name: "Add" }).click();
   await dialog.waitFor({ state: "hidden" });
-  await projectLink(tree, basename(path)).waitFor();
+  await treeRow(nav, basename(path)).waitFor();
 }
 
-/** Selects a Project in the workspace tree, which opens its threads (Chats) and Commands. */
+/** Opens a Project's page from the sidebar: its Chats and its Commands. */
 export async function selectProject(page: Page, projectName: string): Promise<void> {
-  await projectLink(await workspaceTree(page), projectName).click();
+  await treeRow(await sidebar(page), projectName).click();
   await page
     .getByRole("main")
     .getByRole("heading", { level: 1, name: projectName, exact: true })
     .waitFor();
 }
 
-/** Starts a Chat in a Project with its first message, and waits for its thread to open. */
+/** Starts a Chat in a Project with its first message, and waits for it to open. */
 export async function startChat(page: Page, projectName: string, text: string): Promise<void> {
   await selectProject(page, projectName);
   const form = page.getByRole("main").getByRole("form", { name: "Start a Chat" });
   await form.getByRole("textbox", { name: "Message" }).fill(text);
   await form.getByRole("button", { name: "Send" }).click();
-  await page.waitForURL((url) => /^[0-9a-f-]{36}$/.test(url.searchParams.get("thread") ?? ""));
+  await page.waitForURL(/\/chats\/[0-9a-f-]{36}$/);
 }
 
 /**
- * Starts a workspace from the workspace tree with its first message, its
+ * Starts a Workspace from its Project's "+" with its first message, its
  * title, and waits for it to open.
  */
 export async function startWorkspace(page: Page, projectName: string, text: string): Promise<void> {
-  const tree = await workspaceTree(page);
-  await tree.getByRole("button", { name: `New Workspace in ${projectName}`, exact: true }).click();
+  const nav = await sidebar(page);
+  await treeRow(nav, projectName).hover();
+  await nav.getByRole("button", { name: `New in ${projectName}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "New Workspace" }).click();
   const dialog = page.getByRole("dialog", { name: "New Workspace" });
   await dialog.getByRole("textbox", { name: "First message" }).fill(text);
   await dialog.getByRole("button", { name: /^Create/ }).click();
-  // The workbench may name the active tab after it in the URL.
-  await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}(\?|$)/);
+  await page.waitForURL(/\/workspaces\/[0-9a-f-]{36}$/);
   await dialog.waitFor({ state: "hidden" });
 }
 
@@ -315,6 +344,6 @@ export async function openBrowserTab(
   const browser = await chromium.launch();
   const tab = await (await browser.newContext(context)).newPage();
   await tab.goto(url);
-  await tab.waitForURL((u) => u.pathname === "/");
+  await signedIn(tab);
   return { browser, tab };
 }

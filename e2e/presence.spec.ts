@@ -2,10 +2,10 @@
 // and reports its presence, which the server counts. The rules themselves are
 // tested on the server (notifications/presence*.test.ts).
 
-import { expect, test } from "./fixtures.ts";
+import { expect, sidebar, test } from "./fixtures.ts";
 
 test("the desktop window reports the computer's presence to the server", async ({ window }) => {
-  await window.getByTestId("health").filter({ hasText: "Server ok" }).waitFor();
+  await sidebar(window);
   expect(await window.evaluate("loomHost.capabilities()")).toContain("systemPresence");
   const system = (await window.evaluate("loomHost.systemPresence()")) as {
     idleMs: number | null;

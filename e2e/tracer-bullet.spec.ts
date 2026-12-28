@@ -1,19 +1,19 @@
-// Tracer-bullet journeys: the window shows live ticks (the Doctor tab's live updates),
+// Tracer-bullet journeys: the window shows live ticks (Doctor's live updates),
 // survives a server crash, and "Open in browser" signs a browser in to the same page.
 
 import { chromium } from "@playwright/test";
-import { expect, openTicks, serverPid, test, tickCount } from "./fixtures.ts";
+import { expect, openTicks, serverPid, sidebar, signedIn, test, tickCount } from "./fixtures.ts";
 
 test("the window shows the server's health and ticks that advance", async ({ window }) => {
-  await expect(window.getByTestId("health")).toHaveText(/ok/);
   await openTicks(window);
+  await expect(window.getByTestId("health")).toHaveText(/ok/);
   const first = await tickCount(window);
   await expect.poll(() => tickCount(window), { timeout: 5000 }).toBeGreaterThan(first);
   expect(new URL(window.url()).hostname).toBe("127.0.0.1");
 });
 
 test("the window holds no Node and no secret", async ({ window }) => {
-  await expect(window.getByTestId("health")).toHaveText(/ok/);
+  await sidebar(window);
   const exposed = await window.evaluate(() => {
     const page = globalThis as { loomHost?: object; require?: unknown; process?: unknown };
     return {
@@ -57,7 +57,7 @@ test("Open in browser signs a browser in to the same ticking page, once", async 
   app,
   window,
 }) => {
-  await expect(window.getByTestId("health")).toHaveText(/ok/);
+  await sidebar(window);
   // Stand in for the default browser: record the URL main hands to the OS.
   await app.evaluate(({ shell }) => {
     const opened: string[] = [];
@@ -77,9 +77,9 @@ test("Open in browser signs a browser in to the same ticking page, once", async 
   try {
     const tab = await (await browser.newContext()).newPage();
     await tab.goto(url);
-    await tab.waitForURL((u) => u.pathname === "/");
-    await expect(tab.getByTestId("health")).toHaveText(/ok/);
+    await signedIn(tab);
     await openTicks(tab);
+    await expect(tab.getByTestId("health")).toHaveText(/ok/);
     const first = await tickCount(tab);
     await expect.poll(() => tickCount(tab), { timeout: 5000 }).toBeGreaterThan(first);
 

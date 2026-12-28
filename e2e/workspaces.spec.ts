@@ -8,13 +8,15 @@ import type { Page } from "@playwright/test";
 import { runGit } from "../apps/server/src/git/git-runner.ts";
 import {
   addProject,
+  backToWorkspace,
   expect,
-  leftRail,
+  openCode,
   openWaiting,
   selectProject,
+  sidebar,
   startWorkspace,
   test,
-  workspaceTree,
+  treeRow,
 } from "./fixtures.ts";
 
 const transcript = (page: Page) => page.getByRole("log", { name: "Transcript" });
@@ -52,15 +54,20 @@ test("two workspaces run side by side in one Project without touching each other
   expect(readFileSync(second, "utf8")).toBe("from Workspace two\n");
   expect(existsSync(join(path, "shared.txt"))).toBe(false);
 
-  // The workspace tree lists both under the Project; each shows its branch (its
-  // prefix is the machine's git username, if it has one) and state.
-  const workspaces = (await workspaceTree(window)).getByRole("list", {
-    name: "side-by-side's Workspaces",
-  });
-  await expect(workspaces.getByRole("listitem")).toHaveCount(2);
-  await workspaces.getByRole("link", { name: "write shared.txt from Workspace one" }).click();
-  await expect(window.getByTestId("branch")).toContainText("write-shared-txt-from-workspace-one");
+  // The sidebar lists both under the Project, the newer on top.
+  const tree = await sidebar(window);
+  const rows = tree
+    .getByRole("list", { name: "In side-by-side" })
+    .getByRole("link", { name: /^write shared\.txt/ });
+  await expect(rows).toHaveText([
+    "write shared.txt from Workspace two",
+    "write shared.txt from Workspace one",
+  ]);
+  await treeRow(tree, "write shared.txt from Workspace one").click();
   await expect(workspaceState(window)).toHaveText("Idle");
+  // Its code is on its own branch (the prefix is the machine's git username, if it has one).
+  await openCode(window, "Files");
+  await expect(window.getByTestId("branch")).toContainText("write-shared-txt-from-workspace-one");
 });
 
 test("setup output shows on the Workspace, and closing asks before discarding changes", async ({
@@ -88,17 +95,20 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
   expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
 
-  // The Workspace's actions are in the Changes panel.
-  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
+  // The Workspace's actions are in Code's Changes.
+  await openCode(window, "Changes");
   await window.getByRole("button", { name: "Close", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Discard uncommitted changes?" });
   await expect(dialog).toContainText("draft.txt");
   await dialog.getByRole("button", { name: "Discard and close" }).click();
   // Removing the Worktree can wait on Windows CI's file system (see the
   // golden journey's "Landed" wait), so closing gets the same room.
-  await expect(workspaceState(window)).toHaveText("Closed", { timeout: 15_000 });
-  await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible();
+  await expect(window.getByRole("status").filter({ hasText: "Closed." })).toBeVisible({
+    timeout: 15_000,
+  });
   expect(existsSync(worktree)).toBe(false);
+  await backToWorkspace(window);
+  await expect(workspaceState(window)).toHaveText("Closed");
 });
 
 test("a selection sent as context reaches the agent's next turn, and the next diff shows the fix", async ({
@@ -109,7 +119,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   await writingWorkspace(window, "reviewing", "notes.txt", "first draft");
 
   // Open the agent's file from the Files panel and select its first line.
-  await leftRail(window).getByRole("button", { name: "Files", exact: true }).click();
+  await openCode(window, "Files");
   await window.getByRole("treeitem", { name: "notes.txt", exact: true }).click();
   const editor = window.locator('[data-code-surface="file-view"]');
   await expect(editor).toHaveAttribute("aria-busy", "false");
@@ -118,7 +128,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   await window.keyboard.press("Home");
   await window.keyboard.press("Shift+End");
 
-  // The grip at the selection's end adds its lines to the composer as a chip.
+  // The grip at the selection's end opens the chat, with its lines as a chip on the composer.
   const grip = editor.locator("[data-selection-grip]");
   await expect(grip).toHaveAttribute("aria-label", "Add line 1 to the agent context");
   await grip.click();
@@ -131,7 +141,7 @@ test("a selection sent as context reaches the agent's next turn, and the next di
   await expect(transcript(window)).toContainText("@notes.txt#L1");
   await allowWrite(window, "notes.txt");
 
-  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
+  await openCode(window, "Changes");
   await window.getByRole("button", { name: /^notes\.txt untracked/ }).click();
   const diff = window.locator('[data-code-surface="review-diff"]');
   await expect(diff).toHaveAttribute("aria-busy", "false");
@@ -157,8 +167,8 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
 
   await startWorkspace(window, "checking", "hello");
   await expect(workspaceState(window)).toHaveText("Idle");
-  // The Workspace's actions are in the Changes panel.
-  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
+  // The Workspace's actions are in Code's Changes.
+  await openCode(window, "Changes");
   const check = window.getByRole("region", { name: "Check" });
   await check.getByRole("button", { name: "Run check" }).click();
   await expect(check.getByTestId("check-state")).toHaveText("Check failed with exit code 2");
@@ -167,6 +177,7 @@ test("a failing check shows its trimmed tail, and Send to agent gives the tail t
   await expect(output).not.toContainText("line 200\n");
 
   await check.getByRole("button", { name: "Send to agent" }).click();
+  await backToWorkspace(window);
   await expect(transcript(window)).toContainText("failed with exit code 2");
   await expect(transcript(window)).toContainText("… 200 lines left out");
   // The fake agent echoes the whole tail a chunk at a time; Windows' timers
@@ -182,8 +193,8 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
   await addProject(window, path);
   await writingWorkspace(window, "landing", "feature.txt", "landed from Loom");
 
-  // The Workspace's actions are in the Changes panel.
-  await leftRail(window).getByRole("button", { name: "Changes", exact: true }).click();
+  // The Workspace's actions are in Code's Changes.
+  await openCode(window, "Changes");
   await window.getByRole("button", { name: "Land", exact: true }).click();
   const dialog = window.getByRole("dialog", { name: "Land on main" });
   // No check command: the person says why they land anyway.
@@ -202,10 +213,12 @@ test("a Workspace lands on the base branch from the Land dialog, and closes", as
 
   // Removing the Worktree can wait on Windows CI's file system (see the
   // golden journey's "Landed" wait), so closing gets the same room.
-  await expect(workspaceState(window)).toHaveText("Landed", { timeout: 15_000 });
   await expect(window.getByRole("status").filter({ hasText: "Landed on main as" })).toContainText(
     "A one-line file; nothing to check.",
+    { timeout: 15_000 },
   );
+  await backToWorkspace(window);
+  await expect(workspaceState(window)).toHaveText("Landed");
   expect(readFileSync(join(path, "feature.txt"), "utf8").replaceAll("\r\n", "\n")).toBe(
     "landed from Loom\n",
   );

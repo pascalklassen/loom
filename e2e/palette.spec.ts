@@ -5,10 +5,19 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { addProject, expect, leftRail, selectProject, startChat, test } from "./fixtures.ts";
+import {
+  addProject,
+  expect,
+  openCode,
+  selectProject,
+  sidebar,
+  startChat,
+  test,
+  topBar,
+} from "./fixtures.ts";
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
-/** A page heading in the main area, by its name: the workbench may hold several. */
+/** A page's heading, by its name. */
 const heading = (page: Page, name: string) =>
   page.getByRole("main").getByRole("heading", { level: 1, name, exact: true });
 const palette = (page: Page) => page.getByRole("dialog", { name: "Search places and actions" });
@@ -22,9 +31,9 @@ const section = (page: Page, name: string) =>
 const group = (page: Page, name: string) =>
   page.getByRole("main").getByRole("region", { name, exact: true });
 
-/** The workbench is up and the window has keyboard focus (Windows may activate it late). */
+/** Loom is up and the window has keyboard focus (Windows may activate it late). */
 async function ready(page: Page) {
-  await expect(page.getByRole("navigation", { name: "Workspaces" })).toBeVisible();
+  await sidebar(page);
   await expect.poll(() => page.evaluate("document.hasFocus()")).toBe(true);
 }
 
@@ -41,13 +50,13 @@ test("every place in the palette opens that place, and survives a reload", async
   await addProject(window, await repo("sample-repo"));
   await startChat(window, "sample-repo", "Say hello");
   await openPalette(window);
-  // Each place's title is its page's, panel's or tab's heading.
+  // Each place's title is its page's heading.
   const titles: string[] = [];
   for (const option of await section(window, "Places").all()) {
     titles.push(await option.locator("span").first().innerText());
   }
-  // Needs you (a panel), the Project, its Chat, and Settings and the Doctor (tabs).
-  expect(titles).toHaveLength(5);
+  // The Inbox, the Project, its code, its Chat, Settings and Doctor.
+  expect(titles).toHaveLength(6);
   await window.keyboard.press("Escape");
 
   for (const title of titles) {
@@ -62,12 +71,19 @@ test("every place in the palette opens that place, and survives a reload", async
   }
 });
 
-test("chips are spelled for the platform, and shortcuts work anywhere", async ({ window }) => {
+test("chips are spelled for the platform, and shortcuts work anywhere", async ({
+  window,
+  repo,
+}) => {
   await ready(window);
+  // A checkout's keys are listed at its code.
+  await addProject(window, await repo("sample-repo"));
+  await selectProject(window, "sample-repo");
+  await openCode(window, "Files");
   await openPalette(window);
   const settings = palette(window).getByRole("option").filter({ hasText: "Settings" });
   await expect(settings).toContainText(process.platform === "darwin" ? "⌘," : "Ctrl+,");
-  const files = palette(window).getByRole("option").filter({ hasText: "Show the Files panel" });
+  const files = palette(window).getByRole("option").filter({ hasText: "Show the files" });
   await expect(files).toContainText(process.platform === "darwin" ? "⌥E" : "Alt+E");
 
   // The palette's input is a text field; a Mod chord still reaches the router.
@@ -93,10 +109,11 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
   await ready(window);
   await addProject(window, path);
   await selectProject(window, "sample-repo");
+  await openCode(window, "Files");
 
-  // Panels, tabs, groups, the layout menu and the tree's commands are listed.
+  // The code's panels, tabs, groups, the layout menu and what makes something new are listed.
   await openPalette(window);
-  for (const name of ["Places", "Panels", "Groups", "Layout", "Workspaces", "Theme"]) {
+  for (const name of ["Places", "Code", "Groups", "Layout", "New", "Theme"]) {
     await expect(section(window, name).first()).toBeVisible();
   }
   // Files show once the person types.
@@ -115,12 +132,11 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
   );
 
   // Alt \ splits the tab off to the right; Shift Alt , joins it back; Alt [ and ] cycle.
-  // The Project's Overview stays in the first group, beside todo.txt.
   await window.keyboard.press("Alt+Backslash");
   await expect(group(window, "notes.md").getByRole("tab")).toHaveCount(1);
-  await expect(group(window, "todo.txt").getByRole("tab")).toHaveCount(2);
+  await expect(group(window, "todo.txt").getByRole("tab")).toHaveCount(1);
   await window.keyboard.press("Alt+Shift+Comma");
-  await expect(group(window, "notes.md").getByRole("tab")).toHaveCount(3);
+  await expect(group(window, "notes.md").getByRole("tab")).toHaveCount(2);
   await window.keyboard.press("Alt+BracketLeft");
   await expect(window.getByRole("tab", { name: "todo.txt" })).toHaveAttribute(
     "aria-selected",
@@ -129,17 +145,18 @@ test("the palette finds the checkout's files and runs workbench commands; Relay'
 
   // Alt F focuses the group and Esc leaves focus; Alt W closes the tab.
   await window.keyboard.press("Alt+F");
-  await expect(window.getByRole("navigation", { name: "Workspaces" })).toBeHidden();
+  const files = group(window, "Files");
+  await expect(files).toBeHidden();
   await window.keyboard.press("Escape");
-  await expect(window.getByRole("navigation", { name: "Workspaces" })).toBeVisible();
+  await expect(files).toBeVisible();
   await window.keyboard.press("Alt+W");
   await expect(window.getByRole("tab", { name: "todo.txt" })).toHaveCount(0);
 
-  // A command chosen in the palette runs: the Changes panel comes to the front.
+  // A command chosen in the palette runs: Changes takes the place of the files.
   await openPalette(window);
-  await window.keyboard.type("Show the Changes panel");
+  await window.keyboard.type("Show the changes");
   await window.keyboard.press("Enter");
-  await expect(leftRail(window).getByRole("button", { name: "Changes" })).toHaveAttribute(
+  await expect(topBar(window).getByRole("button", { name: "Changes" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );

@@ -1,10 +1,16 @@
 // A call of one of Loom's own tools in the chat: one quiet line that names the
-// Page, such as "Read Landing" or "Searched Pages for quay". What a search found
-// folds open under it.
+// Page, such as "Read Landing" or "Searched Pages for quay". What a search found, or
+// what a call changed, folds open under it.
 
-import { loomToolInputs, pageIdFrom, type LoomToolName, type ToolPage } from "@loom/contract";
+import {
+  loomToolInputs,
+  pageIdFrom,
+  pageTitle,
+  type LoomToolName,
+  type ToolPage,
+} from "@loom/contract";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, Search } from "lucide-react";
+import { BookOpen, FilePen, FilePlus2, FolderInput, Search, Trash2 } from "lucide-react";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { usePages } from "../pages/pages-query.ts";
@@ -17,6 +23,8 @@ import {
   type ToolRow,
   type ToolWords,
 } from "./tool-line.tsx";
+import { ChangedPages, PageChanges } from "./page-changes.tsx";
+import type { ChangedPage } from "./transcript.ts";
 
 const searching: ToolWords = {
   icon: Search,
@@ -43,22 +51,83 @@ const reading: ToolWords = {
   cutOff: "Was reading",
 };
 
-/** What a call asks for. An agent may send anything, so what doesn't fit is left out. */
-function askedFor(tool: LoomToolName, input: Record<string, unknown>) {
-  if (tool === "read") {
-    const { data } = loomToolInputs.read.safeParse(input);
-    return { words: null, pageId: pageIdFrom(data?.page ?? ""), part: data?.part ?? 1 };
-  }
-  const { data } = loomToolInputs.find.safeParse(input);
-  return { words: data?.words?.trim() || null, pageId: pageIdFrom(data?.in ?? ""), part: 1 };
-}
+const making: ToolWords = {
+  icon: FilePlus2,
+  asking: "Wants to make",
+  running: "Making",
+  done: "Made",
+  failed: "Couldn't make",
+  cutOff: "Was making",
+};
+const editing: ToolWords = {
+  icon: FilePen,
+  asking: "Wants to edit",
+  running: "Editing",
+  done: "Edited",
+  failed: "Couldn't edit",
+  cutOff: "Was editing",
+};
+const moving: ToolWords = {
+  icon: FolderInput,
+  asking: "Wants to move",
+  running: "Moving",
+  done: "Moved",
+  failed: "Couldn't move",
+  cutOff: "Was moving",
+};
+const deleting: ToolWords = {
+  icon: Trash2,
+  asking: "Wants to delete",
+  running: "Deleting",
+  done: "Deleted",
+  failed: "Couldn't delete",
+  cutOff: "Was deleting",
+};
 
 const wordsFor: { [Name in LoomToolName]: (words: string | null) => ToolWords } = {
   find: (words) => (words === null ? listing : searching),
   read: () => reading,
+  create: () => making,
+  edit: () => editing,
+  move: () => moving,
+  delete: () => deleting,
 };
 
-/** What a call is about: the words looked for, and the Page. */
+/** The Pages a call that changes some names. An agent may send anything, so what doesn't fit is left out. */
+const askedToChange: {
+  [Name in LoomToolName]?: (input: unknown) => { id: string | null; title?: string }[] | undefined;
+} = {
+  create: (input) =>
+    loomToolInputs.create.safeParse(input).data?.pages.map(({ title }) => ({
+      id: null,
+      title: pageTitle({ title }),
+    })),
+  edit: (input) => loomToolInputs.edit.safeParse(input).data?.edits.map(byAddress),
+  move: (input) => loomToolInputs.move.safeParse(input).data?.moves.map(byAddress),
+  delete: (input) =>
+    loomToolInputs.delete.safeParse(input).data?.pages.map((page) => byAddress({ page })),
+};
+const byAddress = ({ page }: { page: string }) => ({ id: pageIdFrom(page) });
+
+/** What a call asks for: the words to look for, the Pages, and the part of one. */
+function askedFor(tool: LoomToolName, input: Record<string, unknown>) {
+  if (tool === "read") {
+    const { data } = loomToolInputs.read.safeParse(input);
+    return { words: null, pages: [{ id: pageIdFrom(data?.page ?? "") }], part: data?.part ?? 1 };
+  }
+  if (tool === "find") {
+    const { data } = loomToolInputs.find.safeParse(input);
+    const inside = pageIdFrom(data?.in ?? "");
+    return {
+      words: data?.words?.trim() || null,
+      pages: inside === null ? [] : [{ id: inside }],
+      part: 1,
+    };
+  }
+  return { words: null, pages: askedToChange[tool]?.(input) ?? [{ id: null }], part: 1 };
+}
+
+/** What a call is about: the words looked for, and the Page, or how many there are. */
 export function LoomToolSubject({
   tool,
   input,
@@ -72,24 +141,26 @@ export function LoomToolSubject({
   /** The Page's name leads to it. Not inside a button. */
   linked?: boolean;
 }) {
-  const { words, pageId, part } = askedFor(tool, input);
-  const title = usePageTitle(pageId, before) ?? "a Page";
+  const { words, pages, part } = askedFor(tool, input);
+  const [page] = pages as { id: string | null; title?: string }[];
+  const title = usePageTitle(page?.id ?? null, before ?? page?.title) ?? "a Page";
   const name = "min-w-0 truncate text-foreground";
   return (
     <>
       {words !== null && <span className={name}>“{words}”</span>}
-      {tool === "find" && pageId !== null && <span className="shrink-0">in</span>}
-      {(tool === "read" || pageId !== null) &&
-        (linked && pageId !== null ? (
-          <Link
-            {...pageLink({ id: pageId })}
-            className={`${name} rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:py-3`}
-          >
-            {title}
-          </Link>
-        ) : (
-          <span className={name}>{title}</span>
-        ))}
+      {tool === "find" && page && <span className="shrink-0">in</span>}
+      {pages.length > 1 ? (
+        <span className={name}>{pages.length} Pages</span>
+      ) : linked && page?.id ? (
+        <Link
+          {...pageLink({ id: page.id })}
+          className={`${name} rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:py-3`}
+        >
+          {title}
+        </Link>
+      ) : (
+        page && <span className={name}>{title}</span>
+      )}
       {part > 1 && <span className="shrink-0">part {part}</span>}
     </>
   );
@@ -98,9 +169,12 @@ export function LoomToolSubject({
 export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }) {
   const { words } = askedFor(tool, row.input);
   const own = wordsFor[tool](words);
-  const { isError = false, output = "", pages } = row.result ?? {};
-  const found = tool === "find" && !isError ? pages : undefined;
-  const folds = isError || Boolean(found?.length);
+  const { isError = false, output = "", pages = [] } = row.result ?? {};
+  const found = tool === "find" && row.result && !isError ? pages : undefined;
+  const changed = pages.flatMap(({ id, title, change }) =>
+    change ? [{ id, title, changes: [change] }] : [],
+  );
+  const folds = isError || Boolean(found?.length) || changed.length > 0;
   return (
     <LineFrame
       row={row}
@@ -112,7 +186,7 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
           <LoomToolSubject
             tool={tool}
             input={row.input}
-            before={tool === "read" ? pages?.[0]?.title : undefined}
+            before={tool === "find" ? undefined : pages[0]?.title}
             linked={!folds}
           />
           {found && (
@@ -125,10 +199,23 @@ export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }
     >
       {isError ? (
         <Output label="Error" text={output} isError />
+      ) : changed.length > 0 ? (
+        <Changed pages={changed} fold={row.id} />
       ) : (
         <FoundPages pages={found ?? []} />
       )}
     </LineFrame>
+  );
+}
+
+/** What a call changed: of one Page that itself, of several a row for each. */
+function Changed({ pages, fold }: { pages: readonly ChangedPage[]; fold: string }) {
+  const [only, ...more] = pages;
+  if (only && more.length === 0) return <PageChanges {...only} />;
+  return (
+    <ul aria-label="Changed Pages" className="flex w-full flex-col">
+      <ChangedPages pages={pages} fold={fold} />
+    </ul>
   );
 }
 

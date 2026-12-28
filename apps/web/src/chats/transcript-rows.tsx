@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Markdown } from "../code/markdown.tsx";
 import { notText } from "../find/drawn-text.ts";
-import { ChangedFiles } from "./changed-files.tsx";
+import { ChangedInTurn } from "./changed-files.tsx";
 import { ToolLine } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 import { WaitingCard } from "./waiting-card.tsx";
@@ -56,7 +56,7 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
     case "tool":
       return <ToolLine row={row} />;
     case "changes":
-      return <ChangedFiles row={row} />;
+      return <ChangedInTurn row={row} />;
     case "waiting":
       // While it is open, the card waits above the composer (thread-view.tsx),
       // where nothing the Transcript draws can move it; here it is named only.

@@ -140,6 +140,11 @@ export const WithIcon = meta.story({
   },
 });
 
+/** Over a Page Claude writes on. */
+export const Working = meta.story({
+  args: { variant: "working", size: "sm", children: "Claude is editing" },
+});
+
 export const Small = meta.story({ args: { size: "sm", variant: "outline", children: "Commit" } });
 
 export const IconOnly = meta.story({

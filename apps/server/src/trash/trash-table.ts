@@ -18,21 +18,24 @@ export const pageInTrash = `(pages.trashed_with IS NOT NULL OR ${projectInTrash(
 export interface Deletion {
   by: PageAuthor;
   at: number;
+  /** The Session's turn it is part of. */
+  turn?: string | undefined;
 }
 
 export function putInTrash(
   tx: WriteTransaction,
   { kind, id }: { kind: "page" | "project"; id: string },
-  { by, at }: Deletion,
+  { by, at, turn }: Deletion,
 ): void {
   const { author, author_id } = authorColumns(by);
   tx.run(
-    "INSERT INTO trash (id, kind, at, author, author_id) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO trash (id, kind, at, author, author_id, turn) VALUES (?, ?, ?, ?, ?, ?)",
     id,
     kind,
     at,
     author,
     author_id,
+    turn ?? null,
   );
 }
 

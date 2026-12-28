@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./markdown": "./src/markdown.ts"
+    "./markdown": "./src/markdown.ts",
+    "./passages": "./src/passages.ts"
   },
   "dependencies": {
     "@loom/contract": "workspace:*",

@@ -13,21 +13,36 @@ import { workspaceId } from "./workspace.ts";
 
 export const pageId = z.uuid();
 
-/** Where a Page is: directly in a Project, or in one of its Workspaces. */
+/**
+ * Where a Page is: directly in a Project, in one of its Workspaces, or in another
+ * Page, whose Project and Workspace are then its own too.
+ */
 export const pagePlace = z.object({
   projectId,
   workspaceId: workspaceId.nullable(),
+  parentId: pageId.nullable(),
 });
 export type PagePlace = z.infer<typeof pagePlace>;
 
+/** Its place, and where it stands among the Pages there: a lower one is further up. */
+export const pageSpot = pagePlace.extend({ position: z.number() });
+
+/** One emoji. */
+export const pageIcon = z
+  .string()
+  .max(64)
+  .regex(/^\p{RGI_Emoji}$/v, { error: "An icon is one emoji" });
+
 /** A Page as lists show it, without its text. */
-export const page = pagePlace.extend({
+export const page = pageSpot.extend({
   id: pageId,
   /** As typed; empty until the person gives one (`pageTitle` says what to show). */
   title: z.string(),
+  /** Null until the person picks one: lists show a plain sign. */
+  icon: pageIcon.nullable(),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
-  /** When it last changed; a list hears of typing at most once a minute. */
+  /** When what it says last changed, not its place; a list hears of typing at most once a minute. */
   updatedAt: z.int().nonnegative(),
 });
 export type Page = z.infer<typeof page>;
@@ -67,6 +82,13 @@ export const pageEdit = z.discriminatedUnion("type", [
     steps: z.array(pageStep).min(1),
   }),
   z.object({ type: z.literal("title"), title: z.string(), before: z.string() }),
+  z.object({
+    type: z.literal("icon"),
+    icon: pageIcon.nullable(),
+    before: pageIcon.nullable(),
+  }),
+  /** What is inside it went along, without a change of its own. */
+  z.object({ type: z.literal("moved"), to: pageSpot, before: pageSpot }),
 ]);
 export type PageEdit = z.infer<typeof pageEdit>;
 
@@ -111,10 +133,17 @@ export const pageUpdateInput = z.object({
     .regex(/^[^\n\r]*$/, { error: "A title is one line" }),
 });
 
+/** Where a move leads: into a place, on top of what is there, or just beside another Page. */
+export const pageTarget = z.union([
+  z.object({ in: pagePlace }),
+  z.object({ beside: pageId, edge: z.enum(["before", "after"]) }),
+]);
+export type PageTarget = z.infer<typeof pageTarget>;
+
 export const pageContract = defineContract({
   /** Every Page, kept live, without its text. */
   list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(page)),
-  /** Makes an empty Page. */
+  /** Makes an empty Page, on top of what is there. */
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(pagePlace)
     .output(page),
@@ -134,8 +163,16 @@ export const pageContract = defineContract({
   changesSince: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId, version: z.int().nonnegative() }))
     .output(z.array(pageChange).nullable()),
-  /** Changes what is beside the text: the title. Answers with the change's id. */
+  /** Changes the title. Answers with the change's id. */
   update: procedure({ permission: "operate", callers: ["person"] })
     .input(pageUpdateInput)
     .output(z.object({ changeId: z.int().positive() })),
+  /** Gives it another icon, or takes it away. */
+  setIcon: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, icon: pageIcon.nullable() }))
+    .output(page),
+  /** Moves it, with everything inside it. Not into itself, nor into a closed Workspace. */
+  move: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, to: pageTarget }))
+    .output(page),
 });

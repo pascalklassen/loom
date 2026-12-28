@@ -58,7 +58,7 @@ const turnRound: PageMigration = (doc) => ({
 test("a Page in an older format is migrated once, and an open copy of it is taken anew", async () => {
   const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
   const before = startedWith([]);
-  const page = before.create({ projectId, workspaceId: null }, here);
+  const page = before.create({ projectId, workspaceId: null, parentId: null }, here);
   const typed = {
     stepType: "replace",
     from: 1,
@@ -93,7 +93,10 @@ test("a Page in an older format is migrated once, and an open copy of it is take
 
 test("a Page a newer Loom wrote is shown to nobody as something else, and takes no changes", async () => {
   const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
-  const page = startedWith([(doc) => doc]).create({ projectId, workspaceId: null }, here);
+  const page = startedWith([(doc) => doc]).create(
+    { projectId, workspaceId: null, parentId: null },
+    here,
+  );
   const older = startedWith([]);
   expect(await kept(older, page.id)).toMatchObject({ format: 2 });
   expect(() => older.retitle(page.id, "Beds", here)).toThrow("A newer Loom wrote this Page");

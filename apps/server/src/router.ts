@@ -267,6 +267,12 @@ export function createRouter({
       update: base.page.update.handler(({ input, context }) =>
         pages.retitle(input.pageId, input.title, personOf(context, input.client)),
       ),
+      setIcon: base.page.setIcon.handler(({ input, context }) =>
+        pages.setIcon(input.pageId, input.icon, personOf(context)),
+      ),
+      move: base.page.move.handler(({ input, context }) =>
+        pages.move(input.pageId, input.to, personOf(context)),
+      ),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

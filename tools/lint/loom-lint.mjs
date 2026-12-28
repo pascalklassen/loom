@@ -72,7 +72,7 @@ function offToken(className, known) {
     }
   }
   if (/^font-(?:serif$|[[(])/.test(utility)) {
-    return "Take a font from the theme: font-sans or font-mono.";
+    return "Take a font from the theme: font-sans, font-mono, or font-page for a Page.";
   }
   const text = /^text-([^/]+)/.exec(utility)?.[1];
   if (

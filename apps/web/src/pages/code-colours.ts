@@ -1,13 +1,13 @@
 // The colours of code in a Page, which are the code editor's. They come from the
 // shared highlighter as decorations, so the text stays plain letters.
 
+import { onThemeChange, shownTheme } from "@loom/ui/lib/document-theme";
 import { Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { HighlighterCore } from "shiki/core";
-import { loadHighlighter } from "../code/highlighter.ts";
-import { loomThemeNames } from "../code/loom-themes.ts";
+import { loadHighlighter, taughtThemes } from "../code/highlighter.ts";
 import { languageOf } from "./code-languages.ts";
 
 /** Longer code stays without, or each letter typed in it would wait for them. */
@@ -30,7 +30,7 @@ function draw(block: Node, at: number, highlighter: HighlighterCore | null): Dec
   }
   const { tokens } = highlighter.codeToTokens(block.textContent, {
     lang: language.id,
-    themes: loomThemeNames,
+    themes: taughtThemes(highlighter, shownTheme()),
     defaultColor: false,
   });
   return tokens.flat().map(({ content, offset, htmlStyle }) => {
@@ -90,7 +90,17 @@ function codeColours(): Plugin<Coloured> {
         });
       };
       load();
-      return { update: load, destroy: () => void (isGone = true) };
+      const stopFollowing = onThemeChange(() => {
+        const { highlighter } = key.getState(view.state)!;
+        if (highlighter) view.dispatch(view.state.tr.setMeta(key, highlighter));
+      });
+      return {
+        update: load,
+        destroy: () => {
+          isGone = true;
+          stopFollowing();
+        },
+      };
     },
   });
 }

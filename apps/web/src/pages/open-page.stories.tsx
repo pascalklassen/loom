@@ -1,3 +1,5 @@
+import { applyTheme } from "@loom/ui/lib/document-theme";
+import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
 import { pageTitle } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt } from "../../.storybook/app-at.ts";
@@ -45,6 +47,28 @@ export const New = meta.story({
     const way = within(canvas.getByRole("navigation", { name: "Breadcrumb" }));
     await expect(way.getByText("Untitled")).toBeVisible();
     await expect(way.getByRole("link", { name: "loom-reimagined" })).toBeVisible();
+  },
+});
+
+const fontOf = (element: HTMLElement) => getComputedStyle(element).fontFamily;
+const onEveryBlock = writingOn(plan, everyBlock);
+
+/** In a theme that names a serif for Pages: the title and the text are in it, and nothing around them. */
+export const InAThemesPageFont = meta.story({
+  ...onEveryBlock,
+  beforeEach: [
+    onEveryBlock.beforeEach,
+    () => {
+      applyTheme(resolveTheme({ fonts: { page: "Literata" } }));
+      return () => applyTheme(loomTheme);
+    },
+  ],
+  play: async ({ canvas }) => {
+    await expect(fontOf(await titleOf(canvas))).toMatch(/^"Literata Variable"/);
+    await expect(fontOf(await textOf(canvas))).toMatch(/^"Literata Variable"/);
+    await expect(fontOf(canvas.getByRole("navigation", { name: "Breadcrumb" }))).toMatch(
+      /^"Inter Variable"/,
+    );
   },
 });
 

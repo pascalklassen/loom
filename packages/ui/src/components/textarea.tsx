@@ -15,7 +15,7 @@ const textareaVariants = cva(
         // A Page's title (apps/web/src/pages/page-title.tsx): the title itself, typed
         // where it stands. The caret says where the person is, so it takes no ring.
         title:
-          "min-h-0 resize-none rounded-none border-0 p-0 text-page-title text-strong focus-visible:ring-0 touch:min-h-11",
+          "min-h-0 resize-none rounded-none border-0 p-0 font-page text-page-title text-strong focus-visible:ring-0 touch:min-h-11",
       },
     },
     defaultVariants: { variant: "default" },

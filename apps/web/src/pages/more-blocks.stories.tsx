@@ -1,3 +1,5 @@
+import { applyTheme } from "@loom/ui/lib/document-theme";
+import { loomTheme, shippedThemes } from "@loom/ui/lib/theme";
 import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
 import {
   caretIn,
@@ -185,6 +187,25 @@ export const Code = meta.story({
     const colourOf = (words: string) => getComputedStyle(within(pre).getByText(words)).color;
     await waitFor(() => expect(colourOf("export")).not.toBe(getComputedStyle(pre).color));
     await expect(new Set(["export", "2", sowing[0]!].map(colourOf)).size).toBe(3);
+  },
+});
+
+/** In another theme code has that theme's colours, at once. */
+export const CodeInAnotherTheme = meta.story({
+  ...writingOn(page, docOf(line("How it is worked out:"), code("ts", ...sowing))),
+  play: async ({ canvas }) => {
+    const pre = await codeIn(canvas);
+    const colour = () => getComputedStyle(within(pre).getByText("export")).color;
+    await waitFor(() => expect(colour()).not.toBe(getComputedStyle(pre).color));
+    const loom = colour();
+    applyTheme(shippedThemes["github"]!);
+    try {
+      await waitFor(() => expect(colour()).not.toBe(loom));
+      await expect(colour()).not.toBe(getComputedStyle(pre).color);
+    } finally {
+      applyTheme(loomTheme);
+    }
+    await waitFor(() => expect(colour()).toBe(loom));
   },
 });
 

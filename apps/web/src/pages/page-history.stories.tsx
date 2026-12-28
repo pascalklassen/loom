@@ -1,4 +1,6 @@
 import { pageFormat } from "@loom/pages";
+import { applyTheme } from "@loom/ui/lib/document-theme";
+import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
@@ -334,6 +336,12 @@ export const AChangedTitle = meta.story({
     const title = await within(version).findByRole("heading", { level: 1 });
     await expect(changed(title, "del")).toEqual(["Garden"]);
     await expect(changed(title, "ins")).toEqual(["The garden in winter"]);
+    // Title and text are in a theme's font for Pages, as the Page itself is.
+    applyTheme(resolveTheme({ fonts: { page: "Literata" } }));
+    for (const part of [title, within(version).getByRole("document", { name: "Text" })]) {
+      await expect(getComputedStyle(part).fontFamily).toMatch(/^"Literata Variable"/);
+    }
+    applyTheme(loomTheme);
   },
 });
 

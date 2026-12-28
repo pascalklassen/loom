@@ -1,4 +1,10 @@
-import type { Device, DoctorCheck } from "@loom/contract";
+import {
+  defaultSettings,
+  readTheme,
+  type Device,
+  type DoctorCheck,
+  type OwnTheme,
+} from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
@@ -13,8 +19,10 @@ import { AppearanceSection } from "./appearance-section.tsx";
 import { devicesQuery } from "./devices-query.ts";
 import { DevicesSection } from "./devices-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
+import { ownThemesQuery } from "./own-themes.ts";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
 import { settingsQuery } from "./settings-query.ts";
+import { ThemeSection } from "./theme-section.tsx";
 import { WorktreesSection } from "./worktrees-section.tsx";
 
 // Each section of Settings by itself, then the page. The branch prefix and
@@ -67,10 +75,259 @@ export const Appearance = meta.story({
     await userEvent.click(choices.getByRole("button", { name: "Dark" }));
     await expect(await choices.findByRole("button", { name: "Dark", pressed: true })).toBeVisible();
     await expect(
-      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.theme,
+      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.appearance,
     ).toBe("dark");
   },
 });
+
+/** The four Loom ships, in their order; the pick is saved. */
+export const Theme = meta.story({
+  render: () => <ThemeSection />,
+  play: async ({ canvas, loaded, userEvent }) => {
+    const themes = within(canvas.getByRole("group", { name: "Theme" }));
+    const names = themes.getAllByRole("button").map((button: HTMLElement) => button.textContent);
+    await expect(names).toEqual(["Loom", "Notion", "GitHub", "Atom One"]);
+    await expect(themes.getByRole("button", { name: "Loom", pressed: true })).toBeVisible();
+    await userEvent.click(themes.getByRole("button", { name: "Atom One" }));
+    await expect(
+      await themes.findByRole("button", { name: "Atom One", pressed: true }),
+    ).toBeVisible();
+    await expect(
+      (loaded.queryClient as QueryClient).getQueryData(settingsQuery.queryKey)?.theme,
+    ).toBe("atom-one");
+  },
+});
+
+const themesFolder = "C:\\Users\\me\\loom\\themes";
+
+/** A file of the person's own, as the server reads it. */
+function ownTheme(id: string, file: { name: string } & Record<string, unknown>): OwnTheme {
+  const path = `${themesFolder}\\${id}`;
+  return { id, name: file.name, path, broken: null, ...readTheme(file) };
+}
+
+const dusk = ownTheme("dusk.json", {
+  name: "Dusk",
+  roundness: 4,
+  light: { page: "#fdfcfa", text: "#33302b" },
+  dark: { page: "#1b1a22", text: "#dcd9e4" },
+});
+/** A file that was broken when Loom started. */
+const neverWorked = (id: string): OwnTheme => ({
+  id,
+  name: id.replace(/\.json$/, ""),
+  path: `${themesFolder}\\${id}`,
+  theme: null,
+  broken: { line: 4, message: 'A comma is missing before `"light"`.' },
+  problems: [],
+});
+const longPath = "C:\\Users\\a-longer-name\\loom\\themes\\my-theme.json";
+const longName = "the-one-for-late-evenings-and-very-early-mornings.json";
+const newsprint = ownTheme("newsprint.json", { name: "Newsprint", fonts: { page: "Georgia" } });
+
+/** Pages in a serif Loom brings, which no theme it ships uses. */
+const essays = ownTheme("essays.json", {
+  name: "Essays",
+  roundness: 6,
+  density: "roomy",
+  fonts: { page: "Literata" },
+  light: { page: "#ffffff", text: "#37352f" },
+});
+
+/** Settings with these files in the themes folder, and one of the ids picked. */
+const withThemes = (picked: string, ...own: OwnTheme[]) =>
+  seeded((queryClient) => {
+    queryClient.setQueryData(ownThemesQuery.queryKey, own);
+    queryClient.setQueryData(settingsQuery.queryKey, { ...defaultSettings, theme: picked });
+  });
+
+/** The paragraph with this path, whose parts are elements of their own. */
+const fileAt = (path: string) => (_text: string, element: Element | null) =>
+  element?.tagName === "P" && element.textContent === path;
+
+/** The person's own beside the four; the picked one says where its file is. */
+export const AThemeOfYourOwn = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes("dusk.json", newsprint, dusk),
+  play: async ({ canvas }) => {
+    const themes = within(canvas.getByRole("group", { name: "Theme" }));
+    const names = themes.getAllByRole("button").map((button: HTMLElement) => button.textContent);
+    await expect(names).toEqual(["Loom", "Notion", "GitHub", "Atom One", "Dusk", "Newsprint"]);
+    await expect(themes.getByRole("button", { name: "Dusk", pressed: true })).toBeVisible();
+    // Nothing is wrong with the other, so it takes no room.
+    const files = within(canvas.getByRole("list", { name: "Your themes" }));
+    await expect(files.getAllByRole("heading", { level: 3 })).toHaveLength(1);
+    await expect(files.getByText(fileAt(`${themesFolder}\\dusk.json`))).toBeVisible();
+    await expect(files.getByText(/Every open Loom follows/)).toBeVisible();
+  },
+});
+
+/** "New theme" starts from the one that shows, and answers with where the file is. */
+export const NewTheme = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: [
+    withThemes("essays.json", essays),
+    seeded((queryClient) =>
+      queryClient.setMutationDefaults(orpc.theme.create.mutationKey(), {
+        mutationFn: async (values: unknown) => {
+          const made = ownTheme("my-theme.json", { name: "My theme", ...(values as object) });
+          queryClient.setQueryData(ownThemesQuery.queryKey, [essays, made]);
+          queryClient.setQueryData(settingsQuery.queryKey, { ...defaultSettings, theme: made.id });
+          return made;
+        },
+      }),
+    ),
+  ],
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "New theme" }));
+    await expect(
+      await canvas.findByRole("button", { name: "My theme", pressed: true }),
+    ).toBeVisible();
+    await expect(canvas.getByText(fileAt(`${themesFolder}\\my-theme.json`))).toBeVisible();
+    const made = (loaded.queryClient as QueryClient)
+      .getQueryData(ownThemesQuery.queryKey)!
+      .find(({ id }) => id === "my-theme.json");
+    await expect(made?.theme).toMatchObject({
+      roundness: 6,
+      density: "roomy",
+      fonts: { page: "Literata" },
+      light: { page: "#ffffff", text: "#37352f" },
+    });
+  },
+});
+
+/** A file that can't be read, and its line: the last version that worked stays. */
+export const ABrokenTheme = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes("dusk.json", {
+    ...dusk,
+    broken: { line: 4, message: 'A comma is missing before `"light"`.' },
+  }),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(/Can't read it, line 4\. A comma is missing before/),
+    ).toHaveTextContent('before "light". Loom keeps the last version that worked.');
+  },
+});
+
+/** Broken since Loom started, so no version worked yet: Loom's own shows in its place. */
+export const AThemeBrokenSinceTheStart = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes("dusk.json", neverWorked("dusk.json")),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "dusk", pressed: true })).toBeVisible();
+    await expect(canvas.getByText(/Every open Loom follows/)).toBeVisible();
+    await expect(canvas.getByText(/Can't read it, line 4\./)).toHaveTextContent(
+      'before "light". Loom shows its own theme until the file is fixed.',
+    );
+  },
+});
+
+/** One that isn't picked is listed for its trouble alone: nothing in Loom hangs on it. */
+export const ABrokenThemeThatIsNotPicked = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes("github", neverWorked("dusk.json")),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "GitHub", pressed: true })).toBeVisible();
+    await expect(canvas.getByText(/Can't read it, line 4\./)).toHaveTextContent(
+      /before "light"\.$/,
+    );
+    await expect(canvas.getByText("Change this file in any editor.")).toBeVisible();
+  },
+});
+
+/** On a phone a path goes on after a `\`; only a name too long for a line breaks within. */
+export const ThemeFilesOnAPhone = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes(
+    "my-theme.json",
+    { ...dusk, id: "my-theme.json", name: "My theme", path: longPath },
+    neverWorked(longName),
+  ),
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas }) => {
+    const short = canvas.getByText(fileAt(longPath));
+    const lines = linesOf(short);
+    await expect(lines.length).toBeGreaterThan(1);
+    await expect(lines.at(-1)).toMatch(/(^|\\)my-theme\.json$/);
+    for (const line of lines.slice(0, -1)) await expect(line).toMatch(/\\$/);
+    const long = canvas.getByText(fileAt(neverWorked(longName).path));
+    await expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth);
+  },
+});
+
+/** Two values Loom can't take: each is named, and only they fall back. */
+export const AThemeWithTwoProblems = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes(
+    "dusk.json",
+    ownTheme("dusk.json", {
+      name: "Dusk",
+      density: "tight",
+      light: { page: "#ffffff", text: "#33302b", colour: "#8a4513" },
+    }),
+  ),
+  play: async ({ canvas }) => {
+    const problems = within(canvas.getByRole("list", { name: "Values that fall back" }));
+    const lines = problems.getAllByRole("listitem").map((line: HTMLElement) => line.textContent);
+    await expect(lines).toEqual([
+      "density: Use compact, normal or roomy.",
+      "light.colour: Loom knows no value of this name.",
+    ]);
+  },
+});
+
+/** Colours that miss AA are used as they are, and listed with their ratio, picked or not. */
+export const AThemeThatIsHardToRead = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes(
+    "loom",
+    newsprint,
+    ownTheme("fog.json", {
+      name: "Fog",
+      light: { page: "#f2f2f2", text: "#4a4a4a", secondary: "#8c8c8c" },
+      dark: { page: "#222222", text: "#d0d0d0", link: "#4d6f94" },
+    }),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const light = within(canvas.getByRole("list", { name: "Hard to read in light" }));
+    await expect(light.getByText("Secondary text on the page: 3.0:1, below 4.5:1")).toBeVisible();
+    await expect(canvas.getByRole("list", { name: "Hard to read in dark" })).toBeVisible();
+    await expect(canvas.queryByText(/Every open Loom follows/)).toBeNull();
+    for (const more of canvas.queryAllByRole("button", { name: /^Show \d+ more$/ })) {
+      await userEvent.click(more);
+    }
+    await expect(canvas.queryByRole("button", { name: /^Show \d+ more$/ })).toBeNull();
+  },
+});
+
+/** Its file is gone: Loom's own shows, and it stays picked for when the file is back. */
+export const AThemeThatIsGone = meta.story({
+  render: () => <ThemeSection />,
+  beforeEach: withThemes("dusk.json"),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "dusk", pressed: true })).toBeVisible();
+    await expect(canvas.getByText(/is gone\. Loom shows its own theme/)).toBeVisible();
+  },
+});
+
+/** An element's text as its lines show it. */
+function linesOf(element: HTMLElement): string[] {
+  const lines: { top: number; text: string }[] = [];
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    for (const [at, letter] of [...node.textContent!].entries()) {
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      const { top } = range.getBoundingClientRect();
+      const line = lines.at(-1);
+      if (line && Math.abs(line.top - top) < 2) line.text += letter;
+      else lines.push({ top, text: letter });
+    }
+  }
+  return lines.map(({ text }) => text);
+}
 
 const goToSettings = "Change the shortcut for Go to Settings";
 

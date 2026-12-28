@@ -1,18 +1,20 @@
-// Every text-on-surface pair meets WCAG AA (4.5:1) in both themes, read from
-// tokens.css itself so the check can't drift from the values. The syntax
-// palette is held to the same bar and to the tokens it mirrors.
+// Every text-on-surface pair meets WCAG AA (4.5:1) on both sides of every theme
+// Loom ships and of one as strong as a file can be, code's colours too; and tokens.css, which stands while no theme
+// is laid over it, holds Loom's own.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { contrastRatio, linearSrgbOf, over, toHex } from "../lib/colour.ts";
 import {
-  contrastRatio,
-  type LinearRgb,
-  linearSrgbOf,
-  over,
-  parseColour,
-  toHex,
-} from "../lib/colour.ts";
-import { mirroredTokens, syntaxPalettes, textRoles } from "../lib/syntax-palette.ts";
+  codePairs,
+  hardToRead,
+  readable,
+  rowSurfaces,
+  surfaceText,
+  textPairs,
+  textSurfaces,
+} from "../lib/contrast.ts";
+import { loomTheme, resolveTheme, shippedThemes, type Side, textRoles } from "../lib/theme.ts";
 
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 
@@ -24,99 +26,95 @@ function declarations(selector: string): [name: string, value: string][] {
   return [...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name!, value!]);
 }
 
-/** A side's colours: a token that only names another (`var(--other)`) takes that one's value. */
-function coloursOf(...selectors: string[]): Map<string, string> {
-  const written = new Map(selectors.flatMap(declarations));
+const written = {
+  light: new Map(declarations(":root")),
+  dark: new Map([":root", ".dark"].flatMap(declarations)),
+};
+
+/** What tokens.css comes to on a side with a theme's tokens over it, a token that only names another (`var(--other)`) by that one's value. */
+function valuesOf(side: Side, tokens: Record<string, string>): Map<string, string> {
+  const all = new Map([...written[side], ...Object.entries(tokens)]);
   const valueOf = (value: string): string => {
     const alias = /^var\(--([\w-]+)\)$/.exec(value);
-    return alias ? valueOf(written.get(alias[1]!)!) : value;
+    return alias ? valueOf(all.get(alias[1]!)!) : value;
   };
-  return new Map(
-    [...written]
-      .map(([name, value]): [string, string] => [name, valueOf(value)])
-      .filter(([, value]) => /^(#|rgb\(|oklch\()/.test(value)),
-  );
+  return new Map([...all].map(([name, value]) => [name, valueOf(value)]));
 }
 
-const values = { light: coloursOf(":root"), dark: coloursOf(":root", ".dark") };
+/** Black on white and white on black, square, with lines as strong as text and no shadows. */
+const strong = resolveTheme({
+  name: "Strong",
+  roundness: 0,
+  shadows: 0,
+  light: {
+    page: "#ffffff",
+    text: "#000000",
+    sidebar: "#f2f2f2",
+    fill: "#e4e4e4",
+    chosen: "rgb(0 0 0 / 14%)",
+    line: "#000000",
+    outline: "#000000",
+    link: "#0b45b5",
+    error: "#a81c12",
+  },
+  dark: {
+    page: "#000000",
+    text: "#ffffff",
+    sidebar: "#101010",
+    floating: "#000000",
+    fill: "#262626",
+    hover: "rgb(255 255 255 / 12%)",
+    chosen: "rgb(255 255 255 / 19%)",
+    chip: "rgb(255 255 255 / 12%)",
+    line: "#ffffff",
+    outline: "#ffffff",
+  },
+});
 
-/** Surfaces text is set on directly, besides each surface's own `-foreground`. */
-const textSurfaces = ["background", "card", "popover", "sidebar"];
+const sidesOfThemes = [...Object.values(shippedThemes), strong].flatMap((theme) =>
+  (["light", "dark"] as const).map((side) => ({ theme, name: theme.name, side, ...theme[side] })),
+);
 
-/** Surfaces that hold rows, which the pointer or a choice fills with a translucent tone. */
-const rowSurfaces = ["background", "popover", "sidebar"];
+test.each(["light", "dark"] as const)("tokens.css holds Loom's own %s side", (side) => {
+  const values = valuesOf(side, {});
+  const inCss = Object.keys(loomTheme[side].tokens).map((name) => [name, values.get(name)]);
+  expect(Object.fromEntries(inCss)).toEqual(loomTheme[side].tokens);
+});
 
-/**
- * Text tokens the kit and the workbench put on every surface: body and strong
- * text, captions, links, the git status colours (modified, added, and removed
- * or conflicted, which is `destructive`), healthy (`ok`), and the three
- * statuses as marks.
- */
-const surfaceText = [
-  "foreground",
-  "strong",
-  "muted-foreground",
-  "link",
-  "destructive",
-  "modified",
-  "added",
-  "ok",
-  "needs-you-foreground",
-  "working-foreground",
-  "ready-foreground",
-];
+test("QR codes stay black on white in every theme", () => {
+  for (const { side, tokens } of sidesOfThemes) {
+    const values = valuesOf(side, tokens);
+    expect(values.get("qr")).toBe("#ffffff");
+    expect(values.get("qr-foreground")).toBe("#000000");
+  }
+});
 
-interface Pair {
-  text: string;
-  on: string;
-  ratio: number;
-}
+describe.each(sidesOfThemes)("$name, $side", ({ theme: whole, side, tokens, code: palette }) => {
+  const theme = valuesOf(side, tokens);
 
-/** Every X / X-foreground pair, plus text tokens the kit puts on several surfaces. */
-function textPairs(theme: Map<string, string>): Pair[] {
-  const colour = (name: string) => linearSrgbOf(theme.get(name)!);
-  const pair = (text: string, surface: string): Pair => ({
-    text: `--${text}`,
-    on: `--${surface}`,
-    ratio: contrastRatio(colour(text), colour(surface)),
+  // textPairs leaves out a pair with a name it doesn't find.
+  test("every text and surface has its token", () => {
+    expect([...surfaceText, ...textSurfaces, ...rowSurfaces].filter((n) => !theme.has(n))).toEqual(
+      [],
+    );
   });
-  const onRow = (text: string, row: string, surface: string): Pair => ({
-    text: `--${text}`,
-    on: `--${row} over --${surface}`,
-    ratio: contrastRatio(colour(text), over(theme.get(row)!, colour(surface))),
+
+  const pairs = textPairs(theme).map(({ text, on, row, ratio }) => ({
+    text,
+    on: row ? `--${row} over --${on}` : `--${on}`,
+    ratio,
+  }));
+  test.each(pairs)("--$text on $on meets AA", ({ ratio }) => {
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(readable);
   });
-  const names = [...theme.keys()];
-  const partnered = names
-    .filter((name) => name.endsWith("-foreground"))
-    .map((name): [string, string] => [name, name.replace(/-foreground$/, "")])
-    .filter(([, surface]) => theme.has(surface) && parseColour(theme.get(surface)!).alpha === 1)
-    .map(([text, surface]) => pair(text, surface));
-  const onSurfaces = surfaceText.flatMap((text) =>
-    textSurfaces.map((surface) => pair(text, surface)),
-  );
-  // A chosen row's captions step up to the body text (the `chosen-row` utility):
-  // secondary text would miss AA on its fill.
-  const onRows = rowSurfaces.flatMap((surface) => [
-    ...surfaceText.map((text) => onRow(text, "accent", surface)),
-    onRow("foreground", "chip", surface),
-    ...surfaceText
-      .filter((text) => text !== "muted-foreground")
-      .map((text) => onRow(text, "chosen", surface)),
-  ]);
-  // A Project's initial on its mark's swatch.
-  const marks = names
-    .filter((name) => /^project-\d$/.test(name))
-    .map((swatch) => pair("strong", swatch));
-  // A diff's line numbers.
-  const numbers = ["added-line", "removed-line"].map((fill) => pair("muted-foreground", fill));
-  return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers];
-}
 
-describe.each(Object.entries(values))("%s theme", (name, theme) => {
-  const palette = syntaxPalettes[name as "light" | "dark"];
-
-  test.each(textPairs(theme))("$text on $on meets AA", ({ ratio }) => {
-    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  // An edit that waits for the person: its line counts stand on the open card.
+  test.each(["added", "destructive"])("--%s on --needs-you meets AA", (text) => {
+    const ratio = contrastRatio(
+      linearSrgbOf(theme.get(text)!),
+      linearSrgbOf(theme.get("needs-you")!),
+    );
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(readable);
   });
 
   // 2:1, not the 3:1 WCAG asks of a mark that stands alone: a changed line also
@@ -136,8 +134,11 @@ describe.each(Object.entries(values))("%s theme", (name, theme) => {
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.12);
   });
 
-  test.each(Object.entries(mirroredTokens))("syntax %s mirrors --%s", (key, token) => {
-    expect(palette[key as keyof typeof mirroredTokens]).toBe(theme.get(token));
+  // Loom's own is at 1.11 in light: this holds the others near it.
+  test.each(rowSurfaces)("a row under the pointer stands out from --%s", (surface) => {
+    const under = linearSrgbOf(theme.get(surface)!);
+    const ratio = contrastRatio(over(theme.get("accent")!, under), under);
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(1.1);
   });
 
   // 5.5:1, not AA's 4.5: the headroom is what keeps code at AA on a diff's fills.
@@ -146,25 +147,15 @@ describe.each(Object.entries(values))("%s theme", (name, theme) => {
     expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(5.5);
   });
 
-  // Diffs draw code on a changed line's fill, and a changed word's fill over
-  // that (Monaco, and @pierre/diffs through chats/edit-diff.tsx). A code block
-  // is set in the sidebar's tone.
-  const codeSurfaces: [surface: string, colour: LinearRgb][] = [
-    ["a code block", linearSrgbOf(theme.get("sidebar")!)],
-    ...(["inserted", "deleted"] as const).flatMap((kind): [string, LinearRgb][] => {
-      const line = linearSrgbOf(palette[`${kind}Line`]);
-      return [
-        [`an ${kind} line`, line],
-        [`an ${kind} word`, over(palette[`${kind}Text`], line)],
-      ];
-    }),
-  ];
-  const code = textRoles.flatMap((role) =>
-    codeSurfaces.map(([surface, colour]) => ({ role, surface, colour })),
+  test.each(codePairs(theme.get("sidebar")!, palette))(
+    "syntax $role meets AA on $on",
+    ({ ratio }) => {
+      expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(readable);
+    },
   );
-  test.each(code)("syntax $role meets AA on $surface", ({ role, colour }) => {
-    const ratio = contrastRatio(linearSrgbOf(palette[role]), colour);
-    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+
+  test("Settings would have nothing to say about it", () => {
+    expect(hardToRead(whole, side)).toEqual([]);
   });
 });
 
@@ -179,5 +170,6 @@ test("a colour reads the same however it is written", () => {
   expect(toHex("rgb(255 255 255 / 0.2)")).toBe("#ffffff33");
   expect(toHex("#1f66b8")).toBe("#1f66b8");
   expect(toHex("#1f66b826")).toBe("#1f66b826");
+  expect(toHex("#16b")).toBe("#1166bb");
   expect(() => toHex("var(--link)")).toThrow("Not a colour Loom reads");
 });

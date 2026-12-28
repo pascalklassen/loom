@@ -2,8 +2,7 @@
 
 import type { Page, Project, TrashEntry } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { garden, seedSidebar } from "./sidebar-data.ts";
-import { sampleProjects } from "./story-data.ts";
+import { garden, gardenFirst, seedSidebar } from "./sidebar-data.ts";
 import { sampleSessions } from "../src/chats/chat-samples.ts";
 import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
@@ -88,7 +87,7 @@ export const everything = [beansGone, greenhouseGone, kitchenGone, coloursGone];
 export function seedTrash(trash: TrashEntry[]) {
   return (queryClient: QueryClient) => {
     const undo = seedSidebar(queryClient);
-    queryClient.setQueryData(projectsQuery.queryKey, [garden, ...sampleProjects]);
+    queryClient.setQueryData(projectsQuery.queryKey, gardenFirst);
     queryClient.setQueryData(pagesQuery.queryKey, gardenPages);
     queryClient.setQueryData(sessionsQuery.queryKey, (sessions) => [
       ...(sessions ?? []),

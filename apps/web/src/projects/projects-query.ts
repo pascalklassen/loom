@@ -31,6 +31,5 @@ export async function requireRepository(
 export function useProjects(): Project[] | undefined {
   const projects = useQuery(projectsQuery).data;
   const order = useSettings()?.projectOrder;
-  if (!projects) return undefined;
-  return order ? orderProjects(projects, order) : projects;
+  return projects && orderProjects(projects, order ?? []);
 }

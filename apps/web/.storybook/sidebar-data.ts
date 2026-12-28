@@ -279,3 +279,9 @@ export const garden: Project = {
   setupCommand: null,
   checkCommand: null,
 };
+
+/** Garden as the oldest, before the two that are about code. */
+export const gardenFirst: Project[] = [garden, ...sampleProjects].map((project, addedAt) => ({
+  ...project,
+  addedAt,
+}));

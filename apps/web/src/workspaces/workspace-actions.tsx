@@ -1,6 +1,5 @@
-// A Workspace's actions in the workbench: Land, Close and the Check, on top of
-// the Changes panel, where the change they act on is. What it offers is what
-// the Workspace lifecycle allows now: an action that is withheld still shows,
+// A Workspace's actions: Land, Close and the Check, on its own page, under its
+// header. What it offers is what the Workspace lifecycle allows now: an action that is withheld still shows,
 // disabled, with the reason in words beside it. A closed Workspace says how it
 // ended instead.
 
@@ -28,7 +27,7 @@ import { useWorkspaceCommands } from "./workspace-commands.ts";
 import { refusalOf } from "./workspace-refusal.ts";
 
 /** States whose error belongs to the actions: setup's own show with the setup. */
-const actionErrorStates = new Set<Workspace["state"]>([
+export const actionErrorStates = new Set<Workspace["state"]>([
   "open",
   "landing",
   "closing",

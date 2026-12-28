@@ -445,6 +445,8 @@ export const ChangedOnDisk = meta.story({
     await expect(within(compared).queryByRole("button", { name: "Compare" })).toBeNull();
 
     await userEvent.click(canvas.getByRole("tab", { name: "app.ts" }));
+    // The draft tab's bar goes out of view first: the file's own is the one meant.
+    await waitFor(() => expect(compared).not.toBeVisible(), slow);
     const own = await canvas.findByRole("group", { name: "Changed on disk" }, slow);
     await userEvent.click(within(own).getByRole("button", { name: "Take theirs" }));
     await waitFor(() =>

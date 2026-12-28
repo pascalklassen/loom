@@ -1,6 +1,6 @@
-// The workspace tree's menus: one list of items, shown as a right-click menu
-// (also Shift+F10, the Menu key, or a long press on touch) or as the Project's
-// `⋯` menu. An item that can't run now stays listed, disabled, with why.
+// The tree's menus: one list of items, shown as a right-click menu
+// (also Shift+F10, the Menu key, or a long press on touch) or as the row's
+// "…" menu. An item that can't run now stays listed, disabled, with why.
 
 import {
   ContextMenu,

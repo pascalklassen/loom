@@ -92,7 +92,7 @@ export const ownDropAttribute = "data-own-drop";
 
 /**
  * dockview is about to light a drop zone: not over an element that takes the
- * drop itself, such as the composer inside the Agent panel. dockview listens
+ * drop itself, such as a composer. dockview listens
  * on its groups in the capture phase, so the composer can't stop it alone.
  */
 export function keepOffOwnDrops(event: DockviewWillShowOverlayLocationEvent): void {

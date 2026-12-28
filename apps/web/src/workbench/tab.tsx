@@ -46,7 +46,6 @@ import { keepTab, otherTabs, pinTab, tabsToTheRight, unpinTab } from "./tabs.ts"
 
 export function LoomTab({ api, containerApi, params }: IDockviewPanelHeaderProps) {
   const own = panelParamsOf(params);
-  // A thread's tab is renamed once its Session's title loads.
   const [title, setTitle] = useState(api.title);
   useEffect(() => {
     setTitle(api.title);

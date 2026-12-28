@@ -8,7 +8,7 @@ const waits: Partial<Record<WorkspaceRefusal, string>> = {
   "not-ready": "until the Workspace is open",
   "agent-not-started": "until the agent has started",
   "agent-working": "until the agent's turn ends",
-  "another-session-working": "until the other thread's turn ends",
+  "another-session-working": "until the other chat's turn ends",
   "check-running": "until the check finishes",
   "no-failed-check": "for a failed check",
   "nothing-staged": "until something is staged",

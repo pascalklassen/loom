@@ -18,13 +18,8 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/15 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-link underline-offset-4 hover:underline",
-        // The workbench's top bar (apps/web/src/workbench/top-bar.tsx): the palette
-        // button, drawn as a search field.
-        search:
-          "justify-start border-input bg-background font-normal text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-        // The workbench's toggles, pressed while what they show shows: the top
-        // bar's area toggles (apps/web/src/workbench/top-bar.tsx) and the Agent
-        // panel's Threads (apps/web/src/workbench/agent-panel.tsx).
+        // Pressed while what it shows shows: Code's areas in the top bar
+        // (apps/web/src/workbench/workbench.tsx).
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
@@ -56,10 +51,10 @@ const buttonVariants = cva(
         "icon-sm": "size-7",
         "icon-lg": "size-9",
         // The top bar's icon buttons and the phone's Tab menu
-        // (apps/web/src/workbench/top-bar.tsx, phone-workbench.tsx): `icon-sm`
+        // (apps/web/src/shell/top-bar.tsx, apps/web/src/workbench/phone-workbench.tsx): `icon-sm`
         // under a mouse, a thumb's size on a touch screen.
         "icon-thumb": "size-7 pointer-coarse:size-11",
-        // The workspace tree's row buttons (apps/web/src/workbench/workspace-tree.tsx):
+        // The sidebar's row buttons (apps/web/src/shell/tree.tsx):
         // `icon-xs` under a mouse, a thumb's size on a touch screen.
         "icon-xs-thumb":
           "size-6 pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-3 pointer-coarse:[&_svg:not([class*='size-'])]:size-4",

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // While a long answer streams, the composer and the
-// workspace tree don't re-render for each delta. The real tree and thread view
+// sidebar's tree don't re-render for each delta. The real tree and chat view
 // run against a transcript stream this test feeds; React Profilers around the
 // tree and the composer count their commits.
 

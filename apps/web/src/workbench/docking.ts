@@ -44,7 +44,7 @@ export function splitTab(panel: IDockviewPanel, side: "right" | "down"): void {
 
 /**
  * The group next to `group` on `side` that tabs can join: one that shows and
- * has a tab strip (the workspace tree's group has none).
+ * has a tab strip (the left area's group has none).
  */
 export function neighbour(
   api: DockviewApi,

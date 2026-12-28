@@ -45,7 +45,7 @@ export function WaitingCard({
   row: WaitingRow;
   /**
    * The Session's title, where cards of several Sessions show together (the
-   * Needs-you inbox beside a thread): each card's region is then named apart.
+   * Inbox beside a chat): each card's region is then named apart.
    */
   of?: string;
 }) {

@@ -224,7 +224,7 @@ export const SetupFailed = meta.story({
     await expect(canvas.getByRole("button", { name: "Land" })).toHaveAccessibleDescription(
       "Landing waits until the Workspace is open.",
     );
-    // Setup's own error shows with the setup, in the Agent panel.
+    // Setup's own error shows with the setup, on the Workspace's page.
     await expect(canvas.queryByRole("alert")).toBeNull();
   },
 });

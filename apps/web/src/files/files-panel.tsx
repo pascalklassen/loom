@@ -248,7 +248,7 @@ function Tree({
 /**
  * A tree file's menu: what dragging it does, by menu. Open keeps the tab; Open
  * to the side puts it in a new group beside the editor; View diff opens its
- * change; Add to agent context makes it a chip on the Agent panel's composer.
+ * change; Add to agent context opens the checkout's chat with it as a chip on the composer.
  */
 function FileMenuItems({ path, changed }: { path: string; changed: boolean }) {
   const openTab = useTabOpener();

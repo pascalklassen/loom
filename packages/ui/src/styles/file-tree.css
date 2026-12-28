@@ -5,7 +5,7 @@
  * this targets. A component never sets a `--trees-*` itself.
  */
 file-tree-container {
-  /* Surfaces and text: the left area's, as the workspace tree's. */
+  /* Surfaces and text: as the sidebar's. */
   --trees-bg-override: var(--sidebar);
   --trees-fg-override: var(--sidebar-foreground);
   --trees-fg-muted-override: var(--muted-foreground);

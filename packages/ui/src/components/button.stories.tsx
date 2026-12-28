@@ -1,8 +1,7 @@
 import {
+  AppWindow,
   Files,
-  FolderTree,
   GitBranch,
-  MessageSquare,
   PanelLeft,
   Plus,
   Search as SearchIcon,
@@ -39,22 +38,7 @@ export const Link = meta.story({
   args: { variant: "link", children: "Open in browser" },
 });
 
-/** The workbench's palette button, drawn as a search field. */
-export const Search = meta.story({
-  args: {
-    variant: "search",
-    size: "sm",
-    className: "w-80",
-    children: (
-      <>
-        <SearchIcon />
-        Search or run a command
-      </>
-    ),
-  },
-});
-
-/** The workbench's area toggles: pressed while the area shows. */
+/** Code's area toggles: pressed while the area shows. */
 export const Toggle = meta.story({
   args: {
     variant: "toggle",
@@ -98,10 +82,9 @@ export const Switcher = meta.story({
   render: (args) => (
     <nav aria-label="Panels" className="flex w-90 border-t bg-chrome">
       {[
-        { label: "Workspaces", icon: <FolderTree />, current: false },
         { label: "Files", icon: <Files />, current: true },
         { label: "Changes", icon: <GitBranch />, current: false },
-        { label: "Agent", icon: <MessageSquare />, current: false },
+        { label: "README.md", icon: <AppWindow />, current: false },
       ].map(({ label, icon, current }) => (
         <Button
           key={label}
@@ -120,7 +103,7 @@ export const Switcher = meta.story({
     await expect(files).toHaveAttribute("aria-current", "true");
     // A thumb's height: 44 px or more.
     await expect(files.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
-    await userEvent.click(canvas.getByRole("button", { name: "Agent" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Changes" }));
     await expect(args.onClick).toHaveBeenCalledOnce();
   },
 });

@@ -223,6 +223,11 @@ describe("a new theme's file", () => {
       dark: { page: "#191919", text: "#d4d4d4" },
     });
   });
+
+  test.each(Object.keys(shippedThemes))("starts with nothing hard to read, from %s", (id) => {
+    const file = newThemeFrom(shippedThemes[id]!);
+    expect({ light: words(file), dark: words(file, "dark") }).toEqual({ light: [], dark: [] });
+  });
 });
 
 describe("what is hard to read", () => {

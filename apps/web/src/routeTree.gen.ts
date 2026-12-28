@@ -14,6 +14,7 @@ import { Route as DoctorRouteImport } from './routes/doctor'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as NeedsYouRouteImport } from './routes/needs-you'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as PagesPageIdRouteImport } from './routes/pages/$pageId'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsProjectIdRouteRouteImport } from './routes/projects/$projectId/route'
 import { Route as ProjectsProjectIdIndexRouteImport } from './routes/projects/$projectId/index'
@@ -53,6 +54,11 @@ const NeedsYouRoute = NeedsYouRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PagesPageIdRoute = PagesPageIdRouteImport.update({
+  id: '/pages/$pageId',
+  path: '/pages/$pageId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
+  '/pages/$pageId': typeof PagesPageIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
   '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/inbox': typeof InboxRoute
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
+  '/pages/$pageId': typeof PagesPageIdRoute
   '/projects': typeof ProjectsIndexRoute
   '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
   '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/needs-you': typeof NeedsYouRoute
   '/settings': typeof SettingsRoute
   '/projects/$projectId': typeof ProjectsProjectIdRouteRouteWithChildren
+  '/pages/$pageId': typeof PagesPageIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/projects/$projectId/code': typeof ProjectsProjectIdCodeRoute
   '/projects/$projectId/settings': typeof ProjectsProjectIdSettingsRoute
@@ -216,6 +225,7 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/settings'
     | '/projects/$projectId'
+    | '/pages/$pageId'
     | '/projects/'
     | '/projects/$projectId/code'
     | '/projects/$projectId/settings'
@@ -237,6 +247,7 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/needs-you'
     | '/settings'
+    | '/pages/$pageId'
     | '/projects'
     | '/projects/$projectId/code'
     | '/projects/$projectId/settings'
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '/needs-you'
     | '/settings'
     | '/projects/$projectId'
+    | '/pages/$pageId'
     | '/projects/'
     | '/projects/$projectId/code'
     | '/projects/$projectId/settings'
@@ -281,6 +293,7 @@ export interface RootRouteChildren {
   NeedsYouRoute: typeof NeedsYouRoute
   SettingsRoute: typeof SettingsRoute
   ProjectsProjectIdRouteRoute: typeof ProjectsProjectIdRouteRouteWithChildren
+  PagesPageIdRoute: typeof PagesPageIdRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
 
@@ -319,6 +332,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pages/$pageId': {
+      id: '/pages/$pageId'
+      path: '/pages/$pageId'
+      fullPath: '/pages/$pageId'
+      preLoaderRoute: typeof PagesPageIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/': {
@@ -494,6 +514,7 @@ const rootRouteChildren: RootRouteChildren = {
   NeedsYouRoute: NeedsYouRoute,
   SettingsRoute: SettingsRoute,
   ProjectsProjectIdRouteRoute: ProjectsProjectIdRouteRouteWithChildren,
+  PagesPageIdRoute: PagesPageIdRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }
 export const routeTree = rootRouteImport

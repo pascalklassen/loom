@@ -27,3 +27,19 @@ export const Invalid = meta.story({
 });
 
 export const Disabled = meta.story({ args: { disabled: true } });
+
+/** A Page's title, typed where it stands: a line that grows with its words. */
+export const Title = meta.story({
+  args: {
+    variant: "title",
+    rows: 1,
+    "aria-label": "Page title",
+    placeholder: "Untitled",
+    defaultValue: "What grew where in the long summer",
+  },
+});
+
+/** Before it has any words. */
+export const TitleWithoutWords = meta.story({
+  args: { variant: "title", rows: 1, "aria-label": "Page title", placeholder: "Untitled" },
+});

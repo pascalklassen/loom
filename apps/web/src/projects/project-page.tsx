@@ -1,6 +1,6 @@
 // A Project's page: a message box that starts a Chat in it, its open
-// Workspaces, every one of its Chats, and its Workspaces that are closed.
-// Without a repository it has none of them yet. Its
+// Workspaces, its Pages, every one of its Chats, and its Workspaces that are
+// closed. Without a repository it has only the Pages. Its
 // name, base branch and commands are in "Project settings", in its "…".
 
 import { hasRepository, type Project } from "@loom/contract";
@@ -11,6 +11,7 @@ import { ChevronRight, Ellipsis, FolderGit2, GitPullRequestArrow } from "lucide-
 import { ChatRows } from "../chats/chat-rows.tsx";
 import { NewChatComposer } from "../chats/composer.tsx";
 import { useProjectChats } from "../chats/sessions-query.ts";
+import { PagesSection } from "../pages/pages-section.tsx";
 import { useSettings } from "../settings/settings-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import { useNew } from "../shell/new-store.ts";
@@ -62,7 +63,7 @@ function OpenProject({ project }: { project: Project }) {
       {hasRepository(project) && live.length === 0 && chats.length === 0 && (
         <div className="flex flex-col items-start gap-3">
           <p className="text-row text-muted-foreground">
-            Nothing here yet. Write above to start a chat, or start a Workspace to change something.
+            No chats yet. Write above to start one, or start a Workspace to change something.
           </p>
           <Button variant="outline" onClick={() => useNew.getState().setWorkspaceIn(project.id)}>
             <GitPullRequestArrow />
@@ -75,6 +76,7 @@ function OpenProject({ project }: { project: Project }) {
           <WorkspaceRows workspaces={live} label="In progress" />
         </PageSection>
       )}
+      <PagesSection projectId={project.id} />
       {chats.length > 0 && (
         // Where "All chats" in the sidebar scrolls to.
         <PageSection title="Chats" id={allChatsHash}>
@@ -101,7 +103,7 @@ function WithoutRepository({ project }: { project: Project }) {
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-row text-muted-foreground">
-        Nothing here yet. With a repository, {project.name} has code, chats and Workspaces.
+        With a repository, {project.name} also has code, chats and Workspaces.
       </p>
       <Button variant="outline" onClick={() => useNew.getState().setRepositoryFor(project.id)}>
         <FolderGit2 />

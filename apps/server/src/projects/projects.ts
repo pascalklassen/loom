@@ -193,9 +193,9 @@ export class Projects {
   }
 }
 
-/** The ids chats and Workspaces name, those of removed Projects among them. */
+/** The ids chats, Workspaces and Pages name, those of removed Projects among them. */
 const idsWithWork =
-  "SELECT project_id AS id FROM sessions UNION SELECT project_id AS id FROM workspaces";
+  "SELECT project_id AS id FROM sessions UNION SELECT project_id AS id FROM workspaces UNION SELECT project_id AS id FROM pages";
 
 function idsIn(tx: WriteTransaction, sql: string): Set<string> {
   return new Set(tx.all<{ id: string }>(sql).map(({ id }) => id));

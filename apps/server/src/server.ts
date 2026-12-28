@@ -38,6 +38,7 @@ import { Notifier } from "./notifications/notifier.ts";
 import { Presence } from "./notifications/presence.ts";
 import { loadVapidKeys } from "./notifications/vapid.ts";
 import { acceptableEndpoint, sendPush } from "./notifications/web-push.ts";
+import { Pages } from "./pages/pages.ts";
 import { Projects } from "./projects/projects.ts";
 import { createRecoveryRouter, createRouter } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
@@ -330,6 +331,12 @@ async function startLoom(
     hasProject: (id) => !!projects.get(id),
     now,
   });
+  const pages = new Pages({
+    db: stores.db,
+    hasProject: (id) => !!projects.get(id),
+    workspace: (id) => workspaces.get(id),
+    now,
+  });
   const files = new CheckoutFiles({ projects, workspaces });
   const uploads = new Uploads(options.dataDir);
   const vapidKeys = await loadVapidKeys(options.dataDir);
@@ -362,6 +369,7 @@ async function startLoom(
     workspaces,
     sources,
     layouts,
+    pages,
     files,
     uploads,
     doctor,

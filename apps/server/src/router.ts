@@ -15,6 +15,7 @@ import type { Doctor } from "./doctor/doctor.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { Uploads } from "./files/uploads.ts";
 import type { Layouts } from "./layouts/layouts.ts";
+import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Projects } from "./projects/projects.ts";
 import type { Sessions } from "./sessions/sessions.ts";
 import type { SettingsStore } from "./settings/settings.ts";
@@ -44,6 +45,7 @@ export interface RouterDeps {
   /** What a new Workspace can be made from. */
   sources: CreateFromSearch;
   layouts: Layouts;
+  pages: Pages;
   files: CheckoutFiles;
   uploads: Uploads;
   doctor: Doctor;
@@ -101,6 +103,12 @@ export function createRecoveryRouter({
   return { system: { health: health(startedAt) }, backup: backupRoutes(backups) };
 }
 
+/** The person, on the Device they called from, as who changes a Page. */
+const personOf = ({ caller }: RpcContext, client: string | null = null): ChangedBy => ({
+  by: { kind: "person", ...(caller.deviceId === undefined ? {} : { deviceId: caller.deviceId }) },
+  client,
+});
+
 export function createRouter({
   ticker,
   projects,
@@ -109,6 +117,7 @@ export function createRouter({
   workspaces,
   sources,
   layouts,
+  pages,
   files,
   uploads,
   doctor,
@@ -238,6 +247,26 @@ export function createRouter({
         layouts.save(input.checkout, input.layout);
         return { checkout: input.checkout };
       }),
+    },
+    page: {
+      list: base.page.list.handler(({ lastEventId, signal }) =>
+        pages.live.follow(lastEventId, signal),
+      ),
+      create: base.page.create.handler(({ input, context }) =>
+        pages.create(input, personOf(context)),
+      ),
+      subscribe: base.page.subscribe.handler(({ input, lastEventId, signal }) =>
+        pages.follow(input.pageId, lastEventId, signal),
+      ),
+      write: base.page.write.handler(({ input, context }) =>
+        pages.write(input, personOf(context, input.client)),
+      ),
+      changesSince: base.page.changesSince.handler(({ input }) =>
+        pages.changesSince(input.pageId, input.version),
+      ),
+      update: base.page.update.handler(({ input, context }) =>
+        pages.retitle(input.pageId, input.title, personOf(context, input.client)),
+      ),
     },
     files: {
       tree: base.files.tree.handler(({ input }) => files.tree(input.checkout)),

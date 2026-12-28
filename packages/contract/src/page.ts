@@ -1,0 +1,141 @@
+// Pages: what the person writes in Loom, each in one place. The server owns a
+// Page's text: a window sends it the steps the person's typing made, against
+// the version it has, and the server puts them in order, keeps them and passes
+// them on. What a text is made of is `@loom/pages`, not said here: a document
+// and its steps go over the wire as the editor's own JSON.
+
+import { z } from "zod";
+import { liveListOutput } from "./live-list.ts";
+import { liveOutput } from "./live.ts";
+import { defineContract, procedure } from "./procedure.ts";
+import { projectId } from "./project.ts";
+import { workspaceId } from "./workspace.ts";
+
+export const pageId = z.uuid();
+
+/** Where a Page is: directly in a Project, or in one of its Workspaces. */
+export const pagePlace = z.object({
+  projectId,
+  workspaceId: workspaceId.nullable(),
+});
+export type PagePlace = z.infer<typeof pagePlace>;
+
+/** A Page as lists show it, without its text. */
+export const page = pagePlace.extend({
+  id: pageId,
+  /** As typed; empty until the person gives one (`pageTitle` says what to show). */
+  title: z.string(),
+  /** Milliseconds since the epoch. */
+  createdAt: z.int().nonnegative(),
+  /** When it last changed; a list hears of typing at most once a minute. */
+  updatedAt: z.int().nonnegative(),
+});
+export type Page = z.infer<typeof page>;
+
+/** What a Page is called everywhere but in its own title field. */
+export function pageTitle({ title }: Pick<Page, "title">): string {
+  return title.trim() || "Untitled";
+}
+
+export const maxPageTitle = 1000;
+
+/** Who made a change to a Page: the person, a Session, or Loom itself. */
+export const pageAuthor = z.discriminatedUnion("kind", [
+  /** On which Device; absent for the desktop window. */
+  z.object({ kind: z.literal("person"), deviceId: z.string().optional() }),
+  z.object({ kind: z.literal("session"), sessionId: z.string() }),
+  z.object({ kind: z.literal("loom") }),
+]);
+export type PageAuthor = z.infer<typeof pageAuthor>;
+
+/** The editor's document as JSON (`PageDoc` in `@loom/pages`). */
+export const pageDoc = z.looseObject({ type: z.string() });
+/** One step of the editor's, as JSON. */
+export const pageStep = z.looseObject({ stepType: z.string() });
+
+/** Names one open copy of a Page, so its window knows its own changes when they come back. */
+const pageClient = z.string().min(1).max(100);
+
+/** What one change did. */
+export const pageEdit = z.discriminatedUnion("type", [
+  /** The Page was made. */
+  z.object({ type: z.literal("made") }),
+  /** Its text, which was at `version` and is `steps.length` further now. */
+  z.object({
+    type: z.literal("steps"),
+    version: z.int().nonnegative(),
+    steps: z.array(pageStep).min(1),
+  }),
+  z.object({ type: z.literal("title"), title: z.string(), before: z.string() }),
+]);
+export type PageEdit = z.infer<typeof pageEdit>;
+
+/** One change to a Page, as the server keeps it and passes it on. */
+export const pageChange = z.object({
+  /** Later changes have higher ones. */
+  id: z.int().positive(),
+  at: z.int().nonnegative(),
+  by: pageAuthor,
+  /** The copy it was made in; null for one made on the server. */
+  client: pageClient.nullable(),
+  edit: pageEdit,
+});
+export type PageChange = z.infer<typeof pageChange>;
+
+/** A Page's text and title as of its change `changeId`. */
+export const pageSnapshot = z.object({
+  changeId: z.int().nonnegative(),
+  title: z.string(),
+  /** The version of the format the document is in (`pageFormat` in `@loom/pages`). */
+  format: z.int().positive(),
+  doc: pageDoc,
+  /** How many steps the document has taken. */
+  version: z.int().nonnegative(),
+});
+export type PageSnapshot = z.infer<typeof pageSnapshot>;
+
+export const pageWriteInput = z.object({
+  pageId,
+  client: pageClient,
+  /** The version the steps were made against. */
+  version: z.int().nonnegative(),
+  steps: z.array(pageStep).min(1),
+});
+
+export const pageUpdateInput = z.object({
+  pageId,
+  client: pageClient,
+  title: z
+    .string()
+    .max(maxPageTitle)
+    .regex(/^[^\n\r]*$/, { error: "A title is one line" }),
+});
+
+export const pageContract = defineContract({
+  /** Every Page, kept live, without its text. */
+  list: procedure({ permission: "read", callers: ["person"] }).output(liveListOutput(page)),
+  /** Makes an empty Page. */
+  create: procedure({ permission: "operate", callers: ["person"] })
+    .input(pagePlace)
+    .output(page),
+  /** One Page's text and title, then each change to it as it is made. */
+  subscribe: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(liveOutput(pageSnapshot, pageChange)),
+  /**
+   * Adds steps to the text, all of them or none: not `accepted` when others
+   * came first. The caller then takes those (`changesSince`), and sends its own
+   * again on top. Sent twice, steps are added once: the version has moved on.
+   */
+  write: procedure({ permission: "operate", callers: ["person"] })
+    .input(pageWriteInput)
+    .output(z.object({ accepted: z.boolean() })),
+  /** The changes to the text since `version`, or null when they can't be had: take the whole Page. */
+  changesSince: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId, version: z.int().nonnegative() }))
+    .output(z.array(pageChange).nullable()),
+  /** Changes what is beside the text: the title. Answers with the change's id. */
+  update: procedure({ permission: "operate", callers: ["person"] })
+    .input(pageUpdateInput)
+    .output(z.object({ changeId: z.int().positive() })),
+});

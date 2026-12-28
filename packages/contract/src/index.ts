@@ -4,6 +4,7 @@ import { doctorContract } from "./doctor.ts";
 import { filesContract } from "./files.ts";
 import { gitContract } from "./git.ts";
 import { layoutContract } from "./layout.ts";
+import { pageContract } from "./page.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
 import { projectContract } from "./project.ts";
@@ -23,6 +24,7 @@ export const contract = defineContract({
   files: filesContract,
   git: gitContract,
   layout: layoutContract,
+  page: pageContract,
   presence: presenceContract,
   project: projectContract,
   session: sessionContract,
@@ -43,6 +45,7 @@ export * from "./git-status.ts";
 export * from "./layout.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
+export * from "./page.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";

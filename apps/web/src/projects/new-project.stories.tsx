@@ -157,7 +157,7 @@ export const ANameAlone = meta.story({
     await expect(await main.findByRole("heading", { level: 1, name: "Garden" })).toBeVisible();
     await expect(added).toHaveBeenCalledOnce();
     await expect(added).toHaveBeenCalledWith({ name: "Garden" });
-    await expect(main.getByText(/^Nothing here yet/)).toBeVisible();
+    await expect(main.getByText(/^With a repository/)).toBeVisible();
   },
 });
 
@@ -271,7 +271,7 @@ export const CantBeRead = meta.story({
 const tree = async (canvas: Canvas) =>
   within(await canvas.findByRole("list", { name: "Projects" }));
 
-/** A Project without a repository, on its page and in the tree: no code, and nothing to make in it yet. */
+/** A Project without a repository, on its page and in the tree: no code, and only Pages to make in it. */
 export const WithoutARepository = meta.story({
   ...appAt("/projects/garden"),
   beforeEach: withGarden,
@@ -284,7 +284,9 @@ export const WithoutARepository = meta.story({
     const rows = await tree(canvas);
     await expect(rows.getByRole("link", { name: "Garden" })).toBeVisible();
     await expect(rows.queryByRole("list", { name: "In Garden" })).toBeNull();
-    await expect(rows.queryByRole("button", { name: "New in Garden" })).toBeNull();
+    rows.getByRole("link", { name: "Garden" }).focus();
+    await expect(rows.getByRole("button", { name: "New in Garden" })).toBeVisible();
+    await expect(main.getByRole("button", { name: "New Page" })).toBeVisible();
     // New still offers a chat and a Workspace, in a Project that can have them.
     await userEvent.click(canvas.getByRole("button", { name: "New" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Workspace" }));

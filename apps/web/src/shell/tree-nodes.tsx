@@ -6,8 +6,14 @@
 
 import {
   hasRepository,
+  insideOf,
+  pageHolder,
+  pagesByHolder,
+  pagesUnder,
+  pageTitle,
   workspaceActions,
   workspaceSession,
+  type Page,
   type PagePlace,
   type Project,
   type Session,
@@ -17,7 +23,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, type AnyRouter } from "@tanstack/react-router";
 import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
-import { newPage, usePages } from "../pages/pages-query.ts";
+import { askWhereTo } from "../pages/move-page-store.ts";
+import { movePageTo, newPage, usePages } from "../pages/pages-query.ts";
 import { useProjectMenu } from "../projects/project-menu.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSaveSettings, useSettings } from "../settings/settings-query.ts";
@@ -30,7 +37,7 @@ import { useNew } from "./new-store.ts";
 import { thingOf, titleAlone } from "./things.tsx";
 import { step, type Known } from "./trail.ts";
 import type { TreeMenuItem } from "./tree-menu.tsx";
-import type { TreeNode } from "./tree.tsx";
+import { draggedPages, type TreeNode } from "./tree.tsx";
 
 /** How many of a Project's Chats have a row; its page lists them all. */
 export const chatsShown = 3;
@@ -47,15 +54,19 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
   const projectMenu = useProjectMenu();
   if (!projects) return undefined;
   const known: Known = { projects, workspaces, sessions, pages };
+  const held = pagesByHolder(pages);
 
   const favourites = (settings?.favourites ?? []).flatMap((key): TreeNode[] => {
     const thing = thingOf(key, known);
     if (!thing) return [];
     const project = projects.find(({ id }) => step.project(id) === key);
     const workspace = workspaces.find(({ id }) => step.workspace(id) === key);
+    const page = pages.find(({ id }) => step.page(id) === key);
     const menu = project
       ? projectMenu(project)
-      : workspace && workspaceMenu(router, workspace, workspaceSession(workspace, sessions));
+      : workspace
+        ? workspaceMenu(router, workspace, workspaceSession(workspace, sessions))
+        : page && [{ label: "Move to…", run: () => askWhereTo(page.id) }];
     return [{ ...thing, title: titleAlone(thing), ...(menu ? { menu } : {}) }];
   });
 
@@ -67,6 +78,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
     const chats = sessions.filter(
       (session) => session.projectId === project.id && !session.workspaceId,
     );
+    const place: PagePlace = { projectId: project.id, workspaceId: null, parentId: null };
     return {
       ...thingOf(step.project(project.id), known)!,
       unfoldedAtFirst: true,
@@ -76,7 +88,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
       add: {
         label: `New in ${project.name}`,
         items: [
-          newPageItem(router, { projectId: project.id, workspaceId: null }),
+          newPageItem(router, place),
           // Chats and Workspaces work on a repository.
           ...(hasRepository(project)
             ? [
@@ -93,9 +105,10 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
         ],
       },
       menu: projectMenu(project),
+      takesPage: takesPageInto(router, place),
       children: [
         ...live.map((workspace) => ({
-          ...workspaceNode(router, workspace, known),
+          ...workspaceNode(router, workspace, known, held),
           order: ordered(
             `workspaces:${project.id}`,
             workspace.id,
@@ -104,7 +117,7 @@ export function useTreeNodes(): { projects: TreeNode[]; favourites: TreeNode[] }
             (ids) => save({ workspaceOrder: { ...settings?.workspaceOrder, [project.id]: ids } }),
           ),
         })),
-        ...pageNodes({ projectId: project.id, workspaceId: null }, known),
+        ...pageNodes(router, place, known, held),
         ...chatNodes(project, chats, known),
         ...(hasRepository(project) ? [thingOf(step.code({ projectId: project.id }), known)!] : []),
       ],
@@ -135,8 +148,14 @@ function ordered(
   };
 }
 
-function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): TreeNode {
+function workspaceNode(
+  router: AnyRouter,
+  workspace: Workspace,
+  known: Known,
+  held: HeldPages,
+): TreeNode {
   const checkout = { projectId: workspace.projectId, workspaceId: workspace.id };
+  const place: PagePlace = { ...checkout, parentId: null };
   const session = workspaceSession(workspace, known.sessions);
   const { startSession } = workspaceActions(workspace, session);
   // Its current chat is on its own page; the others have rows, the newest first.
@@ -148,7 +167,7 @@ function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): T
     add: {
       label: `New in ${workspace.title}`,
       items: [
-        newPageItem(router, checkout),
+        newPageItem(router, place),
         {
           label: "New chat",
           run: () => void router.navigate(newChatLink(checkout)),
@@ -157,8 +176,9 @@ function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): T
       ],
     },
     menu: workspaceMenu(router, workspace, session),
+    takesPage: takesPageInto(router, place),
     children: [
-      ...pageNodes(checkout, known),
+      ...pageNodes(router, place, known, held),
       ...further.map((chat) => thingOf(step.chat(chat.id), known)!),
       // Until its Worktree is made there are no files to show.
       ...(workspace.worktree ? [thingOf(step.code(checkout), known)!] : []),
@@ -166,13 +186,49 @@ function workspaceNode(router: AnyRouter, workspace: Workspace, known: Known): T
   };
 }
 
-/** The Pages directly in a Project or a Workspace: all of them, the newest on top. */
-function pageNodes(place: PagePlace, known: Known): TreeNode[] {
-  return known.pages
-    .filter((page) => page.projectId === place.projectId && page.workspaceId === place.workspaceId)
-    .toReversed()
-    .map((page) => thingOf(step.page(page.id), known)!);
+/** What each place holds, by `pageHolder`. */
+type HeldPages = ReadonlyMap<string, readonly Page[]>;
+
+/** The Pages directly in a place, all of them in the person's order, each with those inside it. */
+function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: HeldPages): TreeNode[] {
+  const pages = held.get(pageHolder(place)) ?? [];
+  const beside = (page: Page, other: Page | undefined, edge: "before" | "after") =>
+    other &&
+    (() =>
+      void movePageTo(router.options.context.queryClient, page.id, { beside: other.id, edge }));
+  return pages.map((page, index): TreeNode => {
+    const inside = insideOf(page);
+    const into = takesPageInto(router, inside);
+    return {
+      ...thingOf(step.page(page.id), known)!,
+      add: { label: `New in ${pageTitle(page)}`, items: [newPageItem(router, inside)] },
+      order: {
+        group: draggedPages,
+        up: beside(page, pages[index - 1], "before"),
+        down: beside(page, pages[index + 1], "after"),
+        to: () => askWhereTo(page.id),
+      },
+      takesPage: (key, spot) => {
+        const dragged = known.pages.find(({ id }) => step.page(id) === key);
+        // Not into itself, nor into anything in it.
+        if (!dragged || pagesUnder(known.pages, dragged.id).includes(page)) return undefined;
+        return spot === "into" ? into(key, spot) : beside(dragged, page, spot);
+      },
+      children: pageNodes(router, inside, known, held),
+    };
+  });
 }
+
+/** Puts a Page dropped on the row of a Project, a Workspace or a Page on top of the Pages there. */
+const takesPageInto =
+  (router: AnyRouter, place: PagePlace): NonNullable<TreeNode["takesPage"]> =>
+  (key, spot) =>
+    spot === "into"
+      ? () =>
+          void movePageTo(router.options.context.queryClient, key.slice(step.page("").length), {
+            in: place,
+          })
+      : undefined;
 
 const newPageItem = (router: AnyRouter, place: PagePlace): TreeMenuItem => ({
   label: "New Page",

@@ -6,6 +6,7 @@
 
 import {
   hasRepository,
+  pagesAbove,
   pageTitle,
   type Page,
   type Project,
@@ -124,12 +125,13 @@ function trailOf(matches: readonly Pick<AnyRouteMatch, "routeId" | "fullPath" | 
   return trails[path as keyof typeof trails]?.(last.params as Params) ?? [];
 }
 
-/** The steps down to a Page: what it is in, then the Page itself. */
-function wayTo({ id, projectId, workspaceId }: Page): string[] {
+/** The steps down to a Page: what it is in, each Page above it, then the Page itself. */
+function wayTo(page: Page, pages: readonly Page[]): string[] {
+  const { projectId, workspaceId } = page;
   return [
     step.project(projectId),
     ...(workspaceId ? [step.workspace(workspaceId)] : []),
-    step.page(id),
+    ...[...pagesAbove(pages, page), page].map(({ id }) => step.page(id)),
   ];
 }
 
@@ -137,14 +139,17 @@ function wayTo({ id, projectId, workspaceId }: Page): string[] {
 export function useTrail(): readonly string[] {
   // A string, so moving within one page changes nothing.
   const joined = useMatches({ select: (matches) => trailOf(matches).join(" ") });
-  const page = useQuery(pagesQuery).data?.find(({ id }) => step.page(id) === joined);
-  const way = page ? wayTo(page).join(" ") : joined;
+  const pages = useQuery(pagesQuery).data ?? [];
+  const page = pages.find(({ id }) => step.page(id) === joined);
+  const way = page ? wayTo(page, pages).join(" ") : joined;
   return useMemo(() => (way ? way.split(" ") : []), [way]);
 }
 
 export interface Step {
   key: string;
   title: string;
+  /** A Page's icon, once it has one. */
+  emoji?: string | null;
   /** The way back up to it; the place itself has none. */
   link?: NavigateOptions;
 }
@@ -161,7 +166,10 @@ export interface Known {
 }
 
 /** A step's name and address; undefined while it isn't known, or is gone. */
-export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> | undefined {
+export function stepOf(
+  key: string,
+  known: Known,
+): (Omit<Step, "key"> & { link: NavigateOptions }) | undefined {
   if (key === step.home) return { title: "Home", link: homeLink };
   if (key === step.inbox) return { title: "Inbox", link: inboxLink };
   if (key === step.settings) return { title: "Settings", link: settingsLink };
@@ -187,7 +195,7 @@ export function stepOf(key: string, known: Known): Required<Omit<Step, "key">> |
     }
     case "page": {
       const page = known.pages.find((each) => each.id === id);
-      return page && { title: pageTitle(page), link: pageLink(page) };
+      return page && { title: pageTitle(page), emoji: page.icon, link: pageLink(page) };
     }
     case "new-chat":
       return checkout && { title: "New chat", link: newChatLink(checkout) };
@@ -238,6 +246,13 @@ export function useSteps(): Step[] {
     }
     if (gone) return [{ key, title: nothingHere }];
     const kind = key.slice(0, key.indexOf(":"));
-    return [{ key, title: stepOf(key, known)?.title ?? placeWords[kind] ?? nothingHere }];
+    const found = stepOf(key, known);
+    return [
+      {
+        key,
+        title: found?.title ?? placeWords[kind] ?? nothingHere,
+        emoji: found?.emoji ?? null,
+      },
+    ];
   });
 }

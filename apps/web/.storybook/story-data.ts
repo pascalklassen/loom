@@ -3,11 +3,14 @@
 
 import {
   defaultSettings,
+  pagesIn,
+  positionOnTop,
   type BackupStatus,
   type CheckoutRef,
   type DoctorCheck,
   type DoctorReport,
   type KeptBackup,
+  type Page,
   type PagePlace,
   type Settings,
   type SettingsPatch,
@@ -132,7 +135,7 @@ function check(
  * Stories have no server. A story answers a call itself by giving its
  * mutation key a `mutationFn` with `setMutationDefaults`. The workbench saves a
  * checkout's layout after the person changes it (a story's drag, say), and settings when the person
- * changes one, and a Page is made; without a server those failed. Here they are answered as
+ * changes one, and a Page is made, moved or given an icon; without a server those failed. Here they are answered as
  * the server answers them. Every other call still fails as it would without one.
  */
 class StoryMutationCache extends MutationCache {
@@ -153,28 +156,38 @@ class StoryMutationCache extends MutationCache {
     const savesLayout = key === hashKey(orpc.layout.save.mutationKey());
     // A setting saved (the tree's order, say) is kept, as the server keeps it.
     const savesSettings = key === hashKey(saveSettingsKey);
+    // What a Page's move or its icon changes shows before it is answered.
+    const changesPage =
+      key === hashKey(orpc.page.move.mutationKey()) ||
+      key === hashKey(orpc.page.setIcon.mutationKey());
     const makesPage = key === hashKey(orpc.page.create.mutationKey());
     const answered: typeof options = makesPage
       ? {
           ...options,
-          mutationFn: async (place) =>
-            samplePage(crypto.randomUUID(), "", 0, place as PagePlace) as TData,
+          mutationFn: async (input) => {
+            const place = input as PagePlace;
+            const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
+            const position = positionOnTop(pagesIn(pages, place));
+            return samplePage(crypto.randomUUID(), "", 0, { ...place, position }) as TData;
+          },
         }
-      : savesLayout
-        ? {
-            ...options,
-            mutationFn: async (input) =>
-              ({ checkout: (input as { checkout: CheckoutRef }).checkout }) as TData,
-          }
-        : savesSettings
+      : changesPage
+        ? { ...options, mutationFn: async () => undefined as TData }
+        : savesLayout
           ? {
               ...options,
-              mutationFn: async (patch) =>
-                client.setQueryData<Settings>(settingsQuery.queryKey, (settings) =>
-                  settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
-                ) as TData,
+              mutationFn: async (input) =>
+                ({ checkout: (input as { checkout: CheckoutRef }).checkout }) as TData,
             }
-          : options;
+          : savesSettings
+            ? {
+                ...options,
+                mutationFn: async (patch) =>
+                  client.setQueryData<Settings>(settingsQuery.queryKey, (settings) =>
+                    settings ? { ...settings, ...(patch as SettingsPatch) } : settings,
+                  ) as TData,
+              }
+            : options;
     return super.build(client, answered, state);
   }
 }

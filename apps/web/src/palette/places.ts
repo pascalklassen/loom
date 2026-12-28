@@ -31,6 +31,8 @@ export interface Place {
   /** Unique within the palette. */
   id: string;
   title: string;
+  /** A Page's icon, once it has one. */
+  emoji?: string | null;
   /** Shown after the title, e.g. the Project a Chat belongs to. */
   detail?: string;
   keywords?: string[];
@@ -123,6 +125,7 @@ const placesByRoute: { [Path in RoutePath]: (data: PlaceData) => Place[] } = {
         {
           id: `page:${page.id}`,
           title: pageTitle(page),
+          emoji: page.icon,
           detail: project.name,
           keywords: ["page"],
           link: pageLink(page),

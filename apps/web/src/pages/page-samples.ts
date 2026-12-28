@@ -22,7 +22,11 @@ export function samplePage(id: string, title: string, age: number, more: Partial
     id,
     projectId: "loom",
     workspaceId: null,
+    parentId: null,
+    // The newest on top.
+    position: age,
     title,
+    icon: null,
     createdAt: now - age * minute,
     updatedAt: now - age * minute,
     ...more,

@@ -20,6 +20,7 @@ import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
 import { PageServerContext } from "../src/pages/page-server.ts";
 import { SamplePageServers } from "../src/pages/page-samples.ts";
+import { useMovePage } from "../src/pages/move-page-store.ts";
 import { usePaletteStore } from "../src/palette/palette-store.ts";
 import { useConnection } from "../src/rpc/connection.ts";
 import { useNew } from "../src/shell/new-store.ts";
@@ -77,6 +78,7 @@ export default definePreview({
       useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
+      useMovePage.setState({ open: false, pageId: null, opener: null });
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });

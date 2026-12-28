@@ -1,0 +1,128 @@
+// Where Pages are: what a place holds, what a Page is in, and what a move makes
+// of them (docs/adr/0005-pages-have-one-place.md). The server and a window work
+// it out the same way, so a window shows a move before the server has answered.
+
+import type { Page, PagePlace, PageTarget } from "./page.ts";
+
+/** What holds a place's Pages, by its id: a Page, a Workspace, or the Project. */
+export function pageHolder({ projectId, workspaceId, parentId }: PagePlace): string {
+  return parentId ?? workspaceId ?? projectId;
+}
+
+/** The place inside a Page. */
+export function insideOf({ id, projectId, workspaceId }: Page): PagePlace {
+  return { projectId, workspaceId, parentId: id };
+}
+
+/** Every place's Pages in the person's order, by what holds them (`pageHolder`). */
+export function pagesByHolder(pages: readonly Page[]): Map<string, Page[]> {
+  const held = Map.groupBy(pages, pageHolder);
+  for (const each of held.values()) each.sort((a, b) => a.position - b.position);
+  return held;
+}
+
+/** The Pages directly in a place, in the person's order. */
+export function pagesIn(pages: readonly Page[], place: PagePlace): Page[] {
+  const holder = pageHolder(place);
+  return pages
+    .filter((page) => pageHolder(page) === holder)
+    .toSorted((a, b) => a.position - b.position);
+}
+
+/** The Pages a Page is in, the outermost first. */
+export function pagesAbove(pages: readonly Page[], page: Page): Page[] {
+  const above: Page[] = [];
+  let at = page.parentId;
+  while (at !== null) {
+    const parent = pages.find(({ id }) => id === at);
+    // A window that shows a move ahead of the server may hold a loop for a moment.
+    if (!parent || parent.id === page.id || above.includes(parent)) break;
+    above.unshift(parent);
+    at = parent.parentId;
+  }
+  return above;
+}
+
+/** Everything inside a Page, however deep. */
+export function pagesUnder(pages: readonly Page[], pageId: string): Page[] {
+  const held = pagesByHolder(pages);
+  const found = new Map<string, Page>();
+  const look = (id: string) => {
+    for (const page of held.get(id) ?? []) {
+      if (page.id === pageId || found.has(page.id)) continue;
+      found.set(page.id, page);
+      look(page.id);
+    }
+  };
+  look(pageId);
+  return [...found.values()];
+}
+
+/** The place a move leads to; undefined when the Page it names isn't there. */
+export function placeOfTarget(pages: readonly Page[], to: PageTarget): PagePlace | undefined {
+  if ("in" in to) {
+    const { parentId } = to.in;
+    if (parentId === null) return to.in;
+    const parent = pages.find(({ id }) => id === parentId);
+    // Where a Page is, is its own to say.
+    return parent && insideOf(parent);
+  }
+  const beside = pages.find(({ id }) => id === to.beside);
+  return (
+    beside && {
+      projectId: beside.projectId,
+      workspaceId: beside.workspaceId,
+      parentId: beside.parentId,
+    }
+  );
+}
+
+/** Where a new thing goes among its like: on top. */
+export function positionOnTop(like: readonly Page[]): number {
+  return Math.min(1, ...like.map(({ position }) => position)) - 1;
+}
+
+/**
+ * What a move changes: the Page as it is then, first, everything in it, and
+ * those beside it that had to make room. `not-found` when the Page or where it
+ * goes isn't there, `inside-itself` when it would end up in itself.
+ */
+export function movePage(
+  pages: readonly Page[],
+  pageId: string,
+  to: PageTarget,
+): Page[] | "not-found" | "inside-itself" {
+  const page = pages.find(({ id }) => id === pageId);
+  const place = placeOfTarget(pages, to);
+  if (!page || !place) return "not-found";
+  const under = pagesUnder(pages, pageId);
+  if (
+    [page, ...under].some(({ id }) => id === place.parentId || ("beside" in to && id === to.beside))
+  )
+    return "inside-itself";
+
+  const like = pagesIn(pages, place).filter(({ id }) => id !== pageId);
+  const at =
+    "in" in to ? 0 : like.findIndex(({ id }) => id === to.beside) + (to.edge === "after" ? 1 : 0);
+  const [before, after] = [like[at - 1]?.position, like[at]?.position];
+  const { projectId, workspaceId } = place;
+  const carried = under
+    .filter((each) => each.projectId !== projectId || each.workspaceId !== workspaceId)
+    .map((each) => ({ ...each, projectId, workspaceId }));
+  const position = between(before, after);
+  if (position !== undefined) return [{ ...page, ...place, position }, ...carried];
+  // No number is left between the two: all of them are counted anew.
+  const counted = like.map((each, index) => ({
+    ...each,
+    position: index < at ? index : index + 1,
+  }));
+  return [{ ...page, ...place, position: at }, ...carried, ...counted];
+}
+
+/** A number between two that may be missing; undefined when none is left. */
+function between(before: number | undefined, after: number | undefined): number | undefined {
+  if (before === undefined) return after === undefined ? 0 : after - 1;
+  if (after === undefined) return before + 1;
+  const middle = (before + after) / 2;
+  return before < middle && middle < after ? middle : undefined;
+}

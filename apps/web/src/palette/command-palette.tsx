@@ -26,6 +26,7 @@ import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { projectHere } from "../shell/here.ts";
 import { useNewWorkspaceStore } from "../workspaces/new-workspace-store.ts";
+import { Emoji } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { openTab } from "../workbench/open-tab.ts";
@@ -99,6 +100,7 @@ export function CommandPalette() {
                 keywords={[place.title, place.detail ?? "", ...(place.keywords ?? [])]}
                 onSelect={() => choose(() => void router.navigate(place.link))}
               >
+                {place.emoji && <Emoji>{place.emoji}</Emoji>}
                 <span>{place.title}</span>
                 {place.detail && (
                   <span className="text-row text-muted-foreground">{place.detail}</span>

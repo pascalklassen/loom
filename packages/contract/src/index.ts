@@ -46,6 +46,7 @@ export * from "./layout.ts";
 export * from "./live.ts";
 export * from "./live-list.ts";
 export * from "./page.ts";
+export * from "./page-tree.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";
 export * from "./project.ts";

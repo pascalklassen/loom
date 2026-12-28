@@ -5,14 +5,19 @@
 import type { Page, PageSnapshot } from "@loom/contract";
 import { PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
 import { Gone } from "../shell/nothing-here.tsx";
+import { TopBarEnd } from "../shell/top-bar.tsx";
+import { PageEnd } from "./page-end.tsx";
+import { PageHeadIcon } from "./page-head-icon.tsx";
+import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
-import { usePages } from "./pages-query.ts";
+import { movePageTo, usePages } from "./pages-query.ts";
 
 export function OpenPage({ pageId }: { pageId: string }) {
   const projects = useProjects();
@@ -22,7 +27,14 @@ export function OpenPage({ pageId }: { pageId: string }) {
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <Gone note="This Page is no longer in Loom." />;
   }
-  return <Writing page={page} />;
+  return (
+    <>
+      <TopBarEnd corner>
+        <PageMenu page={page} />
+      </TopBarEnd>
+      <Writing page={page} />
+    </>
+  );
 }
 
 /** This window's copy: again when it had to be taken anew. */
@@ -72,6 +84,8 @@ function Writing({ page }: { page: Page }) {
       className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10"
     >
       {stopped && <Stopped why={stopped} />}
+      <InAClosedWorkspace page={page} />
+      <PageHeadIcon page={page} />
       <PageTitle
         title={title}
         field={titleField}
@@ -92,7 +106,31 @@ function Writing({ page }: { page: Page }) {
           onLeave={toTitle}
         />
       )}
+      {copy && <PageEnd page={page} />}
     </article>
+  );
+}
+
+/** A closed Workspace keeps its Pages, but has no row to find them by. */
+function InAClosedWorkspace({ page }: { page: Page }) {
+  const queryClient = useQueryClient();
+  const project = useProjects()?.find(({ id }) => id === page.projectId);
+  const workspace = useClosedWorkspaceOf(page);
+  if (!workspace || !project) return null;
+  const directly = { projectId: project.id, workspaceId: null, parentId: null };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card p-3">
+      <p className="min-w-0 flex-1 basis-56 text-row wrap-anywhere">
+        This Page is in “{workspace.title}”, a Workspace that is closed.
+      </p>
+      <Button
+        variant="outline"
+        className="max-w-full"
+        onClick={() => void movePageTo(queryClient, page.id, { in: directly })}
+      >
+        <span className="truncate">Move to {project.name}</span>
+      </Button>
+    </div>
   );
 }
 

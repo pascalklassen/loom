@@ -1,7 +1,7 @@
 // Loom's frame: the sidebar, and one page at a time beside it under the top
 // bar (docs/adr/0004-one-page-at-a-time.md). The route renders the page. What
 // opens over any page lives here too: the palette, the dialogs that make
-// something new, and the toasts.
+// something new or move a Page, and the toasts.
 
 import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
 import { Toaster } from "@loom/ui/components/sonner";
@@ -9,6 +9,8 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
 import { SomethingMissing } from "../doctor/something-missing.tsx";
+import { MovePageDialog } from "../pages/move-page-dialog.tsx";
+import { useMovePage } from "../pages/move-page-store.ts";
 import { CommandPalette } from "../palette/command-palette.tsx";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
@@ -60,6 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <WaitingAnnouncement />
       <CommandPalette />
       <NewDialogs />
+      <MovePageDialog />
       <Toaster />
       <NewWorkspaceReady />
     </div>
@@ -76,7 +79,8 @@ function useDrawerMakesWay(): void {
   const making = useNew(
     (state) => state.addingProject || state.workspaceIn !== null || state.repositoryFor !== null,
   );
-  const covered = searching || making;
+  const moving = useMovePage((state) => state.open);
+  const covered = searching || making || moving;
   useEffect(
     () => router.subscribe("onBeforeNavigate", () => useSidebar.getState().setDrawer(false)),
     [router],

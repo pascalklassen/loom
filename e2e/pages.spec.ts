@@ -49,3 +49,29 @@ test("a new Page is written in two windows at once, and is there after a reload"
     await browser.close();
   }
 });
+
+test("a Page dragged onto another is inside it, also after a reload", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  for (const title of ["Peas", "Beds", "Beans"]) {
+    await treeRow(nav, "Garden").focus();
+    await nav.getByRole("button", { name: "New in Garden" }).click();
+    await expect(titleOf(window)).toBeFocused();
+    await window.keyboard.type(title);
+    await expect(treeRow(nav, title)).toBeVisible();
+  }
+  const inBeds = nav.getByRole("list", { name: "In Beds" }).getByRole("link");
+
+  // With a real pointer: onto the row, then between two that are in it.
+  await treeRow(nav, "Peas").dragTo(treeRow(nav, "Beds"));
+  await expect(inBeds).toHaveText(["Peas"]);
+  await treeRow(nav, "Beans").dragTo(treeRow(nav, "Peas"), { targetPosition: { x: 40, y: 27 } });
+  await expect(inBeds).toHaveText(["Peas", "Beans"]);
+  await expect(topBar(window)).toContainText("Garden/Beds/Beans");
+
+  await window.reload();
+  await expect(inBeds).toHaveText(["Peas", "Beans"]);
+  await expect(topBar(window)).toContainText("Garden/Beds/Beans");
+});

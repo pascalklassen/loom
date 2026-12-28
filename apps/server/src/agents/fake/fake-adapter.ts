@@ -6,7 +6,13 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve as resolvePath } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { AgentEvent, PermissionMode, WaitingAnswer, WaitingPoint } from "@loom/contract";
+import type {
+  AgentEvent,
+  PermissionMode,
+  ToolEdit,
+  WaitingAnswer,
+  WaitingPoint,
+} from "@loom/contract";
 import {
   AgentCallError,
   declinedWithoutWords,
@@ -22,7 +28,7 @@ import {
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
 import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
-import { chunks, fakeTurn, heard, type FakeStep } from "./scenarios.ts";
+import { chunks, fakeHunk, fakeTurn, heard, type FakeStep } from "./scenarios.ts";
 
 export const fakeAgentDefinition: AgentDefinition = {
   id: "fake",
@@ -223,7 +229,9 @@ class FakeSession implements AgentSession {
     });
 
     const options = step.suggestsNoRule ? commandApprovalOptions : approvalOptions;
-    const allowing = step.suggestsNoRule ? `${step.name}: ${String(step.input.command)}` : step.name;
+    const allowing = step.suggestsNoRule
+      ? `${step.name}: ${String(step.input.command)}`
+      : step.name;
     let ruling = this.#ruled.get(step.name) ?? this.#ruled.get(allowing) ?? null;
     let feedback: string | undefined;
     if (ruling === null && (!step.needsApproval || this.#mode === "full-access")) ruling = "allow";
@@ -250,12 +258,18 @@ class FakeSession implements AgentSession {
       if (answer.kind === "option") feedback = answer.feedback;
     }
 
-    const failure = ruling === "allow" ? await this.#apply(step) : null;
+    const applied = ruling === "allow" ? await this.#apply(step) : {};
     this.#emit(
       ruling === "allow"
-        ? failure
-          ? { type: "tool-result", toolCallId, isError: true, output: failure }
-          : { type: "tool-result", toolCallId, isError: false, output: step.output }
+        ? applied.failure
+          ? { type: "tool-result", toolCallId, isError: true, output: applied.failure }
+          : {
+              type: "tool-result",
+              toolCallId,
+              isError: false,
+              output: step.output,
+              ...(applied.edits ? { edits: applied.edits } : {}),
+            }
         : {
             type: "tool-result",
             toolCallId,
@@ -265,23 +279,38 @@ class FakeSession implements AgentSession {
     );
   }
 
-  /** Makes an allowed Write or Edit real in the working folder. Returns why it failed. */
-  async #apply(step: Extract<FakeStep, { kind: "tool" }>): Promise<string | null> {
+  /** Makes an allowed Write or Edit real in the working folder. Returns what it changed, or why it failed. */
+  async #apply(
+    step: Extract<FakeStep, { kind: "tool" }>,
+  ): Promise<{ edits?: ToolEdit[]; failure?: string }> {
     const { file_path: file, content, old_string: before, new_string: after } = step.input;
-    if (typeof file !== "string") return null;
+    if (typeof file !== "string") return {};
     const path = resolvePath(this.#cwd, file);
     try {
       if (step.name === "Write" && typeof content === "string") {
         await mkdir(dirname(path), { recursive: true });
         await writeFileAtomic(path, content);
+        const startLine = { old: 0, new: 1 };
+        return { edits: [{ path: file, oldText: "", newText: content, startLine }] };
       } else if (step.name === "Edit" && typeof before === "string" && typeof after === "string") {
         const text = await readFile(path, "utf8");
-        if (!text.includes(before)) return `${file} doesn't contain the text to replace.`;
+        const hunk = fakeHunk(text, before, after);
+        if (!hunk) return { failure: `${file} doesn't contain the text to replace.` };
         await writeFileAtomic(path, text.replace(before, after));
+        return {
+          edits: [
+            {
+              path: file,
+              oldText: `${hunk.oldLines.join("\n")}\n`,
+              newText: `${hunk.newLines.join("\n")}\n`,
+              startLine: { old: hunk.oldStart, new: hunk.newStart },
+            },
+          ],
+        };
       }
-      return null;
+      return {};
     } catch (error) {
-      return `${file}: ${(error as Error).message}`;
+      return { failure: `${file}: ${(error as Error).message}` };
     }
   }
 

@@ -133,6 +133,11 @@ export const toolEdit = z.object({
   /** The text replaced; empty for a new file. */
   oldText: z.string(),
   newText: z.string(),
+  /**
+   * The lines of the file the two texts start at, before and after the edit;
+   * 0 for a file that wasn't there. Absent while the edit is only asked for.
+   */
+  startLine: z.object({ old: z.int().nonnegative(), new: z.int().nonnegative() }).optional(),
 });
 export type ToolEdit = z.infer<typeof toolEdit>;
 
@@ -171,6 +176,8 @@ export const agentEvent = z.discriminatedUnion("type", [
     toolCallId,
     isError: z.boolean(),
     output: z.string(),
+    /** What the call changed, with its place in the file; it replaces the call's own edits. */
+    edits: z.array(toolEdit).optional(),
   }),
   /** The Session waits for the person. */
   z.object({ type: z.literal("waiting"), waitingPoint }),

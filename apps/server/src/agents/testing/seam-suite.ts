@@ -4,7 +4,7 @@
 // adapter over the stand-in CLI.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -432,6 +432,34 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
         "Allow this command for this Session",
       );
       expect(await labelOf("shell node build.mjs")).toBe("Allow for this Session");
+    });
+
+    test("an edit's result says what changed, and at which lines of the file", async () => {
+      writeFileSync(join(cwd, "README.md"), "One\nTwo\nThree\nFour\nHello\nSix\n");
+      const { session, log } = await open();
+      await answerApproval({ session, log }, "edit the readme", "allow_once");
+      expect((await log.until("tool-result")).edits).toEqual([
+        {
+          path: "README.md",
+          oldText: "Two\nThree\nFour\nHello\nSix\n",
+          newText: "Two\nThree\nFour\nHello, Loom\nSix\n",
+          startLine: { old: 2, new: 2 },
+        },
+      ]);
+    });
+
+    test("a new file's result says that it starts at line 1", async () => {
+      const { session, log } = await open();
+      await answerApproval({ session, log }, "write new.txt one two", "allow_once");
+      expect((await log.until("tool-result")).edits).toEqual([
+        { path: "new.txt", oldText: "", newText: "one two\n", startLine: { old: 0, new: 1 } },
+      ]);
+    });
+
+    test("a declined edit's result names no change", async () => {
+      const { session, log } = await open();
+      await answerApproval({ session, log }, "write new.txt one two", "reject_once");
+      expect(await log.until("tool-result")).not.toHaveProperty("edits");
     });
 
     test("a one-shot call answers its prompt's text", async () => {

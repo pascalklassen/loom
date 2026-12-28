@@ -140,6 +140,36 @@ export function fakeTurn(message: string): FakeStep[] {
   }
 }
 
+/** A change of one stretch of a file, with up to three lines around it, as an edit's result reports it. */
+export interface FakeHunk {
+  oldStart: number;
+  newStart: number;
+  oldLines: string[];
+  newLines: string[];
+}
+
+/** What replacing the first `before` in `text` with `after` changes; null when it isn't there. */
+export function fakeHunk(text: string, before: string, after: string): FakeHunk | null {
+  const at = text.indexOf(before);
+  if (at === -1) return null;
+  const lines = text.replace(/\n$/, "").split("\n");
+  const first = text.slice(0, at).split("\n").length - 1;
+  const last = first + before.replace(/\n$/, "").split("\n").length - 1;
+  const start = Math.max(0, first - 3);
+  const changed = lines
+    .slice(first, last + 1)
+    .join("\n")
+    .replace(before, after);
+  const above = lines.slice(start, first);
+  const below = lines.slice(last + 1, last + 4);
+  return {
+    oldStart: start + 1,
+    newStart: start + 1,
+    oldLines: [...above, ...lines.slice(first, last + 1), ...below],
+    newLines: [...above, ...changed.split("\n"), ...below],
+  };
+}
+
 /** The message after its leading `@` mention lines and the blank lines among them. */
 function withoutMentions(message: string): string {
   const lines = message.split("\n");

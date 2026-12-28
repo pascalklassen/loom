@@ -46,6 +46,7 @@ import {
   type TreeProcess,
 } from "../../processes/process-tree.ts";
 import { checkClaudeVersion } from "./claude-cli.ts";
+import { resultEdits } from "./claude-edits.ts";
 import { claudeSpawner } from "./claude-spawn.ts";
 import { allowsOnlyTheCommand, SessionRules } from "./session-rules.ts";
 
@@ -425,6 +426,7 @@ class ClaudeSession implements AgentSession {
       case "user": {
         const content = message.message.content;
         if (!Array.isArray(content)) return;
+        const edits = resultEdits(message.tool_use_result);
         for (const block of content) {
           if (block.type !== "tool_result") continue;
           this.#emit({
@@ -432,6 +434,7 @@ class ClaudeSession implements AgentSession {
             toolCallId: block.tool_use_id,
             isError: block.is_error === true,
             output: resultText(block.content),
+            ...(edits ? { edits } : {}),
           });
         }
         return;
@@ -533,7 +536,11 @@ class ClaudeSession implements AgentSession {
         return {
           behavior: "allow",
           updatedInput: pending.input,
-          updatedPermissions: this.#rules.allow(pending.toolName, pending.input, pending.suggestions),
+          updatedPermissions: this.#rules.allow(
+            pending.toolName,
+            pending.input,
+            pending.suggestions,
+          ),
         };
       case "reject_always":
         this.#rules.deny(pending.toolName);

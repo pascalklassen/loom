@@ -151,7 +151,7 @@ export function settingsGiven(
     const [first] = columnProperties(setup);
     if (!first) {
       throw new ToolRefusal(
-        "A board needs a Status or a Choice for its columns. `add` one in the same call.",
+        "A board needs a Status or a Choice for its columns. change_database can `add` one, in the same call too.",
       );
     }
     given.by = first.id;

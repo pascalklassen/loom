@@ -7,13 +7,12 @@ import { basename } from "node:path/posix";
 import { setImmediate } from "node:timers/promises";
 import {
   deletedName,
-  linesInWords,
+  linkedFilePath,
   pageTitle,
   rowsIn,
   type DatabaseSetup,
   type Day,
   type FileNow,
-  type LinkedFile,
   type LinkTarget,
   type Page,
   type RowValues,
@@ -52,6 +51,7 @@ import type { Node } from "@tiptap/pm/model";
 import type { Attachments } from "../attachments/attachments.ts";
 import { everyDatabase, setupOf, valuesOfRows } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
+import { filesNow, linkKey, type FilesNow } from "../files/files-now.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { csvOf } from "./csv.ts";
 import { fileNameFrom, Names } from "./file-names.ts";
@@ -101,7 +101,7 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
   const names = new Names();
   /** Where each Attachment lies, by its id and its name; null for one that is missing. */
   const placed = new Map<string, string | null>();
-  const filesNow = finder(source.fileNow, signal);
+  const filesOf = finder(source.fileNow, signal);
   const databaseOf = databasesIn(source);
 
   for (const { page, file, table, elsewhere } of layout.pages.values()) {
@@ -130,13 +130,12 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
         await handle.close();
       }
     }
-    const today = await filesNow(page, doc ? fileLinksIn(doc) : []);
+    const today = await filesOf(page, doc ? fileLinksIn(doc) : []);
     signal.throwIfAborted();
 
     const link = (to: LinkTarget, words: LinesSaid | null): Leading => {
       if (to.kind === "file") {
-        const { path, lines } = today.get(linkKey(to, words)) ?? to;
-        return { text: path + (lines ? `:${linesInWords(lines)}` : ""), address: null };
+        return { text: linkedFilePath(today.get(linkKey(to, words)) ?? to), address: null };
       }
       const there = to.kind === "page" ? layout.pages.get(to.id) : undefined;
       if (there) return { text: pageTitle(there.page), address: addressFrom(file, there.file) };
@@ -299,32 +298,13 @@ function attachmentsOf(doc: Node): FileAttrs[] {
   return found;
 }
 
-const linkKey = (to: LinkedFile, words: LinesSaid | null): string => JSON.stringify([to, words]);
-
 /** Says where linked files are today, until all the asking took too long or is over. */
 function finder(fileNow: ExportSource["fileNow"], signal: AbortSignal) {
   let left = findsFilesForMs;
-  return async (page: Page, links: readonly FileLinkIn[]) => {
-    const found = new Map<string, Pick<LinkedFile, "path" | "lines">>();
-    if (links.length === 0 || left <= 0) return found;
+  return async (page: Page, links: readonly FileLinkIn[]): Promise<FilesNow> => {
     const began = performance.now();
-    const asked = links.map(async (link) => {
-      const file = await fileNow(page, link);
-      if (file?.state === "there") found.set(linkKey(link.to, link.words), file);
-    });
-    const enough = Promise.withResolvers<void>();
-    const timer = setTimeout(enough.resolve, left);
-    const stop = () => enough.resolve();
-    signal.addEventListener("abort", stop);
-    try {
-      signal.throwIfAborted();
-      await Promise.race([Promise.all(asked), enough.promise]);
-    } finally {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
-    }
+    const found = await filesNow(links, (link) => fileNow(page, link), { forMs: left, signal });
     left -= performance.now() - began;
-    // What is found later than this comes too late.
-    return new Map(found);
+    return found;
   };
 }

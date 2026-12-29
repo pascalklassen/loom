@@ -9,8 +9,8 @@ import {
   deletedName,
   directlyIn,
   insideOf,
-  linesInWords,
   linkAddressOf,
+  linkedFilePath,
   pageIdFrom,
   pagesUnder,
   projectIdFrom,
@@ -31,6 +31,7 @@ import {
 } from "@loom/contract";
 import type { FileLinkIn, NameOf } from "@loom/pages";
 import { ToolRefusal } from "../agents/agent-tool.ts";
+import { filesNow, linkKey, type FilesNow } from "../files/files-now.ts";
 import { dayAt } from "../today.ts";
 import { asContent, linkTo, oneLine } from "./content.ts";
 
@@ -58,13 +59,6 @@ export interface SightOptions {
   /** The Pages that hold an Attachment now, by their ids. */
   holding: (attachmentId: string) => readonly string[];
 }
-
-/** Where linked files are, by the link (`linkKey`). */
-export type FilesNow = ReadonlyMap<string, Extract<FileNow, { state: "there" }>>;
-
-/** Links to the same lines may have been made at different times, and mean others today. */
-export const linkKey = (to: LinkTarget, words: LinesSaid | null = null): string =>
-  JSON.stringify([linkAddressOf(to), words]);
 
 /** So long a tool waits for git to find files that were moved. */
 const findsFilesForMs = 5_000;
@@ -182,25 +176,18 @@ export class Sight {
    * is left out.
    */
   async filesNow(links: readonly FileLinkIn[]): Promise<FilesNow> {
-    const found = new Map<string, Extract<FileNow, { state: "there" }>>();
     const session = this.#has.session();
     const projectId = session?.projectId ?? null;
-    if (projectId === null || session?.toolSet !== "everything") return found;
+    if (projectId === null || session?.toolSet !== "everything") return new Map();
     const { workspaceId } = session;
     const checkout: CheckoutRef = workspaceId ? { workspaceId } : { projectId };
-    const looking = links
-      .filter(({ to }) => to.projectId === projectId)
-      .map(async ({ to, words }) => {
-        const file = await this.#has.fileNow({ checkout, path: to.path, lines: to.lines, words });
-        // Elsewhere than in its own copy of the code it couldn't read it.
-        if (file.state !== "there" || !isDeepStrictEqual(file.checkout, checkout)) return;
-        found.set(linkKey(to, words), file);
-      });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const longEnough = new Promise((resolve) => (timer = setTimeout(resolve, findsFilesForMs)));
-    await Promise.race([Promise.all(looking), longEnough]);
-    clearTimeout(timer);
-    return new Map(found);
+    const own = links.filter(({ to }) => to.projectId === projectId);
+    const fileNow = async ({ to, words }: FileLinkIn) => {
+      const file = await this.#has.fileNow({ checkout, path: to.path, lines: to.lines, words });
+      // Elsewhere than in its own copy of the code it couldn't read it.
+      return file.state === "there" && isDeepStrictEqual(file.checkout, checkout) ? file : null;
+    };
+    return filesNow(own, fileNow, { forMs: findsFilesForMs });
   }
 
   /**
@@ -220,8 +207,7 @@ export class Sight {
     return (to, words) => {
       if (to.kind === "page") return pages.get(to.id)?.title.trim() ?? null;
       if (to.kind === "file") {
-        const { path, lines } = files.get(linkKey(to, words)) ?? to;
-        const file = path + (lines ? `:${linesInWords(lines)}` : "");
+        const file = linkedFilePath(files.get(linkKey(to, words)) ?? to);
         const project = to.projectId === own ? undefined : projects.get(to.projectId);
         return project ? `${file} in ${project.name}` : file;
       }

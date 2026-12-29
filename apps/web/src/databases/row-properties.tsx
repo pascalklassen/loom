@@ -81,6 +81,7 @@ function Properties({
                 value={values[property.id]}
                 today={today}
                 empty="Empty"
+                setUp={(at) => panels.open(property, at)}
               />
             </dd>
           </div>

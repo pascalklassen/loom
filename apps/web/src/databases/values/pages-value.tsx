@@ -1,0 +1,202 @@
+// Links to Pages: those linked now, each the way to its Page, over a search in the
+// Pages it may link to, with a new one last.
+
+import { insideOf, pageTitle, rowsIn, type Page } from "@loom/contract";
+import { listIn } from "@loom/databases";
+import { Button } from "@loom/ui/components/button";
+import { Panel } from "@loom/ui/components/panel";
+import { Withheld } from "@loom/ui/components/withheld";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { Plus, X } from "lucide-react";
+import { Fragment, useState } from "react";
+import { flushSync } from "react-dom";
+import { pagesToLink, useLinkNames, whyNoNewPage } from "../../pages/linked-pages.ts";
+import { PageIcon } from "../../pages/page-icon.tsx";
+import { makePage, usePages } from "../../pages/pages-query.ts";
+import { useProjects } from "../../projects/projects-query.ts";
+import { pageLink } from "../../shell/links.ts";
+import { workspacesQuery } from "../../workspaces/workspaces-query.ts";
+import { databaseQuery } from "../database-query.ts";
+import { goToValue } from "./from-value-to-value.ts";
+import { PickList, type PickLine } from "./pick-list.tsx";
+import type { ValueProps } from "./row-value.tsx";
+import { ValueButton } from "./value-button.tsx";
+
+export function PagesValue(props: ValueProps) {
+  const { property, value, label, spot, empty } = props;
+  const [at, setAt] = useState<HTMLElement | null>(null);
+  const nameOf = useLinkNames();
+  const linked = listIn(value);
+  const close = () => flushSync(() => setAt(null));
+  return (
+    <>
+      <ValueButton
+        label={label}
+        words={linked.map(nameOf).join(", ")}
+        spot={spot}
+        empty={empty}
+        aria-haspopup="dialog"
+        aria-expanded={at !== null}
+        onClick={(event) => setAt(event.currentTarget)}
+      >
+        {linked.length > 0 &&
+          linked.map((id, index) => (
+            <Fragment key={id}>
+              {index > 0 && " "}
+              <span className="mr-1.5 flex min-w-0 items-center gap-1.5 last:mr-0 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground">
+                <PageName id={id} />
+              </span>
+            </Fragment>
+          ))}
+      </ValueButton>
+      {at && (
+        <Panel
+          open
+          kind="value"
+          anchor={at}
+          title={property.name}
+          label={label}
+          onClose={close}
+          onTab={(by) => {
+            close();
+            goToValue(spot, by);
+          }}
+        >
+          <Pages {...props} linked={linked} close={close} />
+        </Panel>
+      )}
+    </>
+  );
+}
+
+/** What a Page is called now, with its icon; of one in the Trash too. */
+function PageName({ id }: { id: string }) {
+  const nameOf = useLinkNames();
+  const page = usePages()?.find((each) => each.id === id);
+  return (
+    <>
+      <PageIcon icon={null} {...page} />
+      <span className="truncate">{nameOf(id)}</span>
+    </>
+  );
+}
+
+function Pages({
+  row,
+  property,
+  label,
+  keep,
+  linked,
+  close,
+}: ValueProps & { linked: readonly string[]; close: () => void }) {
+  const queryClient = useQueryClient();
+  const nameOf = useLinkNames();
+  const pages = usePages() ?? [];
+  const projects = useProjects() ?? [];
+  const workspaces = useQuery(workspacesQuery).data ?? [];
+  const { linksTo, single } = property;
+  const home = linksTo === undefined ? undefined : pages.find(({ id }) => id === linksTo);
+  const from = (linksTo === undefined ? pages : rowsIn(pages, { id: linksTo })).filter(
+    ({ id }) => !linked.includes(id),
+  );
+  /** Where a new one goes: into the one Database it may link to, or else into this row. */
+  const into = linksTo === undefined ? row : home;
+  const withheld = whyNoNewPage(workspaces, into);
+  const takeOut = (id: string) => {
+    const left = linked.filter((each) => each !== id);
+    keep(left.length > 0 ? left : null);
+  };
+  const link = (id: string, beside: readonly string[]) => {
+    keep(single ? [id] : [...beside, id]);
+    if (single) close();
+  };
+  const make = async (title: string) => {
+    const made = await makePage(queryClient, insideOf(into!), { title });
+    if (!made) return;
+    // Another one may have been picked meanwhile.
+    const known = queryClient.getQueryData(databaseQuery(row.parentId!).queryKey);
+    const held = known?.rows.find(({ page }) => page === row.id)?.values[property.id];
+    link(made.id, listIn(held));
+  };
+  /** Of another Project it says which. */
+  const projectOf = ({ projectId }: Page) =>
+    projectId === row.projectId ? undefined : projects.find(({ id }) => id === projectId)?.name;
+  const linesFor = (words: string): PickLine[] => {
+    const name = words ? `New Page “${words}”` : "New Page";
+    return [
+      ...pagesToLink(from, words, { projectId: row.projectId, except: row.id }).map((page) => ({
+        id: page.id,
+        show: <Found page={page} project={projectOf(page)} />,
+        run: () => link(page.id, linked),
+      })),
+      ...(into
+        ? [
+            {
+              id: "new",
+              apart: true,
+              disabled: withheld !== null,
+              show: (
+                <>
+                  <Plus aria-hidden />
+                  {withheld === null ? (
+                    <span className="truncate">{name}</span>
+                  ) : (
+                    <Withheld why={withheld}>{name}</Withheld>
+                  )}
+                </>
+              ),
+              run: () => void make(words),
+            },
+          ]
+        : []),
+    ];
+  };
+  return (
+    <>
+      {linked.length > 0 && (
+        <ul aria-label="Linked now" className="flex flex-col px-1">
+          {linked.map((id) => (
+            <li key={id} className="flex items-center">
+              <Link
+                {...pageLink({ id })}
+                onClick={close}
+                className="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-link outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0"
+              >
+                <PageName id={id} />
+              </Link>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Take out ${nameOf(id)}`}
+                title="Take out"
+                onClick={() => takeOut(id)}
+              >
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <PickList
+        label={label}
+        placeholder={home ? `Find a Page in ${pageTitle(home)}` : "Find a Page"}
+        nothing="No Page by that name."
+        linesFor={linesFor}
+        takeLast={linked.length > 0 ? () => takeOut(linked.at(-1)!) : undefined}
+      />
+    </>
+  );
+}
+
+function Found({ page, project }: { page: Page; project: string | undefined }) {
+  return (
+    <>
+      <PageIcon {...page} />
+      <span className="min-w-0 flex-1 truncate">{pageTitle(page)}</span>
+      {project && (
+        <span className="max-w-28 shrink-0 truncate text-2xs text-muted-foreground">{project}</span>
+      )}
+    </>
+  );
+}

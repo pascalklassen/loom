@@ -138,6 +138,36 @@ export const TheBar = meta.story({
   },
 });
 
+/**
+ * A tap puts the caret in the text, and the bar takes its room before the editor has read
+ * where: the line that was tapped is in sight all the same.
+ */
+export const TheBarBeforeTheCaretIsRead = TheBar.extend({
+  play: async ({ canvas }) => {
+    const main = await canvas.findByRole("main");
+    const tapped = await lineOf(canvas, "The row nearest");
+    const tap = new AbortController();
+    window.addEventListener("selectionchange", (event) => event.stopImmediatePropagation(), {
+      capture: true,
+      signal: tap.signal,
+    });
+    // The editor puts its own caret back 20 ms after it got the focus, had it read none by then.
+    const { setTimeout } = window;
+    window.setTimeout = ((run: () => void, ms = 0) =>
+      setTimeout(run, ms + 1000)) as typeof window.setTimeout;
+    caretIn(tapped, "The row nearest".length);
+    window.setTimeout = setTimeout;
+    const height = main.clientHeight;
+    await waitFor(() => expect(main.clientHeight).toBeLessThan(height));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    tap.abort();
+    document.dispatchEvent(new Event("selectionchange"));
+    await isInSight(canvas, caret);
+    await expect(tapped.contains(caret().startContainer)).toBe(true);
+  },
+});
+
 /** With words selected: their kind, their looks and a link. Nothing covers the words. */
 export const SelectedText = meta.story({
   ...withKeyboard(),

@@ -57,19 +57,28 @@ export function leavePanel(view: EditorView): void {
   const tapped = () => {
     over.abort();
     clearTimeout(timer);
-    const { focusNode, focusOffset } = document.getSelection()!;
-    if (view.isDestroyed || !panelIn(view.state) || !view.dom.contains(focusNode)) return;
+    if (view.isDestroyed || !panelIn(view.state)) return;
+    const at = browsersCaret(view);
+    if (at === null) return;
     const { tr } = view.state;
-    // The editor may not have read it yet, and would put its own caret there again. What
-    // has no caret, such as a divider, it holds by itself.
+    // The editor would put its own caret there again. What has no caret, such as a
+    // divider, it holds by itself.
     if (!(tr.selection instanceof NodeSelection)) {
-      const at = tr.doc.resolve(view.posAtDOM(focusNode!, focusOffset));
-      tr.setSelection(Selection.near(at));
+      tr.setSelection(Selection.near(tr.doc.resolve(at)));
     }
     view.dispatch(tr.setMeta(key, null));
   };
   const timer = setTimeout(tapped, tapMs);
   view.dom.addEventListener("click", tapped, { signal: over.signal });
+}
+
+/**
+ * Where the browser has the caret, or null when that isn't in the text. A tap puts it
+ * there, and the editor reads it a moment later.
+ */
+function browsersCaret(view: EditorView): number | null {
+  const { focusNode, focusOffset } = document.getSelection()!;
+  return view.dom.contains(focusNode) ? view.posAtDOM(focusNode!, focusOffset) : null;
 }
 
 /** Back to writing, with the keyboard. */
@@ -93,6 +102,13 @@ export function showCaret(view: EditorView): void {
     return;
   }
   const { selection } = view.state;
+  // The bar comes up with the focus, and may take its room before the editor has read
+  // where the person tapped.
+  const at = view.hasFocus() ? browsersCaret(view) : null;
+  if (at !== null && (at < selection.from || at > selection.to)) {
+    show(view, view.coordsAtPos(at));
+    return;
+  }
   const caret = selection instanceof MarkedBlocks ? selection.caret : selection.head;
   const block = caret === null || selection instanceof NodeSelection;
   show(

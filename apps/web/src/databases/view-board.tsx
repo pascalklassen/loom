@@ -14,7 +14,7 @@ import { pageLink } from "../shell/links.ts";
 import { NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
-import { ShowMore } from "./show-more.tsx";
+import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
 import { cardsAtOnce, cardsOf, type BoardColumns, type ShownColumn } from "./use-board-columns.ts";
 import { columnMark, type CardMoves } from "./use-card-moves.ts";
@@ -157,7 +157,7 @@ export function ViewBoard({
                   <Card key={row.id} row={row} facts={factsOf(row.id)} moves={moves} />
                 ))}
               </ul>
-              <ShowMore
+              <ShowMoreRows
                 of={cardsOf(view.id, id)}
                 hidden={hidden}
                 atOnce={cardsAtOnce}

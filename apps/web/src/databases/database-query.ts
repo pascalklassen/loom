@@ -43,10 +43,10 @@ import {
 } from "@tanstack/react-query";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
+import { sayFailed } from "../failure.ts";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
 import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
-import { whyFailed } from "../rpc/connection.ts";
 import { openTasksQuery, withStatus, type Given } from "../tasks/open-tasks-query.ts";
 import { rowGoes } from "../trash/deleting.ts";
 import { rememberChanges, remember, takeBack } from "./ways-back.ts";
@@ -310,7 +310,7 @@ export async function aheadOf<Answer>(
     answer = await calling;
   } catch (error) {
     over();
-    toast.error(`Couldn't ${attempt}`, { description: `${lost}${whyFailed(error)}` });
+    sayFailed(attempt, error, { before: lost });
     return null;
   }
   change(queryClient, ahead.databaseId, ahead.apply);
@@ -407,7 +407,7 @@ export async function makeRow(
     useAhead.setState(({ changes }) => ({ changes: [...changes] }));
     return row;
   } catch (error) {
-    toast.error("Couldn't make the row", { description: whyFailed(error) });
+    sayFailed("make the row", error);
     return null;
   }
 }
@@ -419,7 +419,7 @@ export async function makeDatabase(queryClient: QueryClient, page: Page): Promis
   try {
     ({ changes } = await making.mutate({ pageId: page.id }));
   } catch (error) {
-    toast.error("Couldn't make it a Database", { description: whyFailed(error) });
+    sayFailed("make it a Database", error);
     return;
   }
   showAs(queryClient, page.id, true);

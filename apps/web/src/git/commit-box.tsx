@@ -10,6 +10,7 @@ import { Textarea } from "@loom/ui/components/textarea";
 import { LoaderCircle, Sparkles } from "lucide-react";
 import { useId } from "react";
 import { commitMessageKey, useComposerStore } from "../chats/composer-store.ts";
+import { couldnt } from "../failure.ts";
 import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
 import { withheldWords } from "../workspaces/withheld.ts";
 import { useCommit, useDraftMessage } from "./git-query.ts";
@@ -66,12 +67,12 @@ export function CommitBox({ workspace, status }: { workspace: Workspace; status:
       )}
       {commit.isError && (
         <p role="alert" className="text-row text-destructive">
-          Couldn't commit. {commit.error.message}
+          {couldnt("commit", commit.error)}
         </p>
       )}
       {draft.isError && (
         <p role="alert" className="text-row text-destructive">
-          Couldn't draft a message. {draft.error.message}
+          {couldnt("draft a message", draft.error)}
         </p>
       )}
       <DraftingWords drafting={draft.isPending} />

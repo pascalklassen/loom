@@ -15,6 +15,7 @@ import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { FileWarning, Lock } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FileView } from "../code/file-view.tsx";
+import { couldnt } from "../failure.ts";
 import { MarkdownDocument } from "./markdown-document.tsx";
 import { isUnfocused } from "../unfocused.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
@@ -33,11 +34,7 @@ import { Note } from "../shell/note.tsx";
 /** What a tab of a checkout file shows until its file is read: the wait, or what failed. */
 export function FileNotRead({ file, path }: { file: UseQueryResult<FileContent>; path: string }) {
   if (file.isError) {
-    return (
-      <Note>
-        {path} couldn't be opened. {file.error.message}
-      </Note>
-    );
+    return <Note>{couldnt(`open ${path}`, file.error)}</Note>;
   }
   return <Note busy>Opening {path}…</Note>;
 }

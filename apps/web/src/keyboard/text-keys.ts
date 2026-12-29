@@ -25,3 +25,9 @@ export const kindKeys: Readonly<Record<string, Chord>> = {
   quote: "Mod+Shift+B",
   code: "Mod+Alt+C",
 };
+
+/** For the blocks the caret is in, or those that are marked. */
+export const moveKeys = { up: "Alt+ArrowUp", down: "Alt+ArrowDown" } satisfies Record<
+  string,
+  Chord
+>;

@@ -16,7 +16,13 @@ import {
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
-import { signTyped } from "../pages/block-editing.ts";
+import {
+  caretIn,
+  listHeld,
+  signTyped,
+  typedSince,
+  type CaretTyping,
+} from "../pages/caret-typing.ts";
 import type { PlacedMention } from "./context-chips.ts";
 import type { MentionChoice } from "./mention-choices.ts";
 import { MentionView } from "./mention-view.tsx";
@@ -119,20 +125,14 @@ export function pasteWords(view: EditorView, event: ClipboardEvent): boolean {
 
 // ---------------------------------------------------------------- "@"
 
-/** The list of Pages and files is open. */
-export interface Mentioning {
-  /** Where the "@" is, and where the caret. */
-  from: number;
-  to: number;
-  /** What it is narrowed to. */
-  words: string;
-  /** The one `Enter` takes. */
-  at: number;
-}
+const key = new PluginKey<CaretTyping | null>("mentioning");
 
-const key = new PluginKey<Mentioning | null>("mentioning");
+/** The list of Pages and files, while it is open. */
+export const mentioningIn = (state: EditorState): CaretTyping | null => key.getState(state) ?? null;
 
-export const mentioningIn = (state: EditorState): Mentioning | null => key.getState(state) ?? null;
+export const { close: closeList, pointAt } = listHeld(mentioningIn, (tr, now) =>
+  tr.setMeta(key, { now }),
+);
 
 export const mentionListId = "mention-a-page";
 export const mentionOptionId = ({ id }: MentionChoice): string => `mention-${id}`;
@@ -142,35 +142,23 @@ const longest = 60;
 
 function next(
   tr: Transaction,
-  before: Mentioning | null,
+  before: CaretTyping | null,
   choices: (words: string) => readonly MentionChoice[],
-): Mentioning | null {
+): CaretTyping | null {
   if (!tr.docChanged && !tr.selectionSet) return before;
-  const { selection, doc } = tr;
-  const { $from } = selection;
-  if (!(selection instanceof TextSelection) || !selection.empty) return null;
-  const to = $from.pos;
-  if (!before) return signTyped(tr, to, "@") ? { from: to - 1, to, words: "", at: 0 } : null;
-  const from = tr.mapping.map(before.from, -1);
-  if (from < $from.start() || from > to) return null;
-  const typed = doc.textBetween(from, to, "\n", "\ufffc");
+  const caret = caretIn(tr);
+  if (caret === null) return null;
+  if (!before) {
+    return signTyped(tr, caret, "@") ? { from: caret - 1, to: caret, words: "", at: 0 } : null;
+  }
+  const since = typedSince(tr, before);
+  if (!since) return null;
+  const { from, to, typed } = since;
   const words = typed.slice(1);
   if (!typed.startsWith("@") || /^\s|[\n\ufffc]/.test(words) || words.length > longest) return null;
   // The sentence goes on, and `Enter` sends it.
   if (/\s/.test(words) && choices(words).length === 0) return null;
   return { from, to, words, at: words === before.words ? before.at : 0 };
-}
-
-export function closeList(view: EditorView): void {
-  if (mentioningIn(view.state)) view.dispatch(view.state.tr.setMeta(key, { now: null }));
-}
-
-/** Marks the list's entry `at` as the one `Enter` takes. */
-export function pointAt(view: EditorView, at: number): void {
-  const now = mentioningIn(view.state);
-  if (now && now.at !== at) {
-    view.dispatch(view.state.tr.setMeta(key, { now: { ...now, at } }));
-  }
 }
 
 /** Takes away what was typed for the list, and puts a Page in its place, if one is given. */
@@ -238,7 +226,7 @@ export const messageParts = (choices: (words: string) => readonly MentionChoice[
   Extension.create({
     name: "mentioning",
     addProseMirrorPlugins: () => [
-      new Plugin<Mentioning | null>({
+      new Plugin<CaretTyping | null>({
         key,
         view(view) {
           // Not through the editor, which leaves alone what a dialog around it has claimed.
@@ -253,7 +241,7 @@ export const messageParts = (choices: (words: string) => readonly MentionChoice[
         state: {
           init: () => null,
           apply(tr, before) {
-            const told = tr.getMeta(key) as { now: Mentioning | null } | undefined;
+            const told = tr.getMeta(key) as { now: CaretTyping | null } | undefined;
             return told ? told.now : next(tr, before, choices);
           },
         },

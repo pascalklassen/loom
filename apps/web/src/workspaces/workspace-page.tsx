@@ -185,7 +185,7 @@ function WorkspaceMenu({
   ];
   return (
     <CornerMenu
-      label="Workspace actions"
+      of={workspace.title}
       items={workspace.sessionId === null ? items : [findItem, ...items]}
     />
   );

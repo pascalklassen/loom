@@ -164,7 +164,7 @@ test("a theme of one's own: made in Settings, changed in its file, and kept when
     await openSettings(window);
     await appearance(window, "Light").click();
     await themeChoice(window, "Atom One").click();
-    await window.getByRole("button", { name: "New theme" }).click();
+    await window.getByRole("button", { name: "New Theme" }).click();
     await expect(themeChoice(window, "My theme")).toHaveAttribute("aria-pressed", "true");
     const path = join(home, "loom", "themes", "my-theme.json");
     await expect(window.getByText(path)).toBeVisible();

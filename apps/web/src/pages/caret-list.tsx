@@ -21,6 +21,8 @@ import { seenOf } from "./seen-of.ts";
 const apart = 6;
 /** The list's height at most; the rest scrolls. */
 const tallest = 296;
+/** With less room than this over a message box, a phone has the list under it. */
+const leastRoom = 132;
 
 export interface CaretOption {
   id: string;
@@ -46,6 +48,7 @@ export function CaretList({
   editor,
   frame,
   from,
+  overFrame = false,
   children,
   ...list
 }: ListToPick & {
@@ -54,6 +57,8 @@ export function CaretList({
   frame: RefObject<HTMLDivElement | null>;
   /** Where in the text what the person types for it starts. */
   from: number;
+  /** It stands over all of the frame and is as wide, as on a phone, whose keyboard is under it. */
+  overFrame?: boolean;
   /** What stands under the options. */
   children?: ReactNode;
 }) {
@@ -66,27 +71,33 @@ export function CaretList({
     if (!frame.current || !box.current || !options.current) return;
     const around = frame.current.getBoundingClientRect();
     const page = seenOf(frame.current);
-    const line = editor.view.coordsAtPos(from);
-    const { width, height } = box.current.getBoundingClientRect();
+    const beside = overFrame ? around : editor.view.coordsAtPos(from);
+    const { offsetWidth: width, offsetHeight: height } = box.current;
     /** What the box has besides its options. */
     const rest = height - options.current.offsetHeight;
-    const below = page.bottom - line.bottom - 2 * apart - rest;
-    const above = line.top - page.top - 2 * apart - rest;
-    const over = below < Math.min(options.current.scrollHeight, tallest) && above > below;
+    const below = page.bottom - beside.bottom - 2 * apart - rest;
+    const above = beside.top - page.top - 2 * apart - rest;
+    const needed = Math.min(options.current.scrollHeight, tallest);
+    const over = overFrame
+      ? above >= Math.min(needed, leastRoom) || above > below
+      : below < needed && above > below;
     setPlace({
       box: {
-        left: Math.max(0, Math.min(line.left - around.left, around.width - width)),
+        ...(overFrame
+          ? { left: 0, right: 0, width: "auto" }
+          : { left: Math.max(0, Math.min(beside.left - around.left, around.width - width)) }),
         ...(over
-          ? { bottom: around.bottom - line.top + apart }
-          : { top: line.bottom - around.top + apart }),
+          ? { bottom: around.bottom - beside.top + apart }
+          : { top: beside.bottom - around.top + apart }),
       },
       options: { maxHeight: Math.min(over ? above : below, tallest) },
     });
-  }, [editor, frame, from, listed]);
+  }, [editor, frame, from, overFrame, listed]);
 
   return (
     <div
       ref={box}
+      data-slot="caret-list"
       style={place?.box}
       className="absolute z-30 w-72 max-w-full rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
       // Keeps the caret, and a phone's keyboard, where they are.

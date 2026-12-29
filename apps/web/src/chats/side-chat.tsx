@@ -79,7 +79,7 @@ export function SideChat({
           {session && (
             <span className="flex md:hidden">
               <MoreMenu
-                label="Chat actions"
+                of={session.title}
                 items={[findItem, copyLinkItem(router, chatLink(session))]}
               />
             </span>

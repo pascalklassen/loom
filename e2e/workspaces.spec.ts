@@ -94,7 +94,9 @@ test("setup output shows on the Workspace, and closing asks before discarding ch
   const worktree = join(userData, "worktrees", "closing", "write-draft-txt-unsaved");
   expect(existsSync(join(worktree, "draft.txt"))).toBe(true);
 
-  await window.getByRole("button", { name: "Workspace actions" }).click();
+  await topBar(window)
+    .getByRole("button", { name: /^More for/ })
+    .click();
   await window.getByRole("menuitem", { name: "Close…" }).click();
   const dialog = window.getByRole("dialog", { name: "Close without landing?" });
   await expect(dialog).toContainText("draft.txt");

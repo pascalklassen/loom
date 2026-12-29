@@ -1,0 +1,47 @@
+// What failed, and why, for the person: the one place that says it. A line beside what
+// failed is `couldnt`, a toast `sayFailed`; `whyFailed` alone stands where the place says
+// what was tried, as in a dialog or under a field.
+
+import { ORPCError } from "@orpc/client";
+import { toast, type ExternalToast } from "@loom/ui/components/sonner";
+import { isCutOff } from "./rpc/connection.ts";
+import { asSentence } from "./words.ts";
+
+/** What the calls' own library says where the server wrote nothing for the person. */
+const libraryWords = new Set([
+  "Input validation failed",
+  "Output validation failed",
+  "Internal server error",
+]);
+
+const isForeseen = ({ code, message }: ORPCError<string, unknown>): boolean =>
+  !libraryWords.has(message) && message !== new ORPCError(code).message;
+
+/**
+ * Why it failed, as a sentence. What the server wrote for the person stays as it is;
+ * `fetch` and the browser say no more than that they failed, each in its own words.
+ */
+export function whyFailed(error: unknown): string {
+  if (error instanceof ORPCError) {
+    return isForeseen(error) ? asSentence(error.message) : "Something went wrong in Loom.";
+  }
+  if (isCutOff(error)) return "Loom can't be reached.";
+  if (error instanceof DOMException) return "This browser couldn't do it.";
+  return asSentence((error as Error).message);
+}
+
+/** "Couldn't create the Project: Loom can't be reached." */
+export const couldnt = (attempt: string, error: unknown): string =>
+  `Couldn't ${attempt}: ${whyFailed(error)}`;
+
+/** Says it in a toast, with what became of the person's words `before` or `after` the reason. */
+export function sayFailed(
+  attempt: string,
+  error: unknown,
+  { before, after, ...options }: { before?: string; after?: string } & ExternalToast = {},
+): void {
+  toast.error(`Couldn't ${attempt}`, {
+    ...options,
+    description: [before, whyFailed(error), after].filter(Boolean).join(" "),
+  });
+}

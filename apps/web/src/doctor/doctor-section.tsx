@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { CodeSpans } from "../code/code-spans.tsx";
+import { couldnt, sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { Section } from "../settings/section.tsx";
 import { doctorLink } from "../shell/links.ts";
@@ -58,7 +59,7 @@ function DoctorChecks() {
       );
       if (check.status === "pass") toast.success(`${check.title}: fixed`);
     },
-    onError: () => toast.error("Couldn't make the fix"),
+    onError: (error) => sayFailed("make the fix", error),
   });
 
   return (
@@ -83,7 +84,7 @@ function DoctorChecks() {
       </div>
       {report.isError && (
         <p role="alert" className="text-row text-destructive">
-          Loom couldn't run the checks: {report.error.message}
+          {couldnt("run the checks", report.error)}
         </p>
       )}
       <ul

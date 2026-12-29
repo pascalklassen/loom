@@ -60,3 +60,14 @@ export function useAttachment(id: string, name: string): ShownAttachment {
   const state = data ?? "here";
   return { state, url: state === "here" ? server.url(id, name) : null, share: 0 };
 }
+
+/** Whether the server has it, for what opens or saves it. */
+export function useIsHere(id: string | null): boolean {
+  const server = use(AttachmentServerContext);
+  const isSending = useSending(({ files }) => id !== null && files[id] !== undefined);
+  const { data } = useQuery({
+    ...attachmentQuery(server, id ?? ""),
+    enabled: id !== null && !isSending,
+  });
+  return !isSending && (data ?? "here") === "here";
+}

@@ -18,7 +18,7 @@ import { titleOf, type Canvas, type Loaded } from "../../.storybook/page-story.t
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
 import { useSidebar } from "../shell/sidebar-store.ts";
-import { change, withRow } from "./database-query.ts";
+import { change, withProperty, withRow } from "./database-query.ts";
 import {
   databasePage,
   eachPicked,
@@ -401,6 +401,29 @@ export const PanelOfAChoice = meta.story({
         "A week",
       ]),
     );
+  },
+});
+
+/** Typed back to what the field showed it is no new name, though someone gave it one meanwhile. */
+export const TypedBackMeanwhile = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Size");
+    const field = panel.getByRole("textbox", { name: "Name of Small" });
+    await userEvent.click(field);
+    await userEvent.keyboard("{Backspace}");
+    change(loaded.queryClient as QueryClient, databasePage.id, (now) =>
+      withProperty(now, picked.size.id, (each) => ({
+        ...each,
+        options: optionsOf(each).map((option) =>
+          option.name === "Small" ? { ...option, name: "An hour" } : option,
+        ),
+      })),
+    );
+    await panel.findByRole("textbox", { name: "Name of An hour" });
+    await userEvent.keyboard("l{Enter}");
+    await expect(panel.getByRole("textbox", { name: "Name of An hour" })).toHaveValue("An hour");
+    await expect(optionNames(loaded, picked.size)[0]).toBe("An hour");
   },
 });
 

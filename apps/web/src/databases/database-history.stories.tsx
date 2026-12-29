@@ -559,6 +559,9 @@ export const ValuesThatDontFit = meta.story({
     await expect(question).toHaveTextContent(
       "2 of 9 values of Takes don't fit, such as “a morning” or “two hours”. Those will be empty.",
     );
+    await expect(question).toHaveTextContent(
+      "The Property as it is now goes to the Trash with all its values.",
+    );
     await expectInLine(version, question);
     await userEvent.click(within(question).getByRole("button", { name: "Cancel" }));
     await expect(button).toHaveFocus();

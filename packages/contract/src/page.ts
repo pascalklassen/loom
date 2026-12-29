@@ -197,6 +197,15 @@ export const pageTarget = z.union([
 ]);
 export type PageTarget = z.infer<typeof pageTarget>;
 
+/** A Page that was moved, where it is now. */
+export const movedPage = page.extend({
+  /** Of a row: the Properties it held something for that its new place hasn't, by name. It has the values again once it is back. */
+  left: z.array(z.string()),
+  /** The single changes that did it (`database.takeBack`). */
+  changes: z.array(z.int().positive()),
+});
+export type MovedPage = z.infer<typeof movedPage>;
+
 /** Why a Version was made, where who made it doesn't say enough. */
 export const versionReason = z.discriminatedUnion("type", [
   /** The person went back to the Version of `at`. */
@@ -299,10 +308,14 @@ export const pageContract = defineContract({
   endCopy: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId, client: pageClient }))
     .output(z.object({ taken: z.int().nonnegative() })),
-  /** Moves it, with everything inside it. Not into itself, nor into a closed Workspace. */
+  /**
+   * Moves it, with everything inside it. Not into itself, nor into a closed Workspace.
+   * Into another Database a row takes the values of each Property that has the same
+   * name and type there.
+   */
   move: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId, to: pageTarget }))
-    .output(page),
+    .output(movedPage),
   /** Puts it into the Trash, with everything inside it (`trash.restore` takes it out). */
   remove: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId }))

@@ -4,6 +4,7 @@ import {
   maxPropertyName,
   type DatabaseSetup,
   type Property,
+  type PropertyKind,
   type PropertyType,
   type View,
 } from "@loom/contract";
@@ -29,6 +30,17 @@ type Named = Pick<Property, "id" | "name" | "deleted">;
 /** Those of a Database that aren't in the Trash, in order. */
 export function propertiesOf({ properties }: Pick<DatabaseSetup, "properties">): Property[] {
   return properties.filter(({ deleted }) => !deleted).toSorted((a, b) => a.position - b.position);
+}
+
+/** What a Property is set up with, apart from its name and place. */
+export function kindOf({
+  id: _id,
+  position: _position,
+  name: _name,
+  deleted: _deleted,
+  ...kind
+}: Property): PropertyKind {
+  return kind;
 }
 
 /** Those a View shows, in its order. */
@@ -85,7 +97,7 @@ export function typeTrouble(type: PropertyType, properties: readonly Property[])
 }
 
 /** A Property that is to be made; without `options` it has those its type starts with. */
-export type NewProperty = Pick<Property, "name" | "type" | "options" | "linksTo" | "single">;
+export type NewProperty = Pick<Property, "name"> & PropertyKind;
 
 export const newProperty = (
   property: NewProperty,

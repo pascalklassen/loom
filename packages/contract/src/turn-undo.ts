@@ -17,8 +17,12 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("value"), property: z.string() }),
   /** A Property's name, by what it is called now. */
   z.object({ what: z.literal("name"), property: z.string() }),
-  /** A Property, which would have gone: someone filled it in, or renamed it. */
+  /** A Property, which would have gone or come back: someone filled it in or renamed it, or it is gone for good. */
   z.object({ what: z.literal("property"), property: z.string() }),
+  /** A Property's type, by the Property's name. */
+  z.object({ what: z.literal("type"), property: z.string() }),
+  /** How a Number looks, by the Property's name. */
+  z.object({ what: z.literal("look"), property: z.string() }),
   /** What a Pages Property may link to, by the Property's name. */
   z.object({ what: z.literal("limit"), property: z.string() }),
   /** One of the values a Property can have, by its name and the Property's: it is used, or was changed. */

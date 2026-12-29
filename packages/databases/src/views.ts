@@ -22,7 +22,7 @@ import {
 import { fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
 import { sameName } from "./names.ts";
-import { heldValue, optionOf, optionsOf, partNames } from "./options.ts";
+import { hasOptions, heldValue, optionOf, optionsOf, partNames } from "./options.ts";
 import { placedAmong } from "./order.ts";
 import { valueInWords } from "./values.ts";
 
@@ -213,7 +213,7 @@ const words = new Intl.Collator("en-GB", { numeric: true, sensitivity: "base" })
 /** What a row's value sorts by, null for an empty one. */
 function sortKey(property: Property): (held?: StoredValue | null) => string | number | null {
   if (property.type === "checkbox") return (held) => (held === true ? 0 : 1);
-  if (property.options) {
+  if (hasOptions(property.type)) {
     const at = new Map(optionsOf(property).map(({ id }, index) => [id, index]));
     return (held = null) => {
       const [first] = [heldValue(property, held)].flat();

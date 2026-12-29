@@ -233,6 +233,23 @@ test.each<[Parameters<typeof setupInWords>[0], string]>([
   [{ of: "option", field: "name", to: "Got", before: "Bought" }, "Renamed Bought to Got in Which"],
   [{ of: "option", field: "part", to: "done", before: "todo" }, "Moved Bought to Done in Which"],
   [{ of: "option", field: "position", to: 1, before: 2 }, "Put the values of Which in order"],
+  [
+    { of: "property", field: "type", to: { type: "number" }, before: { type: "text" } },
+    "Changed Which to Number",
+  ],
+  [{ of: "property", field: "deleted", to: true, before: false }, "Deleted Which"],
+  [{ of: "property", field: "deleted", to: false, before: true }, "Restored Which"],
+  [{ of: "property", field: "look", to: "euro", before: null }, "Changed how Which looks"],
+  [{ of: "property", field: "decimals", to: null, before: 2 }, "Changed how Which looks"],
+  [
+    {
+      of: "property",
+      field: "there",
+      to: { ...property("text"), name: "Which (Text)", deleted: true },
+      before: null,
+    },
+    "Kept the old values in the Trash, as Which (Text)",
+  ],
 ])("%o is told as %s", (edit, words) =>
   expect(setupInWords(edit, { property: "Which", option: "Bought", titleOf: () => "Tasks" })).toBe(
     words,

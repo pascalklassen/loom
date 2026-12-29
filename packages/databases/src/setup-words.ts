@@ -2,6 +2,7 @@
 
 import type { SetupEdit, StatusPart } from "@loom/contract";
 import { partNames } from "./options.ts";
+import { typeNames } from "./properties.ts";
 
 /** A change to a setup, as far as its words go by it. */
 export type SetupTold = SetupEdit extends infer Edit
@@ -53,9 +54,17 @@ export function setupInWords(
     case "property":
       switch (edit.field) {
         case "there":
+          if (edit.to?.deleted) return `Kept the old values in the Trash, as ${edit.to.name}`;
           return edit.to ? `Added ${edit.to.name}` : `Deleted ${edit.before?.name ?? property}`;
         case "name":
           return `Renamed ${edit.before} to ${edit.to}`;
+        case "type":
+          return `Changed ${property} to ${typeNames[edit.to.type]}`;
+        case "deleted":
+          return edit.to ? `Deleted ${property}` : `Restored ${property}`;
+        case "look":
+        case "decimals":
+          return `Changed how ${property} looks`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":

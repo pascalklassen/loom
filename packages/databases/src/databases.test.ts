@@ -86,6 +86,36 @@ describe("a day is shown", () => {
   });
 });
 
+type Shown = Pick<Property, "look" | "decimals">;
+test.each<[Shown, number, string, string, string]>([
+  [{}, 0.1, "0.1", "0.1", "0.1"],
+  [{ decimals: 0 }, 1234.5, "1,235", "1,234.5", "1234.5"],
+  [{ decimals: 2 }, 6.5, "6.50", "6.5", "6.5"],
+  [{ look: "percent" }, 0.07, "7%", "7%", "7%"],
+  [{ look: "percent" }, 0.12345, "12.345%", "12.345%", "12.345%"],
+  [{ look: "percent", decimals: 1 }, 0.12345, "12.3%", "12.345%", "12.345%"],
+  [{ look: "euro" }, 6.5, "€6.50", "€6.50", "6.5"],
+  [{ look: "euro" }, 0.125, "€0.125", "€0.125", "0.125"],
+  [{ look: "dollar", decimals: 0 }, -1200, "-US$1,200", "-US$1,200.00", "-1200"],
+  [{ look: "pound", decimals: 2 }, 9, "£9.00", "£9.00", "9"],
+])(
+  "a Number set to %j shows %d as %s, whole %s, and is changed from %s",
+  (set, value, ...words) => {
+    const number = { type: "number", ...set } as const;
+    const [shown, whole, edited] = words;
+    expect(valueInWords(number, value)).toBe(shown);
+    expect(valueInWords(number, value, { whole: true })).toBe(whole);
+    expect(valueToEdit(number, value)).toBe(edited);
+    // Each of them is read as the number again.
+    for (const each of [whole, edited]) expect(readValue(number, each, today)).toEqual({ value });
+  },
+);
+
+test("a Percent takes a plain number as one of a hundred", () => {
+  expect(readValue({ type: "number", look: "percent" }, "15", today)).toEqual({ value: 0.15 });
+  expect(readValue({ type: "number" }, "15", today)).toEqual({ value: 15 });
+});
+
 describe("a value is read as its Property's type", () => {
   test.each<[PropertyType, string, StoredValue | null]>([
     ["text", "  Le\nGuin ", "Le Guin"],
@@ -130,7 +160,7 @@ describe("a value is read as its Property's type", () => {
 test.each<[PropertyType, StoredValue, string, string]>([
   ["text", "Le Guin", "Le Guin", "Le Guin"],
   ["number", 1200.5, "1,200.5", "1200.5"],
-  ["number", 0.123456, "0.1235", "0.123456"],
+  ["number", 0.123456, "0.123456", "0.123456"],
   ["number", 1e21, "1,000,000,000,000,000,000,000", "1e+21"],
   ["checkbox", true, "Yes", "Yes"],
   ["date", "2026-12-29", "Tomorrow", "29 Dec 2026"],

@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { BackupStatus, LiveEvent, Workspace } from "@loom/contract";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { WebSocket } from "ws";
 import { runGit } from "../git/git-runner.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { rawRequest, spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
@@ -256,6 +257,28 @@ test("what is written until Loom stops for a restore is in the backup of the pre
   const [forth] = await restore(server, again, { name: newestIn(beside()) });
   // The last one may have been taken in without an answer.
   expect([accepted, accepted + 1]).toContain((await everything(forth)).texts[0]!.version);
+});
+
+test("Loom comes back from a restore while clients go on connecting", async () => {
+  const [server, client] = await start(day(12, 1));
+  await client.project.add({ name: "Notes" });
+  await client.backup.make();
+  const cookie = await signIn(server);
+  const { restoredAt } = await client.backup.restore({ name: newestIn(beside()) });
+  let trying = true;
+  undo.push(() => void (trying = false));
+  // As every open tab does, once it has lost the connection.
+  const knock = () => {
+    if (!trying) return;
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`, {
+      headers: { cookie, origin: server.origin },
+    });
+    socket.on("error", () => {});
+    setTimeout(knock, 1);
+  };
+  knock();
+  const [, now] = await back(server, (state) => state.restoredAt !== restoredAt);
+  expect(now).toMatchObject({ doing: null, restoreFailure: null });
 });
 
 test("no folder and no branch is touched, and Worktrees the backup doesn't know are listed once", async () => {

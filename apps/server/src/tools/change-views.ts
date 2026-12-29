@@ -4,6 +4,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import {
+  noValueColumn,
   titleColumn,
   type DatabaseSetup,
   type LoomToolInput,
@@ -16,7 +17,11 @@ import {
 import {
   asksForValue,
   asLine,
+  columnProperties,
+  columnsFrom,
   isSortable,
+  makesColumns,
+  newView,
   optionNamed,
   propertiesOf,
   testsFor,
@@ -58,7 +63,7 @@ export function changeView(told: Told, asked: AskedOfView, knows: DatabaseSetup)
     if (!name) throw new ToolRefusal("A new View needs a `name`.");
     if (asked.delete) throw new ToolRefusal("Say which `view` to delete.");
     refuseTaken();
-    const settings = settingsGiven(asked, setup());
+    const settings = settingsGiven(asked, setup(), newView({ name, shown: [] }, 0, ""));
     told.run(() => {
       const { id } = addViewTo(pages, databaseId, { ...settings, name });
       told.changed.add(id);
@@ -92,9 +97,9 @@ export function changeView(told: Told, asked: AskedOfView, knows: DatabaseSetup)
 }
 
 function settingsGiven(
-  { match, filters, sorts, shown, widths }: AskedOfView,
+  { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded }: AskedOfView,
   setup: DatabaseSetup,
-  view?: View,
+  view: View,
 ): ViewPatch {
   const properties = propertiesOf(setup);
   const idOf = (name: string) => propertyNamed(properties, name).id;
@@ -113,13 +118,44 @@ function settingsGiven(
     }
   }
   if (widths) {
-    const all: Record<string, number> = { ...view?.widths };
+    const all: Record<string, number> = { ...view.widths };
     for (const [name, width] of Object.entries(widths)) {
       const column = asLine(name).toLowerCase() === "title" ? titleColumn : idOf(name);
       if (width === null) delete all[column];
       else all[column] = width;
     }
     given.widths = all;
+  }
+  if (layout) given.layout = layout;
+  if ((layout ?? view.layout) !== "board") {
+    if (columns === undefined && folded === undefined) return given;
+    throw new ToolRefusal("`columnsFrom` and `folded` are for a View whose `layout` is “board”.");
+  }
+  if (columns !== undefined) {
+    const property = propertyNamed(properties, columns);
+    if (!makesColumns(property)) {
+      throw new ToolRefusal("A board's columns come from a Status or a Choice.");
+    }
+    given.by = property.id;
+  } else if (layout && !columnsFrom(setup, view).by) {
+    const [first] = columnProperties(setup);
+    if (!first) {
+      throw new ToolRefusal(
+        "A board needs a Status or a Choice for its columns. `add` one in the same call.",
+      );
+    }
+    given.by = first.id;
+  }
+  if (folded) {
+    const { by } = columnsFrom(setup, { by: given.by ?? view.by });
+    if (!by) throw new ToolRefusal("Say with `columnsFrom` where the columns come from.");
+    const ids = folded.map((name) => {
+      if (name === null) return noValueColumn;
+      const option = optionNamed(by, name);
+      if (!option) throw noSuchOption(by);
+      return option.id;
+    });
+    given.folded = [...new Set(ids)];
   }
   return given;
 }

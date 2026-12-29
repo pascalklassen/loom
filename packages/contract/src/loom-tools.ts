@@ -8,11 +8,13 @@ import {
   columnWidth,
   conditionTest,
   maxOptionName,
+  maxOptions,
   maxPropertyName,
   maxTextValue,
   maxViewName,
   propertyType,
   statusPart,
+  viewLayout,
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 
@@ -80,8 +82,25 @@ const viewName = z.string().max(maxViewName);
 const changedView = z.object({
   view: viewName
     .optional()
-    .describe("The View to change, by its name now. Leave it out for a new one, a table."),
+    .describe("The View to change, by its name now. Leave it out for a new one."),
   name: viewName.optional().describe("Its new name, or what a new one is called."),
+  layout: viewLayout
+    .optional()
+    .describe(
+      "“table”, which a new one is, or “board”: a column for each value of a Status or a Choice, with the rows as cards. Another value for a row, by edit, moves its card.",
+    ),
+  columnsFrom: propertyName
+    .optional()
+    .describe(
+      "Of a board: the Status or the Choice its columns come from. Without it that is the Status, or else the first Choice.",
+    ),
+  folded: z
+    .array(optionName.nullable())
+    .max(maxOptions + 1)
+    .optional()
+    .describe(
+      "Of a board: which columns are folded down to their name and count, by the names of the values, null for the rows without one. In place of all that are folded now; [] for none.",
+    ),
   before: viewName
     .nullable()
     .optional()

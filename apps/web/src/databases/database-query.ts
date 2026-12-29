@@ -8,6 +8,7 @@
 import {
   insideOf,
   pageTitle,
+  type BesidePage,
   type DatabaseDelta,
   type DatabaseSetup,
   type DatabaseSnapshot,
@@ -25,7 +26,7 @@ import { MutationObserver, useQuery, type QueryClient } from "@tanstack/react-qu
 import { useMemo } from "react";
 import { create } from "zustand";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { pagesQuery } from "../pages/pages-query.ts";
+import { pagesQuery, showMoved } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { whyFailed } from "../rpc/connection.ts";
 
@@ -177,13 +178,18 @@ export const change = (
     (known) => known && next(known),
   );
 
-/** Gives a row a value, or with null empties it. */
+/**
+ * Gives a row a value, or with null empties it. `to` puts it beside another row in the
+ * same act, as a card is that is dropped in another column of a board. False when that
+ * failed, which it says.
+ */
 export async function setValue(
   queryClient: QueryClient,
   row: Page,
   property: Property,
   value: StoredValue | null,
-): Promise<void> {
+  to?: BesidePage,
+): Promise<boolean> {
   const values = { [property.id]: value };
   const setting = new MutationObserver(
     queryClient,
@@ -191,13 +197,16 @@ export async function setValue(
   );
   // What was picked is picked again as fast as it is read here.
   const typed = value !== null && typedTypes.has(property.type);
-  await aheadOf(
+  const putBack = to && showMoved(queryClient, row.id, to);
+  const answer = await aheadOf(
     queryClient,
     { databaseId: row.parentId!, apply: (known) => withRow(known, row.id, values) },
-    () => setting.mutate({ rows: [{ page: row.id, values }] }),
+    () => setting.mutate({ rows: [{ page: row.id, values, ...(to ? { to } : {}) }] }),
     `change ${property.name} of “${pageTitle(row)}”`,
     typed ? `“${valueInWords(property, value)}” wasn't kept. ` : "",
   );
+  if (!answer) putBack?.();
+  return answer !== null;
 }
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 
@@ -216,6 +225,9 @@ export async function makeRow(
       known.rows.some(({ page }) => page === row.id) ? known : withRow(known, row.id, values),
     );
     addMade(queryClient, pagesQuery, row);
+    // The cache tells its readers a moment later, each by itself. What the row holds is
+    // read again now, or a card would first stand among those without a value.
+    useAhead.setState(({ changes }) => ({ changes: [...changes] }));
     return row;
   } catch (error) {
     toast.error("Couldn't make the row", { description: whyFailed(error) });

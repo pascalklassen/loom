@@ -71,12 +71,7 @@ function ChangedPageRow({
       icon={<PageIcon icon={icon} />}
       name={title}
       deleted={deleted}
-      beside={
-        <FolderPath
-          path={(!outcome && placeOf(changes)) || projectName || ""}
-          className="min-w-0 flex-1 text-xs"
-        />
-      }
+      beside={<WhereItIs place={outcome ? null : placeOf(changes)} projectName={projectName} />}
       end={became && <span className="shrink-0 text-xs text-muted-foreground">{became}</span>}
       fold={useFold(fold)}
     >
@@ -84,6 +79,25 @@ function ChangedPageRow({
         {undo && <UndoButton undo={undo} about={{ words: `in ${title}`, shown: false }} />}
       </PageChanges>
     </FoldRow>
+  );
+}
+
+const between = " › ";
+
+/**
+ * Where a Page is, as far as there is room. Across all Projects its Project stands
+ * whole before the way down to it, which is cut.
+ */
+function WhereItIs({ place, projectName }: { place: string | null; projectName: string | null }) {
+  const way = "min-w-0 flex-1 text-xs";
+  if (projectName === null) return <FolderPath path={place ?? ""} className={way} />;
+  // The place says which Project it was put in, wherever it went since.
+  const [project = "", ...inside] = (place ?? projectName).split(between);
+  return (
+    <>
+      <span className="max-w-1/2 shrink-0 truncate text-xs text-muted-foreground">{project}</span>
+      <FolderPath path={inside.length > 0 ? `› ${inside.join(between)}` : ""} className={way} />
+    </>
   );
 }
 

@@ -81,7 +81,7 @@ export const PagesOfTwoProjects = meta.story({
       ).toEqual([
         "⚓Landingloom-reimagined",
         "Visiting the quayloom-docs",
-        "Where to parkloom-docs › Visiting the quayNew",
+        "Where to parkloom-docs› Visiting the quayNew",
         "The old maploom-docsDeleted",
       ]),
     );
@@ -206,3 +206,10 @@ export const AskingOnAPhone = meta.story({
     await expect(await screen.findByRole("dialog", { name: "Open this address?" })).toBeVisible();
   },
 });
+    // Every row names its Project whole, however little room its place has.
+    const summary = within(canvas.getByRole("group", { name: "Changed in this turn" }));
+    const projects = summary.getAllByText(/^loom-(docs|reimagined)$/);
+    await expect(projects).toHaveLength(4);
+    for (const { scrollWidth, clientWidth } of projects) {
+      await expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    }

@@ -13,6 +13,7 @@ import {
   type RowValues,
 } from "@loom/contract";
 import {
+  layoutNames,
   columnOfNew,
   columnProperties,
   columnsFrom,
@@ -37,7 +38,6 @@ import { usePages } from "../pages/pages-query.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
-import { layoutNames } from "./layout-names.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NoColumns } from "./no-columns.tsx";
 import { OneColumn } from "./one-column.tsx";
@@ -150,6 +150,7 @@ export function ViewFrame({
     database,
     view,
     change,
+    row: rows[0]?.id,
     // A list has no place for it before a row has a value.
     onMade: ({ name }) => toast(`Every row has the Property “${name}” now.`),
   });

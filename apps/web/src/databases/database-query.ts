@@ -1,7 +1,8 @@
 // A Database, live from the server: how it is set up and what its rows hold, with
 // what this window just changed shown before the server has answered. Which Pages
 // are its rows, their titles and their order are in the list of Pages
-// (`rowsIn`). What the person changes about its Properties is in property-changes.ts,
+// (`rowsIn`). What its Formulas give is worked out here whenever it is looked at, and
+// never kept with what the server told. What the person changes about its Properties is in property-changes.ts,
 // about its Views in view-changes.ts.
 // Nothing here knows what day it is but by `useToday`.
 
@@ -12,7 +13,6 @@ import {
   type DatabaseDelta,
   type DatabaseSetup,
   type DatabaseSnapshot,
-  type LeftAlone,
   type Day,
   type Page,
   type Property,
@@ -20,15 +20,19 @@ import {
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
-import { valueInWords } from "@loom/databases";
+import { valueInWords, workedOut, type WorkedOut } from "@loom/databases";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { pagesQuery, showMoved } from "../pages/pages-query.ts";
+import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { whyFailed } from "../rpc/connection.ts";
+import { rowGoes } from "../trash/deleting.ts";
+import { rememberChanges, remember, takeBack } from "./ways-back.ts";
+
+export { did, takeBack } from "./ways-back.ts";
 
 export const databaseQuery = (databaseId: string) =>
   liveQueryOptions<DatabaseSnapshot, DatabaseDelta>({
@@ -71,24 +75,39 @@ interface Ahead {
 }
 const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
-export interface OpenDatabase {
-  setup: DatabaseSetup;
-  /** What a row holds, by Property. */
-  valuesOf: (rowId: string) => RowValues;
-}
+/** A Database with what each row holds, by Property, and what its Formulas give for it. */
+export type OpenDatabase = WorkedOut<DatabaseSetup>;
 
-/** A Database as this window shows it; undefined until it is known. */
+/** A Database as this window shows it; undefined until it is known, and what day it is. */
 export function useDatabase(databaseId: string): OpenDatabase | undefined {
   const { data } = useQuery(databaseQuery(databaseId));
   const { changes } = useAhead();
+  const today = useToday();
+  const known = useMemo(
+    () =>
+      data &&
+      changes
+        .filter((each) => each.databaseId === databaseId)
+        .reduce((so, { apply }) => apply(so), data),
+    [data, changes, databaseId],
+  );
+  // Only Formulas read what the other Pages are.
+  const reads = known?.setup.properties.some(({ type }) => type === "formula") ?? false;
+  const all = usePages();
+  const pages = reads ? all : undefined;
   return useMemo(() => {
-    if (!data) return undefined;
-    const { setup, rows } = changes
-      .filter((each) => each.databaseId === databaseId)
-      .reduce((known, { apply }) => apply(known), data);
-    const values = new Map(rows.map(({ page, values: held }) => [page, held]));
-    return { setup, valuesOf: (rowId) => values.get(rowId) ?? {} };
-  }, [data, changes, databaseId]);
+    if (!known || !today) return undefined;
+    const values = new Map(known.rows.map(({ page, values: held }) => [page, held]));
+    const own = pages?.find(({ id }) => id === databaseId);
+    return workedOut({
+      id: databaseId,
+      name: own ? pageTitle(own) : "",
+      setup: known.setup,
+      valuesOf: (rowId) => values.get(rowId) ?? {},
+      pages: () => pages ?? [],
+      today,
+    });
+  }, [known, pages, today, databaseId]);
 }
 
 /**
@@ -142,7 +161,8 @@ export const withProperty = (
 /**
  * Shows a change while its call is on the way. The server's own word of it may come
  * after the answer, so the change goes into what is known then; when the call fails
- * it is taken back, and the person is told.
+ * it is taken back, and the person is told. The way back from what its answer says it
+ * changed is remembered for Ctrl+Z.
  */
 export async function aheadOf<Answer>(
   queryClient: QueryClient,
@@ -155,9 +175,11 @@ export async function aheadOf<Answer>(
   useAhead.setState(({ changes }) => ({ changes: [...changes, ahead] }));
   const over = () =>
     useAhead.setState(({ changes }) => ({ changes: changes.filter((each) => each !== ahead) }));
+  const calling = call();
+  rememberChanges(queryClient, ahead.databaseId, calling);
   let answer: Answer;
   try {
-    answer = await call();
+    answer = await calling;
   } catch (error) {
     over();
     toast.error(`Couldn't ${attempt}`, { description: `${lost}${whyFailed(error)}` });
@@ -218,8 +240,17 @@ export async function makeRow(
   values: RowValues,
 ): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
+  const call = making.mutate({ ...insideOf(database), title, values });
+  remember(
+    queryClient,
+    database.id,
+    call.then(
+      (row) => rowGoes(queryClient, row),
+      () => null,
+    ),
+  );
   try {
-    const row = await making.mutate({ ...insideOf(database), title, values });
+    const row = await call;
     // The server's own word of what it holds may have come first.
     change(queryClient, database.id, (known) =>
       known.rows.some(({ page }) => page === row.id) ? known : withRow(known, row.id, values),
@@ -258,43 +289,8 @@ async function takeBackMaking(
 ): Promise<void> {
   const back = await takeBack(queryClient, changes);
   if (back === null) return;
-  if (back.length === 0) showAs(queryClient, pageId, false);
+  if (back) showAs(queryClient, pageId, false);
   else toast("It stays a Database", { description: "It has Properties by now." });
-}
-
-/**
- * Takes back what an act changed, for the "Undo" of its line. Answers with what of it
- * stays, as it was changed again since; null when it failed, which it says.
- */
-export async function takeBack(
-  queryClient: QueryClient,
-  changes: number[],
-): Promise<LeftAlone[] | null> {
-  const taking = new MutationObserver(queryClient, orpc.database.takeBack.mutationOptions(atOnce));
-  try {
-    const { left } = await taking.mutate({ changes });
-    return left.flatMap((each) => each.left);
-  } catch (error) {
-    toast.error("Couldn't undo it", { description: whyFailed(error) });
-    return null;
-  }
-}
-
-/** Says what an act did, with its Undo. */
-export function did(queryClient: QueryClient, words: string, changes: number[]): void {
-  const undo = async () => {
-    const left = (await takeBack(queryClient, changes)) ?? [];
-    const renamed = left.find((each) => each.what === "renamed");
-    if (renamed) {
-      toast(`${renamed.name} is back as ${renamed.now}`, {
-        description: "Another one has its name by now.",
-      });
-    }
-    if (left.some((each) => each.what !== "renamed")) {
-      toast("Not all of it is undone", { description: "Some of it was changed again since." });
-    }
-  };
-  toast(words, { action: { label: "Undo", onClick: () => void undo() } });
 }
 
 const showAs = (queryClient: QueryClient, pageId: string, database: boolean) =>

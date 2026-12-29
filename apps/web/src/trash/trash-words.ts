@@ -37,6 +37,7 @@ export function projectHolds(projectId: string, pages: number, known: Known): st
 
 /** What went into the Trash along with an entry; empty when nothing did. */
 export function wentAlong(entry: TrashEntry, known: Known): string {
+  if (entry.kind === "property") return entry.values > 0 ? counted(entry.values, "value") : "";
   return entry.kind === "page"
     ? onlyRows(entry.pages) && entry.pages.length > 1
       ? counted(entry.pages.length - 1, "row")
@@ -60,8 +61,16 @@ export function pagesInIt({ pages }: TrashEntry): string {
 const onlyRows = ([first, ...inside]: readonly Page[]) =>
   Boolean(first?.database) && inside.every(({ parentId }) => parentId === first!.id);
 
-export const entryTitle = (entry: TrashEntry): string =>
-  entry.kind === "page" ? pageTitle(entry.pages[0]!) : entry.project.name;
+export function entryTitle(entry: TrashEntry): string {
+  if (entry.kind === "page") return pageTitle(entry.pages[0]!);
+  return entry.kind === "project" ? entry.project.name : entry.property.name;
+}
+
+/** What a Property's Database is called; it may be in the Trash as well. */
+export function databaseTitle(databaseId: string, { pages }: Pick<Known, "pages">): string {
+  const database = pages.find(({ id }) => id === databaseId);
+  return database ? pageTitle(database) : "a Database";
+}
 
 /** "you", "Claude in “Plan the beds”", "Loom". */
 export function authorWords(by: PageAuthor, sessions: readonly Session[]): string {
@@ -71,8 +80,18 @@ export function authorWords(by: PageAuthor, sessions: readonly Session[]): strin
   return chat ? `Claude in “${chat.title}”` : "Claude";
 }
 
-/** "“Beds” is back in Garden, and so is the Project “Garden”." */
-export function backWords({ page, project }: Restored, known: Known): string {
+/** "“Beds” is back in Garden, and so is the Project “Garden”.", "“Length” is back in Boats." */
+export function backWords({ page, project, property }: Restored, known: Known): string {
+  if (property) {
+    const also = [
+      ...(page ? [`“${pageTitle(page)}”`] : []),
+      ...(project ? [`the Project “${project.name}”`] : []),
+    ];
+    const back = `“${property.name}” is back in ${databaseTitle(property.databaseId, known)}`;
+    return also.length > 0
+      ? `${back}, and so ${also.length > 1 ? "are" : "is"} ${listed.format(also)}.`
+      : `${back}.`;
+  }
   if (!page) return `The Project “${project?.name}” is back.`;
   const within = thingOf(step.page(page.id), known)?.within ?? [];
   const place = within.length > 0 ? ` in ${within.join(" › ")}` : "";
@@ -105,6 +124,10 @@ export function forGoodWords(entry: TrashEntry, trash: readonly TrashEntry[], kn
       ...rowsLeft(entry, trash),
       inBackups,
     ].join(" ");
+  }
+  if (entry.kind === "property") {
+    const values = wentAlong(entry, known);
+    return `${values ? `This also deletes its ${values}.` : "None of the rows has a value for it."} ${inBackups}`;
   }
   // Those deleted before it have an entry of their own, and go with it all the same.
   const pages = trash.flatMap((each) => each.pages).filter((page) => page.projectId === entry.id);

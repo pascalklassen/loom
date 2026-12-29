@@ -32,6 +32,16 @@ export function reasonInWords({ reason }: PageVersion, now: number): string | un
   return reason?.type === "did" ? reason.what : undefined;
 }
 
+/** How many lines of what it did a list has room for. */
+const didAtMost = 3;
+
+/** What it changed in how a Database is set up, the first of it when that is a lot. */
+export function didInWords({ did = [] }: PageVersion): string[] {
+  if (did.length <= didAtMost) return did;
+  const more = did.length - didAtMost + 1;
+  return [...did.slice(0, didAtMost - 1), `and ${more} more changes`];
+}
+
 /** The chat it was made in, or whose changes it undid, if that is still there. */
 export function chatOf(
   { by, reason }: PageVersion,

@@ -55,6 +55,13 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   /** The Views that go again or stay whole, so nothing in them is taken back by itself. */
   const wholeViews = new Set<string>();
   const values = [...valuesIn(changes)];
+  /** Whether anyone else set up one of these things, or one of a Property's options. */
+  const othersSetUp = (id: string) =>
+    values.some(([, all]) => {
+      const { back } = all[0]!;
+      if (back.type !== "setup") return false;
+      return (back.id === id || (back.of === "option" && back.in === id)) && othersChanged(all);
+    });
   const isList = ([key]: (typeof values)[number]) => key.endsWith(":shown");
   for (const [, all] of values.filter((each) => !isList(each))) {
     const back = valueBack(all);
@@ -66,25 +73,37 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
       if (back.type === "setup" && back.of === "property" && takesAway(back)) goes.add(back.id);
     }
   }
+  did.edits = withoutThoseOfLaterTypes(changes, did.edits);
+  const stays = new Set<string>();
+  // What a Property was before another type is in its copy, so that stays while the type does.
+  for (const edit of did.edits) {
+    if (edit.type !== "setup" || edit.field !== "there" || !("copies" in edit)) continue;
+    const typeStays = values.some(
+      ([key, all]) => key === `property:${edit.copies}:type` && valueBack(all) === "left",
+    );
+    if (!takesAway(edit) || !typeStays) continue;
+    did.edits = did.edits.filter((each) => each !== edit);
+    goes.delete(edit.id);
+    stays.add(edit.id);
+  }
+  // What was set up in one that goes needs no way back.
+  did.edits = did.edits.filter(
+    (edit) =>
+      edit.type !== "setup" ||
+      edit.of !== "property" ||
+      !goes.has(edit.id) ||
+      edit.field === "there" ||
+      edit.field === "name",
+  );
   // The same for one of a Property's options, but for those that go with their Property.
   for (const edit of did.edits) {
     if (edit.type !== "setup" || edit.of !== "option" || !takesAway(edit)) continue;
-    const changedToo = changes.some(
-      (each) => !each.ours && each.edit.type === "setup" && each.edit.id === edit.id,
-    );
-    if (!changedToo && !about.othersFilledIn(edit.in, edit.id)) continue;
+    if (!othersSetUp(edit.id) && !about.othersFilledIn(edit.in, edit.id)) continue;
     did.edits = did.edits.filter((each) => !(each.type === "setup" && each.id === edit.id));
     did.left.push(leftOf(edit, about));
   }
-  const stays = new Set<string>();
   for (const id of goes) {
-    const setUpToo = changes.some(
-      ({ edit, ours }) =>
-        !ours &&
-        edit.type === "setup" &&
-        (edit.id === id || (edit.of === "option" && edit.in === id)),
-    );
-    if (!setUpToo && !about.othersFilledIn(id)) continue;
+    if (!othersSetUp(id) && !about.othersFilledIn(id)) continue;
     did.edits = did.edits.filter((edit) => !(edit.type === "setup" && edit.id === id));
     did.left = did.left.filter(
       (each) => each.what !== "name" || each.property !== about.nameOf(id),
@@ -105,9 +124,7 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   // A View goes whole, unless anyone else changed it: then all of it stays as it is.
   for (const edit of did.edits) {
     if (edit.type !== "setup" || edit.of !== "view" || !takesAway(edit)) continue;
-    const isChanged = changes.some(
-      (each) => !each.ours && each.edit.type === "setup" && each.edit.id === edit.id,
-    );
+    const isChanged = othersSetUp(edit.id);
     did.edits = did.edits.filter(
       (each) => !(each.type === "setup" && each.id === edit.id) || (each === edit && !isChanged),
     );
@@ -135,6 +152,28 @@ export function pageTakenBack({ text, changes }: PageSince, about: AboutPage): P
   return did;
 }
 
+/**
+ * Those without what the turns set up in a Property after they gave it another type: its
+ * old type brings back all that belonged to that.
+ */
+function withoutThoseOfLaterTypes(changes: PageSince["changes"], edits: readonly Edit[]): Edit[] {
+  const firstOf = (key: string) =>
+    changes.findIndex(({ edit, ours }) => ours && partOf(edit) === key);
+  const types = new Map(
+    edits.flatMap((edit) =>
+      edit.type === "setup" && edit.field === "type" ? [[edit.id, firstOf(keyOf(edit))]] : [],
+    ),
+  );
+  return edits.filter((edit) => {
+    if (edit.type !== "setup" || (edit.of !== "property" && edit.of !== "option")) return true;
+    if (edit.of === "property" && !ofItsType.has(edit.field)) return true;
+    const typed = types.get(edit.of === "option" ? edit.in : edit.id);
+    return typed === undefined || firstOf(keyOf(edit)) < typed;
+  });
+}
+const ofItsType: ReadonlySet<string> = new Set(["linksTo", "single", "look", "decimals"]);
+const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
+
 /** Each thing once, whatever of it stays. */
 export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
   ...new Map(left.map((each) => [JSON.stringify(each), each])).values(),
@@ -154,14 +193,17 @@ export function othersWrote({ text, changes }: PageSince): boolean {
     before = after;
   }
   return [...valuesIn(changes)].some(([key, all]) => {
-    if (key === "place") return false;
-    return all.some((value, at) => {
-      if (value.ours || all[at - 1]?.ours === false) return false;
-      const until = all.findIndex(({ ours }, index) => index > at && ours);
-      return all.at(until === -1 ? -1 : until - 1)!.is !== value.was;
-    });
+    return key !== "place" && othersChanged(all);
   });
 }
+
+/** Whether anyone else gave it another value, and didn't take that back again. */
+const othersChanged = (all: readonly ValueChange[]): boolean =>
+  all.some((value, at) => {
+    if (value.ours || all[at - 1]?.ours === false) return false;
+    const until = all.findIndex(({ ours }, index) => index > at && ours);
+    return all.at(until === -1 ? -1 : until - 1)!.is !== value.was;
+  });
 
 function runsOf(text: Node, changes: PageSince["changes"]): WrittenRun[] {
   const runs: WrittenRun[] = [];
@@ -203,7 +245,7 @@ export function partOf(edit: PageEdit): string {
     case "value":
       return `value:${edit.property}`;
     case "setup":
-      return `${edit.of}:${edit.id}:${edit.field}`;
+      return keyOf(edit);
   }
 }
 
@@ -284,9 +326,14 @@ export function leftOf(
 
 const leftOfProperty = {
   there: "property",
+  deleted: "property",
   name: "name",
+  type: "type",
+  look: "look",
+  decimals: "look",
   linksTo: "limit",
   single: "limit",
+  formula: "formula",
 } as const;
 
 function valuesIn(changes: PageSince["changes"]): Map<string, ValueChange[]> {

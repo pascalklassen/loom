@@ -134,7 +134,7 @@ test("going back adds a Version, and what was typed meanwhile is the one before"
   theirs.putCaret(theirs.text.length + 1);
   await type(there, theirs, page, " and milk");
   const answer = await here.client.page.restore({ pageId: page.id, versionId: old.id });
-  expect(answer).toEqual({ restored: true });
+  expect(answer).toMatchObject({ restored: true, asks: [], left: [] });
 
   // Every open window has it, without being taken anew.
   await vi.waitFor(() => {
@@ -160,6 +160,9 @@ test("going back to what the Page says already changes nothing", async () => {
   const [now] = await here.client.page.versions({ pageId: page.id });
   expect(await here.client.page.restore({ pageId: page.id, versionId: now!.id })).toEqual({
     restored: false,
+    asks: [],
+    left: [],
+    changes: [],
   });
   expect(await here.client.page.versions({ pageId: page.id })).toHaveLength(1);
 });
@@ -178,7 +181,7 @@ test("a Version has the Page's icon too, and going back brings it back or takes 
   ).toMatchObject({ content: { icon: "🥖" }, before: { icon: null } });
 
   const iconAfter = async (versionId: number) => {
-    expect(await here.client.page.restore({ pageId: page.id, versionId })).toEqual({
+    expect(await here.client.page.restore({ pageId: page.id, versionId })).toMatchObject({
       restored: true,
     });
     const [newest] = await here.client.page.versions({ pageId: page.id });

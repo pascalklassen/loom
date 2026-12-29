@@ -32,6 +32,7 @@ import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { LinkedFiles } from "./files/linked-files.ts";
 import type { Layouts } from "./layouts/layouts.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
+import type { Restoring } from "./pages/restoring.ts";
 import type { Projects } from "./projects/projects.ts";
 import type { Search } from "./search/search.ts";
 import type { MessageAttachments } from "./sessions/message-attachments.ts";
@@ -70,6 +71,7 @@ export interface RouterDeps {
   sources: CreateFromSearch;
   layouts: Layouts;
   pages: Pages;
+  restoring: Restoring;
   databases: Databases;
   search: Search;
   trash: Trash;
@@ -156,6 +158,7 @@ export function createRouter({
   sources,
   layouts,
   pages,
+  restoring,
   databases,
   search,
   trash,
@@ -351,7 +354,7 @@ export function createRouter({
         pages.version(input.pageId, input.versionId),
       ),
       restore: base.page.restore.handler(({ input, context }) =>
-        pages.restore(input.pageId, input.versionId, personOf(context)),
+        restoring.restore(input, personOf(context)),
       ),
     },
     database: {
@@ -366,6 +369,12 @@ export function createRouter({
       ),
       changeProperty: base.database.changeProperty.handler(({ input, context }) =>
         databases.changeProperty(input, personOf(context)),
+      ),
+      changeType: base.database.changeType.handler(({ input, context }) =>
+        databases.changeType(input, personOf(context)),
+      ),
+      removeProperty: base.database.removeProperty.handler(({ input, context }) =>
+        databases.removeProperty(input, personOf(context)),
       ),
       addOption: base.database.addOption.handler(({ input, context }) =>
         databases.addOption(input, personOf(context)),

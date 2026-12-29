@@ -2,15 +2,19 @@
 // build's as the server starts, once, with its history. And the Versions of a
 // Session's turn and of Loom itself, which nothing makes over the wire yet.
 
+import { randomUUID } from "node:crypto";
+import { deflateRawSync } from "node:zlib";
+import { newSetup } from "@loom/databases";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { PageContent } from "@loom/contract";
-import { readPage, type PageDoc, type PageMigration } from "@loom/pages";
+import { emptyPage, readPage, type PageDoc, type PageMigration } from "@loom/pages";
 import { Step } from "@tiptap/pm/transform";
 import { openStores, type Stores } from "../db/stores.ts";
 import { Projects } from "../projects/projects.ts";
+import { Restoring } from "./restoring.ts";
 import { Pages } from "./pages.ts";
 
 let dataDir: string;
@@ -188,7 +192,10 @@ test("a new format carries the history along: every Version and every single cha
   );
 
   // Going back to one from two formats ago.
-  turned.restore(pageId, second!.id, here);
+  new Restoring({ db: stores.db, pages: turned, today: () => "2026-10-01" }).restore(
+    { pageId, versionId: second!.id },
+    here,
+  );
   expect(textOf(await kept(turned, pageId))).toBe("Beds: Peas/Two Beans/Top");
 });
 
@@ -227,4 +234,68 @@ test("a Session's turn is one Version, and each thing Loom does is one, with its
     ["loom", "Moved to Doing", "Doing: TwoOne"],
     ["person", null, "Doing: ThreeTwoOne"],
   ]);
+});
+
+test("a Database's Version from before Views had all their settings opens, and goes back", async () => {
+  const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
+  const pages = startedWith([]);
+  const place = { projectId, workspaceId: null, parentId: null };
+  const setup = newSetup([{ name: "Price", type: "number" }], randomUUID);
+  const { id: pageId } = pages.create({ ...place, setup }, here);
+  const [view] = setup.views;
+  now += 60 * minute;
+  pages.together(here, (together) => {
+    const sorts = [{ property: setup.properties[0]!.id, down: true }];
+    const { id } = view!;
+    together.setUp(pageId, { type: "setup", of: "view", id, field: "sorts", to: sorts });
+  });
+  const [, old] = pages.versions(pageId);
+  // As the build that made Databases kept it.
+  const { name, position, shown } = view!;
+  const early = {
+    title: "",
+    doc: emptyPage(),
+    setup: { ...setup, views: [{ id: view!.id, name, position, shown, layout: "table" }] },
+  };
+  stores.db.write((tx) =>
+    tx.run(
+      "UPDATE page_versions SET content = ? WHERE id = ?",
+      deflateRawSync(JSON.stringify(early)),
+      old!.id,
+    ),
+  );
+  expect(pages.version(pageId, old!.id).content.setup).toEqual(setup);
+  expect(pages.versions(pageId).map(({ did }) => did)).toEqual([
+    ["Changed the sorting of “Table”"],
+    [],
+  ]);
+  new Restoring({ db: stores.db, pages, today: () => "2026-10-01" }).restore(
+    { pageId, versionId: old!.id },
+    here,
+  );
+  const [restored] = pages.versions(pageId);
+  expect(pages.version(pageId, restored!.id).content.setup).toEqual(setup);
+});
+
+test("a row's value that Loom changes is in a Version of Loom's, with its reason", async () => {
+  const { id: projectId } = await new Projects(stores.db).add({ name: "Garden" });
+  const pages = startedWith([]);
+  const setup = newSetup([{ name: "State", type: "status" }], randomUUID);
+  const place = { projectId, workspaceId: null, parentId: null };
+  const database = pages.create({ ...place, setup }, here);
+  const row = pages.create({ ...place, parentId: database.id }, here);
+  const [state] = setup.properties;
+  const [todo, doing] = state!.options!;
+  const what = "Moved to In progress";
+  pages.together({ by: { kind: "loom" }, client: null, reason: { type: "did", what } }, (all) =>
+    all.setValue(row.id, state!.id, doing!.id),
+  );
+  const [version] = pages.versions(row.id);
+  expect(version).toMatchObject({ by: { kind: "loom" }, reason: { type: "did", what } });
+  expect(pages.version(row.id, version!.id)).toMatchObject({
+    content: { values: { [state!.id]: doing!.id } },
+    before: { values: { [state!.id]: todo!.id } },
+    properties: [{ name: "State" }],
+    propertiesBefore: [{ name: "State" }],
+  });
 });

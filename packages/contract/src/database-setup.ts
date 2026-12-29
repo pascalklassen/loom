@@ -19,6 +19,7 @@ export const propertyTypes = [
   "tags",
   "status",
   "pages",
+  "formula",
 ] as const;
 export const propertyType = z.enum(propertyTypes);
 export type PropertyType = z.infer<typeof propertyType>;
@@ -33,6 +34,8 @@ export const maxInValue = 1000;
  * of one of their options, of Tags a list of those, and of Pages a list of the ids of
  * Pages, some of which may be in the Trash or gone for good. An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
+ * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
+ * never a value that is kept or sent.
  */
 export const storedValue = z.union([
   z.number(),
@@ -78,25 +81,58 @@ export const option = z.object({
 });
 export type Option = z.infer<typeof option>;
 
+/** How a Number is shown; one without a look is a plain number. */
+export const numberLooks = ["percent", "euro", "dollar", "pound"] as const;
+export const numberLook = z.enum(numberLooks);
+export type NumberLook = z.infer<typeof numberLook>;
+/** The most decimals a Number can be set to show. */
+export const mostDecimals = 4;
+const decimals = z.int().min(0).max(mostDecimals);
+
+/**
+ * A Formula's line as it is kept: with the ids of what it names, which are longer than
+ * any name. How long a line may be as the person reads it says `@loom/formula`.
+ */
+export const formulaLine = z.string().max(250_000);
+
 export const property = z.object({
   id: propertyId,
   /** A lower one comes first, on a row's page and in lists of Properties. */
   position: z.number(),
   name: z.string(),
   type: propertyType,
-  /**
-   * In the Trash: shown nowhere, but Views and Formulas may still name it.
-   * Nothing puts one there yet (#89).
-   */
+  /** In the Trash: shown nowhere, but Views and Formulas may still name it. */
   deleted: z.boolean(),
-  /** Of a Choice, Tags or a Status, and only there: its values, deleted ones among them. */
+  /**
+   * Of a Choice, Tags or a Status: its values, deleted ones among them. One that
+   * became another type keeps those it had, all deleted, so that old Versions and
+   * whoever compares with one of them can still name it.
+   */
   options: z.array(option).optional(),
   /** Of Pages: the one Database whose rows it may link to; any Page without it. */
   linksTo: z.uuid().optional(),
   /** Of Pages: whether a row links to one Page at most. */
   single: z.boolean().optional(),
+  /** Of a Number, or a Formula that gives one: what it stands for. */
+  look: numberLook.optional(),
+  /** The same: how many decimals it shows; without it all that there are. */
+  decimals: decimals.optional(),
+  /** Of a Formula, and each has one. */
+  formula: formulaLine.optional(),
 });
 export type Property = z.infer<typeof property>;
+
+/** A Property's type, with all that it is set up with: what changes when it becomes another one. */
+export const propertyKind = property.pick({
+  type: true,
+  options: true,
+  linksTo: true,
+  single: true,
+  look: true,
+  decimals: true,
+  formula: true,
+});
+export type PropertyKind = z.infer<typeof propertyKind>;
 
 export const maxViewName = 100;
 
@@ -220,8 +256,18 @@ const viewSetting = <Field extends keyof ViewSettings>(field: Field) =>
 export const setupEdit = z.discriminatedUnion("of", [
   setting("database", "there", databaseSetup.nullable()),
   z.discriminatedUnion("field", [
-    setting("property", "there", property.nullable()),
+    setting("property", "there", property.nullable()).extend({
+      /** What it starts with: what the rows hold for this other one as it is made. */
+      copies: propertyId.optional(),
+    }),
     setting("property", "name", z.string()),
+    /** What its rows hold follows, each with a change of its own. */
+    setting("property", "type", propertyKind),
+    /** Whether it is in the Trash. */
+    setting("property", "deleted", z.boolean()),
+    setting("property", "look", numberLook.nullable()),
+    setting("property", "decimals", decimals.nullable()),
+    setting("property", "formula", formulaLine),
     setting("property", "linksTo", z.uuid().nullable()),
     setting("property", "single", z.boolean()),
   ]),

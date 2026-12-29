@@ -9,7 +9,7 @@ import {
   type Property,
   type View,
 } from "@loom/contract";
-import { isSortable, sortWays } from "@loom/databases";
+import { isSortable, shownType, sortWays } from "@loom/databases";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   use,
   useRef,
@@ -36,6 +37,7 @@ import {
 } from "../shell/tree-menu.tsx";
 import { inView } from "./at-view.ts";
 import { OnlyToRead } from "./only-to-read.ts";
+import { removeProperty } from "./property-changes.ts";
 import { nameOf } from "./property-panel.tsx";
 import { TypeSign } from "./property-types.tsx";
 import type { DragOrder } from "./use-drag-order.tsx";
@@ -129,6 +131,7 @@ export function TitleName({ resize, ...handle }: ViewHandle & { resize: Resize }
 }
 
 export function ColumnName({
+  databaseId,
   property,
   ids,
   order,
@@ -140,6 +143,7 @@ export function ColumnName({
   view,
   change,
 }: ViewHandle & {
+  databaseId: string;
   property: Property;
   /** Of the columns that show, in their order. */
   ids: readonly string[];
@@ -152,6 +156,7 @@ export function ColumnName({
   focusAfter: (find: () => HTMLElement | null | undefined) => void;
   resize: Resize;
 }) {
+  const queryClient = useQueryClient();
   const { id, name, type } = property;
   const button = () => inView(`[data-property-name="${id}"]`);
   const step = (by: 1 | -1) => {
@@ -159,6 +164,12 @@ export function ColumnName({
     if (before === undefined) return;
     focusAfter(button);
     place(id, before);
+  };
+  /** Once it is gone. */
+  const focusBeside = () => {
+    const at = ids.indexOf(id);
+    const beside = ids[at + 1] ?? ids[at - 1];
+    focusAfter(() => inView(beside ? `[data-property-name="${beside}"]` : "[data-add-property]"));
   };
   const sort = view.sorts.find((each) => each.property === id);
   const items: (TreeMenuItem | MenuOfChoices)[] = [
@@ -188,12 +199,16 @@ export function ColumnName({
     {
       label: "Hide in this View",
       run: () => {
-        const at = ids.indexOf(id);
-        const beside = ids[at + 1] ?? ids[at - 1];
-        focusAfter(() =>
-          inView(beside ? `[data-property-name="${beside}"]` : "[data-add-property]"),
-        );
+        focusBeside();
         change({ shown: view.shown.filter((each) => each !== id) });
+      },
+    },
+    {
+      label: "Delete",
+      separated: true,
+      run: () => {
+        focusBeside();
+        void removeProperty(queryClient, databaseId, property);
       },
     },
   ];
@@ -213,7 +228,7 @@ export function ColumnName({
           event.preventDefault();
           step(by);
         }}
-        className={cn(nameClass, type === "number" && "justify-end")}
+        className={cn(nameClass, shownType(property) === "number" && "justify-end")}
         menu={<TreeDropdownItems align="start" items={items} />}
       >
         <TypeSign type={type} />

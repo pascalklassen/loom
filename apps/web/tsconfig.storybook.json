@@ -18,6 +18,7 @@
     ".storybook/app-at.ts",
     ".storybook/clock.ts",
     ".storybook/database-story.ts",
+    ".storybook/database-answers.ts",
     ".storybook/follow-links.ts",
     ".storybook/keyboard-shortcuts.tsx",
     ".storybook/message-box.ts",
@@ -40,6 +41,7 @@
     { "path": "./tsconfig.json" },
     { "path": "../../packages/contract" },
     { "path": "../../packages/databases" },
+    { "path": "../../packages/formula" },
     { "path": "../../packages/pages" },
     { "path": "../../packages/ui" }
   ]

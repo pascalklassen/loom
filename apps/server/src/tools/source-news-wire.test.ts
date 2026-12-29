@@ -339,6 +339,43 @@ test("a row's values are news as well, and links go by the titles the chat may k
   expect(`${lines?.join()} ${around}`).not.toContain("oak");
 });
 
+test("news is also what a Formula gives now, and what another type left of a value", async () => {
+  const place = { projectId: garden, workspaceId: null, parentId: null };
+  const jobs = await loom.client.page.create({ ...place, title: "Jobs", database: true });
+  const databaseId = jobs.id;
+  const add = async (
+    name: string,
+    more: { type: "text" | "number" | "formula"; formula?: string },
+  ) => (await loom.client.database.addProperty({ databaseId, name, ...more })).property.id;
+  const hours = await add("Hours", { type: "number" });
+  await add("Twice", { type: "formula", formula: `{property:${hours}}*2` });
+  const who = await add("Who", { type: "text" });
+  const job = await writtenPage(loom, { ...place, parentId: databaseId }, "Hedge", ["Cut it"]);
+  const set = (values: Record<string, string | number>) =>
+    loom.client.database.setValues({ rows: [{ page: job.id, values }] });
+  await set({ [hours]: 3, [who]: "Kim" });
+  const chat = await chatThatRead(job);
+  await set({ [hours]: 4 });
+  await loom.client.database.changeType({
+    databaseId,
+    propertyId: who,
+    type: "number",
+    emptying: 1,
+  });
+  await lineComes(chat);
+  expect((await brought(chat)).lines).toEqual([
+    "  # Hedge",
+    "- - Hours (Number): 3",
+    "- - Twice (Formula): 6",
+    "- - Who (Number): Kim",
+    "+ - Hours (Number): 4",
+    "+ - Twice (Formula): 8",
+    "+ - Who (Number): (empty)",
+    "  Cut it",
+  ]);
+  expect(await brought(chat)).toMatchObject(nothing);
+});
+
 test("links to a chat and a file go by their words, and one to a chat that is gone from the Page by none", async () => {
   const { id } = await AgentChat.start(loom, garden);
   const toChat = { kind: "chat", id } as const;

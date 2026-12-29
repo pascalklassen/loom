@@ -62,6 +62,13 @@ import { saveSettingsKey } from "../src/settings/save-settings.ts";
 import { ownThemesQuery } from "../src/settings/own-themes.ts";
 import { settingsQuery } from "../src/settings/settings-query.ts";
 import { trashQuery } from "../src/trash/trash-query.ts";
+import {
+  answered,
+  changeType,
+  removeProperty,
+  restoreProperty,
+  takeBack,
+} from "./database-answers.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
@@ -212,14 +219,17 @@ const answers = new Map<string, Answer>(
           return { changes: [1] };
         },
       ],
-      [orpc.database.takeBack.mutationKey(), () => ({ changes: [2], left: [] })],
+      [orpc.database.takeBack.mutationKey(), takeBack],
+      [orpc.database.changeType.mutationKey(), changeType],
+      [orpc.database.removeProperty.mutationKey(), removeProperty],
       [
         orpc.database.addProperty.mutationKey(),
         (client, input) => {
-          const { databaseId, name, type } = input as {
+          const { databaseId, name, type, formula } = input as {
             databaseId: string;
             name?: string;
             type: PropertyType;
+            formula?: string;
           };
           const known = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup.properties;
           const property: Property = {
@@ -228,6 +238,7 @@ const answers = new Map<string, Answer>(
             name: name ?? freeName(typeNames[type], known),
             type,
             ...startOf(type, () => crypto.randomUUID()),
+            ...(formula === undefined ? {} : { formula }),
             deleted: false,
           };
           return { changes: [3], property };
@@ -308,7 +319,18 @@ const answers = new Map<string, Answer>(
           const trash = trashOf(client);
           const entry = trash.find(({ id }) => id === (input as { id: string }).id);
           if (!entry) throw new Error("That isn't in the Trash any more.");
-          if (entry.kind === "project") return { page: null, project: entry.project };
+          if (entry.kind === "project") {
+            return { page: null, project: entry.project, property: null };
+          }
+          if (entry.kind === "property") {
+            const { databaseId } = entry;
+            const holder = trash.find(({ pages }) => pages.some(({ id }) => id === databaseId));
+            return {
+              page: holder?.kind === "page" ? holder.pages[0]! : null,
+              project: null,
+              property: restoreProperty(client, entry),
+            };
+          }
           const page = entry.pages[0]!;
           const holder = trash.find(({ id }) => id === page.projectId);
           const known = [
@@ -319,6 +341,7 @@ const answers = new Map<string, Answer>(
           return {
             page: inPlace ? page : { ...page, workspaceId: null, parentId: null },
             project: holder?.kind === "project" ? holder.project : null,
+            property: null,
           };
         },
       ],
@@ -355,13 +378,13 @@ class StoryMutationCache extends MutationCache {
     const answer = key && answers.get(hashKey(key));
     const mutationFn =
       (key && client.getMutationDefaults(key).mutationFn) ??
-      (answer && (async (input: unknown) => answer(client, input)));
+      (answer && (async (input: unknown) => answered(client, () => answer(client, input))));
     if (!mutationFn) return super.build(client, options, state);
-    const answered = (asked: typeof options) => ({ ...asked, mutationFn }) as typeof options;
-    const mutation = super.build(client, answered(options), state);
+    const withAnswer = (asked: typeof options) => ({ ...asked, mutationFn }) as typeof options;
+    const mutation = super.build(client, withAnswer(options), state);
     // A component that renders before the call goes out gives its options anew.
     const setOptions = mutation.setOptions.bind(mutation);
-    mutation.setOptions = (asked) => setOptions(answered(asked));
+    mutation.setOptions = (asked) => setOptions(withAnswer(asked));
     return mutation;
   }
 }

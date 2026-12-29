@@ -423,7 +423,7 @@ test("moved to another Database with a Status, a Task that lands is done there, 
   ];
   for (const [{ task }, end, status] of [
     [landed, land, "Done"],
-    [closed, close, "To do"],
+    [closed, close, "In progress"],
   ] as const) {
     const workspace = await atWork(task);
     await loom.client.page.move({ pageId: task.id, to: { in: place(home.database.id) } });

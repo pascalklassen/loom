@@ -8,6 +8,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { use, useState } from "react";
+import { restore, useRestoring } from "../trash/deleting.ts";
 import type { OpenDatabase } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { addProperty } from "./property-changes.ts";
@@ -20,7 +21,6 @@ export function NoColumns({
   change,
   lost,
   narrow,
-  restore,
   onAdded,
 }: ViewHandle &
   Pick<OpenDatabase, "setup"> & {
@@ -29,12 +29,6 @@ export function NoColumns({
     lost: Property | null;
     /** Where a board shows one column, nothing stands further in than its edge. */
     narrow: boolean;
-    /**
-     * Takes a deleted Property out of the Trash. #89 brings that: given here, by
-     * view-frame.tsx, it is offered first. The View still names the Property, so its
-     * columns are back with it.
-     */
-    restore?: (property: Property) => void;
     /** One was added for the columns, which may want values. */
     onAdded: (property: Property) => void;
   }) {
@@ -42,6 +36,7 @@ export function NoColumns({
   const onlyToRead = use(OnlyToRead);
   const [adding, setAdding] = useState(false);
   const others = columnProperties(setup);
+  const restoring = useRestoring(lost?.id ?? "");
   const add = async (type: PropertyType) => {
     setAdding(true);
     // A View in a Page's text is no part of the Database's act (`NewProperty` too).
@@ -53,8 +48,9 @@ export function NoColumns({
     });
     setAdding(false);
     if (!made) return;
-    change({ by: made.id, ...(isItsOwn ? {} : { shown: [...view.shown, made.id] }) });
-    onAdded(made);
+    const { property } = made;
+    change({ by: property.id, ...(isItsOwn ? {} : { shown: [...view.shown, property.id] }) });
+    onAdded(property);
   };
   return (
     <div className={cn("flex flex-col items-start gap-3 py-4 text-row", !narrow && "px-2")}>
@@ -65,8 +61,12 @@ export function NoColumns({
       </p>
       {!onlyToRead && (
         <div className="flex flex-wrap gap-2">
-          {lost?.deleted && restore && (
-            <Button variant="outline" onClick={() => restore(lost)}>
+          {lost?.deleted && (
+            <Button
+              variant="outline"
+              disabled={restoring}
+              onClick={() => void restore(queryClient, lost.id)}
+            >
               Restore {lost.name}
             </Button>
           )}

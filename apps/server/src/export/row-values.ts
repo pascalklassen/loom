@@ -1,19 +1,28 @@
 // What a row holds, as text in an export: in words for a Page's file and a table in
 // one, bare for a spreadsheet. This is the one place where a Property's value becomes
-// text here. A Formula (#104) is one more value, worked out on the day of the export:
-// give it to both functions as the row's other values come.
+// text here. A Formula is one more value, worked out on the day of the export; one that
+// gives none for a row says so with Excel's code.
 
-import type { Property, RowValues } from "@loom/contract";
-import { listIn, valueInWords } from "@loom/databases";
+import type { Property } from "@loom/contract";
+import { listIn, shownType, valueInWords, type WorkedOut } from "@loom/databases";
 import { words, type Leading } from "@loom/pages/written-out";
 
 /** What a Page is called, and where its file is. */
 export type PageOf = (pageId: string) => Leading;
 
+type Database = Pick<WorkedOut, "valuesOf" | "failureOf">;
+
 /** As a person reads it, on whichever day: nothing when it is empty. */
-export function valueToRead(property: Property, values: RowValues, pageOf: PageOf): Leading[] {
-  const value = values[property.id] ?? null;
-  if (property.type === "pages") {
+export function valueToRead(
+  property: Property,
+  { valuesOf, failureOf }: Database,
+  rowId: string,
+  pageOf: PageOf,
+): Leading[] {
+  const failure = failureOf(rowId, property.id);
+  if (failure) return [words(failure.error)];
+  const value = valuesOf(rowId)[property.id] ?? null;
+  if (shownType(property) === "pages") {
     return listIn(value).flatMap((id, index) => [...(index > 0 ? [words(", ")] : []), pageOf(id)]);
   }
   const text = valueInWords(property, value);
@@ -27,12 +36,16 @@ export function valueToRead(property: Property, values: RowValues, pageOf: PageO
  */
 export function valueToCount(
   property: Property,
-  values: RowValues,
+  { valuesOf, failureOf }: Database,
+  rowId: string,
   pageOf: PageOf,
 ): string | number {
-  const value = values[property.id] ?? null;
+  const failure = failureOf(rowId, property.id);
+  if (failure) return failure.error;
+  const value = valuesOf(rowId)[property.id] ?? null;
   if (typeof value === "number") return value;
-  return (property.type === "date" || property.type === "web") && typeof value === "string"
+  const type = shownType(property);
+  return (type === "date" || type === "web") && typeof value === "string"
     ? value
     : valueInWords(property, value, { titleOf: (id) => pageOf(id).text });
 }

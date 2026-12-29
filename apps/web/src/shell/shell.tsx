@@ -22,6 +22,7 @@ import { CommandPalette } from "../palette/command-palette.tsx";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { QuickNoteDialog } from "../quick-note/quick-note-dialog.tsx";
 import { useQuickNote } from "../quick-note/quick-note-store.ts";
+import { WaitingInLoom } from "../quick-note/waiting/waiting-in-loom.tsx";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
 import { FootContext } from "./foot.tsx";
 import { NewDialogs } from "./new-dialogs.tsx";
@@ -87,6 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <RemoveProjectDialog />
       <ExportDialog />
       <QuickNoteDialog />
+      <WaitingInLoom />
       <Toaster />
       <NewWorkspaceReady />
       <WaitingMessages />

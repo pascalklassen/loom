@@ -37,8 +37,14 @@ const contentTypes: Record<string, string> = {
 };
 
 /**
- * The web app manifest, its icons and the service worker, served without a
- * credential. They are in the web build's root.
+ * The page a phone opens from an icon of its own, and keeps to open without this computer
+ * (apps/web/src/quick-note/phone). Its service worker answers for what is below it.
+ */
+const quickNotePage = "/quick-note/";
+
+/**
+ * The web app manifests, their icons and the service workers, served without a
+ * credential. They are in the web build.
  */
 export const installFiles = [
   "/manifest.webmanifest",
@@ -47,11 +53,18 @@ export const installFiles = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
+  // The Quick note's own icon on a phone.
+  "/quick-note/manifest.webmanifest",
+  "/quick-note/sw.js",
+  "/quick-note/icon.svg",
+  "/quick-note/icon-192.png",
+  "/quick-note/icon-512.png",
+  "/quick-note/icon-maskable-512.png",
 ] as const;
 
 /**
  * Files from `root`. A path without an extension gets `index.html`, so client
- * routes such as `/projects/<id>` load the app.
+ * routes such as `/projects/<id>` load the app; only the Quick note's page is another.
  */
 export function serveWeb(root: string): MiddlewareHandler {
   const base = resolve(root);
@@ -61,7 +74,9 @@ export function serveWeb(root: string): MiddlewareHandler {
     const wanted = resolve(join(base, path));
     if (wanted !== base && !wanted.startsWith(base + sep)) return c.notFound();
 
-    const file = extname(path) === "" ? join(base, "index.html") : wanted;
+    if (`${path}/` === quickNotePage) return c.redirect(quickNotePage);
+    const page = path === quickNotePage ? join(wanted, "index.html") : join(base, "index.html");
+    const file = extname(path) === "" ? page : wanted;
     const info = await stat(file).catch(() => null);
     if (!info?.isFile()) {
       return extname(path) === "" ? c.text("The web app is not built.", 503) : c.notFound();

@@ -1,5 +1,7 @@
 // Loom's service worker. It handles push and notification clicks only. It has
-// no fetch handler and caches nothing, so a tab never runs a stale bundle.
+// no fetch handler and caches nothing, so a tab never runs a stale bundle. The page behind
+// the Quick note's icon has a worker of its own, which keeps that page alone
+// (src/quick-note/phone/worker.js).
 //
 // Each push is a PushMessage from @loom/contract: { title, body, tag, path,
 // open }. `open` lists the Waiting points still open; notifications for any
@@ -26,6 +28,12 @@ self.addEventListener("push", (event) => {
   );
 });
 
+/** The Quick note's page on a phone shows nothing else of Loom. */
+const isLoom = ({ url }) => {
+  const { origin, pathname } = new URL(url);
+  return origin === self.location.origin && !pathname.startsWith("/quick-note/");
+};
+
 // A click opens what the notification is about: in a Loom window that is
 // already open, through the app's router, or else in a new one.
 self.addEventListener("notificationclick", (event) => {
@@ -34,7 +42,7 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const open = windows.find((client) => new URL(client.url).origin === self.location.origin);
+      const open = windows.find(isLoom);
       if (open) {
         await open.focus();
         // A Client's postMessage has no target origin; this one is Loom's own.

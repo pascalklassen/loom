@@ -1,6 +1,10 @@
 import { keptFiles, letGoOf } from "../src/attachments/kept-files.ts";
 import { useSending } from "../src/attachments/sending.ts";
 import { useConnection } from "../src/rpc/connection.ts";
+import { useDeviceKeeps } from "../src/quick-note/phone/device-keeps.ts";
+import { forgetPlaces } from "../src/quick-note/phone/kept-places.ts";
+import { letGoOfNote, waitingNotes } from "../src/quick-note/waiting/kept-notes.ts";
+import { useWaiting } from "../src/quick-note/waiting/send-waiting.ts";
 
 /**
  * No file of the story before is sent any more, or kept on this device, so that none
@@ -21,4 +25,9 @@ export async function nothingOnItsWay(): Promise<void> {
       .map(({ name }) => navigator.locks.request(name!, { signal }, () => {}).catch(() => {})),
   );
   for (const { id } of await keptFiles()) await letGoOf(id);
+  // Nor does a quick note wait.
+  for (const waiting of await waitingNotes()) await letGoOfNote(waiting);
+  useWaiting.setState(useWaiting.getInitialState());
+  useDeviceKeeps.setState(useDeviceKeeps.getInitialState());
+  forgetPlaces();
 }

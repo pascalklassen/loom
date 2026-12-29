@@ -23,22 +23,24 @@ const fields: Partial<Record<PropertyType, ComponentProps<"input">["inputMode"]>
 };
 
 export function TypedValue({ property, value, today, label, spot, empty, keep }: ValueProps) {
-  const [typing, setTyping] = useState(false);
+  /** What the field held when it opened; null while it is closed. */
+  const [atFirst, setAtFirst] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const why = useId();
   const isNumber = property.type === "number";
-  if (!typing && property.type === "web" && value !== null) {
+  const open = () => setAtFirst(valueToEdit(property, value));
+  if (atFirst === null && property.type === "web" && value !== null) {
     return (
       <WebLink
         address={String(value)}
         words={valueInWords(property, value)}
         label={label}
         spot={spot}
-        change={() => setTyping(true)}
+        change={open}
       />
     );
   }
-  if (!typing) {
+  if (atFirst === null) {
     return (
       <ValueButton
         data-typed=""
@@ -47,12 +49,13 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
         spot={spot}
         empty={empty}
         atEnd={isNumber}
-        onClick={() => setTyping(true)}
+        onClick={open}
       />
     );
   }
-  /** Whether the words could be kept. */
+  /** Whether the words could be kept. Untouched, they aren't: the value may have changed since. */
   const keepWords = (words: string): boolean => {
+    if (words === atFirst) return true;
     const read = readValue(property, words, today);
     if ("trouble" in read) {
       setTrouble(read.trouble);
@@ -64,7 +67,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
   // Now, so that the key after this one finds what comes next.
   const leave = () =>
     flushSync(() => {
-      setTyping(false);
+      setAtFirst(null);
       setTrouble(null);
     });
   return (
@@ -83,7 +86,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
             inputMode={fields[property.type] ?? "text"}
             enterKeyHint="done"
             autoCapitalize="none"
-            defaultValue={valueToEdit(property, value)}
+            defaultValue={atFirst}
             onFocus={({ target }) => {
               const typed = typedAhead(spot);
               if (!typed) return target.select();
@@ -101,7 +104,7 @@ export function TypedValue({ property, value, today, label, spot, empty, keep }:
             onChange={() => setTrouble(null)}
             onBlur={(event) => {
               if (!keepWords(event.target.value)) return;
-              setTyping(false);
+              setAtFirst(null);
               setTrouble(null);
             }}
             onKeyDown={(event) => {

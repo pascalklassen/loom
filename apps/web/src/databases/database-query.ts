@@ -93,6 +93,23 @@ export function useDatabase(databaseId: string): OpenDatabase | undefined {
   }, [data, changes, databaseId]);
 }
 
+/**
+ * What a row holds for a Property as this window shows it right now, with what was
+ * picked and isn't answered yet: for a value that waited for something to be made.
+ */
+export function valueNow(
+  queryClient: QueryClient,
+  { id, parentId }: Page,
+  property: Property,
+): StoredValue | undefined {
+  const known = queryClient.getQueryData(databaseQuery(parentId!).queryKey);
+  const shown = useAhead
+    .getState()
+    .changes.filter(({ databaseId }) => databaseId === parentId)
+    .reduce((now, { apply }) => now && apply(now), known);
+  return shown?.rows.find(({ page }) => page === id)?.values[property.id];
+}
+
 /** An empty one isn't there. */
 function withValues(held: RowValues = {}, given: Record<string, StoredValue | null>): RowValues {
   const all = Object.entries({ ...held, ...given });
@@ -244,7 +261,7 @@ async function takeBackMaking(
 ): Promise<void> {
   const back = await takeBack(queryClient, changes);
   if (back === null) return;
-  if (back) showAs(queryClient, pageId, false);
+  if (back.length === 0) showAs(queryClient, pageId, false);
   else toast("It stays a Database", { description: "It has Properties by now." });
 }
 

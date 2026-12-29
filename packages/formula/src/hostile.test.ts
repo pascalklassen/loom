@@ -373,3 +373,50 @@ test("20,000 lines put together at random", () => {
   }
   expect(worked).toBeGreaterThan(500);
 });
+
+describe("Formulas that read Formulas on a great many Pages", () => {
+  const spec: DatabaseSetup = {
+    id: "specs",
+    name: "Specs",
+    properties: [{ id: "count", name: "Count", type: "number" }],
+  };
+  const tasksWith = (...formulas: [id: string, formula: string][]): DatabaseSetup[] => [
+    spec,
+    {
+      id: "tasks",
+      name: "Tasks",
+      properties: [
+        { id: "hours", name: "Hours", type: "number" },
+        { id: "spec", name: "Spec", type: "pages", linksTo: "specs", single: true },
+        { id: "waits", name: "Waits for", type: "pages", linksTo: "tasks" },
+        ...formulas.map(([id, formula]) => ({ id, name: id, type: "formula" as const, formula })),
+      ],
+    },
+  ];
+  const tooMuch = { error: "#CALC!", why: "It reads too many values to be worked out." };
+  /** So many Tasks of one Spec, which all wait for one another. */
+  const taskPages = (count: number): Source => {
+    const pages = Array.from({ length: count }, (_, index) => `t${index}`);
+    return {
+      today: "2026-12-28",
+      title: () => null,
+      value: (_, property) =>
+        property === "hours" ? 1 : property === "spec" ? "s" : property === "waits" ? pages : null,
+      linksTo: () => pages,
+    };
+  };
+
+  test.each([
+    "IFERROR([Far],0)",
+    "IFERROR([Waits for].[Far],0)",
+    "COUNT([Waits for].[Far])",
+    'COUNTIF([Waits for].[Far],">0")',
+    'SUMIF([Waits for].[Far],">0",[Waits for].[Hours])',
+    "IFERROR([Near],0)",
+  ])("say so at the top, past %s", (line) => {
+    const steps = Array.from({ length: 4 }, () => "{property:waits}").join(".");
+    const far = tasksWith(["Far", `COUNTA(${steps})`], ["Near", "IFERROR({property:Far},0)"]);
+    const wide = line.includes("IFERROR([Waits") ? `SUM(${line})` : line;
+    expect(giving("tasks", taskPages(100), far).whole(wide, "t0")).toEqual(tooMuch);
+  });
+});

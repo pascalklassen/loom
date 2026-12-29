@@ -32,6 +32,8 @@ import { toolSetWords } from "./tool-set-words.ts";
 
 export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
+  /** The Pages the person mentioned in a Session, by their ids. */
+  mentionedIn: (sessionId: string) => readonly string[];
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
   sessions: () => readonly Session[];
@@ -76,7 +78,7 @@ const linksInOneProject = ({ id, projectId, toolSet }: Session): string => `
 }`;
 
 const inOneProject = instructions(
-  "You see the Pages of this chat's Project, its Workspaces' included, and may change them; of a Page elsewhere that one of them links to, you see only the title.",
+  "You see the Pages of this chat's Project, its Workspaces' included, and every Page the person mentions in a message, with all that is in it, whichever Project it is in; and you may change them. Of a Page elsewhere that one of them links to, you see only the title.",
   "Asked to write something down, with no place named, make a Page. Two things go into a file of the repository instead: what the repository's own instructions name a file for, and a doc that has to change together with the code, such as a README, a glossary or a decision record.",
 );
 
@@ -100,6 +102,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     places: () => new Places(options.projects(), options.workspaces()),
     sight: new Sight({
       session: () => options.session(sessionId),
+      mentioned: () => options.mentionedIn(sessionId),
       pages: () => pages.list(),
       pageById: (id) => pages.find(id),
       projects: options.projects,

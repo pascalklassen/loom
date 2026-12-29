@@ -50,7 +50,7 @@ function targetOf(
   }
   const beside = before ?? after;
   if (beside !== undefined) {
-    const { id } = sight.pageToChange(beside);
+    const { id } = sight.pageToStandBeside(beside);
     return { beside: id, edge: before === undefined ? "after" : "before" };
   }
   const place = sight.place(inside);

@@ -77,7 +77,7 @@ A place in a Page's body that leads to another Page, a Workspace, a Chat or a fi
 _Avoid_: reference, link (for a website: that is a web link)
 
 **Mention**:
-A Page the person names in a message to an agent. It lets that Session see and change the Page and everything in it, whichever Project it is in.
+A Page the person names in a message to an agent. It lets that Session see and change the Page and everything in it, whichever Project it is in. In an All Projects chat, which sees every Page, it only says which one is meant.
 _Avoid_: link (for a Mention: a link is part of a Page's body)
 
 **Database**:

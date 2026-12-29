@@ -3,8 +3,8 @@
 // reference picture all see the thumb's sizes. Only a browser under test can
 // be made a touch screen, so what runs one hands over the switch: the story
 // tests (touch-targets.ts) and `pnpm stories:shot`. In Storybook's own UI the
-// pointer stays the one the person has. `pnpm stories:shot` hands over its
-// window's size too, which the story tests set from the same viewport themselves.
+// pointer stays the one the person has. Both hand over the window's size
+// too, which a story also changes to stand for the keyboard that comes and goes.
 
 declare global {
   // oxlint-disable-next-line no-var

@@ -68,7 +68,7 @@ interface Findable {
 function matching<Thing>(
   things: readonly Thing[],
   words: string,
-  projectId: string | undefined,
+  projectId: string | null | undefined,
   findableBy: (thing: Thing) => Findable,
 ): { thing: Thing; slipped: boolean }[] {
   const typed = searchWords(words);
@@ -98,7 +98,7 @@ function matching<Thing>(
 export const pagesToLink = (
   pages: readonly Page[],
   words: string,
-  { projectId, except }: { projectId: string | undefined; except: string },
+  { projectId, except }: { projectId: string | null | undefined; except?: string },
 ): Page[] =>
   matching(
     pages.filter(({ id, title }) => id !== except && title.trim() !== ""),

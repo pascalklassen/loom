@@ -454,6 +454,12 @@
   background-color: var(--chosen);
 }
 
+/* The caret, while a panel is open in place of the phone's keyboard and has the focus (phone-panel.ts). */
+.page-text .caret-held {
+  margin-inline: -1px;
+  border-inline-start: 2px solid var(--strong);
+}
+
 /*
  * -- a link to a Page, a Workspace, a chat or a file (page-link-view.tsx): its sign and
  * its name, in ink as the text is, with a quiet line under the name. One to something

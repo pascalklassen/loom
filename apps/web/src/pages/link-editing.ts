@@ -6,6 +6,7 @@ import type { LinkTarget } from "@loom/contract";
 import { linkNode, loomAddressed, typedAddress, type TextRange } from "@loom/pages";
 import { Extension, getMarkRange } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
+import type { ResolvedPos } from "@tiptap/pm/model";
 import {
   AllSelection,
   Plugin,
@@ -29,6 +30,8 @@ export interface Linking {
   words: string;
   /** The one `Enter` takes; -1 while it takes none, and ends the line. */
   at: number;
+  /** How many letters a button put in for it, the "@" and maybe a space before; none when it was typed. */
+  put: number;
 }
 
 /** The address of these words is being typed, over them or in the card of their link. */
@@ -83,7 +86,7 @@ function nextLinking(tr: Transaction, before: Linking | null, around: PagesAroun
   if (!(selection instanceof TextSelection) || !selection.empty || isCode(tr)) return null;
   const to = $from.pos;
   if (!before) {
-    return signTyped(tr, to, "@") ? { from: to - 1, to, words: "", at: 0 } : null;
+    return signTyped(tr, to, "@") ? { from: to - 1, to, words: "", at: 0, put: 0 } : null;
   }
   const from = tr.mapping.map(before.from, -1);
   if (from < $from.start() || from > to) return null;
@@ -91,18 +94,48 @@ function nextLinking(tr: Transaction, before: Linking | null, around: PagesAroun
   const words = typed.slice(1);
   if (!typed.startsWith("@") || /^\s|[\n\ufffc]|[.!?]\s/.test(words)) return null;
   if (words.length > longest) return null;
-  if (words === before.words) return { from, to, words, at: before.at };
+  if (words === before.words) return { ...before, from, to };
   const choices = around.choices(words);
   if (isSentence(words) && choices.every(({ kind }) => kind === "new")) return null;
-  return { from, to, words, at: firstAt(words, choices) };
+  return { ...before, from, to, words, at: firstAt(words, choices) };
 }
 
 /** Whether the caret is in code, whose letters stay as they are. */
-const isCode = ({ selection: { $from } }: Pick<EditorState, "selection">): boolean =>
-  !!$from.parent.type.spec.code || $from.marks().some(({ type }) => type.name === "code");
+const isCode = ({ selection: { $from } }: Pick<EditorState, "selection">): boolean => inCode($from);
+
+const inCode = ($pos: ResolvedPos): boolean =>
+  !!$pos.parent.type.spec.code || $pos.marks().some(({ type }) => type.name === "code");
+
+/** Whether an "@" can be put in at this place. */
+export const takesLink = ({ doc }: EditorState, caret: number | null): boolean =>
+  caret !== null && !inCode(doc.resolve(caret));
+
+/** Puts an "@" in at the caret, a word on from what stands there, and opens the list. */
+export function askForPage(view: EditorView): void {
+  const { tr } = view.state;
+  const { $head, head } = tr.selection;
+  if (!(tr.selection instanceof TextSelection) || !takesLink(view.state, head)) return;
+  const before = $head.nodeBefore;
+  const sign = before && !(before.isText && /\s$/.test(before.text!)) ? " @" : "@";
+  tr.insertText(sign, head);
+  const to = head + sign.length;
+  tr.setSelection(TextSelection.create(tr.doc, to));
+  const linking: Linking = { from: to - 1, to, words: "", at: 0, put: sign.length };
+  view.dispatch(set(closeHistory(tr), { linking }).scrollIntoView());
+}
 
 export function closeLinkList(view: EditorView): void {
   if (linkingIn(view.state)) view.dispatch(set(view.state.tr, { linking: null }));
+}
+
+/** Closes the list on the person's word. What a button put in for it goes, and what was typed stays. */
+export function leaveLinkList(view: EditorView): void {
+  const linking = linkingIn(view.state);
+  if (!linking) return;
+  const { from, to, put } = linking;
+  const { tr } = view.state;
+  if (put > 0) tr.delete(from + 1 - put, to);
+  view.dispatch(set(tr, { linking: null }));
 }
 
 /** Marks the list's entry `at` as the one `Enter` takes. */
@@ -158,7 +191,7 @@ function listKey(view: EditorView, event: KeyboardEvent, around: PagesAround): b
   const choices = around.choices(linking.words);
   switch (event.key) {
     case "Escape":
-      closeLinkList(view);
+      leaveLinkList(view);
       return true;
     case "ArrowDown":
       pointAtLink(view, (linking.at + 1) % choices.length);

@@ -10,10 +10,17 @@ import type { RefObject } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
 import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { workspaceStateLabel } from "../workspaces/workspace-summary.ts";
-import { CaretList } from "./caret-list.tsx";
+import { CaretList, FootList, type ListToPick } from "./caret-list.tsx";
 import { checkoutOfPage, useLinkable } from "./linked.ts";
 import { linkChoices, type LinkChoice, type PagesAround } from "./linked-pages.ts";
-import { linkingIn, linkListId, linkOptionId, pickLink, pointAtLink } from "./link-editing.ts";
+import {
+  leaveLinkList,
+  linkingIn,
+  linkListId,
+  linkOptionId,
+  pickLink,
+  pointAtLink,
+} from "./link-editing.ts";
 import { LinkSign } from "./page-link-view.tsx";
 
 export function LinkList({
@@ -21,6 +28,7 @@ export function LinkList({
   frame,
   pageId,
   around,
+  atFoot,
 }: {
   editor: Editor;
   /** What it is placed in. */
@@ -28,6 +36,8 @@ export function LinkList({
   /** The Page that is written in. */
   pageId: string;
   around: PagesAround;
+  /** It stands over a phone's bar. */
+  atFoot: boolean;
 }) {
   const linking = useEditorState({ editor, selector: (now) => linkingIn(now.editor.state) });
   const linkable = useLinkable();
@@ -42,41 +52,41 @@ export function LinkList({
     if (projectId === here) return undefined;
     return linkable.projects?.find(({ id }) => id === projectId)?.name;
   };
-  return (
-    <CaretList
-      editor={editor}
-      frame={frame}
-      from={linking.from}
-      at={Math.min(linking.at, choices.length - 1)}
-      id={linkListId}
-      label="Link to"
-      options={choices.map((choice) => {
-        const id = linkOptionId(choice);
-        if (choice.kind !== "new") return { id, content: <Existing {...choice} in={projectOf} /> };
-        const { title, withheld } = choice;
-        const name = title ? `New Page “${title}”` : "New Page";
-        return {
-          id,
-          separated: true,
-          disabled: withheld !== null,
-          content: (
-            <>
-              <Plus aria-hidden />
-              {withheld ? (
-                <Withheld why={withheld}>{name}</Withheld>
-              ) : (
-                <>
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <Aside>in this Page</Aside>
-                </>
-              )}
-            </>
-          ),
-        };
-      })}
-      onPoint={(at) => pointAtLink(editor.view, at)}
-      onPick={(at) => pickLink(editor.view, choices[at]!, around)}
-    />
+  const list: ListToPick = {
+    at: Math.min(linking.at, choices.length - 1),
+    id: linkListId,
+    label: "Link to",
+    options: choices.map((choice) => {
+      const id = linkOptionId(choice);
+      if (choice.kind !== "new") return { id, content: <Existing {...choice} in={projectOf} /> };
+      const { title, withheld } = choice;
+      const name = title ? `New Page “${title}”` : "New Page";
+      return {
+        id,
+        separated: true,
+        disabled: withheld !== null,
+        content: (
+          <>
+            <Plus aria-hidden />
+            {withheld ? (
+              <Withheld why={withheld}>{name}</Withheld>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 truncate">{name}</span>
+                <Aside>in this Page</Aside>
+              </>
+            )}
+          </>
+        ),
+      };
+    }),
+    onPoint: (at) => pointAtLink(editor.view, at),
+    onPick: (at) => pickLink(editor.view, choices[at]!, around),
+  };
+  return atFoot ? (
+    <FootList {...list} onClose={() => leaveLinkList(editor.view)} />
+  ) : (
+    <CaretList {...list} editor={editor} frame={frame} from={linking.from} />
   );
 }
 

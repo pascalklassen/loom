@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { UserEventObject } from "storybook/test";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
+import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleStoppedChat } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -249,6 +250,21 @@ export const TheBarOpen = meta.story({
     await userEvent.click(bar.getByRole("button", { name: /fetch\.ts/ }));
     await diffShows(bar, "tries - 1");
     await expect(bar.getByRole("button", { name: "Open file" })).toBeVisible();
+  },
+});
+
+/** Esc in the message box closes the bar as well. */
+export const ClosingTheBarFromTheMessageBox = meta.story({
+  beforeEach: done(),
+  play: async ({ canvas, userEvent }) => {
+    const bar = await findBar(canvas);
+    await userEvent.click(bar.getByRole("button", { name: /2 files changed/ }));
+    const words = await canvas.findByRole("textbox", { name: "Message" });
+    await userEvent.click(words);
+    await expect(bar.getByRole("list", { name: "Changed files" })).toBeVisible();
+    await pressEsc();
+    await waitFor(() => expect(bar.queryByRole("list", { name: "Changed files" })).toBeNull());
+    await expect(words).toHaveFocus();
   },
 });
 

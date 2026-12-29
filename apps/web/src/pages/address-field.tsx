@@ -4,11 +4,21 @@
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import type { Editor } from "@tiptap/react";
+import { X } from "lucide-react";
 import { useId, useState } from "react";
 import { addressingIn, addressOf, linkWords, setAddressing } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
 
-export function AddressField({ editor, around }: { editor: Editor; around: PagesAround }) {
+export function AddressField({
+  editor,
+  around,
+  hasClose = false,
+}: {
+  editor: Editor;
+  around: PagesAround;
+  /** For a phone, which has no `Esc`. */
+  hasClose?: boolean;
+}) {
   const { view } = editor;
   const [{ now, inBar }] = useState(() => {
     const words = addressingIn(view.state);
@@ -49,7 +59,7 @@ export function AddressField({ editor, around }: { editor: Editor; around: Pages
     >
       <Input
         autoFocus
-        className="flex-1 basis-40"
+        className="flex-1 basis-32"
         inputMode="url"
         autoCapitalize="none"
         autoComplete="off"
@@ -73,6 +83,11 @@ export function AddressField({ editor, around }: { editor: Editor; around: Pages
       <Button type="submit" size="sm">
         {now ? "Save" : "Link"}
       </Button>
+      {hasClose && (
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Close" onClick={done}>
+          <X />
+        </Button>
+      )}
       {wrong && (
         <p id={why} role="alert" className="w-full px-1 py-0.5 text-destructive">
           That isn't an address. One looks like example.com.

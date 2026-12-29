@@ -12,7 +12,7 @@ import {
 } from "@loom/contract";
 import { toast } from "@loom/ui/components/sonner";
 import { useComposerStore } from "./composer-store.ts";
-import { bringsContent, chipLabel, type ContextChip } from "./context-chips.ts";
+import { chipLabel, needsNoFiles, type ContextChip } from "./context-chips.ts";
 
 /** At the top, since the message box the file was for is where the others show. */
 const sayRefused = (why: string) => toast.error(why, { position: "top-right" });
@@ -46,7 +46,7 @@ export async function chipsOfContent(
 export async function readIntoComposer(key: string): Promise<void> {
   const { chips, replaceChips } = useComposerStore.getState();
   const held = chips[key] ?? [];
-  const others = held.filter((chip) => !bringsContent(chip));
+  const others = held.filter((chip) => !needsNoFiles(chip));
   const files = others.flatMap((chip) => {
     if (chip.kind === "attached" && chip.file) return [chip.file];
     sayRefused(`${chipLabel(chip)} is left out: this Project has no repository`);

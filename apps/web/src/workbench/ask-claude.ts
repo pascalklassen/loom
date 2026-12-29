@@ -4,14 +4,10 @@
 
 import type { AnyRouter } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  newChatComposerKey,
-  newWorkspaceChatKey,
-  useComposerStore,
-} from "../chats/composer-store.ts";
+import { useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
-import { checkoutsChat, newChat } from "../chats/last-chat.ts";
+import { checkoutsChat, composerKeyOf, newChat } from "../chats/last-chat.ts";
 import { editorStatusOf } from "../code/editor-status.ts";
 import { checkoutOf, fileModelPath } from "../files/files-query.ts";
 import type { CodeSearch } from "../search.ts";
@@ -74,14 +70,8 @@ export function askInNewChat(router: AnyRouter): void {
 
 function askIn(router: AnyRouter, checkout: Checkout, chat: string): void {
   const chip = shownChip(router.options.context.queryClient, checkout, searchOf(router).tab);
-  useComposerStore.getState().offer(composerKeyOf(checkout, chat), chip);
+  useComposerStore.getState().offer(composerKeyOf(checkout, chat), chip ? [chip] : []);
   showChat(router, chat);
-}
-
-/** Whose message box a chat has. */
-function composerKeyOf({ projectId, workspaceId }: Checkout, chat: string): string {
-  if (chat !== newChat) return chat;
-  return workspaceId ? newWorkspaceChatKey(workspaceId) : newChatComposerKey(projectId);
 }
 
 /** The lines selected in the open file, or else the file, or the change a diff shows. */

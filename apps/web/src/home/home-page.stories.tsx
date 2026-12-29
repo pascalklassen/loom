@@ -6,6 +6,7 @@ import { inTheMorning } from "../../.storybook/clock.ts";
 import { wordsOf } from "../../.storybook/message-box.ts";
 import preview from "../../.storybook/preview.tsx";
 import { chats, dotfiles, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { sampleId } from "../attachments/attachment-samples.ts";
 import { allProjectsChats } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -206,7 +207,7 @@ export const AskingAcrossAllProjects = meta.story({
     await userEvent.click(main.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(createdAcross).toHaveBeenCalledOnce());
     await expect(createdAcross.mock.calls[0]![0]).toEqual({
-      files: [],
+      attachments: [],
       images: [],
       projectId: null,
       text: "Where is the safe?",
@@ -217,6 +218,36 @@ export const AskingAcrossAllProjects = meta.story({
         /^All Projects\//,
       ),
     );
+  },
+});
+
+/** Across all Projects a repository's file is left out, which is said; the person's own goes along. */
+export const LeavingARepositorysFileOut = meta.story({
+  ...appAt("/"),
+  beforeEach: () => {
+    const own = { kind: "attachment", id: sampleId(8), name: "tides.pdf", size: 348_000 } as const;
+    useComposerStore.setState({
+      chips: { home: [{ kind: "file", path: "src/boat.ts" }, own] },
+      projects: { home: "loom" },
+    });
+    return () => useComposerStore.setState({ chips: {}, projects: {} });
+  },
+  play: async ({ canvas, userEvent }) => {
+    const main = await page(canvas);
+    const chips = () =>
+      within(main.getByRole("list", { name: "Context" }))
+        .getAllByRole("listitem")
+        .map(({ textContent }) => textContent);
+    await expect(chips()).toEqual(["boat.ts", "tides.pdf"]);
+    await userEvent.click(main.getByRole("button", { name: /^Project: / }));
+    await userEvent.click(
+      await within(document.body).findByRole("menuitem", { name: "All Projects" }),
+    );
+    await waitFor(() => expect(chips()).toEqual(["tides.pdf"]));
+    const why = await within(document.body).findByText(
+      "boat.ts is left out: a chat across all Projects opens no files",
+    );
+    await waitFor(() => expect(why).toBeVisible());
   },
 });
 

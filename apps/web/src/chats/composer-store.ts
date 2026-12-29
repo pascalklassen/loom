@@ -133,7 +133,10 @@ export const useComposerStore = create<ComposerState>()((set, get) => ({
     set((state) => ({ projects: { ...state.projects, [key]: projectId } })),
   askAcrossProjects: (words) => {
     const held = get().words[homeComposerKey]?.trimEnd() ?? "";
-    if (held !== words) get().setWords(homeComposerKey, held ? `${held}\n${words}` : words);
+    if (held !== words) {
+      const mentions = get().mentions[homeComposerKey];
+      get().setWords(homeComposerKey, held ? `${held}\n${words}` : words, mentions);
+    }
     get().setProject(homeComposerKey, null);
     // On a touch screen that would bring up a keyboard, over what is already written.
     if (!touchSized()) get().askForFocus(homeComposerKey);

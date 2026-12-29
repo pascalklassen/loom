@@ -290,7 +290,7 @@ export const CopiedOutOfLoom = meta.story({
         await expect(copied.getData("text/html")).toContain(`${site}/secret`);
         await pasted(copied, "The beans");
         await expect(
-          within(await textOf(canvas)).getByRole("link", { name: "The beans" }),
+          within(await textOf(canvas)).getByRole("link", { name: "[The beans]" }),
         ).toBeVisible();
       });
       await step("From something with a picture in it", async () => {

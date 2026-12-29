@@ -623,3 +623,81 @@ test("a View in a Page is set up from two windows, and each takes back its own",
   await expect(here.text.getByRole("link", { name: "Mend the fence" })).toBeVisible();
   await expect(here.text.getByRole("button", { name: /^Sort/ })).toContainText("1");
 });
+
+test("rows and Pages start from Templates, which are in no list of Pages", async ({ window }) => {
+  const dialog = await newProject(window);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  const nav = await sidebar(window);
+  const main = window.getByRole("main");
+  const title = window.getByRole("textbox", { name: "Page title" });
+  const text = window.getByRole("textbox", { name: "Text" });
+  const add = async (kind: "Page" | "Database") => {
+    await nav.getByRole("button", { name: "New", exact: true }).click();
+    await window.getByRole("menuitem", { name: kind, exact: true }).click();
+    await expect(title).toBeFocused();
+    await expect(title).toHaveValue("");
+  };
+
+  // One of the Project, which an empty Page offers then.
+  await nav.getByRole("button", { name: "More for Garden" }).click();
+  await window.getByRole("menuitem", { name: "New Template" }).click();
+  await expect(main.getByText(/^Template for Garden\./)).toBeVisible();
+  await expect(title).toBeFocused();
+  await window.keyboard.type("Visit");
+  await window.keyboard.press("Enter");
+  await window.keyboard.type("What grows there");
+  await expect(text).toHaveText("What grows there");
+  await add("Page");
+  await main.getByRole("button", { name: "Visit", exact: true }).click();
+  await expect(text).toHaveText("What grows there");
+  await expect(title).toBeFocused();
+  await window.keyboard.type("The old orchard");
+  await expect(treeRow(nav, "The old orchard")).toBeVisible();
+  await expect(treeRow(nav, "Visit")).toHaveCount(0);
+
+  // A row saved as one, with its value and its text.
+  await add("Database");
+  await window.keyboard.type("Jobs");
+  await main.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Who");
+  await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
+  await expect(main.getByRole("button", { name: "Who", exact: true })).toBeFocused();
+  await main.getByRole("button", { name: "New row" }).click();
+  await window.keyboard.type("Prune the pear");
+  await window.keyboard.press("Tab");
+  await window.keyboard.type("Kim");
+  await window.keyboard.press("Enter");
+  await main.getByRole("link", { name: "Prune the pear" }).click();
+  await expect(title).toHaveValue("Prune the pear");
+  await text.click();
+  await window.keyboard.type("Sharpen the shears");
+  await expect(text).toHaveText("Sharpen the shears");
+  await window.getByRole("button", { name: "More for Prune the pear" }).click();
+  await window.getByRole("menuitem", { name: "Save as Template" }).click();
+  await expect(main.getByText(/^Template for Jobs\./)).toBeVisible();
+  await expect(text).toHaveText("Sharpen the shears");
+  await title.fill("Pruning");
+  await window.getByRole("button", { name: "More for Pruning" }).click();
+  await window.getByRole("menuitem", { name: "Use for every new row" }).click();
+  await expect(main.getByText(/^Template for Jobs, used for every new row\./)).toBeVisible();
+
+  await treeRow(nav, "Jobs").click();
+  const row = (name: string) =>
+    main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
+  await expect(row("Prune the pear")).toBeVisible();
+  await expect(row("Pruning")).toHaveCount(0);
+  await main.getByRole("button", { name: "New row" }).click();
+  await window.keyboard.type("Prune the plum");
+  await window.keyboard.press("Enter");
+  await expect(row("Prune the plum")).toContainText("Kim");
+  await main.getByRole("button", { name: "Templates" }).click();
+  await window.getByRole("dialog").getByRole("button", { name: "Empty" }).click();
+  await window.keyboard.type("Rake the leaves");
+  await window.keyboard.press("Enter");
+  await expect(row("Rake the leaves")).toBeVisible();
+  await expect(row("Rake the leaves")).not.toContainText("Kim");
+  await main.getByRole("link", { name: "Prune the plum" }).click();
+  await expect(title).toHaveValue("Prune the plum");
+  await expect(text).toHaveText("Sharpen the shears");
+});

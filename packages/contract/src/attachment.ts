@@ -59,6 +59,22 @@ export function attachmentUrl(id: string, name: string, options: { save?: boolea
   return `${attachmentRoute}/${id}/${encodeURIComponent(name)}${options.save ? "?save" : ""}`;
 }
 
+/** Which Attachment an address of `attachmentUrl` leads to; null for any other address. */
+export const attachmentIdFrom = (address: string): string | null =>
+  /^(?:https?:\/\/[^/\s]+)?\/attachments\/([0-9a-f]{64})(?:[/?#]\S*)?$/.exec(address.trim())?.[1] ??
+  null;
+
+/** The name in such an address; null when it has none. */
+export function attachmentNameFrom(address: string): string | null {
+  const [, name] = /\/attachments\/[0-9a-f]{64}\/([^/?#\s]+)/.exec(address) ?? [];
+  if (name === undefined) return null;
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Where the bytes from `at` on go, by POST with nothing else in the body. Answers
  * with an `attachmentArrival`, also (409) when Loom has another number of them.

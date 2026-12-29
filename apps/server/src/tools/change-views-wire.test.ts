@@ -1,0 +1,225 @@
+// Claude, and the Views of a Database, over the wire: it makes, sets up, orders and
+// deletes them by name, reads them back, and all of a turn is undone.
+
+import { rowsIn, type LoomToolInput, type Page, type View } from "@loom/contract";
+import { viewsOf } from "@loom/databases";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { did, refused, turnOf } from "../testing/claude-calls.ts";
+import { DatabaseWindow } from "../testing/database-window.ts";
+import { AgentChat } from "../testing/fake-agent.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+let server: SpawnedServer;
+let loom: WsClient;
+beforeAll(async () => {
+  server = await spawnServer(["--agent", "fake"]);
+  loom = await connectClient(server);
+});
+afterAll(async () => {
+  loom?.close();
+  await server?.stop();
+});
+
+type Views = LoomToolInput<"change_database">["views"];
+
+/** A chat that made a Database of boats, and a window that has it open. */
+async function yard(name: string) {
+  const { id: projectId } = await loom.client.project.add({ name });
+  const chat = await AgentChat.start(loom, projectId, "full-access");
+  const { pages: made } = await did(chat, "create", {
+    pages: [
+      {
+        title: "Boats",
+        database: {
+          properties: [
+            { name: "Wood", type: "choice", choices: ["Oak", "Ash"] },
+            { name: "State", type: "status" },
+            { name: "Due", type: "date" },
+            { name: "Plans", type: "pages" },
+          ],
+        },
+      },
+    ],
+  });
+  const databaseId = made![0]!.id;
+  const window = await DatabaseWindow.open(loom, databaseId);
+  const idOf = (called: string) =>
+    window.setup!.properties.find((each) => each.name === called)!.id;
+  const optionOf = (property: string, called: string) =>
+    window
+      .setup!.properties.find((each) => each.name === property)!
+      .options!.find((each) => each.name === called)!.id;
+  return {
+    chat,
+    window,
+    databaseId,
+    idOf,
+    optionOf,
+    names: () => viewsOf(window.setup!).map((view) => view.name),
+    view: (called: string): View | undefined =>
+      window.setup!.views.find((each) => each.name === called),
+    call: (views: Views) => ["change_database", { database: databaseId, views }] as const,
+    person: (view: Pick<View, "id">, to: object) =>
+      loom.client.database.changeView({ databaseId, viewId: view.id, ...to }),
+    undo: async (turn: string, again = false) =>
+      (await loom.client.session.undoTurn({ sessionId: chat.id, turn, again })).pages,
+  };
+}
+
+test("Claude makes a View with a filter, a sorting and columns, and reads it back", async () => {
+  const { chat, databaseId, window, idOf, optionOf, names, view, call } = await yard("Hull");
+  const answer = await did(
+    chat,
+    ...call([
+      {
+        name: "By due date",
+        before: "Table",
+        filters: [
+          { property: "State", test: "not", part: "done" },
+          { property: "wood", test: "is", value: "oak" },
+          { property: "Due", test: "next-7-days" },
+        ],
+        sorts: [{ property: "Due" }, { property: "Wood", down: true }],
+        shown: ["Due", "State"],
+        widths: { Title: 300, Due: 120 },
+      },
+    ]),
+  );
+  await vi.waitFor(() => expect(names()).toEqual(["By due date", "Table"]));
+  expect(view("By due date")).toMatchObject({
+    match: "all",
+    filters: [
+      { property: idOf("State"), test: "not", value: "done" },
+      { property: idOf("Wood"), test: "is", value: optionOf("Wood", "Oak") },
+      { property: idOf("Due"), test: "next-7-days" },
+    ],
+    sorts: [
+      { property: idOf("Due"), down: false },
+      { property: idOf("Wood"), down: true },
+    ],
+    shown: [idOf("Due"), idOf("State")],
+    widths: { title: 300, [idOf("Due")]: 120 },
+  });
+  expect(answer.pages![0]!.change).toEqual({
+    type: "setup",
+    did: ["Added the View “By due date”", "Put the Views in order"],
+  });
+  // One act for each call, so one delta.
+  expect(window.deltas).toHaveLength(1);
+  const line =
+    "- By due date: a table; rows where all of these are true: State is not any under Done, Wood is Oak, Due is in the next 7 days; sorted by Due (Earliest first), then Wood (The other way round); shows Due, State; widths Title 300, Due 120";
+  expect(answer.text).toContain(line);
+  const read = await did(chat, "read", { page: databaseId });
+  expect(read.text).toContain(line);
+  expect(read.text).toContain(
+    "- Table: a table; all rows; in the order by hand; shows Wood, State, Due, Plans",
+  );
+});
+
+test("Claude changes, renames and deletes Views, and is told what can't be", async () => {
+  const { chat, names, view, call, person, databaseId } = await yard("Keel");
+  await did(chat, ...call([{ name: "Oak", filters: [{ property: "Wood", test: "filled" }] }]));
+  const changed = await did(
+    chat,
+    ...call([
+      { view: "oak", name: "Ash", match: "any", sorts: [{ property: "Due", down: true }] },
+      { view: "Table", delete: true },
+    ]),
+  );
+  expect(changed.pages![0]!.change).toEqual({
+    type: "setup",
+    did: [
+      "Renamed the View “Oak” to “Ash”",
+      "Changed the filter of “Ash”",
+      "Changed the sorting of “Ash”",
+      "Deleted the View “Table”",
+    ],
+  });
+  await vi.waitFor(() => expect(names()).toEqual(["Ash"]));
+
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(await no([{ view: "Ash", delete: true }])).toContain("keeps at least one View");
+  expect(await no([{ view: "Beech" }])).toMatch(/no such View\. It has these:\n<.*>\n- Ash/);
+  expect(await no([{ name: "ash" }])).toContain("a View of that name already");
+  expect(await no([{ match: "any" }])).toContain("A new View needs a `name`");
+  const filter = (condition: NonNullable<NonNullable<Views>[number]["filters"]>[number]) =>
+    no([{ view: "Ash", filters: [condition] }]);
+  expect(await filter({ property: "Colour", test: "empty" })).toContain("- Wood (Choice)");
+  expect(await filter({ property: "Wood", test: "is", value: "Teak" })).toContain("Wood: Oak, Ash");
+  expect(await filter({ property: "Wood", test: "is" })).toContain("need the name of a `value`");
+  expect(await filter({ property: "Due", test: "ticked" })).toContain(
+    "A Date is asked one of: today, before-today",
+  );
+  expect(await no([{ view: "Ash", sorts: [{ property: "Plans" }] }])).toContain("Pages Property");
+
+  // What the person changed since it read isn't written over.
+  await person(view("Ash")!, { name: "Mine" });
+  await vi.waitFor(() => expect(names()).toEqual(["Mine"]));
+  expect(await no([{ view: "Mine", match: "all" }])).toContain("changed since you read it");
+  await did(chat, "read", { page: databaseId });
+  await did(chat, ...call([{ view: "Mine", match: "all" }]));
+});
+
+test("Undo of a turn takes a new View back, and a deleted one comes back as it was", async () => {
+  const { chat, names, view, call, undo } = await yard("Mast");
+  const table = view("Table")!;
+  const { turn } = await turnOf(chat, [
+    ...call([
+      { name: "Oak" },
+      { view: "Oak", sorts: [{ property: "Due" }] },
+      { view: "Table", delete: true },
+    ]),
+  ]);
+  await vi.waitFor(() => expect(names()).toEqual(["Oak"]));
+  expect((await undo(turn))[0]!.left).toEqual([]);
+  await vi.waitFor(() => expect(names()).toEqual(["Table"]));
+  expect(view("Table")).toEqual(table);
+  await undo(turn, true);
+  await vi.waitFor(() => expect(names()).toEqual(["Oak"]));
+  expect(view("Oak")!.sorts).toHaveLength(1);
+});
+
+test("Undo leaves a View that the person changed since, and names it", async () => {
+  const { chat, names, view, call, person, undo, idOf } = await yard("Boom");
+  const { turn } = await turnOf(chat, [
+    ...call([
+      { name: "Oak" },
+      { view: "Table", sorts: [{ property: "Due" }], match: "any", shown: ["Due", "Wood"] },
+    ]),
+  ]);
+  await vi.waitFor(() => expect(names()).toEqual(["Table", "Oak"]));
+  await person(view("Oak")!, { name: "Oaks" });
+  await person(view("Table")!, { sorts: [{ property: idOf("Wood"), down: false }] });
+  const [undone] = await undo(turn);
+  expect(undone!.left).toEqual([
+    { what: "view", view: "Table" },
+    { what: "view", view: "Oaks" },
+  ]);
+  await vi.waitFor(() => expect(view("Table")!.match).toBe("all"));
+  expect(names()).toEqual(["Table", "Oaks"]);
+  expect(view("Table")).toMatchObject({
+    sorts: [{ property: idOf("Wood") }],
+    shown: [idOf("Wood"), idOf("State"), idOf("Due"), idOf("Plans")],
+  });
+});
+
+test("Claude sees the rows in the one order by hand", async () => {
+  const { chat, databaseId } = await yard("Oar");
+  await did(chat, "create", {
+    pages: ["Skiff", "Punt", "Raft"].map((title) => ({ title, in: databaseId })),
+  });
+  const all = async (): Promise<Page[]> => {
+    for await (const { type, data } of await loom.client.page.list()) {
+      if (type === "snapshot") return rowsIn(data, { id: databaseId });
+    }
+    throw new Error("The stream ended");
+  };
+  const [first, , last] = await all();
+  await loom.client.page.move({ pageId: last!.id, to: { beside: first!.id, edge: "before" } });
+  const inOrder = (await all()).map(({ title }) => title);
+  const { text } = await did(chat, "read", { page: databaseId });
+  const lines = [...text.matchAll(/^\| \[(\w+)\]/gm)].map(([, title]) => title);
+  expect(lines).toEqual(inOrder);
+  expect(lines[0]).toBe(last!.title);
+});

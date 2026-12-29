@@ -123,7 +123,7 @@ describe("a new card", () => {
   test("holds the value of the column it is made in, whatever the filter asks for", () => {
     const values = { size: "Large", due: "2026-12-28" };
     expect(valuesOfNewIn(values, size, "Small")).toEqual({ size: "Small", due: "2026-12-28" });
-    expect(valuesOfNewIn(values, size, "none")).toEqual({ due: "2026-12-28" });
+    expect(valuesOfNewIn(values, size, "none")).toEqual({ size: null, due: "2026-12-28" });
   });
 });
 

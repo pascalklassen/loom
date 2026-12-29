@@ -38,21 +38,27 @@ export function withoutRows(pages: readonly Page[]): Page[] {
   return pages.filter(({ parentId }) => parentId === null || !databases.has(parentId));
 }
 
-/** Pages made here with a name, until they open: their text is what comes next. */
-const named = new Set<string>();
+/** Pages made here, until they open, with where the caret goes: what was given a name has that already. */
+const justMade = new Map<string, "title" | "text">();
 
 /** Has a Page that was just made with a name open at its text. */
-export const startInText = (pageId: string): void => void named.add(pageId);
+export const startInText = (pageId: string): void => void justMade.set(pageId, "text");
 
-/** Whether a Page that opens was just made with a name; asked once. */
-export function wasJustNamed(pageId: string): boolean {
-  return named.delete(pageId);
+/** Where a Page that opens is written in first, if it was just made; asked once. */
+export function whereToStart(pageId: string): "title" | "text" | undefined {
+  const at = justMade.get(pageId);
+  justMade.delete(pageId);
+  return at;
 }
 
 /** What a new Page has from the start, if anything. */
 interface MadeAs {
   title?: string;
   database?: true;
+  /** It is a Template itself. */
+  template?: true;
+  /** The Template it starts from. */
+  from?: string;
 }
 
 /** Makes an empty Page there; null when that failed, which the person is told, with what is `left`. */
@@ -70,7 +76,8 @@ export async function makePage(
     addMade(queryClient, pagesQuery, page);
     return page;
   } catch (error) {
-    toast.error(`Couldn't make the ${made.database ? "Database" : "Page"}: ${whyFailed(error)}`, {
+    const what = made.database ? "Database" : made.template ? "Template" : "Page";
+    toast.error(`Couldn't make the ${what}: ${whyFailed(error)}`, {
       description: left,
     });
     return null;
@@ -85,7 +92,7 @@ export async function newPage(
 ): Promise<void> {
   const page = await makePage(router.options.context.queryClient, place, made);
   if (!page) return;
-  if (made.title) startInText(page.id);
+  justMade.set(page.id, made.title ? "text" : "title");
   await router.navigate(pageLink(page));
 }
 

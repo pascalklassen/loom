@@ -13,6 +13,7 @@ import {
 } from "@loom/contract";
 import { optionOf, optionsOf, settled } from "./options.ts";
 import { propertiesOf, shownIn } from "./properties.ts";
+import type { GivenValues } from "./views.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
 
@@ -102,18 +103,14 @@ export const valueInColumn = (column: string): StoredValue | null =>
   column === noValueColumn ? null : column;
 
 /** The column a new row that holds these values stands in. */
-export function columnOfNew(by: Property, values: RowValues): string {
+export function columnOfNew(by: Property, values: GivenValues): string {
   const value = settled(by, values[by.id] ?? null);
   return optionOf(by, value)?.id ?? noValueColumn;
 }
 
 /** The same values for a row that is made in a column: the column's own counts. */
-export function valuesOfNewIn(
-  values: RowValues,
+export const valuesOfNewIn = (
+  values: GivenValues,
   by: Pick<Property, "id">,
   column: string,
-): RowValues {
-  const { [by.id]: _, ...others } = values;
-  const value = valueInColumn(column);
-  return value === null ? others : { ...others, [by.id]: value };
-}
+): GivenValues => ({ ...values, [by.id]: valueInColumn(column) });

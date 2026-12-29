@@ -274,6 +274,46 @@ test("without its Status a row is no Task, and without its Date it has no day, u
   expect(hasStatus()).toBe(true);
 });
 
+test("a Template is no Task, nor is a row of a Database that is in one", async () => {
+  const { client } = loom;
+  const { row, ids, statusIn, database, fill } = await work();
+  const window = await TaskWindow.open(loom);
+  const mast = await row("Mast");
+  const template = await client.page.saveAsTemplate({ pageId: mast.id });
+  await fill(template, { [ids.status]: statusIn("doing") });
+  const inside = await work({ parentId: template.id });
+  const deep = await inside.row("Sand it");
+  const last = await row("Hull");
+  await vi.waitFor(() => expect(window.of(last)).toBeDefined());
+  expect([window.of(template), window.of(deep)]).toEqual([undefined, undefined]);
+  expect(window.list.tasks.filter((task) => task.databaseId === database.id)).toHaveLength(2);
+
+  // Out of the Template its rows are Tasks, and back in it they aren't.
+  const move = (parentId: string | null) =>
+    client.page.move({
+      pageId: inside.database.id,
+      to: { in: { projectId: database.projectId, workspaceId: null, parentId } },
+    });
+  await move(null);
+  await vi.waitFor(() => expect(window.of(deep)).toBeDefined());
+  await move(template.id);
+  await vi.waitFor(() => expect(window.of(deep)).toBeUndefined());
+});
+
+test("a copy has its own due date, and none for one in the Trash", async () => {
+  const { client } = loom;
+  const { ids, mark, database } = await work();
+  await mark(ids.due);
+  const template = await client.page.saveAsTemplate({ pageId: database.id });
+  const { setup } = await DatabaseWindow.open(loom, template.id);
+  const own = setup!.properties.find(({ name }) => name === "Due")!.id;
+  expect(own).not.toBe(ids.due);
+  expect(setup!.dueDate).toBe(own);
+  await client.database.removeProperty({ databaseId: template.id, propertyId: own });
+  const copy = await newPage("Copy", { from: template.id });
+  expect((await DatabaseWindow.open(loom, copy.id)).setup).not.toHaveProperty("dueDate");
+});
+
 test("a row that is moved out of its Database is no Task any more", async () => {
   const { row } = await work();
   const mast = await row("Mast");

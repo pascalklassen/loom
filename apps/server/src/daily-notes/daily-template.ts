@@ -1,6 +1,6 @@
 // What the Database for daily notes starts with, and what a day's note does. The only
-// place that says so: Loom's own Template for them goes here, and a Template the person
-// marked for every new row is asked for in `newNote`.
+// place that says so: Loom's own Template for them goes here. A Template the person
+// marked for every new row is what `Pages` starts a note from, as any row.
 
 import { randomUUID } from "node:crypto";
 import type { Day } from "@loom/contract";
@@ -21,7 +21,7 @@ export function newDailyNotes() {
   };
 }
 
-/** An empty Page named after its day. */
+/** A Page named after its day, that says what the Template for every new row does. */
 export const newNote = (day: Day, dayProperty: string) => ({
   title: longDay(day),
   values: { [dayProperty]: day },

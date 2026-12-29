@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import {
   keptWholeSince,
   pagesUnder,
-  rowsIn,
+  rowsAndTemplatesIn,
   type LeftAlone,
   type UndonePage,
 } from "@loom/contract";
@@ -214,7 +214,7 @@ export class TurnUndo {
           if (again ? did.get(inside)?.deleted : did.get(inside)?.made) add(inside);
         }
       } else if (!entry && what.setUp) {
-        for (const row of rowsIn(list, { id })) {
+        for (const row of rowsAndTemplatesIn(list, { id })) {
           if (did.get(row.id)?.settled) add(row.id);
         }
       }

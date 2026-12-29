@@ -2,6 +2,7 @@
 
 import {
   counted,
+  isTemplate,
   linkAddressOf,
   pageAddressOf,
   pageTitle,
@@ -24,6 +25,7 @@ import {
   propertiesForAgent,
   rowOf,
   setupAround,
+  templatesForAgent,
   valuesAsList,
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
@@ -80,7 +82,7 @@ export function readTool(
       const worked = setup && databases.workedOut(page.id, { sees, held });
       const { parts, shown } = worked
         ? tableInParts({
-            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
             worked,
             rows,
             held,
@@ -121,6 +123,13 @@ export function readTool(
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
         ...(setup ? [`It is a Database with ${counted(rows.length, "row")}${asFarAsSeen}.`] : []),
+        ...(isTemplate(page)
+          ? [
+              "It is a Template: new Pages are made from it with create, and those that were stay as they are.",
+            ]
+          : page.template === undefined
+            ? []
+            : [`It is in the Template ${pageAddressOf(page.template)}.`]),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
           ? [

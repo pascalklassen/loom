@@ -4,15 +4,16 @@
 // and the server for an agent. Formulas follow links into other Databases and back, so
 // all of those are given too; what isn't known of one yet is waited for, never guessed.
 
-import type {
-  DatabaseSetup,
-  Day,
-  Page,
-  Property,
-  PropertyKind,
-  PropertyType,
-  RowValues,
-  StoredValue,
+import {
+  isTemplate,
+  type DatabaseSetup,
+  type Day,
+  type Page,
+  type Property,
+  type PropertyKind,
+  type PropertyType,
+  type RowValues,
+  type StoredValue,
 } from "@loom/contract";
 import {
   formulasOf,
@@ -49,6 +50,8 @@ export interface NamedDatabase extends Pick<DatabaseSetup, "properties"> {
   id: string;
   /** Its title. */
   name: string;
+  /** The Template it is or is in: only what is in the same one knows that it links there. */
+  template?: string | undefined;
   /** In the Trash, where a line can still say its name. */
   deleted?: boolean | undefined;
   /** For one that whoever writes a line may not know of: the sentence that says so. */
@@ -62,8 +65,9 @@ export interface NamedDatabase extends Pick<DatabaseSetup, "properties"> {
  */
 export function formulasAmong(databases: readonly NamedDatabase[]): Formulas {
   return formulasOf(
-    databases.map(({ properties, ...database }): FormulaDatabase => ({
+    databases.map(({ properties, template, ...database }): FormulaDatabase => ({
       ...database,
+      within: template,
       properties: properties.map(({ options, ...property }) => ({
         ...property,
         ...(hasOptions(property.type) ? { values: optionsOf({ options }) } : {}),
@@ -96,6 +100,7 @@ export interface ToWorkOut<Setup> {
   id: string;
   /** Its title. */
   name: string;
+  template?: string | undefined;
   setup: Setup;
   /** Every other Database there is, those in the Trash too: any can link here. */
   others: readonly NamedDatabase[];
@@ -107,7 +112,7 @@ export interface ToWorkOut<Setup> {
    */
   isThere?: ((databaseId: string) => boolean) | undefined;
   /** Every Page but those in the Trash. It is asked only once a Formula needs one. */
-  pages: () => Iterable<Pick<Page, "id" | "title" | "parentId">>;
+  pages: () => Iterable<Pick<Page, "id" | "title" | "parentId" | "template">>;
   today: Day;
   /** Whether whoever looks may see a Page. What is worked out from any other isn't told. */
   sees?: ((pageId: string) => boolean) | undefined;
@@ -173,7 +178,10 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
 ): WorkedOut<Setup> {
   const { id, name, others, isThere = () => true, sees = () => true } = looked;
   const held = (rowId: string) => looked.valuesOf(rowId, id);
-  const formulas = formulasAmong([...others, { id, name, properties: looked.setup.properties }]);
+  const formulas = formulasAmong([
+    ...others,
+    { id, name, template: looked.template, properties: looked.setup.properties },
+  ]);
   const setup = withGives(looked.setup, formulas);
   const own = setup.properties.filter((each) => isFormula(each) && !each.deleted);
   const work = workOut(sourceOf(looked));
@@ -241,6 +249,10 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties">>(
   };
 }
 
+/** Whether a Page counts for one that is elsewhere: outside of Templates, or in the same one. */
+const isInReach = (from: Pick<Page, "template"> | undefined, page: Pick<Page, "template">) =>
+  page.template === undefined || page.template === from?.template;
+
 function sourceOf({
   id,
   setup,
@@ -250,7 +262,7 @@ function sourceOf({
   today,
   sees = () => true,
 }: ToWorkOut<Pick<DatabaseSetup, "properties">>): Source {
-  type There = Pick<Page, "id" | "title" | "parentId">;
+  type There = Pick<Page, "id" | "title" | "parentId" | "template">;
   let all: Map<string, There> | undefined;
   const there = () => (all ??= new Map([...pages()].map((page) => [page.id, page])));
   let rows: Map<string | null, There[]> | undefined;
@@ -268,19 +280,23 @@ function sourceOf({
   const linksOf = (row: string, { id: of, linksTo }: Property, home: string): string[] =>
     listIn(valuesOf(row, home)[of]).filter((pageId) => {
       const page = there().get(pageId);
-      return page !== undefined && (linksTo === undefined || page.parentId === linksTo);
+      if (!page || !isInReach(there().get(row), page)) return false;
+      return linksTo === undefined || page.parentId === linksTo;
     });
-  /** By Property, the rows that link to each Page. */
+  /** By Property, the rows that link to each Page. A Template is no row. */
   const incoming = new Map<string, Map<string, string[]>>();
   const linkingBy = (property: Property, home: string) => {
     const before = incoming.get(property.id);
     if (before) return before;
     const found = new Map<string, string[]>();
-    for (const { id: row } of rowsOf(home)) {
-      for (const to of linksOf(row, property, home)) {
+    for (const row of rowsOf(home)) {
+      if (isTemplate(row)) continue;
+      for (const to of linksOf(row.id, property, home)) {
+        // What is in a Template links to nothing outside, but for its own reckoning.
+        if (!isInReach(there().get(to), row)) continue;
         const from = found.get(to);
-        if (from) from.push(row);
-        else found.set(to, [row]);
+        if (from) from.push(row.id);
+        else found.set(to, [row.id]);
       }
     }
     incoming.set(property.id, found);

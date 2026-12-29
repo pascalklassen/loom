@@ -12,11 +12,11 @@ import { useNew } from "../shell/new-store.ts";
 import { fillInPick } from "./filling-in.ts";
 import { workspacesQuery } from "./workspaces-query.ts";
 
-/** Null for a Database, which is a list and no change to make, and until it is known which it is. */
+/** Null for a Database, which is a list and no change to make, for a Template, and until it is known which it is. */
 export function useStartWorkspace(page: Page): { label: string; run: () => void } | null {
   const router = useRouter();
   const workspaces = useQuery(workspacesQuery).data;
-  if (page.database || !workspaces) return null;
+  if (page.database || page.template !== undefined || !workspaces) return null;
   const open = openWorkspaceFrom(workspaces, page.id);
   if (open) {
     return { label: "Open Workspace", run: () => void router.navigate(workspaceLink(open)) };

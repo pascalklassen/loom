@@ -29,6 +29,7 @@ import {
   formulasAmong,
   valueInWords,
   workedOut,
+  type GivenValues,
   type NamedDatabase,
   type WorkedOut,
 } from "@loom/databases";
@@ -128,7 +129,7 @@ export function useOtherDatabases(databaseId: string): readonly NamedDatabase[] 
     return others.map(({ id, name, properties }) => {
       const page = there.get(id);
       return page
-        ? { id, name: pageTitle(page), properties }
+        ? { id, name: pageTitle(page), template: page.template, properties }
         : { id, name, properties, deleted: true };
     });
   }, [listed, pages, databaseId]);
@@ -199,15 +200,16 @@ export function useDatabase(
     const own = pages?.find(({ id }) => id === databaseId);
     return own ? pageTitle(own) : "";
   }, [pages, databaseId]);
+  const template = pages?.find(({ id }) => id === databaseId)?.template;
   const reads = useMemo(() => {
     if (!known || !named || !hasFormulas(known)) return [];
     const { properties } = known.setup;
-    const formulas = formulasAmong([...named, { id: databaseId, name, properties }]);
+    const formulas = formulasAmong([...named, { id: databaseId, name, template, properties }]);
     return properties.flatMap(({ id, type, deleted }) => {
       const formula = type === "formula" && !deleted && formulas.of(id).formula;
       return formula ? databasesRead(formula) : [];
     });
-  }, [known, named, name, databaseId]);
+  }, [known, named, name, template, databaseId]);
   const followed = useFollowed(
     [...new Set([...reads, ...alsoReads])].filter((id) => id !== databaseId),
   );
@@ -221,6 +223,7 @@ export function useDatabase(
     return workedOut({
       id: databaseId,
       name,
+      template,
       setup: known.setup,
       // The setup that what its rows hold belongs to, where they are read.
       others: (named ?? []).map((each) => {
@@ -232,7 +235,7 @@ export function useDatabase(
       pages: () => pages ?? [],
       today,
     });
-  }, [known, named, name, followed, pages, today, databaseId]);
+  }, [known, named, name, template, followed, pages, today, databaseId]);
 }
 
 /**
@@ -365,15 +368,23 @@ export async function setValue(
 }
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 
-/** Makes a row of this title that holds `values`, on top of the others. Null when that failed, which it says. */
+/**
+ * Makes a row of this title from a Template, or with null from none, that holds `values`
+ * besides. It is on top of the others. Null when that failed, which it says.
+ */
 export async function makeRow(
   queryClient: QueryClient,
   database: Page,
   title: string,
-  values: RowValues,
+  { template, values }: { template: Page | null; values: GivenValues },
 ): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
-  const call = making.mutate({ ...insideOf(database), title, values });
+  const call = making.mutate({
+    ...insideOf(database),
+    title,
+    from: template?.id ?? null,
+    values,
+  });
   remember(
     queryClient,
     database.id,
@@ -385,9 +396,11 @@ export async function makeRow(
   try {
     const row = await call;
     // The server's own word of what it holds may have come first.
-    change(queryClient, database.id, (known) =>
-      known.rows.some(({ page }) => page === row.id) ? known : withRow(known, row.id, values),
-    );
+    change(queryClient, database.id, (known) => {
+      if (known.rows.some(({ page }) => page === row.id)) return known;
+      const its = known.rows.find(({ page }) => page === template?.id)?.values;
+      return withRow(known, row.id, { ...its, ...values });
+    });
     addMade(queryClient, pagesQuery, row);
     // The cache tells its readers a moment later, each by itself. What the row holds is
     // read again now, or a card would first stand among those without a value.

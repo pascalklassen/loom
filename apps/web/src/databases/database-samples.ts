@@ -219,6 +219,27 @@ export const tenTasks: SampleRow[] = tenRows.map(({ page }, index) => {
   };
 });
 
+const templateAt = (
+  number: number,
+  title: string,
+  icon: string | null,
+  values: RowValues,
+): SampleRow => {
+  const { page } = rowAt(9200 + number, title, values);
+  return { page: { ...page, icon, template: page.id }, values };
+};
+/** What jobs that come again start from. */
+export const templates = {
+  pruning: templateAt(1, "Prune a tree", "🌳", {
+    [picked.size.id]: optionIn(picked.size, "Half a day").id,
+    [picked.needs.id]: [optionIn(picked.needs, "Ladder").id],
+    [jobs.who.id]: "Robin",
+  }),
+  repair: templateAt(2, "Repair something", null, {
+    [picked.size.id]: optionIn(picked.size, "Small").id,
+  }),
+};
+
 /** How long each takes, as it was written down before there was a Number for it. */
 export const takes = property(16, "Takes", "text");
 export const tenThatTake: SampleRow[] = tenRows.map(({ page, values }, index) => {

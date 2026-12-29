@@ -5,6 +5,7 @@
 import {
   insideOf,
   maxPageTitle,
+  outsideTemplates,
   pageTitle,
   type QuickNote,
   type QuickNoteAnswer,
@@ -84,7 +85,7 @@ export class QuickNotes {
   taskDatabases(): TaskDatabases {
     const { db, pages, projects } = this.#options;
     const names = new Map(projects.list().map(({ id, name }) => [id, name]));
-    const databases = pages.list().flatMap((page) => {
+    const databases = outsideTemplates(pages.list()).flatMap((page) => {
       const setup = page.database ? setupOf(db, page.id) : null;
       if (!setup || !statusOf(setup)) return [];
       const { id, projectId } = page;
@@ -168,12 +169,13 @@ export class QuickNotes {
       ...linesAsBlocks((isCut ? [first, ...rest] : rest).join("\n")),
       ...files.map(fileAsBlock),
     ];
-    // Its status is the one any new row starts with, the first under To do.
+    // As any new row: its status is the first under To do, and what it says goes after
+    // the Template that every new row starts from.
     const page = pages.create(
       {
         ...insideOf(database),
         title,
-        ...(blocks.length > 0 ? { doc: docOf(blocks) } : {}),
+        ...(blocks.length > 0 ? { doc: docOf(blocks), addsToTemplate: true } : {}),
         ...(due !== null ? { values: { [dueDate!.id]: due } } : {}),
       },
       by,

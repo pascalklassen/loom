@@ -349,7 +349,8 @@ headings and no filters.
 - A line has an icon, the name, and at its end in secondary text the Project,
   then "Closed" for what a closed Workspace holds. A match in the text adds a
   second line with the words around it; what matched is marked (`Marked`).
-  In a PDF of the Page's they begin with its name: "in Contract.pdf: …".
+  In a PDF of the Page's they begin with its name: "in Contract.pdf: …". A long one is cut before its
+  ending.
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why, below its name where both don't
   fit on one line.

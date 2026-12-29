@@ -514,6 +514,8 @@ const withAContract = {
   },
 };
 
+const isCut = (words: HTMLElement) => words.scrollWidth > words.clientWidth;
+
 /** A match in a PDF that a Page holds: the line is the Page's, and says which PDF. */
 export const AMatchInAPdf = meta.story({
   ...withAContract,
@@ -525,6 +527,7 @@ export const AMatchInAPdf = meta.story({
       /^What the pergola costs.*in Contract with the carpenter\.pdf: The deposit is a third/,
     );
     await expect(markedIn(box.getAllByRole("option")[0]!)).toEqual(["deposit", "oak"]);
+    await expect(isCut(box.getByText(/^\.pdf:/))).toBe(false);
   },
 });
 
@@ -542,7 +545,7 @@ export const AtThePdfInAPage = meta.story({
   },
 });
 
-/** On a phone the PDF's name gives way to the words around the match. */
+/** On a phone the PDF's name gives way to the words around the match, but for its ending. */
 export const AMatchInAPdfOnAPhone = meta.story({
   ...withAContract,
   globals: { viewport: { value: "phone" } },
@@ -553,6 +556,8 @@ export const AMatchInAPdfOnAPhone = meta.story({
     const [mark] = box.getAllByRole("option")[0]!.querySelectorAll("mark");
     await expect(mark).toHaveTextContent("deposit");
     await expect(mark!.getBoundingClientRect().right).toBeLessThan(innerWidth);
+    await expect(isCut(box.getByText("in Contract with the carpenter"))).toBe(true);
+    await expect(isCut(box.getByText(/^\.pdf:/))).toBe(false);
   },
 });
 

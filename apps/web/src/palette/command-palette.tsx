@@ -367,8 +367,7 @@ function ResultRow({
         </span>
         {passage && (
           <span className="flex min-w-0 gap-1 text-muted-foreground">
-            {/* A long name gives way, so that the words it is about stay in sight. */}
-            {inFile && <span className="max-w-2/5 shrink-0 truncate">{`in ${inFile}: `}</span>}
+            {inFile && <InFile name={inFile} />}
             <span className="min-w-0 truncate">
               <Marked text={passage} marks={marksIn(passage, words)} />
             </span>
@@ -376,6 +375,20 @@ function ResultRow({
         )}
       </span>
     </CommandItem>
+  );
+}
+
+/**
+ * The file that says what follows. A long name gives way, so that the words it is about
+ * stay in sight, but for its ending, which says that it is a file.
+ */
+function InFile({ name }: { name: string }) {
+  const [, stem = name, ending = ""] = /^(.+)(\.\w{1,8})$/.exec(name) ?? [];
+  return (
+    <span className="flex max-w-2/5 shrink-0">
+      <span className="truncate">{`in ${stem}`}</span>
+      <span className="shrink-0">{`${ending}: `}</span>
+    </span>
   );
 }
 

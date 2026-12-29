@@ -86,15 +86,15 @@ export async function newPage(
   await router.navigate(pageLink(page));
 }
 
-/** Moves a Page with all in it, and shows that before the server has answered. */
+/** Moves a Page with all in it, and shows that before the server has answered. False when it stays. */
 export async function movePageTo(
   queryClient: QueryClient,
   pageId: string,
   to: PageTarget,
-): Promise<void> {
+): Promise<boolean> {
   const moved = movePage(pagesNow(queryClient), pageId, to);
   // The tree and "Move to…" offer no such place; the Page may have gone since.
-  if (typeof moved === "string") return;
+  if (typeof moved === "string") return false;
   const moving = new MutationObserver(queryClient, orpc.page.move.mutationOptions());
   const pages = pagesNow(queryClient);
   const page = pages.find(({ id }) => id === pageId);
@@ -108,11 +108,13 @@ export async function movePageTo(
     return calling;
   };
   const answer = await aheadOf(queryClient, moved, call, "move the Page");
-  if (!page || !answer || answer.left.length === 0) return;
+  if (!answer) return false;
+  if (!page || answer.left.length === 0) return true;
   const names = listed.format(answer.left);
   did(queryClient, `“${pageTitle(page)}” moved without ${names}`, answer.changes, {
     description: `There is no such Property where it is now. It has ${answer.left.length === 1 ? "its value" : "these values"} again once it is back.`,
   });
+  return true;
 }
 const listed = new Intl.ListFormat("en-GB");
 
@@ -136,18 +138,30 @@ async function aheadOf<Answer>(
   call: () => Promise<Answer>,
   attempt: string,
 ): Promise<Answer | null> {
+  const putBack = showAhead(queryClient, changed);
+  try {
+    return await call();
+  } catch (error) {
+    putBack();
+    toast.error(`Couldn't ${attempt}: ${(error as Error).message}`);
+    return null;
+  }
+}
+
+/** Shows them, and answers with the way back for when that is refused. */
+function showAhead(queryClient: QueryClient, changed: readonly Page[]): () => void {
   const before = new Map(pagesNow(queryClient).map((page) => [page.id, page]));
   const ahead = new Map(changed.map((page) => [page.id, page]));
   const swap = (swapped: (page: Page) => Page) =>
     queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) => pages?.map(swapped));
   swap((page) => ahead.get(page.id) ?? page);
-  try {
-    return await call();
-  } catch (error) {
-    // The cache keeps its own copies.
-    const untouched = (page: Page) => hashKey([page]) === hashKey([ahead.get(page.id)]);
-    swap((page) => (untouched(page) ? (before.get(page.id) ?? page) : page));
-    toast.error(`Couldn't ${attempt}: ${(error as Error).message}`);
-    return null;
-  }
+  // The cache keeps its own copies.
+  const untouched = (page: Page) => hashKey([page]) === hashKey([ahead.get(page.id)]);
+  return () => swap((page) => (untouched(page) ? (before.get(page.id) ?? page) : page));
+}
+
+/** Shows a Page moved while another call does that, and answers with the way back. */
+export function showMoved(queryClient: QueryClient, pageId: string, to: PageTarget): () => void {
+  const moved = movePage(pagesNow(queryClient), pageId, to);
+  return showAhead(queryClient, typeof moved === "string" ? [] : moved);
 }

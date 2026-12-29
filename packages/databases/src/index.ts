@@ -14,6 +14,17 @@ export {
   staysAsItIs,
   type Fit,
 } from "./another-type.ts";
+export {
+  columnName,
+  columnOfNew,
+  columnProperties,
+  columnsFrom,
+  columnsOf,
+  makesColumns,
+  valueInColumn,
+  valuesOfNewIn,
+  type BoardColumn,
+} from "./boards.ts";
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { sameName } from "./names.ts";
 export { addDays, dayInWords, readDay } from "./days.ts";
@@ -95,6 +106,7 @@ export {
   isSortable,
   newCondition,
   newView,
+  plainView,
   rowsOf,
   skippedBecause,
   sortsOf,

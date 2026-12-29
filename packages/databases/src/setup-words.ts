@@ -10,6 +10,7 @@ import {
   type View,
 } from "@loom/contract";
 import type { Formulas } from "@loom/formula";
+import { columnsFrom } from "./boards.ts";
 import { lineOf } from "./formulas.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn, typeNames } from "./properties.ts";
@@ -25,7 +26,7 @@ export type SetupTold = SetupEdit extends infer Edit
   : never;
 
 export interface SetupNames {
-  /** What the Property is called that it is about, or whose value it is about. */
+  /** What the Property is called that it is about, or whose value it is about; a board's columns, too. */
   property?: string | undefined;
   /** What the View is called that it is about. */
   view?: string | undefined;
@@ -62,6 +63,12 @@ export function setupInWords(
           return `Changed which Properties “${view}” shows`;
         case "widths":
           return `Changed how wide the columns of “${view}” are`;
+        case "layout":
+          return `Made “${view}” a ${edit.to}`;
+        case "by":
+          return `“${view}” takes its columns from ${edit.to === null ? "nothing" : property}`;
+        case "folded":
+          return `Changed which columns of “${view}” are folded`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
@@ -106,8 +113,8 @@ export function setupInWords(
 
 /**
  * What changed from one setup to another, a line for each thing. Undefined is a Page that
- * was no Database. Widths are seldom what someone looks for: unless it is to be the
- * `whole` of it, they are said only where nothing else changed.
+ * was no Database. Widths and what is folded are seldom what someone looks for: unless it
+ * is to be the `whole` of it, they are said only where nothing else changed.
  */
 export function setupChangesInWords(
   from: DatabaseSetup | undefined,
@@ -125,7 +132,7 @@ export function setupChangesInWords(
     const names = { ...namesIn(edit, from, to), titleOf };
     return [[edit, setupInWords(edit, names)]];
   });
-  const others = lines.filter(([{ field }]) => field !== "widths");
+  const others = lines.filter(([{ field }]) => field !== "widths" && field !== "folded");
   return [...new Set((others.length > 0 && !whole ? others : lines).map(([, words]) => words))];
 }
 
@@ -134,7 +141,10 @@ const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each
 
 /** What the things are called that a change is about, by their names after it. */
 function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
-  if (edit.of === "view") return { view: named(edit.id, to.views, from.views)?.name };
+  if (edit.of === "view") {
+    const by = edit.field === "by" ? named(String(edit.to), to.properties, from.properties) : null;
+    return { view: named(edit.id, to.views, from.views)?.name, property: by?.name };
+  }
   const property = named(edit.of === "option" ? edit.in : edit.id, to.properties, from.properties);
   return { property: property?.name, option: named(edit.id, property?.options ?? [])?.name };
 }
@@ -211,11 +221,11 @@ export function heldInWords(
     .join(", ");
 }
 
-/** What a View shows of which rows, in which order. What is skipped says nothing. */
+/** How a View shows which rows, in which order. What is skipped says nothing. */
 export function viewInWords(
   setup: DatabaseSetup,
   view: View,
-): { rows: string; order: string; shown: string } {
+): { layout: string; rows: string; order: string; shown: string } {
   const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
   const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
     const property = named(id, setup.properties)!;
@@ -223,13 +233,19 @@ export function viewInWords(
     // "A to Z" keeps its capital.
     return `by ${property.name}, ${/^[A-Z] to/.test(way) ? way : way.toLowerCase()}`;
   });
-  const shown = shownIn(setup, view).map(({ name }) => name);
+  const { by } = columnsFrom(setup, view);
+  // The column a card stands in says that value.
+  const shown = shownIn(setup, view).filter(({ id }) => view.layout === "table" || id !== by?.id);
   return {
+    layout:
+      view.layout === "table"
+        ? "Table"
+        : `Board, ${by ? `with columns from ${by.name}` : "without columns"}`,
     rows:
       asked.length === 0
         ? "Every row"
         : `Where ${asked.join(view.match === "all" ? " and " : " or ")}`,
     order: sorted.length === 0 ? "In the order by hand" : sorted.join(", then ").replace(/^b/, "B"),
-    shown: shown.join(", ") || "Only the title",
+    shown: shown.map(({ name }) => name).join(", ") || "Only the title",
   };
 }

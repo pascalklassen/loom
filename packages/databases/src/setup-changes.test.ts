@@ -159,6 +159,21 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     viewed({ widths: { title: 300 }, name: "Everything" }),
     ["Renamed the View “Table” to “Everything”"],
   ],
+  [
+    "a table that is a board now",
+    viewed({ layout: "board", by: state.id }),
+    ["Made “Table” a board", "“Table” takes its columns from State"],
+  ],
+  [
+    "only what is folded",
+    viewed({ folded: ["done"] }),
+    ["Changed which columns of “Table” are folded"],
+  ],
+  [
+    "a folded column beside something else, which isn't worth a line",
+    viewed({ folded: ["done"], name: "Everything" }),
+    ["Renamed the View “Table” to “Everything”"],
+  ],
 ];
 
 test.each(cases)("in words: %s", (_, now, words) => {
@@ -230,6 +245,7 @@ test.each<[Property, string]>([
 
 test("what a View shows, in words", () => {
   expect(viewInWords(plain, table)).toEqual({
+    layout: "Table",
     rows: "Every row",
     order: "In the order by hand",
     shown: "Price, Size, State, Spec",
@@ -248,6 +264,7 @@ test("what a View shows, in words", () => {
     shown: [],
   };
   expect(viewInWords(plain, asked)).toEqual({
+    layout: "Table",
     rows: "Where State is not any under Done or Size is Large",
     order: "By Price, largest first, then by State, in its own order",
     shown: "Only the title",
@@ -256,4 +273,10 @@ test("what a View shows, in words", () => {
   expect(viewInWords(withProperties(size, state), asked)).toMatchObject({
     order: "By State, in its own order",
   });
+  const board: View = { ...open, layout: "board", by: state.id };
+  expect(viewInWords(plain, board)).toMatchObject({
+    layout: "Board, with columns from State",
+    shown: "Price, Size, Spec",
+  });
+  expect(viewInWords(withProperties(size), board).layout).toBe("Board, without columns");
 });

@@ -204,11 +204,11 @@ export const pageCreateInput = pagePlace.extend({
   values: rowValues.optional(),
 });
 
+/** Just beside another Page, among its like. */
+export const besidePage = z.object({ beside: pageId, edge: z.enum(["before", "after"]) });
+export type BesidePage = z.infer<typeof besidePage>;
 /** Where a move leads: into a place, on top of what is there, or just beside another Page. */
-export const pageTarget = z.union([
-  z.object({ in: pagePlace }),
-  z.object({ beside: pageId, edge: z.enum(["before", "after"]) }),
-]);
+export const pageTarget = z.union([z.object({ in: pagePlace }), besidePage]);
 export type PageTarget = z.infer<typeof pageTarget>;
 
 /** A Page that was moved, where it is now. */

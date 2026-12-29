@@ -2,18 +2,26 @@
 // it is made from. The server gives them; New Workspace shows the same title
 // before the Workspace exists.
 
-import type { WorkspaceSource } from "./workspace.ts";
-
 /**
  * The first line of a message, short enough for a sidebar: at most 80
  * characters, cut at a word when one ends late enough, never mid-word.
  */
 export function titleFrom(text: string): string {
-  const line = text.trim().split(/\r?\n/, 1)[0] ?? "";
-  if (line.length <= 80) return line;
-  const cut = line.slice(0, 79);
+  return atMost(text.trim().split(/\r?\n/, 1)[0] ?? "", 80);
+}
+
+/** As long as a Workspace's name may be. */
+export const maxWorkspaceName = 200;
+
+/** The name a Source's title gives a Workspace: a Page's may be longer than a name. */
+export const nameFromSource = (title: string): string => atMost(title, maxWorkspaceName);
+
+/** Cut at a word when one ends in its second half, never mid-word. */
+function atMost(line: string, most: number): string {
+  if (line.length <= most) return line;
+  const cut = line.slice(0, most - 1);
   const space = cut.lastIndexOf(" ");
-  const kept = space >= 40 ? cut.slice(0, space) : cut;
+  const kept = space >= most / 2 ? cut.slice(0, space) : cut;
   return `${kept.replace(/[\s,;:.]+$/, "")}…`;
 }
 
@@ -24,13 +32,13 @@ export function titleFrom(text: string): string {
  */
 export function workspaceTitle(made: {
   name?: string | undefined;
-  source?: Pick<WorkspaceSource, "title"> | undefined;
+  source?: { title: string } | undefined;
   branch?: string | undefined;
   text?: string | undefined;
 }): string {
   return (
     made.name?.trim() ||
-    made.source?.title ||
+    (made.source && nameFromSource(made.source.title)) ||
     made.branch ||
     (made.text ? titleFrom(made.text) : "")
   );

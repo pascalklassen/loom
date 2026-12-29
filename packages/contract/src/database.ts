@@ -20,11 +20,12 @@ import {
   storedValue,
   view,
   viewId,
+  viewLayout,
   viewSettings,
 } from "./database-setup.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
-import { pageId } from "./page.ts";
+import { besidePage, pageId } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { leftAlone } from "./turn-undo.ts";
 
@@ -85,6 +86,9 @@ export const viewPatch = z.object({
   sorts: viewSettings.shape.sorts.unwrap().optional(),
   shown: viewSettings.shape.shown.optional(),
   widths: viewSettings.shape.widths.unwrap().optional(),
+  layout: viewLayout.optional(),
+  by: viewSettings.shape.by.unwrap().optional(),
+  folded: viewSettings.shape.folded.unwrap().optional(),
 });
 export type ViewPatch = z.infer<typeof viewPatch>;
 
@@ -204,11 +208,18 @@ export const databaseContract = defineContract({
     .input(oneOption)
     .output(did.extend({ rows: z.int().nonnegative(), to: option.shape.id.nullable() })),
   /**
-   * Adds a View after the others, a table that shows every Property: "Table", or
-   * "Table 2" where that is taken, without a name.
+   * Adds a View after the others, a table or a board that shows every Property:
+   * "Table", or "Table 2" where that is taken, without a name. A board takes its
+   * columns from the Status, or else from the first Choice, if there is any.
    */
   addView: procedure({ permission: "operate", callers: ["person"] })
-    .input(z.object({ databaseId: pageId, name: viewName.optional() }))
+    .input(
+      z.object({
+        databaseId: pageId,
+        name: viewName.optional(),
+        layout: viewLayout.optional(),
+      }),
+    )
     .output(did.extend({ view })),
   /**
    * Changes what is given of a View. `before` puts it in front of another one, or
@@ -228,12 +239,22 @@ export const databaseContract = defineContract({
   removeView: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, viewId }))
     .output(did),
-  /** Gives rows values, all or none. Null empties one; what isn't named stays. */
+  /**
+   * Gives rows values, all or none. Null empties one; what isn't named stays. With
+   * `to` a row also goes beside another one of its Database, in the same act: a card
+   * that is dropped in another column of a board.
+   */
   setValues: procedure({ permission: "operate", callers: ["person"] })
     .input(
       z.object({
         rows: z
-          .array(z.object({ page: pageId, values: z.record(propertyId, storedValue.nullable()) }))
+          .array(
+            z.object({
+              page: pageId,
+              values: z.record(propertyId, storedValue.nullable()),
+              to: besidePage.optional(),
+            }),
+          )
           .min(1)
           .max(rowsAtOnce),
       }),

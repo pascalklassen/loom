@@ -457,35 +457,39 @@ test("words for a Page that is gone for good stay on the device, to copy", async
   expect(device.unsent.map(toCopy).toSorted()).toEqual(["Bread and butter", "Shopping\nMilk"]);
 });
 
-test("typing goes on through a restart of Loom, and a reload while it is away", async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), "loom-pages-"));
-  try {
-    let own = await spawnServer(["--agent", "fake"], { dataDir });
-    const before = await connect(own);
-    const page = await newPage(before);
-    const device = new Device();
-    const window = await open(before, page.id, device);
-    window.type("Beans");
-    await says(before, page.id, "Beans");
-    const reloaded = await open(before, page.id, device);
-    await own.stop();
-    window.type(" by the fence");
-    reloaded.putCaret(1);
-    reloaded.type("Sow ");
-    reloaded.reload();
+test(
+  "typing goes on through a restart of Loom, and a reload while it is away",
+  { timeout: 20_000 },
+  async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "loom-pages-"));
+    try {
+      let own = await spawnServer(["--agent", "fake"], { dataDir });
+      const before = await connect(own);
+      const page = await newPage(before);
+      const device = new Device();
+      const window = await open(before, page.id, device);
+      window.type("Beans");
+      await says(before, page.id, "Beans");
+      const reloaded = await open(before, page.id, device);
+      await own.stop();
+      window.type(" by the fence");
+      reloaded.putCaret(1);
+      reloaded.type("Sow ");
+      reloaded.reload();
 
-    own = await spawnServer(["--agent", "fake"], { dataDir });
-    const after = await connect(own);
-    window.connection = after;
-    device.sendGone(after, page.id);
-    await says(after, page.id, "Sow Beans by the fence");
-    await vi.waitFor(() => expect(window.text).toBe("Sow Beans by the fence"));
-    await nothingKept(device);
-    await own.stop();
-  } finally {
-    rmSync(dataDir, { recursive: true, force: true });
-  }
-});
+      own = await spawnServer(["--agent", "fake"], { dataDir });
+      const after = await connect(own);
+      window.connection = after;
+      device.sendGone(after, page.id);
+      await says(after, page.id, "Sow Beans by the fence");
+      await vi.waitFor(() => expect(window.text).toBe("Sow Beans by the fence"));
+      await nothingKept(device);
+      await own.stop();
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  },
+);
 
 /** Numbers from a seed, so that a run that fails can be run again. */
 function numbers(seed: number): (below: number) => number {

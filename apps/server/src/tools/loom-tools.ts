@@ -40,6 +40,8 @@ export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
   /** The Pages the person mentioned in a Session, by their ids. */
   mentionedIn: (sessionId: string) => readonly string[];
+  /** The Page a Workspace was started from, by its id. */
+  sourcePage: (workspaceId: string) => string | null;
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
   sessions: () => readonly Session[];
@@ -112,13 +114,31 @@ const inWorkspace = (id: string): string => `
 - This chat works in a Workspace, which is at ${linkAddressOf({ kind: "workspace", id })}. Pages you make go into the Workspace, unless the person names another place.
 - Pages have no branch. What you change in the Project's own Pages applies at once and stays, even if this Workspace never lands. Change those only when the work calls for it.`;
 
-export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
-  const { pages, databases, search, trash, texts, attachments } = options;
+/** What a Session may see and change, as it is whenever it is asked. */
+export function sightOf(
+  sessionId: string,
+  options: Pick<
+    LoomToolsOptions,
+    | "session"
+    | "mentionedIn"
+    | "sourcePage"
+    | "projects"
+    | "workspaces"
+    | "sessions"
+    | "fileNow"
+    | "pages"
+    | "holding"
+  >,
+): Sight {
+  const { pages } = options;
   const session = () => options.session(sessionId);
-  const known = options.known.of(sessionId);
-  const sight = new Sight({
+  return new Sight({
     session,
     mentioned: () => options.mentionedIn(sessionId),
+    source: () => {
+      const { workspaceId } = session() ?? {};
+      return workspaceId === undefined ? null : options.sourcePage(workspaceId);
+    },
     pages: () => pages.list(),
     projects: options.projects,
     pageById: (id) => pages.find(id),
@@ -127,6 +147,13 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     fileNow: options.fileNow,
     holding: options.holding,
   });
+}
+
+export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
+  const { pages, databases, search, trash, texts, attachments } = options;
+  const session = () => options.session(sessionId);
+  const known = options.known.of(sessionId);
+  const sight = sightOf(sessionId, options);
   const message = messageFiles({
     sent: () => options.sent(sessionId),
     copyOf: (attachment) => options.copyOf(sessionId, attachment),

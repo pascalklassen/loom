@@ -2,7 +2,16 @@
 // the words it gives them back with.
 
 import { titleColumn, type DatabaseSetup, type View } from "@loom/contract";
-import { conditionInWords, shownIn, skippedBecause, sortWays, viewsOf } from "@loom/databases";
+import {
+  columnName,
+  columnsFrom,
+  columnsOf,
+  conditionInWords,
+  shownIn,
+  skippedBecause,
+  sortWays,
+  viewsOf,
+} from "@loom/databases";
 
 /** A line for each, the one that opens first on top. */
 export function viewsForAgent(setup: DatabaseSetup): string {
@@ -10,6 +19,21 @@ export function viewsForAgent(setup: DatabaseSetup): string {
     "Views, the first one opens first:",
     ...viewsOf(setup).map((view) => lineOf(setup, view)),
   ].join("\n- ");
+}
+
+/** "a board with columns from State, folded: Done, No State" */
+function boardInWords(setup: DatabaseSetup, view: View): string {
+  const from = columnsFrom(setup, view);
+  const { by } = from;
+  if (!by) {
+    return from.lost
+      ? `a board without columns [skipped: ${from.lost.name} was deleted, or is of another type now]`
+      : "a board without columns [it takes them from no Property]";
+  }
+  const folded = columnsOf([], { by, valuesOf: () => ({}), withNone: true })
+    .filter(({ id }) => view.folded.includes(id))
+    .map((column) => columnName(by, column));
+  return `a board with columns from ${by.name}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`;
 }
 
 function lineOf(setup: DatabaseSetup, view: View): string {
@@ -20,7 +44,7 @@ function lineOf(setup: DatabaseSetup, view: View): string {
       ? " [skipped: that Property or value was deleted, or is of another type now]"
       : "";
   const about = [
-    layout === "table" ? "a table" : layout,
+    layout === "board" ? boardInWords(setup, view) : "a table",
     ...(filters.length > 0
       ? [
           `rows where ${match} of these ${match === "all" ? "are" : "is"} true: ${filters

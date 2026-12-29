@@ -19,6 +19,7 @@ import {
   type ViewSettings,
   type ViewSort,
 } from "@loom/contract";
+import { makesColumns } from "./boards.ts";
 import { fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
 import { sameName } from "./names.ts";
@@ -88,12 +89,14 @@ export function newCondition(property: Property): ViewCondition {
   };
 }
 
+const noProperty = "There's no such Property in this Database any more.";
+
 /** Why a condition can't be asked of a Property, whether or not that is still there; null when it can. */
 export function conditionTrouble(
   property: Property | undefined,
   { test, value }: Pick<ViewCondition, "test" | "value">,
 ): string | null {
-  if (!property) return "There's no such Property in this Database any more.";
+  if (!property) return noProperty;
   if (!testsFor[property.type].includes(test)) return `That can't be asked of ${property.name}.`;
   if (!asksForValue(test)) return null;
   const known = isPart(value)
@@ -323,13 +326,21 @@ const inOrder = (a: View, b: View) => a.position - b.position || (a.id < b.id ? 
 export const viewsOf = ({ views }: Views): View[] => views.toSorted(inOrder);
 
 /** What a View asks and shows before anyone says so. */
-const plain: Omit<ViewSettings, "shown"> = { match: "all", filters: [], sorts: [], widths: {} };
+export const plainView: Omit<ViewSettings, "shown"> = {
+  layout: "table",
+  by: null,
+  folded: [],
+  match: "all",
+  filters: [],
+  sorts: [],
+  widths: {},
+};
 
 export const newView = (
   asked: Partial<ViewSettings> & Pick<View, "name" | "shown">,
   position: number,
   id: string,
-): View => ({ id, position, layout: "table", ...plain, ...asked });
+): View => ({ id, position, ...plainView, ...asked });
 
 /** The one that has this name. */
 export const viewNamed = (name: string, { views }: Views): View | undefined =>
@@ -371,9 +382,16 @@ const isKept = <Asked extends object>(all: readonly Asked[], asked: Asked) =>
  */
 export function viewTrouble(
   setup: Properties,
-  was: Pick<View, "filters" | "sorts">,
-  to: Partial<Pick<View, "filters" | "sorts">>,
+  was: Pick<View, "filters" | "sorts"> & Partial<Pick<View, "by">>,
+  to: Partial<Pick<View, "filters" | "sorts" | "by">>,
 ): string | null {
+  if (to.by && to.by !== was.by) {
+    const property = propertyIn(setup, to.by);
+    if (!property) return noProperty;
+    if (!makesColumns(property)) {
+      return `A board's columns come from a Status or a Choice, not from ${property.name}.`;
+    }
+  }
   for (const condition of to.filters ?? []) {
     if (isKept(was.filters, condition)) continue;
     const trouble = conditionTrouble(propertyIn(setup, condition.property), condition);
@@ -384,7 +402,7 @@ export function viewTrouble(
   for (const sort of to.sorts ?? []) {
     if (isKept(was.sorts, sort)) continue;
     const property = propertyIn(setup, sort.property);
-    if (!property) return "There's no such Property in this Database any more.";
+    if (!property) return noProperty;
     if (!isSortable(property))
       return `Rows can't be sorted by ${property.name}, which holds Pages.`;
   }

@@ -11,7 +11,7 @@ export type SetupTold = SetupEdit extends infer Edit
   : never;
 
 export interface SetupNames {
-  /** What the Property is called that it is about, or whose value it is about. */
+  /** What the Property is called that it is about, or whose value it is about; a board's columns, too. */
   property?: string | undefined;
   /** What the View is called that it is about. */
   view?: string | undefined;
@@ -48,6 +48,12 @@ export function setupInWords(
           return `Changed which Properties “${view}” shows`;
         case "widths":
           return `Changed how wide the columns of “${view}” are`;
+        case "layout":
+          return `Made “${view}” a ${edit.to}`;
+        case "by":
+          return `“${view}” takes its columns from ${edit.to === null ? "nothing" : property}`;
+        case "folded":
+          return `Changed which columns of “${view}” are folded`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":

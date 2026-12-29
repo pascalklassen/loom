@@ -124,6 +124,11 @@ describe("workspaceDetail", () => {
     expect(workspaceDetail({ ...workspace, source }, session("idle"), 1)).toBe("#12 · Idle");
   });
 
+  test("one started from a Page doesn't repeat its name, which its own title is from", () => {
+    const source = { kind: "page" as const, pageId: "9a000000-0000-4000-8000-000000000001" };
+    expect(workspaceDetail({ ...workspace, source }, session("idle"), 1)).toBe("Idle");
+  });
+
   test("an open Workspace with no Session has no agent, rather than one starting", () => {
     expect(workspaceDetail({ ...workspace, sessionId: null }, undefined, 0)).toBe("No agent");
   });

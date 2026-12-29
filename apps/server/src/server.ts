@@ -55,6 +55,7 @@ import { claimServerFile } from "./server-file.ts";
 import { pagesHolding } from "./search/search-index.ts";
 import { Search } from "./search/search.ts";
 import { MessageAttachments } from "./sessions/message-attachments.ts";
+import { aboutSource } from "./sessions/from-pages.ts";
 import { Sessions } from "./sessions/sessions.ts";
 import { SettingsStore } from "./settings/settings.ts";
 import { defaultThemesDir, Themes } from "./themes/themes.ts";
@@ -368,6 +369,7 @@ async function startLoom(
       loomTools(sessionId, {
         session: (id) => sessions.get(id),
         mentionedIn: (id) => sessions.mentionedIn(id),
+        sourcePage: (id) => workspaces.sourcePage(id),
         projects: () => projects.list(),
         workspaces: () => workspaces.list(),
         pages,
@@ -389,9 +391,21 @@ async function startLoom(
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),
     pages: () => pages.list(),
+    startedFrom: ({ workspaceId, projectId }) => {
+      const id = workspaceId === undefined ? null : workspaces.sourcePage(workspaceId);
+      return id === null ? null : aboutSource(pages.find(id), projectId);
+    },
     now,
   });
-  const workspaces = new Workspaces({ db: stores.db, projects, sessions, worktrees, agent, now });
+  const workspaces = new Workspaces({
+    db: stores.db,
+    projects,
+    sessions,
+    worktrees,
+    agent,
+    page: (id) => pages.find(id),
+    now,
+  });
   const sources = new CreateFromSearch({
     projects,
     branchPrefix: prefixFor,

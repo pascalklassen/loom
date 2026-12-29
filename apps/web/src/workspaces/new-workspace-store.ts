@@ -4,13 +4,22 @@
 // `newWorkspaceComposerKey`, like every composer's. The Workspaces just
 // created are watched until they are ready (new-workspace-ready.tsx).
 
-import type { PermissionMode, Workspace, WorkspaceSource } from "@loom/contract";
+import {
+  nameFromSource,
+  pageTitle,
+  type GithubSource,
+  type Page,
+  type PermissionMode,
+  type Workspace,
+} from "@loom/contract";
 import { create } from "zustand";
 
 /** What the Workspace is made from, besides a name. */
 export type Picked =
   /** An issue or a PR; a PR's Workspace works on its head branch, null when unknown. */
-  | { kind: "source"; source: WorkspaceSource; headBranch: string | null }
+  | { kind: "source"; source: GithubSource; headBranch: string | null }
+  /** A Page, as it was when it was picked. */
+  | { kind: "page"; page: Pick<Page, "id" | "title" | "icon"> }
   /** A branch the person has, checked out as it is. */
   | { kind: "branch"; name: string };
 
@@ -35,21 +44,33 @@ export function pickedBranch(picked: Picked | null): string | null {
 
 /** The name a pick gives the Workspace: the Source's title, or the branch's name. */
 export function pickedName(picked: Picked): string {
-  return picked.kind === "source" ? picked.source.title : picked.name;
+  switch (picked.kind) {
+    case "source":
+      return nameFromSource(picked.source.title);
+    case "page":
+      return nameFromSource(pageTitle(picked.page));
+    case "branch":
+      return picked.name;
+  }
 }
+
+/** What it says of a Page it was started from: which that is, Claude is told by Loom. */
+const doThePage = "Do what this Page describes.";
 
 /**
  * The first message a pick writes when there is none yet: an issue's or PR's
- * number, title and URL. A branch writes none.
+ * number, title and URL. A branch writes none. A Page isn't named: it would then be
+ * mentioned, or on its way to GitHub.
  */
 export function pickedMessage(picked: Picked): string | null {
+  if (picked.kind === "page") return doThePage;
   if (picked.kind !== "source") return null;
   const { number, title, url } = picked.source;
   return `#${number} ${title}\n${url}`;
 }
 
-/** Where Create From looks: anything, GitHub's issues and PRs, branches, or a name typed. */
-export type CreateFromTab = "anything" | "github" | "branches" | "name";
+/** Where Create From looks: anything, Pages, GitHub's issues and PRs, branches, or a name typed. */
+export type CreateFromTab = "anything" | "pages" | "github" | "branches" | "name";
 
 export interface NewWorkspaceDraft {
   tab: CreateFromTab;

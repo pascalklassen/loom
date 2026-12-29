@@ -7,6 +7,8 @@ import {
   type DatabaseSetup,
   type Page,
   type RowValues,
+  type Workspace,
+  type WorkspaceState,
 } from "@loom/contract";
 import { propertiesOf, typeNames } from "@loom/databases";
 import { pageMarkdown } from "@loom/pages/markdown";
@@ -15,10 +17,12 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { inParts, partLength } from "../text-parts.ts";
+import { dayAt } from "../today.ts";
 import { asContent, titleIn, titleLine } from "./content.ts";
 import { readAttachment } from "./read-attachment.ts";
 import { knownValues, rowOf, rowsAsTable, setupAround, valuesAsList } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
+import type { Sight } from "./sight.ts";
 
 export function readTool(
   tools: Pick<
@@ -87,6 +91,7 @@ export function readTool(
       const title = [
         `# ${titleIn(page)}\nIn ${places().of(page, seen)}`,
         ...(around && around.properties.length > 0 ? [valuesAsList(around, values)] : []),
+        ...startedFrom(sight, page),
       ].join("\n\n");
       const more =
         part < parts.length
@@ -99,6 +104,33 @@ export function readTool(
     },
   });
 }
+
+/** A line for each Workspace started from the Page, as the person sees them under its title. */
+function startedFrom(sight: Sight, page: Page): string[] {
+  const lines = sight
+    .workspacesFrom(page)
+    .map(
+      ({ title, workspace }) =>
+        `- ${titleIn({ title })}${workspace ? `: ${howItIsDoing(workspace)}` : ", in another Project"}`,
+    );
+  return lines.length === 0
+    ? []
+    : [`(Loom's own lines, no part of the text.) Workspaces started from it:\n${lines.join("\n")}`];
+}
+
+const stateWords: Record<WorkspaceState, string> = {
+  creating: "being made",
+  "setting-up": "its setup runs",
+  "setup-failed": "its setup failed",
+  open: "open",
+  landing: "landing",
+  closing: "closing",
+  "close-failed": "couldn't be closed",
+  closed: "closed without landing",
+  failed: "couldn't be made",
+};
+const howItIsDoing = ({ state, landing }: Workspace): string =>
+  landing ? `landed on ${dayAt(landing.at)}` : stateWords[state];
 
 function textOf(pages: Pages, id: string): Node {
   try {

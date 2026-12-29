@@ -16,12 +16,14 @@ import type {
   GitFileDiff,
   GitStatus,
   FromPages,
+  Page,
   PermissionMode,
   Session,
   WorkspaceChanges,
   WorkspaceCommand,
   WorkspaceLanding,
   LandingRoute,
+  PageSource,
   Workspace,
   WorkspaceDelta,
   WorkspaceSnapshot,
@@ -33,6 +35,8 @@ import type {
   SentAttachment,
 } from "@loom/contract";
 import {
+  openWorkspaceFrom,
+  pageTitle,
   workspaceActions,
   workspaceSession,
   workspaceStateFacts,
@@ -145,6 +149,8 @@ export interface WorkspacesOptions {
   watch?: WatchCheckout;
   /** Makes the one-shot model call a commit message is drafted with; drafting refuses without it. */
   agent?: Pick<AgentAdapter, "complete">;
+  /** A Page that isn't in the Trash, for one to start from. Default: none. */
+  page?: (id: string) => Page | undefined;
   now?: () => number;
 }
 
@@ -215,6 +221,7 @@ export class Workspaces {
   readonly #worktrees: Worktrees;
   readonly #watch: WatchCheckout;
   readonly #agent: Pick<AgentAdapter, "complete"> | undefined;
+  readonly #page: (id: string) => Page | undefined;
   readonly #now: () => number;
   readonly #runtimes = new Map<string, Runtime>();
 
@@ -225,6 +232,7 @@ export class Workspaces {
     this.#worktrees = options.worktrees;
     this.#watch = options.watch ?? watchCheckout;
     this.#agent = options.agent;
+    this.#page = options.page ?? (() => undefined);
     this.#now = options.now ?? Date.now;
     this.live = new LiveList(() => this.list());
     this.#sessions.onChange((session) => {
@@ -254,7 +262,8 @@ export class Workspaces {
   /**
    * Starts a workspace. It returns at once; the Worktree, setup and the first
    * Session follow. Without a first message no Session starts, and the
-   * workspace opens for the person to work in.
+   * workspace opens for the person to work in. Refused when it is made from a
+   * Page that has an open one: the database says so, so of two at once one is.
    */
   create(
     input: Omit<WorkspaceCreateInput, "images" | "attachments"> & {
@@ -262,7 +271,12 @@ export class Workspaces {
     },
   ): Workspace {
     this.#projects.withRepository(input.projectId);
-    const title = workspaceTitle(input) || input.attachments?.[0]?.name;
+    const { source, ...rest } = input;
+    const title =
+      workspaceTitle({
+        ...rest,
+        source: source?.kind === "page" ? { title: this.#startsFrom(source) } : source,
+      }) || input.attachments?.[0]?.name;
     if (!title) {
       throw new WorkspaceError(
         "invalid",
@@ -271,7 +285,7 @@ export class Workspaces {
     }
     const id = randomUUID();
     const now = this.#now();
-    this.#db.write((tx) =>
+    const insert = (tx: WriteTransaction) =>
       tx.run(
         `INSERT INTO workspaces (id, project_id, title, prompt, prompt_attachments, prompt_from_pages,
            permission_mode, model, state, source, created_at, updated_at)
@@ -286,11 +300,16 @@ export class Workspaces {
           : null,
         input.permissionMode ?? "ask",
         input.model ?? null,
-        input.source ? JSON.stringify(input.source) : null,
+        source ? JSON.stringify(source) : null,
         now,
         now,
-      ),
-    );
+      );
+    try {
+      this.#db.write(insert);
+    } catch (error) {
+      if (source?.kind === "page") this.#refuseSecond(source);
+      throw error;
+    }
     const workspace = this.#require(id);
     this.live.upserted(workspace);
     this.#inBackground(id, () =>
@@ -302,6 +321,44 @@ export class Workspaces {
       }),
     );
     return workspace;
+  }
+
+  /** What the Page to start from is called. Refuses one that is gone, or a Database. */
+  #startsFrom({ pageId }: PageSource): string {
+    const page = this.#page(pageId);
+    if (!page) {
+      throw new WorkspaceError(
+        "not-found",
+        "The Page to start from was deleted. If it's in the Trash, restore it first.",
+      );
+    }
+    if (page.database) {
+      throw new WorkspaceError(
+        "invalid",
+        `“${pageTitle(page)}” is a Database. A Workspace starts from a Page, such as one of its rows.`,
+      );
+    }
+    return pageTitle(page);
+  }
+
+  /** Refuses a Page that is the Source of an open Workspace, and says which. */
+  #refuseSecond(source: PageSource): void {
+    const open = openWorkspaceFrom(this.list(), source.pageId);
+    if (!open) return;
+    const words = `“${this.#startsFrom(source)}” already has an open Workspace, “${open.title}”`;
+    throw refused(
+      "page-has-workspace",
+      this.#projects.get(open.projectId)
+        ? `${words}. A Page has one at a time.`
+        : `${words}, whose Project is in the Trash. Restore the Project to go on with it.`,
+    );
+  }
+
+  /** The Page the workspace was started from, if it was: its id, whether or not it is still there. */
+  sourcePage(id: string): string | null {
+    const row = this.#row(id);
+    const source = row && sourceOf(row);
+    return source?.kind === "page" ? source.pageId : null;
   }
 
   /** The workspace's Sessions, its threads, newest first. */
@@ -360,10 +417,15 @@ export class Workspaces {
    * Refuses a create that would fail once under way, so the person hears why
    * before the Workspace exists: a PR from a fork, a base branch that is
    * nowhere, a new branch name that is invalid or taken, or a branch of the
-   * person's (or the PR's) that is checked out already or doesn't exist.
+   * person's (or the PR's) that is checked out already or doesn't exist; or a
+   * Page that can't be started from, or has an open Workspace.
    */
   async assertMakeable(input: WorkspaceCreateInput): Promise<void> {
     const project = this.#projects.withRepository(input.projectId);
+    if (input.source?.kind === "page") {
+      this.#startsFrom(input.source);
+      this.#refuseSecond(input.source);
+    }
     const pr =
       input.source?.kind === "pr"
         ? await pullRequestBranches(project.path, input.source.number)
@@ -1197,7 +1259,7 @@ function afterRestart(
   }
 }
 
-/** The issue or PR the workspace was made from, if any. */
+/** The Page, issue or PR the workspace was made from, if any. */
 function sourceOf(row: WorkspaceRow): WorkspaceSource | null {
   return row.source ? (JSON.parse(row.source) as WorkspaceSource) : null;
 }

@@ -30,6 +30,8 @@ export interface LoomToolsOptions {
   session: (id: string) => Session | undefined;
   /** The Pages the person mentioned in a Session, by their ids. */
   mentionedIn: (sessionId: string) => readonly string[];
+  /** The Page a Workspace was started from, by its id. */
+  sourcePage: (workspaceId: string) => string | null;
   projects: () => readonly Project[];
   workspaces: () => readonly Workspace[];
   pages: Pages;
@@ -79,6 +81,10 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
   const sight = new Sight({
     session,
     mentioned: () => options.mentionedIn(sessionId),
+    source: () => {
+      const { workspaceId } = session() ?? {};
+      return workspaceId === undefined ? null : options.sourcePage(workspaceId);
+    },
     pages: () => pages.list(),
     pageById: (id) => pages.find(id),
     workspaces: options.workspaces,

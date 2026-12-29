@@ -84,6 +84,11 @@ export interface SessionsOptions {
   tools?: (sessionId: string) => AgentTools;
   /** Every Page but those in the Trash, which a message can mention. Default: none. */
   pages?: () => readonly Page[];
+  /**
+   * What a Session's agent hears once, with the first message it gets: of the Page its
+   * Workspace was started from. Default: nothing.
+   */
+  startedFrom?: (session: Session) => string | null;
   /** How long an idle Session keeps its agent process. Default 10 minutes. */
   idleCloseMs?: number;
   /** How soon buffered Transcript entries are written. Default 100 ms. */
@@ -173,6 +178,7 @@ export class Sessions {
   readonly #messages: MessageAttachments;
   readonly #tools: SessionsOptions["tools"];
   readonly #pages: () => readonly Page[];
+  readonly #startedFrom: NonNullable<SessionsOptions["startedFrom"]>;
   readonly #transcripts: TranscriptStore;
   readonly #idleCloseMs: number;
   readonly #now: () => number;
@@ -189,6 +195,7 @@ export class Sessions {
     this.#messages = options.messages;
     this.#tools = options.tools;
     this.#pages = options.pages ?? (() => []);
+    this.#startedFrom = options.startedFrom ?? (() => null);
     this.#transcripts = new TranscriptStore(options.db, { flushMs: options.flushMs ?? 100 });
     this.#idleCloseMs = options.idleCloseMs ?? 10 * 60_000;
     this.#now = options.now ?? Date.now;
@@ -419,10 +426,11 @@ export class Sessions {
     let message: ForAgent;
     try {
       await before;
+      const about = this.#hasAgentBegun(id) ? null : this.#startedFrom(session);
       agent = await this.#ensureAgent(id, runtime);
       const { imagePrompts: takesImages } = this.#adapter.definition.capabilities;
       // The Mentions' places count from the person's first word, so theirs are put in first.
-      const heard = heardWith(text, brought);
+      const heard = [heardWith(text, brought), ...(about === null ? [] : [about])].join("\n\n");
       message = await this.#messages.forAgent(session, heard, attachments, { takesImages });
     } catch (error) {
       const why =
@@ -645,6 +653,12 @@ export class Sessions {
       this.#runtimes.set(id, runtime);
     }
     return runtime;
+  }
+
+  /** Whether the Session's agent has started before, so that its conversation goes on. */
+  #hasAgentBegun(id: string): boolean {
+    const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id);
+    return Boolean(row?.handle);
   }
 
   #ensureAgent(id: string, runtime: Runtime): Promise<AgentSession> {

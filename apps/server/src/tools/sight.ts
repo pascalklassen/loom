@@ -8,6 +8,7 @@ import {
   pageIdFrom,
   pagesUnder,
   workspaceIdFrom,
+  workspacesFrom,
   workspaceStateFacts,
   type Page,
   type PagePlace,
@@ -25,6 +26,8 @@ export interface SightOptions {
    * widens what a Session sees: not what a message, a Page or a file says.
    */
   mentioned: () => readonly string[];
+  /** The Page its Workspace was started from, by its id, whether or not that is still there. */
+  source: () => string | null;
   /** Every Page but those in the Trash. */
   pages: () => readonly Page[];
   /** One of them, by its id. */
@@ -41,16 +44,23 @@ export class Sight {
     this.#has = options;
   }
 
-  /** Every Page the Session sees. */
+  /**
+   * Every Page the Session sees: those it may change, its Source, and the Pages that
+   * links to directly, as its text is at this moment. Nothing they link to, or hold.
+   */
   pages(): Page[] {
-    return this.changeable();
+    const all = this.#has.pages();
+    const source = all.find(({ id }) => id === this.#has.source());
+    if (!source) return this.changeable();
+    const seen = new Set([source.id, ...source.linksTo]);
+    for (const { id } of this.changeable()) seen.add(id);
+    return all.filter(({ id }) => seen.has(id));
   }
 
   /**
    * Every Page the Session may change: its Project's, its Workspaces' included, and
    * each Page the person mentions with what is in it at this moment, whichever Project
-   * that is in. It sees no others so far; one it may only read, as its Source will be,
-   * belongs in `pages` alone.
+   * that is in. One it may only read, as its Source elsewhere, is in `pages` alone.
    */
   changeable(): Page[] {
     const session = this.#has.session();
@@ -81,17 +91,13 @@ export class Sight {
     );
   }
 
-  /** The Page at an address, if the Session sees it. One it doesn't is refused as one that isn't there. */
-  page(address: string): Page {
-    return this.#named(address, () => this.pages());
-  }
-
   /** Its Project's, of which it sees and may change every one: known without the list of them all. */
   #isOwn(page: Page): boolean {
     return page.projectId === this.#has.session()?.projectId;
   }
 
-  #named(address: string, among: () => readonly Page[]): Page {
+  /** The Page at an address, if the Session sees it. One it doesn't is refused as one that isn't there. */
+  page(address: string): Page {
     const id = pageIdFrom(address);
     if (id === null) {
       throw new ToolRefusal(
@@ -99,7 +105,7 @@ export class Sight {
       );
     }
     const page = this.#has.pageById(id);
-    if (!page || !(this.#isOwn(page) || among().some((each) => each.id === id))) {
+    if (!page || !(this.#isOwn(page) || this.pages().some((each) => each.id === id))) {
       throw new ToolRefusal(
         `This chat sees no Page at /pages/${id}. It may be in another Project, or deleted.`,
       );
@@ -109,7 +115,23 @@ export class Sight {
 
   /** The same for a Page the Session wants to change, or to put something into. */
   pageToChange(address: string): Page {
-    return this.#named(address, () => this.changeable());
+    const page = this.page(address);
+    if (this.#isOwn(page) || this.changeable().some(({ id }) => id === page.id)) return page;
+    throw new ToolRefusal(
+      "This chat can only read that Page: it is in another Project, and here only as what this Workspace was started from, or linked there. If it should change, the person can mention it with @.",
+    );
+  }
+
+  /**
+   * The Workspaces started from a Page the Session sees, the newest first; how one is
+   * doing only where it is of the Session's own Project.
+   */
+  workspacesFrom({ id }: Page): { title: string; workspace: Workspace | null }[] {
+    const own = this.#has.session()?.projectId;
+    return workspacesFrom(this.#has.workspaces(), id).map((workspace) => ({
+      title: workspace.title,
+      workspace: workspace.projectId === own ? workspace : null,
+    }));
   }
 
   /**

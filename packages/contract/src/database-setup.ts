@@ -142,8 +142,24 @@ export const columnWidth = z.int().min(narrowestColumn).max(widestColumn);
 /** Names the column of the rows' titles, which is no Property's. */
 export const titleColumn = "title";
 
+/** A table, or a board: a column for each value of a Status or a Choice, with the rows as cards. */
+export const viewLayouts = ["table", "board"] as const;
+export const viewLayout = z.enum(viewLayouts);
+export type ViewLayout = z.infer<typeof viewLayout>;
+
+/** Names a board's column of the rows without a value, which is no option's. */
+export const noValueColumn = "none";
+
 /** What of a View its own page and one in a Page's text set up alike. */
 export const viewSettings = z.object({
+  layout: viewLayout.default("table"),
+  /** Of a board: the Status or the Choice whose values are its columns. */
+  by: propertyId.nullable().default(null),
+  /** Of a board: the columns folded down to their name, by the option's id or `noValueColumn`. */
+  folded: z
+    .array(z.union([option.shape.id, z.literal(noValueColumn)]))
+    .max(maxOptions + 1)
+    .default([]),
   /** Whether a row has to fit all of the conditions, or any of them. */
   match: z.enum(["all", "any"]).default("all"),
   filters: z.array(viewCondition).max(100).default([]),
@@ -161,7 +177,6 @@ export const view = viewSettings.extend({
   /** A lower one comes first; the first one opens first. */
   position: z.number(),
   name: z.string(),
-  layout: z.enum(["table"]),
 });
 export type View = z.infer<typeof view>;
 
@@ -223,6 +238,9 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("sorts"),
     viewSetting("shown"),
     viewSetting("widths"),
+    viewSetting("layout"),
+    viewSetting("by"),
+    viewSetting("folded"),
   ]),
 ]);
 export type SetupEdit = z.infer<typeof setupEdit>;

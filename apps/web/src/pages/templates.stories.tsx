@@ -2,7 +2,7 @@ import type { Page } from "@loom/contract";
 import { pageFormat } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import {
   body,
   gardenJobs,
@@ -348,7 +348,7 @@ export const TheFirstOne = meta.story({
     const page = await main(canvas);
     await expect(await page.findByRole("list", { name: "Pages" })).toBeVisible();
     await expect(page.queryByRole("heading", { name: "Templates" })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "More for loom-reimagined" }));
+    await userEvent.click(await cornerMore(canvas));
     await userEvent.click(await item("New Template"));
     await expect(await canvas.findByText(/^Template for loom-reimagined\./)).toBeVisible();
   },

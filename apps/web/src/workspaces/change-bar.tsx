@@ -6,7 +6,6 @@
 
 import { workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import { toast } from "@loom/ui/components/sonner";
 import { useMutation } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -22,6 +21,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { CheckoutContext } from "../chats/checkout-path.ts";
 import { Counts } from "../chats/edit-diff.tsx";
 import { useWorkingChat } from "../chats/sessions-query.ts";
+import { couldnt, sayFailed } from "../failure.ts";
 import { useWholeChange } from "../git/git-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
@@ -124,7 +124,7 @@ export function ChangeBar({
         <div className="flex flex-wrap items-center gap-1 p-1">
           {change.isError ? (
             <p role="alert" className="min-w-0 flex-1 px-2 text-destructive">
-              The changes couldn't be read. {change.error.message}
+              {couldnt("read the changes", change.error)}
             </p>
           ) : files.length === 0 ? (
             // Until the change is known, or where it can't be read, nothing is said of it.
@@ -256,7 +256,7 @@ function CheckWords({ last }: { last: string }) {
 function useRunCheck(workspaceId: string) {
   const run = useMutation({
     ...orpc.workspace.runCheck.mutationOptions(),
-    onError: (error) => toast.error(error.message || "Couldn't run the check"),
+    onError: (error) => sayFailed("run the check", error),
   });
   return { pending: run.isPending, run: () => run.mutate({ workspaceId }) };
 }
@@ -281,7 +281,7 @@ function CheckControl({
   const { pending, run } = useRunCheck(workspace.id);
   const stop = useMutation({
     ...orpc.workspace.stopCheck.mutationOptions(),
-    onError: () => toast.error("Couldn't stop the check"),
+    onError: (error) => sayFailed("stop the check", error),
   });
   if (!check) {
     return (
@@ -344,7 +344,7 @@ function CheckResult({
   const send = useMutation({
     ...orpc.workspace.sendCheck.mutationOptions(),
     onSuccess: onSent,
-    onError: () => toast.error("Couldn't send the check's output"),
+    onError: (error) => sayFailed("send the check's output", error),
   });
   const whyId = useId();
   const running = check.state === "running";

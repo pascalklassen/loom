@@ -1,7 +1,7 @@
 import type { Session } from "@loom/contract";
 import type { UserEventObject } from "storybook/test";
 import { expect, screen, waitFor, within } from "storybook/test";
-import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
@@ -25,7 +25,7 @@ const meta = preview.meta({
 });
 
 async function askToClose(canvas: ReturnType<typeof within>, userEvent: UserEventObject) {
-  await userEvent.click(await canvas.findByRole("button", { name: "Workspace actions" }));
+  await userEvent.click(await cornerMore(canvas));
   await userEvent.click(await screen.findByRole("menuitem", { name: "Close…" }));
   const dialog = await screen.findByRole("dialog", { name: "Close without landing?" });
   // Faded in, so the accessibility check reads its colours whole.
@@ -62,9 +62,8 @@ export const EverythingCommitted = meta.story({
     await expect(dialog.getByRole("button", { name: "Close Workspace" })).toBeEnabled();
     // The way back out returns to where it was asked from.
     await userEvent.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(canvas.getByRole("button", { name: "Workspace actions" })).toHaveFocus(),
-    );
+    const more = await cornerMore(canvas);
+    await waitFor(() => expect(more).toHaveFocus());
     await askToClose(canvas, userEvent);
   },
 });

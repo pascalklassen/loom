@@ -240,6 +240,8 @@ export const EveryChat = meta.story({
     const main = await page(canvas);
     await userEvent.click(main.getByRole("button", { name: `Show ${chats.length - 3} more` }));
     await expect(names(main, "Latest chats")).toEqual(chats.map(({ title }) => title));
+    // The button is gone, and the first one it showed has the focus.
+    await expect(main.getByRole("link", { name: new RegExp(chats[3]!.title) })).toHaveFocus();
     const fresh = {
       ...chats[1]!,
       id: "5e000000-0000-4000-8000-0000000000ff",

@@ -232,6 +232,27 @@ export const FromSearch = meta.story({
   },
 });
 
+/** Asked again while the chat shows: the lines selected since are on its message box, which goes on. */
+export const FromSearchWhileItShows = meta.story({
+  ...at(`?tab=file:${longFile.path}`),
+  beforeEach: withAnIdleChat,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await askClaude(canvas));
+    const chat = await chatBeside(canvas);
+    await canvas.findByTestId("editor-status");
+    await select(longFile.path, 4, 9);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.type(await screen.findByRole("combobox"), "ask claude");
+    await userEvent.click(
+      await screen.findByRole("option", { name: /^Ask Claude about the code/ }),
+    );
+    await waitFor(async () => expect(await attached(chat)).toEqual(["count-lines.ts:4–9"]));
+    await waitFor(() =>
+      expect(within(chat).getByRole("textbox", { name: "Message" })).toHaveFocus(),
+    );
+  },
+});
+
 /** The Workspace's chat at work: its Transcript goes on beside the code, and Stop is at hand. */
 export const WhileClaudeWorks = meta.story({
   ...at("?tab=file:src/app.ts"),

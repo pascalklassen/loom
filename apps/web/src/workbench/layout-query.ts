@@ -4,9 +4,9 @@
 // refused save rolls it back.
 
 import { workbenchLayout, type CheckoutRef, type WorkbenchLayout } from "@loom/contract";
-import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { sayFailed } from "../failure.ts";
 import { checkoutKey } from "../files/files-query.ts";
 import { orpc } from "../rpc/client.ts";
 
@@ -50,7 +50,7 @@ export function useSaveLayout(): (checkout: CheckoutRef, layout: WorkbenchLayout
     layoutSaver(
       queryClient,
       (input) => send.current(input),
-      () => toast.error("Couldn't save the layout"),
+      (error: unknown) => sayFailed("save the layout", error),
     ),
   );
 
@@ -93,7 +93,7 @@ interface PendingSave {
 export function layoutSaver(
   queryClient: QueryClient,
   send: (input: { checkout: CheckoutRef; layout: WorkbenchLayout }) => Promise<unknown>,
-  failed: () => void,
+  failed: (error: unknown) => void,
 ): LayoutSaver {
   let pending: PendingSave | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -104,7 +104,7 @@ export function layoutSaver(
     pending = null;
     if (!next) return;
     const { checkout, layout, cached, before } = next;
-    send({ checkout, layout }).catch(() => {
+    send({ checkout, layout }).catch((error: unknown) => {
       const key = layoutQueryKey(checkout);
       // A later layout already in the cache stays; it rolls back to the same place.
       if (queryClient.getQueryData(key) === cached) {
@@ -113,7 +113,7 @@ export function layoutSaver(
       } else if (pending && sameCheckout(pending.checkout, checkout) && pending.before === cached) {
         pending.before = before;
       }
-      failed();
+      failed(error);
     });
   };
 

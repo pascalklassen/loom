@@ -5,6 +5,7 @@
 // a new file on disk shows at once.
 
 import { ReviewDiff } from "../code/review-diff.tsx";
+import { couldnt } from "../failure.ts";
 import type { PanelProps } from "../workbench/panels.tsx";
 import { useWorkbenchPlace } from "../workbench/place.ts";
 import { useDraft } from "./drafts.ts";
@@ -26,11 +27,7 @@ function DraftAgainstDisk({ workspaceId, path }: { workspaceId: string; path: st
   const draft = useDraft(workspaceId, path);
   if (file.isPending) return <Note busy>Reading {path}…</Note>;
   if (file.isError) {
-    return (
-      <Note>
-        {path} couldn't be read. {file.error.message}
-      </Note>
-    );
+    return <Note>{couldnt(`read ${path}`, file.error)}</Note>;
   }
   if (!draft) return <Note>No draft of {path}: it is saved, or was dropped.</Note>;
   if (file.data.unshown === "binary" || file.data.unshown === "too-large") {

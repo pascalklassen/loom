@@ -92,6 +92,15 @@ export function columnsOf<Row extends { id: string }>(
   return none.rows.length > 0 || withNone ? [none, ...columns] : columns;
 }
 
+/** A board's folded columns as they stand, also those that no row is in. */
+export const foldedOf = (
+  by: Property,
+  { folded }: Pick<View, "folded">,
+): Pick<BoardColumn<never>, "id" | "option">[] =>
+  columnsOf([], { by, valuesOf: () => ({}), withNone: true }).filter(({ id }) =>
+    folded.includes(id),
+  );
+
 /** What a column is called: "Doing", "No Size". */
 export const columnName = (
   by: Pick<Property, "name">,

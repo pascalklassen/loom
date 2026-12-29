@@ -68,9 +68,13 @@ export const nameOfFile = (path: string): string => path.slice(path.lastIndexOf(
 export const linesInWords = ({ from, to }: LinkedLines): string =>
   from === to ? `${from}` : `${from}–${to}`;
 
+/** Where a linked file is, in words: "src/landing.ts:40–52". */
+export const linkedFilePath = ({ path, lines }: Pick<LinkedFile, "path" | "lines">): string =>
+  path + (lines ? `:${linesInWords(lines)}` : "");
+
 /** What a link to a file shows: "landing.ts:40–52". */
 export const linkedFileName = ({ path, lines }: Pick<LinkedFile, "path" | "lines">): string =>
-  nameOfFile(path) + (lines ? `:${linesInWords(lines)}` : "");
+  linkedFilePath({ path: nameOfFile(path), lines });
 
 // ---------------------------------------------------------------- addresses
 

@@ -15,6 +15,7 @@ import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FolderOpen, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { couldnt, whyFailed } from "../failure.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 import { useKnown } from "../shell/trail.ts";
@@ -136,7 +137,7 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
   const count = pagesIn(of, all);
   const problem = start.isError && (
     <p role="alert" className="wrap-anywhere text-destructive">
-      {start.error.message}
+      {whyFailed(start.error)}
     </p>
   );
   if (taken) {
@@ -258,7 +259,7 @@ function Running({ status, what }: { status: ExportStatus; what: string }) {
       </div>
       {stop.isError && (
         <p role="alert" className="wrap-anywhere text-destructive">
-          Couldn't stop it: {stop.error.message}
+          {couldnt("stop it", stop.error)}
         </p>
       )}
       <DialogFooter>

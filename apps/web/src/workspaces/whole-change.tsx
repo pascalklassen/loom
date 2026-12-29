@@ -5,6 +5,7 @@ import type { ChangedFile, ToolEdit } from "@loom/contract";
 import { useMemo, useState, type ReactNode } from "react";
 import { FileRow, OpenFile } from "../chats/changed-files.tsx";
 import { Counts, EditDiff } from "../chats/edit-diff.tsx";
+import { couldnt } from "../failure.ts";
 import { useWholeDiff } from "../git/git-query.ts";
 
 /** A diff with more changed lines than this would hold up the page: Code shows the file. */
@@ -72,7 +73,7 @@ function FileChange({ workspaceId, file }: { workspaceId: string; file: ChangedF
     [path, original, modified],
   );
   if (diff.isPending) return <Said busy>Reading the change…</Said>;
-  if (diff.isError) return <Said>The change couldn't be read. {diff.error.message}</Said>;
+  if (diff.isError) return <Said>{couldnt("read the change", diff.error)}</Said>;
   if (diff.data.unshown) {
     return (
       <Said>

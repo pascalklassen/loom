@@ -3,10 +3,9 @@
 
 import type { DatabaseSnapshot, View, ViewColumn, ViewLayout, ViewPatch } from "@loom/contract";
 import { viewPlaced, withColumn } from "@loom/databases";
-import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
+import { sayFailed } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
-import { whyFailed } from "../rpc/connection.ts";
 import { aheadOf, atOnce, change, did } from "./database-query.ts";
 import { rememberChanges } from "./ways-back.ts";
 
@@ -46,7 +45,7 @@ export async function addView(
   try {
     ({ view } = await call);
   } catch (error) {
-    toast.error("Couldn't add a View", { description: whyFailed(error) });
+    sayFailed("add a View", error);
     return null;
   }
   // The server's own word of it may have come first.

@@ -22,6 +22,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, GitBranch } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CodeSpans } from "../code/code-spans.tsx";
+import { couldnt } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
 import { useNew } from "../shell/new-store.ts";
 import { Note } from "../shell/note.tsx";
@@ -160,7 +161,7 @@ function ProjectSettingsForm({ project }: { project: Project }) {
       )}
       {update.isError && (
         <p role="alert" className="text-row text-destructive">
-          Couldn't save: <CodeSpans text={update.error.message} />
+          <CodeSpans text={couldnt("save", update.error)} />
         </p>
       )}
       <Button type="submit" className="self-start" disabled={!canSave || update.isPending}>

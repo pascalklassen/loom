@@ -1,15 +1,12 @@
 // A quick note from Home and from Search: the first one asks where the daily notes are
 // kept, and each goes to the end of today's, also while that is open.
 
-import { expect, newProject, sidebar, test } from "./fixtures.ts";
+import { addPlainProject, expect, test } from "./fixtures.ts";
 
 test("quick notes go into today's note, and one that isn't saved outlives a reload", async ({
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   await nav.getByRole("link", { name: "Home" }).click();
 
   await window.getByRole("banner").getByRole("button", { name: "Quick note" }).click();

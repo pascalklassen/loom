@@ -4,6 +4,7 @@
 // the sentence it gets the address (docs/adr/0007-agents-see-one-project.md).
 
 import {
+  deletedName,
   pageAddressOf,
   pageTitle,
   type FromPages,
@@ -27,7 +28,7 @@ export function withNames(
   const titles = new Map(pages.map((page) => [page.id, pageTitle(page)]));
   const named = <T extends { pageId: string }>(each: T) => ({
     ...each,
-    title: titles.get(each.pageId) ?? "Deleted Page",
+    title: titles.get(each.pageId) ?? deletedName.page,
   });
   return { mentions: mentions.map(named), passages: passages.map(named) };
 }

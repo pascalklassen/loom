@@ -20,10 +20,10 @@ export function useOwnThemes(): OwnTheme[] | undefined {
 
 /** What Loom does about a file it can't read, or one that is gone. */
 export function insteadOf(own: OwnTheme | undefined): string {
-  if (!own) return "Loom shows its own theme until the file is back or you pick another.";
+  if (!own) return "Loom shows its own Theme until the file is back or you pick another.";
   return own.theme
     ? "Loom keeps the last version that worked."
-    : "Loom shows its own theme until the file is fixed.";
+    : "Loom shows its own Theme until the file is fixed.";
 }
 
 export interface ThemeTrouble {

@@ -5,6 +5,7 @@
 import type { BackupFile, KeptBackup } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
 import { useState } from "react";
+import { ShowMore } from "../shell/show-more.tsx";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { backupTitle, sizeWords } from "./backup-words.ts";
 
@@ -54,16 +55,7 @@ export function BackupList({
           );
         })}
       </ul>
-      {shown.length < backups.length && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-ml-2.5 self-start touch:-ml-3.5"
-          onClick={() => setAll(true)}
-        >
-          Show {backups.length - shown.length} more
-        </Button>
-      )}
+      <ShowMore inLine more={backups.length - shown.length} onShow={() => setAll(true)} />
     </div>
   );
 }

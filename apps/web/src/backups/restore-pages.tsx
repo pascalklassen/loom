@@ -7,6 +7,7 @@ import { Button } from "@loom/ui/components/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { GitBranch, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useRef, type ReactNode } from "react";
+import { whyFailed } from "../failure.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
 import { Page, PageSection } from "../shell/page.tsx";
@@ -120,7 +121,7 @@ export function RestoredPage({ restored }: { restored: RestoredBackup }) {
       )}
       {dismiss.isError && (
         <p role="alert" className="text-row text-destructive">
-          {dismiss.error.message}
+          {whyFailed(dismiss.error)}
         </p>
       )}
       <Button
@@ -151,7 +152,8 @@ export function TroublePage({
   });
   const { kind, file, why, offer, noOffer } = trouble;
   const pending = restore.isPending || startEmpty.isPending;
-  const failure = restore.error?.message ?? startEmpty.error?.message ?? restoreFailure;
+  const error = restore.error ?? startEmpty.error;
+  const failure = error ? whyFailed(error) : restoreFailure;
   const path = <span className="font-mono text-code">{file}</span>;
   return (
     <WholeWindow

@@ -1,4 +1,4 @@
-// What "New theme" writes: a short file, so that the rest follows from its page
+// What "New Theme" writes: a short file, so that the rest follows from its page
 // and text.
 
 import type { NewTheme } from "@loom/contract";

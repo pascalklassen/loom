@@ -5,11 +5,11 @@
 
 import type { ElectronApplication } from "@playwright/test";
 import {
+  addPlainProject,
   desktopWindow,
   emptyDatabase,
   expect,
   launchApp,
-  newProject,
   openBrowserTab,
   openSettings,
   sidebar,
@@ -60,10 +60,7 @@ test("a shortcut opens the box from any program, also with Loom in the tray", as
   const app = await launchApp(userData, { env: withTray });
   try {
     const window = await desktopWindow(app);
-    const dialog = await newProject(window);
-    await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-    await dialog.getByRole("button", { name: "Create Project" }).click();
-    await dialog.waitFor({ state: "hidden" });
+    await addPlainProject(window, "Garden");
     await standIn(app, ["CommandOrControl+Alt+N"]);
 
     // Another program has the first one, so another is picked.

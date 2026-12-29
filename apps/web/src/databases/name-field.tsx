@@ -1,44 +1,46 @@
-// The field for a name in a panel: a Property's or a View's. Why a name can't be
-// taken stands under it at once.
+// The field for a name in a panel: a Property's, a View's, or one of the values a Choice
+// can have. Why a name can't be taken stands under it at once.
 
 import { Input } from "@loom/ui/components/input";
-import { useId, useState, type KeyboardEvent } from "react";
+import { cn } from "@loom/ui/lib/class-names";
+import { useId, useState, type ComponentProps } from "react";
 
 export function NameField({
   name,
-  autoFocus = true,
+  label = "Name",
+  listed = false,
   whole = false,
   onName,
   trouble,
-  onBlur,
-  onKeyDown,
+  ...field
 }: {
   name: string;
-  autoFocus?: boolean;
+  label?: string;
+  /** It stands in a list of them, and is lighter. */
+  listed?: boolean;
   /** Typing replaces what is in it: a name nobody gave. */
   whole?: boolean;
   onName: (name: string) => void;
   trouble: string | null;
-  onBlur?: () => void;
-  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-}) {
+  "data-focus"?: string;
+} & Pick<ComponentProps<typeof Input>, "autoFocus" | "placeholder" | "onBlur" | "onKeyDown">) {
   const why = useId();
   return (
-    <div className="flex flex-col gap-1">
+    <div className={cn("flex min-w-0 flex-col", listed ? "flex-1" : "gap-1")}>
       <Input
-        autoFocus={autoFocus}
-        aria-label="Name"
+        variant={listed ? "listed" : "default"}
+        aria-label={label}
         placeholder="Name"
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}
+        enterKeyHint={listed ? "done" : undefined}
         value={name}
         onFocus={(event) => whole && event.target.select()}
         onChange={(event) => onName(event.target.value)}
-        onBlur={onBlur}
-        onKeyDown={onKeyDown}
+        {...field}
       />
       {trouble !== null && (
-        <p id={why} role="alert" className="text-xs text-destructive">
+        <p id={why} role="alert" className={cn("text-xs text-destructive", listed && "px-2 py-1")}>
           {trouble}
         </p>
       )}
@@ -48,23 +50,26 @@ export function NameField({
 
 /**
  * Another name for what has one. Enter and leaving the field keep it; what can't be a
- * name leaves the one it has. A field that was only open keeps nothing: someone else
- * may have renamed it since.
+ * name leaves the one it has. A field that was only open keeps nothing, nor does one
+ * typed back to what it showed: someone else may have renamed it since.
  */
 export function OtherName({
   name,
   troubleWith,
   keep,
   close,
+  autoFocus = true,
   ...field
 }: {
   name: string;
-  autoFocus?: boolean;
-  whole?: boolean;
   troubleWith: (name: string) => string | null;
   keep: (name: string) => void;
-  close: () => void;
-}) {
+  /** What Enter shuts, if it does. */
+  close?: () => void;
+} & Pick<
+  ComponentProps<typeof NameField>,
+  "autoFocus" | "data-focus" | "label" | "listed" | "whole"
+>) {
   /** What the person typed, and the name it was typed over. */
   const [typed, setTyped] = useState<{ words: string; over: string } | null>(null);
   const trouble = typed && troubleWith(typed.words);
@@ -76,6 +81,7 @@ export function OtherName({
   return (
     <NameField
       {...field}
+      autoFocus={autoFocus}
       name={typed?.words ?? name}
       onName={(words) => setTyped((was) => ({ words, over: was?.over ?? name }))}
       trouble={trouble}
@@ -84,7 +90,7 @@ export function OtherName({
         if (event.key !== "Enter" || event.nativeEvent.isComposing || trouble) return;
         event.preventDefault();
         keepTyped();
-        close();
+        close?.();
       }}
     />
   );

@@ -61,7 +61,7 @@ export function PropertyTypeSetup({
         >
           <p>
             {misfitsInWords(asked.fit)} {asked.fit.misfits === 1 ? "It" : "Those"} will be empty.
-            The old column goes to the Trash with all its values.
+            The old Property goes to the Trash with all its values.
           </p>
         </AskFirst>
       )}

@@ -263,7 +263,7 @@ export function FormulaField({
         >
           <p>
             {misfitsInWords(asked, broken?.changed?.called)} {asked.misfits === 1 ? "It" : "Those"}{" "}
-            will be empty. The column as it is goes to the Trash with all its values.
+            will be empty. The Property as it is goes to the Trash with all its values.
           </p>
         </AskFirst>
       )}

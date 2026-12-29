@@ -7,10 +7,12 @@ import { noValueColumn, type BesidePage, type Property } from "@loom/contract";
 import { valueInColumn } from "@loom/databases";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState, type DragEvent, type KeyboardEvent } from "react";
+import { use, useState, type DragEvent, type KeyboardEvent } from "react";
 import { movePageTo } from "../pages/pages-query.ts";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
+import { inView } from "./at-view.ts";
 import { setValue } from "./database-query.ts";
+import { OnlyToRead } from "./only-to-read.ts";
 import type { ShownColumn } from "./use-board-columns.ts";
 import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import type { RowOrder } from "./use-row-order.ts";
@@ -53,6 +55,7 @@ export function useCardMoves({
   stay: (id: string, to?: BesidePage) => void;
 }): CardMoves {
   const queryClient = useQueryClient();
+  const onlyToRead = use(OnlyToRead);
   const [drag, setDrag] = useState<{ id: string; aim?: Aim | undefined } | null>(null);
   const focusAfter = useFocusAfter(
     columns.flatMap(({ id, rows }) => [id, ...rows.map((row) => row.id)]),
@@ -66,11 +69,11 @@ export function useCardMoves({
   const goes = (id: string, column: string) => {
     const wasMenu = document.activeElement?.matches("[data-row-more], [role^=menuitem]") ?? false;
     focusAfter(() => {
-      const card = document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+      const card = inView(`[data-row="${id}"]`);
       if (card) {
         return card.querySelector<HTMLElement>(wasMenu ? "[data-row-more]" : "[data-row-title]");
       }
-      return document.querySelector<HTMLElement>(`[data-board-column="${column}"]`);
+      return inView(`[data-board-column="${column}"]`);
     });
   };
   const put = (id: string, { column, to }: Aim) => {
@@ -135,7 +138,7 @@ export function useCardMoves({
     const ids = shownBeside(id);
     const beside = ids[ids.indexOf(id) + way]!;
     const { activeElement } = document;
-    const card = document.querySelector(`[data-row="${id}"]`);
+    const card = inView(`[data-row="${id}"]`);
     focusAfter(() =>
       card?.contains(activeElement)
         ? (activeElement as HTMLElement)
@@ -158,7 +161,7 @@ export function useCardMoves({
       return drag.aim.to.edge === "before" ? "start" : "end";
     },
     source: (id) => ({
-      draggable: !touchSized(),
+      draggable: !onlyToRead && !touchSized(),
       onDragStart: (event) => {
         // Words picked in a field are dragged by themselves.
         if (event.target !== event.currentTarget) return;
@@ -194,7 +197,7 @@ export function useCardMoves({
     withheld,
     step,
     onKeyDown: (id) => (event: KeyboardEvent) => {
-      if (!event.altKey || event.target instanceof HTMLInputElement) return;
+      if (onlyToRead || !event.altKey || event.target instanceof HTMLInputElement) return;
       const { key } = event;
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
       event.preventDefault();

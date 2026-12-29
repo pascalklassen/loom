@@ -6,6 +6,7 @@
 import type { BesidePage, Page } from "@loom/contract";
 import { withStaying, type Staying } from "@loom/databases";
 import { useEffect, useEffectEvent, useState } from "react";
+import { isInView } from "./at-view.ts";
 import { inFrontOf } from "./use-drag-order.tsx";
 
 /** Marks a row, whatever it is drawn as. */
@@ -40,9 +41,10 @@ export function useStayingRow(
   const cameTo = useEffectEvent((target: EventTarget | null) => {
     if (!(target instanceof Element) || target === document.body) return;
     if (target === document.documentElement || target.closest(overThePage)) return;
-    const id = target.closest<HTMLElement>("[data-row]")?.dataset["row"];
+    const drawn = target.closest<HTMLElement>("[data-row]");
+    // The same row in another View isn't this one's.
+    const id = drawn && isInView(drawn, viewId) ? drawn.dataset["row"] : undefined;
     if (id === staying?.id) return;
-    // A row of another View isn't this one's.
     setStaying(id && ids.includes(id) ? { viewId, id, among: ids } : null);
   });
   useEffect(() => {

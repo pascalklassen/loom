@@ -11,7 +11,6 @@ import {
   type Page,
   type Property,
   type RowValues,
-  type ViewLayout,
 } from "@loom/contract";
 import {
   columnOfNew,
@@ -25,6 +24,7 @@ import {
   sortsOf,
   valuesOfNew,
   valuesOfNewIn,
+  type ThisPage,
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
@@ -32,13 +32,16 @@ import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Plus } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePages } from "../pages/pages-query.ts";
-import { TreeDropdownItems, type MenuOfChoices } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
+import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
+import { layoutNames } from "./layout-names.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NoColumns } from "./no-columns.tsx";
 import { OneColumn } from "./one-column.tsx";
+import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMore, useMost } from "./show-more.tsx";
 import { useBoardColumns } from "./use-board-columns.ts";
@@ -59,14 +62,23 @@ import { FilterButton, SortButton } from "./view-panels.tsx";
 import type { ViewTabs } from "./view-pills.tsx";
 import { ViewTable } from "./view-table.tsx";
 
-/** How many rows show at first, and how many more each time. */
+/** How many rows show at first, and how many more each time: in a Page the text goes on under them. */
 const rowsAtOnce = 50;
+const rowsAtOnceInPage = 10;
 
 /** Marks New, where the caret goes on to from a Database's title. */
 const newRowButton = { "data-new-row": "" };
 export const toNewRow = () => document.querySelector<HTMLElement>("[data-new-row]")?.focus();
 
-export const layoutNames: Record<ViewLayout, string> = { table: "Table", board: "Board" };
+/** What a View has of its own where it stands in another Page's text. */
+export interface InPage {
+  /** That Page: a filter can ask for links to it. */
+  page: ThisPage;
+  /** Its name, where a Database's own page has its Views. */
+  name: ReactNode;
+  /** What else its "…" has. */
+  items: readonly TreeMenuItem[];
+}
 
 /** What a table and a list draw. */
 export interface ShownRows {
@@ -90,6 +102,7 @@ export function ViewFrame({
   today,
   mayAdd,
   tabs,
+  inPage,
 }: ViewHandle & {
   /** The Database's Page. */
   page: Page;
@@ -99,18 +112,23 @@ export function ViewFrame({
   mayAdd: boolean;
   /** On the Database's own page: its Views, to go to another. */
   tabs?: ViewTabs;
+  /** In a Page's text. */
+  inPage?: InPage;
 }) {
+  const onlyToRead = use(OnlyToRead);
+  const thisPage = inPage?.page;
+  const atOnce = inPage ? rowsAtOnceInPage : rowsAtOnce;
   const queryClient = useQueryClient();
   const { ref, narrow } = useNarrow();
   const pages = usePages();
   const { setup, valuesOf } = database;
   const all = useMemo(() => rowsIn(pages ?? [], page), [pages, page]);
   const fitting = useMemo(
-    () => rowsOf(all, { setup, view, valuesOf, today }),
-    [all, setup, view, valuesOf, today],
+    () => rowsOf(all, { setup, view, valuesOf, today, page: thisPage }),
+    [all, setup, view, valuesOf, today, thisPage],
   );
   const { rows: listed, stayOnTop, placed, stay, staying } = useStayingRow(fitting, all, view.id);
-  const most = useMost(view.id, rowsAtOnce);
+  const most = useMost(view.id, atOnce);
   const rows = listed.slice(0, most);
   const isSorted = sortsOf(setup, view).length > 0;
   const next = listed[most]?.id ?? null;
@@ -133,7 +151,7 @@ export function ViewFrame({
   const setUpColumns = (property: Property) => {
     if (property.type === "choice") panels.open(property, more.current!);
   };
-  const newValues = () => valuesOfNew(setup, view, today);
+  const newValues = () => valuesOfNew(setup, view, today, thisPage);
   const { naming, start } = useNaming(
     async (title, pressed, column) => {
       const values = newValues();
@@ -188,51 +206,63 @@ export function ViewFrame({
       run: () => change({ by: id }),
     })),
   };
+  const tools = (
+    <div className="ml-auto flex items-center gap-0.5">
+      {/* The panel of a View that goes meanwhile isn't the next one's. */}
+      <FilterButton
+        key={`filter ${view.id}`}
+        setup={setup}
+        view={view}
+        change={change}
+        inPage={inPage !== undefined}
+      />
+      <SortButton key={`sort ${view.id}`} setup={setup} view={view} change={change} />
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={more}
+            variant="ghost"
+            size="icon-sm"
+            data-view-more=""
+            aria-label={`More for the View ${view.name}`}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <TreeDropdownItems
+          items={[
+            { label: "Properties", run: () => panels.openList(more.current!) },
+            layouts,
+            ...(isBoard && others.length > 0 ? [comeFrom] : []),
+            ...(tabs?.items ?? []),
+            ...(inPage?.items ?? []),
+          ]}
+        />
+      </DropdownMenu>
+      {/* A board without columns has no place for a card. */}
+      {mayAdd && (by || !isBoard) && (
+        <Button
+          size="sm"
+          className="ml-1.5"
+          aria-label="New row"
+          {...newRowButton}
+          onClick={({ currentTarget }) => {
+            if (!by) return start(currentTarget);
+            const column = narrow ? columns.picked?.id : undefined;
+            startIn(column ?? columnOfNew(by, newValues()), currentTarget);
+          }}
+        >
+          New
+        </Button>
+      )}
+    </div>
+  );
   return (
-    <div ref={ref} className="flex flex-col">
+    <div ref={ref} {...viewMark(view.id)} {...tellsWhereOneIs} className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
         {tabs?.pills}
-        <div className="ml-auto flex items-center gap-0.5">
-          {/* The panel of a View that goes meanwhile isn't the next one's. */}
-          <FilterButton key={`filter ${view.id}`} setup={setup} view={view} change={change} />
-          <SortButton key={`sort ${view.id}`} setup={setup} view={view} change={change} />
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                ref={more}
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`More for the View ${view.name}`}
-              >
-                <Ellipsis />
-              </Button>
-            </DropdownMenuTrigger>
-            <TreeDropdownItems
-              items={[
-                { label: "Properties", run: () => panels.openList(more.current!) },
-                layouts,
-                ...(isBoard && others.length > 0 ? [comeFrom] : []),
-                ...(tabs?.items ?? []),
-              ]}
-            />
-          </DropdownMenu>
-          {/* A board without columns has no place for a card. */}
-          {mayAdd && (by || !isBoard) && (
-            <Button
-              size="sm"
-              className="ml-1.5"
-              aria-label="New row"
-              {...newRowButton}
-              onClick={({ currentTarget }) => {
-                if (!by) return start(currentTarget);
-                const column = narrow ? columns.picked?.id : undefined;
-                startIn(column ?? columnOfNew(by, newValues()), currentTarget);
-              }}
-            >
-              New
-            </Button>
-          )}
-        </div>
+        {inPage?.name}
+        {!onlyToRead && tools}
       </div>
       {panels.panel}
       <div
@@ -281,7 +311,7 @@ export function ViewFrame({
             change={change}
           />
         )}
-        {by && optionsOf(by).length === 0 && (
+        {by && !onlyToRead && optionsOf(by).length === 0 && (
           <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>
             Add values to {by.name}
           </Button>
@@ -292,7 +322,7 @@ export function ViewFrame({
           </p>
         )}
         {/* A table has "+" after its last column; a list has no columns. */}
-        {narrow && !isBoard && propertiesOf(setup).length === 0 && (
+        {narrow && !onlyToRead && !isBoard && propertiesOf(setup).length === 0 && (
           <Button
             variant="ghost"
             size="sm"
@@ -305,11 +335,7 @@ export function ViewFrame({
           </Button>
         )}
         {!isBoard && (
-          <ShowMore
-            of={view.id}
-            hidden={listed.slice(most).map(({ id }) => id)}
-            atOnce={rowsAtOnce}
-          />
+          <ShowMore of={view.id} hidden={listed.slice(most).map(({ id }) => id)} atOnce={atOnce} />
         )}
       </div>
     </div>

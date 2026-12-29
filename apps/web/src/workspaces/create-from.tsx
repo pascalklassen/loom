@@ -1,25 +1,23 @@
-// New Workspace's left pane: what the Workspace is made from. Four tabs
-// (anything, GitHub, branches, a name), the base branch it starts from, a
-// search field, and the results always listed under it: a name, issues and
+// New Workspace's left pane: what the Workspace is made from. Five tabs
+// (anything, Pages, GitHub, branches, a name), the base branch it starts from, a
+// search field, and the results always listed under it: a name, Pages, issues and
 // PRs, branches, emoji for a `:shortcode`. A result that can't be picked says
 // why, or opens the Workspace that holds it.
 
 import {
   itemReference,
+  openWorkspaceFrom,
+  pageTitle,
   type BaseBranches,
   type BranchItem,
   type CreateFromResults,
   type GithubFailure,
+  type Page,
   type SourceItem,
+  type Workspace,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandItem,
-  CommandList,
-} from "@loom/ui/components/command";
+import { Command, CommandGroup, CommandItem, CommandList } from "@loom/ui/components/command";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,11 +25,13 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
+import { cn } from "@loom/ui/lib/class-names";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   ArrowRightLeft,
   ChevronDown,
   CircleDot,
+  FileText,
   GitBranch,
   GitPullRequest,
   LoaderCircle,
@@ -40,8 +40,11 @@ import {
   Sparkles,
   Type,
 } from "lucide-react";
-import type { KeyboardEvent, RefObject } from "react";
+import { useMemo, type KeyboardEvent, type RefObject } from "react";
 import { Code } from "../code/code-spans.tsx";
+import { pagesToLink } from "../pages/linked-pages.ts";
+import { PageIcon } from "../pages/page-icon.tsx";
+import { usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useSettled } from "../use-settled.ts";
@@ -55,13 +58,15 @@ import {
 
 const tabs: readonly { key: CreateFromTab; label: string; icon: typeof Sparkles }[] = [
   { key: "anything", label: "Anything", icon: Sparkles },
+  { key: "pages", label: "Pages", icon: FileText },
   { key: "github", label: "GitHub issues and PRs", icon: GitPullRequest },
   { key: "branches", label: "Branches", icon: GitBranch },
   { key: "name", label: "A name", icon: Type },
 ];
 
 const placeholders: Record<CreateFromTab, string> = {
-  anything: "A name, #123, a branch or a GitHub URL",
+  anything: "A name, a Page, #123, a branch or a URL",
+  pages: "Search Pages",
   github: "Search issues and PRs, or #123",
   branches: "Search branches",
   name: "The Workspace's name",
@@ -71,10 +76,18 @@ const placeholders: Record<CreateFromTab, string> = {
 const rowDetail =
   "text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground";
 
+/** How many Pages are over the issues and PRs; the tab for Pages has more. */
+const pagesInAnything = 3;
+const pagesInTheirTab = 50;
+
 /** The base branches and the branch prefix: also what a new branch name may not take. */
-export function useBaseBranches(projectId: string): BaseBranches | undefined {
+export function useBaseBranches(
+  projectId: string,
+  { enabled = true }: { enabled?: boolean } = {},
+): BaseBranches | undefined {
   return useQuery({
     ...orpc.workspace.baseBranches.queryOptions({ input: { projectId } }),
+    enabled,
     // A branch made since is caught by the server when Create asks.
     staleTime: 30_000,
   }).data;
@@ -84,12 +97,13 @@ export interface CreateFromProps {
   projectId: string;
   draft: NewWorkspaceDraft;
   update: (patch: Partial<NewWorkspaceDraft>) => void;
-  /** An issue, PR or branch was picked. */
+  /** A Page, issue, PR or branch was picked. */
   onPick: (picked: Picked) => void;
   /** What was picked is put back. */
   onUnpick: () => void;
   /** Opens the open Workspace that holds a result. */
   onOpenWorkspace: (workspaceId: string) => void;
+  workspaces: readonly Workspace[];
   /** The titles of open Workspaces, by id, for "Open <title>". */
   workspaceTitles: ReadonlyMap<string, string>;
   /** Switches New Workspace to another Project, keeping what is typed. */
@@ -98,11 +112,19 @@ export interface CreateFromProps {
   /** Enter was pressed with nothing to pick: the person goes on to the message. */
   onNext: () => void;
   inputRef: RefObject<HTMLInputElement | null>;
+  /** Whether the search takes the focus as it opens. */
+  autoFocus: boolean;
+  /** Everything is filled in, so on a phone the results stay shut until the person goes to them. */
+  foldedOnPhone: boolean;
+  onUnfold: () => void;
 }
 
 export function CreateFrom(props: CreateFromProps) {
   const { projectId, draft, update } = props;
   const isName = draft.tab === "name";
+  const isPages = draft.tab === "pages";
+  // Loom knows its Pages and the name typed: only the rest is searched for.
+  const asks = !isName && !isPages;
   const typed = isName ? draft.name : draft.query;
   const settled = useSettled(draft.query.trim(), 200);
   const search = useQuery({
@@ -113,15 +135,29 @@ export function CreateFrom(props: CreateFromProps) {
         among: draft.tab === "branches" ? "branches" : draft.tab === "github" ? "github" : "all",
       },
     }),
-    enabled: !isName,
+    enabled: asks,
     // A failed GitHub is asked again soon, so a search after `gh auth login` finds what it can now.
     staleTime: (query) => (query.state.data?.githubError ? 5_000 : 30_000),
     placeholderData: keepPreviousData,
   });
-  const found: CreateFromResults | undefined = isName ? undefined : search.data;
+  const found: CreateFromResults | undefined = asks ? search.data : undefined;
   const searching = useAfter(
-    !isName && (search.isFetching || settled !== draft.query.trim()),
+    asks && (search.isFetching || settled !== draft.query.trim()),
     spinnerAfterMs,
+  );
+
+  const allPages = usePages();
+  const pages = useMemo(
+    () =>
+      draft.tab === "pages" || draft.tab === "anything"
+        ? pagesToLink(
+            // A Database is a list, not a change to make.
+            (allPages ?? []).filter(({ database }) => !database),
+            draft.query,
+            { projectId, most: draft.tab === "pages" ? pagesInTheirTab : pagesInAnything },
+          )
+        : [],
+    [allPages, draft.tab, draft.query, projectId],
   );
 
   const shortcode = typedShortcode(typed);
@@ -135,6 +171,7 @@ export function CreateFrom(props: CreateFromProps) {
   const rows =
     emojiRows.length +
     (offerName && !isName ? 1 : 0) +
+    pages.length +
     (found ? found.items.length + found.branches.length + (found.elsewhere ? 1 : 0) : 0);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -157,8 +194,12 @@ export function CreateFrom(props: CreateFromProps) {
   };
 
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+    <div
+      className="flex min-w-0 flex-col gap-2"
+      onFocus={props.foldedOnPhone ? props.onUnfold : undefined}
+    >
+      {/* Under touch the tabs and a branch's name are wider than a phone: the branch goes under them. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <div role="tablist" aria-label="Create from" className="flex gap-0.5">
           {tabs.map(({ key, label, icon: Icon }) => (
             <Button
@@ -198,7 +239,7 @@ export function CreateFrom(props: CreateFromProps) {
           <InputGroupInput
             ref={props.inputRef}
             // The dialog opens on what to make it from.
-            autoFocus
+            autoFocus={props.autoFocus}
             aria-label={isName ? "Create from: a name" : "Create from"}
             value={typed}
             placeholder={placeholders[draft.tab]}
@@ -223,7 +264,10 @@ export function CreateFrom(props: CreateFromProps) {
           // Nine rows high, whatever it holds, so the dialog keeps its height. Every row
           // is 32 px, a group's heading too (CommandGroup's `rows`), so it ends on a whole row;
           // under touch, seven rows of a thumb's 44 px.
-          className="mt-1 h-72 touch:h-77 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            "mt-1 h-72 touch:h-77 overflow-y-auto rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            props.foldedOnPhone && "max-md:hidden",
+          )}
         >
           {/* Inside the results' height, so a note doesn't change the dialog's; first, so it is in view. */}
           {found?.githubError && (
@@ -231,7 +275,7 @@ export function CreateFrom(props: CreateFromProps) {
               <GithubFailureNote failure={found.githubError} />
             </p>
           )}
-          <CommandList className="max-h-none">
+          <CommandList hidden={rows === 0} className="max-h-none">
             {emojiRows.length > 0 && (
               <CommandGroup heading="Emoji" variant="rows">
                 {emojiRows.map((each) => (
@@ -258,6 +302,13 @@ export function CreateFrom(props: CreateFromProps) {
               </CommandGroup>
             )}
             {found?.elsewhere && <Elsewhere {...props} elsewhere={found.elsewhere} />}
+            {pages.length > 0 && (
+              <CommandGroup heading="Pages" variant="rows">
+                {pages.map((page) => (
+                  <PageRow key={page.id} page={page} {...props} />
+                ))}
+              </CommandGroup>
+            )}
             {found && found.items.length > 0 && (
               <CommandGroup heading="Issues and PRs" variant="rows">
                 {found.items.map((item) => (
@@ -272,12 +323,16 @@ export function CreateFrom(props: CreateFromProps) {
                 ))}
               </CommandGroup>
             )}
-            {!isName && found && !searching && (
-              <CommandEmpty>
-                {draft.tab === "branches" ? "No branch matches." : "Nothing matches."}
-              </CommandEmpty>
-            )}
           </CommandList>
+          {rows === 0 && (isPages ? allPages : found) && !searching && (
+            <p role="status" className="py-6 text-center text-row">
+              {isPages
+                ? "No Page matches."
+                : draft.tab === "branches"
+                  ? "No branch matches."
+                  : "Nothing matches."}
+            </p>
+          )}
           {isName && (
             <p className="px-2 py-2 text-2xs text-muted-foreground">
               A new branch named after it, from the base branch. Type a colon for an emoji.
@@ -313,6 +368,35 @@ function GithubFailureNote({ failure }: { failure: GithubFailure }) {
     case "failed":
       return <>Couldn't search GitHub just now. Search again in a moment.</>;
   }
+}
+
+/** A Page is the Source of one open Workspace at a time: picking it then opens that one. */
+function PageRow({
+  page,
+  projectId,
+  onPick,
+  onOpenWorkspace,
+  workspaces,
+  projectNames,
+}: { page: Page } & CreateFromProps) {
+  const holder = openWorkspaceFrom(workspaces, page.id);
+  return (
+    <CommandItem
+      value={`page-${page.id}`}
+      onSelect={() => {
+        if (holder) onOpenWorkspace(holder.id);
+        else onPick({ kind: "page", page });
+      }}
+    >
+      <PageIcon {...page} />
+      <span className="min-w-0 flex-1 truncate">{pageTitle(page)}</span>
+      {page.projectId !== projectId && (
+        <span className={`max-w-32 truncate ${rowDetail}`}>{projectNames.get(page.projectId)}</span>
+      )}
+      {/* Not its name: beside the Page's, which it often has too, both would be cut. */}
+      {holder && <span className={`shrink-0 ${rowDetail}`}>Open Workspace</span>}
+    </CommandItem>
+  );
 }
 
 function SourceRow({

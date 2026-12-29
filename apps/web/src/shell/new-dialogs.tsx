@@ -1,7 +1,6 @@
 // The dialogs that make a Project or a Workspace, or give a Project its
 // repository, over whatever page shows (`new-store.ts` says which is open).
 
-import { hasRepository } from "@loom/contract";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@loom/ui/components/dialog";
 import { AddRepositoryDialog } from "../projects/add-repository-dialog.tsx";
 import { NewProjectForm } from "../projects/new-project-form.tsx";
@@ -19,7 +18,7 @@ export function NewDialogs() {
     setRepositoryFor,
   } = useNew();
   const projects = useProjects() ?? [];
-  const project = projects.find((each) => each.id === workspaceIn && hasRepository(each));
+  const project = projects.find((each) => each.id === workspaceIn);
   return (
     <>
       <Dialog open={addingProject} onOpenChange={setAddingProject}>
@@ -47,6 +46,10 @@ export function NewDialogs() {
         onAddProject={() => {
           setWorkspaceIn(null);
           setAddingProject(true);
+        }}
+        onAddRepository={(projectId) => {
+          setWorkspaceIn(null);
+          setRepositoryFor(projectId);
         }}
       />
     </>

@@ -2,7 +2,7 @@
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
 // what changes elsewhere shows as it happens. Its history opens beside it, or a chat
 // about it. A Database has its rows in the text's place, and a row its Properties under
-// the title.
+// the title; then come the Workspaces started from it.
 
 import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
 import type { PageSync, StoppedBecause, Unsent } from "@loom/pages";
@@ -27,6 +27,7 @@ import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { step } from "../shell/trail.ts";
 import { InTheTrash } from "../trash/in-the-trash.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
+import { StartWorkspaceButton } from "../workspaces/start-from-page.tsx";
 import { ClaudeIsEditing } from "./claude-is-editing.tsx";
 import { OldVersion } from "./old-version.tsx";
 import { AskClaude, usePageChat } from "./page-chat.ts";
@@ -38,6 +39,7 @@ import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
+import { PageWorkspaces } from "./page-workspaces.tsx";
 import { movePageTo, showIcon, usePages, wasJustNamed } from "./pages-query.ts";
 import { ReloadNote } from "./reload-note.tsx";
 import { openCopy } from "./unsent.ts";
@@ -116,6 +118,7 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
     >
       <TopBarEnd>
         <ClaudeIsEditing pageId={page.id} />
+        {version === undefined && <StartWorkspaceButton page={page} />}
         <AskClaudeToggle shown={chatShows} ask={() => asking.ask()} close={asking.close} />
       </TopBarEnd>
       <TopBarEnd corner>
@@ -228,6 +231,7 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
         onLeave={() => (page.database ? toNewRow() : text.current?.enter())}
       />
       <RowProperties page={page} />
+      <PageWorkspaces page={page} />
       {page.database && <DatabaseRows page={page} viewId={view} mayAdd={!closed} />}
       {opened && copy && !page.database && (
         <PageText

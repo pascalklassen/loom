@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import { midTurn, type Session } from "./session.ts";
-import type { Workspace, WorkspaceState } from "./workspace.ts";
+import { workspacesFrom, type Workspace, type WorkspaceState } from "./workspace.ts";
 
 /** Something a person can do to a Workspace. Each is named after its procedure. */
 export const workspaceAction = z.enum([
@@ -85,6 +85,8 @@ export const workspaceRefusal = z.enum([
    * HEAD changed since its diff was read. Read the diff again.
    */
   "stale-hunk",
+  /** The Page to start from is the Source of a Workspace that is still open. */
+  "page-has-workspace",
 ]);
 export type WorkspaceRefusal = z.infer<typeof workspaceRefusal>;
 
@@ -117,6 +119,17 @@ export const workspaceStateFacts: Readonly<Record<WorkspaceState, WorkspaceState
   closed: { busy: false, ended: true, afterRestart: "closed" },
   failed: { busy: false, ended: true, afterRestart: "failed" },
 };
+
+/**
+ * The Workspace a Page has open, of which there is at most one: the database holds that
+ * (`one_open_workspace_of_a_page`), by the same states that `ended` says are over.
+ */
+export function openWorkspaceFrom(
+  workspaces: readonly Workspace[],
+  pageId: string,
+): Workspace | undefined {
+  return workspacesFrom(workspaces, pageId).find(({ state }) => !workspaceStateFacts[state].ended);
+}
 
 export type WorkspaceActionAnswer =
   | { allowed: true }

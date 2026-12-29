@@ -1,6 +1,8 @@
 // Draws Loom's app icon, a 3×3 weave, and writes it to apps/web/public/icons:
-// an SVG for the tab, and the PNGs the web app manifest names. The PNGs are
-// committed; run this again only when the icon changes:
+// an SVG for the tab, and the PNGs the web app manifest names. The Quick note's own
+// icon on a phone, a pencil in the same colours the other way round, goes to
+// apps/web/public/quick-note. The PNGs are committed; run this again only when an icon
+// changes:
 //
 //   node apps/web/scripts/render-icons.mjs
 //
@@ -11,7 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
-const out = join(import.meta.dirname, "..", "public", "icons");
+const publicDir = join(import.meta.dirname, "..", "public");
 const background = "#1369cb";
 const thread = "#fcfcfc";
 
@@ -44,28 +46,47 @@ function icon({ corner }) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${parts.join("")}</svg>\n`;
 }
 
-mkdirSync(out, { recursive: true });
-const rounded = icon({ corner: 112 });
-// Maskable: the launcher crops it to its own shape, so the colour runs to the
-// edge; the weave sits inside the safe circle (radius 40%).
-const maskable = icon({ corner: 0 });
-writeFileSync(join(out, "icon.svg"), rounded);
+/** The pencil on a 512 square, its tip at the bottom left. */
+function pencil({ corner }) {
+  const paper = "#e3eefb";
+  const parts = [
+    `<rect width="512" height="512" rx="${corner}" fill="${paper}"/>`,
+    `<g transform="rotate(45 256 256)" fill="${background}">`,
+    `<path d="M212 100a24 24 0 0 1 24-24h40a24 24 0 0 1 24 24v24h-88z"/>`,
+    `<path d="M212 146h88v196h-88z"/>`,
+    `<path d="M212 364h88l-35 68a10 10 0 0 1-18 0z"/>`,
+    "</g>",
+  ];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${parts.join("")}</svg>\n`;
+}
 
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
-  for (const [name, svg, size] of [
-    ["icon-192.png", rounded, 192],
-    ["icon-512.png", rounded, 512],
-    ["icon-maskable-512.png", maskable, 512],
+  for (const [folder, drawn] of [
+    ["icons", icon],
+    ["quick-note", pencil],
   ]) {
-    await page.setViewportSize({ width: size, height: size });
-    await page.setContent(
-      `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
-    );
-    writeFileSync(join(out, name), await page.screenshot({ omitBackground: true }));
+    const out = join(publicDir, folder);
+    mkdirSync(out, { recursive: true });
+    const rounded = drawn({ corner: 112 });
+    // Maskable: the launcher crops it to its own shape, so the colour runs to the
+    // edge; the drawing sits inside the safe circle (radius 40%).
+    const maskable = drawn({ corner: 0 });
+    writeFileSync(join(out, "icon.svg"), rounded);
+    for (const [name, svg, size] of [
+      ["icon-192.png", rounded, 192],
+      ["icon-512.png", rounded, 512],
+      ["icon-maskable-512.png", maskable, 512],
+    ]) {
+      await page.setViewportSize({ width: size, height: size });
+      await page.setContent(
+        `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
+      );
+      writeFileSync(join(out, name), await page.screenshot({ omitBackground: true }));
+    }
+    console.log(`Wrote the icons to ${out}`);
   }
 } finally {
   await browser.close();
 }
-console.log(`Wrote the icons to ${out}`);

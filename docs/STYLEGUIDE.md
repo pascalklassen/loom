@@ -467,6 +467,23 @@ day's note, or become a Task.
   before the answer is there: the next opening then says what came of it. It is narrow and
   yet no phone (`data-small-window` on its page): what is typed has a computer's size
   (`computer:`), and the due date's panel stands at its button.
+- On the phone it has an icon of its own (`phone/phone-quick-note.tsx`, `docs/remote-access.md`):
+  a page with its name, the box and nothing else of Loom, which opens while the computer
+  sleeps. Save empties the box at once, whether the computer is there or not. Its icon is
+  Loom's with a pencil.
+- What waits stands under the box (`waiting/waiting-notes.tsx`): "Waiting on this phone: 2",
+  when it goes, and a row for each with its first words, when it was written, where to and
+  its photos. What is sent in a moment is never said to wait; a longer turn says "Sending
+  from this phone". Afterwards the quiet line says "Saved to today", or "3 saved to Loom".
+- What Loom has to ask about one that waited stands between the two
+  (`waiting/note-question.tsx`), one note at a time, and never takes the focus from the box.
+  "Later" puts it off, and then the note's row has "Pick its place". In Loom itself a toast
+  says so, and its "Pick one" opens the question. Save is the page's one main action, so the
+  answers are `outline`.
+- A file that is neither on the phone nor with Loom any more holds its note, and the row says
+  so with "Send it without". One the device has no room to keep is said under the box at once.
+- Trouble that isn't about one note stands over the box, on `muted`, before anything is
+  written: the phone is signed out, or can keep nothing.
 - The shortcut is the first row of Settings' Keyboard, only in the desktop app. A line under
   it says when another program has it.
 

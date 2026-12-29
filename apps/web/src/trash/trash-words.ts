@@ -82,11 +82,29 @@ export function backWords({ page, project }: Restored, known: Known): string {
 
 const inBackups = "Backups keep it for up to 12 months.";
 
+/** That rows deleted before their Database lose what they held in it: a Page outside one has no Properties. */
+function rowsLeft({ id, pages }: TrashEntry, trash: readonly TrashEntry[]): string[] {
+  const databases = new Set(pages.flatMap((page) => (page.database ? [page.id] : [])));
+  const { length } = trash.filter(
+    (each) => each.kind === "page" && each.id !== id && databases.has(each.pages[0]!.parentId!),
+  );
+  if (length === 0) return [];
+  return [
+    length === 1
+      ? "A row deleted before it stays in the Trash, without its values."
+      : `${counted(length, "row")} deleted before it stay in the Trash, without their values.`,
+  ];
+}
+
 /** What deleting one of them for good takes along, and what it leaves. */
 export function forGoodWords(entry: TrashEntry, trash: readonly TrashEntry[], known: Known) {
   if (entry.kind === "page") {
     const inside = pagesInIt(entry);
-    return `${inside ? `This also deletes ${inside}, with all history.` : "This also deletes its history."} ${inBackups}`;
+    return [
+      inside ? `This also deletes ${inside}, with all history.` : "This also deletes its history.",
+      ...rowsLeft(entry, trash),
+      inBackups,
+    ].join(" ");
   }
   // Those deleted before it have an entry of their own, and go with it all the same.
   const pages = trash.flatMap((each) => each.pages).filter((page) => page.projectId === entry.id);

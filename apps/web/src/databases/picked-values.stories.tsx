@@ -1,4 +1,4 @@
-import type { Property } from "@loom/contract";
+import type { Option, Property } from "@loom/contract";
 import { optionsOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, fn, waitFor, within, type userEvent as user } from "storybook/test";
@@ -207,6 +207,40 @@ export const FillingInTags = meta.story({
       "Twine",
       "Edit values",
     ]);
+  },
+});
+
+/** A new Tag and what is picked before it is there both stay, whichever is answered first. */
+export const TagPickedWhileOneIsMade = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const queryClient = loaded.queryClient as QueryClient;
+    const answer = Promise.withResolvers<{ changes: number[]; option: Option }>();
+    queryClient.setMutationDefaults(orpc.database.addOption.mutationKey(), {
+      mutationFn: () => answer.promise,
+    });
+    const kept = fn();
+    queryClient.setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      // Nothing of it is answered before the Tag is.
+      mutationFn: (asked: { rows: unknown[] }) => {
+        kept(asked.rows);
+        return answer.promise.then(() => ({ changes: [9] }));
+      },
+    });
+    const panel = await filling(canvas, userEvent, "Needs of Order seed potatoes");
+    await waitFor(() => expect(panel.getByRole("combobox")).toHaveFocus());
+    await userEvent.keyboard("Twine{Enter}");
+    await userEvent.keyboard("van{Enter}");
+    const twine = { id: crypto.randomUUID(), position: 9, name: "Twine", deleted: false };
+    answer.resolve({ changes: [8], option: twine });
+    const both = [optionIn(picked.needs, "Van").id, twine.id];
+    await waitFor(() =>
+      expect(kept).toHaveBeenLastCalledWith([
+        { page: potatoes!.page.id, values: { [picked.needs.id]: both } },
+      ]),
+    );
+    await expect(await panel.findByRole("option", { name: "Twine (picked)" })).toBeVisible();
+    await expect(lines(panel)).toContain("Van (picked)");
   },
 });
 

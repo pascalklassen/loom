@@ -13,6 +13,7 @@ import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
   movePage,
+  pagesAbove,
   pagesByHolder,
   pagesIn,
   pagesUnder,
@@ -110,7 +111,7 @@ interface Saved {
   doc: Node;
   version: number;
   change: PageChange;
-  /** Whether the history has one Version more with it. */
+  /** Whether the history lists other Versions with it. */
   startsVersion: boolean;
   /** Other Pages whose place it changed. */
   along: readonly Page[];
@@ -118,6 +119,22 @@ interface Saved {
 
 /** Makes one change inside the transaction of `#change`. */
 type Changing = (pageId: string, edit: Edit, by: ChangedBy) => Saved;
+
+/** A new Page: its place, on top of what is there, and what it says. */
+type NewPage = PagePlace & {
+  title?: string | undefined;
+  icon?: string | null | undefined;
+  doc?: Node | undefined;
+};
+
+/** The changes to Pages that are made together, by one author (`Pages.together`). */
+export interface TogetherPages {
+  create(page: NewPage): Page;
+  write(pageId: string, steps: readonly Step[]): void;
+  retitle(pageId: string, title: string): void;
+  setIcon(pageId: string, icon: string | null): void;
+  move(pageId: string, to: PageTarget): void;
+}
 
 /** How often a list hears that a Page's text changes, while it does. */
 const listEveryMs = 60_000;
@@ -195,11 +212,31 @@ export class Pages {
     );
   }
 
-  /** Makes an empty Page, on top of what is there. */
-  create(
-    { title = "", ...where }: PagePlace & { title?: string | undefined },
+  /** Makes a Page, on top of what is there. */
+  create(page: NewPage, by: ChangedBy): Page {
+    return this.#change((_change, _tx, make) => make(page, by).page);
+  }
+
+  /** Makes several changes, to one Page or many: all of them, or none when `work` throws. */
+  together<T>(by: ChangedBy, work: (pages: TogetherPages) => T): T {
+    return this.#change((change, _tx, make) =>
+      work({
+        create: (page) => make(page, by).page,
+        write: (pageId, steps) => {
+          if (steps.length > 0) change(pageId, { type: "steps", steps }, by);
+        },
+        retitle: (pageId, title) => void change(pageId, { type: "title", title }, by),
+        setIcon: (pageId, icon) => void change(pageId, { type: "icon", icon }, by),
+        move: (pageId, to) => void change(pageId, { type: "moved", to }, by),
+      }),
+    );
+  }
+
+  #make(
+    tx: WriteTransaction,
+    { title = "", icon = null, doc = readPage(emptyPage()), ...where }: NewPage,
     by: ChangedBy,
-  ): Page {
+  ): Saved {
     const place = this.#placeOf(this.list(), { in: where });
     const at = this.#now();
     const page: Page = {
@@ -207,31 +244,29 @@ export class Pages {
       position: positionOnTop(pagesIn(this.#all(), place)),
       id: randomUUID(),
       title,
-      icon: null,
+      icon,
       createdAt: at,
       updatedAt: at,
     };
-    const doc = emptyPage();
-    this.#db.write((tx) => {
-      tx.run(
-        `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, doc, format, version, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-        page.id,
-        page.projectId,
-        page.workspaceId,
-        page.parentId,
-        page.position,
-        page.title,
-        JSON.stringify(doc),
-        this.#format,
-        at,
-        at,
-      );
-      const made = { type: "made", content: { title, icon: page.icon, doc } } as const;
-      this.#afterSave(tx, null, page, readPage(doc), made, by, at);
-    });
-    this.#tellLists(page);
-    return page;
+    const kept = doc.toJSON() as PageDoc;
+    tx.run(
+      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      page.id,
+      page.projectId,
+      page.workspaceId,
+      page.parentId,
+      page.position,
+      title,
+      icon,
+      JSON.stringify(kept),
+      this.#format,
+      at,
+      at,
+    );
+    const made = { type: "made", content: { title, icon, doc: kept } } as const;
+    const after = this.#afterSave(tx, null, page, doc, made, by, at);
+    return { page, doc, version: 0, ...after, along: [] };
   }
 
   /** A Page's text and title, then every change to it. */
@@ -291,17 +326,32 @@ export class Pages {
     return this.#change((change) => change(pageId, { type: "moved", to }, by).page);
   }
 
-  /** Puts a Page into the Trash, with everything inside it. What it returns tells the lists. */
-  remove(pageId: string, deletion: Deletion): () => void {
-    this.#refuseInTrash(this.#row(pageId));
-    const gone = [pageId, ...pagesUnder(this.list(), pageId).map(({ id }) => id)];
+  /**
+   * Puts Pages into the Trash, all or none, each with everything inside it.
+   * Answers with those that are entries there now, without the ones that went
+   * along with another; `tell` tells the lists.
+   */
+  remove(pageIds: readonly string[], deletion: Deletion): { entries: string[]; tell: () => void } {
+    for (const id of pageIds) this.#refuseInTrash(this.#row(id));
+    const there = this.list();
+    const entries = there
+      .filter((page) => pageIds.includes(page.id))
+      .filter((page) => !pagesAbove(there, page).some(({ id }) => pageIds.includes(id)))
+      .map(({ id }) => id);
+    const gone: string[] = [];
     this.#db.write((tx) => {
-      putInTrash(tx, { kind: "page", id: pageId }, deletion);
-      for (const id of gone) tx.run("UPDATE pages SET trashed_with = ? WHERE id = ?", pageId, id);
+      for (const entry of entries) {
+        putInTrash(tx, { kind: "page", id: entry }, deletion);
+        for (const id of [entry, ...pagesUnder(there, entry).map((page) => page.id)]) {
+          tx.run("UPDATE pages SET trashed_with = ? WHERE id = ?", entry, id);
+          gone.push(id);
+        }
+      }
     });
-    return () => {
+    const tell = () => {
       for (const id of gone) this.live.removed(id);
     };
+    return { entries, tell };
   }
 
   /**
@@ -437,14 +487,24 @@ export class Pages {
    * Runs `work` in one transaction: all the changes it makes, to one Page or to
    * several, or none. Whoever watches hears of them afterwards.
    */
-  #change<T>(work: (change: Changing, tx: WriteTransaction) => T): T {
+  #change<T>(
+    work: (
+      change: Changing,
+      tx: WriteTransaction,
+      make: (page: NewPage, by: ChangedBy) => Saved,
+    ) => T,
+  ): T {
     const made: Saved[] = [];
+    const keep = (saved: Saved) => {
+      made.push(saved);
+      return saved;
+    };
     const result = this.#db.write((tx) =>
-      work((pageId, edit, by) => {
-        const saved = this.#save(tx, pageId, edit, by);
-        made.push(saved);
-        return saved;
-      }, tx),
+      work(
+        (pageId, edit, by) => keep(this.#save(tx, pageId, edit, by)),
+        tx,
+        (page, by) => keep(this.#make(tx, page, by)),
+      ),
     );
     for (const { page, doc, version, change, startsVersion, along } of made) {
       const watched = this.#watched.get(page.id);
@@ -547,13 +607,14 @@ export class Pages {
     at: number,
   ): Pick<Saved, "change" | "startsVersion"> {
     const change = { at, by, client, edit };
-    for (const step of saveSteps) step(tx, { page, doc, format: this.#format, change });
+    for (const step of saveSteps) step(tx, { page, doc, format: this.#format, change, turn });
     // A Version is what a Page says, and a move changes nothing of that.
     const startsVersion =
       edit.type !== "moved" &&
       this.#history.took(tx, page.id, before, {
         by,
         at,
+        edit,
         ...(turn === undefined ? {} : { turn }),
         ...(reason === undefined ? {} : { reason }),
       });

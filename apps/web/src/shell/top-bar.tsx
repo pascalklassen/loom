@@ -79,14 +79,19 @@ export function TopBar({
 /** A shorter gap mends itself before the person could act on it. */
 const lostAfterMs = 3000;
 
+/** Whether the connection is lost for long enough to say so. */
+export function useConnectionLost(): boolean {
+  const open = useConnection((state) => state.open);
+  return useAfter(!open, lostAfterMs);
+}
+
 /**
  * Says that the connection is lost, once it has been for three seconds, until
  * it is back. It sits in the bar where that has the room, else it hangs below
  * it, so nothing moves.
  */
 function LostConnection() {
-  const open = useConnection((state) => state.open);
-  const lost = useAfter(!open, lostAfterMs);
+  const lost = useConnectionLost();
   return (
     <div
       role="status"

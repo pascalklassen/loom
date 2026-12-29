@@ -16,7 +16,7 @@ import { docOf } from "@loom/pages/markdown";
 import type { DailyNotes } from "../daily-notes/daily-notes.ts";
 import { setupOf } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
-import { LiveStream, tellAfterEach } from "../live-stream.ts";
+import { LiveStream } from "../live-stream.ts";
 import type { ChangedBy, PageChanged, Pages } from "../pages/pages.ts";
 import type { Projects } from "../projects/projects.ts";
 import { dayAt } from "../today.ts";
@@ -37,7 +37,6 @@ export class QuickNotes {
   /** Where a Task can go (`taskDatabases`). */
   readonly stream: LiveStream<TaskDatabases, TaskDatabases>;
   readonly #options: QuickNotesOptions;
-  readonly #closing = new AbortController();
   /** That, as it was told last. */
   #told: string;
 
@@ -49,14 +48,7 @@ export class QuickNotes {
     pages.onChanged((changed) => {
       if (changed.some((each) => this.#isOfDatabases(each))) this.#tell();
     });
-    const { signal } = this.#closing;
-    for (const { stream } of [projects.live, trash.live]) {
-      void tellAfterEach(stream, signal, () => this.#tell());
-    }
-  }
-
-  close(): void {
-    this.#closing.abort();
+    for (const { stream } of [projects.live, trash.live]) stream.onPublished(() => this.#tell());
   }
 
   /** Writes one, unless it was already: then it answers with where that went. */

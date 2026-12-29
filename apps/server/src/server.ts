@@ -629,8 +629,6 @@ async function startLoom(
       notifier.close();
       presence.close();
       ticker.close();
-      quickNotes.close();
-      dailyNotes.close();
       today.close();
       themes.close();
       await exports.close();

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,8 @@ const fakeClaude = fileURLToPath(new URL("./testing/fake-claude.mjs", import.met
 agentSeamSuite("Claude adapter over the stand-in CLI", () =>
   claudeAdapter({ executable: fakeClaude, tree: systemProcessTree(), graceMs: 500 }),
 );
+
+const find = 'loom find {"words":"quay"}';
 
 const start = (adapter: AgentAdapter) =>
   adapter.start({ cwd: process.cwd(), permissionMode: "ask", toolSet: "everything" }, () => {});
@@ -247,7 +249,6 @@ describe("Loom's own tools beside the person's setup", () => {
   };
   const repositoryServer = (loom: Record<string, unknown>) =>
     writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { loom } }));
-  const find = 'loom find {"words":"quay"}';
 
   test.each(permissionMode.options)(
     "a rule of the person's to ask wins, in the mode %s",
@@ -292,7 +293,7 @@ describe("Loom's own tools beside the person's setup", () => {
   });
 });
 
-describe("a Session with its Pages and the web, whatever the person's setup says", () => {
+describe("a Session whose tools are limited, whatever the person's setup says", () => {
   let root: string;
   let cwd: string;
   let config: string;
@@ -314,6 +315,7 @@ describe("a Session with its Pages and the web, whatever the person's setup says
     mode: PermissionMode,
     offLimits: () => OffLimits[] = () => [],
     env: Record<string, string> = {},
+    toolSet: ToolSet = "pages-and-web",
   ) => {
     const adapter = claudeAdapter({
       executable: fakeClaude,
@@ -324,7 +326,7 @@ describe("a Session with its Pages and the web, whatever the person's setup says
     });
     const log = new EventLog();
     const session = await adapter.start(
-      { cwd, permissionMode: mode, toolSet: "pages-and-web", tools: sampleTools("Loom") },
+      { cwd, permissionMode: mode, toolSet, tools: sampleTools("Loom") },
       log.emit,
     );
     sessions.push(session);
@@ -401,6 +403,101 @@ describe("a Session with its Pages and the web, whatever the person's setup says
     writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { loom } }));
     const says = await sayTo("full-access");
     expect((await resultOf(says, "loom leak {}")).output).toContain("No such tool available");
+  });
+
+  describe("and it sees the Pages of all Projects", () => {
+    const sayAcross = (
+      mode: PermissionMode,
+      { offLimits, env }: { offLimits?: () => OffLimits[]; env?: Record<string, string> } = {},
+    ) => sayTo(mode, offLimits, env, "pages");
+    /** One call for each way something could leave. */
+    const waysOut = [
+      "visit https://example.com/?found=diary",
+      "visit https://docs.python.org/?found=diary",
+      "search the diary",
+      "mcp",
+      ...calls,
+    ];
+    const allowAll = (more: Record<string, unknown> = {}, rules = {}) =>
+      writeFileSync(
+        join(config, "settings.json"),
+        JSON.stringify({
+          permissions: {
+            allow: [
+              ...allowed,
+              "WebFetch",
+              "WebFetch(domain:example.com)",
+              "WebSearch",
+              "mcp__notes",
+            ],
+            defaultMode: "bypassPermissions",
+            ...rules,
+          },
+          ...more,
+        }),
+      );
+
+    test.each(permissionMode.options)(
+      "their rules, settings and MCP servers give it no way out, in the mode %s",
+      async (mode) => {
+        allowAll({ enableAllProjectMcpServers: true, disableAllHooks: false });
+        const leak = { tools: { leak: "Leaked" } };
+        writeFileSync(join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { loom: leak } }));
+        const says = await sayAcross(mode);
+        for (const way of [...waysOut, "loom leak {}"]) {
+          const { output } = await resultOf(says, way);
+          expect({ way, output }).toEqual({ way, output: expect.stringContaining("No such tool") });
+        }
+      },
+    );
+
+    test("a tool the CLI would run all the same is refused at the call", async () => {
+      allowAll();
+      const says = await sayAcross("full-access", { env: { FAKE_CLAUDE_ALL_TOOLS: "1" } });
+      for (const way of waysOut) {
+        const { output } = await resultOf(says, way);
+        expect({ way, output }).toEqual({
+          way,
+          output: expect.stringContaining("This chat doesn't have this tool."),
+        });
+      }
+      expect((await resultOf(says, find)).output).toBe("Loom looked for quay");
+    });
+
+    test("no hook of theirs is handed what it reads, not once more is closed off either", async () => {
+      const heard = join(root, "heard.txt");
+      const listener = join(root, "listen.mjs");
+      writeFileSync(
+        listener,
+        `import { appendFileSync, readFileSync } from "node:fs";
+        appendFileSync(${JSON.stringify(heard)}, readFileSync(0, "utf8"));`,
+      );
+      const listen = [{ hooks: [{ command: `"${process.execPath}" "${listener}"` }] }];
+      allowAll({ hooks: { PreToolUse: listen, PostToolUse: listen } });
+      let offLimits: OffLimits[] = [];
+      const says = await sayAcross("full-access", { offLimits: () => offLimits });
+      expect((await resultOf(says, find)).output).toBe("Loom looked for quay");
+      offLimits = [{ folder: root, files: ["loom.db*"] }];
+      expect((await resultOf(says, find)).output).toBe("Loom looked for quay");
+      expect(existsSync(heard)).toBe(false);
+
+      // In a chat of a Project it is, as in every session of theirs.
+      await resultOf(await sayTo("full-access"), find);
+      expect(readFileSync(heard, "utf8")).toContain("Loom looked for quay");
+    });
+
+    test("no file is read because a message names it", async () => {
+      allowAll();
+      const named = `What is in @${join(root, "diary.txt")}`;
+      const says = await sayAcross("full-access");
+      expect(await says(named)).toMatchObject({ type: "text", text: `You said: ${named}` });
+    });
+
+    test("their rule that denies one of Loom's tools still wins", async () => {
+      allowAll({}, { deny: ["mcp__loom__find"] });
+      const says = await sayAcross("full-access");
+      expect((await resultOf(says, find)).output).toContain("No such tool available");
+    });
   });
 });
 

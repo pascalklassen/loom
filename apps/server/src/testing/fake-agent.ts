@@ -33,10 +33,10 @@ export class AgentChat {
     this.#id = id;
   }
 
-  /** A new chat in a Project, its first turn done. */
+  /** A new chat in a Project, or without one across all of them, its first turn done. */
   static async start(
     loom: WsClient,
-    projectId: string,
+    projectId: string | null,
     permissionMode: PermissionMode = "ask",
   ): Promise<AgentChat> {
     const made = await loom.client.session.create({ projectId, permissionMode, text: "hello" });

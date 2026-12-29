@@ -77,6 +77,18 @@ test("among equals the Project the person is in comes first, then what was opene
   ]);
 });
 
+test("a chat across all Projects is no nearer than another, wherever the person is", () => {
+  const across = thing("chat", "across", "Übergabe", { projectId: null, project: null });
+  const near = thing("chat", "near", "Übergabe", { changedAt: 1 });
+  for (const projectId of ["umzug", null]) {
+    const found = findThings([across, near], searchWords("übergabe"), texts, {
+      projectId,
+      recent: [],
+    });
+    expect(found.map((each) => each.thing.id)).toEqual(["near", "across"]);
+  }
+});
+
 test("a name that is just what was typed comes first", () => {
   expect(find("umzug", { projectId: "loom" })).toEqual(["umzug by name"]);
   const all = [...things, thing("page", "plan", "Loom plan", { in: "loom", changedAt: 99 })];

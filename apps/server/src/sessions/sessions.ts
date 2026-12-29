@@ -85,8 +85,12 @@ export interface SessionsOptions {
   now?: () => number;
 }
 
+/** Stands in `project_id` for no Project. No Project's id is empty. */
+const noProject = "";
+
 interface SessionRow {
   id: string;
+  /** `noProject` for a chat across all Projects: the column takes no null. */
   project_id: string;
   kind: "chat";
   title: string;
@@ -94,7 +98,8 @@ interface SessionRow {
   handle: string | null;
   state: SessionState;
   permission_mode: PermissionMode;
-  tool_set: ToolSet;
+  /** A `ToolSet`, or one only a newer Loom knows. */
+  tool_set: string;
   model: string | null;
   last_verdict: TurnVerdict | null;
   last_error: string | null;
@@ -107,14 +112,14 @@ interface SessionRow {
 
 const fromRow = (row: SessionRow): Session => ({
   id: row.id,
-  projectId: row.project_id,
+  projectId: row.project_id === noProject ? null : row.project_id,
   kind: row.kind,
   ...(row.workspace_id ? { workspaceId: row.workspace_id } : {}),
   title: row.title,
   agent: row.agent,
   state: row.state,
   permissionMode: row.permission_mode,
-  toolSet: row.tool_set,
+  toolSet: knownToolSet.safeParse(row.tool_set).data ?? null,
   ...(row.model ? { model: row.model } : {}),
   lastTurn:
     row.last_verdict && row.last_turn_at !== null
@@ -130,7 +135,8 @@ const fromRow = (row: SessionRow): Session => ({
 
 /** What a new Session needs. */
 export interface NewSession {
-  projectId: string;
+  /** Null for a chat across all Projects. */
+  projectId: string | null;
   permissionMode?: PermissionMode;
   model?: string;
   /** A workspace's Session: it works in the workspace's Worktree, `cwd`. */
@@ -279,7 +285,7 @@ export class Sessions {
     this.#transcripts.flush();
   }
 
-  /** Starts a Chat in a Project, working on its first message. */
+  /** Starts a Chat, working on its first message. */
   async create(
     input: NewSession & {
       text: string;
@@ -289,7 +295,7 @@ export class Sessions {
   ): Promise<Session> {
     const { images, files, ...rest } = input;
     this.#refuseImages(images);
-    this.#refuseTooMuch(toolSetFor(this.#requireProject(input.projectId)), images, files);
+    this.#refuseTooMuch(this.#toolSetFor(input.projectId), images, files);
     const session = this.add({ ...rest, title: titleFrom(input.text) });
     return this.send(session.id, input.text, images, files);
   }
@@ -315,7 +321,7 @@ export class Sessions {
 
   /** An agent that opens no files gets what is in them, which has to fit in one message. */
   #refuseTooMuch(
-    toolSet: ToolSet,
+    toolSet: ToolSet | null,
     images: readonly NamedImage[] = [],
     files: readonly PromptFile[] = [],
   ): void {
@@ -330,7 +336,7 @@ export class Sessions {
   /** Adds an idle Session; its agent starts with the first `send`. */
   add(input: NewSession & { title: string }): Session {
     // Decided here, once: a repository added later changes no chat that is there.
-    const toolSet = toolSetFor(this.#requireProject(input.projectId));
+    const toolSet = this.#toolSetFor(input.projectId);
     const now = this.#now();
     const id = randomUUID();
     this.#db.write((tx) =>
@@ -339,7 +345,7 @@ export class Sessions {
            tool_set, model, last_verdict, last_error, last_turn_at, created_at, updated_at, workspace_id, cwd)
          VALUES (?, ?, 'chat', ?, ?, NULL, 'idle', ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
         id,
-        input.projectId,
+        input.projectId ?? noProject,
         input.title,
         this.#adapter.definition.id,
         input.permissionMode ?? "ask",
@@ -573,6 +579,13 @@ export class Sessions {
     return project;
   }
 
+  /** What the agent of a new chat works with. */
+  #toolSetFor(projectId: string | null): ToolSet {
+    // It sees every Page, so it has nothing that could send anything out.
+    if (projectId === null) return "pages";
+    return hasRepository(this.#requireProject(projectId)) ? "everything" : "pages-and-web";
+  }
+
   #runtime(id: string): Runtime {
     let runtime = this.#runtimes.get(id);
     if (!runtime) {
@@ -597,15 +610,17 @@ export class Sessions {
     if (this.#closing) return Promise.reject(new SessionError("invalid", "Loom is shutting down."));
     runtime.starting ??= (async () => {
       const row = this.#db.get<SessionRow>("SELECT * FROM sessions WHERE id = ?", id)!;
-      if (!knownToolSet.safeParse(row.tool_set).success) throw new UnknownToolSetError();
-      const project = this.#projects.get(row.project_id);
-      if (!project) throw new SessionError("invalid", "This chat's Project is in the Trash.");
+      const { projectId, toolSet } = fromRow(row);
+      if (toolSet === null) throw new UnknownToolSetError();
+      if (projectId !== null && !this.#projects.get(projectId)) {
+        throw new SessionError("invalid", "This chat's Project is in the Trash.");
+      }
       const resume = parseHandle(row.handle);
       const agent = await this.#adapter.start(
         {
           cwd: this.#folderOf(row),
           permissionMode: row.permission_mode,
-          toolSet: row.tool_set,
+          toolSet,
           ...(row.model ? { model: row.model } : {}),
           ...(resume ? { resume } : {}),
           ...(this.#tools ? { tools: this.#tools(id) } : {}),
@@ -829,10 +844,6 @@ export class Sessions {
     }
   }
 }
-
-/** What the agent of a new chat in a Project works with. */
-const toolSetFor = (project: Project): ToolSet =>
-  hasRepository(project) ? "everything" : "pages-and-web";
 
 function parseHandle(json: string | null): ProviderHandle | undefined {
   if (!json) return undefined;

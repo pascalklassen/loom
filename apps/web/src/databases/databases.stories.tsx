@@ -181,6 +181,18 @@ export const WideTableScrolled = meta.story({
   },
 });
 
+/** Many columns and no row yet: "+" keeps its place after the last one. */
+export const WideTableWithoutRows = meta.story({
+  ...gardenJobs({ rows: [], properties: nine }),
+  play: async ({ canvas }) => {
+    const add = await nameIn(canvas, "Add a Property");
+    const { left, right, top, height } = add.getBoundingClientRect();
+    await expect(
+      document.elementFromPoint((left + right) / 2, top + height / 2)?.closest("button"),
+    ).toBe(add);
+  },
+});
+
 /** New Database in New: an empty one, with the caret in its title. */
 export const MadeFromNew = meta.story({
   ...gardenJobs(),

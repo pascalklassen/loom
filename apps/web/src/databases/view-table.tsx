@@ -132,7 +132,10 @@ export function ViewTable({
               {properties.map((property) => (
                 <ColumnName key={property.id}>{property.name}</ColumnName>
               ))}
-              <td className="w-10 p-0" />
+              <td className="w-10 p-0">
+                {/* Held open for "+": without rows nothing else in this column is as wide. */}
+                <span className="block w-10" />
+              </td>
             </tr>
           </thead>
           <tbody>

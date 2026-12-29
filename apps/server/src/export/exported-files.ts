@@ -214,8 +214,7 @@ function databasesIn({ db, pages, today }: ExportSource): (id: string) => Worked
     if (setup) {
       every ??= everyDatabase(db);
       worked = workedOut({
-        id,
-        name: every.find((each) => each.id === id)!.name,
+        ...every.find((each) => each.id === id)!,
         setup,
         others: every.filter((each) => each.id !== id),
         valuesOf: (row, of) => heldIn(of).get(row) ?? {},

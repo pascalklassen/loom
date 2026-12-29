@@ -1,10 +1,18 @@
 // Claude's Create: new Pages, with their text.
 
-import { linkAddressOf, pagesAtOnce, type ToolPageChange } from "@loom/contract";
+import {
+  isTemplate,
+  linkAddressOf,
+  pagesAtOnce,
+  pageTitle,
+  type Page,
+  type ToolPageChange,
+} from "@loom/contract";
 import { linkTargetOf, pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
+import { linkToPage } from "./content.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
@@ -20,12 +28,13 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
+import type { Sight } from "./sight.ts";
 import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. With \`from\` it starts as a copy of a Template. It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(
@@ -39,7 +48,7 @@ export function createTool(tools: SessionTools): AgentTool {
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
           // Each goes on top, so the first comes last.
           .toReversed()
-          .map(({ title, text, icon, in: where, database, values = {}, about }) =>
+          .map(({ title, text, icon, in: where, database, values = {}, from, template, about }) =>
             part(about, () => {
               if (database && text.trim() !== "") {
                 throw new ToolRefusal("A Database has no text of its own. Leave `text` out.");
@@ -47,33 +56,54 @@ export function createTool(tools: SessionTools): AgentTool {
               const doc = docOf(readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""), views));
               refuseUnseenLinks(sight, doc);
               refuseUnseenViews(tools, doc);
-              const place = sight.place(where);
+              const place = {
+                ...sight.place(where),
+                // A Workspace has no Templates: without a place that is the Project's.
+                ...(template && where === undefined ? { workspaceId: null } : {}),
+              };
+              if (database && from) {
+                throw new ToolRefusal(
+                  "What a Template is, is its own to say: leave `database` out.",
+                );
+              }
               const around = setupAround(databases, place);
               if (!around && Object.keys(values).length > 0) {
                 throw new ToolRefusal(
                   "Only a row has values: put it `in` a Database, or leave `values` out.",
                 );
               }
-              const given = around ? valuesGiven(around, values, { today: today(), sight }) : [];
+              const reading = { today: today(), sight, ofTemplate: template };
+              const given = around ? valuesGiven(around, values, reading) : [];
               const setup = database && setupGiven(database, tools);
               const held = Object.fromEntries(
                 given.map(({ property, value }) => [property.id, value]),
               );
-              const page = pages.create({
+              const { from: madeFrom, ...page } = pages.create({
                 ...place,
                 title: asTitle(title),
                 icon: iconIn(icon ?? null),
                 doc,
                 setup,
                 values: held,
+                template,
+                from: from && templateSeen(sight, from).id,
               });
-              const knows: KnownPage = {
-                title: page.title,
-                text: doc,
-                values: around && knownValues(around, databases.values(page.id), { cut: false }),
-                setup: databases.setup(page.id) ?? undefined,
-              };
-              return { page, doc, setup, given, knows };
+              const knows: KnownPage = madeFrom
+                ? // What came from the Template, the agent may not have read.
+                  {
+                    title: page.title,
+                    text: null,
+                    values: new Map(given.map(({ property, value }) => [property.id, value])),
+                  }
+                : {
+                    title: page.title,
+                    text: doc,
+                    values:
+                      around && knownValues(around, databases.values(page.id), { cut: false }),
+                    setup: databases.setup(page.id) ?? undefined,
+                  };
+              const says = madeFrom ? tools.pages.read(page.id) : doc;
+              return { page, doc: says, setup, given, knows, from: madeFrom };
             }),
           )
           .toReversed();
@@ -81,7 +111,7 @@ export function createTool(tools: SessionTools): AgentTool {
         const now = places();
         return {
           all: seen,
-          done: made.map(({ page, doc, setup, given, knows }): Done & { knows: KnownPage } => {
+          done: made.map(({ page, doc, setup, given, knows, from }): Created => {
             const values = valuesForChat(given, titlesFor(tools));
             const change: ToolPageChange = {
               type: "created",
@@ -91,16 +121,22 @@ export function createTool(tools: SessionTools): AgentTool {
                 ? { properties: setup.properties.map(({ name, type }) => ({ name, type })) }
                 : {}),
               ...(values.length > 0 ? { values } : {}),
+              ...(isTemplate(page) ? { template: true } : {}),
+              ...(from ? { from: pageTitle(from) } : {}),
             };
-            return { page, change, knows };
+            const about = from ? `, from the Template ${linkToPage(from)}` : "";
+            return { page, change, knows, about };
           }),
         };
       });
       for (const { page, knows } of done) known.set(page.id, knows);
       wroteOn(done.map(({ page }) => page.id));
+      const isAnyFrom = done.some(({ change }) => change.type === "created" && change.from);
       await rememberLines(tools, new Map(done.map(({ page }) => [page.id, null])));
       return answered(
-        "Made. You know what they say, so you can change them right away.",
+        isAnyFrom
+          ? "Made. Read one that came from a Template before you change it."
+          : "Made. You know what they say, so you can change them right away.",
         done,
         all,
       );
@@ -108,13 +144,24 @@ export function createTool(tools: SessionTools): AgentTool {
   });
 }
 
-type Created = Extract<ToolPageChange, { type: "created" }>;
+type Created = Done & { knows: KnownPage };
+
+/** The Template at an address: one with all that is in it, since that is copied along. */
+function templateSeen(sight: Sight, address: string): Page {
+  const page = sight.pageToChange(address);
+  if (isTemplate(page)) return page;
+  throw new ToolRefusal(
+    "`from` is the address of a Template, and that Page is none. find marks those that are.",
+  );
+}
 
 /** How much of a new Page the chat keeps to show, in letters; the Page has all of it. */
 const shownAtMost = 4000;
 
 /** What a Page says, as far as the chat shows it. */
-function startOf(doc: Node): Pick<Created, "text" | "format" | "cut"> {
+function startOf(
+  doc: Node,
+): Pick<Extract<ToolPageChange, { type: "created" }>, "text" | "format" | "cut"> {
   let size = 0;
   const shown = doc.children.filter((block) => (size += block.nodeSize) <= shownAtMost);
   // Of a first block that is too long by itself, the start of its words.

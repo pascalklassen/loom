@@ -72,6 +72,11 @@ const buttonVariants = cva(
           "size-6 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
         "icon-sm": "size-7 touch:min-w-11",
         "icon-lg": "size-9 touch:min-w-11",
+        // New over a Database's rows and the arrow beside it (apps/web/src/databases/
+        // new-row-button.tsx): the two halves of one button.
+        "sm-split": "h-7 rounded-r-none px-2.5 text-xs touch:px-3.5 touch:text-row",
+        "icon-split":
+          "h-7 w-6 rounded-l-none touch:min-w-11 [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
         // An emoji to pick (apps/web/src/pages/emoji-panel.tsx): it fills its place in the grid.
         emoji: "h-9 w-full text-section",
         // A row of what opens in place of a phone's keyboard (apps/web/src/pages/phone-bar.tsx).

@@ -26,6 +26,7 @@ import { began, heardOf, useExport, type FollowedExport } from "./export-store.t
 import {
   howFar,
   howMuch,
+  leavesTemplates,
   pagesIn,
   whatIsMissing,
   whatIsUnread,
@@ -182,9 +183,11 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
         <li>A file for each Page, with links from one to another</li>
         <li>Pictures and files, in a folder of their own</li>
         <li>A table and a CSV for each Database</li>
+        {of.kind === "page" && leavesTemplates(of, all) && <li>No Templates</li>}
         {of.kind !== "page" && (
           <li>
-            No chats, no code, no notes on what Workspaces changed, and nothing from the Trash
+            No chats, no code, no Templates, no notes on what Workspaces changed, and nothing from
+            the Trash
           </li>
         )}
       </ul>

@@ -11,16 +11,10 @@ import { expect, test } from "vitest";
 import { pageSchema, readPage } from "./format.ts";
 import { stepsBetween } from "./steps-between.ts";
 import { takenBack } from "./taken-back.ts";
-import { viewsIn, withOtherIds, type ViewAttrs } from "./view-block.ts";
+import { viewsIn, type ViewAttrs } from "./view-block.ts";
 
 const id = (letter: string) => `${letter.repeat(8)}-0000-4000-8000-000000000000`;
-const [tasks, books, due, state, done] = ["a", "b", "c", "d", "e"].map(id) as [
-  string,
-  string,
-  string,
-  string,
-  string,
-];
+const [tasks, books, due, state] = ["a", "b", "c", "d"].map(id) as [string, string, string, string];
 
 const view = (settings: Partial<ViewSettings> = {}, database = tasks): ViewAttrs => ({
   database,
@@ -156,28 +150,6 @@ test("Undo puts back each setting that nobody has set again, and names the View 
     is: [view({ shown: [state] })],
     left: ["the View of Tasks"],
   });
-});
-
-test("a copy looks at the copied Database, by the ids of its own Properties and values", () => {
-  const set = view({
-    layout: "board",
-    by: state,
-    folded: [done, "none"],
-    filters: [
-      { property: state, test: "not", value: done },
-      { property: state, test: "is", value: "todo" },
-      { property: due, test: "today" },
-    ],
-    sorts: [{ property: due, down: false }],
-    shown: [due, state],
-    widths: { title: 200, [due]: 100 },
-  });
-  const copied = withOtherIds(set, (old) =>
-    [tasks, due, state, done].includes(old) ? `new ${old}` : old,
-  );
-  // Every id in it is another one, wherever it stands, and all else is as it was.
-  expect(JSON.stringify(copied).replaceAll("new ", "")).toBe(JSON.stringify(set));
-  expect(JSON.stringify(copied).replaceAll(/new [\da-f-]{36}/g, "")).not.toMatch(/[\da-f]{8}-/);
 });
 
 const withA = (attrs: object) => () =>

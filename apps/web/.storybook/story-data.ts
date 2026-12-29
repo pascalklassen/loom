@@ -3,8 +3,6 @@
 
 import {
   defaultSettings,
-  pagesIn,
-  positionOnTop,
   type BackupStatus,
   type CheckoutRef,
   type DoctorCheck,
@@ -12,11 +10,9 @@ import {
   type KeptBackup,
   type Option,
   type Page,
-  type PagePlace,
   type Property,
   type PropertyType,
   type Restored,
-  type RowValues,
   type Settings,
   type SettingsPatch,
   type StatusPart,
@@ -57,7 +53,6 @@ import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts
 import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
 import { keepDailyNotesIn, openTodaysNote } from "../src/daily-notes/daily-notes-samples.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
-import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
 import { projectsQuery } from "../src/projects/projects-query.ts";
 import { seedTaskDatabases, writeQuickNote } from "../src/quick-note/quick-note-samples.ts";
@@ -75,6 +70,7 @@ import {
   restoreProperty,
   takeBack,
 } from "./database-answers.ts";
+import { createPage, saveAsTemplate, startFrom } from "./template-answers.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
@@ -200,23 +196,10 @@ const answers = new Map<string, Answer>(
         orpc.settings.setFavourite.mutationKey(),
         (client) => client.getQueryData<Settings>(settingsQuery.queryKey),
       ],
-      [
-        orpc.page.create.mutationKey(),
-        (client, input) => {
-          const {
-            title = "",
-            database = false,
-            // The window shows them by itself.
-            values: _values,
-            ...place
-          } = input as PagePlace & { title?: string; database?: true; values?: RowValues };
-          const pages = client.getQueryData<Page[]>(pagesQuery.queryKey) ?? [];
-          const position = positionOnTop(pagesIn(pages, place));
-          const page = samplePage(crypto.randomUUID(), title, 0, { ...place, position, database });
-          if (database) seedNewDatabase(client, page.id);
-          return page;
-        },
-      ],
+      [orpc.page.create.mutationKey(), createPage],
+      [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
+      [orpc.page.startFrom.mutationKey(), startFrom],
+      [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],
       [orpc.dailyNotes.keepIn.mutationKey(), keepDailyNotesIn],
       [orpc.dailyNotes.openToday.mutationKey(), openTodaysNote],
       [orpc.quickNote.write.mutationKey(), writeQuickNote],

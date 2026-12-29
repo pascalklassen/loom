@@ -45,9 +45,11 @@ export function viewChoices(
   const here = known.pages.find(({ id }) => id === pageId);
   const databases = known.pages.filter(({ database }) => database);
   return [
-    ...pagesToLink(databases, words, { projectId: here?.projectId, most: Infinity }).map(
-      (page) => ({ kind: "database", id: page.id, page }) as const,
-    ),
+    ...pagesToLink(databases, words, {
+      projectId: here?.projectId,
+      template: here?.template,
+      most: Infinity,
+    }).map((page) => ({ kind: "database", id: page.id, page }) as const),
     {
       kind: "new-database",
       id: "new-database",

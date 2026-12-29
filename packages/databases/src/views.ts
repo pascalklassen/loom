@@ -25,13 +25,15 @@ import { makesColumns } from "./boards.ts";
 import { fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
 import { sameName } from "./names.ts";
-import { hasOptions, heldValue, optionOf, optionsOf, partNames } from "./options.ts";
+import { hasOptions, heldValue, optionOf, optionsOf, partNames, settled } from "./options.ts";
 import { placedAmong } from "./order.ts";
 import type { Gives } from "./formulas.ts";
 import { shownType, valueInWords } from "./values.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
 type Views = Pick<DatabaseSetup, "views">;
+/** What a call gives a row, by Property: null empties it. */
+export type GivenValues = Record<string, StoredValue | null>;
 
 // -- conditions
 
@@ -353,6 +355,36 @@ export function valuesOfNew(
     values[id] = isTags ? [...new Set([values[id] ?? []].flat() as string[]), value!] : value!;
   }
   return values;
+}
+
+/**
+ * The same for one that starts from a Template, which holds `held`: what it holds besides,
+ * or null for what it holds no more. Where the View asks for something else, the View wins.
+ */
+export function valuesOverTemplate(
+  setup: Properties,
+  view: Pick<View, "filters" | "match">,
+  today: Day,
+  held: RowValues,
+  page?: ThisPage,
+): GivenValues {
+  const given: GivenValues = {};
+  for (const [id, value] of Object.entries(valuesOfNew(setup, view, today, page))) {
+    const [before, several] = [held[id], !propertyIn(setup, id)!.single];
+    const both = several && Array.isArray(before) && Array.isArray(value);
+    given[id] = both ? [...new Set([...before, ...value])] : value;
+  }
+  const conditions = conditionsOf(setup, view);
+  if (view.match === "any" && conditions.length > 1) return given;
+  for (const [id, value] of Object.entries(held)) {
+    const property = propertyIn(setup, id);
+    if (!property || property.type === "formula" || id in given) continue;
+    const fit = (having: StoredValue | null) =>
+      conditions.every((each) => each.property !== id || holds(property, each, having, at));
+    const at = { today, page };
+    if (!fit(value) && fit(settled(property, null))) given[id] = null;
+  }
+  return given;
 }
 
 // -- the Views of a Database

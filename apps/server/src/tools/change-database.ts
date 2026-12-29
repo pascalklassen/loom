@@ -6,7 +6,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   counted,
-  rowsIn,
+  rowsAndTemplatesIn,
   type DatabaseSetup,
   type LoomToolInput,
   type Page,
@@ -44,6 +44,7 @@ import {
   propertiesForAgent,
   propertyGiven,
   propertyNamed,
+  templatesForAgent,
 } from "./row-values.ts";
 import { answered, inOneGo, named, part, titlesFor, type SessionTools } from "./session-tools.ts";
 import { Told } from "./told.ts";
@@ -56,15 +57,19 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, and says which of its Templates every new row starts from. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
-    run: ({ database: address, add = [], change = [], dueDate, views = [] }) => {
+    run: ({ database: address, add = [], change = [], dueDate, views = [], newRowsFrom }) => {
       const page = part("The Database", () => sight.pageToChange(address));
       const before = databases.valuesOfRows(page.id);
       const did = part(named(page), () => {
         if (!page.database) throw new ToolRefusal("This Page is no Database.");
-        if (add.length + change.length + views.length === 0 && dueDate === undefined) {
-          throw new ToolRefusal("Say what to change: `add`, `change`, `dueDate` or `views`.");
+        const lists = add.length + change.length + views.length;
+        const isAboutRows = newRowsFrom !== undefined;
+        if (lists === 0 && dueDate === undefined && !isAboutRows) {
+          throw new ToolRefusal(
+            "Say what to change: `add`, `change`, `dueDate`, `views` or `newRowsFrom`.",
+          );
         }
         const knows = known.get(page.id)?.setup;
         if (!knows) throw new ToolRefusal("Read this Database first.");
@@ -96,6 +101,15 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
           }
           if (dueDate !== undefined) markDue(told, dueDate, knows);
           for (const asked of views) changeView(told, asked, knows, tools);
+          if (isAboutRows) {
+            if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
+              throw new ToolRefusal(
+                "Which Template every new row starts from was changed since you read it. Read the Database again.",
+              );
+            }
+            const template = newRowsFrom === null ? null : sight.page(newRowsFrom).id;
+            told.run(() => databases.startEveryRowFrom(told.pages, page.id, template));
+          }
           return told.did;
         });
       });
@@ -111,7 +125,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       );
       return {
         ...answer,
-        text: `${answer.text}\n${asContent(`${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}`)}`,
+        text: `${answer.text}\n${asContent(`${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}`)}`,
       };
     },
   });
@@ -127,7 +141,7 @@ function rowsFollow(
   const had = known.get(database.id)!;
   const isNew = (id: string) => !had.setup!.properties.some((each) => each.id === id);
   const after = databases.valuesOfRows(database.id);
-  for (const { id: rowId } of rowsIn(sight.pages(), database)) {
+  for (const { id: rowId } of rowsAndTemplatesIn(sight.pages(), database)) {
     const row = known.get(rowId);
     if (!row?.values) continue;
     const values = new Map(row.values);

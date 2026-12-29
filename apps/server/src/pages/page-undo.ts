@@ -414,12 +414,16 @@ export function leftOf(
         return { what: "option", property: nameOf(back.in), option };
       }
       if (back.of === "view") return { what: "view", view: viewNameOf(back.id) };
-      if (back.of === "database") {
-        return { what: back.field === "dueDate" ? "due-date" : "database" };
-      }
+      if (back.of === "database") return { what: leftOfDatabase[back.field] };
       return { what: leftOfProperty[back.field], property: nameOf(back.id) };
   }
 }
+
+const leftOfDatabase = {
+  there: "database",
+  everyTemplate: "every-template",
+  dueDate: "due-date",
+} as const;
 
 const leftOfProperty = {
   there: "property",

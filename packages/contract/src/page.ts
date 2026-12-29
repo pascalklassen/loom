@@ -54,6 +54,11 @@ export const page = pageSpot.extend({
   /** Whether it is a Database: the Pages directly in it are its rows (`rowsIn`). */
   database: z.boolean(),
   /**
+   * The Template it is, by its own id, or the one it is in: the nearest, where one is in
+   * another. Absent for any other Page, and only those stand in lists (`outsideTemplates`).
+   */
+  template: pageId.optional(),
+  /**
    * The Pages it links to, each once, in its text or in what it holds as a row. One
    * of them may be in the Trash, or gone for good.
    */
@@ -200,8 +205,15 @@ export const pageCreateInput = pagePlace.extend({
   title: typedTitle.optional(),
   /** Makes it a Database, with one table and no Properties. */
   database: z.literal(true).optional(),
-  /** For a row: what it holds from the start. */
-  values: rowValues.optional(),
+  /** Makes it a Template, for the rows of the Database or the Pages of the Project it is directly in. */
+  template: z.literal(true).optional(),
+  /**
+   * The Template it starts as a copy of. A row without one starts from its Database's
+   * `everyTemplate`; with null it is empty all the same.
+   */
+  from: pageId.nullable().optional(),
+  /** For a row: what it holds from the start, whatever a Template says; null for nothing. */
+  values: z.record(propertyId, storedValue.nullable()).optional(),
 });
 
 /** Just beside another Page, among its like. */
@@ -302,6 +314,21 @@ export const pageContract = defineContract({
   create: procedure({ permission: "operate", callers: ["person"] })
     .input(pageCreateInput)
     .output(page),
+  /**
+   * Makes a Template that is a copy of it, with everything inside it, and answers with
+   * that: a row's for its Database, any other Page's for its Project. A row's Status and
+   * dates stay behind, and so do the rows of a Database that is copied.
+   */
+  saveAsTemplate: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(page),
+  /**
+   * Fills a Page that says nothing yet with a copy of what is in a Template. Its title,
+   * and the values it has as a row, stay.
+   */
+  startFrom: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, template: pageId }))
+    .output(z.object({ changes: z.array(z.int().positive()) })),
   /** One Page's text and title, then each change to it as it is made. */
   subscribe: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId }))

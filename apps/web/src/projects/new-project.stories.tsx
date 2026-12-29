@@ -413,6 +413,7 @@ export const ARepositoryAdded = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "More for Garden" }));
     const items = await body().findAllByRole("menuitem");
     await expect(items.map((item) => item.textContent)).toEqual([
+      "New Template",
       "Project settings",
       "Export…It has no Pages.",
       "Remove from Loom",

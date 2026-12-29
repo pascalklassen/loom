@@ -13,28 +13,43 @@ export const tintMs = 1600;
 interface Tint {
   blocks: DecorationSet;
   arrived: number;
+  /** What arrives next the person asked for here, so it isn't tinted. */
+  asked: boolean;
 }
+/** What a transaction says to it: which tint is over, or whether the next arrival was asked for. */
+type Said = { over: number } | { asked: boolean };
 const key = new PluginKey<Tint>("arrived-tint");
+
+/** Says that the person has the server write in this text, or that it won't after all. */
+export function askedFor(view: EditorView, asked: boolean): void {
+  tell(view, { asked });
+}
+const tell = (view: EditorView, said: Said) =>
+  view.dispatch(view.state.tr.setMeta(key, said).setMeta("addToHistory", false));
 
 export function arrivedTint(): Plugin<Tint> {
   return new Plugin<Tint>({
     key,
     state: {
-      init: () => ({ blocks: DecorationSet.empty, arrived: 0 }),
-      apply(tr, { blocks, arrived }) {
+      init: () => ({ blocks: DecorationSet.empty, arrived: 0, asked: false }),
+      apply(tr, { blocks, arrived, asked: was }) {
         let next = blocks.map(tr.mapping, tr.doc);
-        const over = tr.getMeta(key) as number | undefined;
-        if (over !== undefined) {
-          next = next.remove(next.find(undefined, undefined, (spec) => spec["arrived"] === over));
+        const said = tr.getMeta(key) as Said | undefined;
+        if (said && "over" in said) {
+          const isOver = (spec: Record<string, unknown>) => spec["arrived"] === said.over;
+          next = next.remove(next.find(undefined, undefined, isOver));
         }
+        const asked = said && "asked" in said ? said.asked : was;
         const ranges = arrivedRanges(tr);
-        if (ranges.length === 0) return { blocks: next, arrived };
+        if (ranges.length === 0) return { blocks: next, arrived, asked };
+        if (asked) return { blocks: next, arrived, asked: false };
         const touched = blocksIn(tr.doc, ranges);
         // One that is tinted already starts again.
         next = next.remove(touched.flatMap(({ from, to }) => next.find(from + 1, to - 1)));
         const now = arrived + 1;
         return {
           arrived: now,
+          asked,
           blocks: next.add(
             tr.doc,
             touched.map(({ from, to }) =>
@@ -53,7 +68,7 @@ export function arrivedTint(): Plugin<Tint> {
           if (arrived === key.getState(before)?.arrived) return;
           const timer = setTimeout(() => {
             timers.delete(timer);
-            endTint(view, arrived);
+            tell(view, { over: arrived });
           }, tintMs);
           timers.add(timer);
         },
@@ -63,10 +78,6 @@ export function arrivedTint(): Plugin<Tint> {
       };
     },
   });
-}
-
-function endTint(view: EditorView, arrived: number): void {
-  view.dispatch(view.state.tr.setMeta(key, arrived).setMeta("addToHistory", false));
 }
 
 /** The blocks of text the ranges touch, each once. */

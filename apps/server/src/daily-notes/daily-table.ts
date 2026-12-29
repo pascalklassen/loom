@@ -33,7 +33,7 @@ export function keepDailyNotesIn(tx: WriteTransaction, { databaseId, dayProperty
   );
 }
 
-/** The note of a day, but for `besides`; undefined when there is none, or it is in the Trash. */
+/** The note of a day, but for `besides`; undefined when there is none, or it is in the Trash. A Template is none. */
 export function noteOf(
   db: Reader,
   day: StoredValue,
@@ -43,7 +43,7 @@ export function noteOf(
     `SELECT pages.id FROM daily_notes
      JOIN property_values ON property_id = day_property AND value = ?
      JOIN pages ON pages.id = page_id AND parent_id = database_id
-     WHERE pages.id IS NOT ? AND NOT ${pageInTrash}`,
+     WHERE pages.id IS NOT ? AND pages.template IS NOT pages.id AND NOT ${pageInTrash}`,
     JSON.stringify(day),
     besides,
   )?.id;

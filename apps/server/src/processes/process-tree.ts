@@ -82,6 +82,11 @@ export class TreeProcess extends EventEmitter<TreeEvents> {
     this.stderr = child.stderr;
     // A root that exits before reading its input closes the pipe under us.
     this.stdin.on("error", () => {});
+    // On Windows, one that never started (its folder is gone) leaves pipes nobody
+    // opened, and Node says so on each. `error` tells of it; unheard, these would end
+    // the server.
+    this.stdout.on("error", () => {});
+    this.stderr.on("error", () => {});
     this.exited = new Promise((resolve) => {
       const finish = () => {
         if (this.#done) return;

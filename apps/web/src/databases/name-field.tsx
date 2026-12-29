@@ -48,7 +48,8 @@ export function NameField({
 
 /**
  * Another name for what has one. Enter and leaving the field keep it; what can't be a
- * name leaves the one it has. Untouched, nothing is kept: the name may change meanwhile.
+ * name leaves the one it has. A field that was only open keeps nothing: someone else
+ * may have renamed it since.
  */
 export function OtherName({
   name,
@@ -64,19 +65,19 @@ export function OtherName({
   keep: (name: string) => void;
   close: () => void;
 }) {
-  /** While it is changed. */
-  const [typed, setTyped] = useState<string | null>(null);
-  const trouble = typed === null ? null : troubleWith(typed);
+  /** What the person typed, and the name it was typed over. */
+  const [typed, setTyped] = useState<{ words: string; over: string } | null>(null);
+  const trouble = typed && troubleWith(typed.words);
   const keepTyped = () => {
-    const words = typed?.trim();
-    if (!trouble && words && words !== name) keep(words);
     setTyped(null);
+    const words = typed?.words.trim();
+    if (!trouble && words && words !== typed?.over && words !== name) keep(words);
   };
   return (
     <NameField
       {...field}
-      name={typed ?? name}
-      onName={setTyped}
+      name={typed?.words ?? name}
+      onName={(words) => setTyped((was) => ({ words, over: was?.over ?? name }))}
       trouble={trouble}
       onBlur={keepTyped}
       onKeyDown={(event) => {

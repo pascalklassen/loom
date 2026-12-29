@@ -58,6 +58,6 @@ export function useStayingRow(
     rows,
     stayOnTop: (id) => setStaying({ viewId, id, among: [id, ...ids] }),
     placed: (id, before) =>
-      setStaying((now) => now && { ...now, among: inFrontOf(now.among, id, before) }),
+      setStaying((now) => now && { ...now, among: inFrontOf(ids, id, before) }),
   };
 }

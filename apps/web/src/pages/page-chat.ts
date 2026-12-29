@@ -10,8 +10,9 @@ import { useComposerStore } from "../chats/composer-store.ts";
 import type { ContextChip } from "../chats/context-chips.ts";
 import { composerKeyOf, newChat, pagesChat } from "../chats/last-chat.ts";
 import type { PageSearch } from "../search.ts";
-import { pagePlaceLink, type Checkout } from "../shell/links.ts";
+import type { Checkout } from "../shell/links.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { withBeside } from "./page-place.ts";
 
 /** The longest a message may bring along; Claude can read the rest in the Page. */
 const longest = 100_000;
@@ -63,7 +64,7 @@ export function usePageChat(page: Page): PageChat {
     close: () => {
       // Back, where that only undoes its opening.
       if (router.state.location.state.openedChat) router.history.back();
-      else void router.navigate({ ...withChat(router, page, undefined), replace: true });
+      else void router.navigate({ ...withBeside(router, page, {}), replace: true });
     },
   };
 }
@@ -71,17 +72,11 @@ export function usePageChat(page: Page): PageChat {
 const shownIn = (router: AnyRouter): string | undefined =>
   (router.state.location.search as PageSearch).chat;
 
-/** The Page as it stands, a Database in its View, with this chat beside it: a Session's id, or `new`. */
-const withChat = (router: AnyRouter, page: Page, chat: string | undefined) => {
-  const { view }: PageSearch = router.state.location.search;
-  return pagePlaceLink(page, { ...(chat ? { chat } : {}), ...(view ? { view } : {}) });
-};
-
 /** A step Back can undo, unless a chat shows there already. */
 function showChat(router: AnyRouter, page: Page, chat: string): void {
   const replace = shownIn(router) !== undefined;
   void router.navigate({
-    ...withChat(router, page, chat),
+    ...withBeside(router, page, { chat }),
     replace,
     state: replace ? true : { openedChat: true },
   });

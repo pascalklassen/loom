@@ -197,6 +197,44 @@ export const TheKindsPanel = meta.story({
   },
 });
 
+/** With the kinds open the looks go on working on the words, which stay selected, and look it. */
+export const BoldWithTheKindsOpen = meta.story({
+  ...withoutKeyboard(),
+  play: async ({ canvas, userEvent }) => {
+    await select(canvas, "Peas, the", "early");
+    await userEvent.click(await tool(canvas, "Turn into, now Bullets"));
+    await panel(canvas, "Turn into");
+    const written = await textOf(canvas);
+    const look = () => [...written.querySelectorAll(".words-held")].map((each) => each.textContent);
+    await expect(look()).toEqual(["early"]);
+    await userEvent.click(await tool(canvas, "Bold"));
+    await expect(await tool(canvas, "Bold")).toHaveAttribute("aria-pressed", "true");
+    await expect(written.querySelector("strong")).toHaveTextContent("early");
+    await expect(look()).toEqual(["early"]);
+    await panel(canvas, "Turn into");
+  },
+});
+
+/** Its Close is the way out without an address; the words stay selected. */
+export const LeavingTheAddress = meta.story({
+  ...withKeyboard(
+    docOf(lineWith("Ask ", website("the seed shop", "https://seeds.example/"), " for the peas.")),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await select(canvas, "Ask", "seed");
+    await userEvent.click(await tool(canvas, "Link"));
+    const field = await canvas.findByRole("textbox", { name: "Address" });
+    // All of it is in the one line of the bar.
+    const box = field.closest<HTMLElement>("[role=group]")!;
+    await expect(box.getBoundingClientRect().height).toBe(48);
+    await userEvent.click(within(box).getByRole("button", { name: "Close" }));
+    await expect(canvas.queryByRole("textbox", { name: "Address" })).toBeNull();
+    await expect(await textOf(canvas)).toHaveFocus();
+    await expect(document.getSelection()!.toString()).toBe("seed");
+    await expect(await selectedBar(canvas)).toBeVisible();
+  },
+});
+
 /** Where some words lead is typed in the bar. */
 export const TheAddressOfALink = meta.story({
   ...withKeyboard(docOf(line("Ask the seed shop for the early ones."), line("Peas too."))),

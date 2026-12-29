@@ -21,7 +21,7 @@ import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
 import { pagesAround } from "./linked-pages.ts";
 import { PhoneBar } from "./phone-bar.tsx";
-import { panelIn, showCaret } from "./phone-panel.ts";
+import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
 import { SelectionBar } from "./selection-bar.tsx";
 
 export interface PageTextHandle {
@@ -99,8 +99,9 @@ export function PageText({
     const resized = new ResizeObserver(() => {
       if (seen.clientHeight === height) return;
       height = seen.clientHeight;
-      const { state } = editor;
-      if (editor.isFocused || panelIn(state) || addressingIn(state)) showCaret(editor.view);
+      const { state, view } = editor;
+      const writes = editor.isFocused || fieldIn(view) || panelIn(state) || addressingIn(state);
+      if (writes) showCaret(view);
     });
     resized.observe(seen);
     return () => resized.disconnect();

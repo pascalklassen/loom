@@ -15,7 +15,7 @@ const textareaVariants = cva(
         // A picture's caption in a Page (apps/web/src/pages/picture-view.tsx), as
         // it stands there when it isn't typed.
         caption:
-          "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 md:text-row",
+          "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 md:text-row touch:min-h-11",
       },
     },
     defaultVariants: { variant: "default" },

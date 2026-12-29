@@ -509,6 +509,13 @@ async function panelBelow(canvas: Canvas, user: User, words: string) {
   return openPanel(canvas, user, "This block");
 }
 
+async function movesSideBySide(panel: Canvas) {
+  const [up, down] = ["Move up", /^Move down/].map((name) =>
+    panel.getByRole("button", { name }).getBoundingClientRect(),
+  );
+  await expect([down!.top, down!.left]).toEqual([up!.top, up!.right]);
+}
+
 /** On a phone "⠿" has the same about a picture that is marked. */
 export const APicturesPanel = meta.story({
   ...pageWith(besideThePicture),
@@ -531,6 +538,7 @@ export const APicturesPanel = meta.story({
     for (const row of [download, ...buttons]) {
       await expect(row.getBoundingClientRect().height).toBe(48);
     }
+    await movesSideBySide(panel);
   },
 });
 
@@ -567,6 +575,36 @@ export const ChangedInThePanel = meta.story({
   },
 });
 
+/** The keyboard that comes up for a caption leaves its field in sight. */
+export const ACaptionOverTheKeyboard = meta.story({
+  ...pageWith(
+    docOf(
+      ...Array.from({ length: 6 }, () => line("Peas.")),
+      picture(2, "beans.jpg"),
+      line("Done."),
+    ),
+  ),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await pictures(canvas, 1);
+    caretIn(await canvas.findByText("Done."), 5);
+    await userEvent.keyboard("{Escape}{ArrowUp}");
+    const panel = await openPanel(canvas, userEvent, "This block");
+    await userEvent.click(panel.getByRole("button", { name: "Add a caption" }));
+    const field = await canvas.findByRole("textbox", { name: "Caption" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await globalThis.loomSetSize?.({ width: 360, height: 430 });
+    if (!globalThis.loomSetSize) return;
+    await waitFor(() => {
+      const seen = canvas.getByRole("main").getBoundingClientRect();
+      const { top, bottom } = field.getBoundingClientRect();
+      void expect(window.innerHeight).toBe(430);
+      void expect(top).toBeGreaterThanOrEqual(seen.top);
+      void expect(bottom).toBeLessThanOrEqual(seen.bottom);
+    });
+  },
+});
+
 /** A PDF's panel: it is opened or downloaded, and moved as any block is. */
 export const AFilesPanel = meta.story({
   ...pageWith(docOf(line("The order:"), file(1, "Seed order 2027.pdf", 48_200))),
@@ -576,6 +614,7 @@ export const AFilesPanel = meta.story({
     await expect(panel.getByRole("link", { name: "Open" })).toHaveAttribute("target", "_blank");
     await expect(panel.getByRole("link", { name: "Download" })).toBeVisible();
     await expect(panel.queryByRole("button", { name: "Width" })).toBeNull();
+    await movesSideBySide(panel);
     await userEvent.click(panel.getByRole("button", { name: "Move up" }));
     await becomes(loaded, "file Seed order 2027.pdf", "The order:");
     await expect(panel.getByRole("link", { name: "Open" })).toBeVisible();

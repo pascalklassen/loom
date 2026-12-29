@@ -82,14 +82,34 @@ export function writeOn(view: EditorView): void {
 /** Between the caret and the edge of what is seen of the Page, at least. */
 const clear = 24;
 
-/** Scrolls the Page if it has to, so that the caret shows, or the block that is held without one. */
+/**
+ * Scrolls the Page if it has to, so that the caret shows, or the block that is held without
+ * one, or the field in the text that has the focus: a picture's caption.
+ */
 export function showCaret(view: EditorView): void {
+  const field = fieldIn(view);
+  if (field) {
+    show(view, field.getBoundingClientRect());
+    return;
+  }
   const { selection } = view.state;
   const caret = selection instanceof MarkedBlocks ? selection.caret : selection.head;
   const block = caret === null || selection instanceof NodeSelection;
-  const { top, bottom } = block
-    ? (view.nodeDOM(selection.from) as HTMLElement).getBoundingClientRect()
-    : view.coordsAtPos(caret);
+  show(
+    view,
+    block
+      ? (view.nodeDOM(selection.from) as HTMLElement).getBoundingClientRect()
+      : view.coordsAtPos(caret),
+  );
+}
+
+/** The field that is typed in within the text, not in the text itself. */
+export function fieldIn({ dom }: EditorView): Element | null {
+  const focused = document.activeElement;
+  return focused !== dom && dom.contains(focused) ? focused : null;
+}
+
+function show(view: EditorView, { top, bottom }: { top: number; bottom: number }): void {
   // Beside something the Page scrolls by itself (with-side.tsx).
   const page = view.dom.closest("[data-page-column], main")!;
   const seen = page.getBoundingClientRect();
@@ -141,6 +161,8 @@ function marks(state: EditorState): DecorationSet | null {
       drawn.push(Decoration.widget(selection.head, drawnCaret, { key: "caret" }));
     }
   } else if (panel === "kind") {
+    // Without the focus the browser stops showing them, at the latest once their look changes.
+    drawn.push(Decoration.inline(selection.from, selection.to, { class: "words-held" }));
     const { from, to } = held(state)!;
     doc.nodesBetween(from, to, (_node, pos) => {
       if (pos < from) return true;

@@ -139,7 +139,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
         onMouseDown={keepFocus}
       >
         {typing ? (
-          <AddressField editor={editor} around={around} />
+          <AddressField editor={editor} around={around} hasClose />
         ) : (
           <>
             {words ? (
@@ -221,7 +221,6 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
           key={panel}
           name={panelNames[panel]}
           height={height}
-          hasWords={words !== null}
           onClose={() => writeOn(view)}
           onLeave={() => leavePanel(view)}
         >
@@ -338,15 +337,12 @@ function KindButton({
 function PanelBox({
   name,
   height,
-  hasWords,
   onClose,
   onLeave,
   children,
 }: {
   name: string;
   height: number;
-  /** It is about selected words, which stay so. */
-  hasWords: boolean;
   onClose: () => void;
   onLeave: () => void;
   children: ReactNode;
@@ -354,9 +350,10 @@ function PanelBox({
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current!.focus({ preventScroll: true });
-    // The marked block is selected for the browser too, and a tap in it would select it all.
-    if (!hasWords) document.getSelection()!.removeAllRanges();
-  }, [hasWords]);
+    // What it is about is drawn (phone-panel.ts). Selected for the browser too, a tap in a
+    // marked block would select it all.
+    document.getSelection()!.removeAllRanges();
+  }, []);
   return (
     <div
       ref={box}
@@ -520,12 +517,15 @@ function ThisBlock({
       {file && (
         <AttachmentRows view={view} at={blocks.from} file={file} onWidth={() => choose("width")} />
       )}
-      <Row sign={MoveUp} {...move(-1)}>
-        Move up
-      </Row>
-      <Row sign={MoveDown} {...move(1)}>
-        Move down
-      </Row>
+      {/* Side by side, whatever stands before them. */}
+      <div className="col-span-2 grid grid-cols-2">
+        <Row sign={MoveUp} {...move(-1)}>
+          Move up
+        </Row>
+        <Row sign={MoveDown} {...move(1)}>
+          Move down
+        </Row>
+      </div>
       {isItem && (
         <>
           <Row

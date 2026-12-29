@@ -15,17 +15,21 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { tabChipOf } from "../chats/context-drop.ts";
+import { useEditorStatus } from "../code/editor-status.ts";
+import { checkoutOf, fileModelPath } from "../files/files-query.ts";
 import { useMarkdownView } from "../files/markdown-tab.tsx";
+import { wordsOf } from "../code/selection-link.ts";
 import type { CodeSearch } from "../search.ts";
 import { addToAgentContext } from "./agent-context.ts";
 import { ChatBeside } from "./chat-beside.tsx";
 import { useCloseTabOf } from "./close-tabs.tsx";
 import { CodeActions } from "./code-actions.tsx";
+import { copyFileLink } from "./file-link.ts";
 import { useLinesAsked } from "./lines-asked.ts";
-import { editsFile, tabParams, type CodeParams } from "./panel-kinds.ts";
+import { editsFile, showsFile, tabParams, type CodeParams } from "./panel-kinds.ts";
 import { panelComponents } from "./panels.tsx";
 import type { CodePlace } from "./place.ts";
 import { useRightSidebar, type SideSection } from "./right-sidebar-store.ts";
@@ -91,7 +95,7 @@ function ListOrFile({ place, tab, panel, chat }: { place: CodePlace } & CodeSear
  * leaves a Draft waiting.
  */
 function FileMenu({
-  place: { workspaceId },
+  place,
   params,
   closed,
 }: {
@@ -102,7 +106,13 @@ function FileMenu({
 }) {
   const queryClient = useQueryClient();
   const closeTabOf = useCloseTabOf();
-  const chip = tabChipOf(params, queryClient, workspaceId);
+  const chip = tabChipOf(params, queryClient, place.workspaceId);
+  const router = useRouter();
+  const path = showsFile(params.kind) ? params.path : undefined;
+  const checkout = checkoutOf(place);
+  const model = checkout && path ? fileModelPath(checkout, path) : null;
+  // No finger brings up the editor's own menu, so this one has the selected lines too.
+  const selected = useEditorStatus(model)?.lines;
   const close = async () => {
     if (await closeTabOf(editsFile(params.kind) ? (params.path ?? null) : null)) closed();
   };
@@ -114,6 +124,27 @@ function FileMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" aria-label="File menu">
+        {path && (
+          <>
+            <DropdownMenuItem onSelect={() => copyFileLink(router, place, { path, lines: null })}>
+              Copy link
+            </DropdownMenuItem>
+            {model && selected && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  copyFileLink(router, place, {
+                    path,
+                    lines: { from: selected.start, to: selected.end },
+                    words: wordsOf(model, selected),
+                  })
+                }
+              >
+                Copy link to the selected lines
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+          </>
+        )}
         {chip && (
           <>
             <DropdownMenuItem onSelect={() => addToAgentContext([chip])}>

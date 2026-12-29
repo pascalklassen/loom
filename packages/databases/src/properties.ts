@@ -1,4 +1,4 @@
-// A Database's Properties and Views: which there are, and what they may be called.
+// A Database's Properties: which there are, and what they may be called.
 
 import {
   maxPropertyName,
@@ -9,6 +9,7 @@ import {
 } from "@loom/contract";
 import { sameName } from "./names.ts";
 import { startOf } from "./options.ts";
+import { newView } from "./views.ts";
 
 /** What each type is called, and a Property of it that got no name. */
 export const typeNames: Record<PropertyType, string> = {
@@ -104,6 +105,6 @@ export function newSetup(properties: readonly NewProperty[], newId: () => string
   const shown = made.map(({ id }) => id);
   return {
     properties: made,
-    views: [{ id: newId(), position: 0, name: "Table", layout: "table", shown }],
+    views: [newView({ name: "Table", shown }, 0, newId())],
   };
 }

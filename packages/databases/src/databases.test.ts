@@ -198,7 +198,19 @@ test("a new Database has one table that shows its Properties", () => {
   const setup = newSetup([{ name: "Pages", type: "number" }], () => String((count += 1)));
   expect(setup).toEqual({
     properties: [{ id: "1", position: 0, name: "Pages", type: "number", deleted: false }],
-    views: [{ id: "2", position: 0, name: "Table", layout: "table", shown: ["1"] }],
+    views: [
+      {
+        id: "2",
+        position: 0,
+        name: "Table",
+        layout: "table",
+        match: "all",
+        filters: [],
+        sorts: [],
+        shown: ["1"],
+        widths: {},
+      },
+    ],
   });
 });
 

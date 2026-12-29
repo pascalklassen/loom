@@ -256,6 +256,14 @@ export function pagesWithValue(db: Reader, propertyId: string, optionId = ""): s
 /** Of the Pages directly in a Database, whether one is a row of it and no Template. */
 const isRow = "pages.template IS NOT pages.id";
 
+/** Whether this is one of a Database's Templates, and not in the Trash. */
+export const isTemplateOf = (db: Reader, pageId: string, databaseId: string): boolean =>
+  db.get(
+    `SELECT 1 FROM pages WHERE id = ? AND parent_id = ? AND NOT ${isRow} AND NOT ${pageInTrash}`,
+    pageId,
+    databaseId,
+  ) !== undefined;
+
 /**
  * What each row of a Database holds for one of its Properties, but for those in the Trash.
  * Its Templates too, which are no rows to whoever counts them.

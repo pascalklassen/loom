@@ -230,6 +230,29 @@ test("everything in a Template is copied along, and the copies name each other",
   ).toEqual(["", "Packing", "Shoes", "Socks"]);
 });
 
+test("what a row's Template holds of itself and of what is in it is the row's own", async () => {
+  const { tasks, bug } = await errands();
+  const steps = await create({ ...within(bug), title: "Steps" });
+  const plan = await create({ ...within(bug), title: "Plan", database: true });
+  const after = await add(tasks, "After", "pages");
+  const of = await add(plan, "Of", "pages");
+  const { client } = loom;
+  await client.database.changeProperty({ databaseId: plan.id, propertyId: of.id, single: true });
+  await fill(bug, { [after.id]: [steps.id, bug.id] });
+  await create({ ...within(plan), title: "First", values: { [of.id]: [bug.id] } });
+  await write(bug, lineOf(linkTo(bug.id), linkTo(steps.id)));
+
+  const row = await create({ ...within(tasks), from: bug.id });
+  const copies = await inside(row);
+  const copyOf = (title: string) => copies.find((page) => page.title === title)!;
+  const { After: links } = await holds(row);
+  expect([...(links as string[])].toSorted()).toEqual([copyOf("Steps").id, row.id].toSorted());
+  expect(await holds(copyOf("First"))).toMatchObject({ Of: [row.id] });
+  expect(pagesLinkedIn(await docOf(row)).toSorted()).toEqual(
+    [row.id, copyOf("Steps").id].toSorted(),
+  );
+});
+
 test("a row saved as a Template leaves its Status and its days, and a Database in it its rows", async () => {
   const { tasks, status, size, due, small } = await errands();
   const done = status.options!.find(({ part }) => part === "done")!.id;
@@ -304,6 +327,24 @@ describe("the Template for every new row", () => {
     expect(await holds(await create(within(tasks)))).not.toEqual(
       expect.objectContaining({ Size: small }),
     );
+  });
+
+  test("goes by the last window that said so, and another one's Undo leaves that", async () => {
+    const { tasks, bug } = await errands();
+    const chore = await newTemplate(tasks, "Chore");
+    const other = await connectClient(server);
+    try {
+      const every = (from: WsClient, template: string) =>
+        from.client.database.setEveryTemplate({ databaseId: tasks.id, template });
+      const { changes } = await every(loom, bug.id);
+      await every(other, chore.id);
+      const { left } = await loom.client.database.takeBack({ changes });
+      expect(left).toEqual([{ page: tasks.id, left: [{ what: "every-template" }] }]);
+      expect((await DatabaseWindow.open(other, tasks.id)).setup!.everyTemplate).toBe(chore.id);
+      expect(await saysOf(await create(within(tasks)))).toBe("");
+    } finally {
+      other.close();
+    }
   });
 
   test("counts for nothing once it is deleted or elsewhere, and is one again when it is back", async () => {

@@ -2,7 +2,9 @@
 
 import {
   counted,
+  isTemplate,
   pagesOfExport,
+  pagesUnder,
   pageTitle,
   type ExportOf,
   type ExportStatus,
@@ -20,6 +22,12 @@ export function whatItIs(of: ExportOf, { pages, projects }: Known, called = "it"
 
 /** How many Pages would be in it now. */
 export const pagesIn = (of: ExportOf, { pages }: Known): number => pagesOfExport(of, pages).length;
+
+/** Whether there are Templates in a Page that stay out of its export. */
+export function leavesTemplates(of: ExportOf & { kind: "page" }, { pages }: Known): boolean {
+  const goes = new Set(pagesOfExport(of, pages).map(({ id }) => id));
+  return pagesUnder(pages, of.id).some((page) => isTemplate(page) && !goes.has(page.id));
+}
 
 /** "12 of 340 Pages, 480 MB" */
 export const howFar = ({ pages: { done, all }, size }: ExportStatus): string =>

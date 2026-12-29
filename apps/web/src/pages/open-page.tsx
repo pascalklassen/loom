@@ -257,7 +257,12 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
             !closed && (
               <StartFrom
                 page={page}
-                started={() => (title === "" ? toTitle() : text.current?.enter())}
+                starts={() => text.current?.askedFor(true)}
+                started={(done) => {
+                  if (!done) text.current?.askedFor(false);
+                  else if (title === "") toTitle();
+                  else text.current?.enter();
+                }}
               />
             )
           }

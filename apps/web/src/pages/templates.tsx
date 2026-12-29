@@ -11,11 +11,16 @@ import {
   type Page,
 } from "@loom/contract";
 import { Button } from "@loom/ui/components/button";
-import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { ChevronDown, Ellipsis, Plus } from "lucide-react";
+import { ChevronDown, Ellipsis, LoaderCircle, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { databaseQuery } from "../databases/database-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -23,6 +28,7 @@ import { pageLink } from "../shell/links.ts";
 import { PageSection } from "../shell/page.tsx";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
+import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { PageIcon } from "./page-icon.tsx";
 import { newPage, usePages } from "./pages-query.ts";
 import { newTemplate, setEveryTemplate, startFrom } from "./template-changes.ts";
@@ -102,9 +108,16 @@ export function TemplateList({
       {templates.map((template) => (
         <li
           key={template.id}
-          className={cn("flex items-center gap-0.5", onPage && "min-h-list-row font-medium")}
+          className={cn(
+            "flex items-center gap-0.5",
+            onPage && "rounded-lg pr-1 font-medium hover:bg-accent",
+          )}
         >
-          <button type="button" className={line} onClick={() => start(template)}>
+          <button
+            type="button"
+            className={cn(line, onPage && "min-h-list-row gap-2.5")}
+            onClick={() => start(template)}
+          >
             <PageIcon {...template} />
             <span className="min-w-0 flex-1 truncate text-strong">{pageTitle(template)}</span>
             {template.id === every?.id && (
@@ -174,6 +187,7 @@ export function TemplateLine({ page }: { page: Page }) {
   const home = database
     ? pageTitle(database)
     : projects.find(({ id }) => id === page.projectId)?.name;
+  if (home === undefined) return null;
   return (
     <p className="rounded-lg bg-card px-3 py-2 text-row wrap-anywhere">
       Template for {home}
@@ -182,13 +196,26 @@ export function TemplateLine({ page }: { page: Page }) {
   );
 }
 
+const Spinner = () => <LoaderCircle aria-hidden className="animate-spin" />;
+
 /** How many have a button of their own; the others are in "More". */
 const asButtons = 2;
 
 /** On a Page without a text: the Templates it can start from, its Database's for a row, else its Project's. */
-export function StartFrom({ page, started }: { page: Page; started: () => void }) {
+export function StartFrom({
+  page,
+  starts,
+  started,
+}: {
+  page: Page;
+  /** Called as one is pressed, before anything of it is there. */
+  starts: () => void;
+  /** Called once it is there, or with false when that failed. */
+  started: (done: boolean) => void;
+}) {
   const queryClient = useQueryClient();
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState<string | null>(null);
+  const isLate = useAfter(starting !== null, spinnerAfterMs);
   const pages = usePages() ?? [];
   const database = databaseOf(pages, page);
   const templates = templatesOf(
@@ -197,13 +224,15 @@ export function StartFrom({ page, started }: { page: Page; started: () => void }
   );
   if (isTemplate(page) || templates.length === 0) return null;
   const start = (template: Page) => {
-    setStarting(true);
+    setStarting(template.id);
+    starts();
     void startFrom(queryClient, page, template).then((done) => {
-      setStarting(false);
-      if (done) started();
+      setStarting(null);
+      started(done);
     });
   };
   const others = templates.slice(asButtons);
+  const spins = (template: Page) => isLate && starting === template.id;
   return (
     <div
       role="group"
@@ -217,28 +246,34 @@ export function StartFrom({ page, started }: { page: Page; started: () => void }
           variant="outline"
           size="sm"
           className="max-w-full min-w-0"
-          disabled={starting}
+          disabled={starting !== null}
           onClick={() => start(template)}
         >
-          <PageIcon {...template} />
+          {spins(template) ? <Spinner /> : <PageIcon {...template} />}
           <span className="truncate">{pageTitle(template)}</span>
         </Button>
       ))}
       {others.length > 0 && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={starting} aria-label="More Templates">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={starting !== null}
+              aria-label="More Templates"
+            >
               More
-              <ChevronDown />
+              {others.some(spins) ? <Spinner /> : <ChevronDown />}
             </Button>
           </DropdownMenuTrigger>
-          <TreeDropdownItems
-            align="start"
-            items={others.map((template) => ({
-              label: pageTitle(template),
-              run: () => start(template),
-            }))}
-          />
+          <DropdownMenuContent align="start">
+            {others.map((template) => (
+              <DropdownMenuItem key={template.id} onSelect={() => start(template)}>
+                <PageIcon {...template} />
+                <span className="min-w-0 truncate">{pageTitle(template)}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
         </DropdownMenu>
       )}
     </div>

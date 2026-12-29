@@ -5,7 +5,6 @@
 
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { isTemplate } from "@loom/contract";
 import type {
   databaseContract,
   DatabaseDelta,
@@ -57,6 +56,7 @@ import {
 import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
 import {
   areRowsTogether,
+  isTemplateOf,
   noSuchOption,
   noSuchProperty,
   noSuchView,
@@ -171,9 +171,7 @@ export class Databases {
   /** The same as one of several changes. */
   startEveryRowFrom(pages: TogetherPages, databaseId: string, template: string | null): void {
     if (template === (pages.setup(databaseId).everyTemplate ?? null)) return;
-    const page = template === null ? null : this.#pages.find(template);
-    if (page && !(isTemplate(page) && page.parentId === databaseId)) throw noSuchTemplate();
-    if (page === undefined) throw noSuchTemplate();
+    if (template !== null && !isTemplateOf(this.#db, template, databaseId)) throw noSuchTemplate();
     const setting = { type: "setup", of: "database", id: databaseId } as const;
     pages.setUp(databaseId, { ...setting, field: "everyTemplate", to: template });
   }

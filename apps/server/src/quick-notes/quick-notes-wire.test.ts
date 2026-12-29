@@ -1,0 +1,277 @@
+// Quick notes over the wire: one goes to the end of the note of the day it was written,
+// or into a Database as a Task, and is written once however often it is sent.
+
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Page, QuickNote } from "@loom/contract";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { DatabaseWindow } from "../testing/database-window.ts";
+import { PageWindow } from "../testing/page-window.ts";
+import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
+import { connectClient, type WsClient } from "../testing/ws-client.ts";
+
+let dataDir: string;
+let server: SpawnedServer;
+let loom: WsClient;
+let projectId: string;
+beforeEach(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "loom-quick-"));
+  // A Monday.
+  server = await spawnServer([], { dataDir, clock: new Date(2026, 11, 28, 14, 6) });
+  loom = await connectClient(server);
+  projectId = (await loom.client.project.add({ name: "Moving" })).id;
+});
+afterEach(async () => {
+  loom?.close();
+  await server?.stop();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+const note = (text: string, more: Partial<QuickNote> = {}): QuickNote => ({
+  id: randomUUID(),
+  writtenAt: new Date(2026, 11, 28, 14, 5).getTime(),
+  text,
+  files: [],
+  task: null,
+  ...more,
+});
+
+/** Sends one, which has to be written. */
+async function written(sent: QuickNote): Promise<Page> {
+  const answer = await loom.client.quickNote.write(sent);
+  expect(answer).toMatchObject({ outcome: "written", page: {} });
+  return (answer as { page: Page }).page;
+}
+
+/** Stops Loom and starts it again on the same data. */
+async function restart(clock: Date): Promise<void> {
+  loom.close();
+  await server.stop();
+  server = await spawnServer([], { dataDir, clock });
+  loom = await connectClient(server);
+}
+
+async function openedAt(pageId: string): Promise<PageWindow> {
+  const window = new PageWindow(loom, pageId);
+  await vi.waitFor(() => expect(window.isOpen).toBe(true));
+  return window;
+}
+const textOf = async (pageId: string) => (await openedAt(pageId)).text;
+
+const keepDailyNotes = () => loom.client.dailyNotes.keepIn({ projectId });
+
+test("a note goes to the end of its day's, with the time in front, and an open window shows it at once", async () => {
+  await keepDailyNotes();
+  const answer = await loom.client.quickNote.write(note("Ask the landlord about the keys"));
+  expect(answer).toMatchObject({
+    outcome: "written",
+    day: "2026-12-28",
+    page: { title: "Monday, 28 December 2026" },
+  });
+  const today = (await loom.client.dailyNotes.openToday())!;
+  expect((answer as { page: Page }).page.id).toBe(today.id);
+
+  const phone = await connectClient(server);
+  const open = new PageWindow(phone, today.id);
+  await vi.waitFor(() => expect(open.isOpen).toBe(true));
+  await written(note("Boxes:\n\n  small ones\nbig ones  "));
+  await vi.waitFor(() =>
+    expect(open.text).toBe(
+      "14:05 Ask the landlord about the keys\n14:05 Boxes:\n  small ones\nbig ones",
+    ),
+  );
+  const [version] = await loom.client.page.versions({ pageId: today.id });
+  expect(version!.by).toEqual({ kind: "person" });
+  phone.close();
+});
+
+test("one that is sent again is written once, also after a restart, and never brings back what was deleted", async () => {
+  await keepDailyNotes();
+  const sent = note("Ask the landlord");
+  // At once, as by two windows of a device that both found it.
+  const answers = await Promise.all([1, 2, 3].map(() => loom.client.quickNote.write(sent)));
+  expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
+  const [first] = answers;
+  await restart(new Date(2026, 11, 30, 8));
+  expect(await loom.client.quickNote.write(sent)).toEqual(first);
+  const { id } = (first as { page: Page }).page;
+  expect(await textOf(id)).toBe("14:05 Ask the landlord");
+
+  await loom.client.page.remove({ pageId: id });
+  expect(await loom.client.quickNote.write(sent)).toEqual({
+    outcome: "written",
+    page: null,
+    day: "2026-12-28",
+  });
+  expect((await loom.client.dailyNotes.openToday())!.title).toBe("Wednesday, 30 December 2026");
+});
+
+test("one that waited goes into the note of the day it was written, which is made for it", async () => {
+  await keepDailyNotes();
+  await server.setClock(new Date(2026, 11, 29, 8));
+  const late = await written(
+    note("The meter reads 4210", { writtenAt: new Date(2026, 11, 28, 23, 59).getTime() }),
+  );
+  expect(late.title).toBe("Monday, 28 December 2026");
+  expect(await textOf(late.id)).toBe("23:59 The meter reads 4210");
+  // A phone whose clock is ahead writes in no day that has yet to come.
+  const early = await written(note("Now", { writtenAt: new Date(2026, 11, 30, 1).getTime() }));
+  expect(early.title).toBe("Tuesday, 29 December 2026");
+  expect(await textOf(early.id)).toBe("08:00 Now");
+});
+
+test("without a Database for the daily notes nothing is written, and it says what to settle first", async () => {
+  const sent = note("Ask the landlord");
+  const { client } = loom;
+  expect(await client.quickNote.write(sent)).toEqual({ outcome: "asks", asks: "project" });
+  const database = await keepDailyNotes();
+  await client.page.remove({ pageId: database.id });
+  expect(await client.quickNote.write(sent)).toEqual({ outcome: "asks", asks: "daily-notes" });
+  await client.trash.restore({ id: database.id });
+  expect((await written(sent)).parentId).toBe(database.id);
+});
+
+/** An address in a Page's text that leads to itself. */
+const link = (href: string) => ({
+  type: "text",
+  text: href,
+  marks: [{ type: "link", attrs: { href } }],
+});
+
+test("links, pictures and any other file go along, also before they have arrived", async () => {
+  await keepDailyNotes();
+  const address = "https://en.wikipedia.org/wiki/Key_(lock)";
+  const [photo, plan] = ["a", "b"].map((letter) => letter.repeat(64)) as [string, string];
+  const { id } = await written(
+    note(`See ${address}. Then (www.example.com or https://example.com/?a=1&b=2)`, {
+      files: [
+        { id: photo, name: "keys.jpg", size: 3, width: 4, height: 3 },
+        { id: plan, name: "plan.dwg", size: 9 },
+      ],
+    }),
+  );
+  const { content } = (await openedAt(id)).state.doc.toJSON() as {
+    content: { type: string; attrs?: object; content?: { text: string; marks?: object[] }[] }[];
+  };
+  expect(content[0]!.content).toEqual([
+    { type: "text", text: "14:05 See " },
+    link(address),
+    { type: "text", text: ". Then (www.example.com or " },
+    link("https://example.com/?a=1&b=2"),
+    { type: "text", text: ")" },
+  ]);
+  expect(content.slice(1)).toMatchObject([
+    { type: "picture", attrs: { id: photo, name: "keys.jpg", width: 4, height: 3 } },
+    { type: "file", attrs: { id: plan, name: "plan.dwg", size: 9 } },
+  ]);
+  // A photo alone is a note too, and nothing at all is none.
+  const alone = { files: [{ id: photo, name: "keys.jpg", size: 3, width: 4, height: 3 }] };
+  await written(note("", alone));
+  expect((await openedAt(id)).state.doc.child(3).textContent).toBe("14:05");
+  await expect(loom.client.quickNote.write(note(" \n"))).rejects.toThrow("Input validation failed");
+});
+
+/** A Database of this name whose rows are Tasks. */
+async function taskDatabase(title: string, project = projectId) {
+  const { client } = loom;
+  const place = { projectId: project, workspaceId: null, parentId: null };
+  const { id } = await client.page.create({ ...place, title, database: true });
+  const { property: status } = await client.database.addProperty({
+    databaseId: id,
+    type: "status",
+  });
+  return { id, status };
+}
+
+test("a Task's first line is its title and the rest its text, and it starts with the first status to do", async () => {
+  const tasks = await taskDatabase("Tasks");
+  // One before the others under To do.
+  const { option: soon } = await loom.client.database.addOption({
+    databaseId: tasks.id,
+    propertyId: tasks.status.id,
+    name: "Soon",
+    part: "todo",
+  });
+  await loom.client.database.changeOption({
+    databaseId: tasks.id,
+    propertyId: tasks.status.id,
+    optionId: soon.id,
+    before: tasks.status.options![0]!.id,
+  });
+  const sent = note("\n Hand over the keys \nTo the landlord\n\nAt noon", {
+    files: [{ id: "a".repeat(64), name: "keys.jpg", size: 3, width: 4, height: 3 }],
+    task: { databaseId: tasks.id, due: null },
+  });
+  const answer = await loom.client.quickNote.write(sent);
+  expect(answer).toMatchObject({ outcome: "written", day: null });
+  const { page } = answer as { page: Page };
+  expect(page).toMatchObject({ title: "Hand over the keys", parentId: tasks.id });
+  const { doc } = (await openedAt(page.id)).state;
+  expect(doc.children.map((block) => block.textContent || block.type.name)).toEqual([
+    "To the landlord",
+    "At noon",
+    "picture",
+  ]);
+  expect((await DatabaseWindow.open(loom, tasks.id)).holds(page)).toEqual({ Status: soon.id });
+  // The daily notes aren't asked for, and nothing goes there.
+  expect((await loom.client.quickNote.write(sent)).outcome).toBe("written");
+  expect((await loom.client.page.list().then((events) => events.next())).value).toMatchObject({
+    data: { length: 2 },
+  });
+
+  const long = "word ".repeat(400).trim();
+  const wordy = await written(note(long, { task: { databaseId: tasks.id, due: null } }));
+  expect(wordy.title).toHaveLength(1000);
+  expect(await textOf(wordy.id)).toBe(long);
+});
+
+test("the box offers every Database whose rows are Tasks, and which got the last one", async () => {
+  const { client } = loom;
+  const { id: other } = await client.project.add({ name: "Garden" });
+  const [moving, garden] = [await taskDatabase("Tasks"), await taskDatabase("Jobs", other)];
+  // Neither is one of them: no Status, and in the Trash.
+  await client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: null,
+    title: "Books",
+    database: true,
+  });
+  const gone = await taskDatabase("Old tasks");
+  await client.page.remove({ pageId: gone.id });
+
+  const databases = [
+    { id: garden.id, title: "Jobs", projectId: other, projectName: "Garden", hasDueDate: false },
+    { id: moving.id, title: "Tasks", projectId, projectName: "Moving", hasDueDate: false },
+  ];
+  expect(await client.quickNote.taskDatabases()).toEqual({ databases, last: null });
+  await written(note("Hand over the keys", { task: { databaseId: moving.id, due: null } }));
+  await written(note("Prune", { task: { databaseId: garden.id, due: null } }));
+  await keepDailyNotes();
+  await written(note("Not a Task"));
+  expect(await client.quickNote.taskDatabases()).toEqual({ databases, last: garden.id });
+
+  // Once it is gone the one before counts.
+  await client.page.remove({ pageId: garden.id });
+  expect(await client.quickNote.taskDatabases()).toEqual({
+    databases: [databases[1]],
+    last: moving.id,
+  });
+});
+
+test("a Task whose Database is gone, or can't hold its day, isn't written and nothing of it is lost quietly", async () => {
+  const { client } = loom;
+  const tasks = await taskDatabase("Tasks");
+  const sent = note("Hand over the keys", { task: { databaseId: tasks.id, due: "2026-12-29" } });
+  // However many Dates it has: none of them is marked as the one that says when a Task is due.
+  await client.database.addProperty({ databaseId: tasks.id, type: "date" });
+  expect(await client.quickNote.write(sent)).toEqual({ outcome: "asks", asks: "due-date" });
+  await client.page.remove({ pageId: tasks.id });
+  expect(await client.quickNote.write(sent)).toEqual({ outcome: "asks", asks: "database" });
+  await client.trash.restore({ id: tasks.id });
+  await client.database.removeProperty({ databaseId: tasks.id, propertyId: tasks.status.id });
+  const undated = { ...sent, task: { databaseId: tasks.id, due: null } };
+  expect(await client.quickNote.write(undated)).toEqual({ outcome: "asks", asks: "database" });
+});

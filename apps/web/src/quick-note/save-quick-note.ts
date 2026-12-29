@@ -1,0 +1,83 @@
+// Saving the quick note that is written. It stays in its box until it is written, and
+// what can't be is said there, beside its words.
+
+import {
+  maxQuickNoteWords,
+  pageTitle,
+  type Page,
+  type QuickNote,
+  type QuickNoteAnswer,
+  type TaskDatabase,
+} from "@loom/contract";
+import type { AttachmentServer } from "../attachments/attachment-server.ts";
+import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
+import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
+import { whyFailed } from "../rpc/connection.ts";
+import { hasSomething, useQuickNote, writtenNow } from "./quick-note-store.ts";
+
+/** Writes one, once however often it is sent. Throws when that failed. */
+export type WriteQuickNote = (note: QuickNote) => Promise<QuickNoteAnswer>;
+
+/** Saves what is written, as a Task in `database` or else as a note. */
+export async function saveQuickNote(
+  server: AttachmentServer,
+  write: WriteQuickNote,
+  database: TaskDatabase | null,
+): Promise<void> {
+  const { saving, due } = useQuickNote.getState();
+  const written = writtenNow();
+  if (saving || !hasSomething(written)) return;
+  if (written.text.length > maxQuickNoteWords) {
+    const most = maxQuickNoteWords.toLocaleString("en");
+    const why = `a quick note takes ${most} characters at most, a Page more`;
+    useQuickNote.setState({ outcome: { kind: "failed", why } });
+    return;
+  }
+  const task = database && { databaseId: database.id, due: database.hasDueDate ? due : null };
+  const note = asNote({ ...written, task });
+  useQuickNote.setState({ tried: note, saving: true, outcome: null });
+  try {
+    const answer = await write(note);
+    const title = database && pageTitle(database);
+    if (answer.outcome === "asks") {
+      const { asks } = answer;
+      useQuickNote.setState({ outcome: { kind: "asks", asks, database: title } });
+      return;
+    }
+    const { page, day } = answer;
+    handOver(server, note.files, page);
+    const { setWords, removeChip } = useComposerStore.getState();
+    setWords(quickNoteKey, "");
+    // A file that was added meanwhile is the next one's.
+    for (const file of note.files) removeChip(quickNoteKey, { kind: "attachment", ...file });
+    useQuickNote.setState({
+      // It is the last one now.
+      databaseId: null,
+      due: null,
+      tried: null,
+      outcome: { kind: "saved", page, day, database: title },
+    });
+  } catch (error) {
+    useQuickNote.setState({ outcome: { kind: "failed", why: whyFailed(error) } });
+  } finally {
+    useQuickNote.setState({ saving: false });
+  }
+}
+
+/** The same one as the last time, where nothing in it has changed since. */
+function asNote(content: Pick<QuickNote, "text" | "files" | "task">): QuickNote {
+  const { tried } = useQuickNote.getState();
+  const inWords = ({ text, files, task }: typeof content) =>
+    JSON.stringify([text, files.map(({ id }) => id), task?.databaseId, task?.due]);
+  if (tried && inWords(tried) === inWords(content)) return tried;
+  return { id: crypto.randomUUID(), writtenAt: Date.now(), ...content };
+}
+
+/** Files that are still on their way are the Page's from now on, which shows how far each is. */
+function handOver(server: AttachmentServer, files: QuickNote["files"], page: Page | null): void {
+  for (const { id, name } of files) {
+    const sending = useSending.getState().files[id];
+    if (sending && page) sendAttachment(server, id, sending.file, { pageId: page.id, name });
+    stopSending(id);
+  }
+}

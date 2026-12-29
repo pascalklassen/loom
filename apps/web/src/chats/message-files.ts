@@ -14,7 +14,7 @@ import {
 import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
 import { sendAttachment, stopSending, useSending } from "../attachments/sending.ts";
 import { host } from "../host.ts";
-import { useComposerStore, type SendsTo } from "./composer-store.ts";
+import { quickNoteKey, useComposerStore, type SendsTo } from "./composer-store.ts";
 import { attachmentsOf, chipLabel, isOnDisk, type ContextChip } from "./context-chips.ts";
 
 /** At the top, since the message box the file was for is where the others show. */
@@ -49,7 +49,7 @@ async function addInTurn(
     try {
       if (attachmentsOf(heldBy(key)).length >= maxMessageAttachments) {
         throw new NotAddedError(
-          `${file.name} wasn't added: a message takes ${maxMessageAttachments} files.`,
+          `${file.name} wasn't added: a ${key === quickNoteKey ? "quick note" : "message"} takes ${maxMessageAttachments} files.`,
         );
       }
       const { attrs, file: ready } = await prepareFile(file);

@@ -94,7 +94,11 @@ const viewFrom = ({ id, position, name, setup }: ViewRow): View => ({
 
 /** How a Database is set up, with its Properties in the Trash; null for any other Page. */
 export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
-  if (!db.get("SELECT 1 FROM databases WHERE page_id = ?", databaseId)) return null;
+  const database = db.get<{ setup: string }>(
+    "SELECT setup FROM databases WHERE page_id = ?",
+    databaseId,
+  );
+  if (!database) return null;
   const properties = db
     .all<PropertyRow>(
       `SELECT ${propertyColumns} FROM properties
@@ -114,7 +118,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       sorts: view.sorts.filter(({ property }) => there.has(property)),
       by: view.by !== null && there.has(view.by) ? view.by : null,
     }));
-  return { properties, views };
+  return { ...(JSON.parse(database.setup) as Pick<DatabaseSetup, "dueDate">), properties, views };
 }
 
 /** A Property, and the Database it is one of; also one that was taken back. */
@@ -620,10 +624,14 @@ function changeOption(
 }
 
 /** Makes a Page a Database that is set up like this. */
-export function putSetup(tx: WriteTransaction, pageId: string, setup: DatabaseSetup): void {
-  tx.run("INSERT INTO databases (page_id, setup) VALUES (?, '{}')", pageId);
-  for (const property of setup.properties) putProperty(tx, pageId, property);
-  for (const view of setup.views) putView(tx, pageId, view);
+export function putSetup(
+  tx: WriteTransaction,
+  pageId: string,
+  { properties, views, ...rest }: DatabaseSetup,
+): void {
+  tx.run("INSERT INTO databases (page_id, setup) VALUES (?, ?)", pageId, JSON.stringify(rest));
+  for (const property of properties) putProperty(tx, pageId, property);
+  for (const view of views) putView(tx, pageId, view);
 }
 
 /** Keeps a View as it is now, a new one too. */

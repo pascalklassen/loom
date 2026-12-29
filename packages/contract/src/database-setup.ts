@@ -211,6 +211,11 @@ export const databaseSetup = z.object({
   properties: z.array(property),
   /** At least one. */
   views: z.array(view),
+  /**
+   * The Date that says when its Tasks are due, once one is marked; ask `dueDateOf`
+   * (`@loom/databases`), as it may be in the Trash or of another type by now.
+   */
+  dueDate: propertyId.optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 

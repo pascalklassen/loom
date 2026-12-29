@@ -31,6 +31,8 @@ import { findHere } from "../find/find-here.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { newPage } from "../pages/pages-query.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
+import { openQuickNote } from "../quick-note/quick-note-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
 import { addToAgentContext } from "../workbench/agent-context.ts";
 import { closeTabs } from "../workbench/close-tabs.tsx";
@@ -725,6 +727,18 @@ export const actions: readonly Action[] = [
       const place = pagePlaceHere(router);
       if (place) void newPage(router, place, { database: true });
     },
+  },
+  {
+    id: "quick-note.open",
+    title: "Quick note",
+    group: "New",
+    keywords: ["write down", "capture", "remember", "thought", "task", "photo", "today"],
+    // Alt+N is kept for Note.
+    shortcuts: everywhere(),
+    // Home asks for the first Project.
+    available: ({ router }) =>
+      Boolean(router.options.context.queryClient.getQueryData(projectsQuery.queryKey)?.length),
+    run: openQuickNote,
   },
   ...[false, true].map((again): Action => ({
     id: again ? "database.redo" : "database.undo",

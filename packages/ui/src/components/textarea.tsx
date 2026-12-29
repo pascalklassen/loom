@@ -16,6 +16,10 @@ const textareaVariants = cva(
         // it stands there when it isn't typed.
         caption:
           "min-h-0 resize-none rounded-none border-0 p-0 text-muted-foreground focus-visible:ring-0 md:text-row touch:min-h-11",
+        // The words of a quick note (apps/web/src/quick-note/quick-note-box.tsx), in a
+        // MessageBox, which is its outline and takes the ring.
+        message:
+          "max-h-60 min-h-24 resize-none rounded-none border-0 px-4 pt-3 pb-1.5 focus-visible:ring-0 md:text-chat",
       },
     },
     defaultVariants: { variant: "default" },

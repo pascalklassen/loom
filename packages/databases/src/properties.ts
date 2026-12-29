@@ -38,6 +38,13 @@ export function propertiesOf({ properties }: Pick<DatabaseSetup, "properties">):
   return properties.filter(({ deleted }) => !deleted).toSorted((a, b) => a.position - b.position);
 }
 
+/** The Date that says when a Database's Tasks are due; none is without being marked. */
+export const dueDateOf = ({
+  properties,
+  dueDate,
+}: Pick<DatabaseSetup, "properties" | "dueDate">): Property | undefined =>
+  properties.find(({ id, type, deleted }) => id === dueDate && type === "date" && !deleted);
+
 /** What a Property is set up with, apart from its name and place. */
 export function kindOf({
   id: _id,

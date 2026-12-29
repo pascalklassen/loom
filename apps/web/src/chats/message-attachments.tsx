@@ -25,7 +25,11 @@ export function MessageAttachments({ attachments }: { attachments: readonly Sent
       {pictures.length > 0 && (
         <ul aria-label="Pictures" className="flex flex-wrap gap-1.5">
           {pictures.map((sent) => (
-            <li key={sent.id} className="max-w-full">
+            <li
+              key={sent.id}
+              // On a phone two stand side by side.
+              className={pictures.length > 1 ? "max-w-full max-sm:max-w-[calc(50%-0.1875rem)]" : ""}
+            >
               <Picture sent={sent} alone={pictures.length === 1} />
             </li>
           ))}
@@ -78,10 +82,10 @@ function Picture({ sent, alone }: { sent: SentPicture; alone: boolean }) {
         <img
           src={url}
           alt={name}
-          {...shown}
+          style={{ width: shown.width, aspectRatio: `${shown.width} / ${shown.height}` }}
           decoding="async"
           draggable={false}
-          className="h-auto max-w-full rounded-lg bg-muted object-cover"
+          className="min-h-11 max-w-full rounded-lg bg-muted object-cover"
         />
       </button>
     </ShownLarge>

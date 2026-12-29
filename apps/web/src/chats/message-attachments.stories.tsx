@@ -215,6 +215,20 @@ export const SentOnceTheyAreThere = meta.story({
   },
 });
 
+/** Sends the message below, which waits for a file then. */
+async function sendsOnceThere(
+  canvas: Canvas,
+  userEvent: { click: (on: Element) => Promise<void> },
+) {
+  const form = await formIn(canvas);
+  await userEvent.click(within(form).getByRole("button", { name: "Send" }));
+  await expect(await within(form).findByText("Sends once Loom has Survey 2026.pdf.")).toBeVisible();
+  await waitFor(() => expect(chipsOn(form)).toEqual(["wall.jpg", "Survey 2026.pdf42%"]), {
+    timeout: 3000,
+  });
+  await expect(said).not.toHaveBeenCalled();
+}
+
 /** The message waits for a file that is still on its way: how it looks. */
 export const WaitingForAFile = meta.story({
   ...at({ session: idle }),
@@ -233,23 +247,16 @@ export const WaitingForAFile = meta.story({
       files: { [sampleId(72)]: { url: "about:blank", file, sent: 420, waits: false } },
     });
   },
-  play: async ({ canvas, userEvent }) => {
-    const form = await formIn(canvas);
-    await userEvent.click(within(form).getByRole("button", { name: "Send" }));
-    await expect(
-      await within(form).findByText("Sends once Loom has Survey 2026.pdf."),
-    ).toBeVisible();
-    await waitFor(() => expect(chipsOn(form)).toEqual(["wall.jpg", "Survey 2026.pdf42%"]), {
-      timeout: 3000,
-    });
-    await expect(said).not.toHaveBeenCalled();
-  },
+  play: async ({ canvas, userEvent }) => sendsOnceThere(canvas, userEvent),
 });
 
 /** On a phone. */
 export const WaitingForAFileOnAPhone = WaitingForAFile.extend({
   globals: phone,
-  play: async ({ canvasElement }) => fitsThePhone(canvasElement),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await sendsOnceThere(canvas, userEvent);
+    await fitsThePhone(canvasElement);
+  },
 });
 
 /** Whoever writes on isn't sent yet; a file that is taken off is waited for no longer. */

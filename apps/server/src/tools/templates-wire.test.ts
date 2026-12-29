@@ -42,12 +42,13 @@ const add = async (name: string, type: PropertyType) =>
   (await loom.client.database.addProperty({ databaseId: tasks.id, name, type })).property;
 const fill = (row: Page, values: Record<string, StoredValue | null>) =>
   loom.client.database.setValues({ rows: [{ page: row.id, values }] });
-async function pageOf(id: string): Promise<Page | undefined> {
+async function allPages(): Promise<Page[]> {
   for await (const event of await loom.client.page.list()) {
-    if (event.type === "snapshot") return event.data.find((page) => page.id === id);
+    if (event.type === "snapshot") return event.data;
   }
-  return undefined;
+  return [];
 }
+const pageOf = async (id: string) => (await allPages()).find((page) => page.id === id);
 
 test("find marks Templates and counts no row with them, and read says what they are for", async () => {
   const listed = await did(chat, "find");
@@ -147,7 +148,51 @@ test("a turn that made a Page from a Template and set one up is undone whole", a
   );
   const window = await DatabaseWindow.open(loom, tasks.id);
   expect(window.setup!.everyTemplate).toBe(bug.id);
-  await loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false });
-  expect(await pageOf(made[0]!.id)).toBeUndefined();
+  const [row] = made;
+  const steps = async () => (await allPages()).filter(({ parentId }) => parentId === row!.id);
+  expect(await steps()).toHaveLength(1);
+  const undo = (again: boolean) =>
+    loom.client.session.undoTurn({ sessionId: chat.id, turn, again });
+  await undo(false);
+  expect(await pageOf(row!.id)).toBeUndefined();
+  expect(await steps()).toEqual([]);
   expect((await DatabaseWindow.open(loom, tasks.id)).setup!.everyTemplate).not.toBe(bug.id);
+  await undo(true);
+  expect(await pageOf(row!.id)).toMatchObject({ title: "Leaky tap" });
+  expect(await steps()).toHaveLength(1);
+  expect((await DatabaseWindow.open(loom, tasks.id)).setup!.everyTemplate).toBe(bug.id);
+
+  // What the person wrote in one of the Pages that came along keeps the row there.
+  const [inside] = await steps();
+  await loom.client.page.update({ pageId: inside!.id, client: "test", title: "My steps" });
+  await undo(false);
+  expect(await pageOf(row!.id)).toBeDefined();
+  expect(await steps()).toMatchObject([{ title: "My steps" }]);
+});
+
+test("a row that the person made from the turn's Template stays when that is undone", async () => {
+  const { turn, made } = await turnOf(chat, [
+    "create",
+    { pages: [{ title: "Paint", in: tasks.id, template: true, text: "Which colour?" }] },
+  ]);
+  const { client } = loom;
+  const row = await client.page.create({
+    projectId,
+    workspaceId: null,
+    parentId: tasks.id,
+    from: made[0]!.id,
+  });
+  await client.session.undoTurn({ sessionId: chat.id, turn, again: false });
+  expect(await pageOf(made[0]!.id)).toBeUndefined();
+  expect(await pageOf(row.id)).toBeDefined();
+  expect((await did(chat, "read", { page: row.id })).text).toContain("Which colour?");
+});
+
+test("it doesn't change what every new row starts from once the person has", async () => {
+  await did(chat, "read", { page: tasks.id });
+  await loom.client.database.setEveryTemplate({ databaseId: tasks.id, template: null });
+  const call = { database: tasks.id, newRowsFrom: bug.id };
+  expect(await refused(chat, "change_database", call)).toContain("changed since you read it");
+  await did(chat, "read", { page: tasks.id });
+  await did(chat, "change_database", call);
 });

@@ -174,6 +174,7 @@ export function TemplateLine({ page }: { page: Page }) {
   const home = database
     ? pageTitle(database)
     : projects.find(({ id }) => id === page.projectId)?.name;
+  if (home === undefined) return null;
   return (
     <p className="rounded-lg bg-card px-3 py-2 text-row wrap-anywhere">
       Template for {home}

@@ -89,6 +89,11 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
           }
           for (const asked of views) changeView(told, asked, knows);
           if (isAboutRows) {
+            if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
+              throw new ToolRefusal(
+                "Which Template every new row starts from was changed since you read it. Read the Database again.",
+              );
+            }
             const template = newRowsFrom === null ? null : sight.page(newRowsFrom).id;
             told.run(() => databases.startEveryRowFrom(told.pages, page.id, template));
           }

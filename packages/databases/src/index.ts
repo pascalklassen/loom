@@ -47,6 +47,7 @@ export {
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
+export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
 export {
   freeName,
   kindOf,

@@ -237,6 +237,13 @@ export const databaseSetup = z.object({
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
+/**
+ * Loom's own Templates (docs/adr/0005). Each makes an ordinary Database; what is in it
+ * says `loomTemplates` (`@loom/databases`).
+ */
+export const loomTemplate = z.enum(["tasks", "daily-notes", "reading-list"]);
+export type LoomTemplate = z.infer<typeof loomTemplate>;
+
 const setting = <Of extends string, Field extends string, Value extends z.ZodType>(
   of: Of,
   field: Field,

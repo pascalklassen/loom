@@ -1,7 +1,9 @@
 // The daily notes: a row for each day in the one Database that keeps them, made when it
-// is asked for. Which day today is, the clock of the computer Loom runs on says. That a
-// day has at most one is kept in `Pages` (daily-table.ts).
+// is asked for. Its first Database comes from Loom's own Template, by "Today" or by hand
+// or by Claude; that this one then keeps them, and that a day has at most one, is up to
+// `Pages` (daily-table.ts). Which day today is, the clock of the computer Loom runs on says.
 
+import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import {
   directlyIn,
@@ -10,6 +12,7 @@ import {
   type Day,
   type Page,
 } from "@loom/contract";
+import { fromLooms, longDay } from "@loom/databases";
 import { stepAtEnd } from "@loom/pages";
 import { docOf } from "@loom/pages/markdown";
 import type { Database } from "../db/database.ts";
@@ -17,8 +20,7 @@ import { LiveStream } from "../live-stream.ts";
 import type { ChangedBy, Pages } from "../pages/pages.ts";
 import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
-import { newDailyNotes, newNote } from "./daily-template.ts";
-import { dailyDatabase, keepDailyNotesIn, noteOf } from "./daily-table.ts";
+import { dailyDatabase, noteOf } from "./daily-table.ts";
 
 export interface DailyNotesOptions {
   db: Database;
@@ -56,14 +58,9 @@ export class DailyNotes {
   /** Makes the Database for them, unless there is one that isn't in the Trash. */
   keepIn(projectId: string, by: ChangedBy): Page {
     const { db, pages } = this.#options;
-    return db.write((tx) => {
-      const there = this.#database();
-      if (there) return there;
-      const { page, dayProperty } = newDailyNotes();
-      const made = pages.create({ ...directlyIn(projectId), ...page }, by);
-      keepDailyNotesIn(tx, { databaseId: made.id, dayProperty });
-      db.afterWrite(() => this.#tell());
-      return made;
+    return db.write(() => {
+      const made = fromLooms("daily-notes", randomUUID);
+      return this.#database() ?? pages.create({ ...directlyIn(projectId), ...made }, by);
     });
   }
 
@@ -79,8 +76,10 @@ export class DailyNotes {
       const there = noteOf(db, day);
       if (there !== undefined) return pages.find(there)!;
       const { dayProperty } = dailyDatabase(db)!;
+      // What else it says is from the Template for every new row, as in any Database.
+      const note = { title: longDay(day), values: { [dayProperty]: day } };
       const says = startsWith.length > 0 && { doc: docOf(startsWith), addsToTemplate: true };
-      return pages.create({ ...insideOf(database), ...newNote(day, dayProperty), ...says }, by);
+      return pages.create({ ...insideOf(database), ...note, ...says }, by);
     });
   }
 

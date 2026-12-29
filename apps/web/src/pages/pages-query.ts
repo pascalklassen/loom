@@ -7,6 +7,7 @@ import {
   movePage,
   pageTitle,
   type ListDelta,
+  type LoomTemplate,
   type Page,
   type PagePlace,
   type PageTarget,
@@ -53,7 +54,8 @@ export function whereToStart(pageId: string): "title" | "text" | undefined {
 /** What a new Page has from the start, if anything. */
 interface MadeAs {
   title?: string;
-  database?: true;
+  /** An empty one, or one that Loom's own Template makes, which has a name then. */
+  database?: true | LoomTemplate;
   /** It is a Template itself. */
   template?: true;
   /** The Template it starts from. */
@@ -81,7 +83,7 @@ export async function makePage(
   }
 }
 
-/** Makes an empty Page there and opens it, with its title when it has one already, or as a Database. */
+/** Makes a Page there and opens it: an empty one, or as `made` says. */
 export async function newPage(
   router: AnyRouter,
   place: PagePlace,
@@ -89,7 +91,7 @@ export async function newPage(
 ): Promise<void> {
   const page = await makePage(router.options.context.queryClient, place, made);
   if (!page) return;
-  justMade.set(page.id, made.title ? "text" : "title");
+  justMade.set(page.id, made.title || typeof made.database === "string" ? "text" : "title");
   await router.navigate(pageLink(page));
 }
 

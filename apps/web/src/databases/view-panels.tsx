@@ -35,18 +35,27 @@ import type { ViewHandle } from "./view-changes.ts";
 type Of = ViewHandle & Pick<OpenDatabase, "setup">;
 /** In a Page's text a filter can also ask for links to that Page. */
 type Asked = Of & { inPage: boolean };
+interface InBar {
+  /** There is no room for a sign beside a count. */
+  narrow: boolean;
+}
 
-export function FilterButton(of: Asked) {
+export function FilterButton({ narrow, ...of }: Asked & InBar) {
   return (
-    <PanelButton label="Filter" count={of.view.filters.length} icon={<ListFilter />}>
+    <PanelButton
+      label="Filter"
+      count={of.view.filters.length}
+      icon={<ListFilter />}
+      narrow={narrow}
+    >
       <Filters {...of} />
     </PanelButton>
   );
 }
 
-export function SortButton(of: Of) {
+export function SortButton({ narrow, ...of }: Of & InBar) {
   return (
-    <PanelButton label="Sort" count={of.view.sorts.length} icon={<ArrowUpDown />}>
+    <PanelButton label="Sort" count={of.view.sorts.length} icon={<ArrowUpDown />} narrow={narrow}>
       <Sorts {...of} />
     </PanelButton>
   );
@@ -56,8 +65,9 @@ function PanelButton({
   label,
   count,
   icon,
+  narrow,
   children,
-}: {
+}: InBar & {
   label: string;
   count: number;
   icon: ReactNode;
@@ -72,7 +82,7 @@ function PanelButton({
         aria-expanded={at !== null}
         onClick={(event) => setAt(event.currentTarget)}
       >
-        {icon}
+        {!(narrow && count > 0) && icon}
         {label}
         {count > 0 && <span className="text-strong tabular-nums">{count}</span>}
       </Button>

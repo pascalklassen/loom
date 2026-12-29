@@ -283,7 +283,7 @@ export const loomToolInputs = {
             .nullable()
             .optional()
             .describe(
-              "The Template it starts from, by its address: it gets a copy of the Template's text, icon and values and of the Pages in it. What you give of these takes their place. Left out, a row starts from the one its Database has for every new row, if there is one; null for none.",
+              "The Template it starts from, by its address: it gets a copy of the Template's text, icon and values and of the Pages in it. What you give of these takes their place. Left out, a row starts from the one its Database has for every new row, if there is one; null for none. Or one of Loom's own by its name, such as “Tasks”, which makes a Database; take that rather than `database` when it is what the person asks for.",
             ),
           template: z
             .literal(true)

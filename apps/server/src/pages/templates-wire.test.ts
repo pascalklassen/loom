@@ -61,6 +61,9 @@ const opened = async ({ id }: Page) =>
 const docOf = async (page: Page) => readPage((await opened(page)).doc);
 const saysOf = async (page: Page) => (await docOf(page)).textContent;
 const holds = async (row: Page) => (await DatabaseWindow.open(loom, row.parentId!)).holds(row);
+const setupOf = async (page: Page) => (await DatabaseWindow.open(loom, page.id)).setup!;
+const propertyNames = async (page: Page) =>
+  (await setupOf(page)).properties.map(({ name }) => name);
 /** Has a Page say this, whatever it said. */
 async function write(page: Page, ...blocks: (string | Block)[]) {
   const { doc, version } = await opened(page);
@@ -557,4 +560,57 @@ test("a Database with Templates stays one, and a Template without its Database i
   await client.page.remove({ pageId: page.id });
   await client.trash.restore({ id: template.id });
   expect(await pageOf(template.id)).toMatchObject({ parentId: null, template: template.id });
+});
+
+describe("Loom's own Templates", () => {
+  test("each makes an ordinary Database, by its name and icon, in any Project", async () => {
+    const garden = (await loom.client.project.add({ name: "Garden" })).id;
+    const place = { projectId: garden, workspaceId: null, parentId: null };
+    const made = [];
+    for (const database of ["tasks", "daily-notes", "reading-list"] as const) {
+      made.push(await create({ ...place, database }));
+    }
+    expect(made).toMatchObject([
+      { title: "Tasks", icon: "📋", database: true, projectId: garden },
+      { title: "Daily notes", icon: "🌤️", database: true, projectId: garden },
+      { title: "Reading list", icon: "📖", database: true, projectId: garden },
+    ]);
+    // None is a Page: there is nothing to find, to open or to edit.
+    expect((await pages()).filter((page) => page.projectId === garden)).toHaveLength(3);
+    expect(templatesOf(await pages(), { projectId: garden })).toEqual([]);
+  });
+
+  test("what one made belongs to the person, and the next is as Loom has it", async () => {
+    const first = await create({ ...directly(), title: "Repairs", database: "tasks" });
+    expect(first).toMatchObject({ title: "Repairs", icon: "📋" });
+    const [status, due] = (await setupOf(first)).properties;
+    await loom.client.database.changeProperty({
+      databaseId: first.id,
+      propertyId: due!.id,
+      name: "Until",
+    });
+    await loom.client.database.addOption({
+      databaseId: first.id,
+      propertyId: status!.id,
+      name: "Blocked",
+      part: "doing",
+    });
+    const second = await create({ ...directly(), database: "tasks" });
+    expect(await propertyNames(first)).toEqual(["Status", "Until"]);
+    expect(await propertyNames(second)).toEqual(["Status", "Due"]);
+    expect((await setupOf(second)).properties[0]!.options).toHaveLength(3);
+    // Its rows are Tasks from the start.
+    const row = await create({ ...within(second), title: "Fix the tap" });
+    expect(await holds(row)).toMatchObject({
+      Status: (await setupOf(second)).properties[0]!.options![0]!.id,
+    });
+  });
+
+  test("one can be a Template of the person's own, which they do change", async () => {
+    const own = await create({ ...directly(), database: "reading-list", template: true });
+    expect(own.template).toBe(own.id);
+    await add(own, "Pages", "number");
+    const made = await create({ ...directly(), title: "2027", from: own.id });
+    expect(await propertyNames(made)).toEqual(["Shelf", "Author", "Finished", "Pages"]);
+  });
 });

@@ -174,7 +174,9 @@ export const MadeFromNew = meta.story({
     await table(canvas);
     const head = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await userEvent.click(head.getByRole("button", { name: "New" }));
-    await userEvent.click(await body().findByRole("menuitem", { name: "Database" }));
+    (await body().findByRole("menuitem", { name: "Database" })).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.click(await body().findByRole("menuitem", { name: "Empty" }));
     await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(""));
     await waitFor(async () => expect(await titleOf(canvas)).toHaveFocus());
     await expect(canvas.getByText("No rows yet.")).toBeVisible();

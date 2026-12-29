@@ -7,6 +7,7 @@
 import { z } from "zod";
 import {
   databaseSetup,
+  loomTemplate,
   property,
   propertyId,
   rowValues,
@@ -203,8 +204,11 @@ export const pageUpdateInput = z.object({
 /** A place for a new Page, and its title when it has one already. */
 export const pageCreateInput = pagePlace.extend({
   title: typedTitle.optional(),
-  /** Makes it a Database, with one table and no Properties. */
-  database: z.literal(true).optional(),
+  /**
+   * Makes it a Database: with one table and no Properties, or from one of Loom's own
+   * Templates, which gives it its icon too, and its title where there is none here.
+   */
+  database: z.union([z.literal(true), loomTemplate]).optional(),
   /** Makes it a Template, for the rows of the Database or the Pages of the Project it is directly in. */
   template: z.literal(true).optional(),
   /**

@@ -11,7 +11,7 @@ import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let clock = new Date(2026, 6, 15, 9).getTime();
 /** Long enough that what comes next is another sitting. */
-const later = () => server.setClock(new Date((clock += 60 * 60_000)));
+const later = (hours = 1) => server.setClock(new Date((clock += hours * 60 * 60_000)));
 let server: SpawnedServer;
 let loom: WsClient;
 let projectId: string;
@@ -375,6 +375,8 @@ async function priced(held: Record<string, number | null>, line = "[Price]*2") {
   };
 }
 
+const placeIn = (parentId: string | null) => ({ projectId, workspaceId: null, parentId });
+
 describe("another type of what it reads", () => {
   test("The server knows which one, and gives it back with what its rows held", async () => {
     const it = await priced({ Mast: 4.25, Rope: null, Sail: 12, Oar: 0 });
@@ -411,6 +413,103 @@ describe("another type of what it reads", () => {
     const { kept } = await it.giveBack("number", 1);
     expect(kept).not.toBeNull();
     await vi.waitFor(() => expect(it.prices()).toEqual({ Mast: null, Rope: 8, Sail: 12 }));
+  });
+
+  test("Rows in the Trash and moved elsewhere get back what they held too, and lose it with the Undo", async () => {
+    const { client } = loom;
+    const it = await priced({ Mast: 4.25, Rope: 5.5, Sail: 6.5 });
+    const { Rope: rope, Sail: sail } = it.rows as Record<string, Page>;
+    const away = async () => {
+      await client.page.remove({ pageId: rope!.id });
+      await client.page.move({ pageId: sail!.id, to: { in: placeIn(null) } });
+    };
+    const back = async () => {
+      await client.trash.restore({ id: rope!.id });
+      await client.page.move({ pageId: sail!.id, to: { in: placeIn(it.databaseId) } });
+    };
+    await away();
+    await it.type("Price", "date", 1);
+    const { changes, ...given } = await it.giveBack("number");
+    expect(given).toEqual({ asks: null, kept: null });
+    await back();
+    await vi.waitFor(() => expect(it.prices()).toEqual({ Mast: 4.25, Rope: 5.5, Sail: 6.5 }));
+
+    // Undone while they are away, they hold again what a Date had left of it.
+    await away();
+    expect(await it.back(changes)).toEqual([]);
+    await back();
+    await vi.waitFor(() => expect(it.line("Total").formula).toBeUndefined());
+    await vi.waitFor(() => expect(it.prices()).toEqual({ Mast: null, Rope: null, Sail: null }));
+  });
+
+  test("A Template gets back what it held too, and isn't counted where Loom asks", async () => {
+    const { client } = loom;
+    const it = await priced({ Mast: 4.25 });
+    const price = it.ids["Price"]!;
+    const template = async (title: string, value: number) => {
+      const place = placeIn(it.databaseId);
+      const made = await client.page.create({ ...place, title, template: true });
+      await client.database.setValues({ rows: [{ page: made.id, values: { [price]: value } }] });
+      return made;
+    };
+    const spar = await template("New spar", 9.5);
+    const line = await template("New line", 3);
+    expect((await it.type("Price", "text")).asks).toBeNull();
+    await client.database.setValues({ rows: [{ page: line.id, values: { [price]: "a lot" } }] });
+
+    const { asks, kept } = await it.giveBack("number");
+    expect(asks).toBeNull();
+    // What doesn't fit is in the copy in the Trash.
+    expect(kept).not.toBeNull();
+    const held = (page: Page) => it.window.holds(page)["Price"] ?? null;
+    await vi.waitFor(() => expect([held(spar), held(line)]).toEqual([9.5, null]));
+    expect(it.prices()).toEqual({ Mast: 4.25 });
+  });
+
+  test("A text comes back as it was written, on another day and where a Date is kept alike", async () => {
+    const { client } = loom;
+    const it = await parts(["Due", "text"]);
+    const due = it.ids["Due"]!;
+    const written = {
+      Hull: "2027-02-03",
+      Mast: "5 Jan",
+      Sail: "tomorrow",
+      Oar: "28 Dec",
+      Keel: "soon",
+      Rope: "2027-03-04",
+    };
+    const rows: Record<string, Page> = {};
+    const row = async (title: string, value: string) => {
+      const place = placeIn(it.databaseId);
+      rows[title] = await client.page.create({ ...place, title, values: { [due]: value } });
+    };
+    for (const [title, value] of Object.entries(written)) await row(title, value);
+    const held = () =>
+      Object.fromEntries(
+        Object.entries(rows).map(([title, page]) => [title, it.window.holds(page)["Due"] ?? null]),
+      );
+    await client.page.remove({ pageId: rows["Rope"]!.id });
+    await it.type("Due", "date", 1);
+    later(9 * 24);
+    await client.trash.restore({ id: rows["Rope"]!.id });
+    // What was given since becomes a text; what was taken back again wasn't given.
+    const give = (title: string, value: string) =>
+      client.database.setValues({ rows: [{ page: rows[title]!.id, values: { [due]: value } }] });
+    await give("Oar", "2027-06-01");
+    const { changes } = await give("Mast", "2027-06-02");
+    await it.back(changes);
+    await row("New", "2027-06-03");
+
+    const given = await client.database.giveTypeBack({
+      databaseId: it.databaseId,
+      propertyId: due,
+      type: "text",
+    });
+    expect(given).toMatchObject({ asks: null, kept: null });
+    await vi.waitFor(() => expect(it.window.setup!.properties[0]!.type).toBe("text"));
+    await vi.waitFor(() =>
+      expect(held()).toEqual({ ...written, Oar: "1 Jun 2027", New: "3 Jun 2027" }),
+    );
   });
 
   test("It is named through a Formula that reads the one at fault, and one after the other", async () => {

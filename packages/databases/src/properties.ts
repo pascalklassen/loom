@@ -8,7 +8,8 @@ import {
   type PropertyType,
   type View,
 } from "@loom/contract";
-import { sameName } from "./names.ts";
+import { oneCalled } from "@loom/formula";
+import { takenBy } from "./names.ts";
 import { startOf } from "./options.ts";
 import { newView } from "./views.ts";
 
@@ -60,10 +61,9 @@ export function shownIn(
 }
 
 /** The name that is there already, as it is written there. The title has its column too. */
-const takenBy = (name: string, properties: readonly Named[], own?: string): string | undefined =>
-  [{ name: "Title" }, ...properties.filter((each) => !each.deleted && each.id !== own)].find(
-    (each) => sameName(each.name, name),
-  )?.name;
+const nameThere = (name: string, properties: readonly Named[], own?: string): string | undefined =>
+  takenBy(name, [{ id: "", name: "Title" }, ...properties.filter((each) => !each.deleted)], own)
+    ?.name;
 
 /**
  * Why a Property can't have this name, in a sentence to show beside it; null when
@@ -79,14 +79,14 @@ export function nameTrouble(
   if (name.trim().length > maxPropertyName) {
     return `A name has at most ${maxPropertyName} characters.`;
   }
-  const there = takenBy(name, properties, own);
+  const there = nameThere(name, properties, own);
   return there === undefined ? null : `There is already a Property called “${there}”.`;
 }
 
 /** The name, or with a number behind it the first that isn't taken: "Text 2". */
 export function freeName(name: string, properties: readonly Named[]): string {
   let free = name;
-  for (let count = 2; takenBy(free, properties) !== undefined; count += 1)
+  for (let count = 2; nameThere(free, properties) !== undefined; count += 1)
     free = `${name} ${count}`;
   return free;
 }
@@ -129,7 +129,7 @@ export function newSetup(
 ): DatabaseSetup {
   const made = properties.map((property, position) => newProperty(property, position, newId));
   const shown = made.map(({ id }) => id);
-  const due = dueDate !== undefined && made.find(({ name }) => sameName(name, dueDate));
+  const due = dueDate !== undefined && oneCalled(made, dueDate);
   return {
     properties: made,
     views: [newView({ name: "Table", shown }, 0, newId())],

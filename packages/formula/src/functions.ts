@@ -21,9 +21,12 @@ import {
   dayOf,
   Failed,
   failures,
+  isUntold,
   lastOfMonth,
   longestText,
   madeText,
+  passedOn,
+  SeveralPages,
   type KindName,
   type One,
   type Value,
@@ -205,6 +208,16 @@ function lookedAt({ kind }: Part, value: Value): readonly One[] {
   if (Array.isArray(value)) return value;
   return value === null && kind.many !== undefined ? [] : [value as One];
 }
+
+/** Whether IFERROR puts another value in: several Pages are one, as long as nothing is read through them. */
+const isWrong = (one: One): boolean =>
+  one instanceof Failed && !(one instanceof SeveralPages && one.pages);
+
+/** Each Page by itself where one Property holds several. */
+const eachPage = (values: readonly One[]): readonly One[] =>
+  values.some((one) => one instanceof SeveralPages)
+    ? values.flatMap((one) => (one instanceof SeveralPages && one.pages) || one)
+    : values;
 
 const finite = (value: One): One =>
   typeof value === "number" && !Number.isFinite(value) ? failures.tooLarge : value;
@@ -401,10 +414,13 @@ const all: LoomFunction[] = [
         run: (work, page) => {
           const test = fits(work, page);
           if (test instanceof Failed) return test;
-          const values = lookedAt(list, list.run(work, page));
+          const values = eachPage(lookedAt(list, list.run(work, page)));
           work.spend(values.length);
           let count = 0;
-          for (const one of values) if (!(one instanceof Failed) && test(one)) count += 1;
+          for (const one of values) {
+            if (isUntold(one)) return one;
+            if (!(one instanceof Failed) && test(one)) count += 1;
+          }
           return count;
         },
       };
@@ -437,6 +453,8 @@ const all: LoomFunction[] = [
           work.spend(values.length);
           let sum = 0;
           for (const [index, one] of values.entries()) {
+            // Of several Pages one may be the wanted one, and another not.
+            if (one instanceof SeveralPages) return passedOn(one);
             if (one instanceof Failed || !test(one)) continue;
             const number: One = Array.isArray(added) ? (added[index] ?? null) : (added as One);
             if (number instanceof Failed) return number;
@@ -579,9 +597,9 @@ const all: LoomFunction[] = [
       kind: { of: "checkbox" },
       run: (work, page) => {
         const value = part!.run(work, page);
-        if (!Array.isArray(value)) return value === null;
+        if (!Array.isArray(value)) return isUntold(value as One) ? value : value === null;
         work.spend(value.length);
-        return value.every((one) => one === null);
+        return value.find(isUntold) ?? value.every((one) => one === null);
       },
     }),
   },
@@ -606,12 +624,11 @@ const all: LoomFunction[] = [
         ways,
         run: (work, page): Value => {
           const found = value.run(work, page);
-          if (found instanceof Failed) return instead.run(work, page);
-          if (!Array.isArray(found)) return found;
+          if (!Array.isArray(found)) return isWrong(found as One) ? instead.run(work, page) : found;
           work.spend(found.length);
-          if (!found.some((one) => one instanceof Failed)) return found;
+          if (!found.some(isWrong)) return found;
           const other = instead.run(work, page) as One;
-          return found.map((one) => (one instanceof Failed ? other : one));
+          return found.map((one) => (isWrong(one) ? other : one));
         },
       };
     },
@@ -632,8 +649,10 @@ const all: LoomFunction[] = [
     example: "DATE(2027,12,31)",
     give: single(["number", "number", "number"], "date", (parts: number[]) => {
       const [year, month, day] = parts.map(Math.trunc) as [number, number, number];
-      // Excel takes a small year as one after 1900.
-      return year < 0 ? failures.noDay : dayInMonth(year < 1900 ? year + 1900 : year, month, day);
+      if (year < 0) return failures.noDay;
+      // Excel adds 1900 to a year before that, as it has no such dates. Loom's Dates have them,
+      // so a year is the one it says, and a short one, which can mean either, is none.
+      return year < 1000 ? failures.shortYear : dayInMonth(year, month, day);
     }),
   },
   {
@@ -806,9 +825,12 @@ function counted(args: readonly Part[], counts: (value: One) => boolean): Given 
     run: (work, page) => {
       let count = 0;
       for (const run of runs) {
-        const values = listOf(run(work, page));
+        const values = eachPage(listOf(run(work, page)));
         work.spend(values.length);
-        for (const value of values) if (value !== null && counts(value)) count += 1;
+        for (const value of values) {
+          if (isUntold(value)) return value;
+          if (value !== null && counts(value)) count += 1;
+        }
       }
       return count;
     },

@@ -143,6 +143,105 @@ test("a value of one Page that can't be worked out", () => {
   expect(given(`COUNTIF(${each},3)`, "all")).toBe(1);
 });
 
+// A row that comes back from the Trash keeps its links, though its Property takes only one by now.
+describe("a Property for one Page that holds two", () => {
+  const source = sourceOf({
+    one: { title: "One", spec: ["a", "b"], price: 1 },
+    two: { title: "Two", spec: ["a"], price: 2 },
+    a: { title: "A", budget: 5, main: ["one"] },
+    b: { title: "B", budget: 7 },
+    all: { waits: ["one", "two", "none"], spec: ["b"] },
+    both: { waits: ["one", "two"], spec: ["a", "b"] },
+    none: {},
+  });
+  const setup = databases.map((database) => ({
+    ...database,
+    properties: [
+      ...database.properties,
+      ...(database.id === "tasks"
+        ? [
+            { id: "its", name: "Its Spec", type: "formula" as const, formula: "{property:spec}" },
+            {
+              id: "cost",
+              name: "Cost",
+              type: "formula" as const,
+              formula: "{property:spec}.{property:budget}",
+            },
+          ]
+        : []),
+    ],
+  }));
+  const given = giving("tasks", source, setup);
+  const failure = {
+    error: "#VALUE!",
+    why: "Spec holds 2 Pages, though it is set to one.",
+  };
+
+  test.each([
+    "[Spec].[Budget]",
+    "[Spec].[Title]",
+    "[Spec].[Main Task]",
+    "[Spec].[Main Task].[Price]",
+    "[Spec].[Tasks]",
+    "[Its Spec].[Budget]",
+    "[Cost]",
+    '[Spec].[Title]&"!"',
+    "[Spec]=[Its Spec]",
+    "IF([Spec]=[Its Spec],[Spec])",
+    "SUM([Spec].[Budget])",
+    // These pass over what can't be worked out, and would leave the two out.
+    "COUNT([Spec].[Budget])",
+    "COUNTA([Spec].[Budget])",
+    "COUNTA([Spec].[Main Task])",
+    "COUNTA([Cost])",
+    'COUNTIF([Spec].[Budget],">1")',
+    'SUMIF([Spec].[Budget],">1")',
+    "ISBLANK([Spec].[Budget])",
+  ])("%s says so", (line) => expect(given.whole(line, "one")).toEqual(failure));
+
+  test.each([
+    "SUM([Waits for].[Spec].[Budget])",
+    "COUNTA([Waits for].[Spec].[Budget])",
+    "COUNTA([Waits for].[Spec].[Main Task])",
+    "COUNT([Waits for].[Cost])",
+    'COUNTIF([Waits for].[Spec].[Budget],">1")',
+    'SUMIF([Waits for].[Spec].[Budget],">1")',
+    // Whether its price counts depends on which of the two is meant.
+    "SUMIF([Waits for].[Spec],[Spec],[Waits for].[Price])",
+    "ISBLANK([Waits for].[Spec].[Budget])",
+    'TEXTJOIN(",",TRUE,[Waits for].[Spec].[Title])',
+  ])("%s says so of one row among others", (line) =>
+    expect(given.whole(line, "all")).toEqual(failure),
+  );
+
+  test.each([
+    ["COUNTA([Spec])", "one", 2],
+    ["COUNTA([Its Spec])", "one", 2],
+    ["COUNTA([Spec],[Price])", "one", 3],
+    ["ISBLANK([Spec])", "one", false],
+    ["[Spec]", "one", ["a", "b"]],
+    ["[Its Spec]", "one", ["a", "b"]],
+    ["IF([Price]=1,[Spec])", "one", ["a", "b"]],
+    ["IFERROR([Spec],[Its Spec])", "one", ["a", "b"]],
+    // Whoever writes this says what to have in place of any error.
+    ["IFERROR([Spec].[Budget],0)", "one", 0],
+    ["COUNTA([Waits for].[Spec])", "all", 3],
+    ["COUNTIF([Waits for].[Spec],[Spec])", "all", 1],
+    ["[Waits for].[Spec]", "all", ["a", "b"]],
+    // Its row keeps its place among the others.
+    ["FILTER([Waits for].[Spec],[Waits for].[Price]=2)", "all", ["a"]],
+    ["COUNTA(FILTER([Waits for].[Spec],[Waits for].[Price]=1))", "all", 2],
+    // With one Page all is as before.
+    ["COUNTA([Spec])", "two", 1],
+    ["[Spec].[Budget]", "two", 5],
+    ["COUNTA([Spec])", "none", 0],
+  ])("%s on %s gives %j", (line, page, value) => expect(given(line, page)).toEqual(value));
+
+  test("nor is it known which one to look for", () => {
+    expect(given.whole("COUNTIF([Waits for].[Spec],[Spec])", "both")).toEqual(failure);
+  });
+});
+
 // A Page has several Tags, and is picked by whether one of them is the wanted one.
 describe("FILTER by a tag", () => {
   const given = giving(

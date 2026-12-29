@@ -14,6 +14,7 @@ import {
   type Part,
   type PartKind,
 } from "./parts.ts";
+import { sameName } from "./same-name.ts";
 import type { FormulaPlace, PropertySetup } from "./setup.ts";
 import type { NameToken, Node } from "./tree.ts";
 import {
@@ -23,6 +24,7 @@ import {
   failures,
   madeDay,
   madeText,
+  passedOn,
   sameNumber,
   type Comparison,
   type One,
@@ -355,7 +357,11 @@ function tagsOfEach(ways: readonly Way[]): NonNullable<Part["tags"]>["of"] {
     const pages = pagesOf(work, page);
     if (!Array.isArray(pages)) return pages;
     return (pages as readonly One[]).map((each) =>
-      each === null || each instanceof Failed ? each : tags.run(work, each as string),
+      each instanceof Failed
+        ? passedOn(each)
+        : each === null
+          ? each
+          : tags.run(work, each as string),
     );
   };
 }
@@ -367,7 +373,7 @@ const titleOf: Run = (work, page) => {
 
 /** From the Pages one has come to on to what each of them holds. */
 function onwards(work: Work, from: Value, { run, several }: Way): Value {
-  if (from instanceof Failed) return from;
+  if (from instanceof Failed) return passedOn(from);
   if (!Array.isArray(from)) {
     return from === null ? (several ? [] : null) : run(work, from as string);
   }
@@ -375,7 +381,8 @@ function onwards(work: Work, from: Value, { run, several }: Way): Value {
   for (const page of from as readonly One[]) {
     if (page === null || page instanceof Failed) {
       // A list keeps a place for each of its rows, so that two of them fit together.
-      if (page !== null || !several) found.push(page);
+      if (page !== null) found.push(passedOn(page));
+      else if (!several) found.push(null);
       continue;
     }
     const value = run(work, page as string);
@@ -410,7 +417,7 @@ function wayOf(
     );
   };
   if (!token.meaning) {
-    const isTitle = token.name.trim().toLowerCase() === "title";
+    const isTitle = sameName(token.name, "Title");
     if (database === undefined && isTitle) token.meaning = { is: "title" };
     else if (database !== undefined) {
       const found = names.find(database, token.name);

@@ -612,10 +612,12 @@ export class Sessions {
   async close(): Promise<void> {
     this.#closing = true;
     await Promise.all(
-      [...this.#runtimes.values()].map(async (runtime) => {
+      [...this.#runtimes].map(async ([id, runtime]) => {
         this.#clearIdleTimer(runtime);
         const agent = runtime.agent ?? (await runtime.starting?.catch(() => null));
         await agent?.close();
+        // The process may exit right after this, which would cut the removal off.
+        await this.#messages.copies.remove(id);
       }),
     );
     this.#transcripts.close();

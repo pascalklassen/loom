@@ -9,6 +9,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { KeptBackup, RestoredBackup } from "@loom/contract";
 import { attachmentsDir } from "../attachments/attachment-files.ts";
+import { dayAt } from "../today.ts";
 import {
   attachmentsNamed,
   copyAttachmentsTo,
@@ -27,7 +28,7 @@ import {
   type BackupFile,
 } from "./backup-files.ts";
 import { readBackupState, writeBackupState, type BackupState } from "./backup-state.ts";
-import { backupsToKeep, dayOf } from "./retention.ts";
+import { backupsToKeep } from "./retention.ts";
 
 /** Where they lie in the data folder. */
 export const backupsDir = "backups";
@@ -208,7 +209,7 @@ export class BackupStore {
     const keep = backupsToKeep(allOf([...copies, ...this.#backups.map(({ name }) => name)]), now);
     const keptNames = new Set([...keep].map(({ name }) => name));
     const old = copies.filter((name) => !keptNames.has(name));
-    const today = dayOf(now);
+    const today = dayAt(now);
     const isThinned = this.#thinnedOn.get(folder) === today;
     if (old.length === 0 && isThinned) return;
     // One that isn't there is only away, as in `thinOut`.
@@ -278,7 +279,7 @@ export class BackupStore {
 
   /** Notes that the picked folder has the newest backup; once a day is enough. */
   async copyIsGood(now: number): Promise<void> {
-    if (dayOf(this.#state.goodAt) !== dayOf(now)) await this.#change({ goodAt: now });
+    if (dayAt(this.#state.goodAt) !== dayAt(now)) await this.#change({ goodAt: now });
   }
 
   #change(

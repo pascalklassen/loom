@@ -130,6 +130,7 @@ import {
   type PageSince,
 } from "./page-undo.ts";
 import { keepHeld, saveSteps } from "./save-steps.ts";
+import { stillRefused } from "./still-refused.ts";
 
 export interface PagesOptions {
   db: Database;
@@ -1048,29 +1049,16 @@ export class Pages {
    * Makes the changes of an Undo, and answers with those that what came since rules
    * out: a name that is taken, a link that doesn't fit, a Page that is inside this one,
    * the text of one that is a Database now.
-   * One may only wait for another, so it is tried again for as long as that helps.
    */
   #takenOneByOne(edits: readonly Back[], change: Settling): readonly Back[] {
-    const isRefused = ([pageId, edit]: Back): boolean => {
-      try {
-        if (edit.type === "value") {
-          const { property, value } = edit;
-          if (sameValue(value, valueOf(this.#db, pageId, property))) return false;
-          refuseLinks(this.#db, property, value);
-        }
-        change(pageId, edit);
-        return false;
-      } catch (error) {
-        if (error instanceof PageError) return true;
-        throw error;
+    return stillRefused(edits, ([pageId, edit]) => {
+      if (edit.type === "value") {
+        const { property, value } = edit;
+        if (sameValue(value, valueOf(this.#db, pageId, property))) return;
+        refuseLinks(this.#db, property, value);
       }
-    };
-    let waiting = edits;
-    for (let count = Infinity; waiting.length < count;) {
-      count = waiting.length;
-      waiting = waiting.filter(isRefused);
-    }
-    return waiting;
+      change(pageId, edit);
+    });
   }
 
   /** The Pages with anything to take back: from which of their changes on, and which of those it is. */
@@ -1512,7 +1500,7 @@ export class Pages {
   /** What a Page is called, also in the Trash. */
   #titleOf(pageId: string): string {
     const page = this.#db.get<{ title: string }>("SELECT title FROM pages WHERE id = ?", pageId);
-    return page ? pageTitle(page) : "Deleted Page";
+    return page ? pageTitle(page) : deletedName.page;
   }
 
   /**

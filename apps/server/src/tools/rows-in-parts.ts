@@ -18,6 +18,7 @@ import { linkToPage } from "./content.ts";
 import type { KnownValues } from "./known-pages.ts";
 import { knownValues, rowsAsTable, type LinkOf } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
+import { goesByUnseen } from "./sight.ts";
 import { databasesSeen } from "./views-in-text.ts";
 
 /** A row that a part of an answer tells of, with what it says the row holds. */
@@ -122,10 +123,10 @@ export function rowsOfViews(
     }
     const held = tools.databases.valuesOfRows(database.page.id);
     const worked = tools.databases.workedOut(database.page.id, { sees, held })!;
-    const { setup, valuesOf, failureOf } = worked;
+    const { setup, valuesOf } = worked;
     const all = rowsIn(seen, database.page);
     const goesBy = [...conditionsOf(setup, view), ...sortsOf(setup, view)];
-    if (all.some(({ id }) => goesBy.some(({ property }) => failureOf(id, property)?.hidden))) {
+    if (goesBy.some(({ property }) => goesByUnseen(worked, property, all))) {
       return untold(
         `(${which}, of ${linkToPage(database.page)}, goes by a Formula that reads Pages this chat doesn't see, so which rows it shows can't be said.)`,
       );

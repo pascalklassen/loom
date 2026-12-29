@@ -11,6 +11,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -519,9 +520,14 @@ test("a folder that can't hold the second copy is refused, with why", async () =
   await expect(pick(join(root, "nowhere"))).rejects.toMatchObject({
     message: `There's no folder at ${join(root, "nowhere")}`,
   });
-  await expect(pick(beside())).rejects.toMatchObject({
-    message: "That is Loom's own folder. Pick one on another disk.",
-  });
+  // Also by way of a link that looks like it is elsewhere.
+  const link = join(folder("other-disk"), "link");
+  symlinkSync(dataDir, link, "junction");
+  for (const own of [beside(), link, join(link, "backups")]) {
+    await expect(pick(own)).rejects.toMatchObject({
+      message: "That is Loom's own folder. Pick one on another disk.",
+    });
+  }
   expect(await status(client)).toMatchObject({ secondCopy: null });
 });
 

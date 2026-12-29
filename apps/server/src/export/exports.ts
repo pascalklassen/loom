@@ -7,7 +7,7 @@
 // removed again. A browser gets a zip file, made while it fetches it.
 
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, realpath, rm } from "node:fs/promises";
+import { lstat, mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import {
@@ -34,7 +34,7 @@ import type { Database } from "../db/database.ts";
 import { LiveStream } from "../live-stream.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { Pages } from "../pages/pages.ts";
-import { isInsideOrSame } from "../paths.ts";
+import { leadsInto } from "../paths.ts";
 import { Projects } from "../projects/projects.ts";
 import { exportedFiles, type ExportedFile } from "./exported-files.ts";
 import { numbered } from "./file-names.ts";
@@ -151,9 +151,7 @@ export class Exports {
 
   async #folderAt(input: string): Promise<string> {
     const folder = await folderAt(input);
-    // Whatever links lead there.
-    const [own, meant] = await Promise.all([realpath(this.#options.dataDir), realpath(folder)]);
-    if (isInsideOrSame(own, meant)) {
+    if (await leadsInto(this.#options.dataDir, folder)) {
       throw new ExportError("invalid", "That is Loom's own folder. Pick another one.");
     }
     return folder;

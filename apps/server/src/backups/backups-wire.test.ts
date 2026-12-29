@@ -550,7 +550,7 @@ test.skipIf(process.platform === "win32")(
     undo.push(() => rmSync(dirname(repo), { recursive: true, force: true }));
     const [, client] = await start(day(12, 1), {
       args: ["--agent", "claude"],
-      env: standInClaude(folder("bin")),
+      env: await standInClaude(folder("bin")),
     });
     const picked = folder("other-disk");
     await client.backup.pickFolder({ folder: picked });

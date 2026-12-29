@@ -176,7 +176,10 @@ test.skipIf(process.platform === "win32")(
   async () => {
     const bin = mkdtempSync(join(tmpdir(), "loom-bin-"));
     undo.push(() => rmSync(bin, { recursive: true, force: true }));
-    const [server, loom] = await start(day(10, 1), { agent: "claude", env: standInClaude(bin) });
+    const [server, loom] = await start(day(10, 1), {
+      agent: "claude",
+      env: await standInClaude(bin),
+    });
     /** A chat with full access in a Project of its own, with a file in its first message. */
     const chatWith = async (words: string) => {
       const projectId = await projectWithFiles(loom, words);

@@ -9,7 +9,14 @@ import { quickNoteKey, useComposerStore } from "../../chats/composer-store.ts";
 import { useSending } from "../../attachments/sending.ts";
 import { spinnerAfterMs, useAfter } from "../../use-after.ts";
 import type { WaitingNote } from "./kept-notes.ts";
-import { releaseNotes, takeBackNote, useWaiting, type Held } from "./send-waiting.ts";
+import {
+  filesLeft,
+  releaseNotes,
+  sendWithoutGone,
+  takeBackNote,
+  useWaiting,
+  type Held,
+} from "./send-waiting.ts";
 import { aboutNote, nameOfNote } from "./waiting-words.ts";
 
 export function WaitingNotes({
@@ -82,6 +89,9 @@ function Row({
 }) {
   const { note, isWritten } = waiting;
   const name = nameOfNote(note);
+  const left = filesLeft(note);
+  const gone = note.files.filter((file) => !left.includes(file));
+  const isEmpty = note.text.trim() === "" && left.length === 0;
   return (
     <li className="flex flex-col gap-1 py-2">
       <span className="truncate text-row text-foreground">{name}</span>
@@ -89,30 +99,48 @@ function Row({
         {aboutNote(waiting, Date.now())}
         {isWritten && ", still on the way to its Page"}
       </span>
-      {held === "refused" ? (
+      {held === "refused" || held === "files-gone" ? (
         <>
-          <p className="text-2xs text-muted-foreground">
-            Loom didn't take it as it is. It stays here.
+          <p className="text-2xs wrap-anywhere text-muted-foreground">
+            {held === "refused"
+              ? "Loom didn't take it as it is. It stays here."
+              : `${gone.map((file) => file.name).join(", ")} ${gone.length === 1 ? "is" : "are"} gone from this phone, and Loom doesn't have ${gone.length === 1 ? "it" : "them"}.`}
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label={`Try again to send “${name}”`}
-              onClick={() => releaseNotes((id) => id === note.id)}
-            >
-              Try again
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={`Put “${name}” back in the box`}
-              onClick={() => void putBack(waiting)}
-            >
-              Back in the box
-            </Button>
+            {held === "refused" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={`Try again to send “${name}”`}
+                onClick={() => releaseNotes((id) => id === note.id)}
+              >
+                Try again
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label={
+                  isEmpty ? `Remove “${name}”` : `Send it without what is gone: “${name}”`
+                }
+                onClick={() => void sendWithoutGone(waiting)}
+              >
+                {isEmpty ? "Remove" : "Send it without"}
+              </Button>
+            )}
+            {!isEmpty && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-label={`Put “${name}” back in the box`}
+                onClick={() => void putBack(waiting)}
+              >
+                Back in the box
+              </Button>
+            )}
           </div>
         </>
       ) : (
@@ -136,7 +164,7 @@ async function putBack(waiting: WaitingNote): Promise<void> {
   const there = new Set(attachmentsOf(chips[quickNoteKey] ?? []).map(({ id }) => id));
   restore(quickNoteKey, {
     words: note.text,
-    chips: note.files
+    chips: filesLeft(note)
       .filter(({ id }) => !there.has(id))
       .map((file) => ({ kind: "attachment", ...file })),
   });

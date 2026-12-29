@@ -14,7 +14,6 @@ import { ChevronDown, LoaderCircle } from "lucide-react";
 import {
   use,
   useEffect,
-  useEffectEvent,
   useRef,
   useState,
   type ClipboardEvent,
@@ -22,8 +21,9 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import { useShallow } from "zustand/react/shallow";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
-import { keepForMessage } from "../attachments/sending.ts";
+import { useSending } from "../attachments/sending.ts";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { attachmentsOf } from "../chats/context-chips.ts";
 import { useContextDrop } from "../chats/context-drop.ts";
@@ -90,14 +90,12 @@ export function QuickNoteBox({
       ? outcome.asks
       : null;
   const canSave = isWritten && !isAdding && !saving && (!isTask || database !== undefined);
+  const notKept = useSending(
+    useShallow((state) => files.flatMap(({ id }) => state.notKept[id] ?? [])),
+  );
   const spinner = useAfter(saving, spinnerAfterMs);
 
   const save = () => void saveQuickNote(server, write, isTask && database ? database : null);
-
-  // They go on from where they were when Loom was closed meanwhile.
-  const names = files.map(({ id, name }) => `${id}/${name}`).join("\n");
-  const keepFiles = useEffectEvent(() => files.forEach(({ id, name }) => keepForMessage(id, name)));
-  useEffect(() => keepFiles(), [names]);
 
   const focusField = () => {
     const { value } = field.current!;
@@ -225,6 +223,11 @@ export function QuickNoteBox({
           )}
         </MessageBox>
       </form>
+      {notKept.length > 0 && !saving && (
+        <Trouble>
+          {`This device has no room to keep ${notKept.join(", ")}. Leave Quick note open until Loom has ${notKept.length === 1 ? "it" : "them"}.`}
+        </Trouble>
+      )}
       {outcome?.kind === "saved" && !isWritten && (
         <Saved outcome={outcome} today={today} onOpen={onOpen} />
       )}

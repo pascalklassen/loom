@@ -1,4 +1,5 @@
 import type { Page, QuickNoteAnswer } from "@loom/contract";
+import { ORPCError } from "@orpc/client";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import { seeded } from "../../../.storybook/app-at.ts";
 import { pasteInto } from "../../../.storybook/message-box.ts";
@@ -6,6 +7,7 @@ import type { Loaded } from "../../../.storybook/page-story.ts";
 import preview from "../../../.storybook/preview.tsx";
 import { seedSidebar } from "../../../.storybook/sidebar-data.ts";
 import { gardenPhoto, type SampleAttachmentServer } from "../../attachments/attachment-samples.ts";
+import { letGoOf } from "../../attachments/kept-files.ts";
 import { dailyNotesQuery } from "../../daily-notes/daily-notes-query.ts";
 import { seedDailyNotes } from "../../daily-notes/daily-notes-samples.ts";
 import { garden, moving, seedTaskDatabases } from "../quick-note-samples.ts";
@@ -17,6 +19,7 @@ import {
   meter,
   type SampleNotesServer,
 } from "../waiting/waiting-samples.ts";
+import { keepPlaces } from "./kept-places.ts";
 import { PhoneQuickNote } from "./phone-quick-note.tsx";
 
 // The page behind the Quick note's own icon, on a phone. The stories' day is Tuesday,
@@ -53,6 +56,8 @@ const asleep =
   async (story: { loaded: Loaded }) => {
     loomOf(story).is = "asleep";
     filesOf(story).isGone = true;
+    // As Loom said them the last time.
+    keepPlaces({ databases: [garden, moving], last: moving.id });
     await keepWaitingNotes(...notes);
   };
 /** The computer is awake, and these waited until now. */
@@ -95,6 +100,8 @@ export const Saved = meta.story({
     // The next words take the place of what was said of the last.
     await userEvent.type(field, "Milk");
     await expect(canvas.queryByText("Saved to today")).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText("Saved to today")).toBeVisible();
   },
 });
 
@@ -176,6 +183,63 @@ export const APhotoOnItsWay = meta.story({
     const waiting = await canvas.findByRole("region", { name: "Waiting on this phone: 1" });
     await waitFor(() => expect(waiting).toHaveTextContent("still on the way to its Page"));
     await expect(waiting).toHaveTextContent("The rest is sent the next time");
+    await expect(canvas.getByText("Saved to yesterday")).toBeVisible();
+  },
+});
+
+/** The phone has no room to keep a photo: that is said before anybody relies on it. */
+export const NoRoomForAPhoto = meta.story({
+  beforeEach: [
+    asleep(),
+    () => {
+      const put = IDBObjectStore.prototype.put;
+      const full = spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+        this: IDBObjectStore,
+        value,
+      ) {
+        if (this.name === "files-to-send") throw new DOMException("No room", "QuotaExceededError");
+        return put.call(this, value);
+      });
+      return () => full.mockRestore();
+    },
+  ],
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Note" });
+    await userEvent.type(field, "The gate");
+    pasteInto(field, [await gardenPhoto("gate.svg")]);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent(
+      "This device has no room to keep gate.svg. Leave Quick note open until Loom has it.",
+    );
+    await expect(localStorage.getItem("loom.quick-note")).not.toContain("gate.svg");
+  },
+});
+
+/** The browser threw the photo away before Loom had it. The words don't go without a word about that. */
+export const ItsPhotoIsGone = meta.story({
+  beforeEach: [
+    kept(meter),
+    async (story) => {
+      await letGoOf(meter.note.files[0]!.id);
+      filesOf(story).stands.set(meter.note.files[0]!.id, "unsent");
+    },
+  ],
+  play: async (story) => {
+    const waiting = within(
+      await story.canvas.findByRole("region", { name: "Waiting on this phone: 1" }),
+    );
+    await expect(
+      await waiting.findByText("meter.jpg is gone from this phone, and Loom doesn't have it."),
+    ).toBeVisible();
+    await expect(loomOf(story).written).toEqual([]);
+  },
+});
+export const SentWithoutIt = meta.story({
+  beforeEach: ItsPhotoIsGone.input.beforeEach,
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await userEvent.click(await canvas.findByRole("button", { name: /^Send it without/ }));
+    await expect(await canvas.findByText("Saved to yesterday")).toBeVisible();
+    await expect(loomOf(story).written).toEqual([{ ...meter.note, files: [] }]);
   },
 });
 
@@ -189,7 +253,7 @@ export const NeedsAPlace = meta.story({
     await expect(question.getByText("“Tasks” takes no Tasks any more.")).toBeVisible();
     // It was for a day, which this one has no place for.
     await expect(question.getByRole("button", { name: /Jobs before winter/ })).toHaveTextContent(
-      "without its date",
+      "without its due date",
     );
     await expect(question.queryByRole("button", { name: /Moving/ })).toBeNull();
     await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveFocus();
@@ -289,13 +353,23 @@ export const SignedOut = meta.story({
       loomOf(story).is = "signed-out";
     },
   ],
-  play: async ({ canvas }) => {
+  play: async (story) => {
+    const { canvas } = story;
     await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
     await expect(
       await canvas.findByRole("region", { name: "Waiting on this phone: 1" }),
     ).toBeVisible();
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Task" })).toBeNull());
     await expect(localStorage.getItem("loom.quick-note.places")).toBeNull();
+    // Nor do they come back once Loom is stopped after that, with the page still open.
+    loomOf(story).is = "asleep";
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(canvas.queryByText("This phone is signed out")).toBeNull());
+    await expect(localStorage.getItem("loom.quick-note.places")).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Task" })).toBeNull();
+    loomOf(story).is = "signed-out";
+    window.dispatchEvent(new Event("online"));
+    await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
   },
 });
 
@@ -344,7 +418,7 @@ export const NotTaken = meta.story({
     kept(cellar),
     (story) => {
       loomOf(story).answers = () =>
-        Promise.reject(Object.assign(new Error("Input validation failed"), { status: 400 }));
+        Promise.reject(new ORPCError("BAD_REQUEST", { message: "Input validation failed" }));
     },
   ],
   play: async ({ canvas }) => {

@@ -16,6 +16,8 @@ import {
 } from "@loom/contract";
 import { z } from "zod";
 import { create } from "zustand";
+import { forQuickNote } from "../attachments/kept-files.ts";
+import { holdFor, isKept, letGoFor, useSending } from "../attachments/sending.ts";
 import { quickNoteKey, useComposerStore } from "../chats/composer-store.ts";
 import { attachmentsOf } from "../chats/context-chips.ts";
 import { focusedNow } from "../workspaces/workspace-commands.ts";
@@ -115,11 +117,20 @@ let isTaking = false;
 /** What was kept there when this window last kept or took it. */
 let known: string | null = null;
 
+/** What the files of the note being written are kept as, until it is saved. */
+const draftsPlace = forQuickNote("draft");
+/** Those that this device keeps for it. */
+const keptFiles = new Set<string>();
+
+/** Whether a reload has one again: kept here, or with Loom. Without that its chip would be all that is left. */
+const isSafe = ({ id }: { id: string }) => keptFiles.has(id) || !useSending.getState().files[id];
+
 function keep(): void {
   if (isTaking) return;
   const { isTask, databaseId, due, tried } = useQuickNote.getState();
   const { text, files } = writtenNow();
-  const now = JSON.stringify({ words: text, files, isTask, databaseId, due, tried });
+  const draft = { words: text, files: files.filter(isSafe), isTask, databaseId, due, tried };
+  const now = JSON.stringify(draft);
   if (now === known) return;
   try {
     localStorage.setItem(storageName, now);
@@ -141,16 +152,42 @@ export function takeKept(): void {
     return;
   }
   const { words, files, ...rest } = draft;
+  // One that is kept nowhere yet stands only in this window.
+  const ids = new Set(files.map(({ id }) => id));
+  const onlyHere = writtenNow().files.filter((file) => !isSafe(file) && !ids.has(file.id));
+  keptFiles.clear();
+  for (const id of ids) keptFiles.add(id);
   isTaking = true;
   useQuickNote.setState(rest);
   useComposerStore.setState((state) => ({
     words: { ...state.words, [quickNoteKey]: words },
     chips: {
       ...state.chips,
-      [quickNoteKey]: files.map((file) => ({ kind: "attachment", ...file })),
+      [quickNoteKey]: [...files, ...onlyHere].map((file) => ({ kind: "attachment", ...file })),
     },
   }));
   isTaking = false;
+}
+
+const isAmong = (files: QuickNote["files"], id: string) => files.some((file) => file.id === id);
+
+/** Keeps the files that came to the note here, and lets go of those that went from it. */
+function keepFiles(before: QuickNote["files"], now: QuickNote["files"]): void {
+  for (const { id } of before) {
+    if (isAmong(now, id)) continue;
+    keptFiles.delete(id);
+    letGoFor(id, draftsPlace);
+  }
+  for (const { id, name } of now) {
+    if (isAmong(before, id)) continue;
+    holdFor(id, name, draftsPlace);
+    void isKept(id).then((is) => {
+      // It may be gone from the note again. What there is no room for, the box says.
+      if (!is || !isAmong(writtenNow().files, id)) return;
+      keptFiles.add(id);
+      keep();
+    });
+  }
 }
 
 takeKept();
@@ -160,8 +197,15 @@ useComposerStore.subscribe((now, before) => {
     (part) => now[part][quickNoteKey] !== before[part][quickNoteKey],
   );
   if (!changed || isTaking) return;
+  const filesOf = ({ chips }: typeof now) => attachmentsOf(chips[quickNoteKey] ?? []);
+  if (now.chips !== before.chips) keepFiles(filesOf(before), filesOf(now));
   if (!hasSomething(writtenNow())) useQuickNote.setState({ tried: null });
   keep();
+});
+useSending.subscribe(({ files }, before) => {
+  // Loom has one now that this device had no room for.
+  if (files === before.files) return;
+  if (writtenNow().files.some(({ id }) => before.files[id] && !files[id])) keep();
 });
 addEventListener("storage", ({ key }) => {
   if (key === storageName) takeKept();

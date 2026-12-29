@@ -3,6 +3,7 @@
 // (attachments/kept-files.ts), under `filesOf` it.
 
 import type { QuickNote } from "@loom/contract";
+import { forQuickNote } from "../../attachments/kept-files.ts";
 import { keptOnDevice } from "../../kept-on-device.ts";
 
 export interface WaitingNote {
@@ -17,7 +18,7 @@ const { ask } = keptOnDevice<WaitingNote>("loom-quick-notes", "waiting", "note.i
 const windows = new BroadcastChannel("loom.quick-notes");
 
 /** What the files of one are kept for, in the place of a Page's id. */
-export const filesOf = ({ note }: WaitingNote): string => `quick-note:${note.id}`;
+export const filesOf = ({ note }: WaitingNote): string => forQuickNote(note.id);
 
 /** Every one, in the order they were written. */
 export const waitingNotes = async (): Promise<WaitingNote[]> => {

@@ -53,7 +53,7 @@ export function WaitingInLoom() {
 function useSaysWhatWasSent(): void {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const sent = useWaiting((state) => state.sent);
+  const { sent, sending } = useWaiting();
   const say = useEffectEvent(() => {
     const [first] = sent;
     if (!first) return;
@@ -66,7 +66,7 @@ function useSaysWhatWasSent(): void {
         : `${sent.length} quick notes that waited on this device are saved`,
       {
         id: saidSent,
-        // With a second one, the way to the first goes from what is shown already.
+        // With several, the way to one goes from what is shown already.
         action:
           sent.length === 1 && page
             ? { label: "Open", onClick: () => void navigate(pageLink(page)) }
@@ -74,5 +74,11 @@ function useSaysWhatWasSent(): void {
       },
     );
   });
-  useEffect(() => say(), [sent]);
+  // Once, when all that can go has gone.
+  const isDone = sending === null && sent.length > 0;
+  useEffect(() => {
+    if (!isDone) return;
+    say();
+    useWaiting.setState({ sent: [] });
+  }, [isDone]);
 }

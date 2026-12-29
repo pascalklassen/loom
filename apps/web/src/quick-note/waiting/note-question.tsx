@@ -24,7 +24,7 @@ export function useAsked(): Asked | null {
   const { notes, held } = useWaiting();
   for (const waiting of notes) {
     const asks = held[waiting.note.id];
-    if (asks && asks !== "refused") return { waiting, asks };
+    if (asks && asks !== "refused" && asks !== "files-gone") return { waiting, asks };
   }
   return null;
 }
@@ -116,7 +116,7 @@ function TaskQuestion({
               key={database.id}
               disabled={isPlacing}
               onPick={() => void place(database)}
-              note={task?.due && !database.hasDueDate ? "without its date" : null}
+              note={task?.due && !database.hasDueDate ? "without its due date" : null}
             >
               {placeName({ projectName: database.projectName, title: pageTitle(database) })}
             </PlaceRow>
@@ -124,14 +124,20 @@ function TaskQuestion({
           <PlaceRow
             disabled={isPlacing}
             onPick={() => void place(null)}
-            note={task?.due ? "without its date" : null}
+            note={task?.due ? "without its due date" : null}
           >
             The note of its day
           </PlaceRow>
         </ul>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" disabled={isPlacing} onClick={() => void place(itself)}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={isPlacing}
+            onClick={() => void place(itself)}
+          >
             Leave the date out
           </Button>
           <Button type="button" size="sm" variant="outline" onClick={() => setPicks(true)}>

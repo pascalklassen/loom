@@ -19,7 +19,7 @@ export function FirstSettle({
 }: {
   asks: Extract<QuickNoteAsks, "project" | "daily-notes">;
   onSettled: () => void;
-  /** Save asked it, so it is where the person goes on. Of a note from before it isn't. */
+  /** Save asked it, so it is where the person goes on, its answer the main action. Of a note from before it isn't. */
   takesFocus?: boolean;
   /** Under what heads the place it is asked in. */
   heading?: "h2" | "h3";
@@ -75,6 +75,7 @@ export function FirstSettle({
             <Button
               type="button"
               size="sm"
+              variant={takesFocus ? "default" : "outline"}
               disabled={restoring}
               onClick={async () => {
                 if (await restore(queryClient, entry.id)) onSettled();

@@ -3,7 +3,7 @@
 // kept on the phone first and sent from there, so Save never waits for the computer.
 
 import { pageTitle, type Day, type Page } from "@loom/contract";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { AttachmentServerContext } from "../../attachments/attachment-server.ts";
 import { useToday } from "../../databases/database-query.ts";
@@ -12,6 +12,7 @@ import { QuickNoteBox, Saved } from "../quick-note-box.tsx";
 import { quickNoteKey, useComposerStore } from "../../chats/composer-store.ts";
 import type { WriteQuickNote } from "../save-quick-note.ts";
 import { taskDatabasesQuery } from "../task-databases-query.ts";
+import type { LoomIs } from "../waiting/loom-there.ts";
 import { NoteQuestion, useAsked } from "../waiting/note-question.tsx";
 import { NotesServerContext } from "../waiting/notes-server.ts";
 import { keepWaiting, startSendingNotes, useWaiting } from "../waiting/send-waiting.ts";
@@ -22,11 +23,11 @@ import { forgetPlaces, keepLast, keepPlaces, useKeptPlaces } from "./kept-places
 export function PhoneQuickNote({ onOpen }: { onOpen: (page: Page) => void }) {
   const server = use(NotesServerContext);
   const attachments = use(AttachmentServerContext);
-  const isSignedOut = useWaiting((state) => state.loom === "signed-out");
   const { keeps, mayBeRemoved } = useDeviceKeeps();
-  const { sent, isPutOff } = useWaiting();
+  const { sent, isPutOff, loom } = useWaiting();
+  const isSignedOut = loom === "signed-out";
   const today = usePhonesToday();
-  const places = usePlaces(isSignedOut);
+  const places = usePlaces(loom);
   const asked = useAsked();
   const isWritten = useComposerStore(({ words, chips }) =>
     Boolean(words[quickNoteKey]?.trim() || chips[quickNoteKey]?.length),
@@ -106,14 +107,18 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Where a Task can go: as Loom says it, or as it last did. */
-function usePlaces(isSignedOut: boolean) {
-  const { data } = useQuery(taskDatabasesQuery);
+/** Where a Task can go: as Loom says it, or as it last did. Signed out, nothing here knows it. */
+function usePlaces(loom: LoomIs | null) {
+  const queryClient = useQueryClient();
+  const { data } = useQuery({ ...taskDatabasesQuery, enabled: loom !== "signed-out" });
   const places = useKeptPlaces((state) => state.places);
   useEffect(() => {
-    if (isSignedOut) forgetPlaces();
-    else if (data) keepPlaces(data);
-  }, [data, isSignedOut]);
+    if (loom === "signed-out") {
+      forgetPlaces();
+      // Nor does the page that stays open, once Loom is stopped after that.
+      queryClient.removeQueries({ queryKey: taskDatabasesQuery.queryKey });
+    } else if (loom === "awake" && data) keepPlaces(data);
+  }, [data, loom, queryClient]);
   return places;
 }
 

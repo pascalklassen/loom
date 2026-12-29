@@ -55,6 +55,18 @@ export const SeveralSent = meta.story({
   },
 });
 
+/** One more, a while after those: it is said of that one alone. */
+export const AnotherOneLater = meta.story({
+  beforeEach: SeveralSent.input.beforeEach,
+  play: async () => {
+    await screen.findByText("2 quick notes that waited on this device are saved");
+    await keepWaitingNotes(keys);
+    window.dispatchEvent(new Event("online"));
+    const says = await screen.findByText("A quick note that waited on this device is saved");
+    await waitFor(() => expect(says).toBeVisible());
+  },
+});
+
 /** Its Database is gone: Loom asks without taking the page from under the person. */
 export const OneNeedsAPlace = meta.story({
   beforeEach: [

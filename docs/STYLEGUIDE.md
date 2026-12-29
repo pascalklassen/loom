@@ -468,7 +468,10 @@ day's note, or become a Task.
 - What Loom has to ask about one that waited stands between the two
   (`waiting/note-question.tsx`), one note at a time, and never takes the focus from the box.
   "Later" puts it off, and then the note's row has "Pick its place". In Loom itself a toast
-  says so, and its "Pick one" opens the question.
+  says so, and its "Pick one" opens the question. Save is the page's one main action, so the
+  answers are `outline`.
+- A file that is neither on the phone nor with Loom any more holds its note, and the row says
+  so with "Send it without". One the device has no room to keep is said under the box at once.
 - Trouble that isn't about one note stands over the box, on `muted`, before anything is
   written: the phone is signed out, or can keep nothing.
 - The shortcut is the first row of Settings' Keyboard, only in the desktop app. A line under

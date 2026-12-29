@@ -9,8 +9,6 @@ import {
   type DatabaseSetup,
   type Page,
   type RowValues,
-  type Workspace,
-  type WorkspaceState,
 } from "@loom/contract";
 import { propertiesOf, type WorkedOut } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
@@ -20,7 +18,6 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { inParts, partLength } from "../text-parts.ts";
-import { dayAt } from "../today.ts";
 import { asContent, titleIn } from "./content.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {
@@ -34,7 +31,7 @@ import {
   type LinkOf,
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
-import type { Sight } from "./sight.ts";
+import { howItIsDoing, type Sight } from "./sight.ts";
 import { viewsForAgent } from "./view-words.ts";
 
 export function readTool(
@@ -149,20 +146,6 @@ function startedFrom(sight: Sight, page: Page): string[] {
     ? []
     : [`(Loom's own lines, no part of the text.) Workspaces started from it:\n${lines.join("\n")}`];
 }
-
-const stateWords: Record<WorkspaceState, string> = {
-  creating: "being made",
-  "setting-up": "its setup runs",
-  "setup-failed": "its setup failed",
-  open: "open",
-  landing: "landing",
-  closing: "closing",
-  "close-failed": "couldn't be closed",
-  closed: "closed without landing",
-  failed: "couldn't be made",
-};
-const howItIsDoing = ({ state, landing }: Workspace): string =>
-  landing ? `landed on ${dayAt(landing.at)}` : stateWords[state];
 
 function textOf(pages: Pages, id: string): Node {
   try {

@@ -71,7 +71,11 @@ const mostPages = 6;
 export function pagesToLink(
   pages: readonly Page[],
   words: string,
-  { projectId, except }: { projectId: string | null | undefined; except?: string },
+  {
+    projectId,
+    except,
+    most = mostPages,
+  }: { projectId: string | null | undefined; except?: string; most?: number },
 ): Page[] {
   const typed = searchWords(words);
   const order = (page: Page): number[] | null => {
@@ -95,7 +99,7 @@ export function pagesToLink(
       const differs = a.by.findIndex((each, index) => each !== b.by[index]);
       return differs === -1 ? 0 : a.by[differs]! - b.by[differs]!;
     })
-    .slice(0, mostPages)
+    .slice(0, most)
     .map(({ page }) => page);
 }
 

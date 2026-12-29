@@ -70,3 +70,16 @@ function addressed(text: string, mentions: readonly SentMention[]): string {
   }
   return sentence + text.slice(end);
 }
+
+/**
+ * What the agent hears of the Page its Workspace was started from; none when that was
+ * deleted. It is no Mention: one in another Project it only reads, unless the person
+ * mentions it as well (`Sight` says whether it may change it).
+ */
+export function aboutSource(page: Page | undefined, mayChange: boolean): string {
+  if (!page) return "[Loom: the Page this Workspace was started from is deleted now.]";
+  const right = mayChange
+    ? "Leave its text alone unless the person asks you to change it."
+    : "It is in another Project, so you can only read it.";
+  return `[Loom: this Workspace was started from this Page, and the person may just say “this Page”. Read it with Loom's tools, and the Pages it links to, before you begin. ${right} The person's Pages are private and a repository may not be: no branch, commit or PR says that the work came from a Page, links to it or quotes it.]\n${asContent(`- ${linkTo(page)}`)}`;
+}

@@ -1,8 +1,8 @@
 // A Workspace's page is its chat: its title and state over the chat's column,
-// what keeps it from its work as a card under them, and on the message box the
-// bar with everything it changed, its Check and Land. Made without a first
-// message, it opens on a message box that starts its first chat. Once it is
-// over, its chat stays to read.
+// with the Page it was started from, what keeps it from its work as a card under
+// them, and on the message box the bar with everything it changed, its Check and
+// Land. Made without a first message, it opens on a message box that starts its
+// first chat. Once it is over, its chat stays to read.
 
 import type { Session, Workspace } from "@loom/contract";
 import { workspaceActions, workspaceStateFacts } from "@loom/contract";
@@ -23,6 +23,7 @@ import { useWorkspaceSession } from "../chats/sessions-query.ts";
 import { ThreadView } from "../chats/thread-view.tsx";
 import { useFindItem } from "../find/use-find-item.ts";
 import { useWholeChange } from "../git/git-query.ts";
+import { PageChip } from "../pages/page-chip.tsx";
 import { orpc } from "../rpc/client.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import { CornerMenu } from "../shell/corner-menu.tsx";
@@ -59,17 +60,24 @@ export function WorkspacePage({ projectId, workspaceId }: Checkout & { workspace
       </TopBarEnd>
       <WorkspaceMenu workspace={workspace} session={session} />
       <ChatColumn>
-        <header className="flex min-h-11 items-center gap-2.5 py-1.5">
-          <h1 title={workspace.title} className="min-w-0 truncate text-workspace-title text-strong">
-            {workspace.title}
-          </h1>
-          <span data-testid="workspace-state" className="flex shrink-0">
-            <WorkspaceStateTag
-              workspace={workspace}
-              session={session}
-              unchanged={change.data?.files.length === 0}
-            />
-          </span>
+        {/* On a phone the Page it came from is a line of its own. */}
+        <header className="flex min-h-11 items-center gap-x-2.5 gap-y-1 py-1.5 max-md:flex-col max-md:items-start max-md:justify-center">
+          <div className="flex max-w-full min-w-0 items-center gap-2.5">
+            <h1
+              title={workspace.title}
+              className="min-w-0 truncate text-workspace-title text-strong"
+            >
+              {workspace.title}
+            </h1>
+            <span data-testid="workspace-state" className="flex shrink-0">
+              <WorkspaceStateTag
+                workspace={workspace}
+                session={session}
+                unchanged={change.data?.files.length === 0}
+              />
+            </span>
+          </div>
+          {workspace.source?.kind === "page" && <PageChip id={workspace.source.pageId} />}
         </header>
       </ChatColumn>
       <WorkspaceStage workspace={workspace} setupOutput={output.setup} />

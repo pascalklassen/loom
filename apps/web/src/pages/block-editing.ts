@@ -3,7 +3,7 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import type { DatabaseSetup, View } from "@loom/contract";
-import { arrivedRanges } from "@loom/pages";
+import { arrivedRanges, viewIn } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Schema } from "@tiptap/pm/model";
@@ -431,10 +431,22 @@ function blockKey(view: EditorView, event: KeyboardEvent): boolean {
 
 // ---------------------------------------------------------------- the plugin
 
+/** The Views that selected words go across: a browser shows a selection in letters alone. */
+function viewsSelected({ doc, selection }: EditorState): DecorationSet | null {
+  const { from, to } = selection;
+  if (from === to || selection instanceof NodeSelection) return null;
+  const drawn: Decoration[] = [];
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (viewIn(node)) drawn.push(Decoration.node(pos, pos + node.nodeSize, { "data-marked": "" }));
+    return !node.isTextblock;
+  });
+  return drawn.length > 0 ? DecorationSet.create(doc, drawn) : null;
+}
+
 /** Draws the blocks that are marked, and the one the grip holds. */
 function marks(state: EditorState): DecorationSet | null {
   const gripped = grippedIn(state);
-  if (!gripped && !(state.selection instanceof MarkedBlocks)) return null;
+  if (!gripped && !(state.selection instanceof MarkedBlocks)) return viewsSelected(state);
   const blocks = held(state, gripped?.at);
   if (!blocks) return null;
   const drawn: Decoration[] = [];

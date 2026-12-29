@@ -117,8 +117,10 @@ export function rowsOfViews(
       today: tools.today(),
       page,
     });
+    // Of one that it only sees by a link, most of its rows stay unseen, as they do by themselves.
+    const when = tools.sight.mayChange(database.page) ? "now" : "that this chat sees";
     return {
-      about: `(${which}, of ${linkTo(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")} now. Rows are no part of the text: change one by its own address.)`,
+      about: `(${which}, of ${linkTo(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")} ${when}. Rows are no part of the text: change one by its own address.)`,
       setup: asShown(database.setup, view),
       rows,
       valuesOf,

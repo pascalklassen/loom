@@ -491,7 +491,14 @@
   font-family: var(--font-sans);
   font-size: var(--text-row);
   line-height: var(--text-row--line-height);
+}
+.page-text .view-block,
+.page-text .view-block > [data-node-view-wrapper] {
   outline: none;
+}
+/* Words that are selected across one take all of it: it has its line, and no part of it a fill. */
+.page-text[contenteditable="true"] .view-block {
+  user-select: none;
 }
 .page-text > .view-block:first-child {
   margin-top: 0;
@@ -602,7 +609,7 @@
 .page-text.ProseMirror-focused .view-block.ProseMirror-selectednode:not(:focus-within) {
   border-radius: var(--radius-lg);
   outline: 2px solid var(--strong);
-  outline-offset: 0.375rem;
+  outline-offset: 0.25rem;
 }
 .page-text :is([data-marked], .ProseMirror-selectednode) :is(.picture-frame, .file-line) {
   outline: 2px solid var(--strong);

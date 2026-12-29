@@ -16,7 +16,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { NodeViewWrapper, useEditorState, type ReactNodeViewProps } from "@tiptap/react";
-import { use, useState, type ReactNode } from "react";
+import { use, useRef, useState, type ReactNode } from "react";
 import { useDatabase, useToday } from "../databases/database-query.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { ViewFrame } from "../databases/view-frame.tsx";
@@ -29,7 +29,7 @@ import { restoreAndSay, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
 import { useAfter } from "../use-after.ts";
-import { canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
+import { blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
 import { linkedPageOf, linkName } from "./linked-pages.ts";
 import { PageIcon } from "./page-icon.tsx";
 import { useClosedWorkspaceOf } from "./page-menu.tsx";
@@ -38,6 +38,12 @@ import { TextOf } from "./text-of.ts";
 
 const platform = detectPlatform();
 
+/** What is held where a View stands at `at`: itself, or the whole item of a list it is in. */
+function heldAt(doc: Node, at: number): Held {
+  const from = blockAt(doc, at)!;
+  return { from, to: from + doc.nodeAt(from)!.nodeSize };
+}
+
 /** Marks the block's first line, which the grip stands beside. */
 const firstLine = { "data-first-line": "" };
 
@@ -45,15 +51,29 @@ export function ViewBlockView({ editor, node, getPos, decorations }: ReactNodeVi
   const view = viewIn(node)!;
   const linked = linkedPageOf(view.database, usePages(), useTrash());
   const inPage = use(TextOf) !== null;
+  /** During a press that takes the focus from the text for nothing. */
+  const takesFocus = useRef(false);
   // What a change took away isn't there to be used, and in a chat there is no room for it.
   const isGone = decorations.some(
     ({ spec, type }) => (type.attrs ?? spec)["data-change"] === "removed",
   );
   return (
     <NodeViewWrapper
-      // A press where there is nothing to press stays here, and doesn't go to the text.
+      // Takes what a press gives to the nearest that can have it, or that would be the text.
       tabIndex={-1}
       contentEditable={false}
+      // Whoever writes goes on writing after a press where there is nothing to press.
+      onMouseDown={(event: React.MouseEvent<HTMLElement>) => {
+        const isAt = (what: string) => (event.target as Element).closest(what) !== null;
+        if (!editor.view.hasFocus() || isAt("a, button, input, textarea")) return;
+        if (!isAt("[draggable=true]")) return event.preventDefault();
+        // Stopping this press would stop a drag too, so the focus it is about to take goes back.
+        takesFocus.current = true;
+        setTimeout(() => (takesFocus.current = false));
+      }}
+      onFocus={() => {
+        if (takesFocus.current) editor.view.focus();
+      }}
       onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
         if (event.key !== "Escape" || event.defaultPrevented || !editor.isEditable) return;
         // A menu or a panel of it is over the page, and shuts by itself.
@@ -63,7 +83,7 @@ export function ViewBlockView({ editor, node, getPos, decorations }: ReactNodeVi
         const at = getPos();
         if (at === undefined) return;
         const { state, dispatch } = editor.view;
-        dispatch(state.tr.setSelection(new MarkedBlocks(state.doc, at)));
+        dispatch(state.tr.setSelection(new MarkedBlocks(state.doc, heldAt(state.doc, at).from)));
         editor.view.focus();
       }}
     >
@@ -128,7 +148,7 @@ function Deleted({
   return (
     <div
       {...firstLine}
-      className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-card py-1.5 pr-1.5 pl-3"
+      className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-card py-2 pr-2 pl-3"
     >
       <p {...notText} className="min-w-0 wrap-anywhere text-muted-foreground">
         {page
@@ -165,7 +185,7 @@ function Shown({
     editor,
     selector: ({ editor: { isEditable, state } }) => {
       const at = getPos();
-      const blocks = at === undefined ? null : { from: at, to: at + 1 };
+      const blocks = at === undefined ? null : heldAt(state.doc, at);
       return {
         editable: isEditable,
         nth: at === undefined ? 0 : viewsBefore(state.doc, at, page.id),
@@ -201,10 +221,11 @@ function Shown({
     const at = getPos();
     if (at === undefined) return;
     const { state } = editor.view;
+    const moved = heldAt(state.doc, at);
     // Where it will be is where a mark on it goes, which nobody sees.
-    const tried = state.tr.setSelection(new MarkedBlocks(state.doc, at));
-    moveBy(tried, { from: at, to: at + 1 }, by);
-    act((tr, blocks) => moveBy(tr, blocks, by));
+    const tried = state.tr.setSelection(new MarkedBlocks(state.doc, moved.from));
+    moveBy(tried, moved, by);
+    act((tr) => moveBy(tr, moved, by));
     // It is drawn anew there, and what was pressed is gone.
     requestAnimationFrame(() => {
       const drawn = editor.view.nodeDOM(tried.selection.from) as HTMLElement | null;

@@ -2,6 +2,9 @@
 // changes it and gets the rows it shows. Most of this tries to have it see or point at
 // a Database that its Session doesn't see (docs/adr/0007-agents-see-one-project.md).
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import {
   type DatabaseSetup,
   type FromPages,
@@ -15,22 +18,26 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { did, refused, turnOf } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
+import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { writtenPage, type Block } from "../testing/written-page.ts";
+import { lineOf, linkTo, writtenPage, type Block } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 let server: SpawnedServer;
 let loom: WsClient;
 const windows: PageWindow[] = [];
+const folders: string[] = [];
 beforeAll(async () => {
-  server = await spawnServer(["--agent", "fake"]);
+  folders.push(mkdtempSync(join(tmpdir(), "loom-views-worktrees-")));
+  server = await spawnServer(["--agent", "fake", "--worktree-root", folders[0]!]);
   loom = await connectClient(server);
 });
 afterAll(async () => {
   for (const window of windows) window.sync.close();
   loom?.close();
   await server?.stop();
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
 });
 
 const nowhere = "00000000-0000-4000-8000-000000000000";
@@ -56,6 +63,9 @@ const viewOf = (database: Pick<Page, "id">, settings: Partial<ViewSettings> = {}
 });
 /** One as Claude writes it. */
 const written = (...lines: string[]) => ["```view", ...lines, "```"].join("\n");
+
+const readBy = async (chat: AgentChat, page: Pick<Page, "id">) =>
+  (await did(chat, "read", { page: page.id })).text;
 
 const project = async (name: string) => (await loom.client.project.add({ name })).id;
 
@@ -292,8 +302,7 @@ describe("a View of a Database in another Project", () => {
     chat = await AgentChat.start(loom, projectId, "full-access");
   }, 30_000);
 
-  const reads = async (page: Pick<Page, "id">, by = chat) =>
-    (await did(by, "read", { page: page.id })).text;
+  const reads = (page: Pick<Page, "id">, by = chat) => readBy(by, page);
   /** Read tells nothing of it, and says of it what it says of a Database that never was. */
   async function expectNothingOf(page: Page): Promise<void> {
     const text = await reads(page);
@@ -524,5 +533,134 @@ describe("a View of a Database in another Project", () => {
     });
     await loom.client.session.undoTurn({ sessionId: chat.id, turn, again: true });
     await expectNothingOf(page);
+  });
+});
+
+describe("a View in the Page of another Project that a Workspace was started from", () => {
+  let mainland: string;
+  let elsewhere: string;
+  let hidden: Jobs;
+  let harbour: Page;
+  let count = 0;
+  beforeAll(async () => {
+    const path = await makeRepo("mainland");
+    folders.push(dirname(path));
+    mainland = (await loom.client.project.add({ path, name: "Mainland" })).id;
+  }, 30_000);
+  beforeEach(async () => {
+    count += 1;
+    elsewhere = await project(`Cape ${count}`);
+    harbour = await writtenPage(loom, { projectId: elsewhere }, "Harbour");
+    hidden = await jobs(elsewhere, "Harbour ledger", harbour);
+  }, 30_000);
+
+  const startedFrom = async (page: Page) => {
+    const workspace = await loom.client.workspace.create({
+      projectId: mainland,
+      text: "hello",
+      source: { kind: "page", pageId: page.id },
+    });
+    return AgentChat.inWorkspace(loom, workspace.id);
+  };
+  const rowsNow = async () => {
+    const window = await DatabaseWindow.open(loom, hidden.database.id);
+    return Object.values(hidden.rows).map((id) => window.holds({ id }));
+  };
+
+  test("gives nothing of a Database that it alone shows, nor one in a Page the Source links to", async () => {
+    const view = viewOf(hidden.database, { shown: [hidden.idOf("Berth")] });
+    const rules = await writtenPage(loom, { projectId: elsewhere }, "Rules", [view]);
+    const spec = await writtenPage(loom, { projectId: elsewhere }, "Spec", [
+      view,
+      lineOf(linkTo(rules.id)),
+    ]);
+    const chat = await startedFrom(spec);
+    for (const page of [spec, rules]) {
+      const text = await readBy(chat, page);
+      expect(text).toContain("this chat sees no such Database");
+      expect(text).not.toMatch(secrets);
+    }
+    for (const id of [hidden.database.id, ...Object.values(hidden.rows)]) {
+      expect(await refused(chat, "read", { page: id })).toContain("This chat sees no Page at");
+    }
+    expect(
+      await refused(chat, "create", {
+        pages: [{ title: "Mine", text: written(`database: ${address(hidden.database)}`) }],
+      }),
+    ).toContain("This chat sees no Page at");
+  });
+
+  test("gives the rows alone that the Source links to, where it links to the Database too", async () => {
+    const spec = await writtenPage(loom, { projectId: elsewhere }, "Spec", [
+      "First",
+      viewOf(hidden.database, { shown: [hidden.idOf("Berth")] }),
+      lineOf(linkTo(hidden.database.id)),
+    ]);
+    const chat = await startedFrom(spec);
+    const none = await readBy(chat, spec);
+    expect(none).toContain("Harbour ledger");
+    expect(none).toContain("shows no rows that this chat sees");
+    expect(none).not.toMatch(/hull|splice|oars|quay/i);
+
+    const window = await open(spec);
+    window.link(hidden.rows["Tar the hull"]!);
+    await vi.waitFor(async () => expect(await readBy(chat, spec)).toContain("| Northquay |"));
+    const one = await readBy(chat, spec);
+    expect(one).toContain("shows 1 row that this chat sees");
+    expect(one).not.toMatch(/splice|oars|southquay/i);
+
+    // The person sees them all, in a View of the chat's own as well.
+    const whole = written(`database: ${address(hidden.database)}`);
+    const { pages: made } = await did(chat, "create", { pages: [{ title: "Mine", text: whole }] });
+    const mine = await readBy(chat, made![0]!);
+    expect(mine).toContain("shows 1 row that this chat sees");
+    expect(mine).not.toMatch(/splice|oars/i);
+  });
+
+  test("lets nothing be changed of a Database that is there to be read alone", async () => {
+    const spec = await writtenPage(loom, { projectId: elsewhere }, "Spec", [
+      viewOf(hidden.database, { shown: [hidden.idOf("Berth")] }),
+      lineOf(linkTo(hidden.database.id), linkTo(hidden.rows["Tar the hull"]!)),
+    ]);
+    const chat = await startedFrom(spec);
+    const whole = written(`database: ${address(hidden.database)}`);
+    const { pages: made } = await did(chat, "create", { pages: [{ title: "Mine", text: whole }] });
+    const mine = made![0]!;
+    const before = [await viewsOn(spec), await rowsNow(), await allPages()];
+    const setup = (await DatabaseWindow.open(loom, hidden.database.id)).setup;
+    // It knows the row from the Views, and the Database from Read.
+    for (const page of [spec, mine, hidden.database]) await readBy(chat, page);
+    const row = hidden.rows["Tar the hull"]!;
+    const database = hidden.database.id;
+    const ways: [LoomToolName, Record<string, unknown>][] = [
+      ["edit", { edits: [{ page: row, values: { Berth: "Southquay" } }] }],
+      ["edit", { edits: [{ page: row, title: "Taken" }] }],
+      ["create", { pages: [{ title: "Taken", in: database }] }],
+      ["move", { moves: [{ page: mine.id, in: database }] }],
+      ["delete", { pages: [row] }],
+      ["change_database", { database, add: [{ name: "Taken", type: "text" }] }],
+      ["change_database", { database, views: [{ name: "Taken", layout: "board" }] }],
+      [
+        "edit",
+        {
+          edits: [
+            { page: spec.id, passages: [{ old: 'layout: "table"', new: 'layout: "board"' }] },
+          ],
+        },
+      ],
+      ["edit", { edits: [{ page: spec.id, passages: [{ new: whole }] }] }],
+    ];
+    for (const [tool, input] of ways) {
+      expect(await refused(chat, tool, input)).toContain("can only read");
+    }
+    // A View in a Page of its own it sets up, and the Database's stay as they are.
+    await did(chat, "edit", {
+      edits: [{ page: mine.id, passages: [{ old: 'layout: "table"', new: 'layout: "board"' }] }],
+    });
+    expect((await viewsOn(mine))[0]).toMatchObject({ layout: "board", by: hidden.idOf("Phase") });
+    expect([await viewsOn(spec), await rowsNow()]).toEqual(before.slice(0, 2));
+    expect((await DatabaseWindow.open(loom, database)).setup).toEqual(setup);
+    const known = (before[2] as Page[]).filter(({ id }) => id !== mine.id);
+    expect((await allPages()).filter(({ id }) => id !== mine.id)).toEqual(known);
   });
 });

@@ -75,7 +75,9 @@ export function usePropertyPanel({
   /** What was just made, until it shows, and what its panel stood at. */
   const [made, setMade] = useState<{ id: string; type: PropertyType; at: HTMLElement }>();
   const properties = propertiesOf(database.setup);
-  const isThere = properties.some(({ id }) => id === made?.id);
+  // A View in a Page's text learns of it a moment after its Database.
+  const isShown = !view || !change || view.shown.some((id) => id === made?.id);
+  const isThere = isShown && properties.some(({ id }) => id === made?.id);
   // What was just made may stand past the edge of a wide table.
   useLayoutEffect(() => {
     if (!made || !isThere) return;

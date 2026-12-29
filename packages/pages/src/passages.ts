@@ -10,7 +10,7 @@ import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
 import { linkTargetOf } from "./links.ts";
 import { blocksMarkdown as markdownOf, docOf, readMarkdown, type ViewWords } from "./markdown.ts";
-import { stepsBetween } from "./steps-between.ts";
+import { stepAtEnd, stepsBetween } from "./steps-between.ts";
 
 /**
  * A link of Loom's own is that link by its address alone: the name of what it leads to
@@ -74,11 +74,16 @@ export function withAtEnd(doc: Node, added: readonly Node[]): Node {
   return docOf([...(endsEmpty ? blocks.slice(0, -1) : blocks), ...added]);
 }
 
-/** The same with what an agent says as Markdown. */
+/**
+ * Adds what an agent says as Markdown at the end. An empty last line stays below it, as
+ * someone may be typing there; only a text that is no more than that line is replaced.
+ */
 export function addAtEnd(doc: Node, text: string, views?: ViewWords): ReplacedPassage {
   const added = readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""), views);
-  const after = withAtEnd(doc, added);
-  return { steps: stepsBetween(doc, after), after, shown: changedPart([], added) };
+  const steps =
+    doc.childCount === 1 ? stepsBetween(doc, withAtEnd(doc, added)) : [stepAtEnd(doc, added)];
+  const after = steps.reduce((now, step) => step.apply(now).doc!, doc);
+  return { steps, after, shown: changedPart([], added) };
 }
 
 /** Some of a text's blocks: from the first up to, but without, the second. */

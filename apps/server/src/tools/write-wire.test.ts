@@ -159,6 +159,26 @@ test("Edit changes the words it names, and the person's typing in the same parag
   await says(window, other.text);
 });
 
+test("what Claude adds at the end stays apart from what the person types in the last line meanwhile", async () => {
+  const projectId = await project("Larder");
+  const page = await writtenPage(loom, { projectId }, "To buy", ["Flour", ""]);
+  const chat = await AgentChat.start(loom, projectId);
+  await did(chat, "read", { page: page.id });
+  const window = await open(page.id);
+  window.putCaret(window.state.doc.content.size - 1);
+  // It hears of the change before its own words are sent.
+  window.line = "cut";
+  window.type("Milk");
+  const add = (words: string) =>
+    did(chat, "edit", { edits: [{ page: page.id, passages: [{ new: words }] }] });
+  await add("Sugar");
+  await add("Yeast");
+  window.line = "good";
+  window.sync.typed();
+  await serverSays(page.id, "Flour\nSugar\nYeast\nMilk");
+  await says(window, "Flour\nSugar\nYeast\nMilk");
+});
+
 test("Edit is refused when the passage was changed since the Session read it, and only then", async () => {
   const projectId = await project("Attic");
   const page = await writtenPage(loom, { projectId }, "Boxes", [

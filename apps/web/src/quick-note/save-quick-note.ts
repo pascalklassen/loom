@@ -18,6 +18,18 @@ import { hasSomething, takeKept, useQuickNote, writtenNow } from "./quick-note-s
 /** Writes one, once however often it is sent. Throws when that failed. */
 export type WriteQuickNote = (note: QuickNote) => Promise<QuickNoteAnswer>;
 
+/**
+ * A server can hang with its connection open: then the words are the person's again.
+ * They may be written already, and go as the same note once more as long as they stay.
+ */
+const answerMs = 15_000;
+
+function inTime(answer: Promise<QuickNoteAnswer>): Promise<QuickNoteAnswer> {
+  const late = Promise.withResolvers<never>();
+  const timer = setTimeout(() => late.reject(new Error("Loom doesn't answer")), answerMs);
+  return Promise.race([answer, late.promise]).finally(() => clearTimeout(timer));
+}
+
 /** Saves what is written, as a Task in `database` or else as a note. */
 export async function saveQuickNote(
   server: AttachmentServer,
@@ -37,7 +49,7 @@ export async function saveQuickNote(
   const note = asNote({ ...written, task });
   useQuickNote.setState({ tried: note, saving: true, outcome: null });
   try {
-    const answer = await write(note);
+    const answer = await inTime(write(note));
     const title = database && pageTitle(database);
     if (answer.outcome === "asks") {
       const { asks } = answer;

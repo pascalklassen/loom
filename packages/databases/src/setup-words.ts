@@ -11,7 +11,7 @@ export type SetupTold = SetupEdit extends infer Edit
   : never;
 
 export interface SetupNames {
-  /** What the Property is called that it is about, or whose value it is about; a board's columns, too. */
+  /** What the Property is called that it is about, or whose value it is about; a board's columns and the due date, too. */
   property?: string | undefined;
   /** What the View is called that it is about. */
   view?: string | undefined;
@@ -28,6 +28,11 @@ export function setupInWords(
 ): string {
   switch (edit.of) {
     case "database":
+      if (edit.field === "dueDate") {
+        return edit.to === null
+          ? `${property} is no longer the due date`
+          : `Made ${property} the due date`;
+      }
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
     case "view":
       switch (edit.field) {

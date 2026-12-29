@@ -80,9 +80,19 @@ const viewFrom = ({ id, position, name, setup }: ViewRow): View => ({
 
 // -- reading
 
+/** What of a Database's setup is JSON: all but its Properties and Views, which have tables. */
+type OwnSetup = Omit<DatabaseSetup, "properties" | "views">;
+const ownOf = ({ properties: _p, views: _v, ...own }: DatabaseSetup) =>
+  JSON.stringify(own satisfies OwnSetup);
+
 /** How a Database is set up; null for any other Page. */
 export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
-  if (!db.get("SELECT 1 FROM databases WHERE page_id = ?", databaseId)) return null;
+  const own = db.get<{ setup: string }>(
+    "SELECT setup FROM databases WHERE page_id = ?",
+    databaseId,
+  );
+  if (!own) return null;
+  const { dueDate, ...others } = JSON.parse(own.setup) as OwnSetup;
   const properties = db
     .all<PropertyRow>(
       "SELECT * FROM properties WHERE database_id = ? AND taken_back = 0 ORDER BY position, id",
@@ -101,8 +111,21 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
       sorts: view.sorts.filter(({ property }) => there.has(property)),
       by: view.by !== null && there.has(view.by) ? view.by : null,
     }));
-  return { properties, views };
+  return {
+    ...others,
+    ...(dueDate !== undefined && there.has(dueDate) ? { dueDate } : {}),
+    properties,
+    views,
+  };
 }
+
+/** The Status of each Database that has one. */
+export const statusesOf = (db: Reader): { databaseId: string; status: Property }[] =>
+  db
+    .all<PropertyRow>(
+      "SELECT * FROM properties WHERE type = 'status' AND taken_back = 0 ORDER BY database_id",
+    )
+    .map((row) => ({ databaseId: row.database_id, status: propertyFrom(row) }));
 
 /** A Property, and the Database it is one of; also one that was taken back. */
 export function propertyOf(
@@ -263,6 +286,19 @@ export type SetupChange = SetupEdit extends infer Edit
  */
 export function changeSetup(tx: WriteTransaction, pageId: string, change: SetupChange): SetupEdit {
   const setup = setupOf(tx, pageId);
+  if (change.of === "database" && change.field === "dueDate") {
+    if (!setup) throw notADatabase();
+    if (change.to !== null) {
+      const date = setup.properties.find(({ id, deleted }) => id === change.to && !deleted);
+      if (!date) throw noSuchProperty();
+      if (date.type !== "date") {
+        throw new PageError("invalid", "Only a Date can be the due date.");
+      }
+    }
+    const next = { ...setup, dueDate: change.to ?? undefined };
+    tx.run("UPDATE databases SET setup = ? WHERE page_id = ?", ownOf(next), pageId);
+    return { ...change, before: setup.dueDate ?? null };
+  }
   if (change.of === "database") {
     if (change.to === null) {
       if (!setup) throw notADatabase();
@@ -448,7 +484,7 @@ function changeOption(
 
 /** Makes a Page a Database that is set up like this. */
 export function putSetup(tx: WriteTransaction, pageId: string, setup: DatabaseSetup): void {
-  tx.run("INSERT INTO databases (page_id, setup) VALUES (?, '{}')", pageId);
+  tx.run("INSERT INTO databases (page_id, setup) VALUES (?, ?)", pageId, ownOf(setup));
   for (const property of setup.properties) putProperty(tx, pageId, property);
   for (const view of setup.views) putView(tx, pageId, view);
 }

@@ -48,6 +48,15 @@ export {
 } from "./options.ts";
 export { setupInWords, type SetupNames, type SetupTold } from "./setup-words.ts";
 export {
+  dueDateOf,
+  taskGroupNames,
+  taskGroupOf,
+  taskGroups,
+  tasksInOrder,
+  withTasksChanged,
+  type TaskGroup,
+} from "./tasks.ts";
+export {
   fittingValue,
   listIn,
   readValue,

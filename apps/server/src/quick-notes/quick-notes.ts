@@ -167,7 +167,8 @@ export class QuickNotes {
       {
         ...insideOf(database),
         title,
-        ...(blocks.length > 0 ? { doc: docOf(blocks), addsToTemplate: true } : {}),
+        addsToTemplate: true,
+        ...(blocks.length > 0 ? { doc: docOf(blocks) } : {}),
         ...(due !== null ? { values: { [dueDate!.id]: due } } : {}),
       },
       by,

@@ -275,7 +275,10 @@ export type NewPage = PagePlace & {
    * Database starts from, null none.
    */
   from?: string | null | undefined;
-  /** Whether what `doc` says goes after the text of that Template, not in its place. */
+  /**
+   * Whether it is written on, now or later: what `doc` says goes after the text of that
+   * Template, not in its place, and one for every new row that is a Database is passed over.
+   */
   addsToTemplate?: boolean | undefined;
   /** Of a copy: its id, what the Page held that it is one of, and where it stands, unless on top. */
   id?: string | undefined;
@@ -515,7 +518,8 @@ export class Pages {
   }
 
   /** The Template a new Page starts from, if it does from any. */
-  #templateFor({ from, parentId, template, setup, doc }: NewPage): Page | undefined {
+  #templateFor(page: NewPage): Page | undefined {
+    const { from, parentId, template, setup, doc, addsToTemplate = false } = page;
     if (from === null) return undefined;
     if (from !== undefined) {
       if (setup) throw new PageError("invalid", "What a Template is, is its own to say.");
@@ -524,8 +528,9 @@ export class Pages {
     const around = parentId === null || template || setup ? null : setupOf(this.#db, parentId);
     if (around?.everyTemplate === undefined) return undefined;
     const every = everyTemplateOf(this.#there(around.everyTemplate), parentId!, around);
-    // A Database has no text, so such a one is no start for a row that brings some.
-    return every?.database && doc && !isEmpty(doc) ? undefined : every;
+    // A Database has no text, so such a one is no start for a row that has some.
+    const isWritten = addsToTemplate || (doc !== undefined && !isEmpty(doc));
+    return every?.database && isWritten ? undefined : every;
   }
 
   #template(pageId: string): Page {

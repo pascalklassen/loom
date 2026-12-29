@@ -607,6 +607,10 @@ to 72rem wide, so that a table has room; a row's own page is as any Page's.
   "Yes" or "No". A press opens its line with that row. Where it can't be worked out,
   Excel's code stands in secondary text, `#DIV/0!`, with the sentence in its tooltip and,
   after a press, under the line. A list on a narrow screen leaves it out.
+- A Formula that reads another Database shows "…" in secondary text until that has
+  come, and never a number that would be wrong. The rows are there meanwhile, and are
+  sorted by it once it is; a filter that asks for it says "Working out which rows fit
+  this filter…".
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

@@ -144,13 +144,13 @@ export const AMissingLimit = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await value(canvas, "Hours of Dark reading"));
     await userEvent.clear(field());
+    // Counting them needs none.
+    await userEvent.type(field(), "COUNTA([[Read first])");
+    await says("“Dark reading” gives 0");
+    await userEvent.clear(field());
     await userEvent.type(field(), "SUM([[Read first].[[Hours])");
     await says(/Read first.*limit/i);
     await expect(body().getByRole("button", { name: "Save" })).toBeDisabled();
-    // Counting them needs none.
-    await userEvent.clear(field());
-    await userEvent.type(field(), "COUNTA([[Read first])");
-    await says("“Dark reading” gives 0");
   },
 });
 

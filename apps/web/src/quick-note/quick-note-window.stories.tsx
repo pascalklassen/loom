@@ -9,6 +9,7 @@ import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
 import { seedDailyNotes } from "../daily-notes/daily-notes-samples.ts";
 import { host } from "../host.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { seedTaskDatabases, writeQuickNote } from "./quick-note-samples.ts";
 import { useQuickNote } from "./quick-note-store.ts";
@@ -150,6 +151,20 @@ export const TheFirstQuestion = meta.story({
       await canvas.findByRole("region", { name: "Which Project keeps your daily notes?" }),
     ).toBeVisible();
     await expect(close).not.toHaveBeenCalled();
+  },
+});
+
+export const TheFirstQuestionWithoutAProject = meta.story({
+  beforeEach: seeded((queryClient) => {
+    queryClient.setQueryData(dailyNotesQuery.queryKey, { databaseId: null, todaysId: null });
+    queryClient.setQueryData(projectsQuery.queryKey, []);
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), note);
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(
+      await canvas.findByRole("textbox", { name: "What is your first Project called?" }),
+    ).toBeVisible();
   },
 });
 

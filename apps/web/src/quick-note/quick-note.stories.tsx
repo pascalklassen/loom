@@ -1,4 +1,4 @@
-import type { QuickNote as Note, QuickNoteAnswer } from "@loom/contract";
+import type { ProjectAddInput, QuickNote as Note, QuickNoteAnswer } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within, type userEvent as user } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
@@ -6,7 +6,7 @@ import { pasteInto } from "../../.storybook/message-box.ts";
 import { titleOf, type Loaded } from "../../.storybook/page-story.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
-import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { garden as gardenProject, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import {
   gardenPhoto,
   sent,
@@ -19,6 +19,8 @@ import {
   seedNotesInTheTrash,
 } from "../daily-notes/daily-notes-samples.ts";
 import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
+import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { garden, moving, seedTaskDatabases, writeQuickNote } from "./quick-note-samples.ts";
 import { openQuickNote, useQuickNote } from "./quick-note-store.ts";
@@ -236,6 +238,82 @@ export const AnsweringIt = meta.story({
     const [asked, saved] = sentNotes();
     await expect(saved).toEqual(asked);
     await expect(at.queryByRole("region")).toBeNull();
+  },
+});
+
+/** Without a Project the question makes the first one, which then keeps them. */
+const withoutAProject = [
+  ...firstTime,
+  seeded((queryClient: QueryClient) => {
+    queryClient.setQueryData(projectsQuery.queryKey, []);
+    queryClient.setMutationDefaults(orpc.project.add.mutationKey(), {
+      mutationFn: async (input: ProjectAddInput) => ({
+        ...gardenProject,
+        id: "moving",
+        name: input.name!,
+      }),
+    });
+  }),
+];
+export const TheFirstQuestionWithoutAProject = meta.story({
+  beforeEach: withoutAProject,
+  play: async ({ userEvent }) => {
+    const at = await box();
+    await userEvent.click(await at.findByRole("button", { name: "Save" }));
+    const question = await at.findByRole("region", {
+      name: "Which Project keeps your daily notes?",
+    });
+    const name = within(question).getByRole("textbox", {
+      name: "What is your first Project called?",
+    });
+    await expect(name).toBeVisible();
+    await expect(within(question).getByRole("button", { name: "Create Project" })).toBeDisabled();
+  },
+});
+export const TheFirstQuestionWithoutAProjectOnAPhone = meta.story({
+  ...TheFirstQuestionWithoutAProject.input,
+  globals: phone,
+});
+export const MakingTheFirstProject = meta.story({
+  beforeEach: withoutAProject,
+  play: async (story) => {
+    await TheFirstQuestionWithoutAProject.input.play!(story);
+    const at = await box();
+    await story.userEvent.type(
+      at.getByRole("textbox", { name: "What is your first Project called?" }),
+      "Moving{Enter}",
+    );
+    await expect(await at.findByRole("status")).toHaveTextContent("Saved to today");
+    const [database] = clientOf(story.loaded)
+      .getQueryData(pagesQuery.queryKey)!
+      .filter(({ title }) => title === notesDatabase.title);
+    await expect(sentNotes()).toHaveLength(2);
+    await expect(
+      clientOf(story.loaded)
+        .getQueryData(projectsQuery.queryKey)!
+        .map(({ name }) => name),
+    ).toEqual(["Moving"]);
+    await expect(database).toBeDefined();
+  },
+});
+export const TheFirstProjectNotMade = meta.story({
+  beforeEach: [
+    ...withoutAProject,
+    seeded((queryClient) =>
+      queryClient.setMutationDefaults(orpc.project.add.mutationKey(), {
+        mutationFn: () => Promise.reject(new TypeError("Failed to fetch")),
+      }),
+    ),
+  ],
+  play: async (story) => {
+    await TheFirstQuestionWithoutAProject.input.play!(story);
+    const at = await box();
+    const name = at.getByRole("textbox", { name: "What is your first Project called?" });
+    await story.userEvent.type(name, "Moving{Enter}");
+    await expect(await at.findByRole("alert")).toHaveTextContent(
+      "Couldn't create the Project. Loom can't be reached.",
+    );
+    await expect(name).toHaveValue("Moving");
   },
 });
 

@@ -447,6 +447,7 @@ day's note, or become a Task.
   "Saved to Tasks", with Open, until the next words.
 - What isn't saved stays in it, also when it is closed or Loom is, and why is said under
   the box. What has to be settled first is asked there too, and settling it saves the note.
+  Without a Project the question asks what the first one is called, and that one keeps them.
 - In the desktop app a shortcut opens it from any program, `Ctrl+Alt+N` at first, in a small
   window of its own (`QuickNoteWindow`, `docs/quick-note-window.md`): the dialog's surface,
   title and Close, with a field that fills it. Saving closes that one, and so does Esc, also

@@ -10,7 +10,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { columnsFrom, rowsOf, shownIn } from "@loom/databases";
+import { readIn, rowsOf } from "@loom/databases";
 import { viewsIn, type ViewAttrs } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { inParts, partLength } from "../text-parts.ts";
@@ -129,11 +129,8 @@ export function rowsOfViews(
   });
 }
 
-/** The setup with the Properties alone that a View shows, in its order. */
+/** The setup with the Properties alone that a View's rows are read by. */
 function asShown(setup: DatabaseSetup, view: ViewAttrs): DatabaseSetup {
-  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
-  const shown = shownIn(setup, view);
-  // A card stands in the column of its value.
-  const all = by && !shown.includes(by) ? [by, ...shown] : shown;
-  return { ...setup, properties: all.map((property, position) => ({ ...property, position })) };
+  const properties = readIn(setup, view).map((property, position) => ({ ...property, position }));
+  return { ...setup, properties };
 }

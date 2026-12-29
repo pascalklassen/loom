@@ -20,7 +20,7 @@ import {
   type ViewSettings,
   type LinesSaid,
 } from "@loom/contract";
-import { conditionsOf, propertiesOf, rowsOf, shownIn, viewsOf } from "@loom/databases";
+import { conditionsOf, propertiesOf, readIn, rowsOf, viewsOf } from "@loom/databases";
 import {
   attachmentOf,
   fileLinksIn,
@@ -227,7 +227,7 @@ function viewWritten(
     const isFiltered = rows.length > 0 && conditionsOf(setup, view).length > 0;
     return lineOf(isFiltered ? "No row fits this filter." : "No rows.");
   }
-  const shown = shownIn(setup, view);
+  const shown = readIn(setup, view);
   return tableOf(
     ["Title", ...shown.map(({ name }) => name)],
     fitting.map(({ id }) => [

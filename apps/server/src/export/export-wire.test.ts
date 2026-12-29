@@ -523,6 +523,28 @@ This View's Database was deleted.
   expect(whole.text("Spring.md")).toContain("| [Dig](Jobs/Dig.md) | 3 |");
 });
 
+test("a board says of each card which column it stands in, shown on it or not", async () => {
+  const projectId = await newProject("Autumn");
+  const jobs = await newDatabase(projectId, "Chores");
+  const ids = await withProperties(jobs, { Hours: "number", State: "status" });
+  const [hours, state] = [ids["Hours"]!, ids["State"]!];
+  await newRow(jobs, "Prune", { [hours]: 2 });
+  const board = { layout: "board" as const, by: state };
+  const page = await writtenPage(loom, { projectId }, "Autumn", [
+    view(jobs.id, { ...board, shown: [hours] }),
+    view(jobs.id, { ...board, shown: [hours, state] }),
+    // Without columns it is a table, which shows what it shows.
+    view(jobs.id, { by: state, shown: [hours] }),
+  ]);
+  const { text } = await read({ kind: "page", id: page.id });
+  const tables = text("Autumn.md").split("Chores\n\n").slice(1);
+  expect(tables.map((table) => table.trim().split("\n"))).toEqual([
+    ["| Title | State | Hours |", "| --- | --- | --- |", "| Prune | To do | 2 |"],
+    ["| Title | Hours | State |", "| --- | --- | --- |", "| Prune | 2 | To do |"],
+    ["| Title | Hours |", "| --- | --- |", "| Prune | 2 |"],
+  ]);
+});
+
 test("no cell of a CSV is a formula, and a Database without rows says so", async () => {
   const projectId = await newProject("Formulas");
   const sums = await newDatabase(projectId, "Sums");

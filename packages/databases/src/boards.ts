@@ -12,7 +12,7 @@ import {
   type View,
 } from "@loom/contract";
 import { optionOf, optionsOf, settled } from "./options.ts";
-import { propertiesOf } from "./properties.ts";
+import { propertiesOf, shownIn } from "./properties.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
 
@@ -39,6 +39,17 @@ export function columnsFrom(
 ): { by: Property } | { by: null; lost: Property | null } {
   const named = properties.find(({ id }) => id === by) ?? null;
   return named && !named.deleted && makesColumns(named) ? { by: named } : { by: null, lost: named };
+}
+
+/**
+ * What a View's rows are read by where they are a table: the Properties it shows, in its
+ * order, and first the one a board's columns come from, as a card stands in the column of
+ * its value whether it shows that or not.
+ */
+export function readIn(setup: Properties, view: Pick<View, "layout" | "by" | "shown">): Property[] {
+  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
+  const shown = shownIn(setup, view);
+  return by && !shown.some(({ id }) => id === by.id) ? [by, ...shown] : shown;
 }
 
 export interface BoardColumn<Row> {

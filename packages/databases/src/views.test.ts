@@ -20,6 +20,7 @@ import {
   skippedBecause,
   testsInPage,
   valuesOfNew,
+  valuesOverTemplate,
   viewNameTrouble,
   viewPlaced,
   viewsOf,
@@ -271,6 +272,45 @@ describe("a new row gets what one exact value is named for", () => {
     expect(valuesOfNew(setup, { filters: filters.slice(0, 1), match: "any" }, today)).toEqual({
       size: "Large",
     });
+  });
+});
+
+describe("where a View asks for something else than a Template holds, the View wins", () => {
+  const held: RowValues = {
+    status: "Done",
+    size: "Small",
+    needs: ["Rope"],
+    due: "2026-12-24",
+    plans: ["tour"],
+  };
+  test.each<[string, ViewCondition[], Record<string, StoredValue | null>]>([
+    ["nothing where it asks for nothing", [], {}],
+    ["its value", [{ property: "size", test: "is", value: "Large" }], { size: "Large" }],
+    ["its Tag beside the Template's", [{ property: "needs", test: "is", value: "Gloves" }], {
+      needs: ["Rope", "Gloves"],
+    }],
+    ["this Page beside the Template's", [{ property: "plans", test: "this-page" }], {
+      plans: ["tour", "here"],
+    }],
+    ["empty for what it excludes", [{ property: "status", test: "not", value: "done" }], {
+      status: null,
+    }],
+    ["empty for what it wants empty", [{ property: "due", test: "empty" }], { due: null }],
+    // Emptied it would fit no better.
+    ["the Template's where empty won't do either", [{ property: "due", test: "next-7-days" }], {}],
+    ["the Template's where that fits", [{ property: "size", test: "filled" }], {}],
+  ])("%s", (_, filters, values) => {
+    const view = { filters, match: "all" as const };
+    const page = { id: "here", parentId: null };
+    expect(valuesOverTemplate(setup, view, today, held, page)).toEqual(values);
+  });
+
+  test("not where any of several will do", () => {
+    const filters: ViewCondition[] = [
+      { property: "size", test: "is", value: "Large" },
+      { property: "due", test: "empty" },
+    ];
+    expect(valuesOverTemplate(setup, { filters, match: "any" }, today, held)).toEqual({});
   });
 });
 

@@ -126,7 +126,26 @@ export const ViewsByTheKeyboard = meta.story({
   },
 });
 
-/** A line shows where a dragged View goes. The one that shows goes on showing, also when it was the first. */
+const atRest = inViews();
+const whileHeld = {
+  ...atRest,
+  parameters: {
+    ...atRest.parameters,
+    // What is dragged is faded for as long as it is held.
+    a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
+  },
+};
+/** A line shows where a View goes while it is dragged. */
+export const ViewHeldOverAnother = meta.story({
+  ...whileHeld,
+  play: async ({ canvas }) => {
+    const first = (await pill(canvas, "All jobs")).parentElement!;
+    await dragging(await pill(canvas, "Small ones"), first, { x: 3 }).over();
+    await waitFor(() => expect(first.querySelector(".bg-strong")).toBeInTheDocument());
+  },
+});
+
+/** The one that shows goes on showing, also when it was the first. */
 export const ViewDragged = meta.story({
   ...inViews(),
   play: async ({ canvas, loaded }) => {
@@ -216,7 +235,7 @@ export const MenuOfAView = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await more(canvas, "All jobs"));
     await waitFor(async () => expect(await item("Properties")).toBeVisible());
-    for (const name of ["Rename", "Move right", "Delete this View"]) {
+    for (const name of ["Rename", /^Move right/, "Delete this View"]) {
       await expect(await item(name)).toBeVisible();
     }
     await expect(await item(/^Move left/)).toHaveTextContent("It is the first one.");
@@ -293,6 +312,7 @@ export const FilterChanged = meta.story({
     await userEvent.click(await item("any"));
     await waitFor(() => expect(titles()).toHaveLength(4));
     await userEvent.click(panel.getByRole("button", { name: "Remove the condition on Due" }));
+    await expect(panel.getByRole("button", { name: "Remove the condition on Size" })).toHaveFocus();
     await waitFor(() => expect(titles()).toEqual(["Mend the fence", "Lay the new path"]));
     await waitFor(() => expect(viewNow(loaded, "All jobs").filters).toHaveLength(1));
   },
@@ -336,6 +356,36 @@ export const ConditionOnADeletedProperty = meta.story({
     ).toBeVisible();
     // It stays in the View, and counts again once its Property is back.
     await expect(viewNow(loaded, "Small and dry").filters).toHaveLength(2);
+  },
+});
+
+/** So is one on a value that was deleted, or that its Property's type can't be asked any more. */
+export const ConditionsOnWhatChanged = meta.story({
+  ...inViews(
+    [
+      {
+        name: "Small and soon",
+        filters: [isSmall, { property: jobs.hours.id, test: "today" }],
+      },
+    ],
+    {
+      properties: properties.map((property) =>
+        property.id === picked.size.id
+          ? {
+              ...property,
+              options: property.options!.map((each) => ({ ...each, deleted: each.id === small })),
+            }
+          : property,
+      ),
+    },
+  ),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    await expect(
+      panel.getByText("asks for “Small”, which was deleted, so it is skipped"),
+    ).toBeVisible();
+    await expect(panel.getByText("is of another type now, so this is skipped")).toBeVisible();
   },
 });
 
@@ -436,13 +486,17 @@ export const MenuOfAColumn = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     await table(canvas);
     await userEvent.click(await nameIn(canvas, "Due"));
-    for (const name of ["Edit", "Sort", "Width", "Hide in this View"]) {
+    for (const name of ["Edit", "Latest first", "Width", "Hide in this View"]) {
       await waitFor(async () => expect(await item(name)).toBeVisible());
     }
-    (await item("Sort")).focus();
-    await userEvent.keyboard("{ArrowRight}");
-    await waitFor(async () => expect(await item("Latest first")).toBeVisible());
-    await expect(viewNow(loaded, "All jobs").sorts).toEqual([]);
+    await userEvent.click(await item("Latest first"));
+    await waitFor(() =>
+      expect(viewNow(loaded, "All jobs").sorts).toEqual([{ property: jobs.due.id, down: true }]),
+    );
+    await userEvent.click(await nameIn(canvas, "Due"));
+    await waitFor(async () =>
+      expect(within(await item(/^Latest first/)).getByLabelText("Now")).toBeVisible(),
+    );
   },
 });
 
@@ -508,7 +562,18 @@ export const WidthsOfItsOwn = meta.story({
   },
 });
 
-/** The line shows where the dragged row goes, in the one order every View without a sorting has. */
+/** The line shows where a row goes while it is dragged. */
+export const RowHeldOverAnother = meta.story({
+  ...whileHeld,
+  play: async ({ canvas }) => {
+    await table(canvas);
+    const row = (name: string) => canvas.getByRole("rowheader", { name }).closest("tr")!;
+    await dragging(row("Turn the compost"), row("Mend the fence"), { y: 3 }).over();
+    await waitFor(() => expect(row("Mend the fence")).toHaveAttribute("data-line", "start"));
+  },
+});
+
+/** Dropped, it stands there in the one order every View without a sorting has. */
 export const RowDragged = meta.story({
   ...inViews(),
   play: async ({ canvas }) => {

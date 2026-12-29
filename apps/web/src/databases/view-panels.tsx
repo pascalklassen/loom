@@ -21,6 +21,7 @@ import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { ArrowUpDown, ListFilter, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { OpenDatabase } from "./database-query.ts";
 import { AddFrom, Picker } from "./picker.tsx";
 import { TypeSign } from "./property-types.tsx";
@@ -230,7 +231,8 @@ function Line({
   return (
     <li className="flex items-start gap-1.5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        <span className="flex min-h-7 max-w-full min-w-16 items-center px-1 font-medium text-strong touch:min-h-11">
+        {/* On a phone what is asked of it stands together under the name. */}
+        <span className="flex min-h-7 max-w-full min-w-16 items-center px-1 font-medium text-strong max-md:-mb-1.5 max-md:basis-full touch:min-h-11">
           <span className="truncate">{name}</span>
         </span>
         {children}
@@ -240,11 +242,26 @@ function Line({
   );
 }
 
-const Drop = ({ label, drop }: { label: string; drop: () => void }) => (
-  <Button variant="ghost" size="icon-sm" aria-label={label} onClick={drop}>
-    <X />
-  </Button>
-);
+/** The focus goes on to the X of the line after it, or to what adds another. */
+function Drop({ label, drop }: { label: string; drop: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      data-drop=""
+      onClick={({ currentTarget }) => {
+        const panel = currentTarget.closest("[data-slot=panel]")!;
+        const all = () => [...panel.querySelectorAll<HTMLElement>("[data-drop]")];
+        const at = all().indexOf(currentTarget);
+        flushSync(drop);
+        (all()[at] ?? panel.querySelector<HTMLElement>("[data-add]"))?.focus();
+      }}
+    >
+      <X />
+    </Button>
+  );
+}
 
 /** A condition or a sorting that counts for nothing now, and why. */
 function Skipped({

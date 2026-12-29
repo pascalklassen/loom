@@ -288,10 +288,11 @@ message box, in `text-chat` (15 px at 1.6).
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
   to its diff, its command and output, or its plan; a link in it stays one.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
-  "Read Landing". A search says how many there are, "nothing found" included, and
-  folds open to its words in full and to the Pages Claude was given. One that changes Pages ("Made", "Edited", "Moved",
-  "Deleted") folds open to what it changed; of several it says "5 Pages", with a
-  row for each behind it.
+  "Read Landing", and a picture or a file in it first: "Looked at gauge.jpg in
+  Landing". A search says how many there are, "nothing found" included, and
+  folds open to its words in full and to the Pages Claude was given. One that
+  changes Pages ("Made", "Edited", "Moved", "Deleted") folds open to what it
+  changed; of several it says "5 Pages", with a row for each behind it.
 - A link in a message is underlined. One to a Page (`PageLink`) has the Page's
   icon before it and opens it in Loom.
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
@@ -348,14 +349,16 @@ headings and no filters.
 - A line has an icon, the name, and at its end in secondary text the Project,
   then "Closed" for what a closed Workspace holds. A match in the text adds a
   second line with the words around it; what matched is marked (`Marked`).
+  In a PDF of the Page's they begin with its name: "in Contract.pdf: …". A long one is cut before its
+  ending.
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why, below its name where both don't
   fit on one line.
 - What the Trash holds is one quiet last line, "2 more in the Trash", which opens
   the Trash with only those and the way to the rest.
-- A match in the text opens the page there. It is marked with the `found`
-  highlight (`markPassage`), which goes at the first click or key. It takes no
-  hue, as nothing that is only chosen does.
+- A match in the text opens the page there, one in a PDF at the PDF's line. It is
+  marked with the `found` highlight (`markPassage`), which goes at the first
+  click or key. It takes no hue, as nothing that is only chosen does.
 - On a phone it fills the screen, and Cancel stands beside the box.
 
 ## A Page

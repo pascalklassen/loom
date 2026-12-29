@@ -18,6 +18,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { PageWindow } from "../testing/page-window.ts";
+import { picture } from "../testing/send-attachment.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { line, type Block, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
@@ -445,7 +446,8 @@ test("Markdown a Page has no block for keeps its words, and lines that only look
 });
 
 /** Every kind of block and link as Read shows it, each with "words" in it that a change can name. */
-const anAttachment = `/attachments/${"ab".repeat(32)}`;
+const quayId = "ab".repeat(32);
+const anAttachment = `/attachments/${quayId}`;
 const everyKind = `# Large words
 
 Plain words, [linked words](https://example.com/seeds_\\(old\\)?a=1&b=2), more
@@ -515,6 +517,9 @@ const docOf = async (page: Pick<Page, "id">) =>
 test("every kind of block goes through Read and back through Create and Edit as it is", async () => {
   const projectId = await project("Kinds");
   const chat = await AgentChat.start(loom, projectId);
+  // Claude writes only an Attachment it has seen in a Page.
+  const seen = await writtenPage(loom, { projectId }, "Photo", [picture(quayId, "inner.jpg")]);
+  await did(chat, "read", { page: seen.id });
   const make = async (text: string) =>
     (await did(chat, "create", { pages: [{ title: "Kinds", text }] })).pages![0]!;
   /** What Read shows of its text, without its title and its place. */
@@ -588,6 +593,8 @@ test("a link Claude writes leads where a link in a Page may, and any other keeps
 test("a picture or a file Claude writes is one only as a whole line that Read gave, and else its words", async () => {
   const projectId = await project("Prints");
   const chat = await AgentChat.start(loom, projectId);
+  const seen = await writtenPage(loom, { projectId }, "Quay", [picture(quayId, "quay.jpg")]);
+  await did(chat, "read", { page: seen.id });
   const blocksOf = async (text: string) => {
     const [made] = (await did(chat, "create", { pages: [{ title: "Prints", text }] })).pages!;
     return (await open(made!.id)).state.doc.children.map(({ type, attrs, textContent }) =>
@@ -604,14 +611,17 @@ test("a picture or a file Claude writes is one only as a whole line that Read ga
   expect(await blocksOf(`> ${quay}`)).toEqual(["Quayquay.jpg"]);
   for (const words of [
     `See ${quay}`,
-    `![Quay](${anAttachment}/quay.jpg)`,
     `![Quay](${anAttachment}/quay.jpg "4×0, small, 9 bytes")`,
     `![Quay](${anAttachment}/%E0%A4%A.jpg "4×3, small, 9 bytes")`,
-    '![Quay](https://example.com/quay.jpg "4×3, small, 9 bytes")',
     `[Plan](/attachments/12/plan.pdf "9 bytes")`,
   ]) {
     expect(await blocksOf(words)).toEqual([words]);
   }
+  // One from the web is refused, and never fetched, whatever it says of itself.
+  const web = '![Quay](https://example.com/quay.jpg "4×3, small, 9 bytes")';
+  expect(await refused(chat, "create", { pages: [{ title: "Prints", text: web }] })).toContain(
+    "can't come from a web address",
+  );
 });
 
 const cell = (words: string, colspan: number): Block => ({

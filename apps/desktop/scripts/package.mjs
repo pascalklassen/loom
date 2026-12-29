@@ -58,6 +58,7 @@ const cliDist = join(root, "apps", "cli", "dist");
 for (const needed of [
   join(desktop, "out", "main", "index.js"),
   join(serverDist, "main.mjs"),
+  join(serverDist, "pdf-reader.mjs"),
   join(serverDist, windows ? "loom-job.exe" : "loom-job"),
   join(serverDist, "parcel-watcher.node"),
   join(webDist, "index.html"),

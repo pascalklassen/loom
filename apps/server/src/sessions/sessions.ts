@@ -253,6 +253,18 @@ export class Sessions {
     return { ...fromRow(row), ...(editing?.size ? { editing: [...editing] } : {}) };
   }
 
+  /** Whether the person said this in a message of the Session, word for word. */
+  hasSaid(id: string, words: string): boolean {
+    this.#transcripts.flush();
+    const said = this.#db.get(
+      `SELECT 1 FROM transcript_entries
+       WHERE session_id = ? AND type = 'user-message' AND instr(event ->> 'text', ?) > 0`,
+      id,
+      words,
+    );
+    return said !== undefined;
+  }
+
   /** Loom's name for the Session's turn, which what it changes in Pages goes by. */
   turnOf(id: string): string {
     return this.#runtime(id).turn;

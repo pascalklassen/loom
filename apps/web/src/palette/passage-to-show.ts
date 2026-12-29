@@ -4,24 +4,29 @@
 import { searchWords } from "@loom/contract";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
-import { markPassage } from "./found-marks.ts";
+import { markFile, markPassage } from "./found-marks.ts";
 
 interface PassageToShow {
   /** The Page's or the chat's step in the trail. */
   key: string;
   words: readonly string[];
+  /** The Attachment that says them: the passage is the file's own line. */
+  file: string | undefined;
 }
 
 const usePassageToShow = create<{ asked: PassageToShow | null }>()(() => ({ asked: null }));
 
-/** Asks the Page or chat of this step for the passage that `typed` leads to. */
-export function showPassage(key: string, typed: string): void {
-  usePassageToShow.setState({ asked: { key, words: searchWords(typed) } });
+/** Asks the Page or chat of this step for the passage that `typed` leads to, or for its `file` that says it. */
+export function showPassage(key: string, typed: string, file?: string): void {
+  usePassageToShow.setState({ asked: { key, words: searchWords(typed), file } });
 }
+
+const useAskedOf = (key: string) =>
+  usePassageToShow((state) => (state.asked?.key === key ? state.asked : null));
 
 /** The words this Page or chat is asked to show, until it has (`shown`). */
 export function usePassageAsked(key: string): readonly string[] | null {
-  return usePassageToShow((state) => (state.asked?.key === key ? state.asked.words : null));
+  return useAskedOf(key)?.words ?? null;
 }
 
 /** It has been shown, or isn't there any more. */
@@ -31,20 +36,22 @@ export function passageShown(): void {
 
 /** Shows the passage asked for in what `root` finds, once `ready`. */
 export function useShownPassage(key: string, ready: boolean, root: () => Element | null): void {
-  const words = usePassageAsked(key);
+  const asked = useAskedOf(key);
   const unmark = useRef<(() => void) | null>(null);
   useEffect(() => {
-    const element = ready && words ? root() : null;
-    if (!element || !words) return;
+    const element = ready && asked ? root() : null;
+    if (!element || !asked) return;
     unmark.current?.();
     unmark.current = null;
     const mark = () => {
-      if (element.isConnected) unmark.current = markPassage(element, words);
+      if (!element.isConnected) return;
+      const { words, file } = asked;
+      unmark.current = file ? markFile(element, file) : markPassage(element, words);
     };
     mark();
     // A picture's caption or a file's name is drawn a moment after the text around it.
     if (!unmark.current) requestAnimationFrame(mark);
     passageShown();
-  }, [ready, words, root]);
+  }, [ready, asked, root]);
   useEffect(() => () => unmark.current?.(), []);
 }

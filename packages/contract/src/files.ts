@@ -116,6 +116,9 @@ export const fileUploaded = z.object({
 });
 export type FileUploaded = z.infer<typeof fileUploaded>;
 
+/** How a message names a file for the agent to read, as Claude Code reads it: a path with a space is quoted. */
+export const fileMention = (path: string): string => (/\s/.test(path) ? `@"${path}"` : `@${path}`);
+
 export const filesContract = defineContract({
   /** The checkout's files. A Workspace refuses with the lifecycle's reason while it has no Worktree. */
   tree: procedure({ permission: "read", callers: ["person", "agent"] })

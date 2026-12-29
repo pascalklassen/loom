@@ -65,11 +65,27 @@ export function markPassage(root: Element, words: readonly string[]): (() => voi
   if (toPicture || !passage) return toPicture;
   const { start, marks, from } = passage;
   bringIntoSight(range(start + from, start + from + 1));
-  if (!("highlights" in CSS)) return () => {};
+  return marked(marks.map((mark) => range(start + mark.start, start + mark.end)));
+}
 
-  const highlight = new Highlight(
-    ...marks.map((mark) => range(start + mark.start, start + mark.end)),
-  );
+/**
+ * The same for words that a file in the Page says: its line, by its Attachment, comes
+ * into sight, and its name is marked.
+ */
+export function markFile(root: Element, attachmentId: string): (() => void) | null {
+  const line = root.querySelector(`[data-attachment="${CSS.escape(attachmentId)}"]`);
+  const drawnName = line?.querySelector(".file-name");
+  if (!drawnName) return null;
+  const range = document.createRange();
+  range.selectNodeContents(drawnName);
+  bringIntoSight(range);
+  return marked([range]);
+}
+
+/** Marks these until the person clicks or types, or until the answer is called. */
+function marked(ranges: readonly Range[]): () => void {
+  if (!("highlights" in CSS)) return () => {};
+  const highlight = new Highlight(...ranges);
   CSS.highlights.set(name, highlight);
   const clear = () => {
     // Another passage may be marked by now.

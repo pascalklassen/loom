@@ -3,7 +3,11 @@
 // change is decided in one place (sight.ts).
 
 import type { Project, Session, Workspace } from "@loom/contract";
+import type { OffLimits } from "../agents/agent.ts";
 import type { AgentTools } from "../agents/agent-tool.ts";
+import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
+import type { Attachments } from "../attachments/attachments.ts";
+import type { Uploads } from "../files/uploads.ts";
 import type { Pages } from "../pages/pages.ts";
 import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
@@ -16,6 +20,7 @@ import type { KnownPages } from "./known-pages.ts";
 import { moveTool } from "./move.ts";
 import { Places } from "./place.ts";
 import { readTool } from "./read.ts";
+import { messageFiles, SessionFiles } from "./session-files.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
 import { toolSetWords } from "./tool-set-words.ts";
@@ -28,6 +33,17 @@ export interface LoomToolsOptions {
   search: Search;
   trash: Trash;
   known: KnownPages;
+  texts: AttachmentTexts;
+  attachments: Attachments;
+  /** The Pages that hold an Attachment now. */
+  holding: (attachmentId: string) => readonly string[];
+  /** Where an open Workspace's Worktree is; throws when there is none. */
+  worktree: (workspaceId: string) => string;
+  uploads: Uploads;
+  /** Whether the person said this in the Session. */
+  hasSaid: (sessionId: string, words: string) => boolean;
+  /** What no agent may open. */
+  offLimits: () => readonly OffLimits[];
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
   /** A Session's agent wrote on these Pages. */
@@ -48,18 +64,33 @@ const inWorkspace = `
 - Pages have no branch. What you change in the Project's own Pages applies at once and stays, even if this Workspace never lands. Change those only when the work calls for it.`;
 
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
-  const { pages, search, trash } = options;
+  const { pages, search, trash, texts, attachments } = options;
+  const session = () => options.session(sessionId);
+  const known = options.known.of(sessionId);
+  const sight = new Sight({
+    session,
+    pages: () => pages.list(),
+    workspaces: options.workspaces,
+    holding: options.holding,
+  });
   const tools: SessionTools = {
     pages,
     search,
     trash,
-    places: () => new Places(options.projects(), options.workspaces()),
-    sight: new Sight({
-      session: () => options.session(sessionId),
-      pages: () => pages.list(),
-      workspaces: options.workspaces,
+    texts,
+    attachments,
+    files: new SessionFiles({
+      session,
+      worktree: options.worktree,
+      message: messageFiles(options.uploads, (words) => options.hasSaid(sessionId, words)),
+      offLimits: options.offLimits,
+      attachments,
+      sight,
+      known,
     }),
-    known: options.known.of(sessionId),
+    places: () => new Places(options.projects(), options.workspaces()),
+    sight,
+    known,
     by: () => ({
       by: { kind: "session", sessionId },
       client: null,
@@ -67,12 +98,12 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
     }),
     wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
   };
-  const session = options.session(sessionId);
+  const chat = session();
   return {
     instructions:
       instructions +
-      (session?.workspaceId ? inWorkspace : "") +
-      toolSetWords[session?.toolSet ?? "everything"],
+      (chat?.workspaceId ? inWorkspace : "") +
+      toolSetWords[chat?.toolSet ?? "everything"],
     tools: [findTool, readTool, createTool, editTool, moveTool, deleteTool].map((make) =>
       make(tools),
     ),

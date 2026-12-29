@@ -11,7 +11,7 @@ import type {
   PromptFile,
   PromptImage,
 } from "@loom/contract";
-import { imageMediaTypeOf } from "@loom/contract";
+import { fileMention as mention, imageMediaTypeOf } from "@loom/contract";
 
 export type ContextChip =
   /** A file of the checkout. */
@@ -135,11 +135,6 @@ export function chipOfTab(
     default:
       return null;
   }
-}
-
-/** An `@` mention as Claude Code reads it; a path with a space is quoted. */
-function mention(path: string): string {
-  return /\s/.test(path) ? `@"${path}"` : `@${path}`;
 }
 
 function nameOf(path: string): string {

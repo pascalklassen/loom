@@ -2,13 +2,16 @@
 // rule of the person's own has a tool of Loom's ask first.
 
 import {
+  attachmentNameFrom,
+  imageTypeOf,
   loomToolInputs,
   pageIdFrom,
   pageTitle,
   type LoomToolInput,
   type LoomToolName,
 } from "@loom/contract";
-import type { ReactNode } from "react";
+import { linesIn, pictureLinesIn } from "@loom/pages";
+import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
@@ -16,7 +19,12 @@ import { LoomToolSubject } from "./loom-tool-line.tsx";
 /** The question over the card. */
 export function askingAbout(tool: LoomToolName, input: Record<string, unknown>): string {
   if (tool === "find") return "Look through your Pages?";
-  if (tool === "read") return "Read this Page?";
+  if (tool === "read") {
+    const { attachment } = input;
+    if (typeof attachment !== "string") return "Read this Page?";
+    const isPicture = imageTypeOf(attachmentNameFrom(attachment) ?? "") !== null;
+    return isPicture ? "Look at this picture?" : "Read this file?";
+  }
   const [pages] = Object.values(input);
   const many = Array.isArray(pages) && pages.length > 1;
   return `${does[tool]} ${many ? `these ${pages.length} Pages` : "this Page"}?`;
@@ -34,7 +42,7 @@ export function AskedOfPages({
   const asked = tool === "find" || tool === "read" ? null : wanted(tool, input);
   if (!asked) {
     return (
-      <p className="flex items-center gap-2">
+      <p className="flex flex-wrap items-center gap-x-2">
         <LoomToolSubject tool={tool} input={input} />
       </p>
     );
@@ -68,7 +76,7 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
               {icon} {pageTitle({ title })}
               {where !== undefined && <Where word="in" place={where} />}
             </p>
-            {text && <Markdown text={text} />}
+            {text && <Markdown text={text} components={{ img: Placed }} />}
           </>
         )) ?? null
       );
@@ -83,8 +91,8 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
             )}
             {passages.map(({ old, new: words }, at) => (
               <p key={at} className="wrap-anywhere whitespace-pre-wrap">
-                {old && <del className="page-change">{old}</del>}
-                {words && <ins className="page-change">{words}</ins>}
+                {old && <del className="page-change">{withPicturesInWords(old)}</del>}
+                {words && <ins className="page-change">{withPicturesInWords(words)}</ins>}
               </p>
             ))}
           </>
@@ -103,6 +111,26 @@ function wanted(tool: Exclude<LoomToolName, "find" | "read">, input: unknown): R
     case "delete":
       return read("delete")?.pages.map((page) => <Named page={page} />) ?? null;
   }
+}
+
+/** A picture or a file it would add, in words: it isn't Loom's yet, so there is nothing to show. */
+function Placed({ alt, src }: ComponentProps<"img">) {
+  return <span className="text-muted-foreground">{pictureInWords(alt, src)}</span>;
+}
+
+/** What it shows, and the name of the file. A picture without a caption has only that. */
+function pictureInWords(caption = "", source = ""): string {
+  const from = attachmentNameFrom(source) ?? source;
+  return [...new Set([caption, from])].filter(Boolean).join(", ");
+}
+
+/** A passage as Claude wrote it, but for its pictures. */
+function withPicturesInWords(passage: string): string {
+  const lines = linesIn(passage);
+  for (const { at, indent, caption, source } of pictureLinesIn(lines)) {
+    lines[at] = `${indent}${pictureInWords(caption, source)}`;
+  }
+  return lines.join("\n");
 }
 
 function Named({ page, children }: { page: string; children?: ReactNode }) {

@@ -39,7 +39,17 @@ export const loomToolInputs = {
   }),
   read: z.object({
     page: pageAddress("The Page to read"),
-    part: whole.positive().optional().describe("Which part of a long Page. The first by default."),
+    attachment: z
+      .string()
+      .max(2000)
+      .optional()
+      .describe(
+        "A picture or a file in this Page, by its address as it stands in the Page's text: /attachments/<id>/<name>. Gives you that instead of the Page's text.",
+      ),
+    part: whole
+      .positive()
+      .optional()
+      .describe("Which part of a long Page, or of a long file in it. The first by default."),
   }),
   create: z.object({
     pages: z

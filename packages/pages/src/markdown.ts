@@ -7,9 +7,16 @@
 import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { Fragment, type Node, type NodeType } from "@tiptap/pm/model";
-import { wordsOfAttachment } from "./attachment-blocks.ts";
+import {
+  pictureWidths,
+  wordsOfAttachment,
+  type FileAttrs,
+  type PictureAttrs,
+  type PictureWidth,
+} from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
 import { pageSchema } from "./format.ts";
+import { linesIn, pictureLinesIn } from "./picture-lines.ts";
 
 /** Between two blocks; a paragraph without words is nothing between two of these. */
 const between = "\n\n";
@@ -115,6 +122,53 @@ export function pageMarkdown(doc: Node): string {
 export function readMarkdown(text: string): Node[] {
   const { content = [] } = markdown.parse(text.toWellFormed().replaceAll(/\r\n?/g, "\n"));
   return content.flatMap((block) => read(block, false)).flatMap(asBlocks);
+}
+
+/** An Attachment that is about to stand in a Page: with `width` and `height` it is a picture. */
+export type NewAttachment = FileAttrs & Partial<Pick<PictureAttrs, "width" | "height">>;
+
+/** What a picture's line says once it stands in a Page (attachment-blocks.ts): it needs nothing more. */
+const isWhole = (source: string, title: string) =>
+  source.startsWith("/attachments/") && /^\d+×\d+, \w+, \d+ bytes$/.test(title);
+
+/**
+ * An agent's Markdown with each line `![caption](source)` as a Page writes such a
+ * line, once `bring` has the picture, or a file of any other kind, from its source.
+ * The line may say how wide a picture stands: `![caption](source "medium")`.
+ */
+export async function withAttachments(
+  text: string,
+  bring: (source: string) => Promise<NewAttachment>,
+): Promise<string> {
+  const lines = linesIn(text);
+  for (const { at, indent, caption, source, title } of pictureLinesIn(lines)) {
+    if (isWhole(source, title)) continue;
+    const { width, height, ...file } = await bring(source);
+    const shown = pictureWidths.find((each) => each === title.trim()) ?? "full";
+    lines[at] = `${indent}${lineOf(file, { width, height, shown, caption })}`;
+  }
+  return lines.join("\n");
+}
+
+function lineOf(
+  file: FileAttrs,
+  {
+    width,
+    height,
+    shown,
+    caption,
+  }: {
+    width?: number | undefined;
+    height?: number | undefined;
+    shown: PictureWidth;
+    caption: string;
+  },
+): string {
+  const isPicture = width !== undefined && height !== undefined;
+  const block = isPicture
+    ? pageSchema.node("picture", { ...file, width, height, shown, caption })
+    : pageSchema.node("file", file);
+  return blocksMarkdown([block])[0]!;
 }
 
 /** What was parsed as a Page holds it; what doesn't fit where it stands goes on without its frame. */

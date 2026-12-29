@@ -27,7 +27,10 @@ const shows = async (found: Promise<HTMLElement>) => {
 async function pickInRow(nav: Canvas, click: Click, row: string, item: string) {
   nav.getByRole("link", { name: row }).focus();
   await click(nav.getByRole("button", { name: `${row} actions` }));
-  await click(await body().findByRole("menuitem", { name: item }));
+  const menu = within(await body().findByRole("menu"));
+  const offered = menu.getAllByRole("menuitem").map((each) => each.textContent);
+  await expect(offered).toEqual([...new Set(offered)]);
+  await click(menu.getByRole("menuitem", { name: item }));
 }
 
 /** From its row: gone at once with all in it, a line offers Undo, and the focus stays in the tree. */

@@ -319,6 +319,28 @@ export async function addProject(page: Page, path: string): Promise<void> {
   await treeRow(await sidebar(page), basename(path)).waitFor();
 }
 
+/** Makes a Project without a repository, from the sidebar, which it returns. */
+export async function addPlainProject(page: Page, name: string): Promise<Locator> {
+  const dialog = await newProject(page);
+  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill(name);
+  await dialog.getByRole("button", { name: "Create Project" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  const nav = await sidebar(page);
+  await treeRow(nav, name).waitFor();
+  return nav;
+}
+
+/** Makes a Database from New in the sidebar, which opens it, and returns its address. */
+export async function addDatabase(page: Page, name: string): Promise<string> {
+  const nav = await sidebar(page);
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Database" }).click();
+  await expect(page.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await page.keyboard.type(name);
+  await expect(treeRow(nav, name)).toBeVisible();
+  return new URL(page.url()).pathname;
+}
+
 /** Opens a Project's page from the sidebar: its Workspaces and its Chats. */
 export async function selectProject(page: Page, projectName: string): Promise<void> {
   await treeRow(await sidebar(page), projectName).click();

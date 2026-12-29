@@ -5,11 +5,10 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { readZip } from "../apps/server/src/testing/read-zip.ts";
 import {
+  addPlainProject,
   expect,
-  newProject,
   openBrowserTab,
   pickInRow,
-  sidebar,
   test,
   topBar,
   treeRow,
@@ -23,12 +22,7 @@ test("a new Page is written in two windows at once, and is there after a reload"
   window,
 }) => {
   // A Project needs no repository to hold Pages.
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  await expect(dialog).toBeHidden();
-
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   await nav.getByRole("button", { name: "New", exact: true }).click();
   await window.getByRole("menuitem", { name: "Page" }).click();
   await expect(titleOf(window)).toBeFocused();
@@ -63,10 +57,7 @@ test("a new Page is written in two windows at once, and is there after a reload"
 });
 
 test("a Page dragged onto another is inside it, also after a reload", async ({ window }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   for (const title of ["Peas", "Beds", "Beans"]) {
     await pickInRow(window, "Garden", "New Page");
     await expect(titleOf(window)).toBeFocused();
@@ -91,10 +82,7 @@ test("what is typed and added without a connection outlives its tab, and gets in
   app,
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   await pickInRow(window, "Garden", "New Page");
   await expect(titleOf(window)).toBeFocused();
   await window.keyboard.type("Beds\nBeans");
@@ -156,10 +144,7 @@ test("a deleted Page waits in the Trash, comes back as it was, and goes for good
   app,
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   await pickInRow(window, "Garden", "New Page");
   await expect(titleOf(window)).toBeFocused();
   await window.keyboard.type("Beds\nBeans by the fence");
@@ -196,10 +181,7 @@ test("a deleted Page waits in the Trash, comes back as it was, and goes for good
 });
 
 test("what a Page says is found as soon as it is written, and opens there", async ({ window }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   const search = window.getByRole("dialog", { name: "Search", exact: true });
   const openSearch = async () => {
     await nav.getByRole("button", { name: /^Search/ }).click();
@@ -263,10 +245,7 @@ test("a picture and a PDF in a Page are there on another device, also after a re
   app,
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   await nav.getByRole("button", { name: "New", exact: true }).click();
   await window.getByRole("menuitem", { name: "Page" }).click();
   await expect(titleOf(window)).toBeFocused();
@@ -311,9 +290,7 @@ test("a Page is exported into a folder from the desktop app, and as one zip file
   app,
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
+  await addPlainProject(window, "Garden");
   await pickInRow(window, "Garden", "New Page");
   await expect(titleOf(window)).toBeFocused();
   await window.keyboard.type("Beds: 2027\nBeans by the fence");

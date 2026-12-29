@@ -3,10 +3,10 @@
 // seen in several Views, one on a board, and one in a Page's text.
 
 import {
+  addDatabase,
+  addPlainProject,
   expect,
-  newProject,
   openBrowserTab,
-  sidebar,
   startChat,
   test,
   topBar,
@@ -16,16 +16,8 @@ import {
 test("a Database takes rows from the person and from Claude, whose turn is undone", async ({
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
-  await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
-  const title = window.getByRole("textbox", { name: "Page title" });
-  await expect(title).toBeFocused();
-  await window.keyboard.type("Jobs");
-  await expect(treeRow(nav, "Jobs")).toBeVisible();
+  const nav = await addPlainProject(window, "Garden");
+  const jobs = await addDatabase(window, "Jobs");
 
   const main = window.getByRole("main");
   for (const [name, type] of [
@@ -56,9 +48,8 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
     main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
   await expect(row("Mend the fence")).toContainText("Kim");
   await expect(row("Mend the fence").getByRole("button", { name: /^Hours/ })).toHaveText("3");
-  const jobs = new URL(window.url()).pathname;
   await main.getByRole("link", { name: "Mend the fence" }).click();
-  await expect(title).toHaveValue("Mend the fence");
+  await expect(window.getByRole("textbox", { name: "Page title" })).toHaveValue("Mend the fence");
   const fence = new URL(window.url()).pathname;
 
   await startChat(
@@ -98,10 +89,7 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
 test("rows are Tasks once a Database has a Status, and their links count as links", async ({
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   const title = window.getByRole("textbox", { name: "Page title" });
   for (const [kind, name] of [
     ["Page", "Plan of the beds"],
@@ -208,16 +196,8 @@ test("rows are Tasks once a Database has a Status, and their links count as link
 test("a Database is seen in several Views, which the person and Claude make", async ({
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
-  await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
-  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
-  await window.keyboard.type("Jobs");
-  await expect(treeRow(nav, "Jobs")).toBeVisible();
-  const jobs = new URL(window.url()).pathname;
+  const nav = await addPlainProject(window, "Garden");
+  const jobs = await addDatabase(window, "Jobs");
   const main = window.getByRole("main");
   const titles = main.getByRole("rowheader");
   for (const [name, type] of [
@@ -316,16 +296,8 @@ test("a Database is seen in several Views, which the person and Claude make", as
 });
 
 test("changing a Property loses nothing, whoever changes it", async ({ window }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
-  await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
-  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
-  await window.keyboard.type("Jobs");
-  await expect(treeRow(nav, "Jobs")).toBeVisible();
-  const jobs = new URL(window.url()).pathname;
+  const nav = await addPlainProject(window, "Garden");
+  const jobs = await addDatabase(window, "Jobs");
   const main = window.getByRole("main");
   await main.getByRole("button", { name: "Add a Property" }).click();
   await window.keyboard.type("Takes");
@@ -404,16 +376,8 @@ test("changing a Property loses nothing, whoever changes it", async ({ window })
 });
 
 test("a Database and a row go back to a Version, which asks first", async ({ window }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
-  await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
-  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
-  await window.keyboard.type("Jobs");
-  await expect(treeRow(nav, "Jobs")).toBeVisible();
-  const jobs = new URL(window.url()).pathname;
+  const nav = await addPlainProject(window, "Garden");
+  const jobs = await addDatabase(window, "Jobs");
   const main = window.getByRole("main");
   await main.getByRole("button", { name: "Add a Property" }).click();
   await window.keyboard.type("Takes");
@@ -483,16 +447,8 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
 });
 
 test("a Formula is worked out for each row, and kept once it works", async ({ window }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
-  await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
-  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
-  await window.keyboard.type("To buy");
-  await expect(treeRow(nav, "To buy")).toBeVisible();
-  const toBuy = new URL(window.url()).pathname;
+  const nav = await addPlainProject(window, "Garden");
+  const toBuy = await addDatabase(window, "To buy");
   await startChat(
     window,
     "Garden",
@@ -577,16 +533,8 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
 test("a board's cards go from column to column, by the person and by Claude", async ({
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
-  await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
-  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
-  await window.keyboard.type("Jobs");
-  await expect(treeRow(nav, "Jobs")).toBeVisible();
-  const jobs = new URL(window.url()).pathname;
+  const nav = await addPlainProject(window, "Garden");
+  const jobs = await addDatabase(window, "Jobs");
   const main = window.getByRole("main");
 
   // A board without a Status or a Choice offers to add one.
@@ -654,16 +602,8 @@ test("a board's cards go from column to column, by the person and by Claude", as
 });
 
 test("a Formula adds up the rows of another Database that link to its row", async ({ window }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
-  await nav.getByRole("button", { name: "New", exact: true }).click();
-  await window.getByRole("menuitem", { name: "Database" }).click();
-  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
-  await window.keyboard.type("Plans");
-  await expect(treeRow(nav, "Plans")).toBeVisible();
-  const plans = new URL(window.url()).pathname;
+  const nav = await addPlainProject(window, "Garden");
+  const plans = await addDatabase(window, "Plans");
   const properties = [
     { name: "Plan", type: "pages", linksTo: plans, single: true },
     { name: "Hours", type: "number" },
@@ -731,10 +671,7 @@ test("a View in a Page is set up from two windows, and each takes back its own",
   app,
   window,
 }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   await nav.getByRole("button", { name: "New", exact: true }).click();
   await window.getByRole("menuitem", { name: "Page" }).click();
   await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
@@ -794,10 +731,7 @@ test("a View in a Page is set up from two windows, and each takes back its own",
 });
 
 test("what is due shows on Home and in All tasks until it is done", async ({ window }) => {
-  const dialog = await newProject(window);
-  await dialog.getByRole("textbox", { name: "What is the Project called?" }).fill("Garden");
-  await dialog.getByRole("button", { name: "Create Project" }).click();
-  const nav = await sidebar(window);
+  const nav = await addPlainProject(window, "Garden");
   await startChat(
     window,
     "Garden",
